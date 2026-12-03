@@ -60,8 +60,8 @@ mp3=lib/mario-party-3-recomp
 step "MP3 with MP2 (build/combined)"
 cmake -S $mp3 -B build/combined "${cc_args[@]}" -DCMAKE_PROJECT_MarioParty3Recompiled_INCLUDE="$root/cmake/inject.cmake" \
     -DCOMBINED_MP2_OBJECT="$root/build/mp2_all.o" > build/combined-cmake.log 2>&1 || { tail -20 build/combined-cmake.log; exit 1; }
-ninja -C build/combined MarioParty3Recompiled > build/combined-build.log 2>&1 ||
-    { grep -E ' error|FAILED|undefined|multiple definition' build/combined-build.log | head -30; exit 1; }
+ninja -k 0 -C build/combined MarioParty3Recompiled > build/combined-build.log 2>&1 ||
+    { grep -E ' error|FAILED|undefined|multiple definition' build/combined-build.log | head -60; exit 1; }
 
 if [ "${COMBINED_PLAIN:-1}" = 1 ]; then
     step "MP3 alone (build/plain), for the size"
