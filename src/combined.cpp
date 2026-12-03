@@ -7,10 +7,12 @@
 // the logos, 0x57) reaches the hook at its omOvlGotoEx (mp2_goto_hook), which parks it there and switches back to MP3.
 // Nothing of it has been shown or heard by then.
 //
+// MP3's roulette (mp3-patches/roulette.c) draws a free-for-all, 1 vs 3 or 2 vs 2 minigame from one pool of the kind,
+// MP3's and MP2's, each shown by its own name, and tells this program which it landed on (combined_roulette_landed).
 // MP3's board leaves for a minigame with the screen faded to black and its music faded out, by its boardcall overlay
-// (0x47) going to the minigame's instructions (0x70) (lib/marioparty3's ovl_80_shared_board). For a party's minigame,
-// the hook at MP3's omOvlGotoEx (__wrap_mp_survey_goto, the linker's --wrap of MP3's survey hook) switches to MP2 there
-// instead, with MP3's players: their characters, controllers, which ones the computer plays and how well. MP2 takes
+// (0x47) going to the minigame's instructions (0x70) (lib/marioparty3's ovl_80_shared_board). For an MP2 one, the hook
+// at MP3's omOvlGotoEx (__wrap_mp_survey_goto, the linker's --wrap of MP3's survey hook) switches to MP2 there instead,
+// with MP3's players: their characters, controllers, which ones the computer plays and how well. MP2 takes
 // them where it was parked and goes to the minigame's explanation screen (0x5F/0x60), as its debug menu does, which goes
 // to the minigame as a board's does. When the minigame leaves, the hook reads each player's coins and bonus coins (10
 // for a win) from MP2's memory, parks MP2 there for the next one and switches back. MP3 writes them as its own
@@ -18,9 +20,8 @@
 // instructions, which add them to the players' coins and go back to the board. Each game's values cross only here, in
 // its own layout, by the plain struct between them.
 //
-//   COMBINED_MP2            0 plays MP3's own minigames (1)
-//   COMBINED_MP2_MINIGAME   the MP2 minigame played, its ID (GwSystem's chosenMinigameIndex), in place of MP2's of the
-//                           same kind: a free-for-all 0x33 (Hexagon Heat), 1 vs 3 0x47, 2 vs 2 0x42
+//   COMBINED_MP2            the roulette's pools: 0 MP3's minigames alone, 1 MP3's and MP2's (1), 2 MP2's alone (for
+//                           a test, an MP2 one every time)
 //   COMBINED_MP2_ROM        MP2's ROM (marioparty2.us.z64 in the working directory)
 //
 // Each step prints its time, the process's memory and both games' frame counts to stderr, "[combined] ...".
@@ -162,6 +163,7 @@ namespace {
         Player players[4];
     };
     Minigame minigame;
+    int landed = 0; // the MP2 minigame the roulette landed on, its ID, until MP3 leaves for it (0: MP3's)
 
     enum class Mp2 { Off, Booting, Parked, Playing };
     Mp2 mp2_state = Mp2::Off;
@@ -226,10 +228,33 @@ namespace {
         return true;
     }();
 
+    long pools() {
+        static const long mode = env_or("COMBINED_MP2", 1);
+        return mode;
+    }
+
     void set_flag(uint8_t* rdram, gpr flags, int flag, bool on) {
         const uint8_t bit = 1 << (flag % 8);
         uint8_t& byte = (uint8_t&)MEM_B(flag / 8, flags);
         byte = on ? (byte | bit) : (byte & ~bit);
+    }
+}
+
+// The roulette's natives (mp3-patches/roulette.c). combined_roulette_mp2(): its pools' MP2 part, 0 none, 1 MP2's with
+// MP3's, 2 MP2's alone (COMBINED_MP2), none while MP2 is not there to play them.
+extern "C" void combined_roulette_mp2(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->r2 = mp2_state == Mp2::Off ? 0 : pools();
+}
+
+// combined_roulette_landed(id): the minigame it landed on, its MP2 ID, or 0 for MP3's.
+extern "C" void combined_roulette_landed(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    landed = (int32_t)ctx->r4;
+    if (landed != 0) {
+        fprintf(stderr, "[combined] %.3f s: the roulette landed on MP2's minigame 0x%02X\n", seconds(), landed);
+    } else {
+        fprintf(stderr, "[combined] %.3f s: the roulette landed on one of MP3's\n", seconds());
     }
 }
 
@@ -323,16 +348,16 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
         threes += size == 3;
     }
     const int teams_type = alone == 4 ? mp3::TYPE_4P : threes == 1 ? mp3::TYPE_1V3 : pairs == 2 ? mp3::TYPE_2V2 : -1;
-    // MP2's minigame of the same kind, each by its explanation 0x60 (an ID of 30 or more).
-    const int same_kind = type != teams_type ? 0 :
-        type == mp3::TYPE_4P ? 0x33 : type == mp3::TYPE_1V3 ? 0x47 : type == mp3::TYPE_2V2 ? 0x42 : 0;
-    if (same_kind == 0 || mp2_state != Mp2::Parked) {
-        fprintf(stderr, "[combined] %.3f s: MP3's minigame 0x%02X, of type %d (its teams' %d): MP3's own, %s\n", seconds(),
-            index, type, teams_type, memory().c_str());
+    // The roulette's MP2 minigame, MP3's first of the kind standing in for it as the minigame_index.
+    const int id = landed;
+    landed = 0;
+    if (id == 0 || type != teams_type || mp2_state != Mp2::Parked) {
+        fprintf(stderr, "[combined] %.3f s: MP3's minigame 0x%02X, of type %d (its teams' %d)%s: MP3's own, %s\n", seconds(),
+            index, type, teams_type, id != 0 ? ", MP2's landed on but its teams or MP2 not there" : "", memory().c_str());
         return;
     }
 
-    minigame.id = (int)env_or("COMBINED_MP2_MINIGAME", same_kind);
+    minigame.id = id;
     for (int i = 0; i < 4; i++) {
         const gpr player = mp3::PLAYERS + i * mp3::PLAYER_SIZE;
         minigame.players[i] = Player{
@@ -343,8 +368,8 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
             .difficulty = MEM_B(mp3::CPU_DIFFICULTY, player),
         };
     }
-    fprintf(stderr, "[combined] %.3f s: MP3's minigame 0x%02X (type %d) -> MP2's 0x%02X; teams %d%d%d%d, characters %d %d %d %d,"
-        " computers %d%d%d%d\n", seconds(), index, type, minigame.id, minigame.players[0].group, minigame.players[1].group,
+    fprintf(stderr, "[combined] %.3f s: MP2's minigame 0x%02X (type %d, MP3's 0x%02X standing in); teams %d%d%d%d, characters"
+        " %d %d %d %d, computers %d%d%d%d\n", seconds(), minigame.id, type, index, minigame.players[0].group, minigame.players[1].group,
         minigame.players[2].group, minigame.players[3].group, minigame.players[0].character, minigame.players[1].character,
         minigame.players[2].character, minigame.players[3].character, minigame.players[0].computer,
         minigame.players[1].computer, minigame.players[2].computer, minigame.players[3].computer);
