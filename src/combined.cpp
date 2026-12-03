@@ -312,7 +312,8 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     // MP2's minigame of the same kind, each by its explanation 0x60 (an ID of 30 or more).
     const int same_kind = type == mp3::TYPE_4P ? 0x33 : type == mp3::TYPE_1V3 ? 0x47 : type == mp3::TYPE_2V2 ? 0x42 : 0;
     if (same_kind == 0 || mp2_state != Mp2::Parked) {
-        fprintf(stderr, "[combined] %.3f s: MP3's minigame 0x%02X, of type %d: MP3's own\n", seconds(), index, type);
+        fprintf(stderr, "[combined] %.3f s: MP3's minigame 0x%02X, of type %d: MP3's own, %s\n", seconds(), index, type,
+            memory().c_str());
         return;
     }
 
