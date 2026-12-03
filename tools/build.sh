@@ -37,16 +37,17 @@ ld.lld -r -o build/mp2_raw.o $objs --whole-archive $b/libRecompiledFuncs.a ${pat
 # The four names combined.cpp calls, found by their mangled forms (C++ or C linkage), each to be one defined function.
 renames=()
 for name in register_overlays register_patches recomp_entrypoint get_entrypoint_address aspMain_run; do
-    sym=$(nm --defined-only build/mp2_raw.o | awk '$2 == "T" { print $3 }' |
+    sym=$(nm --defined-only build/mp2_raw.o | awk '$2 == "T" || $2 == "W" { print $3 }' |
         grep -E "(^|[0-9])${name}(E?v|Ev|P[A-Za-z0-9_]*)?$" || true)
     [ "$(echo "$sym" | grep -c .)" = 1 ] || { echo "mp2_all.o: '$name' is not one function: [$sym]"; exit 1; }
     renames+=(--redefine-sym "$sym=mp2_$name")
     echo "  $sym -> mp2_$name"
 done
 objcopy "${renames[@]}" build/mp2_raw.o build/mp2_renamed.o
-# Every other strong name of MP2's own made local. Weak ones (inline functions and templates of the headers both games
-# share, and the static data some hold) stay global, so they merge with MP3's, one copy and one state.
-nm --defined-only build/mp2_renamed.o | awk '$2 ~ /^[TDBRGS]$/ && $3 !~ /^mp2_/ { print $3 }' > build/mp2_local.txt
+# Every other strong name of MP2's own made local, and its weak C names (the recompiled code's, recomp_entrypoint's
+# kind). Weak C++ ones (inline functions and templates of the headers both games share, and the static data some hold)
+# stay global, so they merge with MP3's, one copy and one state.
+nm --defined-only build/mp2_renamed.o | awk '($2 ~ /^[TDBRGS]$/ || ($2 ~ /^[WV]$/ && $3 !~ /^_Z/)) && $3 !~ /^mp2_/ { print $3 }' > build/mp2_local.txt
 objcopy --localize-symbols=build/mp2_local.txt build/mp2_renamed.o build/mp2_all.o
 rm build/mp2_raw.o build/mp2_renamed.o
 echo "  $(wc -l < build/mp2_local.txt) names made local; $(nm -u build/mp2_all.o | wc -l) taken from MP3's program"
