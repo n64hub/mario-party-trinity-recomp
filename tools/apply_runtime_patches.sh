@@ -5,6 +5,9 @@
 # objects built without it link against MP3's patched runtime. Safe to run again: apply.cmake puts a runtime it finds changed back first, so the patch goes on a clean one.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# A build host that syncs the checkout runs this too, where there may be no cmake: tools/build.sh runs it again in its
+# image, which has one, so nothing is lost by leaving it to that.
+command -v cmake > /dev/null || { echo "apply_runtime_patches.sh: no cmake here; tools/build.sh patches in its image"; exit 0; }
 for game in lib/mario-party-3-recomp lib/mario-party-2-recomp; do
     (cd "$game" && cmake -P lib/N64Recomp-browser/patches/apply.cmake lib)
 done
