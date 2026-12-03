@@ -1,14 +1,28 @@
-// The spike's switch: MP3 is the program (its own main.cpp, launcher and settings), and MP2's game, linked in as
-// build/mp2_all.o (tools/build.sh), is a second game in slot 1 of the runtime's slots (runtime-patches/slots.patch).
-// A frame hook, called on the game's thread at each osViSwapBuffer, counts each game's frames and switches by them:
+// One MP2 minigame played from an MP3 party. MP3 is the program (its own main.cpp, launcher and settings), and MP2's
+// game, linked in as build/mp2_all.o (tools/build.sh), is a second game in slot 1 of the runtime's slots
+// (runtime-patches/slots.patch). Both games stay alive: a game's threads are host threads, so a copy of its RDRAM could
+// not be resumed, and switching between them is a swap of their state.
 //
-//   COMBINED_SWITCH_AT   MP3's frames before the first switch to MP2 (1200)
-//   COMBINED_GUEST       MP2's frames each time before it switches back (600)
-//   COMBINED_HOST        MP3's frames after each return before the next switch (600)
-//   COMBINED_TRIPS       how many times MP3 goes to MP2 and back (2: MP2's boot, then MP2 resumed where it was)
-//   COMBINED_MP2_ROM     MP2's ROM (marioparty2.us.z64 in the working directory)
+// MP2 boots once, at MP3's first frame, and runs only its core init: its first trip to an overlay (its boot leaving for
+// the logos, 0x57) reaches the hook at its omOvlGotoEx (mp2_goto_hook), which parks it there and switches back to MP3.
+// Nothing of it has been shown or heard by then.
 //
-// Each switch prints its time, the process's memory and both games' frame counts to stderr, "[combined] ...".
+// MP3's board leaves for a minigame with the screen faded to black and its music faded out, by its boardcall overlay
+// (0x47) going to the minigame's instructions (0x70) (lib/marioparty3's ovl_80_shared_board). For a 4-player minigame,
+// the hook at MP3's omOvlGotoEx (__wrap_mp_survey_goto, the linker's --wrap of MP3's survey hook) switches to MP2 there
+// instead, with MP3's players: their characters, controllers, which ones the computer plays and how well. MP2 takes
+// them where it was parked and goes to the minigame's explanation screen (0x5F/0x60), as its debug menu does, which goes
+// to the minigame as a board's does. When the minigame leaves, the hook reads each player's coins and bonus coins (10
+// for a win) from MP2's memory, parks MP2 there for the next one and switches back. MP3 writes them as its own
+// minigame would have (GwPlayer's gameCoin and bonusCoin) and goes to its minigame results (0x71) in place of the
+// instructions, which add them to the players' coins and go back to the board. Each game's values cross only here, in
+// its own layout, by the plain struct between them.
+//
+//   COMBINED_MP2            0 plays MP3's own minigames (1)
+//   COMBINED_MP2_MINIGAME   the MP2 minigame played, its ID (GwSystem's chosenMinigameIndex; 0x33, Hexagon Heat)
+//   COMBINED_MP2_ROM        MP2's ROM (marioparty2.us.z64 in the working directory)
+//
+// Each step prints its time, the process's memory and both games' frame counts to stderr, "[combined] ...".
 
 #include <cinttypes>
 #include <cstdio>
@@ -19,6 +33,7 @@
 #include <string>
 #include <vector>
 
+#include "recomp.h"
 #include "ultramodern/ultra64.h"
 #include "ultramodern/ultramodern.hpp"
 #include "librecomp/game.hpp"
@@ -29,24 +44,78 @@ extern "C" void mp2_register_patches();
 extern "C" void mp2_recomp_entrypoint(uint8_t* rdram, recomp_context* ctx);
 extern "C" gpr mp2_get_entrypoint_address();
 extern "C" RspExitReason mp2_aspMain_run(uint8_t* rdram, uint32_t ucode_addr);
+extern "C" void mp2_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat);
+extern "C" void __real_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat);
 
 namespace {
     const std::u8string mp2_game_id = u8"marioparty2.n64.us.1.0";
+
+    constexpr gpr addr(uint32_t a) { return (gpr)(int32_t)a; }
+
+    // MP3's (lib/marioparty3: include/game/gamework_data.h, src/objmain.c, include/common_structs.h).
+    namespace mp3 {
+        constexpr gpr OMOVL = addr(0x800CE200);          // the overlay running (omOvlGotoEx's last)
+        constexpr gpr PLAYERS = addr(0x800D1108);        // GwPlayer[4]
+        constexpr int PLAYER_SIZE = 0x38;
+        constexpr int CPU_DIFFICULTY = 0x01, PORT = 0x02, CHR = 0x03, STAT = 0x04; // STAT bit 0: the computer plays
+        constexpr int GAME_COIN = 0x06, BONUS_COIN = 0x08, COIN = 0x0A;
+        constexpr gpr MINIGAME_INDEX = addr(0x800CD068); // GwSystem's, the minigame's overlay (1 to 0x46)
+        constexpr gpr MINIGAME_TABLE = addr(0x800A6D44); // MinigameTable[], 0x14 bytes each, the type its first byte
+        constexpr int MINIGAME_SIZE = 0x14;
+        constexpr int TYPE_4P = 0;
+        constexpr int32_t BOARDCALL = 0x47, INSTRUCTIONS = 0x70, RESULTS = 0x71;
+        constexpr int32_t RESULTS_STAT = 0x12;           // what the instructions leave for a 4-player minigame's results
+    }
+
+    // MP2's (lib/marioparty2: include/common_structs.h, src/objmain.c, src/68990.c, ovl_00_Debug).
+    namespace mp2 {
+        constexpr gpr OMOVL = addr(0x800FA63C);          // the overlay running
+        constexpr gpr PLAYERS = addr(0x800FD2C0);        // gPlayers[4]
+        constexpr int PLAYER_SIZE = 0x34;
+        constexpr int GROUP = 0x00, CPU_DIFFICULTY = 0x01, PORT = 0x03, CHARACTER = 0x04;
+        constexpr int FLAGS = 0x06;                      // s16, bit 0: the computer plays
+        constexpr int COINS_MG = 0x0A, COINS_MG_BONUS = 0x0C;
+        constexpr gpr MINIGAME_INDEX = addr(0x800F93C8); // GwSystem's chosenMinigameIndex
+        constexpr gpr SKIP_EXPLANATION = addr(0x800F93CD); // GwSystem's unk_25
+        constexpr gpr FLAGS_ARRAY = addr(0x800F8CD8);    // _SetFlag's bits, 8 a byte
+        constexpr int FLAG_NO_RESULTS = 0xC, FLAG_NO_RESULTS_2 = 0x13; // either sends the minigame back, not to 0x70
+        constexpr int MINIGAME_FIRST = 0x01, MINIGAME_LAST = 0x3C; // the minigames' overlays
+        constexpr int32_t EXPLANATION_STAT = 0x84;       // as the debug menu goes there
+        constexpr int CHARACTERS = 6;                    // Mario, Luigi, Peach, Yoshi, Wario, DK: as MP3's first six
+        int32_t explanation(int id) { return id < 30 ? 0x5F : 0x60; }
+    }
 
     long env_or(const char* name, long fallback) {
         const char* value = std::getenv(name);
         return value != nullptr && *value != '\0' ? std::strtol(value, nullptr, 0) : fallback;
     }
 
-    long rss_kib() {
+    const auto started = std::chrono::steady_clock::now();
+
+    double seconds() {
+        return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    }
+
+    // The process's memory, MiB: all of it, anonymous (heaps, both RDRAMs, the renderer's own), file-backed (the
+    // program and its libraries) and shared (the graphics driver's mappings).
+    std::string memory() {
         std::ifstream status("/proc/self/status");
         std::string line;
+        long rss = -1, anon = -1, file = -1, shmem = -1;
         while (std::getline(status, line)) {
-            if (line.rfind("VmRSS:", 0) == 0) {
-                return std::strtol(line.c_str() + 6, nullptr, 10);
-            }
+            auto field = [&](const char* name, long& out) {
+                if (line.rfind(name, 0) == 0) {
+                    out = std::strtol(line.c_str() + std::strlen(name), nullptr, 10) / 1024;
+                }
+            };
+            field("VmRSS:", rss);
+            field("RssAnon:", anon);
+            field("RssFile:", file);
+            field("RssShmem:", shmem);
         }
-        return -1;
+        char text[128];
+        snprintf(text, sizeof(text), "RSS %ld MiB (anon %ld, file %ld, shmem %ld)", rss, anon, file, shmem);
+        return text;
     }
 
     RspUcodeFunc* mp2_get_rsp_microcode(const OSTask* task) {
@@ -71,68 +140,67 @@ namespace {
             fprintf(stderr, "[combined] MP2's ROM (big-endian .z64) not found: COMBINED_MP2_ROM\n");
             std::exit(1);
         }
-        fprintf(stderr, "[combined] MP2 registered, its ROM %zu bytes\n", rom.size());
         recomp::set_rom_contents(std::move(rom));
     }
 
-    const auto started = std::chrono::steady_clock::now();
+    // What crosses between the games, in neither's layout.
+    struct Player {
+        int character = 0; // 0 Mario, 1 Luigi, 2 Peach, 3 Yoshi, 4 Wario, 5 DK (both games)
+        int port = 0;
+        bool computer = false;
+        int difficulty = 0;
+        int coins = 0;     // won in the minigame
+        int bonus = 0;     // 10 for a win
+    };
+    struct Minigame {
+        int id = 0;        // MP2's
+        Player players[4];
+    };
+    Minigame minigame;
 
-    // Seconds since the program started, to match the switches with a run's shots.
-    double seconds() {
-        return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    enum class Mp2 { Off, Booting, Parked, Playing };
+    Mp2 mp2_state = Mp2::Off;
+    long frames[ultramodern::slots::max_slots]{};
+    std::chrono::steady_clock::time_point mark;
+    long mark_frame = 0;
+
+    double ms_since(std::chrono::steady_clock::time_point then) {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - then).count();
     }
 
-    long frames[ultramodern::slots::max_slots]{};
-    long trips = 0;
-    long since = 0;
-
-    void switch_slot(uint8_t* rdram, int to) {
-        const int from = ultramodern::slots::active();
-        const long before = rss_kib();
-        fprintf(stderr, "[combined] %.2f s: switch %d -> %d at MP3 frame %ld, MP2 frame %ld, RSS %ld MiB\n",
-            seconds(), from, to, frames[0], frames[1], before / 1024);
-        // Reset before the switch: the other game counts its frames while this thread waits in switch_to.
-        since = 0;
+    void switch_slot(uint8_t* rdram, int to, const char* why) {
+        fprintf(stderr, "[combined] %.3f s: %s: switch %d -> %d at MP3 frame %ld, MP2 frame %ld, %s\n", seconds(), why,
+            ultramodern::slots::active(), to, frames[0], frames[1], memory().c_str());
         recomp::slots::switch_to(rdram, to);
-        // Back in `from`, after the other game ran and switched back: the time printed is that switch's, back here.
-        fprintf(stderr, "[combined] %.2f s: back in %d: the switch back took %" PRIu64 " us; RSS %ld MiB\n",
-            seconds(), from, recomp::slots::last_switch_us(), rss_kib() / 1024);
-        since = 0;
+        fprintf(stderr, "[combined] %.3f s: back in %d, the switch back %" PRIu64 " us, %s\n", seconds(),
+            ultramodern::slots::active(), recomp::slots::last_switch_us(), memory().c_str());
+    }
+
+    void boot_mp2(uint8_t* rdram) {
+        static recomp::GameEntry entry{
+            .rom_hash = 0xd2dbfb3b4d7a5e81ULL,
+            .internal_name = "MarioParty2",
+            .display_name = "Mario Party 2",
+            .game_id = mp2_game_id,
+            .mod_game_id = "marioparty2",
+            .save_type = recomp::SaveType::Eep4k,
+            .is_enabled = false,
+            .entrypoint_address = mp2_get_entrypoint_address(),
+            .entrypoint = mp2_recomp_entrypoint,
+        };
+        recomp::register_game(entry);
+        recomp::slots::set_slot_game(1, mp2_game_id, register_mp2);
+        mp2_state = Mp2::Booting;
+        mark = std::chrono::steady_clock::now();
+        switch_slot(rdram, 1, "MP2's boot");
     }
 
     void frame_hook(uint8_t* rdram) {
         const int slot = ultramodern::slots::active();
         frames[slot]++;
-        since++;
-        static const long switch_at = env_or("COMBINED_SWITCH_AT", 1200);
-        static const long guest = env_or("COMBINED_GUEST", 600);
-        static const long host = env_or("COMBINED_HOST", 600);
-        static const long max_trips = env_or("COMBINED_TRIPS", 2);
-
-        if (slot == 0) {
-            const long wait = trips == 0 ? switch_at : host;
-            if (trips < max_trips && since >= wait) {
-                if (trips == 0) {
-                    static recomp::GameEntry mp2{
-                        .rom_hash = 0xd2dbfb3b4d7a5e81ULL,
-                        .internal_name = "MarioParty2",
-                        .display_name = "Mario Party 2",
-                        .game_id = mp2_game_id,
-                        .mod_game_id = "marioparty2",
-                        .save_type = recomp::SaveType::Eep4k,
-                        .is_enabled = false,
-                        .entrypoint_address = mp2_get_entrypoint_address(),
-                        .entrypoint = mp2_recomp_entrypoint,
-                    };
-                    recomp::register_game(mp2);
-                    recomp::slots::set_slot_game(1, mp2_game_id, register_mp2);
-                }
-                trips++;
-                switch_slot(rdram, 1);
-            }
-        }
-        else if (since >= guest) {
-            switch_slot(rdram, 0);
+        static const bool enabled = env_or("COMBINED_MP2", 1) != 0;
+        if (slot == 0 && mp2_state == Mp2::Off && enabled) {
+            boot_mp2(rdram);
         }
     }
 
@@ -140,4 +208,122 @@ namespace {
         ultramodern::slots::set_frame_hook(frame_hook);
         return true;
     }();
+
+    void set_flag(gpr flags, int flag, bool on) {
+        const uint8_t bit = 1 << (flag % 8);
+        uint8_t& byte = (uint8_t&)MEM_B(flag / 8, flags);
+        byte = on ? (byte | bit) : (byte & ~bit);
+    }
+}
+
+// MP2's omOvlGotoEx, at its start (its survey hook, renamed by tools/build.sh): where MP2 waits between minigames.
+extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat) {
+    mp2_survey_goto(rdram, overlay, event, stat);
+    const int32_t to = (int32_t)*overlay;
+    const int32_t from = (int32_t)MEM_W(0, mp2::OMOVL);
+    if (mp2_state == Mp2::Booting) {
+        fprintf(stderr, "[combined] %.3f s: MP2 booted in %.1f ms, %ld frames, its first trip to 0x%02X: parked there\n",
+            seconds(), ms_since(mark), frames[1], to);
+    }
+    else if (mp2_state == Mp2::Playing && from >= mp2::MINIGAME_FIRST && from <= mp2::MINIGAME_LAST) {
+        for (int i = 0; i < 4; i++) {
+            const gpr player = mp2::PLAYERS + i * mp2::PLAYER_SIZE;
+            minigame.players[i].coins = (int16_t)MEM_H(mp2::COINS_MG, player);
+            minigame.players[i].bonus = (int16_t)MEM_H(mp2::COINS_MG_BONUS, player);
+        }
+        fprintf(stderr, "[combined] %.3f s: MP2's minigame %d (overlay 0x%02X) over after %.1f s, %ld frames, on to 0x%02X:"
+            " coins %d+%d %d+%d %d+%d %d+%d\n", seconds(), minigame.id, from, ms_since(mark) / 1000, frames[1] - mark_frame,
+            to, minigame.players[0].coins, minigame.players[0].bonus, minigame.players[1].coins, minigame.players[1].bonus,
+            minigame.players[2].coins, minigame.players[2].bonus, minigame.players[3].coins, minigame.players[3].bonus);
+    }
+    else {
+        return;
+    }
+
+    mp2_state = Mp2::Parked;
+    switch_slot(rdram, 0, "MP2 parked");
+
+    // MP3 asked for a minigame: this trip goes to its explanation screen instead, with MP3's players.
+    mp2_state = Mp2::Playing;
+    const double resumed_ms = ms_since(mark); // since MP3 asked
+    mark = std::chrono::steady_clock::now();
+    mark_frame = frames[1];
+    bool taken[mp2::CHARACTERS]{};
+    for (const Player& p : minigame.players) {
+        if (p.character < mp2::CHARACTERS) {
+            taken[p.character] = true;
+        }
+    }
+    for (int i = 0; i < 4; i++) {
+        const Player& p = minigame.players[i];
+        int character = p.character;
+        // MP3's own two (Waluigi, Daisy), MP2 has not: a character of MP2's no other player has.
+        for (int c = 0; character >= mp2::CHARACTERS && c < mp2::CHARACTERS; c++) {
+            if (!taken[c]) {
+                taken[c] = true;
+                character = c;
+            }
+        }
+        const gpr player = mp2::PLAYERS + i * mp2::PLAYER_SIZE;
+        MEM_B(mp2::GROUP, player) = i;
+        MEM_B(mp2::CPU_DIFFICULTY, player) = p.difficulty;
+        MEM_B(mp2::PORT, player) = p.port;
+        MEM_B(mp2::CHARACTER, player) = character;
+        MEM_H(mp2::FLAGS, player) = (MEM_H(mp2::FLAGS, player) & ~1) | (p.computer ? 1 : 0);
+        MEM_H(mp2::COINS_MG, player) = 0;
+        MEM_H(mp2::COINS_MG_BONUS, player) = 0;
+    }
+    MEM_H(0, mp2::MINIGAME_INDEX) = (int16_t)minigame.id;
+    MEM_B(0, mp2::SKIP_EXPLANATION) = 0;
+    set_flag(mp2::FLAGS_ARRAY, mp2::FLAG_NO_RESULTS, false);
+    set_flag(mp2::FLAGS_ARRAY, mp2::FLAG_NO_RESULTS_2, false);
+    *overlay = mp2::explanation(minigame.id);
+    *event = 0;
+    *stat = mp2::EXPLANATION_STAT;
+    fprintf(stderr, "[combined] %.3f s: MP2 resumed %.1f ms after MP3 asked, to its explanation 0x%02X\n",
+        seconds(), resumed_ms, (int)*overlay);
+}
+
+// MP3's omOvlGotoEx, at its start (its survey hook, by the linker's --wrap): where a board's minigame goes to MP2.
+extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat) {
+    __real_mp_survey_goto(rdram, overlay, event, stat);
+    if ((int32_t)*overlay != mp3::INSTRUCTIONS || (int32_t)MEM_W(0, mp3::OMOVL) != mp3::BOARDCALL) {
+        return;
+    }
+    const int index = (int8_t)MEM_B(0, mp3::MINIGAME_INDEX);
+    const int type = index >= 1 ? MEM_B((index - 1) * mp3::MINIGAME_SIZE, mp3::MINIGAME_TABLE) : -1;
+    if (type != mp3::TYPE_4P || mp2_state != Mp2::Parked) {
+        fprintf(stderr, "[combined] %.3f s: MP3's minigame 0x%02X, of type %d: MP3's own\n", seconds(), index, type);
+        return;
+    }
+
+    minigame.id = (int)env_or("COMBINED_MP2_MINIGAME", 0x33);
+    for (int i = 0; i < 4; i++) {
+        const gpr player = mp3::PLAYERS + i * mp3::PLAYER_SIZE;
+        minigame.players[i] = Player{
+            .character = MEM_B(mp3::CHR, player),
+            .port = MEM_B(mp3::PORT, player),
+            .computer = (MEM_B(mp3::STAT, player) & 1) != 0,
+            .difficulty = MEM_B(mp3::CPU_DIFFICULTY, player),
+        };
+    }
+    fprintf(stderr, "[combined] %.3f s: MP3's minigame 0x%02X -> MP2's 0x%02X; characters %d %d %d %d, computers %d%d%d%d\n",
+        seconds(), index, minigame.id, minigame.players[0].character, minigame.players[1].character,
+        minigame.players[2].character, minigame.players[3].character, minigame.players[0].computer,
+        minigame.players[1].computer, minigame.players[2].computer, minigame.players[3].computer);
+
+    mark = std::chrono::steady_clock::now();
+    switch_slot(rdram, 1, "MP3's minigame");
+
+    // Back with what each player won, as MP3's own minigame leaves it: its results add it to their coins.
+    for (int i = 0; i < 4; i++) {
+        const gpr player = mp3::PLAYERS + i * mp3::PLAYER_SIZE;
+        MEM_H(mp3::GAME_COIN, player) = (int16_t)minigame.players[i].coins;
+        MEM_H(mp3::BONUS_COIN, player) = (int16_t)minigame.players[i].bonus;
+        fprintf(stderr, "[combined] MP3's player %d: %d coins, +%d from the minigame, +%d bonus\n", i + 1,
+            (int16_t)MEM_H(mp3::COIN, player), minigame.players[i].coins, minigame.players[i].bonus);
+    }
+    *overlay = mp3::RESULTS;
+    *event = 0;
+    *stat = mp3::RESULTS_STAT;
 }
