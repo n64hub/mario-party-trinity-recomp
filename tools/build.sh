@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Builds the combined program on Linux, in MP3's tools/docker/Dockerfile.linux image (both games build in it):
+#   1. MP2, by its own CMakeLists.txt, into lib/mario-party-2-recomp/build/combined;
+#   2. MP2's game, all of it but its main.cpp (RecompiledFuncs, PatchesLib and its game/ and engine sources), linked
+#      into one object, build/mp2_all.o, whose own names are made local, so MP2's 191-249 names that MP3 has too never
+#      meet MP3's. Four are kept, renamed mp2_*, for src/combined.cpp: its overlays' and patches' registration, its
+#      entrypoint (and its address) and its audio microcode. What it calls outside itself (the runtime, RT64,
+#      RecompFrontend, libc) is MP3's;
+#   3. MP3, by its own CMakeLists.txt with cmake/inject.cmake, adding build/mp2_all.o and src/combined.cpp, into
+#      build/combined, and plain MP3 (no MP2) into build/plain, for the size the guest adds.
+# The ROMs: lib/mario-party-{2,3}-recomp/roms/marioparty{2,3}.us.z64, never in git.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root="$PWD"
+git config --global --add safe.directory '*'
+mkdir -p build
+cc_args=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+    -DPATCHES_C_COMPILER=clang -DPATCHES_LD=ld.lld -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+step() { echo "== $* ($(date +%T))"; }
+
+step "MP2: recompile and build"
+mp2=lib/mario-party-2-recomp
+(cd $mp2 && bash tools/recompile.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)
+cmake -S $mp2 -B $mp2/build/combined "${cc_args[@]}" > build/mp2-cmake.log 2>&1 || { tail -20 build/mp2-cmake.log; exit 1; }
+ninja -C $mp2/build/combined MarioParty2Recompiled > build/mp2-build.log 2>&1 ||
+    { grep -E ' error|FAILED|undefined' build/mp2-build.log | head -20; exit 1; }
+
+step "MP2: one object of its game"
+b=$mp2/build/combined
+objs=$(find $b/CMakeFiles/MarioParty2Recompiled.dir -name '*.o' ! -name 'main.cpp.o' ! -name '*_bytes.c.o' \
+    ! -name 'window_icon_bmp.c.o' | sort)
+echo "$objs" | sed "s|$b/CMakeFiles/MarioParty2Recompiled.dir/||" | tr '\n' ' '; echo
+patches=$(find $b -name 'libPatchesLib.a' | head -1)
+ld.lld -r -o build/mp2_raw.o $objs --whole-archive $b/libRecompiledFuncs.a ${patches:+$patches} --no-whole-archive
+# The four names combined.cpp calls, found by their mangled forms (C++ or C linkage), each to be one defined function.
+renames=()
+for name in register_overlays register_patches recomp_entrypoint get_entrypoint_address aspMain_run; do
+    sym=$(nm --defined-only build/mp2_raw.o | awk '$2 == "T" { print $3 }' |
+        grep -E "(^|[0-9])${name}(E?v|Ev|P[A-Za-z0-9_]*)?$" || true)
+    [ "$(echo "$sym" | grep -c .)" = 1 ] || { echo "mp2_all.o: '$name' is not one function: [$sym]"; exit 1; }
+    renames+=(--redefine-sym "$sym=mp2_$name")
+    echo "  $sym -> mp2_$name"
+done
+objcopy "${renames[@]}" build/mp2_raw.o build/mp2_renamed.o
+# Every other strong name of MP2's own made local. Weak ones (inline functions and templates of the headers both games
+# share, and the static data some hold) stay global, so they merge with MP3's, one copy and one state.
+nm --defined-only build/mp2_renamed.o | awk '$2 ~ /^[TDBRGS]$/ && $3 !~ /^mp2_/ { print $3 }' > build/mp2_local.txt
+objcopy --localize-symbols=build/mp2_local.txt build/mp2_renamed.o build/mp2_all.o
+rm build/mp2_raw.o build/mp2_renamed.o
+echo "  $(wc -l < build/mp2_local.txt) names made local; $(nm -u build/mp2_all.o | wc -l) taken from MP3's program"
+size build/mp2_all.o
+
+step "MP3: recompile"
+mp3=lib/mario-party-3-recomp
+(cd $mp3 && bash tools/recompile.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)
+
+step "MP3 with MP2 (build/combined)"
+cmake -S $mp3 -B build/combined "${cc_args[@]}" -DCMAKE_PROJECT_MarioParty3Recompiled_INCLUDE="$root/cmake/inject.cmake" \
+    -DCOMBINED_MP2_OBJECT="$root/build/mp2_all.o" > build/combined-cmake.log 2>&1 || { tail -20 build/combined-cmake.log; exit 1; }
+ninja -C build/combined MarioParty3Recompiled > build/combined-build.log 2>&1 ||
+    { grep -E ' error|FAILED|undefined|multiple definition' build/combined-build.log | head -30; exit 1; }
+
+if [ "${COMBINED_PLAIN:-1}" = 1 ]; then
+    step "MP3 alone (build/plain), for the size"
+    cmake -S $mp3 -B build/plain "${cc_args[@]}" > build/plain-cmake.log 2>&1 || { tail -20 build/plain-cmake.log; exit 1; }
+    ninja -C build/plain MarioParty3Recompiled > build/plain-build.log 2>&1 ||
+        { grep -E ' error|FAILED|undefined' build/plain-build.log | head -30; exit 1; }
+    ls -l build/plain/MarioParty3Recompiled build/combined/MarioParty3Recompiled
+    size build/plain/MarioParty3Recompiled build/combined/MarioParty3Recompiled
+fi
+
+step "stage (build/stage)"
+rm -rf build/stage && mkdir -p build/stage
+cp build/combined/MarioParty3Recompiled $mp3/recompcontrollerdb.txt $mp3/recomplauncher.json build/stage/
+cp -L /usr/local/lib/libSDL2-2.0.so.0 /usr/lib/x86_64-linux-gnu/libatomic.so.1 build/stage/
+patchelf --set-rpath '$ORIGIN' build/stage/MarioParty3Recompiled
+cp -r $mp3/assets build/stage/
+step done
