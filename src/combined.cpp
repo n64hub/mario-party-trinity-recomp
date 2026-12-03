@@ -8,7 +8,7 @@
 // Nothing of it has been shown or heard by then.
 //
 // MP3's board leaves for a minigame with the screen faded to black and its music faded out, by its boardcall overlay
-// (0x47) going to the minigame's instructions (0x70) (lib/marioparty3's ovl_80_shared_board). For a 4-player minigame,
+// (0x47) going to the minigame's instructions (0x70) (lib/marioparty3's ovl_80_shared_board). For a party's minigame,
 // the hook at MP3's omOvlGotoEx (__wrap_mp_survey_goto, the linker's --wrap of MP3's survey hook) switches to MP2 there
 // instead, with MP3's players: their characters, controllers, which ones the computer plays and how well. MP2 takes
 // them where it was parked and goes to the minigame's explanation screen (0x5F/0x60), as its debug menu does, which goes
@@ -19,7 +19,8 @@
 // its own layout, by the plain struct between them.
 //
 //   COMBINED_MP2            0 plays MP3's own minigames (1)
-//   COMBINED_MP2_MINIGAME   the MP2 minigame played, its ID (GwSystem's chosenMinigameIndex; 0x33, Hexagon Heat)
+//   COMBINED_MP2_MINIGAME   the MP2 minigame played, its ID (GwSystem's chosenMinigameIndex), in place of MP2's of the
+//                           same kind: a free-for-all 0x33 (Hexagon Heat), 1 vs 3 0x47, 2 vs 2 0x42
 //   COMBINED_MP2_ROM        MP2's ROM (marioparty2.us.z64 in the working directory)
 //
 // Each step prints its time, the process's memory and both games' frame counts to stderr, "[combined] ...".
@@ -62,9 +63,10 @@ namespace {
         constexpr gpr MINIGAME_INDEX = addr(0x800CD068); // GwSystem's, the minigame's overlay (1 to 0x46)
         constexpr gpr MINIGAME_TABLE = addr(0x800A6D44); // MinigameTable[], 0x14 bytes each, the type its first byte
         constexpr int MINIGAME_SIZE = 0x14;
-        constexpr int TYPE_4P = 0;
+        constexpr int GROUP = 0x00;                      // the team, in 1 vs 3 and 2 vs 2
+        constexpr int TYPE_4P = 0, TYPE_1V3 = 1, TYPE_2V2 = 2;
         constexpr int32_t BOARDCALL = 0x47, INSTRUCTIONS = 0x70, RESULTS = 0x71;
-        constexpr int32_t RESULTS_STAT = 0x12;           // what the instructions leave for a 4-player minigame's results
+        constexpr int32_t RESULTS_STAT = 0x12;           // what the instructions leave for a party minigame's results
     }
 
     // MP2's (lib/marioparty2: include/common_structs.h, src/objmain.c, src/68990.c, ovl_00_Debug).
@@ -145,6 +147,7 @@ namespace {
 
     // What crosses between the games, in neither's layout.
     struct Player {
+        int group = 0;     // the team (1 vs 3: the one 0, the three 1; 2 vs 2: 0 and 1)
         int character = 0; // 0 Mario, 1 Luigi, 2 Peach, 3 Yoshi, 4 Wario, 5 DK (both games)
         int port = 0;
         bool computer = false;
@@ -265,7 +268,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             }
         }
         const gpr player = mp2::PLAYERS + i * mp2::PLAYER_SIZE;
-        MEM_B(mp2::GROUP, player) = i;
+        MEM_B(mp2::GROUP, player) = p.group;
         MEM_B(mp2::CPU_DIFFICULTY, player) = p.difficulty;
         MEM_B(mp2::PORT, player) = p.port;
         MEM_B(mp2::CHARACTER, player) = character;
@@ -292,23 +295,27 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     }
     const int index = (int8_t)MEM_B(0, mp3::MINIGAME_INDEX);
     const int type = index >= 1 ? MEM_B((index - 1) * mp3::MINIGAME_SIZE, mp3::MINIGAME_TABLE) : -1;
-    if (type != mp3::TYPE_4P || mp2_state != Mp2::Parked) {
+    // MP2's minigame of the same kind, each by its explanation 0x60 (an ID of 30 or more).
+    const int same_kind = type == mp3::TYPE_4P ? 0x33 : type == mp3::TYPE_1V3 ? 0x47 : type == mp3::TYPE_2V2 ? 0x42 : 0;
+    if (same_kind == 0 || mp2_state != Mp2::Parked) {
         fprintf(stderr, "[combined] %.3f s: MP3's minigame 0x%02X, of type %d: MP3's own\n", seconds(), index, type);
         return;
     }
 
-    minigame.id = (int)env_or("COMBINED_MP2_MINIGAME", 0x33);
+    minigame.id = (int)env_or("COMBINED_MP2_MINIGAME", same_kind);
     for (int i = 0; i < 4; i++) {
         const gpr player = mp3::PLAYERS + i * mp3::PLAYER_SIZE;
         minigame.players[i] = Player{
+            .group = MEM_B(mp3::GROUP, player),
             .character = MEM_B(mp3::CHR, player),
             .port = MEM_B(mp3::PORT, player),
             .computer = (MEM_B(mp3::STAT, player) & 1) != 0,
             .difficulty = MEM_B(mp3::CPU_DIFFICULTY, player),
         };
     }
-    fprintf(stderr, "[combined] %.3f s: MP3's minigame 0x%02X -> MP2's 0x%02X; characters %d %d %d %d, computers %d%d%d%d\n",
-        seconds(), index, minigame.id, minigame.players[0].character, minigame.players[1].character,
+    fprintf(stderr, "[combined] %.3f s: MP3's minigame 0x%02X (type %d) -> MP2's 0x%02X; teams %d%d%d%d, characters %d %d %d %d,"
+        " computers %d%d%d%d\n", seconds(), index, type, minigame.id, minigame.players[0].group, minigame.players[1].group,
+        minigame.players[2].group, minigame.players[3].group, minigame.players[0].character, minigame.players[1].character,
         minigame.players[2].character, minigame.players[3].character, minigame.players[0].computer,
         minigame.players[1].computer, minigame.players[2].computer, minigame.players[3].computer);
 
