@@ -209,7 +209,7 @@ namespace {
         return true;
     }();
 
-    void set_flag(gpr flags, int flag, bool on) {
+    void set_flag(uint8_t* rdram, gpr flags, int flag, bool on) {
         const uint8_t bit = 1 << (flag % 8);
         uint8_t& byte = (uint8_t&)MEM_B(flag / 8, flags);
         byte = on ? (byte | bit) : (byte & ~bit);
@@ -275,8 +275,8 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
     }
     MEM_H(0, mp2::MINIGAME_INDEX) = (int16_t)minigame.id;
     MEM_B(0, mp2::SKIP_EXPLANATION) = 0;
-    set_flag(mp2::FLAGS_ARRAY, mp2::FLAG_NO_RESULTS, false);
-    set_flag(mp2::FLAGS_ARRAY, mp2::FLAG_NO_RESULTS_2, false);
+    set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_NO_RESULTS, false);
+    set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_NO_RESULTS_2, false);
     *overlay = mp2::explanation(minigame.id);
     *event = 0;
     *stat = mp2::EXPLANATION_STAT;
