@@ -23,6 +23,8 @@
 //   Item          the item won (coins_mg_bonus)    the player's bonusCoin, MP3's ID the board, which gives it
 //   Duel          the winner (0x800FC880)          bonusCoin, 10 the winner's     the board, which pays the stake
 //
+// A Duel plays without MP2's wager (as from its debug menu, not Mario Land): MP3's board has taken the stake and pays it.
+//
 // Each game's values cross only here, in its own layout, by the plain struct between them.
 //
 //   COMBINED_MP2            0 plays MP3's own minigames (1)
@@ -130,6 +132,10 @@ namespace {
         constexpr gpr DUEL_LOSER = addr(0x800F8C5C);     // s32
         constexpr gpr FLAGS_ARRAY = addr(0x800F8CD8);    // _SetFlag's bits, 8 a byte
         constexpr int FLAG_NO_RESULTS = 0xC, FLAG_NO_RESULTS_2 = 0x13; // either sends the minigame back, not to 0x70
+        // A Duel started from Mario Land (0x5B), the only one to set it: clear, a duel plays without a wager, taking
+        // and paying no coins of its own (each duel's init reads it into its mode word).
+        constexpr int FLAG_DUEL_WAGER = 0x17;
+        constexpr int FLAG_DEBUG = 0x19;                 // the debug menu's: a duel's masks and mode from its buttons
         constexpr gpr MINIGAME_TABLE = addr(0x800CAD90); // D_800CAD90, 8 bytes an ID from 1: s32 overlay, u8 type
         constexpr int MINIGAME_SIZE = 0x08;
         constexpr int TYPE_4P = 0, TYPE_1V3 = 1, TYPE_2V2 = 2, TYPE_BATTLE = 3, TYPE_ITEM = 4, TYPE_DUEL = 7;
@@ -417,6 +423,10 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(0, mp2::CURRENT_BOARD) = (int16_t)(minigame.id - mp2::DUEL_FIRST);
         MEM_H(0, mp2::DUEL_CHALLENGER) = (int16_t)(1 << minigame.player);
         MEM_H(0, mp2::DUEL_OPPONENTS) = (int16_t)(1 << minigame.opponent);
+        // MP3's board takes and pays the stake: the duel without a wager of its own.
+        set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_DUEL_WAGER, false);
+        set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_DEBUG, false);
+        // Not every duel sets these before it is decided: one that ends without (a reset's way out) is a draw.
         MEM_W(0, mp2::DUEL_WINNER) = -1;
         MEM_W(0, mp2::DUEL_LOSER) = -1;
         *overlay = playing;
