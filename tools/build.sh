@@ -42,7 +42,7 @@ survey=$(echo "$objs" | grep '/survey\.cpp\.o$' || true)
 objcopy --redefine-sym mp_survey_goto=mp2_survey_goto "${survey:?no survey.cpp.o}" build/mp2_survey.o
 objs=$(echo "$objs" | sed "s|^$survey\$|build/mp2_survey.o|")
 ld.lld -r -o build/mp2_raw.o $objs --whole-archive ${patches:?no libPatchesLib.a} $b/libRecompiledFuncs.a --no-whole-archive
-nm -u build/mp2_raw.o | grep -q ' mp_survey_goto$' || { echo "mp2_all.o: no call of mp_survey_goto left to hook"; exit 1; }
+nm -u build/mp2_raw.o | grep ' mp_survey_goto$' > /dev/null || { echo "mp2_all.o: no call of mp_survey_goto left to hook"; exit 1; }
 # The four names combined.cpp calls, found by their mangled forms (C++ or C linkage), each to be one defined function.
 renames=(--redefine-sym mp_survey_goto=mp2_goto_hook)
 for name in register_overlays register_patches recomp_entrypoint get_entrypoint_address aspMain_run; do
