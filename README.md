@@ -1,7 +1,8 @@
 # Mario Party combined recomp
 
 One desktop program holding two recompiled games, Mario Party 3 (the host) and Mario Party 2 (a guest), both alive at
-once: an MP3 party's 4-player minigame is played in MP2, and its coins go back to the MP3 board.
+once: an MP3 party's minigame roulette draws from MP3's and MP2's minigames of each kind (free-for-all, 1 vs 3, 2 vs
+2), an MP2 one it lands on is played in MP2, and its coins go back to the MP3 board.
 
 - `lib/mario-party-3-recomp`, `lib/mario-party-2-recomp`: the two recomps, as they are, at their own pins. Both pin the
   same N64ModernRuntime, RT64 and RecompFrontend.
@@ -10,9 +11,13 @@ once: an MP3 party's 4-player minigame is played in MP2, and its coins go back t
   is listed in the patch's own comments: the game's RDRAM, its scheduler queue, external and blocked messages, timers,
   VI/SP/DP/AI/SI events, audio rate, overlay and function tables, ROM, save, current game and RSP microcode.
 - `src/combined.cpp`: how the two games meet (its header). MP2 boots once at MP3's first frame and waits at its first
-  overlay trip, before it shows anything. An MP3 board going to a 4-player minigame's instructions switches to MP2,
-  which goes to its minigame's explanation with MP3's players; the minigame's coins come back into MP3's players, and
-  MP3 goes on to its own minigame results. Both games' omOvlGotoEx hooks (each game's `mp_survey_goto`) reach it first.
+  overlay trip, before it shows anything. An MP3 board going to the instructions of an MP2 minigame its roulette landed
+  on switches to MP2, which goes to that minigame's explanation with MP3's players; the minigame's coins come back into
+  MP3's players, and MP3 goes on to its own minigame results. Both games' omOvlGotoEx hooks (each game's
+  `mp_survey_goto`) reach it first.
+- `mp3-patches/roulette.c`: MP3's minigame roulette, its pool of each kind MP3's minigames and all of MP2's, each shown
+  by its own name; MP2's go into MP3's history of recent minigames, so MP3's rule against repeats covers them too.
+  `tools/build.sh` adds it to MP3's patches for the combined program only (the plain MP3 build goes first, without it).
 - `tools/build.sh`: the Linux build (in MP3's `tools/docker/Dockerfile.linux` image); `tools/apply_runtime_patches.sh`
   patches the runtimes first.
 

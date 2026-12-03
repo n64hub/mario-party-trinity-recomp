@@ -6,8 +6,10 @@
 #      meet MP3's. Four are kept, renamed mp2_*, for src/combined.cpp: its overlays' and patches' registration, its
 #      entrypoint (and its address) and its audio microcode. What it calls outside itself (the runtime, RT64,
 #      RecompFrontend, libc) is MP3's;
-#   3. MP3, by its own CMakeLists.txt with cmake/inject.cmake, adding build/mp2_all.o and src/combined.cpp, into
-#      build/combined, and plain MP3 (no MP2) into build/plain, for the size the guest adds.
+#   3. plain MP3 (no MP2) into build/plain, for the size the guest adds (COMBINED_PLAIN=0 leaves it out), then MP3 by
+#      its own CMakeLists.txt with cmake/inject.cmake, adding build/mp2_all.o and src/combined.cpp, and with
+#      mp3-patches/*.c among its patches (copied into its patches/ as combined_*.c, which its Makefile takes, and
+#      taken out again before a plain build), into build/combined.
 # The ROMs: lib/mario-party-{2,3}-recomp/roms/marioparty{2,3}.us.z64, never in git.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -67,17 +69,37 @@ step "MP3: recompile"
 mp3=lib/mario-party-3-recomp
 (cd $mp3 && bash tools/recompile.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)
 
+# The combined program's own MP3 patches, in MP3's patches/ for its build only. A plain build's patches.elf is linked
+# again without them: its Makefile relinks for a newer object, not for one gone.
+combined_patches() {
+    local f dest changed=0
+    for f in mp3-patches/*.c; do
+        dest=$mp3/patches/combined_$(basename "$f")
+        if [ "$1" = in ]; then
+            cmp -s "$f" "$dest" || { cp "$f" "$dest"; changed=1; }
+        elif [ -e "$dest" ]; then
+            rm -f "$dest" "${dest%.c}.o" "${dest%.c}.d"
+            changed=1
+        fi
+    done
+    if [ $changed = 1 ]; then rm -f $mp3/patches/patches.elf; fi
+}
+
+if [ "${COMBINED_PLAIN:-1}" = 1 ]; then
+    step "MP3 alone (build/plain), for the size"
+    combined_patches out
+    cmake -S $mp3 -B build/plain "${cc_args[@]}" > build/plain-cmake.log 2>&1 || { tail -20 build/plain-cmake.log; exit 1; }
+    ninja -C build/plain MarioParty3Recompiled > build/plain-build.log 2>&1 ||
+        { grep -E ' error|FAILED|undefined' build/plain-build.log | head -30; exit 1; }
+fi
+
 step "MP3 with MP2 (build/combined)"
+combined_patches in
 cmake -S $mp3 -B build/combined "${cc_args[@]}" -DCMAKE_PROJECT_MarioParty3Recompiled_INCLUDE="$root/cmake/inject.cmake" \
     -DCOMBINED_MP2_OBJECT="$root/build/mp2_all.o" > build/combined-cmake.log 2>&1 || { tail -20 build/combined-cmake.log; exit 1; }
 ninja -k 0 -C build/combined MarioParty3Recompiled > build/combined-build.log 2>&1 ||
     { grep -E ' error|FAILED|undefined|multiple definition' build/combined-build.log | head -60; exit 1; }
-
 if [ "${COMBINED_PLAIN:-1}" = 1 ]; then
-    step "MP3 alone (build/plain), for the size"
-    cmake -S $mp3 -B build/plain "${cc_args[@]}" > build/plain-cmake.log 2>&1 || { tail -20 build/plain-cmake.log; exit 1; }
-    ninja -C build/plain MarioParty3Recompiled > build/plain-build.log 2>&1 ||
-        { grep -E ' error|FAILED|undefined' build/plain-build.log | head -30; exit 1; }
     ls -l build/plain/MarioParty3Recompiled build/combined/MarioParty3Recompiled
     size build/plain/MarioParty3Recompiled build/combined/MarioParty3Recompiled
 fi

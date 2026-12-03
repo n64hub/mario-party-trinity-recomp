@@ -7,15 +7,17 @@
 // the logos, 0x57) reaches the hook at its omOvlGotoEx (mp2_goto_hook), which parks it there and switches back to MP3.
 // Nothing of it has been shown or heard by then.
 //
+// MP3's roulette (mp3-patches/roulette.c) draws a free-for-all, 1 vs 3 or 2 vs 2 minigame from one pool of the kind,
+// MP3's and MP2's, each shown by its own name, and tells this program which it landed on (combined_roulette_landed).
 // MP3's board leaves for a minigame with the screen faded to black and its music faded out, by its boardcall overlay
-// (0x47) calling the minigame's instructions (0x70) (lib/marioparty3's ovl_80_shared_board). For a party's minigame of
-// a kind MP2 has (4-player, 1 vs 3, 2 vs 2, Battle, Item and Duel), the hook at MP3's omOvlGotoEx
-// (__wrap_mp_survey_goto, the linker's --wrap of MP3's survey hook) switches to MP2 there instead, with MP3's players:
-// their characters, controllers, which ones the computer plays and how well, and what the kind needs (the Battle's pot,
-// the Item minigame's player, the Duel's two). MP2 takes them where it was parked and goes to the minigame as its own
-// board would: its explanation screen (0x5F/0x60), or for a Duel its overlay. When the minigame leaves, the hook reads
-// its outcome from MP2's memory, parks MP2 there for the next one and switches back, and MP3 goes on as after its own
-// minigame of that kind, which pays by its own rules:
+// (0x47) calling the minigame's instructions (0x70) (lib/marioparty3's ovl_80_shared_board). For a party's minigame
+// MP2 plays (a 4-player, 1 vs 3 or 2 vs 2 one of MP2's the roulette landed on, and a Battle, Item or Duel), the hook at
+// MP3's omOvlGotoEx (__wrap_mp_survey_goto, the linker's --wrap of MP3's survey hook) switches to MP2 there instead,
+// with MP3's players: their characters, controllers, which ones the computer plays and how well, and what the kind
+// needs (the Battle's pot, the Item minigame's player, the Duel's two). MP2 takes them where it was parked and goes to
+// the minigame as its own board would: its explanation screen (0x5F/0x60), or for a Duel its overlay. When the
+// minigame leaves, the hook reads its outcome from MP2's memory, parks MP2 there for the next one and switches back,
+// and MP3 goes on as after its own minigame of that kind, which pays by its own rules:
 //
 //   kind          from MP2 (gPlayers)              into MP3 (GwPlayer)            MP3 goes to
 //   4P, 1v3, 2v2  coins_mg, coins_mg_bonus         gameCoin, bonusCoin            its minigame results (0x71)
@@ -27,10 +29,11 @@
 //
 // Each game's values cross only here, in its own layout, by the plain struct between them.
 //
-//   COMBINED_MP2            0 plays MP3's own minigames (1)
-//   COMBINED_MP2_MINIGAME   the MP2 minigame played, its ID (GwSystem's chosenMinigameIndex), in place of MP2's of the
-//                           same kind, when it is of that kind: 4-player 0x33 (Hexagon Heat), 1 vs 3 0x47, 2 vs 2 0x42,
-//                           Battle 0x08 (Bumper Balloon Cars), Item 0x04 (Hammer Slammer), Duel 0x3B (Western Land's)
+//   COMBINED_MP2            the roulette's pools: 0 MP3's minigames alone (and MP3's own Battle, Item and Duel), 1
+//                           MP3's and MP2's (1), 2 MP2's alone (for a test, an MP2 one every time)
+//   COMBINED_MP2_MINIGAME   the MP2 Battle, Item or Duel minigame played, its ID (GwSystem's chosenMinigameIndex), in
+//                           place of MP2's of the same kind, when it is of that kind: Battle 0x08 (Bumper Balloon Cars),
+//                           Item 0x04 (Hammer Slammer), Duel 0x3B (Western Land's)
 //   COMBINED_MP2_ROM        MP2's ROM (marioparty2.us.z64 in the working directory)
 //
 // Each step prints its time, the process's memory and both games' frame counts to stderr, "[combined] ...".
@@ -93,7 +96,9 @@ namespace {
         constexpr gpr MINIGAME_TABLE = addr(0x800A6D44); // MinigameTable[], 0x14 bytes each, the type its first byte
         constexpr int MINIGAME_SIZE = 0x14;
         constexpr int GROUP = 0x00;                      // the team
-        constexpr int TYPE_4P = 0, TYPE_1V3 = 1, TYPE_2V2 = 2, TYPE_BATTLE = 3, TYPE_DUEL = 4, TYPE_ITEM = 5;
+        // The table's types, not the roulette's kinds (enums.h's MINIGAME_TYPE, 0 4P 1 1v3 2 2v2): its 1 vs 3
+        // minigames (1 to 0x0A) are 2, its 2 vs 2 ones (0x0B to 0x14) 1.
+        constexpr int TYPE_4P = 0, TYPE_1V3 = 2, TYPE_2V2 = 1, TYPE_BATTLE = 3, TYPE_DUEL = 4, TYPE_ITEM = 5;
         constexpr int32_t BOARDCALL = 0x47, INSTRUCTIONS = 0x70, RESULTS = 0x71, BATTLE_RESULTS = 0x74;
         constexpr int32_t RESULTS_STAT = 0x12;           // what the instructions leave for a party minigame's results
         constexpr int16_t DUEL_WIN = 10;                 // the winner's bonusCoin (MBKettouResultExec)
@@ -251,6 +256,7 @@ namespace {
         int winner = -1;   // Duel: -1 a draw
     };
     Minigame minigame;
+    int landed = 0; // the MP2 minigame the roulette landed on, its ID, until MP3 leaves for it (0: MP3's)
 
     enum class Mp2 { Off, Booting, Parked, Playing };
     Mp2 mp2_state = Mp2::Off;
@@ -315,10 +321,33 @@ namespace {
         return true;
     }();
 
+    long pools() {
+        static const long mode = env_or("COMBINED_MP2", 1);
+        return mode;
+    }
+
     void set_flag(uint8_t* rdram, gpr flags, int flag, bool on) {
         const uint8_t bit = 1 << (flag % 8);
         uint8_t& byte = (uint8_t&)MEM_B(flag / 8, flags);
         byte = on ? (byte | bit) : (byte & ~bit);
+    }
+}
+
+// The roulette's natives (mp3-patches/roulette.c). combined_roulette_mp2(): its pools' MP2 part, 0 none, 1 MP2's with
+// MP3's, 2 MP2's alone (COMBINED_MP2), none while MP2 is not there to play them.
+extern "C" void combined_roulette_mp2(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->r2 = mp2_state == Mp2::Off ? 0 : pools();
+}
+
+// combined_roulette_landed(id): the minigame it landed on, its MP2 ID, or 0 for MP3's.
+extern "C" void combined_roulette_landed(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    landed = (int32_t)ctx->r4;
+    if (landed != 0) {
+        fprintf(stderr, "[combined] %.3f s: the roulette landed on MP2's minigame 0x%02X\n", seconds(), landed);
+    } else {
+        fprintf(stderr, "[combined] %.3f s: the roulette landed on one of MP3's\n", seconds());
     }
 }
 
@@ -522,15 +551,20 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     const int index = (int8_t)MEM_B(0, mp3::MINIGAME_INDEX);
     const int type = index >= 1 ? MEM_B((index - 1) * mp3::MINIGAME_SIZE, mp3::MINIGAME_TABLE) : -1;
     const Kind kind = mp3_kind(rdram, type);
-    if (kind == Kind::None || mp2_state != Mp2::Parked) {
-        fprintf(stderr, "[combined] %.3f s: MP3's minigame 0x%02X, of type %d: MP3's own, %s\n", seconds(), index, type,
-            memory().c_str());
+    // A 4-player, 1 vs 3 or 2 vs 2 minigame is MP2's when the roulette landed on one of MP2's, MP3's first of the kind
+    // standing in for it as the minigame_index; a Battle, Item or Duel always is.
+    const bool pooled = kind == Kind::FourPlayer || kind == Kind::OneVsThree || kind == Kind::TwoVsTwo;
+    const int id = landed;
+    landed = 0;
+    if (kind == Kind::None || (pooled && id == 0) || mp2_state != Mp2::Parked) {
+        fprintf(stderr, "[combined] %.3f s: MP3's minigame 0x%02X, of type %d%s: MP3's own, %s\n", seconds(), index, type,
+            id != 0 ? ", MP2's landed on but its teams or MP2 not there" : "", memory().c_str());
         return;
     }
 
     minigame = Minigame{
         .kind = kind,
-        .id = (int)env_or("COMBINED_MP2_MINIGAME", 0),
+        .id = pooled ? id : (int)env_or("COMBINED_MP2_MINIGAME", 0),
         .pot = (int16_t)MEM_H(0, mp3::BATTLE_POT),
         .player = (int8_t)MEM_B(0, mp3::CURRENT_PLAYER),
         .opponent = (int16_t)MEM_H(0, mp3::DUEL_OPPONENT),
@@ -547,13 +581,13 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
             .coins = (int16_t)MEM_H(mp3::COIN, player),
         };
     }
-    fprintf(stderr, "[combined] %.3f s: MP3's %s minigame 0x%02X (type %d) -> MP2's; teams %d%d%d%d, characters %d %d %d %d,"
-        " computers %d%d%d%d, player %d, opponent %d, pot %d, stake %d\n", seconds(), kind_names[(int)kind], index, type,
-        minigame.players[0].group, minigame.players[1].group, minigame.players[2].group, minigame.players[3].group,
-        minigame.players[0].character, minigame.players[1].character, minigame.players[2].character,
-        minigame.players[3].character, minigame.players[0].computer, minigame.players[1].computer,
-        minigame.players[2].computer, minigame.players[3].computer, minigame.player, minigame.opponent, minigame.pot,
-        minigame.stake);
+    fprintf(stderr, "[combined] %.3f s: MP3's %s minigame 0x%02X (type %d) -> MP2's 0x%02X; teams %d%d%d%d, characters"
+        " %d %d %d %d, computers %d%d%d%d, player %d, opponent %d, pot %d, stake %d\n", seconds(), kind_names[(int)kind],
+        index, type, minigame.id, minigame.players[0].group, minigame.players[1].group, minigame.players[2].group,
+        minigame.players[3].group, minigame.players[0].character, minigame.players[1].character,
+        minigame.players[2].character, minigame.players[3].character, minigame.players[0].computer,
+        minigame.players[1].computer, minigame.players[2].computer, minigame.players[3].computer, minigame.player,
+        minigame.opponent, minigame.pot, minigame.stake);
 
     mark = std::chrono::steady_clock::now();
     switch_slot(rdram, 1, "MP3's minigame");
