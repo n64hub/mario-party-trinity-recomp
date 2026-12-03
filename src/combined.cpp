@@ -67,7 +67,9 @@ namespace {
         constexpr gpr MINIGAME_TABLE = addr(0x800A6D44); // MinigameTable[], 0x14 bytes each, the type its first byte
         constexpr int MINIGAME_SIZE = 0x14;
         constexpr int GROUP = 0x00;                      // the team, in 1 vs 3 and 2 vs 2
-        constexpr int TYPE_4P = 0, TYPE_1V3 = 1, TYPE_2V2 = 2;
+        // The table's types, not the roulette's kinds (enums.h's MINIGAME_TYPE, 0 4P 1 1v3 2 2v2): its 1 vs 3
+        // minigames (1 to 0x0A) are 2, its 2 vs 2 ones (0x0B to 0x14) 1.
+        constexpr int TYPE_4P = 0, TYPE_1V3 = 2, TYPE_2V2 = 1;
         constexpr int32_t BOARDCALL = 0x47, INSTRUCTIONS = 0x70, RESULTS = 0x71;
         constexpr int32_t RESULTS_STAT = 0x12;           // what the instructions leave for a party minigame's results
     }
