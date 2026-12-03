@@ -35,9 +35,16 @@ echo "$objs" | sed "s|$b/CMakeFiles/MarioParty2Recompiled.dir/||" | tr '\n' ' ';
 patches=$(find $b -name 'libPatchesLib.a' | head -1)
 # The patches before the recompiled code: a patched function is weak in both, and the first one linked is the one kept,
 # as in MP2's own link.
+# MP2's hook at omOvlGotoEx's start (its src/game/survey.cpp, called by a hook in its us.toml) is where the combined
+# program takes MP2 to a minigame and back (src/combined.cpp): its definition is renamed mp2_survey_goto before the
+# link, and the recompiled code's call of it, left outside the object, mp2_goto_hook after, which combined.cpp defines.
+survey=$(echo "$objs" | grep '/survey\.cpp\.o$' || true)
+objcopy --redefine-sym mp_survey_goto=mp2_survey_goto "${survey:?no survey.cpp.o}" build/mp2_survey.o
+objs=$(echo "$objs" | sed "s|^$survey\$|build/mp2_survey.o|")
 ld.lld -r -o build/mp2_raw.o $objs --whole-archive ${patches:?no libPatchesLib.a} $b/libRecompiledFuncs.a --no-whole-archive
+nm -u build/mp2_raw.o | grep -q ' mp_survey_goto$' || { echo "mp2_all.o: no call of mp_survey_goto left to hook"; exit 1; }
 # The four names combined.cpp calls, found by their mangled forms (C++ or C linkage), each to be one defined function.
-renames=()
+renames=(--redefine-sym mp_survey_goto=mp2_goto_hook)
 for name in register_overlays register_patches recomp_entrypoint get_entrypoint_address aspMain_run; do
     sym=$(nm --defined-only build/mp2_raw.o | awk '$2 == "T" || $2 == "W" { print $3 }' |
         grep -E "(^|[0-9])${name}(E?v|Ev|P[A-Za-z0-9_]*)?$" || true)
@@ -52,7 +59,7 @@ objcopy "${renames[@]}" build/mp2_raw.o build/mp2_renamed.o
 # with MP3's, one copy and one state.
 nm --defined-only build/mp2_renamed.o | awk '($2 ~ /^[TDBRGS]$/ || ($2 ~ /^[WV]$/ && $3 !~ /^(_Z|DW.|__)/)) && $3 !~ /^mp2_/ { print $3 }' > build/mp2_local.txt
 objcopy --localize-symbols=build/mp2_local.txt build/mp2_renamed.o build/mp2_all.o
-rm build/mp2_raw.o build/mp2_renamed.o
+rm build/mp2_raw.o build/mp2_renamed.o build/mp2_survey.o
 echo "  $(wc -l < build/mp2_local.txt) names made local; $(nm -u build/mp2_all.o | wc -l) taken from MP3's program"
 size build/mp2_all.o
 
