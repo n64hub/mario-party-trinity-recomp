@@ -33,7 +33,9 @@ objs=$(find $b/CMakeFiles/MarioParty2Recompiled.dir -name '*.o' ! -name 'main.cp
     ! -name 'window_icon_bmp.c.o' | sort)
 echo "$objs" | sed "s|$b/CMakeFiles/MarioParty2Recompiled.dir/||" | tr '\n' ' '; echo
 patches=$(find $b -name 'libPatchesLib.a' | head -1)
-ld.lld -r -o build/mp2_raw.o $objs --whole-archive $b/libRecompiledFuncs.a ${patches:+$patches} --no-whole-archive
+# The patches before the recompiled code: a patched function is weak in both, and the first one linked is the one kept,
+# as in MP2's own link.
+ld.lld -r -o build/mp2_raw.o $objs --whole-archive ${patches:?no libPatchesLib.a} $b/libRecompiledFuncs.a --no-whole-archive
 # The four names combined.cpp calls, found by their mangled forms (C++ or C linkage), each to be one defined function.
 renames=()
 for name in register_overlays register_patches recomp_entrypoint get_entrypoint_address aspMain_run; do
