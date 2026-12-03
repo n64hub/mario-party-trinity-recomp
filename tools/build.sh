@@ -45,9 +45,10 @@ for name in register_overlays register_patches recomp_entrypoint get_entrypoint_
 done
 objcopy "${renames[@]}" build/mp2_raw.o build/mp2_renamed.o
 # Every other strong name of MP2's own made local, and its weak C names (the recompiled code's, recomp_entrypoint's
-# kind). Weak C++ ones (inline functions and templates of the headers both games share, and the static data some hold)
-# stay global, so they merge with MP3's, one copy and one state.
-nm --defined-only build/mp2_renamed.o | awk '($2 ~ /^[TDBRGS]$/ || ($2 ~ /^[WV]$/ && $3 !~ /^_Z/)) && $3 !~ /^mp2_/ { print $3 }' > build/mp2_local.txt
+# kind) but the compiler's own (DW.ref.__gxx_personality_v0, __*), which libstdc++ shares. Weak C++ ones (inline
+# functions and templates of the headers both games share, and the static data some hold) stay global, so they merge
+# with MP3's, one copy and one state.
+nm --defined-only build/mp2_renamed.o | awk '($2 ~ /^[TDBRGS]$/ || ($2 ~ /^[WV]$/ && $3 !~ /^(_Z|DW.|__)/)) && $3 !~ /^mp2_/ { print $3 }' > build/mp2_local.txt
 objcopy --localize-symbols=build/mp2_local.txt build/mp2_renamed.o build/mp2_all.o
 rm build/mp2_raw.o build/mp2_renamed.o
 echo "  $(wc -l < build/mp2_local.txt) names made local; $(nm -u build/mp2_all.o | wc -l) taken from MP3's program"
