@@ -47,6 +47,8 @@ extern "C" gpr mp2_get_entrypoint_address();
 extern "C" RspExitReason mp2_aspMain_run(uint8_t* rdram, uint32_t ucode_addr);
 extern "C" void mp2_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat);
 extern "C" void __real_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat);
+// MP3's main.cpp's reading of the audio queue (osAiGetLength's): the frames queued less a retrace.
+size_t get_frames_remaining();
 
 namespace {
     const std::u8string mp2_game_id = u8"marioparty2.n64.us.1.0";
@@ -179,6 +181,17 @@ namespace {
             ultramodern::slots::active(), recomp::slots::last_switch_us(), memory().c_str());
     }
 
+    // MP2's own reading of the audio queue (its main.cpp's get_frames_remaining), from MP3's, while MP2 runs
+    // (ultramodern::slots::set_frames_remaining): the frames queued less three retraces, and never more than one. MP2's
+    // audio manager makes each buffer a retrace's frames less this, so it keeps about two retraces more queued than
+    // with MP3's, which left it 7 ms: every stall of its audio thread longer than that played silence.
+    size_t mp2_frames_remaining() {
+        const size_t retrace = ultramodern::slots::audio_frequency() / 60;
+        const size_t queued_less_one = get_frames_remaining();
+        const size_t remaining = queued_less_one > 2 * retrace ? queued_less_one - 2 * retrace : 0;
+        return remaining < retrace ? remaining : retrace;
+    }
+
     void boot_mp2(uint8_t* rdram) {
         static recomp::GameEntry entry{
             .rom_hash = 0xd2dbfb3b4d7a5e81ULL,
@@ -193,6 +206,7 @@ namespace {
         };
         recomp::register_game(entry);
         recomp::slots::set_slot_game(1, mp2_game_id, register_mp2);
+        ultramodern::slots::set_frames_remaining(1, mp2_frames_remaining);
         mp2_state = Mp2::Booting;
         mark = std::chrono::steady_clock::now();
         switch_slot(rdram, 1, "MP2's boot");

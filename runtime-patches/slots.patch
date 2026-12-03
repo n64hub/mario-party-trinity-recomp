@@ -309,7 +309,7 @@ index da24a61..e876939 100644
  
  #undef MOODYCAMEL_DELETE_FUNCTION
  #define MOODYCAMEL_DELETE_FUNCTION = delete
-@@ -171,6 +172,27 @@ void set_callbacks(
+@@ -171,6 +172,31 @@ void set_callbacks(
      const error_handling::callbacks_t& error_handling_callbacks,
      const threads::callbacks_t& threads_callbacks
  );
@@ -331,6 +331,10 @@ index da24a61..e876939 100644
 +    void swap_messages(int from, int to);
 +    void swap_running_queue(int from, int to);
 +    void swap_audio(int from, int to);
++    // A slot's own reading of the audio queue (audio_callbacks_t's get_frames_remaining) while it runs, for a game whose
++    // audio manager keeps a margin of its own: nullptr for the one the host registered. And the game's audio rate.
++    void set_frames_remaining(int slot, audio_callbacks_t::get_samples_remaining_t* frames_remaining);
++    uint32_t audio_frequency();
 +    void timer_switch_begin(int from, int to);
 +    void timer_switch_end();
 +}
@@ -341,15 +345,30 @@ diff --git a/ultramodern/src/audio.cpp b/ultramodern/src/audio.cpp
 index 212234e..e417a50 100644
 --- a/ultramodern/src/audio.cpp
 +++ b/ultramodern/src/audio.cpp
-@@ -6,6 +6,12 @@
+@@ -6,6 +6,27 @@
  static uint32_t sample_rate = 48000;
  
  static ultramodern::audio_callbacks_t audio_callbacks;
 +static uint32_t sample_rate_slots[ultramodern::slots::max_slots] = { 48000, 48000 };
++// Each slot's reading of the queue (set_frames_remaining), nullptr for the host's, kept in host_frames_remaining.
++static ultramodern::audio_callbacks_t::get_samples_remaining_t* frames_remaining_slots[ultramodern::slots::max_slots] = {};
++static ultramodern::audio_callbacks_t::get_samples_remaining_t* host_frames_remaining = nullptr;
++
++void ultramodern::slots::set_frames_remaining(int slot, audio_callbacks_t::get_samples_remaining_t* frames_remaining) {
++    frames_remaining_slots[slot] = frames_remaining;
++}
++
++uint32_t ultramodern::slots::audio_frequency() {
++    return sample_rate;
++}
 +
 +void ultramodern::slots::swap_audio(int from, int to) {
 +    sample_rate_slots[from] = sample_rate;
 +    ultramodern::set_audio_frequency(sample_rate_slots[to]);
++    if (host_frames_remaining == nullptr) {
++        host_frames_remaining = audio_callbacks.get_frames_remaining;
++    }
++    audio_callbacks.get_frames_remaining = frames_remaining_slots[to] ? frames_remaining_slots[to] : host_frames_remaining;
 +}
  
  void ultramodern::set_audio_callbacks(const ultramodern::audio_callbacks_t& callbacks) {
