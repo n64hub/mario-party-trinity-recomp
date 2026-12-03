@@ -13,6 +13,7 @@
 #include <cinttypes>
 #include <cstdio>
 #include <cstdlib>
+#include <chrono>
 #include <cstring>
 #include <fstream>
 #include <string>
@@ -74,6 +75,13 @@ namespace {
         recomp::set_rom_contents(std::move(rom));
     }
 
+    const auto started = std::chrono::steady_clock::now();
+
+    // Seconds since the program started, to match the switches with a run's shots.
+    double seconds() {
+        return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    }
+
     long frames[ultramodern::slots::max_slots]{};
     long trips = 0;
     long since = 0;
@@ -81,12 +89,14 @@ namespace {
     void switch_slot(uint8_t* rdram, int to) {
         const int from = ultramodern::slots::active();
         const long before = rss_kib();
-        fprintf(stderr, "[combined] switch %d -> %d at MP3 frame %ld, MP2 frame %ld, RSS %ld MiB\n",
-            from, to, frames[0], frames[1], before / 1024);
+        fprintf(stderr, "[combined] %.2f s: switch %d -> %d at MP3 frame %ld, MP2 frame %ld, RSS %ld MiB\n",
+            seconds(), from, to, frames[0], frames[1], before / 1024);
+        // Reset before the switch: the other game counts its frames while this thread waits in switch_to.
+        since = 0;
         recomp::slots::switch_to(rdram, to);
         // Back in `from`, after the other game ran and switched back: the time printed is that switch's, back here.
-        fprintf(stderr, "[combined] back in %d: the switch back took %" PRIu64 " us; RSS %ld MiB\n",
-            from, recomp::slots::last_switch_us(), rss_kib() / 1024);
+        fprintf(stderr, "[combined] %.2f s: back in %d: the switch back took %" PRIu64 " us; RSS %ld MiB\n",
+            seconds(), from, recomp::slots::last_switch_us(), rss_kib() / 1024);
         since = 0;
     }
 
