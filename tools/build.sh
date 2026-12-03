@@ -14,6 +14,8 @@ cd "$(dirname "$0")/.."
 root="$PWD"
 git config --global --add safe.directory '*'
 mkdir -p build
+# The runtimes patched here, in the image (cmake): the build host runs this script before it, where it may have none.
+bash tools/apply_runtime_patches.sh
 cc_args=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
     -DPATCHES_C_COMPILER=clang -DPATCHES_LD=ld.lld -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
 step() { echo "== $* ($(date +%T))"; }
