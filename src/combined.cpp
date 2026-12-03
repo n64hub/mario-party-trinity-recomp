@@ -309,11 +309,26 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     }
     const int index = (int8_t)MEM_B(0, mp3::MINIGAME_INDEX);
     const int type = index >= 1 ? MEM_B((index - 1) * mp3::MINIGAME_SIZE, mp3::MINIGAME_TABLE) : -1;
+    // The teams MP3 made, by their sizes: four of one (each alone), a three and a one, or two and two. A board's own
+    // event (a Game Guy's or Bowser's, one player against the rest) makes its own, whatever the minigame's type, and
+    // MP3's results pay by the type: one whose teams are not the type's is MP3's own.
+    int team_sizes[4] = {};
+    for (int i = 0; i < 4; i++) {
+        team_sizes[MEM_B(mp3::GROUP, mp3::PLAYERS + i * mp3::PLAYER_SIZE) & 3]++;
+    }
+    int alone = 0, pairs = 0, threes = 0;
+    for (int size : team_sizes) {
+        alone += size == 1;
+        pairs += size == 2;
+        threes += size == 3;
+    }
+    const int teams_type = alone == 4 ? mp3::TYPE_4P : threes == 1 ? mp3::TYPE_1V3 : pairs == 2 ? mp3::TYPE_2V2 : -1;
     // MP2's minigame of the same kind, each by its explanation 0x60 (an ID of 30 or more).
-    const int same_kind = type == mp3::TYPE_4P ? 0x33 : type == mp3::TYPE_1V3 ? 0x47 : type == mp3::TYPE_2V2 ? 0x42 : 0;
+    const int same_kind = type != teams_type ? 0 :
+        type == mp3::TYPE_4P ? 0x33 : type == mp3::TYPE_1V3 ? 0x47 : type == mp3::TYPE_2V2 ? 0x42 : 0;
     if (same_kind == 0 || mp2_state != Mp2::Parked) {
-        fprintf(stderr, "[combined] %.3f s: MP3's minigame 0x%02X, of type %d: MP3's own, %s\n", seconds(), index, type,
-            memory().c_str());
+        fprintf(stderr, "[combined] %.3f s: MP3's minigame 0x%02X, of type %d (its teams' %d): MP3's own, %s\n", seconds(),
+            index, type, teams_type, memory().c_str());
         return;
     }
 
