@@ -8,5 +8,12 @@ function(combined_add_guest)
     # MP3's hook at omOvlGotoEx's start (its src/game/survey.cpp) reaches combined.cpp's __wrap_mp_survey_goto first,
     # which calls MP3's own as __real_mp_survey_goto: where a board's minigame goes to MP2 instead.
     target_link_options(MarioParty3Recompiled PRIVATE "-Wl,--wrap=mp_survey_goto")
+    # MP3's hooks of functions mp3-patches replaces (COMBINED_HOOKS, tools/build.sh's combined_hooks), whose patch does
+    # the hook's work itself: the game's run and the patches' each define recomp_hooked_function_replaced_by_a_patch_<name>
+    # beside such a function, to fail the link, so the patches' one is renamed (the name is a macro once pasted).
+    foreach(func IN LISTS COMBINED_HOOKS)
+        target_compile_definitions(PatchesLib PRIVATE
+            "recomp_hooked_function_replaced_by_a_patch_${func}=combined_patch_does_the_hook_of_${func}")
+    endforeach()
 endfunction()
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL combined_add_guest)

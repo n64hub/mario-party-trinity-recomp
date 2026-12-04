@@ -89,24 +89,32 @@ combined_patches() {
 # MP3's hooks ([[patches.hook]] in its us.toml) of a function a combined patch replaces: the patch does their work
 # itself (mp3-patches/roulette.c calls recomp_hud_cursor_at, as MP3's hook of its roulette does), and the hook would
 # never be reached, which MP3's patches.toml refuses by its hook_configs check. So for the combined build the patches'
-# run reads us.combined.toml, us.toml without those hooks, and patches.toml names it there; out puts both back.
+# run reads us.combined.toml, us.toml without those hooks, and patches.toml names it there; out puts both back. The
+# link's check of the same (N64Recomp's recomp_hooked_function_replaced_by_a_patch_<name>, defined by both the game's
+# run and the patches') is left to plain MP3's build too: the functions are listed in build/combined_hooks.txt, for
+# cmake/inject.cmake to rename the patches' symbol of each.
 combined_hooks() {
     if [ "$1" != in ]; then
-        rm -f $mp3/us.combined.toml
+        rm -f $mp3/us.combined.toml build/combined_hooks.txt
         git -C $mp3 checkout -q -- patches.toml
         return
     fi
     local patched
     patched=" $(grep -ho 'RECOMP_PATCH [^(]*(' mp3-patches/*.c | sed 's/($//' | awk '{print $NF}' | sort -u | paste -sd' ') "
+    rm -f build/combined_hooks.txt
     # A table ([[...]] or [...]) and the lines up to the next one go together, dropped together where it is a hook of a
     # patched function (the comments heading the table after it with it: this copy is only read for the check).
     awk -v patched="$patched" '
-        function flush() { if (!(hook && index(patched, " " fn " "))) printf "%s", buf; buf = ""; hook = 0; fn = "" }
+        function flush() {
+            if (hook && index(patched, " " fn " ")) print fn > "build/combined_hooks.txt"; else printf "%s", buf
+            buf = ""; hook = 0; fn = ""
+        }
         /^\[/ { flush(); hook = ($0 ~ /^\[\[patches\.hook\]\]/) }
         hook && /^func *=/ { fn = $0; sub(/^func *= *"/, "", fn); sub(/".*/, "", fn) }
         { buf = buf $0 "\n" }
         END { flush() }
     ' $mp3/us.toml > build/us.combined.toml
+    touch build/combined_hooks.txt
     cmp -s build/us.combined.toml $mp3/us.combined.toml || { cp build/us.combined.toml $mp3/us.combined.toml; touch $mp3/patches.toml; }
     if ! grep -q '^hook_configs = \[ "us.combined.toml" \]' $mp3/patches.toml; then
         grep -q '^hook_configs = \[ "us.toml" \]' $mp3/patches.toml ||
@@ -126,7 +134,8 @@ fi
 step "MP3 with MP2 (build/combined)"
 combined_patches in
 cmake -S $mp3 -B build/combined "${cc_args[@]}" -DCMAKE_PROJECT_MarioParty3Recompiled_INCLUDE="$root/cmake/inject.cmake" \
-    -DCOMBINED_MP2_OBJECT="$root/build/mp2_all.o" > build/combined-cmake.log 2>&1 || { tail -20 build/combined-cmake.log; exit 1; }
+    -DCOMBINED_MP2_OBJECT="$root/build/mp2_all.o" -DCOMBINED_HOOKS="$(sort -u build/combined_hooks.txt | paste -sd';')" \
+    > build/combined-cmake.log 2>&1 || { tail -20 build/combined-cmake.log; exit 1; }
 ninja -k 0 -C build/combined MarioParty3Recompiled > build/combined-build.log 2>&1 ||
     { grep -E ' error|FAILED|undefined|multiple definition' build/combined-build.log | head -60; exit 1; }
 if [ "${COMBINED_PLAIN:-1}" = 1 ]; then
