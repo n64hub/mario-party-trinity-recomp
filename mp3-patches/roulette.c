@@ -1,14 +1,14 @@
-// The combined program's: MP3's minigame roulette, its free-for-all, 1 vs 3 and 2 vs 2 lists drawn from one pool a
-// kind, MP3's minigames of that kind and MP2's, each by its own name, so the one it lands on is the one played
-// (src/combined.cpp plays an MP2 one). Item, battle and duel minigames are MP3's alone. tools/build.sh adds this file to
-// MP3's patches for the combined program only.
+// The combined program's: MP3's minigame roulette, each kind's list (free-for-all, 1 vs 3, 2 vs 2, item, battle and
+// duel) drawn from one pool of the kind, MP3's minigames of that kind and MP2's, each by its own name, so the one it
+// lands on is the one played (src/combined.cpp plays an MP2 one). tools/build.sh adds this file to MP3's patches for
+// the combined program only.
 //
 // The two functions are lib/marioparty3's (src/overlays/ovl_80_shared_board/F2910.c), as they are but for that:
 // MBMgCallListCreate fills the list (up to 5, D_80102C08), each pick drawn again while it is one the list has already,
 // one of the last ones played of its kind (MP3's history, D_800CC4A0's recentMinigames, as many as MP3 forbids) or
 // one MP3 keeps out of the first turns; MBMgCallListExec turns the cursor, lands, adds the pick to the history and
 // sets GwSystem's minigame_index (GWMgNoSet). An MP2 minigame is its ID negated in both (MP3's are 1 to 0x46, an
-// empty history entry -1, and MP2's in the pools 0x0F to 0x48), so MP3's own rule keeps a recent one out as it does
+// empty history entry -1, and MP2's in the pools 0x01 to 0x48), so MP3's own rule keeps a recent one out as it does
 // its own. On landing on one, the minigame_index is the first of MP3's own list of the kind, which its board and
 // results read for the kind, and the natives tell combined.cpp which MP2 minigame to play.
 
@@ -20,9 +20,9 @@
 #include "overlays/ovl_80_shared_board/101840.h"
 #include "overlays/ovl_80_shared_board/10C230.h"
 
-// The natives (src/combined.cpp), at addresses of their own past MP3's patches/syms.ld: the pools' MP2 part (0 none,
-// 1 MP2's with MP3's, 2 MP2's alone, for a test) and the minigame landed on, its MP2 ID (0: MP3's).
-s32 combined_roulette_mp2(void);
+// The natives (src/combined.cpp), at addresses of their own past MP3's patches/syms.ld: the pools' MP2 part for a kind
+// (0 none, 1 MP2's with MP3's, 2 MP2's alone, for a test) and the minigame landed on, its MP2 ID (0: MP3's).
+s32 combined_roulette_mp2(s32 kind);
 void combined_roulette_landed(s32 mp2_id);
 __asm__(".globl combined_roulette_mp2\n combined_roulette_mp2 = 0x8F000F00\n"
         ".globl combined_roulette_landed\n combined_roulette_landed = 0x8F000F04\n");
@@ -84,8 +84,11 @@ void MBMgCallCursorSprCreate_000F36F4(void);
 void MBMgCallListBgSprCreate_000F360C(void);
 void MBMgCallListExec_000F295C(omObjData* arg0);
 
-// MP2's minigames of each kind, as its own board's roulette has them (its ROM's lists, in its order), by MP2's IDs (its
-// GwSystem's chosenMinigameIndex), with their names in the games' text (a message's 0x0B to its 0: ' is 0x5C, - 0x3D).
+// MP2's minigames of each kind, by MP2's IDs (its GwSystem's chosenMinigameIndex), with their names in the games' text
+// (a message's 0x0B to its 0: ' is 0x5C, - 0x3D, ! 0xC2, comma 0x82). The 4-player, 1 vs 3, 2 vs 2 and battle ones as
+// its own board's roulette has them (its ROM's lists, in its order); its item and duel ones in its minigame table's
+// order (type 4 and 7 there), as its board draws no list of them: a duel is its board's own (MP2's table of duel
+// overlays by board, the minigame table's 0x3B to 0x40 in the same order).
 typedef struct Mp2Minigame {
     s8 id;
     const char* name;
@@ -144,6 +147,35 @@ static const Mp2Minigame mp2_2v2[] = {
     { 0x44, "\x0B" "Destruction Duet" },
 };
 
+static const Mp2Minigame mp2_item[] = {
+    { 0x01, "" "Bowser Slots" },
+    { 0x02, "Roll Out the Barrels" },
+    { 0x03, "" "Coffin Congestion" },
+    { 0x04, "Hammer Slammer" },
+    { 0x05, "Give Me a BrakeÂ" },
+    { 0x06, "Mallet=Go=Round" },
+};
+
+static const Mp2Minigame mp2_battle[] = {
+    { 0x07, "Grab Bag" },
+    { 0x08, "" "Bumper Balloon Cars" },
+    { 0x09, "Rakin\ \" "em In" },
+    { 0x0B, "" "Day at the Races" },
+    { 0x0C, "" "Face Lift" },
+    { 0x0D, "" "Crazy Cutters" },
+    { 0x0E, "Hot Bob=omb" },
+    { 0x41, "" "Bowser\s Big Blast" },
+};
+
+static const Mp2Minigame mp2_duel[] = {
+    { 0x3B, "Quick Draw Corks" },
+    { 0x3C, "Saber Slashes" },
+    { 0x3D, "Mushroom Brew" },
+    { 0x3E, "Time Bomb" },
+    { 0x3F, "Psychic Safari" },
+    { 0x40, "Rock Paper Mario" },
+};
+
 static const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
     switch (kind) {
         case MINIGAME_4P:
@@ -155,6 +187,15 @@ static const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
         case MINIGAME_2V2:
             *count = ARRAY_COUNT(mp2_2v2);
             return mp2_2v2;
+        case MINIGAME_ITEM:
+            *count = ARRAY_COUNT(mp2_item);
+            return mp2_item;
+        case MINIGAME_BATTLE:
+            *count = ARRAY_COUNT(mp2_battle);
+            return mp2_battle;
+        case MINIGAME_1V1:
+            *count = ARRAY_COUNT(mp2_duel);
+            return mp2_duel;
     }
     *count = 0;
     return NULL;
@@ -405,10 +446,10 @@ RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
 
     D_80102C0D_shared_board = category;
 
-    // The pool: MP3's list of the kind and MP2's of it after (none for item, battle and duel minigames).
+    // The pool: MP3's list of the kind and MP2's of it after.
     mp3_list = mp3_pool(category, &mp3_count);
     mp2_list = mp2_pool(category, &mp2_count);
-    mp2 = mp2_count != 0 ? combined_roulette_mp2() : 0;
+    mp2 = combined_roulette_mp2(category);
     if (mp2 == 0) {
         mp2_count = 0;
     } else if (mp2 == 2) {
