@@ -65,10 +65,11 @@ def symbols(path):
 
 
 def kept(name, comdat):
-    """A name left as it is, to merge with MP3's: one in a COMDAT of copies (C++ inline code and the static data it
-    holds, the compiler's constants, __real@... and ??_C@... strings). Every other definition is MP2's own, the
-    recompiled game's __os..._recomp too, as on Linux, which makes every strong name local."""
-    return comdat
+    """A name left as it is, to merge with MP3's: a C++ name (?...) or the compiler's constant (__real@..., ??_C@...
+    strings) in a COMDAT of copies, C++ inline code and the static data it holds. A C name is MP2's own even there:
+    clang-cl makes every recompiled function a COMDAT of copies too (N64Recomp's RECOMP_FUNC is extern inline and
+    weak), the game's __os..._recomp among them."""
+    return comdat and (name.startswith("?") or "@" in name)
 
 
 def main():
