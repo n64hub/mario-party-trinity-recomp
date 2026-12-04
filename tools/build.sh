@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# Builds the combined program on Linux, in MP3's tools/docker/Dockerfile.linux image (both games build in it):
+# Builds the combined program on Linux, in MP3's tools/docker/Dockerfile.linux image (all three games build in it):
 #   1. MP2, by its own CMakeLists.txt, into lib/mario-party-2-recomp/build/combined;
 #   2. MP2's game, all of it but its main.cpp (RecompiledFuncs, PatchesLib and its game/ and engine sources), linked
 #      into one object, build/mp2_all.o, whose own names are made local, so MP2's 191-249 names that MP3 has too never
-#      meet MP3's. Four are kept, renamed mp2_*, for src/combined.cpp: its overlays' and patches' registration, its
+#      meet MP3's. Five are kept, renamed mp2_*, for src/combined.cpp: its overlays' and patches' registration, its
 #      entrypoint (and its address) and its audio microcode. What it calls outside itself (the runtime, RT64,
 #      RecompFrontend, libc) is MP3's;
-#   3. plain MP3 (no MP2) into build/plain, for the size the guest adds (COMBINED_PLAIN=0 leaves it out), then MP3 by
-#      its own CMakeLists.txt with cmake/inject.cmake, adding build/mp2_all.o and src/combined.cpp, and with
+#   3. MP1 the same way (lib/mario-party-recomp, build/mp1_all.o, mp1_*);
+#   4. plain MP3 (no guests) into build/plain, for the size the guests add (COMBINED_PLAIN=0 leaves it out), then MP3 by
+#      its own CMakeLists.txt with cmake/inject.cmake, adding build/mp2_all.o, build/mp1_all.o and src/combined.cpp, and with
 #      mp3-patches/*.c among its patches (copied into its patches/ as combined_*.c, which its Makefile takes, and
 #      taken out again before a plain build), into build/combined.
-# The ROMs: lib/mario-party-{2,3}-recomp/roms/marioparty{2,3}.us.z64, never in git.
+# The ROMs: lib/mario-party-{2,3}-recomp/roms/marioparty{2,3}.us.z64 and lib/mario-party-recomp/roms/marioparty.us.z64,
+# never in git.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
