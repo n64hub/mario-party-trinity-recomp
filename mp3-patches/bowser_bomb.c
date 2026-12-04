@@ -228,9 +228,10 @@ static void bomb_go_off(void) {
             }
         }
         MBItemRemoveEmpty(i);
+        // Its status box's icons, the Bomb's gone, as MP3 does after an item's used
+        // (MP3 refreshes only the current player's, CUR_PLAYER; the Bomb leaves every box).
+        MBStatusItemIconSprReinit(i);
     }
-    // The status boxes' icons, the Bomb's gone, as MP3 does after an item's used.
-    MBStatusItemIconSprReinit(-1);
 
     saved_player = GwSystem.current_player_index;
     GwSystem.current_player_index = 4;
