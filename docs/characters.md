@@ -45,6 +45,19 @@ So a Daisy or Waluigi player keeps the slot of a guest character no other player
 today), and what is read for that slot is made Daisy's or Waluigi's: the slot's dir's models are MP3's, its motions
 Peach's or Luigi's, its scale 1.0, its faces, voice and name theirs.
 
+## MP2's names in a minigame
+
+A minigame writes a player's name (beside a score, in "LUIGI WON!") from a table in MP2's main data, 0x800CD028: a
+pointer a character, Mario to DK, to the name in 7 letters centred in spaces (" MARIO ", "  DK   ", ROM 0xD3EDC-0xD3F0C,
+beside "  ALL  ", "WON", "LOSES"), drawn in the minigames' own letters, every one of which Waluigi's and Daisy's names
+use. src/combined.cpp writes "WALUIGI" or " DAISY " over the name of the slot one plays as the minigame starts, and
+MP2's own back as it ends.
+
+The message bank's names (ROM 0x1142DD0, messages 0x46 + character and 0x4C + character, read by func_80068CD4_698D4)
+are not read in a minigame: there the bank gives the explanation its minigame's name (0x3D9 + its number) and little
+else. Its names are the board's and the menus', which the combined program never shows. The explanation writes no
+player's name; the results after a minigame are MP3's.
+
 ## MP2 minigames with their own character files
 
 Six files a character, or a row of motions a character, of the minigame's own:

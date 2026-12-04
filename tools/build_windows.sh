@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # Builds the combined program for Windows, cross-built on Linux in the Windows image both games' own Windows builds
 # are made in (clang-cl, lld-link and the Windows SDK; its xwin-build builds one game's checkout):
-#   1. MP2, by its own CMakeLists.txt, with mp2-patches/*.c among its patches (tools/patches.sh) and stand-ins for
-#      their natives in its own program, which is never run (cmake/inject_mp2.cmake), in
-#      lib/mario-party-2-recomp/build/xwin-windows;
+#   1. MP2, by its own CMakeLists.txt, in lib/mario-party-2-recomp/build/xwin-windows;
 #   2. MP2's game, all of it but its main.cpp (RecompiledFuncs, PatchesLib and its game/ and engine sources), with
 #      every name it defines renamed mp2_<name> (tools/coff_names.py), in its definition and in every MP2 object that
 #      uses it, listed in MP2's link order in build/mp2-windows/objs.txt. This is the Linux build's partial link and local names
@@ -12,7 +10,7 @@
 #      ones Linux keeps: C++ inline functions and templates and the static data they hold, one copy and one state with
 #      MP3's. src/combined.cpp's five are named as on Linux (mp2_register_overlays and the rest);
 #   3. MP3 by its own CMakeLists.txt with cmake/inject.cmake, adding those objects (each, in that order) and
-#      src/combined.cpp, and with mp3-patches/*.c among its patches (tools/patches.sh), in
+#      src/combined.cpp, and with mp3-patches/*.c among its patches (tools/mp3_patches.sh), in
 #      lib/mario-party-3-recomp/build/xwin-windows, then staged in build/windows with what it reads beside it.
 # Run it in that image, from the copy's root:  tools/build_windows.sh [<jobs>]
 # The ROMs: lib/mario-party-{2,3}-recomp/roms/marioparty{2,3}.us.z64, never in git; marioparty2.us.z64 beside the
@@ -30,9 +28,7 @@ step() { echo "== $* ($(date +%T))"; }
 
 step "MP2: recompile and build"
 mp2=lib/mario-party-2-recomp
-bash tools/patches.sh mp2 in
-(cd $mp2 && xwin-build "$jobs" MarioParty2Recompiled \
-    -DCMAKE_PROJECT_MarioParty2Recompiled_INCLUDE="$root/cmake/inject_mp2.cmake")
+(cd $mp2 && xwin-build "$jobs" MarioParty2Recompiled)
 
 step "MP2: its names renamed"
 b=$mp2/build/xwin-windows/CMakeFiles
@@ -59,7 +55,7 @@ echo "  ${#objs[@]} objects, $(du -ch $out/objs/*.obj | tail -1 | cut -f1)"
 
 step "MP3 with MP2"
 mp3=lib/mario-party-3-recomp
-bash tools/patches.sh mp3 in
+bash tools/mp3_patches.sh in
 (cd $mp3 && xwin-build "$jobs" MarioParty3Recompiled -DCMAKE_PROJECT_MarioParty3Recompiled_INCLUDE="$root/cmake/inject.cmake" \
     -DCOMBINED_MP2_OBJECTS="$root/$out/objs.txt")
 

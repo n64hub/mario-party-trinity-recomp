@@ -153,9 +153,10 @@ namespace {
         constexpr int32_t EXPLANATION_STAT = 0x84;       // as the debug menu goes there
         constexpr int32_t DUEL_STAT = 0x192;             // as a board starts its Duel
         constexpr int CHARACTERS = 6;                    // Mario, Luigi, Peach, Yoshi, Wario, DK: as MP3's first six
-        // A character's name as MP2's text says it ("MARIO"), its messages NAME + character and NAME_2 + character (in
-        // its message bank, ROM 0x1142DD0, which func_80068CD4_698D4 reads: mp2-patches/names.c).
-        constexpr int NAME = 0x46, NAME_2 = 0x4C;
+        // A character's name as the minigames' own text writes it (beside "WON", "LOSES", a score): a pointer a
+        // character, Mario to DK, to its name in 7 letters, centred in spaces (" MARIO "), in MP2's main data.
+        constexpr gpr NAMES = addr(0x800CD028);
+        constexpr int NAME_SIZE = 7;
         int32_t explanation(int id) { return id < 30 ? 0x5F : 0x60; }
         Kind kind(int type) {
             switch (type) {
@@ -259,6 +260,8 @@ namespace {
     // The MP3 character (Waluigi, Daisy) each MP2 character's slot is played by in the minigame, -1 none.
     int stand_in[mp2::CHARACTERS]{ -1, -1, -1, -1, -1, -1 };
     const char* const mp3_names[] = { "MARIO", "LUIGI", "PEACH", "YOSHI", "WARIO", "DK", "WALUIGI", "DAISY" };
+    // MP2's own names (mp2::NAMES) where a stand-in's are written while it plays, to be put back when it ends.
+    std::string mp2_names[mp2::CHARACTERS];
     long frames[ultramodern::slots::max_slots]{};
     std::chrono::steady_clock::time_point mark;
     long mark_frame = 0;
@@ -306,30 +309,47 @@ namespace {
         switch_slot(rdram, 1, "MP2's boot");
     }
 
-
-    // TEMP: where MP2's RDRAM holds the names, while it plays a minigame.
-    void scan_names(uint8_t* rdram) { // TEMP
-        const char* const words[] = { "MARIO", "YOSHI", "Mario", "Yoshi" };
-        for (const char* w : words) {
-            const size_t n = strlen(w);
-            for (uint32_t a = 8; a + 16 < 0x800000; a++) {
-                size_t k = 0;
-                while (k < n && MEM_B(a + k, (gpr)(int32_t)0x80000000) == w[k]) k++;
-                if (k == n) {
-                    char ctxt[64]; int m = 0;
-                    for (int j = -8; j < 12; j++) m += snprintf(ctxt + m, sizeof ctxt - m, "%02X", (uint8_t)MEM_B(a + j, (gpr)(int32_t)0x80000000));
-                    fprintf(stderr, "[combined] TEMP frame %ld: %s at 0x%08X: %s\n", frames[1] - mark_frame, w, 0x80000000u + a, ctxt);
-                }
+    // The minigame's names (mp2::NAMES): a slot a stand-in plays says its player's MP3 name (theirs), or MP2's own
+    // again (!theirs). In MP2's RDRAM, so while MP2 is the slot running.
+    void minigame_names(uint8_t* rdram, bool theirs) {
+        for (int c = 0; c < mp2::CHARACTERS; c++) {
+            const gpr name = (int32_t)MEM_W(c * 4, mp2::NAMES);
+            if ((uint32_t)name < 0x80000000u || (uint32_t)name >= 0x80800000u - mp2::NAME_SIZE) {
+                fprintf(stderr, "[combined] MP2's name %d is at 0x%08X, not in its RDRAM: left as it is\n", c,
+                    (uint32_t)name);
+                continue;
             }
+            if (!theirs) {
+                for (size_t i = 0; i < mp2_names[c].size(); i++) {
+                    MEM_B(i, name) = mp2_names[c][i];
+                }
+                mp2_names[c].clear();
+                continue;
+            }
+            if (stand_in[c] < 0) {
+                continue;
+            }
+            // MP2's own, kept, and the MP3 name centred in its 7 letters as MP2 centres its own.
+            mp2_names[c].clear();
+            for (int i = 0; i < mp2::NAME_SIZE; i++) {
+                mp2_names[c] += (char)MEM_B(i, name);
+            }
+            const std::string text = mp3_names[stand_in[c]];
+            const size_t left = (mp2::NAME_SIZE - text.size()) / 2;
+            std::string centred = std::string(left, ' ') + text;
+            centred.resize(mp2::NAME_SIZE, ' ');
+            for (int i = 0; i < mp2::NAME_SIZE; i++) {
+                MEM_B(i, name) = centred[i];
+            }
+            fprintf(stderr, "[combined] MP2's \"%s\" says \"%s\" in this minigame\n", mp2_names[c].c_str(),
+                centred.c_str());
         }
     }
+
 
     void frame_hook(uint8_t* rdram) {
         const int slot = ultramodern::slots::active();
         frames[slot]++;
-        if (slot == 1 && mp2_state == Mp2::Playing && (frames[1] - mark_frame == 300 || frames[1] - mark_frame == 1500 || frames[1] - mark_frame == 2400)) { // TEMP
-            scan_names(rdram); // TEMP
-        }
         static const bool enabled = env_or("COMBINED_MP2", 1) != 0;
         if (slot == 0 && mp2_state == Mp2::Off && enabled) {
             boot_mp2(rdram);
@@ -373,41 +393,6 @@ extern "C" void combined_roulette_landed(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// The names' native (mp2-patches/names.c). combined_mp2_name(id, name): while MP2 plays a minigame, a name message of
-// the character whose slot Waluigi or Daisy plays is theirs, written to name in MP2's form (0x0B, the name, 0x00, to
-// an even size as the bank's are), and its size returned; 0 for any other message, read from ROM as ever.
-extern "C" void combined_mp2_name(uint8_t* rdram, recomp_context* ctx) {
-    const int32_t id = (int32_t)ctx->r4;
-    const gpr name = ctx->r5;
-    ctx->r2 = 0;
-    if (mp2_state != Mp2::Playing) {
-        return;
-    }
-    fprintf(stderr, "[combined] TEMP %.3f s: MP2 reads message 0x%03X\n", seconds(), id); // TEMP
-    int character = -1;
-    if (id >= mp2::NAME && id < mp2::NAME + mp2::CHARACTERS) {
-        character = id - mp2::NAME;
-    } else if (id >= mp2::NAME_2 && id < mp2::NAME_2 + mp2::CHARACTERS) {
-        character = id - mp2::NAME_2;
-    }
-    if (character < 0 || stand_in[character] < 0) {
-        return;
-    }
-    const char* text = mp3_names[stand_in[character]];
-    int size = 0;
-    MEM_B(size++, name) = 0x0B;
-    for (; *text != '\0'; text++) {
-        MEM_B(size++, name) = *text;
-    }
-    MEM_B(size++, name) = 0x00;
-    if (size % 2 != 0) {
-        MEM_B(size++, name) = 0x00;
-    }
-    ctx->r2 = size;
-    fprintf(stderr, "[combined] %.3f s: MP2's message 0x%02X, %s's name, is %s's\n", seconds(), id,
-        mp3_names[character], mp3_names[stand_in[character]]);
-}
-
 // MP2's omOvlGotoEx, at its start (its survey hook, renamed by tools/build.sh): where MP2 waits between minigames.
 extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat) {
     mp2_survey_goto(rdram, overlay, event, stat);
@@ -442,6 +427,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             minigame.players[0].won, minigame.players[0].bonus, minigame.players[1].won, minigame.players[1].bonus,
             minigame.players[2].won, minigame.players[2].bonus, minigame.players[3].won, minigame.players[3].bonus,
             (int)minigame.item, (int32_t)MEM_W(0, mp2::DUEL_WINNER), (int32_t)MEM_W(0, mp2::DUEL_LOSER));
+        minigame_names(rdram, false);
     }
     else {
         return;
@@ -493,6 +479,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(mp2::COINS_MG_BONUS, player) = 0;
         MEM_B(mp2::ITEM, player) = (uint8_t)-1;
     }
+    minigame_names(rdram, true);
     MEM_H(0, mp2::MINIGAME_INDEX) = (int16_t)minigame.id;
     MEM_B(0, mp2::SKIP_EXPLANATION) = 0;
     set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_NO_RESULTS, false);

@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # Builds the combined program on Linux, in MP3's tools/docker/Dockerfile.linux image (both games build in it):
-#   1. MP2, by its own CMakeLists.txt, with mp2-patches/*.c among its patches (tools/patches.sh) and stand-ins for
-#      their natives in its own program, which is never run (cmake/inject_mp2.cmake), into
-#      lib/mario-party-2-recomp/build/combined;
+#   1. MP2, by its own CMakeLists.txt, into lib/mario-party-2-recomp/build/combined;
 #   2. MP2's game, all of it but its main.cpp (RecompiledFuncs, PatchesLib and its game/ and engine sources), linked
 #      into one object, build/mp2_all.o, whose own names are made local, so MP2's 191-249 names that MP3 has too never
 #      meet MP3's. Four are kept, renamed mp2_*, for src/combined.cpp: its overlays' and patches' registration, its
@@ -10,8 +8,8 @@
 #      RecompFrontend, libc) is MP3's;
 #   3. plain MP3 (no MP2) into build/plain, for the size the guest adds (COMBINED_PLAIN=0 leaves it out), then MP3 by
 #      its own CMakeLists.txt with cmake/inject.cmake, adding build/mp2_all.o and src/combined.cpp, and with
-#      mp3-patches/*.c among its patches (tools/patches.sh: copied into its patches/ as combined_*.c, which its
-#      Makefile takes, and taken out again before a plain build), into build/combined.
+#      mp3-patches/*.c among its patches (copied into its patches/ as combined_*.c, which its Makefile takes, and
+#      taken out again before a plain build), into build/combined.
 # The ROMs: lib/mario-party-{2,3}-recomp/roms/marioparty{2,3}.us.z64, never in git.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -26,10 +24,8 @@ step() { echo "== $* ($(date +%T))"; }
 
 step "MP2: recompile and build"
 mp2=lib/mario-party-2-recomp
-bash tools/patches.sh mp2 in
 (cd $mp2 && bash tools/recompile.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)
-cmake -S $mp2 -B $mp2/build/combined "${cc_args[@]}" -DCMAKE_PROJECT_MarioParty2Recompiled_INCLUDE="$root/cmake/inject_mp2.cmake" \
-    > build/mp2-cmake.log 2>&1 || { tail -20 build/mp2-cmake.log; exit 1; }
+cmake -S $mp2 -B $mp2/build/combined "${cc_args[@]}" > build/mp2-cmake.log 2>&1 || { tail -20 build/mp2-cmake.log; exit 1; }
 ninja -C $mp2/build/combined MarioParty2Recompiled > build/mp2-build.log 2>&1 ||
     { grep -E ' error|FAILED|undefined' build/mp2-build.log | head -20; exit 1; }
 
@@ -75,14 +71,14 @@ mp3=lib/mario-party-3-recomp
 
 if [ "${COMBINED_PLAIN:-1}" = 1 ]; then
     step "MP3 alone (build/plain), for the size"
-    bash tools/patches.sh mp3 out
+    bash tools/mp3_patches.sh out
     cmake -S $mp3 -B build/plain "${cc_args[@]}" > build/plain-cmake.log 2>&1 || { tail -20 build/plain-cmake.log; exit 1; }
     ninja -C build/plain MarioParty3Recompiled > build/plain-build.log 2>&1 ||
         { grep -E ' error|FAILED|undefined' build/plain-build.log | head -30; exit 1; }
 fi
 
 step "MP3 with MP2 (build/combined)"
-bash tools/patches.sh mp3 in
+bash tools/mp3_patches.sh in
 cmake -S $mp3 -B build/combined "${cc_args[@]}" -DCMAKE_PROJECT_MarioParty3Recompiled_INCLUDE="$root/cmake/inject.cmake" \
     -DCOMBINED_MP2_OBJECT="$root/build/mp2_all.o" > build/combined-cmake.log 2>&1 || { tail -20 build/combined-cmake.log; exit 1; }
 ninja -k 0 -C build/combined MarioParty3Recompiled > build/combined-build.log 2>&1 ||
