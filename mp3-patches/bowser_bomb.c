@@ -14,9 +14,9 @@
 //
 // MP3's tables of items (icons, the menu's functions, the descriptions) end at 19 or 20, so the functions that read
 // them for a player's item are lib/marioparty3's (src/overlays/ovl_80_shared_board: F5E80.c's MBItemSel and
-// MBItemDesc, 106A50.c's status box functions, FA250.c's MBMasuEventCall, EDDB0.c's MBComTreeExec), as they are but
-// for the Bomb: its icons (the Bowser Suit's for now), its menu entry and description, Bowser's junctions, and the
-// round end.
+// MBItemDesc, 106A50.c's status box functions, FA250.c's MBMasuEventCall, EDDB0.c's MBComTreeExec and
+// MBComItemDecide), as they are but for the Bomb: its icons (the Bowser Suit's for now), its menu entry and description,
+// Bowser's junctions, a computer's item never the Bomb, and the round end.
 
 #include "patches.h"
 #include "game/board.h"
@@ -1127,6 +1127,42 @@ RECOMP_PATCH s16 MBComTreeExec(DecisionTreeNonLeafNode *arg0) {
         return cmp;
     next_node:;
     }
+}
+
+// EDDB0.c's computer's item: the board's own choice (MBComItemDecideHookSet's), made with the Bomb out of the player's
+// slots, so a computer never chooses it (choosing it would choose it again, the menu saying no each time) and still
+// chooses among the rest. The hook is data that MP3's syms have only as D_80102BC4_shared_board.NON_MATCHING.
+extern s32 (*bomb_com_decide_hook)(void);
+__asm__(".globl bomb_com_decide_hook\n bomb_com_decide_hook = 0x80102BC4\n");
+
+RECOMP_PATCH s32 MBComItemDecide(void) {
+    GW_PLAYER* player = &GwPlayer[GwSystem.current_player_index];
+    s8 saved[3];
+    s32 slot_of[3];
+    s32 kept = 0;
+    s32 slot;
+    s32 i;
+
+    for (i = 0; i < 3; i++) {
+        saved[i] = player->itemNo[i];
+    }
+    for (i = 0; i < 3; i++) {
+        if (saved[i] != BOMB_ID) {
+            slot_of[kept] = i;
+            player->itemNo[kept++] = saved[i];
+        }
+    }
+    if (kept == 3) {
+        return bomb_com_decide_hook();
+    }
+    for (i = kept; i < 3; i++) {
+        player->itemNo[i] = ITEM_NONE;
+    }
+    slot = player->itemNo[0] == ITEM_NONE ? -1 : bomb_com_decide_hook();
+    for (i = 0; i < 3; i++) {
+        player->itemNo[i] = saved[i];
+    }
+    return slot >= 0 && slot < kept ? slot_of[slot] : -1;
 }
 
 // FA250.c's board events.
