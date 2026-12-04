@@ -69,32 +69,16 @@ step "MP3: recompile"
 mp3=lib/mario-party-3-recomp
 (cd $mp3 && bash tools/recompile.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)
 
-# The combined program's own MP3 patches, in MP3's patches/ for its build only. A plain build's patches.elf is linked
-# again without them: its Makefile relinks for a newer object, not for one gone.
-combined_patches() {
-    local f dest changed=0
-    for f in mp3-patches/*.c; do
-        dest=$mp3/patches/combined_$(basename "$f")
-        if [ "$1" = in ]; then
-            cmp -s "$f" "$dest" || { cp "$f" "$dest"; changed=1; }
-        elif [ -e "$dest" ]; then
-            rm -f "$dest" "${dest%.c}.o" "${dest%.c}.d"
-            changed=1
-        fi
-    done
-    if [ $changed = 1 ]; then rm -f $mp3/patches/patches.elf; fi
-}
-
 if [ "${COMBINED_PLAIN:-1}" = 1 ]; then
     step "MP3 alone (build/plain), for the size"
-    combined_patches out
+    bash tools/mp3_patches.sh out
     cmake -S $mp3 -B build/plain "${cc_args[@]}" > build/plain-cmake.log 2>&1 || { tail -20 build/plain-cmake.log; exit 1; }
     ninja -C build/plain MarioParty3Recompiled > build/plain-build.log 2>&1 ||
         { grep -E ' error|FAILED|undefined' build/plain-build.log | head -30; exit 1; }
 fi
 
 step "MP3 with MP2 (build/combined)"
-combined_patches in
+bash tools/mp3_patches.sh in
 cmake -S $mp3 -B build/combined "${cc_args[@]}" -DCMAKE_PROJECT_MarioParty3Recompiled_INCLUDE="$root/cmake/inject.cmake" \
     -DCOMBINED_MP2_OBJECT="$root/build/mp2_all.o" > build/combined-cmake.log 2>&1 || { tail -20 build/combined-cmake.log; exit 1; }
 ninja -k 0 -C build/combined MarioParty3Recompiled > build/combined-build.log 2>&1 ||
