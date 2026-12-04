@@ -36,12 +36,14 @@
 //
 // Each step prints its time, the process's memory and both games' frame counts to stderr, "[combined] ...".
 
+#include <algorithm>
 #include <cinttypes>
 #include <cstdio>
 #include <cstdlib>
 #include <chrono>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -148,6 +150,9 @@ namespace {
         constexpr int32_t EXPLANATION_STAT = 0x84;       // as the debug menu goes there
         constexpr int32_t DUEL_STAT = 0x192;             // as a board starts its Duel
         constexpr int CHARACTERS = 6;                    // Mario, Luigi, Peach, Yoshi, Wario, DK: as MP3's first six
+        // A character's name as MP2's text says it ("MARIO"), its messages NAME + character and NAME_2 + character (in
+        // its message bank, ROM 0x1142DD0, which func_80068CD4_698D4 reads: mp2-patches/names.c).
+        constexpr int NAME = 0x46, NAME_2 = 0x4C;
         int32_t explanation(int id) { return id < 30 ? 0x5F : 0x60; }
         Kind kind(int type) {
             switch (type) {
@@ -223,7 +228,7 @@ namespace {
     // What crosses between the games, in neither's layout.
     struct Player {
         int group = 0;     // the team (1 vs 3: the one 0, the three 1; 2 vs 2: 0 and 1)
-        int character = 0; // 0 Mario, 1 Luigi, 2 Peach, 3 Yoshi, 4 Wario, 5 DK (both games)
+        int character = 0; // 0 Mario, 1 Luigi, 2 Peach, 3 Yoshi, 4 Wario, 5 DK (both games), 6 Waluigi, 7 Daisy (MP3's)
         int port = 0;
         bool computer = false;
         int difficulty = 0;
@@ -248,6 +253,9 @@ namespace {
 
     enum class Mp2 { Off, Booting, Parked, Playing };
     Mp2 mp2_state = Mp2::Off;
+    // The MP3 character (Waluigi, Daisy) each MP2 character's slot is played by in the minigame, -1 none.
+    int stand_in[mp2::CHARACTERS]{ -1, -1, -1, -1, -1, -1 };
+    const char* const mp3_names[] = { "MARIO", "LUIGI", "PEACH", "YOSHI", "WARIO", "DK", "WALUIGI", "DAISY" };
     long frames[ultramodern::slots::max_slots]{};
     std::chrono::steady_clock::time_point mark;
     long mark_frame = 0;
@@ -341,6 +349,43 @@ extern "C" void combined_roulette_landed(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
+// The names' native (mp2-patches/names.c). combined_mp2_name(id, name): while MP2 plays a minigame, a name message of
+// the character whose slot Waluigi or Daisy plays is theirs, written to name in MP2's form (0x0B, the name, 0x00, to
+// an even size as the bank's are), and its size returned; 0 for any other message, read from ROM as ever.
+extern "C" void combined_mp2_name(uint8_t* rdram, recomp_context* ctx) {
+    const int32_t id = (int32_t)ctx->r4;
+    const gpr name = ctx->r5;
+    ctx->r2 = 0;
+    if (mp2_state != Mp2::Playing) {
+        return;
+    }
+    fprintf(stderr, "[combined] TEMP %.3f s: MP2 reads message 0x%03X
+", seconds(), id); // TEMP
+    int character = -1;
+    if (id >= mp2::NAME && id < mp2::NAME + mp2::CHARACTERS) {
+        character = id - mp2::NAME;
+    } else if (id >= mp2::NAME_2 && id < mp2::NAME_2 + mp2::CHARACTERS) {
+        character = id - mp2::NAME_2;
+    }
+    if (character < 0 || stand_in[character] < 0) {
+        return;
+    }
+    const char* text = mp3_names[stand_in[character]];
+    int size = 0;
+    MEM_B(size++, name) = 0x0B;
+    for (; *text != ' '; text++) {
+        MEM_B(size++, name) = *text;
+    }
+    MEM_B(size++, name) = 0x00;
+    if (size % 2 != 0) {
+        MEM_B(size++, name) = 0x00;
+    }
+    ctx->r2 = size;
+    fprintf(stderr, "[combined] %.3f s: MP2's message 0x%02X, %s's name, is %s's
+", seconds(), id,
+        mp3_names[character], mp3_names[stand_in[character]]);
+}
+
 // MP2's omOvlGotoEx, at its start (its survey hook, renamed by tools/build.sh): where MP2 waits between minigames.
 extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat) {
     mp2_survey_goto(rdram, overlay, event, stat);
@@ -398,6 +443,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
     playing = (int32_t)MEM_W(0, row);
 
     bool taken[mp2::CHARACTERS]{};
+    std::fill(std::begin(stand_in), std::end(stand_in), -1);
     for (const Player& p : minigame.players) {
         if (p.character < mp2::CHARACTERS) {
             taken[p.character] = true;
@@ -411,6 +457,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             if (!taken[c]) {
                 taken[c] = true;
                 character = c;
+                stand_in[c] = p.character;
             }
         }
         const gpr player = mp2::PLAYERS + i * mp2::PLAYER_SIZE;

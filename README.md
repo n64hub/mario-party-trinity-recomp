@@ -73,7 +73,9 @@ Cross-built on Linux with clang-cl and lld-link, in the Windows image both games
   When an MP3 board leaves for a minigame of MP2's, it switches to MP2 with MP3's players, and takes the outcome back
   when the minigame ends. Values cross only here; its header lists what crosses for each kind of minigame.
 - `mp3-patches/roulette.c`: MP3's roulettes with MP2's minigames in each pool, added to MP3's patches for this
-  program only (`tools/mp3_patches.sh`).
+  program only (`tools/patches.sh`).
+- `mp2-patches/names.c`: MP2's message read, so that in an MP2 minigame Waluigi's and Daisy's names are theirs where
+  MP2 writes the name of the character whose place they play, added to MP2's patches for this program only.
 - `tools/build.sh`: MP2's game is linked into one object with its own names made local, so names both games have
   never meet.
 - `tools/build_windows.sh` and `tools/coff_names.py`: Windows has no such partial link, so every name MP2 defines is
