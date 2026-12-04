@@ -83,6 +83,36 @@ combined_patches() {
         fi
     done
     if [ $changed = 1 ]; then rm -f $mp3/patches/patches.elf; fi
+    combined_hooks "$1"
+}
+
+# MP3's hooks ([[patches.hook]] in its us.toml) of a function a combined patch replaces: the patch does their work
+# itself (mp3-patches/roulette.c calls recomp_hud_cursor_at, as MP3's hook of its roulette does), and the hook would
+# never be reached, which MP3's patches.toml refuses by its hook_configs check. So for the combined build the patches'
+# run reads us.combined.toml, us.toml without those hooks, and patches.toml names it there; out puts both back.
+combined_hooks() {
+    if [ "$1" != in ]; then
+        rm -f $mp3/us.combined.toml
+        git -C $mp3 checkout -q -- patches.toml
+        return
+    fi
+    local patched
+    patched=" $(grep -ho 'RECOMP_PATCH [^(]*(' mp3-patches/*.c | sed 's/($//' | awk '{print $NF}' | sort -u | paste -sd' ') "
+    # A table ([[...]] or [...]) and the lines up to the next one go together, dropped together where it is a hook of a
+    # patched function (the comments heading the table after it with it: this copy is only read for the check).
+    awk -v patched="$patched" '
+        function flush() { if (!(hook && index(patched, " " fn " "))) printf "%s", buf; buf = ""; hook = 0; fn = "" }
+        /^\[/ { flush(); hook = ($0 ~ /^\[\[patches\.hook\]\]/) }
+        hook && /^func *=/ { fn = $0; sub(/^func *= *"/, "", fn); sub(/".*/, "", fn) }
+        { buf = buf $0 "\n" }
+        END { flush() }
+    ' $mp3/us.toml > build/us.combined.toml
+    cmp -s build/us.combined.toml $mp3/us.combined.toml || { cp build/us.combined.toml $mp3/us.combined.toml; touch $mp3/patches.toml; }
+    if ! grep -q '^hook_configs = \[ "us.combined.toml" \]' $mp3/patches.toml; then
+        grep -q '^hook_configs = \[ "us.toml" \]' $mp3/patches.toml ||
+            { echo "MP3's patches.toml has no hook_configs = [ \"us.toml\" ] to point at us.combined.toml" >&2; exit 1; }
+        sed -i 's/^hook_configs = \[ "us.toml" \]/hook_configs = [ "us.combined.toml" ]/' $mp3/patches.toml
+    fi
 }
 
 if [ "${COMBINED_PLAIN:-1}" = 1 ]; then
