@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the combined program on Linux, in MP3's tools/docker/Dockerfile.linux image (both games build in it):
-#   1. MP2, by its own CMakeLists.txt, with mp2-patches/*.c among its patches (tools/patches.sh), into
+#   1. MP2, by its own CMakeLists.txt, with mp2-patches/*.c among its patches (tools/patches.sh) and stand-ins for
+#      their natives in its own program, which is never run (cmake/inject_mp2.cmake), into
 #      lib/mario-party-2-recomp/build/combined;
 #   2. MP2's game, all of it but its main.cpp (RecompiledFuncs, PatchesLib and its game/ and engine sources), linked
 #      into one object, build/mp2_all.o, whose own names are made local, so MP2's 191-249 names that MP3 has too never
@@ -27,7 +28,8 @@ step "MP2: recompile and build"
 mp2=lib/mario-party-2-recomp
 bash tools/patches.sh mp2 in
 (cd $mp2 && bash tools/recompile.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)
-cmake -S $mp2 -B $mp2/build/combined "${cc_args[@]}" > build/mp2-cmake.log 2>&1 || { tail -20 build/mp2-cmake.log; exit 1; }
+cmake -S $mp2 -B $mp2/build/combined "${cc_args[@]}" -DCMAKE_PROJECT_MarioParty2Recompiled_INCLUDE="$root/cmake/inject_mp2.cmake" \
+    > build/mp2-cmake.log 2>&1 || { tail -20 build/mp2-cmake.log; exit 1; }
 ninja -C $mp2/build/combined MarioParty2Recompiled > build/mp2-build.log 2>&1 ||
     { grep -E ' error|FAILED|undefined' build/mp2-build.log | head -20; exit 1; }
 

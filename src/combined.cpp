@@ -33,9 +33,9 @@
 //   COMBINED_MP2            the roulette's pools: 0 MP3's minigames alone, 1 MP3's and MP2's (1), 2 MP2's alone (for
 //                           a test, an MP2 one every time)
 //   COMBINED_MP2_ROM        MP2's ROM (marioparty2.us.z64 in the working directory)
-//   COMBINED_CHARACTERS     the first players' characters as MP3's are handed to MP2's minigame, MP3's numbers by
-//                           commas (6,7: Waluigi and Daisy), for a test of MP3's own two in one (MP3's party picks
-//                           at random)
+//   COMBINED_CHARACTERS     the first players' characters as MP3's are handed to MP2's minigame, a digit each, MP3's
+//                           numbers (67: Waluigi and Daisy), for a test of MP3's own two in one (MP3's party picks at
+//                           random)
 //
 // Each step prints its time, the process's memory and both games' frame counts to stderr, "[combined] ...".
 
@@ -622,13 +622,8 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
         };
     }
     if (const char* characters = std::getenv("COMBINED_CHARACTERS")) {
-        char* end = const_cast<char*>(characters);
-        for (int i = 0; i < 4 && *end != ' '; i++) {
-            const long character = std::strtol(end, &end, 0);
-            if (character >= 0 && character < (long)std::size(mp3_names)) {
-                minigame.players[i].character = (int)character;
-            }
-            end += *end == ',';
+        for (int i = 0; i < 4 && characters[i] >= '0' && characters[i] < '0' + (int)std::size(mp3_names); i++) {
+            minigame.players[i].character = characters[i] - '0';
         }
     }
     fprintf(stderr, "[combined] %.3f s: MP3's %s minigame 0x%02X (type %d) -> MP2's 0x%02X; teams %d%d%d%d, characters"

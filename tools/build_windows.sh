@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the combined program for Windows, cross-built on Linux in the Windows image both games' own Windows builds
 # are made in (clang-cl, lld-link and the Windows SDK; its xwin-build builds one game's checkout):
-#   1. MP2, by its own CMakeLists.txt, with mp2-patches/*.c among its patches (tools/patches.sh), in
+#   1. MP2, by its own CMakeLists.txt, with mp2-patches/*.c among its patches (tools/patches.sh) and stand-ins for
+#      their natives in its own program, which is never run (cmake/inject_mp2.cmake), in
 #      lib/mario-party-2-recomp/build/xwin-windows;
 #   2. MP2's game, all of it but its main.cpp (RecompiledFuncs, PatchesLib and its game/ and engine sources), with
 #      every name it defines renamed mp2_<name> (tools/coff_names.py), in its definition and in every MP2 object that
@@ -30,7 +31,8 @@ step() { echo "== $* ($(date +%T))"; }
 step "MP2: recompile and build"
 mp2=lib/mario-party-2-recomp
 bash tools/patches.sh mp2 in
-(cd $mp2 && xwin-build "$jobs" MarioParty2Recompiled)
+(cd $mp2 && xwin-build "$jobs" MarioParty2Recompiled \
+    -DCMAKE_PROJECT_MarioParty2Recompiled_INCLUDE="$root/cmake/inject_mp2.cmake")
 
 step "MP2: its names renamed"
 b=$mp2/build/xwin-windows/CMakeFiles
