@@ -26,6 +26,9 @@ s32 combined_roulette_mp2(s32 kind);
 void combined_roulette_landed(s32 mp2_id);
 __asm__(".globl combined_roulette_mp2\n combined_roulette_mp2 = 0x8F000F00\n"
         ".globl combined_roulette_landed\n combined_roulette_landed = 0x8F000F04\n");
+// MP3's native (its patches/syms.ld), told the row the cursor is on while the list spins: the engine unpairs the frame
+// it wraps from the last name to the first, so the hand and the green highlight are not slid up the list between.
+void recomp_hud_cursor_at(u32 key, s32 row);
 
 // F2910.c's.
 typedef struct ItemRect {
@@ -407,6 +410,9 @@ RECOMP_PATCH void MBMgCallListExec_000F295C(omObjData* arg0) {
 
         func_80054904_main(D_80102C12_shared_board, 0, (D_80100E94_shared_board[i][1] + 50),
             (D_80100E8C_shared_board[kind] + (arg0->work[1] * 20)));
+    }
+    if (arg0->work[0] == 1) {
+        recomp_hud_cursor_at((u32)arg0, arg0->work[1]);
     }
 }
 
