@@ -95,15 +95,17 @@ cmake -S $mp3 -B build/combined "${cc_args[@]}" -DCMAKE_PROJECT_MarioParty3Recom
     > build/combined-cmake.log 2>&1 || { tail -20 build/combined-cmake.log; exit 1; }
 ninja -k 0 -C build/combined MarioParty3Recompiled > build/combined-build.log 2>&1 ||
     { grep -E ' error|FAILED|undefined|multiple definition' build/combined-build.log | head -60; exit 1; }
+# The program's own name, which cmake/inject.cmake gives it.
+id=$(cat build/combined/program_id.txt)
 if [ "${COMBINED_PLAIN:-1}" = 1 ]; then
-    ls -l build/plain/MarioParty3Recompiled build/combined/MarioParty3Recompiled
-    size build/plain/MarioParty3Recompiled build/combined/MarioParty3Recompiled
+    ls -l build/plain/MarioParty3Recompiled build/combined/$id
+    size build/plain/MarioParty3Recompiled build/combined/$id
 fi
 
 step "stage (build/stage)"
 rm -rf build/stage && mkdir -p build/stage
-cp build/combined/MarioParty3Recompiled $mp3/recompcontrollerdb.txt $mp3/recomplauncher.json build/stage/
+cp build/combined/$id build/combined/recomplauncher.json $mp3/recompcontrollerdb.txt build/stage/
 cp -L /usr/local/lib/libSDL2-2.0.so.0 /usr/lib/x86_64-linux-gnu/libatomic.so.1 build/stage/
-patchelf --set-rpath '$ORIGIN' build/stage/MarioParty3Recompiled
+patchelf --set-rpath '$ORIGIN' build/stage/$id
 cp -r $mp3/assets build/stage/
 step done

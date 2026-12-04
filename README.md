@@ -46,10 +46,14 @@ No ROM, nor anything made from one, is kept here or goes into git. Bring your ow
 
     git clone --recursive https://github.com/n64hub/mario-party-trinity-recomp
 
-The program is currently built as MP3's, `MarioParty3Recompiled`, with MP3's window title and config folder. To
-run it, put `marioparty2.us.z64` and `marioparty.us.z64` beside it (in the directory it is run from), or set
-`COMBINED_MP2_ROM` and `COMBINED_MP1_ROM` to their paths. `COMBINED_MP2=0` plays MP3's minigames alone,
-`COMBINED_MP2=2` MP2's alone, and `COMBINED_MP1=0` leaves MP1 out (for testing).
+The program is `MarioPartyTrinityRecompiled` (`.exe` on Windows), titled Mario Party Trinity: Recompiled. Its
+settings, the ROM it stores and its saves are in a folder of its own, `%LOCALAPPDATA%\MarioPartyTrinityRecompiled`
+on Windows and `~/.config/MarioPartyTrinityRecompiled` on Linux (or beside it, with a `portable.txt` there), apart
+from a Mario Party 3: Recompiled install's: nothing is copied from that one, so the first start asks for MP3's ROM
+again. The name is set in one place, `cmake/inject.cmake`. To run it, put `marioparty2.us.z64` and
+`marioparty.us.z64` beside it (in the directory it is run from), or set `COMBINED_MP2_ROM` and `COMBINED_MP1_ROM` to
+their paths. `COMBINED_MP2=0` plays MP3's minigames alone, `COMBINED_MP2=2` MP2's alone, and `COMBINED_MP1=0`
+leaves MP1 out (for testing).
 
 ### Linux
 
