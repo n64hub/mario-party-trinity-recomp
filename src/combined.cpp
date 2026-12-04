@@ -33,6 +33,8 @@
 //   COMBINED_MP2            the roulette's pools: 0 MP3's minigames alone, 1 MP3's and MP2's (1), 2 MP2's alone (for
 //                           a test, an MP2 one every time)
 //   COMBINED_MP2_ROM        MP2's ROM (marioparty2.us.z64 in the working directory)
+//   COMBINED_BABY_BOWSER    for a test, Baby Bowser on the board played, for the Bowser Bomb: his space's index, or
+//                           playerN for the space before player N's (1 to 4)
 //
 // Each step prints its time, the process's memory and both games' frame counts to stderr, "[combined] ...".
 
@@ -100,9 +102,8 @@ namespace {
         constexpr int32_t BOARDCALL = 0x47, INSTRUCTIONS = 0x70, RESULTS = 0x71, BATTLE_RESULTS = 0x74;
         constexpr int32_t RESULTS_STAT = 0x12;           // what the instructions leave for a party minigame's results
         constexpr int16_t DUEL_WIN = 10;                 // the winner's bonusCoin (MBKettouResultExec)
-        // MP3's item for each of MP2's, by name. The Bowser Bomb (Bowser coming at the end of the turn, then gone) has
-        // none, and gives nothing until it is MP3's too.
-        constexpr int8_t ITEMS[(int)Item::Count] = { 0, 1, 6, -1, 8, 5, 10, 11, 13, 14 };
+        // MP3's item for each of MP2's, by name. The Bowser Bomb is MP3's 20, after its own (mp3-patches/bowser_bomb.c).
+        constexpr int8_t ITEMS[(int)Item::Count] = { 0, 1, 6, 20, 8, 5, 10, 11, 13, 14 };
         Kind kind(int type) {
             switch (type) {
             case TYPE_4P: return Kind::FourPlayer;
@@ -339,6 +340,25 @@ extern "C" void combined_roulette_landed(uint8_t* rdram, recomp_context* ctx) {
     } else {
         fprintf(stderr, "[combined] %.3f s: the roulette landed on one of MP3's\n", seconds());
     }
+}
+
+// The Bowser Bomb's native (mp3-patches/bowser_bomb.c). combined_baby_bowser_test(): COMBINED_BABY_BOWSER's space, -1
+// for none, -2 - p for the space before player p's.
+extern "C" void combined_baby_bowser_test(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    static const int32_t space = [] {
+        const char* value = std::getenv("COMBINED_BABY_BOWSER");
+        if (value == nullptr || *value == 0) {
+            return -1;
+        }
+        if (std::strncmp(value, "player", 6) == 0) {
+            const int p = std::atoi(value + 6);
+            return p >= 1 && p <= 4 ? -2 - (p - 1) : -1;
+        }
+        const int at = std::atoi(value);
+        return at >= 0 ? at : -1;
+    }();
+    ctx->r2 = (gpr)(int64_t)space;
 }
 
 // MP2's omOvlGotoEx, at its start (its survey hook, renamed by tools/build.sh): where MP2 waits between minigames.

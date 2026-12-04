@@ -19,6 +19,10 @@ item, the Duel's stakes) goes back to the MP3 board.
 - `mp3-patches/roulette.c`: MP3's minigame roulette, its pool of each kind MP3's minigames and all of MP2's, each shown
   by its own name; MP2's go into MP3's history of recent minigames, so MP3's rule against repeats covers them too.
   `tools/build.sh` adds it to MP3's patches for the combined program only (the plain MP3 build goes first, without it).
+- `mp3-patches/bowser_bomb.c`: MP2's Bowser Bomb as MP3's item 20, an Item minigame's prize: held in a slot with its
+  icon, not used from the item menu (which says why), and at the round's end, on a board with Baby Bowser, Bowser comes
+  from his space, rolls three dice and takes every coin of each player on a space he steps on. Not on MP1's or MP3's
+  boards yet, which have no Baby Bowser.
 - `tools/build.sh`: the Linux build (in MP3's `tools/docker/Dockerfile.linux` image); `tools/apply_runtime_patches.sh`
   patches the runtimes first. MP2's names that MP3 has too are kept apart by one partial link and local names.
 - `tools/build_windows.sh`: the Windows build, cross-built with clang-cl and lld-link (in the image both games' own
