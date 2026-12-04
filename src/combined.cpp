@@ -53,8 +53,8 @@
 //                           them to the roulette
 //   COMBINED_MP1_ROM        MP1's ROM (marioparty.us.z64 in the working directory)
 //
-// MP1 is in the program when COMBINED_WITH_MP1 is 1 (cmake/inject.cmake sets it in the Linux build, which links
-// mp1_all.o); the Windows build has MP2 alone so far.
+// MP1 is in the program when COMBINED_WITH_MP1 is 1, which cmake/inject.cmake sets in both builds (Linux links
+// mp1_all.o, Windows MP1's renamed objects).
 //
 // Each step prints its time, the process's memory and the games' frame counts to stderr, "[combined] ...".
 
