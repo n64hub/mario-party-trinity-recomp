@@ -362,8 +362,7 @@ extern "C" void combined_mp2_name(uint8_t* rdram, recomp_context* ctx) {
     if (mp2_state != Mp2::Playing) {
         return;
     }
-    fprintf(stderr, "[combined] TEMP %.3f s: MP2 reads message 0x%03X
-", seconds(), id); // TEMP
+    fprintf(stderr, "[combined] TEMP %.3f s: MP2 reads message 0x%03X\n", seconds(), id); // TEMP
     int character = -1;
     if (id >= mp2::NAME && id < mp2::NAME + mp2::CHARACTERS) {
         character = id - mp2::NAME;
@@ -376,7 +375,7 @@ extern "C" void combined_mp2_name(uint8_t* rdram, recomp_context* ctx) {
     const char* text = mp3_names[stand_in[character]];
     int size = 0;
     MEM_B(size++, name) = 0x0B;
-    for (; *text != ' '; text++) {
+    for (; *text != '\0'; text++) {
         MEM_B(size++, name) = *text;
     }
     MEM_B(size++, name) = 0x00;
@@ -384,8 +383,7 @@ extern "C" void combined_mp2_name(uint8_t* rdram, recomp_context* ctx) {
         MEM_B(size++, name) = 0x00;
     }
     ctx->r2 = size;
-    fprintf(stderr, "[combined] %.3f s: MP2's message 0x%02X, %s's name, is %s's
-", seconds(), id,
+    fprintf(stderr, "[combined] %.3f s: MP2's message 0x%02X, %s's name, is %s's\n", seconds(), id,
         mp3_names[character], mp3_names[stand_in[character]]);
 }
 
