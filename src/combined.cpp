@@ -181,7 +181,7 @@ namespace {
         constexpr int32_t EXPLANATION_STAT = 0x84;       // as the debug menu goes there
         constexpr int32_t DUEL_STAT = 0x192;             // as a board starts its Duel
         constexpr int CHARACTERS = 6;                    // Mario, Luigi, Peach, Yoshi, Wario, DK: as MP3's first six
-        // A character's name as the minigames' own text writes it (beside "WON", "LOSES", a score): a pointer a
+        // A character's name as the minigames' own text writes it (beside "WON", "LOSES"): a pointer a
         // character, Mario to DK, to its name in 7 letters, centred in spaces (" MARIO "), in MP2's main data.
         constexpr gpr NAMES = addr(0x800CD028);
         constexpr int NAME_SIZE = 7;
