@@ -102,7 +102,6 @@ extern void* D_80101248_shared_board;
 void func_800F8D6C_shared_board(s32);
 void func_800EBDAC_shared_board(void);
 void MB1Ev_StarMasu(void);
-s32 MBPlayerComCheck(s32);
 void dmaRead(u32 romAddr, u8* dest, s32 size);
 
 static GuestBoard guest;
