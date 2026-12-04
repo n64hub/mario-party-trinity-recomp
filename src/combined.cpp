@@ -903,8 +903,7 @@ extern "C" void combined_chance_time(uint8_t* rdram, recomp_context* ctx) {
     const int holder = (int32_t)ctx->r4;
     const gpr changes = (gpr)(int32_t)ctx->r5;
     if (mp2_state != Guest::Parked || holder < 0 || holder > 3) {
-        fprintf(stderr, "[combined] %.3f s: Bowser's Chance Time for player %d: MP2 not there
-", seconds(), holder + 1);
+        fprintf(stderr, "[combined] %.3f s: Bowser's Chance Time for player %d: MP2 not there\n", seconds(), holder + 1);
         ctx->r2 = 0;
         return;
     }
@@ -913,8 +912,7 @@ extern "C" void combined_chance_time(uint8_t* rdram, recomp_context* ctx) {
     for (int i = 0; i < 4; i++) {
         minigame.players[i].group = i == holder ? 0 : 1;
     }
-    fprintf(stderr, "[combined] %.3f s: Bowser's Chance Time for player %d; coins %d %d %d %d, Stars %d %d %d %d
-",
+    fprintf(stderr, "[combined] %.3f s: Bowser's Chance Time for player %d; coins %d %d %d %d, Stars %d %d %d %d\n",
         seconds(), holder + 1, minigame.players[0].coins, minigame.players[1].coins, minigame.players[2].coins,
         minigame.players[3].coins, minigame.players[0].stars, minigame.players[1].stars, minigame.players[2].stars,
         minigame.players[3].stars);
@@ -927,8 +925,7 @@ extern "C" void combined_chance_time(uint8_t* rdram, recomp_context* ctx) {
         MEM_H(i * 2, changes) = (int16_t)(p.coins_after - p.coins);
         MEM_H(8 + i * 2, changes) = (int16_t)(p.stars_after - p.stars);
     }
-    fprintf(stderr, "[combined] %.3f s: Bowser's Chance Time over: coins %+d %+d %+d %+d, Stars %+d %+d %+d %+d
-",
+    fprintf(stderr, "[combined] %.3f s: Bowser's Chance Time over: coins %+d %+d %+d %+d, Stars %+d %+d %+d %+d\n",
         seconds(), (int16_t)MEM_H(0, changes), (int16_t)MEM_H(2, changes), (int16_t)MEM_H(4, changes),
         (int16_t)MEM_H(6, changes), (int16_t)MEM_H(8, changes), (int16_t)MEM_H(10, changes),
         (int16_t)MEM_H(12, changes), (int16_t)MEM_H(14, changes));
