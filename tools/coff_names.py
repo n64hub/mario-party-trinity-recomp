@@ -4,8 +4,8 @@
 # objects define is renamed instead, mp2_<name>, in its definition and in every MP2 object that uses it. Each object
 # then keeps calling its own game's code, and what MP2 calls outside itself (the runtime, RT64, RecompFrontend, the C
 # runtime) is still MP3's. The names kept are the ones the Linux build keeps global: C++ inline functions and templates
-# and the static data some hold (a name in MSVC's C++ mangling, ?..., in a COMDAT of copies the linker picks one of) and the compiler's own (__...),
-# so they merge with MP3's, one copy and one state.
+# and the static data some hold, and the compiler's constants (each in a COMDAT of copies the linker picks one of), so
+# they merge with MP3's, one copy and one state.
 #
 #   coff_names.py <map dir> <object>...
 #
@@ -65,8 +65,10 @@ def symbols(path):
 
 
 def kept(name, comdat):
-    """A name left as it is, to merge with MP3's: the compiler's, and C++ inline code and data (?..., merged)."""
-    return name.startswith("__") or name.startswith("@") or (comdat and name.startswith("?"))
+    """A name left as it is, to merge with MP3's: one in a COMDAT of copies (C++ inline code and the static data it
+    holds, the compiler's constants, __real@... and ??_C@... strings). Every other definition is MP2's own, the
+    recompiled game's __os..._recomp too, as on Linux, which makes every strong name local."""
+    return comdat
 
 
 def main():
