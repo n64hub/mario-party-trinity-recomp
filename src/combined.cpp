@@ -33,6 +33,8 @@
 // GwPlayer, the minigame's ID in GwSystem (unk_1E, which its explanation screen 0x6F reads), the teams its kind's, and
 // its explanation screen then the minigame, as its board goes there. Its outcome is each one's coins_mg (the winner's 10
 // in it, as its results 0x7C would add it), which goes into MP3's gameCoin, bonusCoin 0, and MP3 goes to its results.
+// Bowser's Chance Time (MP2's Chance Time scene, 0x34, with Bowser hosting) goes the same way, for the Bowser Bomb on a
+// board with no Baby Bowser (combined_chance_time): MP3's players, coins and Stars in, the coins and Stars it moved out.
 //
 // Each game's values cross only here, in its own layout, by the plain struct between them.
 //
@@ -95,9 +97,11 @@ namespace {
 
     constexpr gpr addr(uint32_t a) { return (gpr)(int32_t)a; }
 
-    // The kinds of minigame MP2 and MP1 play for MP3, in none's numbering.
-    enum class Kind { None, FourPlayer, OneVsThree, TwoVsTwo, Battle, Item, Duel };
-    constexpr const char* kind_names[] = { "none", "4-player", "1 vs 3", "2 vs 2", "Battle", "Item", "Duel" };
+    // The kinds of minigame MP2 and MP1 play for MP3, in none's numbering. Bowser's Chance Time is no minigame but a
+    // scene of MP2's own (its overlay 0x34), played the same way.
+    enum class Kind { None, FourPlayer, OneVsThree, TwoVsTwo, Battle, Item, Duel, ChanceTime };
+    constexpr const char* kind_names[] = { "none", "4-player", "1 vs 3", "2 vs 2", "Battle", "Item", "Duel",
+        "Bowser's Chance Time" };
 
     // The items an Item minigame gives, in MP2's numbering (its gPlayers' item).
     enum class Item { None = -1, Mushroom, SkeletonKey, PlunderChest, BowserBomb, DuelingGlove, WarpBlock,
@@ -113,7 +117,7 @@ namespace {
         constexpr gpr PLAYERS = addr(0x800D1108);        // GwPlayer[4]
         constexpr int PLAYER_SIZE = 0x38;
         constexpr int CPU_DIFFICULTY = 0x01, PORT = 0x02, CHR = 0x03, STAT = 0x04; // STAT bit 0: the computer plays
-        constexpr int GAME_COIN = 0x06, BONUS_COIN = 0x08, COIN = 0x0A;
+        constexpr int GAME_COIN = 0x06, BONUS_COIN = 0x08, COIN = 0x0A, STAR = 0x0E;
         constexpr gpr PLAY_MODE = addr(0x800CD058);      // GwSystem's, bit 1: Duel mode (its own duels, 0x73)
         constexpr gpr CURRENT_PLAYER = addr(0x800CD067); // s8, GwSystem's: whose turn it is
         constexpr gpr MINIGAME_INDEX = addr(0x800CD068); // GwSystem's, the minigame's overlay (1 to 0x46)
@@ -151,7 +155,7 @@ namespace {
         constexpr int PLAYER_SIZE = 0x34;
         constexpr int GROUP = 0x00, CPU_DIFFICULTY = 0x01, PORT = 0x03, CHARACTER = 0x04;
         constexpr int FLAGS = 0x06;                      // s16, bit 0: the computer plays
-        constexpr int COINS = 0x08, COINS_MG = 0x0A, COINS_MG_BONUS = 0x0C, ITEM = 0x19;
+        constexpr int COINS = 0x08, COINS_MG = 0x0A, COINS_MG_BONUS = 0x0C, STARS = 0x0E, ITEM = 0x19;
         constexpr gpr CURRENT_PLAYER = addr(0x800F93C6); // s16, GwSystem's current_player_index
         // s16, GwSystem's current_board_index: the Duel's board, whose duel it is (MP2's duel overlays by board, ROM
         // 0xCD95C, are its minigame table's 0x3B to 0x40 in the same order).
@@ -169,6 +173,13 @@ namespace {
         // and paying no coins of its own (each duel's init reads it into its mode word).
         constexpr int FLAG_DUEL_WAGER = 0x17;
         constexpr int FLAG_DEBUG = 0x19;                 // the debug menu's: a duel's masks and mode from its buttons
+        // Chance Time (0x34) hosted by Bowser, as his Bowser space's roulette (0x53) sends it there: his blocks, his
+        // text, the coins given to him. MP2's end of the turn clears it.
+        constexpr int FLAG_BOWSER_CHANCE_TIME = 0x45;
+        // Chance Time's scene: the one on the space is the player whose group is 0, the others 1. It writes the coins
+        // and Stars it moves into gPlayers itself, and leaves by omOvlReturnEx(1).
+        constexpr int32_t CHANCE_TIME = 0x34;
+        constexpr int32_t CHANCE_TIME_STAT = 0x192;      // as its Chance space's turn end goes there
         constexpr gpr MINIGAME_TABLE = addr(0x800CAD90); // D_800CAD90, 8 bytes an ID from 1: s32 overlay, u8 type
         constexpr int MINIGAME_SIZE = 0x08;
         constexpr int TYPE_4P = 0, TYPE_1V3 = 1, TYPE_2V2 = 2, TYPE_BATTLE = 3, TYPE_ITEM = 4, TYPE_DUEL = 7;
@@ -325,6 +336,8 @@ namespace {
         bool computer = false;
         int difficulty = 0;
         int coins = 0;     // before the minigame
+        int stars = 0;     // before it (Chance Time)
+        int coins_after = 0, stars_after = 0; // Chance Time
         int won = 0;       // won in the minigame (4P, 1 vs 3, 2 vs 2)
         int bonus = 0;     // 10 for a win (4P, 1 vs 3, 2 vs 2)
         int place = 0;     // 0 first (Battle)
@@ -335,7 +348,7 @@ namespace {
         int id = 0;        // that game's
         Player players[4];
         int pot = 0;       // Battle: the coins split
-        int player = 0;    // Item: whose minigame; Duel: the challenger
+        int player = 0;    // Item: whose minigame; Duel: the challenger; Chance Time: whose
         int opponent = 0;  // Duel
         int stake = 0;     // Duel: each one's coins
         Item item = Item::None; // Item: what the player won
@@ -549,6 +562,14 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             const int item = minigame.players[minigame.player].bonus;
             minigame.item = item >= 0 && item < (int)Item::Count ? (Item)item : Item::None;
         }
+        if (minigame.kind == Kind::ChanceTime) {
+            for (int i = 0; i < 4; i++) {
+                const gpr player = mp2::PLAYERS + i * mp2::PLAYER_SIZE;
+                minigame.players[i].coins_after = (int16_t)MEM_H(mp2::COINS, player);
+                minigame.players[i].stars_after = (int16_t)MEM_H(mp2::STARS, player);
+            }
+            set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_BOWSER_CHANCE_TIME, false);
+        }
         if (minigame.kind == Kind::Duel) {
             const int winner = (int32_t)MEM_W(0, mp2::DUEL_WINNER);
             minigame.winner = winner == minigame.player || winner == minigame.opponent ? winner : -1;
@@ -574,12 +595,17 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
     mark_frame = frames[1];
     // The roulette's pools hold MP2's minigames of each kind alone: one of another kind is a wrong list there.
     const gpr row = mp2::MINIGAME_TABLE + (minigame.id - 1) * mp2::MINIGAME_SIZE;
-    if (minigame.id < 1 || minigame.id > 0x48 || mp2::kind(MEM_B(4, row)) != minigame.kind) {
+    if (minigame.kind == Kind::ChanceTime) {
+        playing = mp2::CHANCE_TIME;
+    }
+    else if (minigame.id < 1 || minigame.id > 0x48 || mp2::kind(MEM_B(4, row)) != minigame.kind) {
         fprintf(stderr, "[combined] MP2's minigame 0x%02X is not a %s one: mp3-patches/roulette.c's pools are wrong\n",
             minigame.id, kind_names[(int)minigame.kind]);
         std::abort();
     }
-    playing = (int32_t)MEM_W(0, row);
+    else {
+        playing = (int32_t)MEM_W(0, row);
+    }
 
     int characters[4];
     guest_characters(characters);
@@ -593,6 +619,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_B(mp2::CHARACTER, player) = character;
         MEM_H(mp2::FLAGS, player) = (MEM_H(mp2::FLAGS, player) & ~1) | (p.computer ? 1 : 0);
         MEM_H(mp2::COINS, player) = (int16_t)p.coins;
+        MEM_H(mp2::STARS, player) = (int16_t)p.stars;
         MEM_H(mp2::COINS_MG, player) = 0;
         MEM_H(mp2::COINS_MG_BONUS, player) = 0;
         MEM_B(mp2::ITEM, player) = (uint8_t)-1;
@@ -626,10 +653,16 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         *overlay = playing;
         *stat = mp2::DUEL_STAT;
         break;
+    case Kind::ChanceTime:
+        // No explanation: straight to the scene, Bowser hosting.
+        set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_BOWSER_CHANCE_TIME, true);
+        *overlay = playing;
+        *stat = mp2::CHANCE_TIME_STAT;
+        break;
     default:
         break;
     }
-    if (minigame.kind != Kind::Duel) {
+    if (minigame.kind != Kind::Duel && minigame.kind != Kind::ChanceTime) {
         *overlay = mp2::explanation(minigame.id);
         *stat = mp2::EXPLANATION_STAT;
     }
@@ -700,6 +733,22 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
 #endif
 
 namespace {
+    // MP3's players, into what crosses.
+    void mp3_players(uint8_t* rdram) {
+        for (int i = 0; i < 4; i++) {
+            const gpr player = mp3::PLAYERS + i * mp3::PLAYER_SIZE;
+            minigame.players[i] = Player{
+                .group = MEM_B(mp3::GROUP, player),
+                .character = MEM_B(mp3::CHR, player),
+                .port = MEM_B(mp3::PORT, player),
+                .computer = (MEM_B(mp3::STAT, player) & 1) != 0,
+                .difficulty = MEM_B(mp3::CPU_DIFFICULTY, player),
+                .coins = (int16_t)MEM_H(mp3::COIN, player),
+                .stars = (int8_t)MEM_B(mp3::STAR, player),
+            };
+        }
+    }
+
     // MP3's omOvlReturnEx(1) from the instructions: back to the overlay that called them, the board's boardcall.
     void mp3_return(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat) {
         int16_t index = (int16_t)MEM_H(0, mp3::OMOVLHISIDX) - 1;
@@ -801,17 +850,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
         .opponent = (int16_t)MEM_H(0, mp3::DUEL_OPPONENT),
         .stake = (int16_t)MEM_H(0, mp3::DUEL_STAKE),
     };
-    for (int i = 0; i < 4; i++) {
-        const gpr player = mp3::PLAYERS + i * mp3::PLAYER_SIZE;
-        minigame.players[i] = Player{
-            .group = MEM_B(mp3::GROUP, player),
-            .character = MEM_B(mp3::CHR, player),
-            .port = MEM_B(mp3::PORT, player),
-            .computer = (MEM_B(mp3::STAT, player) & 1) != 0,
-            .difficulty = MEM_B(mp3::CPU_DIFFICULTY, player),
-            .coins = (int16_t)MEM_H(mp3::COIN, player),
-        };
-    }
+    mp3_players(rdram);
     fprintf(stderr, "[combined] %.3f s: MP3's %s minigame 0x%02X (type %d) -> MP%d's 0x%02X; teams %d%d%d%d, characters"
         " %d %d %d %d, computers %d%d%d%d, player %d, opponent %d, pot %d, stake %d\n", seconds(), kind_names[(int)kind],
         index, type, minigame.game, minigame.id, minigame.players[0].group, minigame.players[1].group, minigame.players[2].group,
@@ -874,4 +913,41 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     }
     fprintf(stderr, "[combined] %.3f s: MP3 on to 0x%02X (event %d, stat 0x%X)\n", seconds(), (int)*overlay, (int)*event,
         (int)*stat);
+}
+
+// The Bowser Bomb's native (mp3-patches/bowser_bomb.c), on a board with no Baby Bowser for Bowser to appear from.
+// combined_chance_time(player, changes): Bowser's Chance Time in MP2, the Bomb's holder as the one on its space, with
+// MP3's screen faded out. It leaves what it moved in changes, s16[8]: each player's coins, then each one's Stars, for
+// MP3's board to give or take by its own rules. 0 if MP2 is not there to play it, and nothing changed.
+extern "C" void combined_chance_time(uint8_t* rdram, recomp_context* ctx) {
+    const int holder = (int32_t)ctx->r4;
+    const gpr changes = (gpr)(int32_t)ctx->r5;
+    if (mp2_state != Guest::Parked || holder < 0 || holder > 3) {
+        fprintf(stderr, "[combined] %.3f s: Bowser's Chance Time for player %d: MP2 not there\n", seconds(), holder + 1);
+        ctx->r2 = 0;
+        return;
+    }
+    minigame = Minigame{ .kind = Kind::ChanceTime, .player = holder };
+    mp3_players(rdram);
+    for (int i = 0; i < 4; i++) {
+        minigame.players[i].group = i == holder ? 0 : 1;
+    }
+    fprintf(stderr, "[combined] %.3f s: Bowser's Chance Time for player %d; coins %d %d %d %d, Stars %d %d %d %d\n",
+        seconds(), holder + 1, minigame.players[0].coins, minigame.players[1].coins, minigame.players[2].coins,
+        minigame.players[3].coins, minigame.players[0].stars, minigame.players[1].stars, minigame.players[2].stars,
+        minigame.players[3].stars);
+
+    mark = std::chrono::steady_clock::now();
+    switch_slot(rdram, 1, "Bowser's Chance Time");
+
+    for (int i = 0; i < 4; i++) {
+        const Player& p = minigame.players[i];
+        MEM_H(i * 2, changes) = (int16_t)(p.coins_after - p.coins);
+        MEM_H(8 + i * 2, changes) = (int16_t)(p.stars_after - p.stars);
+    }
+    fprintf(stderr, "[combined] %.3f s: Bowser's Chance Time over: coins %+d %+d %+d %+d, Stars %+d %+d %+d %+d\n",
+        seconds(), (int16_t)MEM_H(0, changes), (int16_t)MEM_H(2, changes), (int16_t)MEM_H(4, changes),
+        (int16_t)MEM_H(6, changes), (int16_t)MEM_H(8, changes), (int16_t)MEM_H(10, changes),
+        (int16_t)MEM_H(12, changes), (int16_t)MEM_H(14, changes));
+    ctx->r2 = 1;
 }
