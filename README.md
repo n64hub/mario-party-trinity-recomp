@@ -1,28 +1,86 @@
-# Mario Party combined recomp
+# Mario Party Trinity: Recompiled
 
-One desktop program holding three recompiled games, Mario Party 3 (the host), Mario Party 2 and Mario Party 1 (the
-guests), all alive at once: an MP3 party's minigame roulette draws from MP3's and MP2's minigames of each kind
-(free-for-all, 1 vs 3, 2 vs 2), an MP2 one it lands on is played in MP2, and its coins go back to the MP3 board. MP1
-plays its own minigames the same way; the roulette does not draw them yet (`COMBINED_MP1_MINIGAME` plays one for a
-test).
+*(working name, may change)*
 
-- `lib/mario-party-3-recomp`, `lib/mario-party-2-recomp`, `lib/mario-party-recomp`: the three recomps, as they are, at
-  their own pins. All three pin the same N64ModernRuntime, RT64 and RecompFrontend.
-- `runtime-patches/slots.patch`: the runtime change, over MP3's N64ModernRuntime: three game slots, one running, the
-  others parked with their game threads waiting, and a switch between them (`recomp::slots::switch_to`). What it switches
-  is listed in the patch's own comments: the game's RDRAM, its scheduler queue, external and blocked messages, timers,
-  VI/SP/DP/AI/SI events, audio rate, overlay and function tables, ROM, save, current game and RSP microcode.
-- `src/combined.cpp`: how the games meet (its header). MP2 boots once at MP3's first frame, MP1 at the next, and each
-  waits at its first overlay trip, before it shows anything. An MP3 board going to the instructions of an MP2 minigame
-  its roulette landed on switches to MP2, which goes to that minigame's explanation with MP3's players; the minigame's
-  coins come back into MP3's players, and MP3 goes on to its own minigame results. MP1 goes to its own minigame's
-  explanation the same way. Each game's omOvlGotoEx hook (its `mp_survey_goto`) reaches it first.
-- `mp3-patches/roulette.c`: MP3's minigame roulette, its pool of each kind MP3's minigames and all of MP2's, each shown
-  by its own name; MP2's go into MP3's history of recent minigames, so MP3's rule against repeats covers them too.
-  `tools/build.sh` adds it to MP3's patches for the combined program only (the plain MP3 build goes first, without it).
-- `tools/build.sh`: the Linux build (in MP3's `tools/docker/Dockerfile.linux` image); `tools/apply_runtime_patches.sh`
-  patches the runtimes first.
+Every board and every minigame of Mario Party 1, 2 and 3, played as one game: a party starts in Mario Party 3 and
+never looks like it leaves it. MP3 is the host: it runs the party, its characters and its rules. MP1 and MP2 come in
+as guests in the same program and play their own minigames with their own code, so each one plays exactly as it did,
+and the coins, places, items and winners go back to the MP3 board. Other games' boards are rebuilt in MP3, as MP3
+boards on MP3's rules.
 
-No ROM or anything made from one is kept here: put `marioparty.us.z64`, `marioparty2.us.z64` and `marioparty3.us.z64`
-into each game's `roms/` to build, and `marioparty2.us.z64` and `marioparty.us.z64` beside the program (or
-`COMBINED_MP2_ROM`, `COMBINED_MP1_ROM`) to run it.
+Repository: [n64hub/mario-party-trinity-recomp](https://github.com/n64hub/mario-party-trinity-recomp). It is built
+from the three games' own recomps, each at its own pin.
+
+## What works
+
+- **MP2's minigames in an MP3 party.** All six of MP3's roulettes (free-for-all, 1 vs 3, 2 vs 2, Item, Battle and
+  Duel) draw from MP3's and MP2's minigames of their kind, each shown by its own name. An MP2 one the roulette lands
+  on is played in MP2, with MP3's players, and what it pays (coins, the Battle's pot, an item, the Duel's stakes)
+  goes back to the board. MP2's picks count in MP3's rule against repeating a recent minigame. A Daisy or Waluigi
+  player plays an MP2 minigame as an MP2 character nobody else in the party is.
+- **Mario Party 1 in the program (Linux build).** MP1 boots with the others and parks, and an MP3 party's
+  free-for-all, 1 vs 3 or 2 vs 2 minigame can be played as one of MP1's own, with MP3's players, its coins going back
+  to the board. The roulettes don't draw MP1's minigames yet: `COMBINED_MP1_MINIGAME=<MP1's minigame id>` plays one in
+  place of whatever the roulette lands on, for testing.
+- **Windows and Linux builds** of the one program (below); the Windows one has MP2 but not MP1 yet.
+- **Daisy and Waluigi in the guests, worked out**: MP1, MP2 and MP3 share their model and motion formats, so MP3's
+  Daisy can play a guest minigame with Peach's motions and Waluigi with Luigi's (`docs/characters.md`).
+
+## Coming
+
+In no set order, and without dates:
+
+- MP1's minigames in the roulettes (an MP1 minigame MP2 remade counts once), and MP1 in the Windows build.
+- Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, voice and name.
+- MP2's Bowser Bomb as an MP3 item.
+- MP2's and MP1's boards, rebuilt in MP3.
+- Menus with room for every board and minigame: board select, MP3's minigame modes, records.
+- The game's own look, once the rest is in.
+- Online play across the games.
+
+## Building and running
+
+No ROM, nor anything made from one, is kept here or goes into git. Bring your own (US) and put them at
+`lib/mario-party-3-recomp/roms/marioparty3.us.z64`, `lib/mario-party-2-recomp/roms/marioparty2.us.z64` and
+`lib/mario-party-recomp/roms/marioparty.us.z64`. Clone with the games' recomps:
+
+    git clone --recursive https://github.com/n64hub/mario-party-trinity-recomp
+
+The program is currently built as MP3's, `MarioParty3Recompiled`, with MP3's window title and config folder. To
+run it, put `marioparty2.us.z64` and `marioparty.us.z64` beside it (in the directory it is run from), or set
+`COMBINED_MP2_ROM` and `COMBINED_MP1_ROM` to their paths. `COMBINED_MP2=0` plays MP3's minigames alone,
+`COMBINED_MP2=2` MP2's alone, and `COMBINED_MP1=0` leaves MP1 out (for testing).
+
+### Linux
+
+    tools/build.sh
+
+Run it in MP3's Linux build image (`lib/mario-party-3-recomp/tools/docker/Dockerfile.linux`), from the
+repository's root. The program and what it reads beside it are staged in `build/stage`.
+
+### Windows
+
+    tools/build_windows.sh [<jobs>]
+
+Cross-built on Linux with clang-cl and lld-link, in the Windows image both games' own Windows builds are made in
+(the one with `xwin-build`), from the repository's root. The program and its DLLs are staged in `build/windows`.
+
+## How it's built
+
+- `lib/mario-party-3-recomp`, `lib/mario-party-2-recomp`, `lib/mario-party-recomp`: the games' own recomps,
+  unchanged, at their own pins. All three pin the same N64ModernRuntime, RT64 and RecompFrontend.
+- `runtime-patches/slots.patch`: three game slots in MP3's N64ModernRuntime. One game runs while the others are parked
+  with their threads waiting, and a switch (`recomp::slots::switch_to`) swaps their state: RDRAM, scheduler, timers,
+  events, overlays, ROM, save and microcode. The switch takes a few milliseconds, inside a fade to black.
+  `tools/apply_runtime_patches.sh` applies it.
+- `src/combined.cpp`: where the games meet. MP2 boots once at MP3's first frame and MP1 at the next,
+  and each parks before it shows anything. When an MP3 board leaves for a minigame of MP2's, it switches to MP2 (or
+  MP1) with MP3's players, and takes the outcome back when the minigame ends. Values cross only here; its header lists
+  what crosses for each kind of minigame.
+- `mp3-patches/roulette.c`: MP3's roulettes with MP2's minigames in each pool, added to MP3's patches for this
+  program only (`tools/mp3_patches.sh`).
+- `tools/build.sh`: MP2's game and MP1's are each linked into one object with their own names made local, so names
+  two games have never meet.
+- `tools/build_windows.sh` and `tools/coff_names.py`: Windows has no such partial link, so every name MP2 defines is
+  renamed `mp2_<name>` in all of MP2's objects instead, and they are linked in MP2's own order.
+- `tools/mainfs.py`: reads the data file system of any of the three games' ROMs.
