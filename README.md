@@ -19,7 +19,11 @@ once: an MP3 party's minigame roulette draws from MP3's and MP2's minigames of e
   by its own name; MP2's go into MP3's history of recent minigames, so MP3's rule against repeats covers them too.
   `tools/build.sh` adds it to MP3's patches for the combined program only (the plain MP3 build goes first, without it).
 - `tools/build.sh`: the Linux build (in MP3's `tools/docker/Dockerfile.linux` image); `tools/apply_runtime_patches.sh`
-  patches the runtimes first.
+  patches the runtimes first. MP2's names that MP3 has too are kept apart by one partial link and local names.
+- `tools/build_windows.sh`: the Windows build, cross-built with clang-cl and lld-link (in the image both games' own
+  Windows builds are made in), staged in `build/windows`. COFF has no partial link, so `tools/coff_names.py` renames
+  every name MP2 defines `mp2_<name>` in all of MP2's objects instead, and they go on MP3's link line in MP2's own
+  order (its patches first, so a patched function's copy is the one kept).
 
 No ROM or anything made from one is kept here: put `marioparty2.us.z64` and `marioparty3.us.z64` into each game's
 `roms/` to build, and `marioparty2.us.z64` beside the program (or `COMBINED_MP2_ROM`) to run it.
