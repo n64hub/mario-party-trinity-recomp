@@ -1,6 +1,6 @@
 # Included by MP3's project() (CMAKE_PROJECT_MarioParty3Recompiled_INCLUDE, tools/build.sh and tools/build_windows.sh):
-# adds MP2's game, its names kept apart from MP3's (on Linux one object linked privately, mp2_all.o; on Windows one
-# library of its objects with every name renamed mp2_*, mp2_all.lib, linked whole), and src/combined.cpp, which
+# adds MP2's game, its names kept apart from MP3's (on Linux one object linked privately, mp2_all.o; on Windows its
+# objects with every name renamed mp2_*, listed in order in COMBINED_MP2_OBJECTS), and src/combined.cpp, which
 # switches between the two, to MP3's program once MP3's CMakeLists.txt has made it.
 set(COMBINED_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/..")
 function(combined_add_guest)
@@ -8,8 +8,13 @@ function(combined_add_guest)
     # MP3's hook at omOvlGotoEx's start (its src/game/survey.cpp) reaches combined.cpp's __wrap_mp_survey_goto first,
     # which calls MP3's own as __real_mp_survey_goto: where a board's minigame goes to MP2 instead.
     if (MSVC)
-        target_link_options(MarioParty3Recompiled PRIVATE "/WHOLEARCHIVE:${COMBINED_MP2_OBJECT}" "-wrap:mp_survey_goto")
-        set_property(TARGET MarioParty3Recompiled APPEND PROPERTY LINK_DEPENDS "${COMBINED_MP2_OBJECT}")
+        # Objects, each on the link line in MP2's own link order, and not one library linked whole: of two copies of a
+        # function in a COMDAT of copies (a patched function, in PatchesLib and in RecompiledFuncs; clang-cl's
+        # RECOMP_FUNC is one), lld-link keeps the first object's, and a /WHOLEARCHIVE library's last member's.
+        file(STRINGS "${COMBINED_MP2_OBJECTS}" mp2_objects)
+        set_source_files_properties(${mp2_objects} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+        target_sources(MarioParty3Recompiled PRIVATE ${mp2_objects})
+        target_link_options(MarioParty3Recompiled PRIVATE "-wrap:mp_survey_goto")
     else()
         set_source_files_properties("${COMBINED_MP2_OBJECT}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
         target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_MP2_OBJECT}")

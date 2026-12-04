@@ -4,12 +4,12 @@
 #   1. MP2, by its own CMakeLists.txt, in lib/mario-party-2-recomp/build/xwin-windows;
 #   2. MP2's game, all of it but its main.cpp (RecompiledFuncs, PatchesLib and its game/ and engine sources), with
 #      every name it defines renamed mp2_<name> (tools/coff_names.py), in its definition and in every MP2 object that
-#      uses it, and put in one library, build/mp2_all.lib. This is the Linux build's partial link and local names
+#      uses it, listed in MP2's link order in build/mp2-windows/objs.txt. This is the Linux build's partial link and local names
 #      (tools/build.sh) in COFF, which has no partial link: MP2's 191-249 names that MP3 has too never meet MP3's, and
 #      what MP2 calls outside itself (the runtime, RT64, RecompFrontend, the C runtime) is MP3's. The names kept are the
 #      ones Linux keeps: C++ inline functions and templates and the static data they hold, one copy and one state with
 #      MP3's. src/combined.cpp's five are named as on Linux (mp2_register_overlays and the rest);
-#   3. MP3 by its own CMakeLists.txt with cmake/inject.cmake, adding build/mp2_all.lib (all of it) and
+#   3. MP3 by its own CMakeLists.txt with cmake/inject.cmake, adding those objects (each, in that order) and
 #      src/combined.cpp, and with mp3-patches/*.c among its patches (tools/mp3_patches.sh), in
 #      lib/mario-party-3-recomp/build/xwin-windows, then staged in build/windows with what it reads beside it.
 # Run it in that image, from the copy's root:  tools/build_windows.sh [<jobs>]
@@ -30,7 +30,7 @@ step "MP2: recompile and build"
 mp2=lib/mario-party-2-recomp
 (cd $mp2 && xwin-build "$jobs" MarioParty2Recompiled)
 
-step "MP2: its names renamed, in one library"
+step "MP2: its names renamed"
 b=$mp2/build/xwin-windows/CMakeFiles
 # The patches before the recompiled code: a patched function is weak in both, and the first one linked is the one
 # kept, as in MP2's own link.
@@ -49,17 +49,15 @@ for i in "${!objs[@]}"; do
     printf '%s\0%s\0%s\0' "$map" "${objs[$i]}" "$(printf '%s/objs/%05d.obj' $out "$i")"
 done | xargs -0 -n 3 -P "$jobs" "$objcopy" --redefine-syms
 "$nm" -u $out/objs/*.obj 2> /dev/null | grep ' mp2_goto_hook$' > /dev/null ||
-    { echo "mp2_all.lib: no call of mp_survey_goto left to hook"; exit 1; }
-rm -f build/mp2_all.lib
-ls $out/objs/*.obj > $out/objs.rsp
-llvm-lib /out:build/mp2_all.lib @$out/objs.rsp
-echo "  ${#objs[@]} objects, $(du -h build/mp2_all.lib | cut -f1)"
+    { echo "MP2's objects: no call of mp_survey_goto left to hook"; exit 1; }
+ls "$root"/$out/objs/*.obj > $out/objs.txt
+echo "  ${#objs[@]} objects, $(du -ch $out/objs/*.obj | tail -1 | cut -f1)"
 
 step "MP3 with MP2"
 mp3=lib/mario-party-3-recomp
 bash tools/mp3_patches.sh in
 (cd $mp3 && xwin-build "$jobs" MarioParty3Recompiled -DCMAKE_PROJECT_MarioParty3Recompiled_INCLUDE="$root/cmake/inject.cmake" \
-    -DCOMBINED_MP2_OBJECT="$root/build/mp2_all.lib")
+    -DCOMBINED_MP2_OBJECTS="$root/$out/objs.txt")
 
 step "stage (build/windows)"
 rm -rf build/windows && mkdir -p build/windows
