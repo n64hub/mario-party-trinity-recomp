@@ -43,6 +43,9 @@
 //   COMBINED_MP2_ROM        MP2's ROM (marioparty2.us.z64 in the working directory)
 //   COMBINED_BABY_BOWSER    for a test, Baby Bowser on the board played, for the Bowser Bomb: his space's index, or
 //                           playerN for the space before player N's (1 to 4)
+//   COMBINED_CHARACTERS     the first players' characters as MP3's are handed to a guest's minigame, a digit each, MP3's
+//                           numbers (67: Waluigi and Daisy), for a test of MP3's own two in one (MP3's party picks at
+//                           random)
 //   COMBINED_MP1            0: MP1 not booted
 //   COMBINED_MP1_MINIGAME   for a test, MP1 plays every 4-player, 1 vs 3 and 2 vs 2 minigame, whatever the roulette
 //                           landed on: this one (its ID, GwSystem's unk_1E) when it is of the kind, else the kind's
@@ -55,12 +58,14 @@
 //
 // Each step prints its time, the process's memory and the games' frame counts to stderr, "[combined] ...".
 
+#include <algorithm>
 #include <cinttypes>
 #include <cstdio>
 #include <cstdlib>
 #include <chrono>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -187,6 +192,10 @@ namespace {
         constexpr int32_t EXPLANATION_STAT = 0x84;       // as the debug menu goes there
         constexpr int32_t DUEL_STAT = 0x192;             // as a board starts its Duel
         constexpr int CHARACTERS = 6;                    // Mario, Luigi, Peach, Yoshi, Wario, DK: as MP3's first six
+        // A character's name as the minigames' own text writes it (beside "WON", "LOSES"): a pointer a
+        // character, Mario to DK, to its name in 7 letters, centred in spaces (" MARIO "), in MP2's main data.
+        constexpr gpr NAMES = addr(0x800CD028);
+        constexpr int NAME_SIZE = 7;
         int32_t explanation(int id) { return id < 30 ? 0x5F : 0x60; }
         Kind kind(int type) {
             switch (type) {
@@ -331,7 +340,7 @@ namespace {
     // What crosses between the games, in none's layout.
     struct Player {
         int group = 0;     // the team (1 vs 3: the one 0, the three 1; 2 vs 2: 0 and 1)
-        int character = 0; // 0 Mario, 1 Luigi, 2 Peach, 3 Yoshi, 4 Wario, 5 DK (both games)
+        int character = 0; // 0 Mario, 1 Luigi, 2 Peach, 3 Yoshi, 4 Wario, 5 DK (both games), 6 Waluigi, 7 Daisy (MP3's)
         int port = 0;
         bool computer = false;
         int difficulty = 0;
@@ -361,6 +370,11 @@ namespace {
     enum class Guest { Off, Booting, Parked, Playing };
     Guest mp2_state = Guest::Off;
     Guest mp1_state = Guest::Off;
+    // The MP3 character (Waluigi, Daisy) each MP2 character's slot is played by in the minigame, -1 none.
+    int stand_in[mp2::CHARACTERS]{ -1, -1, -1, -1, -1, -1 };
+    const char* const mp3_names[] = { "MARIO", "LUIGI", "PEACH", "YOSHI", "WARIO", "DK", "WALUIGI", "DAISY" };
+    // MP2's own names (mp2::NAMES) where a stand-in's are written while it plays, to be put back when it ends.
+    std::string mp2_names[mp2::CHARACTERS];
     long frames[ultramodern::slots::max_slots]{};
     std::chrono::steady_clock::time_point mark;
     long mark_frame = 0;
@@ -406,6 +420,43 @@ namespace {
         mp2_state = Guest::Booting;
         mark = std::chrono::steady_clock::now();
         switch_slot(rdram, 1, "MP2's boot");
+    }
+
+    // The minigame's names (mp2::NAMES): a slot a stand-in plays says its player's MP3 name (theirs), or MP2's own
+    // again (!theirs). In MP2's RDRAM, so while MP2 is the slot running.
+    void minigame_names(uint8_t* rdram, bool theirs) {
+        for (int c = 0; c < mp2::CHARACTERS; c++) {
+            const gpr name = (int32_t)MEM_W(c * 4, mp2::NAMES);
+            if ((uint32_t)name < 0x80000000u || (uint32_t)name >= 0x80800000u - mp2::NAME_SIZE) {
+                fprintf(stderr, "[combined] MP2's name %d is at 0x%08X, not in its RDRAM: left as it is\n", c,
+                    (uint32_t)name);
+                continue;
+            }
+            if (!theirs) {
+                for (size_t i = 0; i < mp2_names[c].size(); i++) {
+                    MEM_B(i, name) = mp2_names[c][i];
+                }
+                mp2_names[c].clear();
+                continue;
+            }
+            if (stand_in[c] < 0) {
+                continue;
+            }
+            // MP2's own, kept, and the MP3 name centred in its 7 letters as MP2 centres its own.
+            mp2_names[c].clear();
+            for (int i = 0; i < mp2::NAME_SIZE; i++) {
+                mp2_names[c] += (char)MEM_B(i, name);
+            }
+            const std::string text = mp3_names[stand_in[c]];
+            const size_t left = (mp2::NAME_SIZE - text.size()) / 2;
+            std::string centred = std::string(left, ' ') + text;
+            centred.resize(mp2::NAME_SIZE, ' ');
+            for (int i = 0; i < mp2::NAME_SIZE; i++) {
+                MEM_B(i, name) = centred[i];
+            }
+            fprintf(stderr, "[combined] MP2's \"%s\" says \"%s\" in this minigame\n", mp2_names[c].c_str(),
+                centred.c_str());
+        }
     }
 
 #if COMBINED_WITH_MP1
@@ -580,6 +631,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             minigame.players[0].won, minigame.players[0].bonus, minigame.players[1].won, minigame.players[1].bonus,
             minigame.players[2].won, minigame.players[2].bonus, minigame.players[3].won, minigame.players[3].bonus,
             (int)minigame.item, (int32_t)MEM_W(0, mp2::DUEL_WINNER), (int32_t)MEM_W(0, mp2::DUEL_LOSER));
+        minigame_names(rdram, false);
     }
     else {
         return;
@@ -609,9 +661,13 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
 
     int characters[4];
     guest_characters(characters);
+    std::fill(std::begin(stand_in), std::end(stand_in), -1);
     for (int i = 0; i < 4; i++) {
         const Player& p = minigame.players[i];
         const int character = characters[i];
+        if (character != p.character && character < mp2::CHARACTERS) {
+            stand_in[character] = p.character;
+        }
         const gpr player = mp2::PLAYERS + i * mp2::PLAYER_SIZE;
         MEM_B(mp2::GROUP, player) = p.group;
         MEM_B(mp2::CPU_DIFFICULTY, player) = p.difficulty;
@@ -624,6 +680,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(mp2::COINS_MG_BONUS, player) = 0;
         MEM_B(mp2::ITEM, player) = (uint8_t)-1;
     }
+    minigame_names(rdram, true);
     MEM_H(0, mp2::MINIGAME_INDEX) = (int16_t)minigame.id;
     MEM_B(0, mp2::SKIP_EXPLANATION) = 0;
     set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_NO_RESULTS, false);
@@ -746,6 +803,11 @@ namespace {
                 .coins = (int16_t)MEM_H(mp3::COIN, player),
                 .stars = (int8_t)MEM_B(mp3::STAR, player),
             };
+        }
+        if (const char* characters = std::getenv("COMBINED_CHARACTERS")) {
+            for (int i = 0; i < 4 && characters[i] >= '0' && characters[i] < '0' + (int)std::size(mp3_names); i++) {
+                minigame.players[i].character = characters[i] - '0';
+            }
         }
     }
 
