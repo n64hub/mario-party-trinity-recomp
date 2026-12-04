@@ -57,12 +57,13 @@ step "MP3 with MP2"
 mp3=lib/mario-party-3-recomp
 bash tools/mp3_patches.sh in
 (cd $mp3 && xwin-build "$jobs" MarioParty3Recompiled -DCMAKE_PROJECT_MarioParty3Recompiled_INCLUDE="$root/cmake/inject.cmake" \
-    -DCOMBINED_MP2_OBJECTS="$root/$out/objs.txt")
+    -DCOMBINED_MP2_OBJECTS="$root/$out/objs.txt" -DCOMBINED_HOOKS="$(sort -u "$root"/build/combined_hooks.txt | paste -sd';')")
 
 step "stage (build/windows)"
 rm -rf build/windows && mkdir -p build/windows
-cp $mp3/build/xwin-windows/MarioParty3Recompiled.exe $mp3/build/xwin-windows/*.dll $mp3/recompcontrollerdb.txt \
-    $mp3/recomplauncher.json build/windows/
+# The program under its own name, and its launcher entry, both from cmake/inject.cmake.
+b=$mp3/build/xwin-windows
+cp $b/$(cat $b/program_id.txt).exe $b/*.dll $b/recomplauncher.json $mp3/recompcontrollerdb.txt build/windows/
 cp -r $mp3/assets build/windows/
 ls -l build/windows
 step done
