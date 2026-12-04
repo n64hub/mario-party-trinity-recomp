@@ -42,8 +42,10 @@
 //                           Item 0x04 (Hammer Slammer), Duel 0x3B (Western Land's)
 //   COMBINED_MP2_ROM        MP2's ROM (marioparty2.us.z64 in the working directory)
 //   COMBINED_MP1            0: MP1 not booted
-//   COMBINED_MP1_MINIGAME   an MP1 minigame (its ID, GwSystem's unk_1E), played in place of every MP3 4-player, 1 vs 3
-//                           or 2 vs 2 one of its kind the roulette landed on (one of MP3's), for a test: 0 none
+//   COMBINED_MP1_MINIGAME   for a test, MP1 plays every 4-player, 1 vs 3 and 2 vs 2 minigame, whatever the roulette
+//                           landed on: this one (its ID, GwSystem's unk_1E) when it is of the kind, else the kind's
+//                           (4P 0x03 Buried Treasure, 1 vs 3 0x33 Tug o' War, 2 vs 2 0x27 Desert Dash); 0 (none) leaves
+//                           them to the roulette
 //   COMBINED_MP1_ROM        MP1's ROM (marioparty.us.z64 in the working directory)
 //
 // Each step prints its time, the process's memory and the games' frame counts to stderr, "[combined] ...".
@@ -220,6 +222,14 @@ namespace {
                 return Kind::TwoVsTwo;
             default:
                 return Kind::None;
+            }
+        }
+        int default_minigame(Kind kind) {
+            switch (kind) {
+            case Kind::FourPlayer: return 0x03;
+            case Kind::OneVsThree: return 0x33;
+            case Kind::TwoVsTwo: return 0x27;
+            default: return 0;
             }
         }
     }
@@ -458,6 +468,14 @@ namespace {
         uint8_t& byte = (uint8_t&)MEM_B(flag / 8, flags);
         byte = on ? (byte | bit) : (byte & ~bit);
     }
+}
+
+// MP1's engine (a newer pin than MP3's) sets RT64's texture filter from its Graphics tab, which MP3's RecompFrontend has
+// no call for yet. MP3's renderer and settings draw every game here, so MP1's call does nothing; weak, so the
+// frontend's own takes its place once MP3's pin has it.
+namespace recompui::renderer {
+    enum class TextureFilter;
+    __attribute__((weak)) void set_texture_filter(TextureFilter) {}
 }
 
 // The roulette's natives (mp3-patches/roulette.c). combined_roulette_mp2(): its pools' MP2 part, 0 none, 1 MP2's with
@@ -732,9 +750,10 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     const bool pooled = kind == Kind::FourPlayer || kind == Kind::OneVsThree || kind == Kind::TwoVsTwo;
     const int id = landed;
     landed = 0;
-    // MP1's for a test (COMBINED_MP1_MINIGAME) of the kind, where the roulette landed on one of MP3's.
-    static const int mp1_id = (int)env_or("COMBINED_MP1_MINIGAME", 0);
-    const bool to_mp1 = pooled && id == 0 && mp1_id != 0 && mp1::kind(mp1_id) == kind && mp1_state == Guest::Parked;
+    // MP1's for a test (COMBINED_MP1_MINIGAME), whatever the roulette landed on.
+    static const int mp1_test = (int)env_or("COMBINED_MP1_MINIGAME", 0);
+    const bool to_mp1 = pooled && mp1_test != 0 && mp1_state == Guest::Parked;
+    const int mp1_id = mp1::kind(mp1_test) == kind ? mp1_test : mp1::default_minigame(kind);
     if (!to_mp1 && (kind == Kind::None || (pooled && id == 0) || mp2_state != Guest::Parked)) {
         fprintf(stderr, "[combined] %.3f s: MP3's minigame 0x%02X, of type %d%s: MP3's own, %s\n", seconds(), index, type,
             id != 0 ? ", MP2's landed on but its teams or MP2 not there" : "", memory().c_str());
