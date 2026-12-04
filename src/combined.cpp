@@ -306,9 +306,30 @@ namespace {
         switch_slot(rdram, 1, "MP2's boot");
     }
 
+
+    // TEMP: where MP2's RDRAM holds the names, while it plays a minigame.
+    void scan_names(uint8_t* rdram) { // TEMP
+        const char* const words[] = { "MARIO", "YOSHI", "Mario", "Yoshi" };
+        for (const char* w : words) {
+            const size_t n = strlen(w);
+            for (uint32_t a = 8; a + 16 < 0x800000; a++) {
+                size_t k = 0;
+                while (k < n && MEM_B(a + k, (gpr)(int32_t)0x80000000) == w[k]) k++;
+                if (k == n) {
+                    char ctxt[64]; int m = 0;
+                    for (int j = -8; j < 12; j++) m += snprintf(ctxt + m, sizeof ctxt - m, "%02X", (uint8_t)MEM_B(a + j, (gpr)(int32_t)0x80000000));
+                    fprintf(stderr, "[combined] TEMP frame %ld: %s at 0x%08X: %s\n", frames[1] - mark_frame, w, 0x80000000u + a, ctxt);
+                }
+            }
+        }
+    }
+
     void frame_hook(uint8_t* rdram) {
         const int slot = ultramodern::slots::active();
         frames[slot]++;
+        if (slot == 1 && mp2_state == Mp2::Playing && (frames[1] - mark_frame == 300 || frames[1] - mark_frame == 1500 || frames[1] - mark_frame == 2400)) { // TEMP
+            scan_names(rdram); // TEMP
+        }
         static const bool enabled = env_or("COMBINED_MP2", 1) != 0;
         if (slot == 0 && mp2_state == Mp2::Off && enabled) {
             boot_mp2(rdram);
