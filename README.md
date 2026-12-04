@@ -2,7 +2,8 @@
 
 One desktop program holding two recompiled games, Mario Party 3 (the host) and Mario Party 2 (a guest), both alive at
 once: an MP3 party's minigame roulette draws from MP3's and MP2's minigames of each kind (free-for-all, 1 vs 3, 2 vs
-2), an MP2 one it lands on is played in MP2, and its coins go back to the MP3 board.
+2, Item, Battle and Duel), an MP2 one it lands on is played in MP2, and what it pays (coins, the Battle's pot, an
+item, the Duel's stakes) goes back to the MP3 board.
 
 - `lib/mario-party-3-recomp`, `lib/mario-party-2-recomp`: the two recomps, as they are, at their own pins. Both pin the
   same N64ModernRuntime, RT64 and RecompFrontend.
