@@ -148,32 +148,32 @@ static const Mp2Minigame mp2_2v2[] = {
 };
 
 static const Mp2Minigame mp2_item[] = {
-    { 0x01, "" "Bowser Slots" },
-    { 0x02, "Roll Out the Barrels" },
-    { 0x03, "" "Coffin Congestion" },
-    { 0x04, "Hammer Slammer" },
-    { 0x05, "Give Me a BrakeÂ" },
-    { 0x06, "Mallet=Go=Round" },
+    { 0x01, "\x0B" "Bowser Slots" },
+    { 0x02, "\x0BRoll Out the Barrels" },
+    { 0x03, "\x0B" "Coffin Congestion" },
+    { 0x04, "\x0BHammer Slammer" },
+    { 0x05, "\x0BGive Me a Brake\xC2" },
+    { 0x06, "\x0BMallet\x3DGo\x3DRound" },
 };
 
 static const Mp2Minigame mp2_battle[] = {
-    { 0x07, "Grab Bag" },
-    { 0x08, "" "Bumper Balloon Cars" },
-    { 0x09, "Rakin\ \" "em In" },
-    { 0x0B, "" "Day at the Races" },
-    { 0x0C, "" "Face Lift" },
-    { 0x0D, "" "Crazy Cutters" },
-    { 0x0E, "Hot Bob=omb" },
-    { 0x41, "" "Bowser\s Big Blast" },
+    { 0x07, "\x0BGrab Bag" },
+    { 0x08, "\x0B" "Bumper Balloon Cars" },
+    { 0x09, "\x0BRakin\x5C \x5C" "em In" },
+    { 0x0B, "\x0B" "Day at the Races" },
+    { 0x0C, "\x0B" "Face Lift" },
+    { 0x0D, "\x0B" "Crazy Cutters" },
+    { 0x0E, "\x0BHot Bob\x3Domb" },
+    { 0x41, "\x0B" "Bowser\x5Cs Big Blast" },
 };
 
 static const Mp2Minigame mp2_duel[] = {
-    { 0x3B, "Quick Draw Corks" },
-    { 0x3C, "Saber Slashes" },
-    { 0x3D, "Mushroom Brew" },
-    { 0x3E, "Time Bomb" },
-    { 0x3F, "Psychic Safari" },
-    { 0x40, "Rock Paper Mario" },
+    { 0x3B, "\x0BQuick Draw Corks" },
+    { 0x3C, "\x0BSaber Slashes" },
+    { 0x3D, "\x0BMushroom Brew" },
+    { 0x3E, "\x0BTime Bomb" },
+    { 0x3F, "\x0BPsychic Safari" },
+    { 0x40, "\x0BRock\x82 Paper\x82 Mario" },
 };
 
 static const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
