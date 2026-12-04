@@ -43,5 +43,12 @@ function(combined_add_guest)
         set_source_files_properties("${COMBINED_SOURCE_DIR}/src/combined.cpp" PROPERTIES COMPILE_DEFINITIONS COMBINED_WITH_MP1=1)
         target_link_options(MarioParty3Recompiled PRIVATE "-Wl,--wrap=mp_survey_goto")
     endif()
+    # MP3's hooks of functions mp3-patches replaces (COMBINED_HOOKS, tools/mp3_patches.sh), whose patch does
+    # the hook's work itself: the game's run and the patches' each define recomp_hooked_function_replaced_by_a_patch_<name>
+    # beside such a function, to fail the link, so the patches' one is renamed (the name is a macro once pasted).
+    foreach(func IN LISTS COMBINED_HOOKS)
+        target_compile_definitions(PatchesLib PRIVATE
+            "recomp_hooked_function_replaced_by_a_patch_${func}=combined_patch_does_the_hook_of_${func}")
+    endforeach()
 endfunction()
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL combined_add_guest)

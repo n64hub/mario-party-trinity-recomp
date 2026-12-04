@@ -92,6 +92,7 @@ step "MP3 with MP2 and MP1 (build/combined)"
 bash tools/mp3_patches.sh in
 cmake -S $mp3 -B build/combined "${cc_args[@]}" -DCMAKE_PROJECT_MarioParty3Recompiled_INCLUDE="$root/cmake/inject.cmake" \
     -DCOMBINED_MP2_OBJECT="$root/build/mp2_all.o" -DCOMBINED_MP1_OBJECT="$root/build/mp1_all.o" \
+    -DCOMBINED_HOOKS="$(sort -u build/combined_hooks.txt | paste -sd';')" \
     > build/combined-cmake.log 2>&1 || { tail -20 build/combined-cmake.log; exit 1; }
 ninja -k 0 -C build/combined MarioParty3Recompiled > build/combined-build.log 2>&1 ||
     { grep -E ' error|FAILED|undefined|multiple definition' build/combined-build.log | head -60; exit 1; }
