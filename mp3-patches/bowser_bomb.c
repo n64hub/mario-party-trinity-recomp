@@ -106,8 +106,8 @@ extern s16 D_80102BC2_shared_board;
 extern s16 D_80100D50_shared_board[];
 
 // EE660.c's and 10C230.c's, the walk's sounds by the space's type.
-void func_800F95FC_shared_board(s16 type);
-void func_800F965C_shared_board(s16 type);
+void func_800F95FC_shared_board_0010D21C(s16 type);
+void func_800F965C_shared_board_0010D27C(s16 type);
 
 // The Bomb's small icon, made with MP3's own (MBStatusAnimCreate).
 static s16 bomb_small_icon = -1;
@@ -320,9 +320,9 @@ static void bomb_go_off(void) {
                 break;
         }
         if (walk != 0) {
-            func_800F95FC_shared_board(space->space_type);
+            func_800F95FC_shared_board_0010D21C(space->space_type);
         } else {
-            func_800F965C_shared_board(space->space_type);
+            func_800F965C_shared_board_0010D27C(space->space_type);
         }
 
         for (i = 0; i < 4; i++) {
