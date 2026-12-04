@@ -63,6 +63,8 @@ extern "C" void __real_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
 // MP3's main.cpp's reading of the audio queue (osAiGetLength's): the frames queued less a retrace.
 size_t get_frames_remaining();
 
+void combined_boards_map_roms();
+
 namespace {
     const std::u8string mp2_game_id = u8"marioparty2.n64.us.1.0";
 
@@ -310,6 +312,9 @@ namespace {
     void frame_hook(uint8_t* rdram) {
         const int slot = ultramodern::slots::active();
         frames[slot]++;
+        if (slot == 0) {
+            combined_boards_map_roms(); // src/boards.cpp: MP2's ROM in MP3's cartridge space, once, before MP2's boot
+        }
         static const bool enabled = env_or("COMBINED_MP2", 1) != 0;
         if (slot == 0 && mp2_state == Mp2::Off && enabled) {
             boot_mp2(rdram);

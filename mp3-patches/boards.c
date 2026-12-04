@@ -1,0 +1,654 @@
+// The combined program's: a board from MP2 played in MP3 (src/boards.cpp is the program's side, which reads the board
+// from MP2's ROM). MP3 plays it in Chilly Waters' overlay (its board 0), the host, whose setup is replaced here while a
+// guest board is chosen: the guest's background and spaces in place of Chilly Waters', its stars, Toads, Boo and bank
+// where the guest has them, and its paths' joins and forks as MP3 events. The party, its items, characters and rules
+// are MP3's. tools/build.sh adds this file to MP3's patches for the combined program only.
+//
+// MP2's ROM is in MP3's cartridge space past MP3's own (src/boards.cpp), so MP3's own reading of its files and
+// backgrounds reads the guest's at the addresses combined_board_info gives.
+
+#include "patches.h"
+#include "game/board.h"
+#include "game/data.h"
+#include "decode.h"
+#include "malloc.h"
+#include "mallocblock.h"
+// Chilly Waters' own (its 31B9F0.c's).
+#include "overlays/ovl_48_ChillyWaters/ChillyWaters.h"
+#include "overlays/ovl_80_shared_board/FA250.h"
+#include "overlays/ovl_80_shared_board/ECA50.h"
+#include "overlays/ovl_80_shared_board/1006F0.h"
+#include "overlays/ovl_80_shared_board/F5E80.h"
+#include "overlays/ovl_80_shared_board/113750.h"
+#include "overlays/ovl_80_shared_board/101840.h"
+#include "overlays/ovl_80_shared_board/10C230.h"
+#include "overlays/ovl_80_shared_board/105D50.h"
+#include "overlays/ovl_80_shared_board/113520.h"
+#include "overlays/ovl_80_shared_board/F5B90.h"
+#include "overlays/ovl_80_shared_board/EC3B0.h"
+#include "overlays/ovl_80_shared_board/EDDB0.h"
+#include "overlays/ovl_80_shared_board/EB2F0.h"
+#include "overlays/ovl_80_shared_board/EE660.h"
+#include "overlays/ovl_80_shared_board/FFB10.h"
+#include "overlays/ovl_80_shared_board/106A50.h"
+#include "overlays/ovl_80_shared_board/F5070.h"
+#include "overlays/ovl_80_shared_board/F9DE0.h"
+#include "overlays/ovl_80_shared_board/EA790.h"
+#include "overlays/ovl_80_shared_board/EAB00.h"
+
+// The natives (src/boards.cpp): the guest board this party plays (0 none), and its data, in a GuestBoard.
+s32 combined_board_guest(void);
+s32 combined_board_info(void* out);
+__asm__(".globl combined_board_guest\n combined_board_guest = 0x8F000F08\n"
+        ".globl combined_board_info\n combined_board_info = 0x8F000F0C\n");
+
+enum { MERGE = 1, SPLIT = 2, STAR = 3, BOO = 4, BANK = 5, SHOP = 6, OWN = 7 };
+
+typedef struct GuestEvent {
+    /* 0x00 */ s16 space;
+    /* 0x02 */ s16 kind;
+    /* 0x04 */ s16 act;
+    /* 0x06 */ s16 exec;
+    /* 0x08 */ s16 a; // MERGE: the path joined; SPLIT: the left path
+    /* 0x0A */ s16 b; // MERGE: the space on it; SPLIT: the right path
+    /* 0x0C */ u32 fn;
+} GuestEvent; // size 0x10
+
+#define GUEST_EVENTS 96
+
+typedef struct GuestBoard {
+    /* 0x00 */ u32 hvq;        // the guest's backgrounds, in MP3's cartridge space
+    /* 0x04 */ u32 fs;         // its file system
+    /* 0x08 */ s16 bg;         // its board's background
+    /* 0x0A */ s16 spacesDir;  // its board's file
+    /* 0x0C */ s16 spacesFile;
+    /* 0x0E */ s16 stars;
+    /* 0x10 */ s16 starMasu[8];
+    /* 0x20 */ s16 toadMasu[8];
+    /* 0x30 */ s16 boos;
+    /* 0x32 */ s16 booMasu[2];
+    /* 0x36 */ s16 banks;
+    /* 0x38 */ s16 bankMasu[2];
+    /* 0x3C */ s16 bankCoinMasu[2];
+    /* 0x40 */ s16 shops;
+    /* 0x42 */ s16 shopMasu[2];
+    /* 0x46 */ s16 events;
+    /* 0x48 */ s16 music;
+    /* 0x4A */ s16 pad;
+    /* 0x4C */ GuestEvent event[GUEST_EVENTS];
+} GuestBoard;
+
+// The host: Chilly Waters, its board file and background.
+#define HOST_BOARD 0
+#define HOST_SPACES ((0x13 << 16) | 0x23A)
+#define HOST_BG 3
+
+extern s16 mb1ev_StarGuideMasu[];
+extern s16 D_8011D38C_ChillyWaters[8];
+extern s16 D_8011D334_ChillyWaters[][2];
+extern s16 D_8011D37C_ChillyWaters[];
+extern s16 D_8011D39C_ChillyWaters[];
+extern s16 D_8011D3A0_ChillyWaters[];
+extern s16 D_800CE198_main;
+extern LinkData* D_80105218_shared_board;
+extern u16 D_80105212_shared_board;
+extern u16 gTotalSpaces;
+extern u32 D_80102DB0_shared_board;
+extern s32 D_80102DB4_shared_board;
+extern s32* D_80101240_shared_board;
+extern u8* D_80102DCC_shared_board;
+extern void* D_80101248_shared_board;
+
+void func_800F8D6C_shared_board(s32);
+void func_800EBDAC_shared_board(void);
+void MB1Ev_StarMasu(void);
+s32 MBPlayerComCheck(s32);
+void dmaRead(u32 romAddr, u8* dest, s32 size);
+
+static GuestBoard guest;
+static s32 guest_read = -1; // the board guest holds (-1: none yet)
+
+// The guest board this party plays, while MP3 is on its host, or NULL.
+static GuestBoard* guest_board(void) {
+    s32 id;
+
+    if (GwSystem.current_board_index != HOST_BOARD) {
+        return NULL;
+    }
+    id = combined_board_guest();
+    if (id == 0) {
+        return NULL;
+    }
+    if (guest_read != id) {
+        if (!combined_board_info(&guest)) {
+            return NULL;
+        }
+        guest_read = id;
+    }
+    return &guest;
+}
+
+static u32 rom_word(u32 rom) {
+    u32 buf[4] __attribute__((aligned(8)));
+
+    dmaRead(rom, (u8*)buf, 8);
+    return buf[0];
+}
+
+// A file of the guest's file system, decoded as DataDecode does MP3's.
+static void* guest_file(u32 fs, s32 dir, s32 file) {
+    u32 buf[4] __attribute__((aligned(8)));
+    u32 table = fs + rom_word(fs + 4 + dir * 4);
+    u32 at = table + rom_word(table + 4 + file * 4);
+    void* ret;
+
+    dmaRead(at, (u8*)buf, 16);
+    ret = HuMemMemoryAllocPerm((buf[0] + 1) & -2);
+    if (ret != NULL) {
+        DecodeData(at + 8, ret, buf[0], buf[1]);
+    }
+    return ret;
+}
+
+// MP2's space types are MP3's, but for a few MP3 hasn't or has as others: Toad's and Baby Bowser's places, MP2's
+// black star (MP3's Game Guy) and MP2's other kinds, which are spaces of no kind here.
+static void guest_space_types(u16* data) {
+    u16* space = (u16*)((u8*)data + data[2]);
+    s32 i;
+
+    for (i = 0; i < data[0]; i++, space += 8) {
+        switch (space[1]) {
+            case 0: case 1: case 2: case 4: case 5: case 6: case 7: case 9: case 12: case 13: case 14:
+                break;
+            default:
+                space[1] = 0;
+                break;
+        }
+    }
+}
+
+// data.c's, but for the host's board file, the guest's while it plays.
+RECOMP_PATCH void* DataRead(s32 dirAndFile) {
+    u32 dir = dirAndFile >> 16;
+    u32 file = dirAndFile & 0xFFFF;
+    GuestBoard* g;
+    void* data;
+
+    if (dirAndFile == HOST_SPACES && (g = guest_board()) != NULL) {
+        data = guest_file(g->fs, g->spacesDir, g->spacesFile);
+        if (data != NULL) {
+            guest_space_types(data);
+        }
+        return data;
+    }
+    if (dir < DataDirMax) {
+        DataDirInit(ARCHIVE_DIRECT, dir);
+        if (file < DataFileMax) {
+            return DataDecode(ARCHIVE_CACHED, file);
+        }
+    }
+    return NULL;
+}
+
+// FA250.c's: the backgrounds' table, but for the host's board background, the guest's while it plays (an offset from
+// MP3's backgrounds to the guest's, u32 arithmetic as MBBackCreate's own).
+RECOMP_PATCH void func_800E6630_shared_board(u32 arg0) {
+    u32 buf[4] __attribute__((aligned(8)));
+    GuestBoard* g;
+
+    D_80102DB0_shared_board = arg0;
+    dmaRead(arg0, (u8*)buf, 8);
+    D_80102DB4_shared_board = buf[0];
+    D_80101240_shared_board = HuMemMemoryAllocTemp(D_80102DB4_shared_board * 4);
+    dmaRead(arg0 + 4, (u8*)D_80101240_shared_board, D_80102DB4_shared_board * 4);
+    D_80102DCC_shared_board = HuMemMemoryAllocTemp(0x300);
+    D_80101248_shared_board = NULL;
+
+    if ((g = guest_board()) != NULL && D_80102DB4_shared_board > HOST_BG) {
+        D_80101240_shared_board[HOST_BG] = g->hvq + rom_word(g->hvq + 4 + g->bg * 4) - arg0;
+    }
+}
+
+// ---- The guest's stars: Chilly Waters' star code, on as many as the guest has.
+
+RECOMP_PATCH void MB1Ev_StarShuffle(void) {
+    GuestBoard* g = guest_board();
+    s32 count;
+    s32 temp;
+    s32 a;
+    s32 b;
+    s32 i;
+
+    if (g == NULL) {
+        for (i = 0; i < 60; i++) {
+            a = rand8() % STAR_POSITIONS_TOTAL;
+            b = rand8() % STAR_POSITIONS_TOTAL;
+            if (a != b && a >= D_8011D290_ChillyWaters[b] && b >= D_8011D290_ChillyWaters[a]) {
+                temp = D_8011D280_ChillyWaters[a];
+                D_8011D280_ChillyWaters[a] = D_8011D280_ChillyWaters[b];
+                D_8011D280_ChillyWaters[b] = temp;
+                temp = D_8011D290_ChillyWaters[a];
+                D_8011D290_ChillyWaters[a] = D_8011D290_ChillyWaters[b];
+                D_8011D290_ChillyWaters[b] = temp;
+            }
+        }
+        for (i = 0; i < STAR_POSITIONS_TOTAL; i++) {
+            GwSystem.star_spawn_indices[i] = D_8011D280_ChillyWaters[i];
+        }
+        return;
+    }
+
+    count = g->stars;
+    for (i = 0; i < STAR_POSITIONS_TOTAL; i++) {
+        GwSystem.star_spawn_indices[i] = i < count ? i : 0;
+    }
+    for (i = count - 1; i > 0; i--) {
+        a = rand8() % (i + 1);
+        temp = GwSystem.star_spawn_indices[i];
+        GwSystem.star_spawn_indices[i] = GwSystem.star_spawn_indices[a];
+        GwSystem.star_spawn_indices[a] = temp;
+    }
+}
+
+RECOMP_PATCH void MB1Ev_StarNextPos(void) {
+    GuestBoard* g = guest_board();
+    s32 count = g != NULL ? g->stars : STAR_POSITIONS_TOTAL;
+    s32 last;
+
+    if (++GwSystem.current_star_spawn >= count) {
+        last = GwSystem.star_spawn_indices[count - 1];
+        GwSystem.current_star_spawn = 0;
+        GWBoardFlagSet(4);
+        MB1Ev_StarShuffle();
+        if (last == GwSystem.star_spawn_indices[0]) {
+            GwSystem.star_spawn_indices[0] = GwSystem.star_spawn_indices[count - 1];
+            GwSystem.star_spawn_indices[count - 1] = last;
+        }
+    }
+}
+
+// ---- The guest's paths: where a path's end joins another, and the forks.
+
+static GuestEvent* guest_event(s16 space, s16 kind) {
+    s32 i;
+
+    for (i = 0; i < guest.events; i++) {
+        if (guest.event[i].space == space && guest.event[i].kind == kind) {
+            return &guest.event[i];
+        }
+    }
+    return NULL;
+}
+
+static void GuestMerge(void) {
+    GuestEvent* e = guest_event(MBMasuCurGet(), MERGE);
+
+    if (e != NULL) {
+        MBMoveNextMasuSet(-1, e->a, e->b);
+    }
+}
+
+// The fewest spaces from one to another along the guest's paths (forward), SPACES_MAX if it can't be reached.
+#define FAR 0x7FFF
+static s16 dist[0x200];
+static s16 queue[0x200];
+
+static s32 next_spaces(s16 space, s16* out) {
+    LinkData* link;
+    GuestEvent* e;
+    s32 c;
+    s32 i;
+
+    for (c = 0; c < D_80105212_shared_board; c++) {
+        link = &D_80105218_shared_board[c];
+        for (i = 0; i < link->chainIndicies; i++) {
+            if (link->spaces[i] != space) {
+                continue;
+            }
+            if (i + 1 < link->chainIndicies) {
+                out[0] = link->spaces[i + 1];
+                return 1;
+            }
+            if ((e = guest_event(space, MERGE)) != NULL) {
+                out[0] = MBMasuLinkMasuIdGet(e->a, e->b);
+                return 1;
+            }
+            if ((e = guest_event(space, SPLIT)) != NULL) {
+                out[0] = MBMasuLinkMasuIdGet(e->a, 0);
+                out[1] = MBMasuLinkMasuIdGet(e->b, 0);
+                return 2;
+            }
+            return 0;
+        }
+    }
+    return 0;
+}
+
+static s32 distance(s16 from, s16 to) {
+    s16 next[2];
+    s32 head = 0;
+    s32 tail = 0;
+    s32 n;
+    s32 i;
+    s16 s;
+
+    if (from < 0 || to < 0 || gTotalSpaces > 0x200) {
+        return FAR;
+    }
+    for (i = 0; i < gTotalSpaces; i++) {
+        dist[i] = FAR;
+    }
+    dist[from] = 0;
+    queue[tail++] = from;
+    while (head < tail) {
+        s = queue[head++];
+        if (s == to) {
+            return dist[s];
+        }
+        n = next_spaces(s, next);
+        for (i = 0; i < n; i++) {
+            if (next[i] >= 0 && next[i] < gTotalSpaces && dist[next[i]] == FAR) {
+                dist[next[i]] = dist[s] + 1;
+                queue[tail++] = next[i];
+            }
+        }
+    }
+    return FAR;
+}
+
+// The computer's choice at a fork: the right path when it is the shorter way to the star.
+static GuestEvent* fork;
+
+static s32 GuestForkRightIsShorter(void) {
+    s16 star = mb1ev_StarMasu[GwSystem.star_spawn_indices[GwSystem.current_star_spawn]];
+
+    return distance(MBMasuLinkMasuIdGet(fork->b, 0), star) < distance(MBMasuLinkMasuIdGet(fork->a, 0), star);
+}
+
+// MBComTreeExec's nodes: the chance it is followed by difficulty (7 bits each, easy first), and its answer (bit 28).
+#define CHANCES ((70 << 0) | (85 << 7) | (95 << 14) | (100 << 21))
+static DecisionTreeNonLeafNode fork_tree[2];
+static DecisionTreeNonLeafNode* fork_trees[4];
+static s16 fork_masu[4][3];
+static BranchLink fork_links[4][2];
+
+static void GuestFork(void) {
+    s32 row;
+
+    fork = guest_event(MBMasuCurGet(), SPLIT);
+    if (fork != NULL) {
+        fork_tree[0].type = 6;
+        fork_tree[0].node_data1.func = GuestForkRightIsShorter;
+        fork_tree[0].node_data2.data = CHANCES | (1 << 28);
+        fork_tree[1].type = 0;
+        fork_tree[1].node_data1.data = 0;
+        fork_tree[1].node_data2.data = CHANCES;
+        // One choice, in every row MB1Ev_BranchMain may pick (it skips a row holding the space the player came from).
+        for (row = 0; row < 4; row++) {
+            fork_masu[row][0] = MBMasuLinkMasuIdGet(fork->a, 0);
+            fork_masu[row][1] = MBMasuLinkMasuIdGet(fork->b, 0);
+            fork_masu[row][2] = -1;
+            fork_links[row][0].link = fork->a;
+            fork_links[row][0].idx = 0;
+            fork_links[row][0].rev = 0;
+            fork_links[row][1].link = fork->b;
+            fork_links[row][1].idx = 0;
+            fork_links[row][1].rev = 0;
+            fork_trees[row] = fork_tree;
+        }
+        MB1Ev_BranchMain(fork_masu, fork_links, fork_trees);
+    }
+    omDelPrcObj(NULL);
+}
+
+// A ? space: the guest's own happenings are not MP3's yet, so one does nothing.
+static void GuestHappening(void) {
+}
+
+// The guest's events, as MP3's event tables: each space's list, ended by an empty entry, and the table of spaces.
+static event_list_entry guest_lists[GUEST_EVENTS * 2];
+static event_table_entry guest_table[GUEST_EVENTS + 1];
+
+static void guest_events_add(GuestBoard* g) {
+    event_list_entry* list = guest_lists;
+    event_table_entry* table = guest_table;
+    s32 i;
+    s32 j;
+    s32 n;
+
+    for (i = 0; i < g->events; i++) {
+        s16 space = g->event[i].space;
+
+        // Each space once, its events in the guest's order.
+        for (j = 0; j < i && g->event[j].space != space; j++) {
+        }
+        if (j < i) {
+            continue;
+        }
+        table->space_index = space;
+        table->event_list = list;
+        n = 0;
+        for (j = i; j < g->events; j++) {
+            GuestEvent* e = &g->event[j];
+
+            if (e->space != space) {
+                continue;
+            }
+            switch (e->kind) {
+                case MERGE:
+                    list->activation_type = 1;
+                    list->execution_type = 1;
+                    list->event_fn = GuestMerge;
+                    break;
+                case SPLIT:
+                    list->activation_type = 1;
+                    list->execution_type = 2;
+                    list->event_fn = GuestFork;
+                    break;
+                case STAR:
+                    list->activation_type = 1;
+                    list->execution_type = 1;
+                    list->event_fn = MB1Ev_StarMasu;
+                    break;
+                default:
+                    continue;
+            }
+            list++;
+            n++;
+        }
+        if (n == 0) {
+            continue;
+        }
+        list->activation_type = 0;
+        list->execution_type = 0;
+        list->event_fn = NULL;
+        list++;
+        table++;
+    }
+    table->space_index = -1;
+    table->event_list = NULL;
+    MBMasuEventTblAdd(guest_table);
+}
+
+// Hidden blocks: on the guest's blue spaces, as many as MP3 keeps (31 of them, spread over the board).
+static s16 guest_blocks[32];
+
+static void guest_blocks_set(void) {
+    s32 blue = 0;
+    s32 n = 0;
+    s32 i;
+
+    for (i = 0; i < gTotalSpaces; i++) {
+        blue += MBMasuGet(i)->space_type == 1;
+    }
+    for (i = 0; i < gTotalSpaces && n < 31; i++) {
+        if (MBMasuGet(i)->space_type == 1 && (blue <= 31 || (i % ((blue + 30) / 31)) == 0)) {
+            guest_blocks[n++] = i;
+        }
+    }
+    guest_blocks[n] = -1;
+    MBMasuBlockTblSet(guest_blocks);
+}
+
+// ---- Chilly Waters' setup, the guest's while it plays.
+
+RECOMP_PATCH void MB1_SaveInit(void) {
+    omInitObjMan(0xA, 0);
+    MBMoveMasuSet(0, 0, 0);
+    MBMoveMasuSet(1, 0, 0);
+    MBMoveMasuSet(2, 0, 0);
+    MBMoveMasuSet(3, 0, 0);
+    GWBoardFlagSet(3);
+    MB1Ev_StarShuffle();
+    GWBoardFlagClear(0x12);
+    GwSystem.bank_coins = 0;
+    GwSystem.slow_dice_flags = 0;
+    GwSystem.forceShopHost = 0;
+    GwSystem.boardData.halfWordBytes[1] = 0;
+    omOvlReturnEx(1);
+}
+
+static void item_hooks_set(void) {
+    MBItemHookSet(0, &MB1Ev_Teresa);
+    MBItemHookSet(1, &MB1Ev_ItemMajinLamp);
+    MBItemHookSet(9, &MB1Ev_ItemMajinLampStar);
+    MBItemHookSet(2, &MB1Ev_ItemWarpBlock);
+    MBItemHookSet(3, &MB1Ev_ItemRobBox);
+    MBItemHookSet(4, &MB1Ev_KSuitStart);
+    MBItemHookSet(5, &MB1Ev_KSuitEnd);
+    MBItemHookSet(6, &MB1Ev_ItemKinoko);
+    MBItemHookSet(7, &MB1Ev_ItemShake);
+    MBItemHookSet(8, &MB1Ev_ItemPhoneMove);
+    MBItemHookSet(0xA, &MB1Ev_ItemNKinoko);
+    MBItemHookSet(0xB, &MB1Ev_ItemRKinoko);
+    MBItemHookSet(0xE, &MB1Ev_ItemShopPhone);
+    MBItemHookSet(0xF, &MB1Ev_ItemKoopaPhone);
+    MBItemHookSet(0x10, &MB1Ev_ItemStarYoke);
+    MBItemHookSet(0x11, &MB1Ev_ItemKeyManUse);
+    MBItemHookSet(0x12, &MB1Ev_ItemNullUse);
+    MBItemHookSet(0x13, &MB1Ev_ItemExchangeBox);
+    MBItemHookSet(0x14, &MB1Ev_ItemGambleCoin);
+    MBItemHookSet(0x15, &MB1Ev_ItemAfter5);
+    MBItemHookSet(0xC, &MB1Ev_ItemKoopaNKinoko);
+    MBItemHookSet(0xD, &MB1Ev_ItemKoopaRKinoko);
+    MBComItemDecideHookSet(&MB1_ComItemDecide);
+}
+
+static void guest_object_setup(GuestBoard* g) {
+    s32 last = g->stars - 1;
+    s32 i;
+
+    omInitObjMan(0xA0, 0x28);
+    HmfLightColorSet(1, 0xFF, 0xFF, 0xFF);
+    HmfLightColorSet(2, 0xC8, 0xC8, 0xC8);
+    MBObjectSetup(HOST_BG, 0x23A, 5, 0);
+    guest_blocks_set();
+    item_hooks_set();
+
+    // The guest's stars and their Toads in Chilly Waters' tables, the places past its last its last's.
+    for (i = 0; i < STAR_POSITIONS_TOTAL; i++) {
+        mb1ev_StarMasu[i] = g->starMasu[i < g->stars ? i : last];
+        mb1ev_StarGuideMasu[i] = g->toadMasu[i < g->stars ? i : last];
+        D_8011D37C_ChillyWaters[i] = mb1ev_StarGuideMasu[i];
+        D_8011D334_ChillyWaters[i][0] = 0;
+        D_8011D334_ChillyWaters[i][1] = 0;
+        MBMasuTypeSet(mb1ev_StarMasu[i], 0);
+    }
+    if (g->boos > 0) {
+        D_8011D39C_ChillyWaters[0] = g->booMasu[0];
+    }
+    for (i = 0; i < 2; i++) {
+        D_8011D3A0_ChillyWaters[i] = g->bankCoinMasu[i < g->banks ? i : 0];
+    }
+
+    for (i = 0; i < STAR_POSITIONS_TOTAL; i++) {
+        MBMasuStarSet(i, mb1ev_StarGuideMasu[i]);
+    }
+    if (GWBoardFlagCheck(0xE) != 0) {
+        GWBoardFlagClear(0xE);
+        MB1Ev_StarNextPos();
+    }
+    MB1Ev_StarMasuInit();
+    MB1_StarGuideCreateAll();
+    if (g->boos > 0) {
+        MB1_TeresaGuideCreateAll();
+    }
+    if (g->banks > 0) {
+        MB1_BankCoinCreateAll();
+    }
+    func_800EBDAC_shared_board();
+    guest_events_add(g);
+}
+
+RECOMP_PATCH void MB1_ObjectSetup(void) {
+    Vec sp10;
+    SpaceData* space;
+    GuestBoard* g = guest_board();
+    s32 i;
+
+    if (g != NULL) {
+        guest_object_setup(g);
+        return;
+    }
+
+    omInitObjMan(0xA0, 0x28);
+    HmfLightColorSet(1, 0xFF, 0xFF, 0xFF);
+    HmfLightColorSet(2, 0xC8, 0xC8, 0xC8);
+    MBObjectSetup(3, 0x23A, 5, 0);
+    MBMasuBlockTblExtSet(&D_8011D31C_ChillyWaters);
+    MBMasuBlockTblSet(D_8011D320_ChillyWaters);
+    space = MBMasuGet(0x77);
+    MBVecDirGet(&space->coords, &MBMasuGet(0x73)->coords, &sp10);
+    MBMasuArrowAngleAdd(MBVecAngleGet(&sp10) + 180.0f);
+    space = MBMasuGet(0x7C);
+    MBVecDirGet(&space->coords, &MBMasuGet(0x6E)->coords, &sp10);
+    MBMasuArrowAngleAdd(MBVecAngleGet(&sp10) + 180.0f);
+    space = MBMasuGet(0x8F);
+    MBVecDirGet(&space->coords, &MBMasuGet(0x80)->coords, &sp10);
+    MBMasuArrowAngleAdd(MBVecAngleGet(&sp10) + 180.0f);
+    item_hooks_set();
+
+    for (i = 0; i < 8; i++) {
+        MBMasuStarSet(i, mb1ev_StarGuideMasu[i]);
+    }
+    if (GWBoardFlagCheck(0xE) != 0) {
+        GWBoardFlagClear(0xE);
+        MB1Ev_StarNextPos();
+    }
+    MB1Ev_StarMasuInit();
+    MB1_StarGuideCreateAll();
+    MB1_TeresaGuideCreateAll();
+    MB1_BankCoinCreateAll();
+    func_801088B4_ChillyWaters();
+    func_80108B24_ChillyWaters();
+    func_80108BA4_ChillyWaters();
+    func_80116AA0_ChillyWaters();
+    func_800EBDAC_shared_board();
+    omAddPrcObj(MB1Ev_SnowmanObjMain, 0x4800, 0, 0);
+}
+
+extern event_table_entry mb1_SpecialEventTbl[];
+extern event_table_entry mb1_TeresaEventTbl[];
+extern event_table_entry mb1_TurnStatusEventTbl[];
+
+RECOMP_PATCH void MB1_Create(void) {
+    GuestBoard* g = guest_board();
+
+    HuAudSeqPlay(0x18);
+    D_800CE198_main = 0x18;
+    func_800F8D6C_shared_board(0x18);
+    Hu3DCamInit(2);
+    MB1_ObjectSetup();
+    if (g != NULL) {
+        // Chilly Waters' own events stay out: its turn ones, its snowmen, its Boo, bank and shop at its spaces.
+        MBHatenaFuncSet(&GuestHappening);
+        MBStart(0);
+        return;
+    }
+    MBMasuEventTblAdd(mb1_CommonEventTbl);
+    MBMasuEventTblAdd(mb1_SpecialEventTbl);
+    MBHatenaFuncSet(&MB1Ev_SnowmanStart);
+    MBMasuEventTblAdd(mb1_TeresaEventTbl);
+    MBMasuEventTblAdd(mb1_TurnStatusEventTbl);
+    MBStart(0);
+}
