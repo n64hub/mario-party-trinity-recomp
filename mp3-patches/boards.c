@@ -39,8 +39,10 @@
 // The natives (src/boards.cpp): the guest board this party plays (0 none), and its data, in a GuestBoard.
 s32 combined_board_guest(void);
 s32 combined_board_info(void* out);
+void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
 __asm__(".globl combined_board_guest\n combined_board_guest = 0x8F000F08\n"
-        ".globl combined_board_info\n combined_board_info = 0x8F000F0C\n");
+        ".globl combined_board_info\n combined_board_info = 0x8F000F0C\n"
+        ".globl combined_board_trace\n combined_board_trace = 0x8F000F10\n");
 
 enum { MERGE = 1, SPLIT = 2, STAR = 3, BOO = 4, BANK = 5, SHOP = 6, OWN = 7 };
 
@@ -336,6 +338,7 @@ static GuestEvent* guest_event(s16 space, s16 kind) {
 static void GuestMerge(void) {
     GuestEvent* e = guest_event(MBMasuCurGet(), MERGE);
 
+    combined_board_trace(1, MBMasuCurGet(), e != NULL ? e->a : -1, e != NULL ? e->b : -1);
     if (e != NULL) {
         MBMoveNextMasuSet(-1, e->a, e->b);
     }
@@ -429,6 +432,7 @@ static void GuestFork(void) {
     s32 row;
 
     fork = guest_event(MBMasuCurGet(), SPLIT);
+    combined_board_trace(2, MBMasuCurGet(), fork != NULL ? fork->a : -1, fork != NULL ? fork->b : -1);
     if (fork != NULL) {
         fork_tree[0].type = 6;
         fork_tree[0].node_data1.func = GuestForkRightIsShorter;

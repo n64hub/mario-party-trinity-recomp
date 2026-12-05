@@ -26,6 +26,12 @@
 #include "recomp.h"
 #include "librecomp/game.hpp"
 
+#if defined(__linux__)
+#include <csignal>
+#include <execinfo.h>
+#include <unistd.h>
+#endif
+
 namespace {
     constexpr uint32_t GUEST_ROM = 0x02000000; // MP2's ROM's place in MP3's cartridge space
 
@@ -148,6 +154,26 @@ namespace {
         return events;
     }
 
+    bool tracing = false;
+
+#if defined(__linux__)
+    // A crash's backtrace (COMBINED_BOARD_TRACE), with where the program is loaded, for addr2line or nm.
+    void crashed(int sig, siginfo_t* info, void*) {
+        char line[160];
+        int n = snprintf(line, sizeof(line), "[combined] board trace: signal %d at %p\n", sig, info->si_addr);
+        (void)!write(2, line, n);
+        void* frames[48];
+        backtrace_symbols_fd(frames, backtrace(frames, 48), 2);
+        FILE* maps = fopen("/proc/self/maps", "r");
+        if (maps != nullptr) {
+            char map[512];
+            for (int i = 0; i < 4 && fgets(map, sizeof(map), maps) != nullptr; i++) fputs(map, stderr);
+            fclose(maps);
+        }
+        raise(sig);
+    }
+#endif
+
     std::vector<uint8_t> read_file(const char* path) {
         std::ifstream file(path, std::ios::binary);
         return std::vector<uint8_t>((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
@@ -183,6 +209,25 @@ void combined_boards_map_roms() {
     }
     fprintf(stderr, "[combined] boards: MP2's ROM mapped at 0x%08X; the guest board: %s\n", GUEST_ROM,
         chosen ? boards[chosen - 1].name : "none");
+    tracing = std::getenv("COMBINED_BOARD_TRACE") != nullptr;
+#if defined(__linux__)
+    if (tracing) {
+        struct sigaction sa{};
+        sa.sa_sigaction = crashed;
+        sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
+        sigaction(SIGSEGV, &sa, nullptr);
+        sigaction(SIGBUS, &sa, nullptr);
+    }
+#endif
+}
+
+// combined_board_trace(what, a, b, c): one line of the guest board's events on stderr, with COMBINED_BOARD_TRACE.
+extern "C" void combined_board_trace(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    if (tracing) {
+        fprintf(stderr, "[combined] board trace %d: %d %d %d\n", (int)(int32_t)ctx->r4, (int)(int32_t)ctx->r5,
+            (int)(int32_t)ctx->r6, (int)(int32_t)ctx->r7);
+    }
 }
 
 // combined_board_guest(): the guest board this party plays (1-based), 0 for MP3's own.
