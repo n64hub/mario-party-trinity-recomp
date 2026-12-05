@@ -1,0 +1,24 @@
+diff --git a/src/main/main.cpp b/src/main/main.cpp
+index 67db5ca..f7e1328 100644
+--- a/src/main/main.cpp
++++ b/src/main/main.cpp
+@@ -417,10 +417,19 @@ void on_launcher_update(recompui::LauncherMenu*) {
+     recompui::hide_all_contexts();
+ }
+ 
++#ifdef COMBINED_LAUNCHER
++// The combined program's launcher options (its src/launcher.cpp): a row and a ROM for each of its three games.
++void combined_launcher_options(recompui::GameOptionsMenu* menu, const recomp::GameEntry& game);
++#endif
++
+ void on_launcher_init(recompui::LauncherMenu* menu) {
+     const recomp::GameEntry& game = supported_games[0];
+     auto game_options_menu = menu->init_game_options_menu(game.game_id, game.mod_game_id, game.display_name, game.thumbnail_bytes);
++#ifdef COMBINED_LAUNCHER
++    combined_launcher_options(game_options_menu, game);
++#else
+     game_options_menu->add_default_options();
++#endif
+     mp_launcher_background::set(menu, std::span<const char>(launcher_background_bytes));
+ }
+ 
