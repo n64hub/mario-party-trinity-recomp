@@ -33,9 +33,10 @@
 // GwPlayer, the minigame's ID in GwSystem (unk_1E, which its explanation screen 0x6F reads), the teams its kind's, and
 // its explanation screen then the minigame, as its board goes there. Its outcome is each one's coins_mg (the winner's 10
 // in it, as its results 0x7C would add it), which goes into MP3's gameCoin, bonusCoin 0, and MP3 goes to its results.
-// Its 1-player ones are MP3's Item minigames: the player alone in group 0 and MP1's current player; any coins won is a
-// win, which gets one of Toad's items (mp3::TOAD_ITEMS, drawn by MP3's MBRand) into their bonusCoin, and MP3's board
-// gives it as after its own Item minigame.
+// Its 1-player ones are MP3's Item minigames: the player alone in group 0 and MP1's current player. They pay MP1's coins
+// and no item: the coins go straight onto the player's (as MBPlayerCoinAdd adds them, and counted for the Minigame
+// Star, as MP3's results count a minigame's coins), bonusCoin -1, and MP3's board goes on as after its own Item
+// minigame lost.
 // Bowser's Chance Time (MP2's Chance Time scene, 0x34, with Bowser hosting) goes the same way, for the Bowser Bomb on a
 // board with no Baby Bowser (combined_chance_time): MP3's players, coins and Stars in, the coins and Stars it moved out.
 //
@@ -124,6 +125,7 @@ namespace {
         constexpr int PLAYER_SIZE = 0x38;
         constexpr int CPU_DIFFICULTY = 0x01, PORT = 0x02, CHR = 0x03, STAT = 0x04; // STAT bit 0: the computer plays
         constexpr int GAME_COIN = 0x06, BONUS_COIN = 0x08, COIN = 0x0A, STAR = 0x0E;
+        constexpr int GAME_PRIZE = 0x28, COIN_PRIZE = 0x2A; // s16: the Minigame Star's coins, the Coin Star's most held
         constexpr gpr PLAY_MODE = addr(0x800CD058);      // GwSystem's, bit 1: Duel mode (its own duels, 0x73)
         constexpr gpr CURRENT_PLAYER = addr(0x800CD067); // s8, GwSystem's: whose turn it is
         constexpr gpr MINIGAME_INDEX = addr(0x800CD068); // GwSystem's, the minigame's overlay (1 to 0x46)
@@ -141,22 +143,6 @@ namespace {
         constexpr int16_t DUEL_WIN = 10;                 // the winner's bonusCoin (MBKettouResultExec)
         // MP3's item for each of MP2's, by name. The Bowser Bomb is MP3's 20, after its own (mp3-patches/bowser_bomb.c).
         constexpr int8_t ITEMS[(int)Item::Count] = { 0, 1, 6, 20, 8, 5, 10, 11, 13, 14 };
-        // The items Toad gives on a board (ovl_80_shared_board's D_80101A20, func_800F74E4): Mushroom, Skeleton Key,
-        // Boo Repellent, Dueling Glove, Warp Block, Golden Mushroom, Magic Lamp, Cellular Shopper. An MP1 1-player
-        // minigame won pays one of them.
-        constexpr int8_t TOAD_ITEMS[] = { 0, 1, 12, 8, 5, 10, 14, 4 };
-        constexpr gpr RND_SEED = addr(0x80097650);       // u32, rand8's (src/util.c), which MBRand draws from
-        // MBRand(n) (ovl_80_shared_board's 101840.c): two of rand8's bytes, as a fraction of n.
-        int mb_rand(uint8_t* rdram, int n) {
-            auto rand8 = [rdram] {
-                const uint32_t seed = (uint32_t)MEM_W(0, RND_SEED) * 0x41C64E6Du + 0x3039u;
-                MEM_W(0, RND_SEED) = (int32_t)seed;
-                return (uint8_t)((seed + 1) >> 16);
-            };
-            const int high = rand8();
-            const int low = rand8();
-            return (int)(((high << 8 | low) / 65536.0f) * n);
-        }
         Kind kind(int type) {
             switch (type) {
             case TYPE_4P: return Kind::FourPlayer;
@@ -966,12 +952,19 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     mark = std::chrono::steady_clock::now();
     switch_slot(rdram, to_mp1 ? mp1::SLOT : 1, "MP3's minigame");
     if (kind == Kind::Item && to_mp1) {
-        // MP1's 1-player minigame pays coins: any is a win, which gets one of Toad's items, drawn by MP3's own
-        // random numbers; none gets nothing.
-        const int won = minigame.players[minigame.player].won;
-        minigame.item = won > 0 ? mp3::TOAD_ITEMS[mp3::mb_rand(rdram, (int)std::size(mp3::TOAD_ITEMS))] : -1;
-        fprintf(stderr, "[combined] %.3f s: MP1's Item minigame 0x%02X: player %d won %d coins, MP3's item %d\n",
-            seconds(), minigame.id, minigame.player + 1, won, minigame.item);
+        // MP1's 1-player minigame pays its coins and no item (minigame.item stays -1). MP3's board, after an Item
+        // minigame, only gives the item, so the coins go on here, as MBPlayerCoinAdd adds them (0 to 999, the Coin
+        // Star's most held raised), and onto the Minigame Star's count, as MP3's results add a minigame's.
+        const gpr player = mp3::PLAYERS + minigame.player * mp3::PLAYER_SIZE;
+        const int won = std::max(minigame.players[minigame.player].won, 0);
+        const int coins = std::clamp((int16_t)MEM_H(mp3::COIN, player) + won, 0, 999);
+        MEM_H(mp3::COIN, player) = (int16_t)coins;
+        if ((int16_t)MEM_H(mp3::COIN_PRIZE, player) <= coins) {
+            MEM_H(mp3::COIN_PRIZE, player) = (int16_t)coins;
+        }
+        MEM_H(mp3::GAME_PRIZE, player) = (int16_t)((int16_t)MEM_H(mp3::GAME_PRIZE, player) + won);
+        fprintf(stderr, "[combined] %.3f s: MP1's Item minigame 0x%02X: player %d won %d coins, now %d\n", seconds(),
+            minigame.id, minigame.player + 1, won, coins);
     }
 
     // Back with its outcome, as MP3's own minigame of the kind leaves it, and on to what follows that one.
