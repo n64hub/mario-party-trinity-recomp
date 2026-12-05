@@ -76,7 +76,7 @@ typedef struct GuestBoard {
     /* 0x42 */ s16 shopMasu[2];
     /* 0x46 */ s16 events;
     /* 0x48 */ s16 music;
-    /* 0x4A */ s16 pad;
+    /* 0x4A */ s16 testStart;  // a test's: every player starts the party one space before this one (-1 none)
     /* 0x4C */ GuestEvent event[GUEST_EVENTS];
 } GuestBoard;
 
@@ -680,12 +680,38 @@ static void guest_blocks_set(void) {
 
 // ---- Chilly Waters' setup, the guest's while it plays.
 
+// A test's start (COMBINED_BOARD_START): every player one space before the guest's space testStart on its path, so the
+// first move passes it. Set at the party's start (MB1_SaveInit), placed at the board's first setup, its spaces read.
+static s32 test_start_pending;
+
+static void test_start(GuestBoard* g) {
+    s32 link;
+    s32 i;
+    s32 p;
+
+    if (!test_start_pending || g->testStart < 0) {
+        return;
+    }
+    test_start_pending = 0;
+    for (link = 0; link < D_80105212_shared_board; link++) {
+        for (i = 0; i < D_80105218_shared_board[link].chainIndicies; i++) {
+            if (MBMasuLinkMasuIdGet(link, i) == g->testStart) {
+                for (p = 0; p < 4; p++) {
+                    MBMoveMasuSet(p, link, i > 0 ? i - 1 : 0);
+                }
+                return;
+            }
+        }
+    }
+}
+
 RECOMP_PATCH void MB1_SaveInit(void) {
     omInitObjMan(0xA, 0);
     MBMoveMasuSet(0, 0, 0);
     MBMoveMasuSet(1, 0, 0);
     MBMoveMasuSet(2, 0, 0);
     MBMoveMasuSet(3, 0, 0);
+    test_start_pending = 1;
     GWBoardFlagSet(3);
     MB1Ev_StarShuffle();
     GWBoardFlagClear(0x12);
@@ -765,6 +791,7 @@ static void guest_object_setup(GuestBoard* g) {
     if (g->banks > 0) {
         MB1_BankCoinCreateAll();
     }
+    test_start(g);
     func_800EBDAC_shared_board();
     guest_events_add(g);
     combined_board_trace(3, D_80105212_shared_board, D_80105218_shared_board[0].chainIndicies,
