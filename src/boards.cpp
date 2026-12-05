@@ -17,6 +17,7 @@
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
 //   COMBINED_BOARD_COINS  and with 40 coins
+//   COMBINED_BOARD_HAPPEN and its blue spaces ? ones (the board's happening on each)
 
 #include <algorithm>
 #include <cinttypes>
@@ -531,8 +532,9 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     const char* start = std::getenv("COMBINED_BOARD_START"); // a test's: the players start one space before it
     const char* key = std::getenv("COMBINED_BOARD_KEY"); // and every player with a Skeleton Key
     const char* coins = std::getenv("COMBINED_BOARD_COINS"); // and 40 coins
+    const char* happen = std::getenv("COMBINED_BOARD_HAPPEN"); // and its blue spaces ? ones
     h(0x4A, start != nullptr ? (int16_t)(std::strtol(start, nullptr, 0) | (key != nullptr ? 0x4000 : 0) |
-        (coins != nullptr ? 0x2000 : 0)) : -1);
+        (coins != nullptr ? 0x2000 : 0) | (happen != nullptr ? 0x1000 : 0)) : -1);
 
     const auto events = read_events(b);
     h(0x46, (int16_t)events.size());

@@ -81,7 +81,7 @@ typedef struct GuestBoard {
     /* 0x46 */ s16 events;
     /* 0x48 */ s16 music;
     /* 0x4A */ s16 testStart;  // a test's: every player starts the party one space before this one (-1 none), and
-                               // with 0x4000 holding a Skeleton Key, 0x2000 40 coins
+                               // with 0x4000 holding a Skeleton Key, 0x2000 40 coins, 0x1000 its blue spaces ? ones
     /* 0x4C */ GuestEvent event[GUEST_EVENTS];
 } GuestBoard;
 
@@ -837,7 +837,6 @@ static const s16* const wl_hits[3] = { wl_hits0, wl_hits1, wl_hits2 };
 static const s8 wl_hit_count[3] = { ARRAY_COUNT(wl_hits0), ARRAY_COUNT(wl_hits1), ARRAY_COUNT(wl_hits2) };
 static const s8 wl_back_end[3][2] = { { 20, 0 }, { 0, 20 }, { -20, 0 } }; // a backward run's end, past its stop (x, z)
 static const s8 wl_landing[4][2] = { { 20, -5 }, { 30, -5 }, { 20, 5 }, { 30, 5 } }; // knocked-off players at the start
-static const s8 wl_gather[4][2] = { { -7, 7 }, { -7, -7 }, { 7, -7 }, { 7, 7 } };    // the Hootenanny's crowd
 
 static Object* wl_engine;
 static Object* wl_car;
@@ -927,9 +926,9 @@ static void wl_jump(Object* o, Vec* to, s32 frames, f32 height) {
 
 static void wl_player_shown(s32 p, s32 shown) {
     if (shown) {
-        GwPlayer[p].player_obj->flags |= 8;
+        MBModelDispOn(GwPlayer[p].player_obj);
     } else {
-        GwPlayer[p].player_obj->flags &= ~8;
+        MBModelDispOff(GwPlayer[p].player_obj);
     }
 }
 
@@ -1193,10 +1192,8 @@ static void wl_happening(void) {
 static void WlHootenanny(void) {
     s32 cur = GwSystem.current_player_index;
     GW_PLAYER* me = &GwPlayer[cur];
-    Vec* hoot = wl_space(MBMasuCurGet());
     Process* proc;
     s32 p;
-    s32 k;
 
     if (cur >= 4) {
         return;
@@ -1217,17 +1214,16 @@ static void WlHootenanny(void) {
         HuPrcSleep(30);
         wl_say(-1, 0xF2);
         wl_fade_out();
-        for (p = 0, k = 1; p < 4; p++) {
-            Object* o = GwPlayer[p].player_obj;
-
-            if (p == cur) {
-                continue;
+        // Everyone on the space, laid out as MP3 lays out players who share one.
+        for (p = 0; p < 4; p++) {
+            if (p != cur) {
+                MBMoveMasuSet(p, me->clink, me->cidx);
             }
-            MBMoveMasuSet(p, me->clink, me->cidx);
-            o->coords.x = hoot->x + wl_gather[k][0] * WL_UNIT;
-            o->coords.y = hoot->y;
-            o->coords.z = hoot->z + wl_gather[k][1] * WL_UNIT;
-            k++;
+        }
+        for (p = 0; p < 4; p++) {
+            if (p != cur) {
+                MBPlayerPosFixSet(p, 0);
+            }
         }
         wl_fade_in();
         combined_board_trace(19, cur, me->clink, me->cidx);
@@ -1292,6 +1288,13 @@ static void test_start(GuestBoard* g) {
     if (g->testStart & 0x4000) {
         for (p = 0; p < 4; p++) {
             GwPlayer[p].itemNo[MBItemFindEmpty(p)] = ITEM_SKELETON_KEY;
+        }
+    }
+    if (g->testStart & 0x1000) {
+        for (j = 0; j < gTotalSpaces; j++) {
+            if (MBMasuGet(j)->space_type == 1) {
+                MBMasuGet(j)->space_type = 4;
+            }
         }
     }
     if (g->testStart & 0x2000) {
