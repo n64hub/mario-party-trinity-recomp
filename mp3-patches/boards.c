@@ -355,55 +355,6 @@ RECOMP_PATCH s16 MBMasuCurGet(void) {
     return space >= 0xF0 ? space - 0x100 : space;
 }
 
-// FA250.c's, traced while a guest board plays (COMBINED_BOARD_TRACE): which space's events run, and when.
-extern s32 D_80105288_shared_board;
-
-RECOMP_PATCH s32 MBMasuEventCall(s16 arg0, s16 arg1) {
-    event_list_entry* entry;
-    Process* proc;
-    s16 prevSpace;
-    s32 ret;
-
-    if (guest_read > 0 && GwSystem.current_player_index < 4) {
-        GW_PLAYER* p = &GwPlayer[GwSystem.current_player_index];
-        combined_board_trace(5, arg0, arg1, (p->clink << 20) | (p->cidx << 10) | (p->nidx & 0x3FF));
-    }
-    if ((GwSystem.current_player_index == 4) && (arg1 != 1)) {
-        return 0;
-    }
-    switch (arg0) {
-        case -2: entry = D_80105278_shared_board; break;
-        case -3: entry = D_8010527C_shared_board; break;
-        case -4: entry = D_80105280_shared_board; break;
-        case -5: entry = D_80105284_shared_board; break;
-        default: entry = MBMasuGet(arg0)->event_list; break;
-    }
-    ret = 0;
-    prevSpace = MBMasuCurGet();
-    MBMasuCurSet(arg0);
-    if (entry != NULL) {
-        while (entry->activation_type != 0) {
-            if (entry->activation_type == arg1) {
-                D_80105288_shared_board = 0;
-                switch (entry->execution_type) {
-                    case 1:
-                        entry->event_fn();
-                        break;
-                    case 2:
-                        proc = HuPrcCurrentGet();
-                        HuPrcChildLink(proc, omAddPrcObj(entry->event_fn, 0x4800, 0, 0));
-                        HuPrcChildWait();
-                        break;
-                }
-                ret |= D_80105288_shared_board;
-            }
-            entry++;
-        }
-    }
-    MBMasuCurSet(prevSpace);
-    return ret;
-}
-
 // The fewest spaces from one to another along the guest's paths (forward), SPACES_MAX if it can't be reached.
 #define FAR 0x7FFF
 static s16 dist[0x200];
