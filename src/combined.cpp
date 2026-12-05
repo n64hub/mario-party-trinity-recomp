@@ -557,11 +557,12 @@ extern "C" void combined_roulette_mp2(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // combined_roulette_mp1(kind): its pool of the kind's MP1 part, as combined_roulette_mp2's (COMBINED_MP1), for a
-// 4-player, 1 vs 3 or 2 vs 2 one (MP1 has no other kinds) while MP1 is there to play them.
+// 4-player, 1 vs 3 or 2 vs 2 one (MP1 has no other kinds) while MP1 is there to play them, and none while
+// COMBINED_MP2=2 asks for MP2's alone.
 extern "C" void combined_roulette_mp1(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     const int kind = (int32_t)ctx->r4; // enums.h's MINIGAME_4P, MINIGAME_1V3, MINIGAME_2V2
-    ctx->r2 = mp1_state == Guest::Off || kind < 0 || kind > 2 ? 0 : mp1_pools();
+    ctx->r2 = mp1_state == Guest::Off || kind < 0 || kind > 2 || pools() == 2 ? 0 : mp1_pools();
 }
 
 // combined_roulette_landed(game, id): the minigame it landed on, its game (2 MP2, 1 MP1) and ID, or 0 for MP3's.
