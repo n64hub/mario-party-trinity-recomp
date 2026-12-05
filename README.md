@@ -28,7 +28,7 @@ from the three games' own recomps, each at its own pin.
   from his space, rolls three dice and takes every coin of each player he passes. MP1's and MP3's boards have no Baby
   Bowser, so there Bowser hosts his own Chance Time instead: MP2's scene, played in MP2 as its minigames are, the
   Bomb's holder on the space, and the coins and Stars his blocks move go back to the board.
-- **Windows and Linux builds** of the one program (below); the Windows one has MP2 but not MP1 yet.
+- **Windows and Linux builds** of the one program, with all three games in each (below).
 - **Daisy and Waluigi in the guests, worked out**: MP1, MP2 and MP3 share their model and motion formats, so MP3's
   Daisy can play a guest minigame with Peach's motions and Waluigi with Luigi's (`docs/characters.md`).
 
@@ -36,7 +36,7 @@ from the three games' own recomps, each at its own pin.
 
 In no set order, and without dates:
 
-- MP1's minigames in the roulettes (an MP1 minigame MP2 remade counts once), and MP1 in the Windows build.
+- MP1's minigames in the roulettes (an MP1 minigame MP2 remade counts once).
 - Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, voice, MP1's names and the
   names some MP2 minigames draw as pictures (Slot Car Derby's).
 - MP2's and MP1's boards, rebuilt in MP3.
@@ -72,7 +72,7 @@ repository's root. The program and what it reads beside it are staged in `build/
 
     tools/build_windows.sh [<jobs>]
 
-Cross-built on Linux with clang-cl and lld-link, in the Windows image both games' own Windows builds are made in
+Cross-built on Linux with clang-cl and lld-link, in the Windows image the games' own Windows builds are made in
 (the one with `xwin-build`), from the repository's root. The program and its DLLs are staged in `build/windows`.
 
 ## How it's built
@@ -96,5 +96,6 @@ Cross-built on Linux with clang-cl and lld-link, in the Windows image both games
 - `tools/build.sh`: MP2's game and MP1's are each linked into one object with their own names made local, so names
   two games have never meet.
 - `tools/build_windows.sh` and `tools/coff_names.py`: Windows has no such partial link, so every name MP2 defines is
-  renamed `mp2_<name>` in all of MP2's objects instead, and they are linked in MP2's own order.
+  renamed `mp2_<name>` in all of MP2's objects instead (MP1's `mp1_<name>`), and each game's objects are linked in
+  its own order.
 - `tools/mainfs.py`: reads the data file system of any of the three games' ROMs.

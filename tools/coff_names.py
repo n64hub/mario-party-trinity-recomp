@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-# The Windows build's way of keeping MP2's names from meeting MP3's (tools/build_windows.sh), where the Linux build
-# links MP2 into one object and makes its names local (tools/build.sh): COFF has no partial link, so every name MP2's
-# objects define is renamed instead, mp2_<name>, in its definition and in every MP2 object that uses it. Each object
-# then keeps calling its own game's code, and what MP2 calls outside itself (the runtime, RT64, RecompFrontend, the C
-# runtime) is still MP3's. The names kept are the ones the Linux build keeps global: C++ inline functions and templates
-# and the static data some hold, and the compiler's constants (each in a COMDAT of copies the linker picks one of), so
-# they merge with MP3's, one copy and one state.
+# The Windows build's way of keeping a guest game's names (MP2's, MP1's) from meeting MP3's and each other's
+# (tools/build_windows.sh), where the Linux build links each guest into one object and makes its names local
+# (tools/build.sh): COFF has no partial link, so every name the guest's objects define is renamed instead,
+# <prefix>_<name> (mp2_, mp1_), in its definition and in every object of that guest that uses it. Each object then
+# keeps calling its own game's code, and what the guest calls outside itself (the runtime, RT64, RecompFrontend, the
+# C runtime) is still MP3's. The names kept are the ones the Linux build keeps global: C++ inline functions and
+# templates and the static data some hold, and the compiler's constants (each in a COMDAT of copies the linker picks
+# one of), so they merge with MP3's, one copy and one state.
 #
-#   coff_names.py <map dir> <object>...
+#   coff_names.py <prefix> <map dir> <object>...
 #
 # Writes <map dir>/names.txt, llvm-objcopy --redefine-syms' map for every object, and <map dir>/survey.txt for the one
-# that defines mp_survey_goto (MP2's src/game/survey.cpp). Five names get the names src/combined.cpp calls them by,
+# that defines mp_survey_goto (the game's src/game/survey.cpp). Five names get the names src/combined.cpp calls them by,
 # as on Linux: register_overlays, register_patches, recomp_entrypoint, get_entrypoint_address and aspMain_run, each
-# found as one defined function (a C name or an MSVC C++ one, ?name@...). MP2's hook mp_survey_goto is
-# mp2_survey_goto where survey.cpp defines it, and mp2_goto_hook where the recompiled code calls it (combined.cpp's).
+# found as one defined function (a C name or an MSVC C++ one, ?name@...). The game's hook mp_survey_goto is
+# <prefix>_survey_goto where survey.cpp defines it, and <prefix>_goto_hook where the recompiled code calls it
+# (combined.cpp's).
 import os
 import re
 import struct
@@ -66,14 +68,14 @@ def symbols(path):
 
 def kept(name, comdat):
     """A name left as it is, to merge with MP3's: a C++ name (?...) or the compiler's constant (__real@..., ??_C@...
-    strings) in a COMDAT of copies, C++ inline code and the static data it holds. A C name is MP2's own even there:
+    strings) in a COMDAT of copies, C++ inline code and the static data it holds. A C name is the guest's own even there:
     clang-cl makes every recompiled function a COMDAT of copies too (N64Recomp's RECOMP_FUNC is extern inline and
     weak), the game's __os..._recomp among them."""
     return comdat and (name.startswith("?") or "@" in name)
 
 
 def main():
-    out, objs = sys.argv[1], sys.argv[2:]
+    p, out, objs = sys.argv[1] + "_", sys.argv[2], sys.argv[3:]
     defined, survey = set(), None
     for obj in objs:
         for name, is_def, comdat in symbols(obj):
@@ -85,22 +87,22 @@ def main():
                 survey = obj
     if not survey:
         sys.exit("coff_names.py: no object defines mp_survey_goto")
-    renames = {name: "mp2_" + name for name in defined}
+    renames = {name: p + name for name in defined}
     for want in ("register_overlays", "register_patches", "recomp_entrypoint", "get_entrypoint_address",
                  "aspMain_run"):
         found = sorted(n for n in defined if n == want or re.match(r"\?" + want + "@", n))
         if len(found) != 1:
             sys.exit(f"coff_names.py: '{want}' is not one function: {found}")
-        renames[found[0]] = "mp2_" + want
-        print(f"  {found[0]} -> mp2_{want}")
+        renames[found[0]] = p + want
+        print(f"  {found[0]} -> {p}{want}")
     os.makedirs(out, exist_ok=True)
-    renames["mp_survey_goto"] = "mp2_goto_hook"
+    renames["mp_survey_goto"] = p + "goto_hook"
     with open(os.path.join(out, "names.txt"), "w") as f:
         f.writelines(f"{a} {b}\n" for a, b in sorted(renames.items()))
-    renames["mp_survey_goto"] = "mp2_survey_goto"
+    renames["mp_survey_goto"] = p + "survey_goto"
     with open(os.path.join(out, "survey.txt"), "w") as f:
         f.writelines(f"{a} {b}\n" for a, b in sorted(renames.items()))
-    print(f"  {len(defined)} names renamed mp2_*; survey.cpp: {survey}")
+    print(f"  {len(defined)} names renamed {p}*; survey.cpp: {survey}")
 
 
 main()
