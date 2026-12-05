@@ -4,7 +4,7 @@
 #   2. MP2's game, all of it but its main.cpp (RecompiledFuncs, PatchesLib and its game/ and engine sources), linked
 #      into one object, build/mp2_all.o, whose own names are made local, so MP2's 191-249 names that MP3 has too never
 #      meet MP3's. Five are kept, renamed mp2_*, for src/combined.cpp: its overlays' and patches' registration, its
-#      entrypoint (and its address) and its audio microcode; and MP2's two of its picture decoder, for src/logos.cpp.
+#      entrypoint (and its address) and its audio microcode; and MP2's three of its picture decoder, for src/logos.cpp.
 #      What it calls outside itself (the runtime, RT64, RecompFrontend, libc) is MP3's;
 #   3. MP1 the same way (lib/mario-party-recomp, build/mp1_all.o, mp1_*);
 #   4. plain MP3 (no guests) into build/plain, for the size the guests add (COMBINED_PLAIN=0 leaves it out), then MP3 by
@@ -61,9 +61,9 @@ guest() {
         renames+=(--redefine-sym "$sym=${p}_$name_")
         echo "  $sym -> ${p}_$name_"
     done
-    # MP2's picture decoder (HVQ: its start and a tile's), which src/logos.cpp runs to draw MP2's title picture.
+    # MP2's picture decoder (HVQ: its colour tables, its start and a tile's), which src/logos.cpp runs to draw MP2's title picture.
     local own=()
-    [ "$p" = mp2 ] && own=(func_80096708_97308 func_80096188_96D88)
+    [ "$p" = mp2 ] && own=(func_80096C10_97810 func_80096708_97308 func_80096188_96D88)
     for name_ in "${own[@]}"; do
         nm --defined-only build/${p}_raw.o | awk -v n="$name_" '$3 == n { found = 1 } END { exit !found }' ||
             { echo "${p}_all.o: no function '$name_'"; exit 1; }

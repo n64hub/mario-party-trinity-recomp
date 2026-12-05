@@ -6,9 +6,10 @@
 //   MP2: no file holds its logo alone. Its title's picture (background 0x3E of its ROM's backgrounds, 320x240 in 5x5
 //        HVQ tiles of 64x48) has it, and file 0xE/0x1B is a patch of that picture without it, 262x82 at (28, 29): the
 //        logo, with the white cloud it sits on, is where the two differ, cut as lib/mario-party-2-recomp's
-//        patches/title.c cuts it. The tiles are decoded by MP2's own decoder, its recompiled func_80096708 (the
-//        picture's start) and func_80096188 (a tile), which tools/build.sh keeps as mp2_* (on Windows every MP2 name
-//        is mp2_*), run on a memory of their own: MP2's main code and data copied in, the picture beside.
+//        patches/title.c cuts it. The tiles are decoded by MP2's own decoder, its recompiled func_80096C10 (its colour
+//        tables), func_80096708 (the picture's start) and func_80096188 (a tile), which tools/build.sh keeps as
+//        mp2_* (on Windows every MP2 name is mp2_*), run on a memory of their own: MP2's main code and data copied
+//        in, the picture beside.
 //
 // Each is read once, at its first use, then kept. The guests' ROMs are read where their boots read them
 // (src/roms.h's read_guest: the stored copies the launcher keeps); MP3's is the running one.
@@ -30,6 +31,7 @@
 #include "librecomp/game.hpp"
 #include "roms.h"
 
+extern "C" void mp2_func_80096C10_97810(uint8_t* rdram, recomp_context* ctx);
 extern "C" void mp2_func_80096708_97308(uint8_t* rdram, recomp_context* ctx);
 extern "C" void mp2_func_80096188_96D88(uint8_t* rdram, recomp_context* ctx);
 bool combined_with_mp2_tables(const std::function<void()>& f); // src/combined.cpp's
@@ -239,6 +241,7 @@ namespace {
         // finds in the running game's tables: MP2's, for the while.
         std::vector<uint16_t> picture((size_t)TITLE_W * TITLE_H);
         const bool ran = combined_with_mp2_tables([&] {
+            call(mp2_func_80096C10_97810, 0xFF, 0, 0, 0); // its colour tables, as MP2 makes them first (opaque)
             call(mp2_func_80096708_97308, PICTURE + mps, 0, 0, 0);
             for (int t = 0; t < columns * rows; t++) {
                 const uint32_t at = be32(map, 4 + 4 * (2 + t));
