@@ -339,6 +339,8 @@ static void GuestMerge(void) {
     GuestEvent* e = guest_event(MBMasuCurGet(), MERGE);
 
     combined_board_trace(1, MBMasuCurGet(), e != NULL ? e->a : -1, e != NULL ? e->b : -1);
+    combined_board_trace(11, GwPlayer[GwSystem.current_player_index].clink, GwPlayer[GwSystem.current_player_index].cidx,
+        GwPlayer[GwSystem.current_player_index].nidx);
     if (e != NULL) {
         MBMoveNextMasuSet(-1, e->a, e->b);
     }
@@ -463,7 +465,7 @@ static void GuestHappening(void) {
 }
 
 // The guest's events, as MP3's event tables: each space's list, ended by an empty entry, and the table of spaces.
-static event_list_entry guest_lists[GUEST_EVENTS * 2];
+static event_list_entry guest_lists[GUEST_EVENTS * 3];
 static event_table_entry guest_table[GUEST_EVENTS + 1];
 
 static void guest_events_add(GuestBoard* g) {
@@ -493,7 +495,14 @@ static void guest_events_add(GuestBoard* g) {
             }
             switch (e->kind) {
                 case MERGE:
+                    // On arriving, and on stepping off it too: a path can end on the space a player starts the
+                    // party on (MP2's start), which MP3 never arrives on.
                     list->activation_type = 1;
+                    list->execution_type = 1;
+                    list->event_fn = GuestMerge;
+                    list++;
+                    n++;
+                    list->activation_type = 8;
                     list->execution_type = 1;
                     list->event_fn = GuestMerge;
                     break;
@@ -635,6 +644,10 @@ static void guest_object_setup(GuestBoard* g) {
     }
     func_800EBDAC_shared_board();
     guest_events_add(g);
+    combined_board_trace(3, D_80105212_shared_board, D_80105218_shared_board[0].chainIndicies,
+        MBMasuLinkMasuIdGet(0, 0));
+    combined_board_trace(4, MBMasuLinkMasuIdGet(0, D_80105218_shared_board[0].chainIndicies - 1),
+        guest_event(MBMasuLinkMasuIdGet(0, 0), MERGE) != NULL, guest_event(MBMasuLinkMasuIdGet(0, 0), SPLIT) != NULL);
 }
 
 RECOMP_PATCH void MB1_ObjectSetup(void) {
