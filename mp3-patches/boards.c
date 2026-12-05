@@ -10,6 +10,8 @@
 #include "patches.h"
 #include "game/board.h"
 #include "game/data.h"
+#include "game/hmfman.h"
+#include "game/util.h"
 #include "decode.h"
 #include "malloc.h"
 #include "mallocblock.h"
@@ -150,6 +152,29 @@ static void* guest_file(u32 fs, s32 dir, s32 file) {
         DecodeData(at + 8, ret, buf[0], buf[1]);
     }
     return ret;
+}
+
+// ---- The guest's own models: its files by its data numbers, made as MP3's own are (MBModelCreate's table), for its
+// board's own pieces (Western Land's train). A data number with GUEST_DATA set is the guest's.
+#define GUEST_ROM 0x02000000          // MP2's ROM's place in MP3's cartridge space (src/boards.cpp)
+#define GUEST_MODELS (GUEST_ROM + 0xCBD60) // MP2's board models' table: {data number, its shadow's, scale, shadow's}
+#define GUEST_DATA 0x40000000
+
+RECOMP_PATCH u16 func_8000B108_main(s32 arg0, s32 arg1) {
+    GuestBoard* g;
+
+    if ((arg0 & GUEST_DATA) && (g = guest_board()) != NULL) {
+        return Hu3DModelCreate(guest_file(g->fs, (arg0 >> 16) & 0x3FFF, arg0 & 0xFFFF), arg1);
+    }
+    return Hu3DModelCreate(DataRead(arg0), arg1);
+}
+
+// The guest's board model number index (MP2's func_80043510's), with no shadow.
+static Object* guest_model(s32 index) {
+    u32 e[4] __attribute__((aligned(8)));
+
+    dmaRead(GUEST_MODELS + index * 16, (u8*)e, 16);
+    return MBModelFileCreate(GUEST_DATA | e[0], -1, *(f32*)&e[2], 0.0f, NULL);
 }
 
 // MP2's space types are MP3's, but for a few MP3 hasn't or has as others: Toad's and Baby Bowser's places, MP2's
@@ -768,6 +793,26 @@ static void guest_blocks_set(void) {
     MBMasuBlockTblSet(guest_blocks);
 }
 
+// ---- Western Land's own (MP2's overlay 0x3E, its board's): the train, at one of its eight places, each a path whose
+// first space it stands on, facing the next.
+#define WESTERN_LAND 1
+static const s8 wl_train_paths[8] = { 0x13, 0x14, 0x15, 0x00, 0x2D, 0x34, 0x35, 0x36 };
+static s32 wl_train_at;
+static Object* wl_train;
+
+static void wl_train_place(void) {
+    s32 path = wl_train_paths[wl_train_at & 7];
+
+    HuVecCopy3F(&wl_train->coords, &MBMasuGet(MBMasuLinkMasuIdGet(path, 0))->coords);
+    MBVecDirGet(&MBMasuGet(MBMasuLinkMasuIdGet(path, 1))->coords, &wl_train->coords, &wl_train->rot);
+}
+
+static void western_land_setup(GuestBoard* g) {
+    wl_train = guest_model(0x74);
+    wl_train_place();
+    combined_board_trace(13, wl_train_at, MBMasuLinkMasuIdGet(wl_train_paths[wl_train_at & 7], 0), wl_train != NULL);
+}
+
 // ---- Chilly Waters' setup, the guest's while it plays.
 
 // A test's start (COMBINED_BOARD_START): every player one space before the guest's space testStart on its path, so the
@@ -905,6 +950,9 @@ static void guest_object_setup(GuestBoard* g) {
     }
     if (g->banks > 0) {
         MB1_BankCoinCreateAll();
+    }
+    if (guest_read == WESTERN_LAND) {
+        western_land_setup(g);
     }
     test_start(g);
     func_800EBDAC_shared_board();
