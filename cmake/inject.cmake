@@ -25,8 +25,11 @@ function(combined_add_guest)
     set_target_properties(MarioParty3Recompiled PROPERTIES OUTPUT_NAME "${COMBINED_PROGRAM_ID}")
     target_compile_definitions(MarioParty3Recompiled PRIVATE
         "MP_PROGRAM_NAME=\"${COMBINED_PROGRAM_NAME}\"" "MP_PROGRAM_ID=\"${COMBINED_PROGRAM_ID}\"")
-    target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp")
-    set_source_files_properties("${COMBINED_SOURCE_DIR}/src/combined.cpp" PROPERTIES COMPILE_DEFINITIONS COMBINED_WITH_MP1=1)
+    # src/logos.cpp: the games' logos, read from their ROMs as the program runs (the roulette's marks).
+    target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
+        "${COMBINED_SOURCE_DIR}/src/logos.cpp")
+    set_source_files_properties("${COMBINED_SOURCE_DIR}/src/combined.cpp" "${COMBINED_SOURCE_DIR}/src/logos.cpp"
+        PROPERTIES COMPILE_DEFINITIONS COMBINED_WITH_MP1=1)
     # MP3's hook at omOvlGotoEx's start (its src/game/survey.cpp) reaches combined.cpp's __wrap_mp_survey_goto first,
     # which calls MP3's own as __real_mp_survey_goto: where a board's minigame goes to MP2 or MP1 instead.
     if (MSVC)
