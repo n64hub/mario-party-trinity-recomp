@@ -2,7 +2,7 @@
 // from MP2's ROM). MP3 plays it in Chilly Waters' overlay (its board 0), the host, whose setup is replaced here while a
 // guest board is chosen: the guest's background and spaces in place of Chilly Waters', its stars, Toads, Boo and bank
 // where the guest has them, and its paths' joins and forks as MP3 events. The party, its items, characters and rules
-// are MP3's. tools/build.sh adds this file to MP3's patches for the combined program only.
+// are MP3's. tools/mp3_patches.sh adds this file to MP3's patches for the combined program only.
 //
 // MP2's ROM is in MP3's cartridge space past MP3's own (src/boards.cpp), so MP3's own reading of its files and
 // backgrounds reads the guest's at the addresses combined_board_info gives.
