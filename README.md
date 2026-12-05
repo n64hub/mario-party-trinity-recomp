@@ -33,13 +33,17 @@ from the three games' own recomps, each at its own pin.
 - **Windows and Linux builds** of the one program, with all three games in each (below).
 - **Daisy and Waluigi in the guests, worked out**: MP1, MP2 and MP3 share their model and motion formats, so MP3's
   Daisy can play a guest minigame with Peach's motions and Waluigi with Luigi's (`docs/characters.md`).
+- **MP2's Western Land as an MP3 board.** R on board select flips its six boards to MP2's, with MP2's names and
+  texts. Western Land plays on MP3's rules with its own map, spaces, paths, look and music, all read from MP2's ROM.
+  Its train is rebuilt as MP3 code: the stations' rides, the happening's run and the Hootenanny, with MP2's own text
+  (`docs/boards.md`).
 
 ## Coming
 
 In no set order, and without dates:
 
 - Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, and MP1's voices and names.
-- MP2's and MP1's boards, rebuilt in MP3.
+- MP2's other boards and MP1's, rebuilt in MP3 as Western Land is.
 - Menus with room for every board and minigame: board select, MP3's minigame modes, records.
 - The game's own look, once the rest is in.
 - Online play across the games.
@@ -95,6 +99,10 @@ Cross-built on Linux with clang-cl and lld-link, in the Windows image the games'
   players' choice, and Bowser's walk at the round's end. Added to MP3's patches the same way.
 - `mp3-patches/chance_time.c`: Bowser's Chance Time for the Bomb on a board with no Baby Bowser: MP3's screen fades
   out, `src/combined.cpp` plays the scene in MP2, and the coins and Stars it moved are given or taken by MP3's rules.
+- `mp3-patches/boards.c` and `src/boards.cpp`: another game's board played in MP3, on Chilly Waters' overlay with its
+  setup replaced. The program maps MP2's ROM into MP3's cartridge space and reads the board's data from its overlay;
+  the patch builds the board from it and runs the board's own events, rebuilt as MP3 code (`docs/boards.md`).
+- `mp3-patches/board_select.c`: MP3's board select, with R flipping between MP3's boards and MP2's.
 - `tools/build.sh`: MP2's game and MP1's are each linked into one object with their own names made local, so names
   two games have never meet.
 - `tools/build_windows.sh` and `tools/coff_names.py`: Windows has no such partial link, so every name MP2 defines is

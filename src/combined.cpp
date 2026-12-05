@@ -103,6 +103,8 @@ extern "C" void __real_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
 // MP3's main.cpp's reading of the audio queue (osAiGetLength's): the frames queued less a retrace.
 size_t get_frames_remaining();
 
+void combined_boards_map_roms();
+
 namespace {
     const std::u8string mp2_game_id = u8"marioparty2.n64.us.1.0";
     const std::u8string mp1_game_id = u8"marioparty.n64.us.1.0";
@@ -1063,6 +1065,7 @@ namespace {
         if (slot != 0) {
             return;
         }
+        combined_boards_map_roms(); // src/boards.cpp: MP2's ROM in MP3's cartridge space, once, before MP2's boot
         if (mp2_state == Guest::Off && mp2_enabled) {
             boot_mp2(rdram);
         }
