@@ -473,6 +473,112 @@ static void GuestFork(void) {
 static void GuestHappening(void) {
 }
 
+// MP3's bank, shop and Boo at the guest's: Chilly Waters' own events, each run with the guest's spaces in the places of
+// Chilly's it knows (its bank, shop or Boo space, and where the bank, shopkeeper or Boo stands). Two spaces trade places
+// whole for the event, so the board looks the same throughout; each guest one pairs with its nearest bank, shop or Boo.
+void MB1Ev_BankMasu(void);
+void MB1Ev_ShopMasu(void);
+extern Object* D_8011FB0C_ChillyWaters[];
+extern Object* D_8011FB08_ChillyWaters;
+extern s16 D_8011D354_ChillyWaters[][2];
+
+static Object* guest_boo2; // the guest's second Boo: Chilly Waters has one
+
+static void masu_swap(s16 a, s16 b) {
+    SpaceData t;
+
+    if (a == b) {
+        return;
+    }
+    t = *MBMasuGet(a);
+    *MBMasuGet(a) = *MBMasuGet(b);
+    *MBMasuGet(b) = t;
+}
+
+static s32 nearest(s16 masu, s16* list, s32 n) {
+    Vec* at = &MBMasuGet(masu)->coords;
+    f32 best = 0.0f;
+    s32 found = 0;
+    s32 i;
+
+    for (i = 0; i < n; i++) {
+        Vec* to = &MBMasuGet(list[i])->coords;
+        f32 dx = to->x - at->x, dy = to->y - at->y, dz = to->z - at->z;
+        f32 d = dx * dx + dy * dy + dz * dz;
+
+        if (i == 0 || d < best) {
+            best = d;
+            found = i;
+        }
+    }
+    return found;
+}
+
+// fn with the current space (cur) as host_masu and stand as host_stand.
+static void host_event(s16 host_masu, s16 host_stand, s16 stand, void (*fn)(void)) {
+    s16 cur = MBMasuCurGet();
+
+    if (cur == host_stand || stand == host_masu || cur == stand) {
+        combined_board_trace(6, cur, host_masu, stand); // the two pairs meet: no event rather than a wrong one
+        return;
+    }
+    masu_swap(host_masu, cur);
+    masu_swap(host_stand, stand);
+    MBMasuCurSet(host_masu);
+    fn();
+    MBMasuCurSet(cur);
+    masu_swap(host_stand, stand);
+    masu_swap(host_masu, cur);
+}
+
+static void GuestBank(void) {
+    GuestBoard* g = guest_board();
+    s32 i = nearest(MBMasuCurGet(), g->bankMasu, g->banks);
+
+    // Chilly's banks: space 0x37 with its bank at 0x71, 0x17 with 0x6F; their coins at D_8011D3A0's, the guest's.
+    host_event(i == 0 ? 0x37 : 0x17, i == 0 ? 0x71 : 0x6F, g->bankMasu[i], MB1Ev_BankMasu);
+}
+
+static void GuestShop(void) {
+    GuestBoard* g = guest_board();
+    s32 i = nearest(MBMasuCurGet(), g->shopMasu, g->shops);
+
+    // Chilly's shops: space 0x77 with its shopkeeper at 0x73, 0x7C with 0x6E.
+    host_event(i == 0 ? 0x77 : 0x7C, i == 0 ? 0x73 : 0x6E, g->shopMasu[i], MB1Ev_ShopMasu);
+}
+
+static void GuestBoo(void) {
+    GuestBoard* g = guest_board();
+    s32 i = nearest(MBMasuCurGet(), g->booMasu, g->boos);
+    Object* first = D_8011FB0C_ChillyWaters[0];
+
+    // Chilly's Boo: space 0x92, the Boo at 0x6A (D_8011D39C's), its model D_8011FB0C's.
+    if (i == 1 && guest_boo2 != NULL) {
+        D_8011FB0C_ChillyWaters[0] = guest_boo2;
+    }
+    D_8011D39C_ChillyWaters[0] = 0x6A;
+    host_event(0x92, 0x6A, g->booMasu[i], MB1Ev_Teresa);
+    D_8011D39C_ChillyWaters[0] = g->booMasu[0];
+    D_8011FB0C_ChillyWaters[0] = first;
+}
+
+// The guest's second Boo, as MB1_TeresaGuideCreate makes Chilly's.
+static void guest_boo2_create(GuestBoard* g) {
+    Object* boo;
+
+    guest_boo2 = NULL;
+    if (g->boos < 2 || D_8011FB08_ChillyWaters == NULL) {
+        return;
+    }
+    boo = MBModelLinkCreate(D_8011FB08_ChillyWaters);
+    MBModelDispOff(boo);
+    boo->flags |= 2;
+    boo->velocity.x = 15.0f;
+    HuVecCopy3F(&boo->coords, &MBMasuGet(g->booMasu[1])->coords);
+    func_800D771C_shared_board(0xA, boo, D_8011D354_ChillyWaters[0][0], D_8011D354_ChillyWaters[0][1]);
+    guest_boo2 = boo;
+}
+
 // The guest's events, as MP3's event tables: each space's list, ended by an empty entry, and the table of spaces.
 static event_list_entry guest_lists[GUEST_EVENTS * 3];
 static event_table_entry guest_table[GUEST_EVENTS + 1];
@@ -524,6 +630,13 @@ static void guest_events_add(GuestBoard* g) {
                     list->activation_type = 1;
                     list->execution_type = 1;
                     list->event_fn = MB1Ev_StarMasu;
+                    break;
+                case BANK:
+                case SHOP:
+                case BOO:
+                    list->activation_type = 1;
+                    list->execution_type = 1;
+                    list->event_fn = e->kind == BANK ? GuestBank : e->kind == SHOP ? GuestShop : GuestBoo;
                     break;
                 default:
                     continue;
@@ -647,6 +760,7 @@ static void guest_object_setup(GuestBoard* g) {
     MB1_StarGuideCreateAll();
     if (g->boos > 0) {
         MB1_TeresaGuideCreateAll();
+        guest_boo2_create(g);
     }
     if (g->banks > 0) {
         MB1_BankCoinCreateAll();
@@ -721,8 +835,9 @@ RECOMP_PATCH void MB1_Create(void) {
     Hu3DCamInit(2);
     MB1_ObjectSetup();
     if (g != NULL) {
-        // Chilly Waters' own events stay out: its turn ones, its snowmen, its Boo, bank and shop at its spaces.
+        // Chilly Waters' own events stay out: its snowmen, its Boo, bank and shop at its spaces (the guest's at its own).
         MBHatenaFuncSet(&GuestHappening);
+        MBMasuEventTblAdd(mb1_TurnStatusEventTbl); // the Mushrooms' at each turn's start, as on any board
         MBStart(0);
         return;
     }
