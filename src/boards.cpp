@@ -84,6 +84,22 @@ namespace {
     std::vector<uint8_t> guest_rom;
     bool mapped = false;
     int chosen = 0; // the guest board, 1-based (0: MP3's own)
+    bool forced = false; // chosen by COMBINED_BOARD, which board select doesn't change
+
+    // Board select's MP2 set (mp3-patches/board_select.c), in MP2's own order: each board's name here and its MP2
+    // message, its name, difficulty and story as MP2's board select shows them (Bowser Land, which MP2's hasn't, its
+    // host's welcome).
+    struct Slot {
+        const char* name;
+        uint16_t message;
+    };
+    const Slot slots[6] = {
+        { "mp2-western-land", 0xC5 }, { "mp2-pirate-land", 0xC6 }, { "mp2-horror-land", 0xC9 },
+        { "mp2-space-land", 0xC7 }, { "mp2-mystery-land", 0xC8 }, { "mp2-bowser-land", 0xDC },
+    };
+
+    // MP2's (US) messages: a table of 1787 offsets in an uncompressed bank, each a size and its text.
+    constexpr uint32_t MP2_MESSAGES = 0x1142DD0;
 
     uint32_t word(uint32_t at) {
         if (at + 4 > guest_rom.size()) return 0;
@@ -93,6 +109,33 @@ namespace {
     int16_t half(uint32_t at) {
         if (at + 2 > guest_rom.size()) return -1;
         return (int16_t)((guest_rom[at] << 8) | guest_rom[at + 1]);
+    }
+
+    // MP2's message id as MP3's window draws it (0x0B to 0x00). The two games' window codes and fonts are one but for a
+    // few bytes: MP2's icon code 0x18 and its argument, which MP3 hasn't; two colours MP3 hasn't or has as others; and
+    // two glyphs MP3 has others at (MP2's blank 0xE4, and its 0xD4, a c).
+    std::string mp2_message(int id) {
+        std::string out;
+        const uint32_t count = word(MP2_MESSAGES);
+        if (id >= 0 && (uint32_t)id < count && count < 0x10000) {
+            const uint32_t at = MP2_MESSAGES + word(MP2_MESSAGES + 4 + id * 4);
+            const uint32_t size = (uint16_t)half(at);
+            for (uint32_t i = 0; i < size && at + 2 + i < guest_rom.size(); i++) {
+                uint8_t c = guest_rom[at + 2 + i];
+                if (c == 0x00) break;
+                switch (c) {
+                    case 0x18: i++; continue;
+                    case 0x04: c = 0x03; break;
+                    case 0x06: c = 0x02; break;
+                    case 0xD4: c = 'c'; break;
+                    case 0xE4: continue;
+                    default: break;
+                }
+                out.push_back((char)c);
+            }
+        }
+        if (out.empty()) out.push_back(0x0B);
+        return out;
     }
 
     struct Event {
@@ -378,6 +421,7 @@ void combined_boards_map_roms() {
         for (int i = 0; i < board_count; i++) {
             if (std::strcmp(board, boards[i].name) == 0 || std::atoi(board) == i + 1) chosen = i + 1;
         }
+        forced = chosen != 0;
     }
     fprintf(stderr, "[combined] boards: MP2's ROM mapped at 0x%08X; the guest board: %s\n", GUEST_ROM,
         chosen ? boards[chosen - 1].name : "none");
@@ -406,6 +450,36 @@ extern "C" void combined_board_trace(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void combined_board_guest(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     ctx->r2 = guest_rom.empty() ? 0 : chosen;
+}
+
+// combined_board_slot(slot, char text[256]): board select's MP2 board in a slot (0 to 5), its text in text and its
+// guest number (0: not made yet); -1, with no MP2 ROM, for no MP2 set.
+extern "C" void combined_board_slot(uint8_t* rdram, recomp_context* ctx) {
+    const int slot = (int)(int32_t)ctx->r4;
+    const gpr text = ctx->r5;
+    if (guest_rom.empty() || slot < 0 || slot >= 6) {
+        ctx->r2 = (gpr)(int64_t)-1;
+        return;
+    }
+    std::string s = mp2_message(slots[slot].message);
+    if (s.size() > 255) s.resize(255);
+    for (size_t i = 0; i < s.size(); i++) MEM_B(i, text) = (int8_t)s[i];
+    MEM_B(s.size(), text) = 0;
+    int guest = 0;
+    for (int i = 0; i < board_count; i++) {
+        if (std::strcmp(boards[i].name, slots[slot].name) == 0) guest = i + 1;
+    }
+    ctx->r2 = guest;
+}
+
+// combined_board_pick(guest): board select's pick, the guest board for the party (0: MP3's own), but for a test's.
+extern "C" void combined_board_pick(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    const int guest = (int)(int32_t)ctx->r4;
+    if (!forced && guest >= 0 && guest <= board_count) {
+        chosen = guest;
+        fprintf(stderr, "[combined] boards: picked %s\n", chosen ? boards[chosen - 1].name : "MP3's own");
+    }
 }
 
 // combined_board_info(GuestBoard* out): the guest board's data, in mp3-patches/boards.c's GuestBoard.

@@ -811,6 +811,10 @@ static void western_land_setup(GuestBoard* g) {
     wl_train = guest_model(0x74);
     wl_train_place();
     combined_board_trace(13, wl_train_at, MBMasuLinkMasuIdGet(wl_train_paths[wl_train_at & 7], 0), wl_train != NULL);
+    // DEBUG (not to land): at the first player's space, and its model and place.
+    HuVecCopy3F(&wl_train->coords, &MBMasuGet(MBMasuLinkMasuIdGet(GwPlayer[0].clink, GwPlayer[0].cidx))->coords);
+    combined_board_trace(14, wl_train->omObj1->model[0], (s32)wl_train->coords.x, (s32)wl_train->coords.z);
+    combined_board_trace(15, (s32)(wl_train->scale.x * 100), (s32)HmfModelData[wl_train->omObj1->model[0]].unk02, wl_train->flags);
 }
 
 // ---- Chilly Waters' setup, the guest's while it plays.
@@ -908,6 +912,21 @@ static void item_hooks_set(void) {
     MBComItemDecideHookSet(&MB1_ComItemDecide);
 }
 
+// The board camera's near and far (FA250.c's func_800E9358): its eye's distance from what it looks at, less and more
+// 1000. MP2's backgrounds look from about five times as far as MP3's (11130 for Western Land, 2121 for Chilly Waters),
+// and there 2 near far / (far - near), a term of the projection, is past the 32767 a matrix's 16.16 holds: every
+// model in that camera (players, spaces, the board's own) drew nowhere. Half the distance for near keeps it in.
+extern Vec D_80103420_shared_board;
+extern Vec D_8010342C_shared_board;
+
+static void guest_clip_set(void) {
+    f32 d = HuVecDistance(&D_80103420_shared_board, &D_8010342C_shared_board);
+
+    if ((d - 1000.0f) * (d + 1000.0f) / 1000.0f > 30000.0f) {
+        func_800E9344_shared_board(d * 0.5f, d + 1000.0f);
+    }
+}
+
 static void guest_object_setup(GuestBoard* g) {
     s32 last = g->stars - 1;
     s32 i;
@@ -916,6 +935,7 @@ static void guest_object_setup(GuestBoard* g) {
     HmfLightColorSet(1, 0xFF, 0xFF, 0xFF);
     HmfLightColorSet(2, 0xC8, 0xC8, 0xC8);
     MBObjectSetup(HOST_BG, 0x23A, 5, 0);
+    guest_clip_set();
     guest_blocks_set();
     item_hooks_set();
 
