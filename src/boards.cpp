@@ -52,6 +52,7 @@ namespace {
         BANK = 5,
         SHOP = 6,
         OWN = 7,    // the board's own: fn, the guest's routine, its address
+        GATE = 8,   // a gate a Skeleton Key opens: a, the path past it shut; b, the path through it
     };
 
     struct BoardEntry {
@@ -64,10 +65,10 @@ namespace {
         // The overlay's routines for the events every board has.
         uint32_t star_fn, boo_fn, bank_fn, shop_fn;
         uint16_t music;             // MP2's sequence (its overlay's HuAudSeqPlay)
-        // The board's own forks MP3 doesn't have yet (Western Land's gates), each its routine and the path it takes
-        // when it doesn't ask: until it does, a join to that path.
+        // Its gates (Western Land's two), each its routine, the path it takes shut and the one through it open (MP2's
+        // routine's own MBMoveNextMasuSet calls).
         uint32_t gate_fns[2];
-        int16_t gate_paths[2];
+        int16_t gate_shut[2], gate_open[2];
     };
 
     const BoardEntry boards[] = {
@@ -75,7 +76,7 @@ namespace {
           { { 0x33EC, 0x33F4 }, { 0x33F8, 0x3400 }, { 0x3404, 0x340C } },
           0xF184, 0xF194, 7, 0xF268, 2, 0xF388, 0xF26C, 2, 0xF38C, 1,
           0x80108E0C, 0x8010BA48, 0x8010964C, 0x80109B30, 8,
-          { 0x80108424, 0x8010871C }, { 0x0E, 0x11 } },
+          { 0x80108424, 0x8010871C }, { 0x0E, 0x11 }, { 0x0F, 0x12 } },
     };
     constexpr int board_count = sizeof(boards) / sizeof(boards[0]);
 
@@ -145,8 +146,10 @@ namespace {
                     else if (ev.fn == b.bank_fn) ev.kind = BANK;
                     else if (ev.fn == b.shop_fn) ev.kind = SHOP;
                     else if (ev.fn == b.gate_fns[0] || ev.fn == b.gate_fns[1]) {
-                        ev.kind = MERGE;
-                        ev.a = b.gate_paths[ev.fn == b.gate_fns[0] ? 0 : 1];
+                        const int g = ev.fn == b.gate_fns[0] ? 0 : 1;
+                        ev.kind = GATE;
+                        ev.a = b.gate_shut[g];
+                        ev.b = b.gate_open[g];
                     }
                     else if (is_merge(rom_of(ev.fn), ev.a, ev.b)) ev.kind = MERGE;
                     else if (is_split(rom_of(ev.fn), ev.a, ev.b)) ev.kind = SPLIT;
@@ -437,7 +440,7 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
 
     const auto events = read_events(b);
     h(0x46, (int16_t)events.size());
-    int counts[8]{};
+    int counts[9]{};
     for (size_t i = 0; i < events.size(); i++) {
         const Event& e = events[i];
         const gpr at = out + 0x4C + i * 16;
@@ -450,8 +453,8 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
         MEM_W(0x0C, at) = e.fn;
         counts[e.kind]++;
     }
-    fprintf(stderr, "[combined] boards: %s: %zu events (%d joins, %d forks, %d stars, %d Boos, %d banks, %d shops, %d its own)\n",
+    fprintf(stderr, "[combined] boards: %s: %zu events (%d joins, %d forks, %d stars, %d Boos, %d banks, %d shops, %d gates, %d its own)\n",
         b.name, events.size(), counts[MERGE], counts[SPLIT], counts[STAR], counts[BOO], counts[BANK], counts[SHOP],
-        counts[OWN]);
+        counts[GATE], counts[OWN]);
     ctx->r2 = 1;
 }

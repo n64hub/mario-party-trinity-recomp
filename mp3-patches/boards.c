@@ -44,15 +44,15 @@ __asm__(".globl combined_board_guest\n combined_board_guest = 0x8F000F40\n"
         ".globl combined_board_info\n combined_board_info = 0x8F000F44\n"
         ".globl combined_board_trace\n combined_board_trace = 0x8F000F48\n");
 
-enum { MERGE = 1, SPLIT = 2, STAR = 3, BOO = 4, BANK = 5, SHOP = 6, OWN = 7 };
+enum { MERGE = 1, SPLIT = 2, STAR = 3, BOO = 4, BANK = 5, SHOP = 6, OWN = 7, GATE = 8 };
 
 typedef struct GuestEvent {
     /* 0x00 */ s16 space;
     /* 0x02 */ s16 kind;
     /* 0x04 */ s16 act;
     /* 0x06 */ s16 exec;
-    /* 0x08 */ s16 a; // MERGE: the path joined; SPLIT: the left path
-    /* 0x0A */ s16 b; // MERGE: the space on it; SPLIT: the right path
+    /* 0x08 */ s16 a; // MERGE: the path joined; SPLIT: the left path; GATE: the path past it shut
+    /* 0x0A */ s16 b; // MERGE: the space on it; SPLIT: the right path; GATE: the path through it
     /* 0x0C */ u32 fn;
 } GuestEvent; // size 0x10
 
@@ -380,6 +380,10 @@ static s32 next_spaces(s16 space, s16* out) {
                 out[0] = MBMasuLinkMasuIdGet(e->a, e->b);
                 return 1;
             }
+            if ((e = guest_event(space, GATE)) != NULL) {
+                out[0] = MBMasuLinkMasuIdGet(e->a, 0);
+                return 1;
+            }
             if ((e = guest_event(space, SPLIT)) != NULL) {
                 out[0] = MBMasuLinkMasuIdGet(e->a, 0);
                 out[1] = MBMasuLinkMasuIdGet(e->b, 0);
@@ -583,6 +587,67 @@ static void guest_boo2_create(GuestBoard* g) {
 static event_list_entry guest_lists[GUEST_EVENTS * 3];
 static event_table_entry guest_table[GUEST_EVENTS + 1];
 
+// A gate a Skeleton Key opens (Western Land's two), as MP3's own (Chilly Waters' MB1Ev_KeyManMasu): with a key the
+// player is asked, and opening it spends the key and takes the path through it; without, or keeping it, the path past it.
+s32 MB1Ev_YesNoChoiceGet(DecisionTreeNonLeafNode* arg0, s32 arg1);
+void MB1_MapScroll(void);
+
+static void GuestGate(void) {
+    GW_SYSTEM* system = &GwSystem;
+    GuestEvent* e = guest_event(MBMasuCurGet(), GATE);
+    UnkVibrateProcess* vib;
+    Process* proc;
+    s32 path;
+    s32 ret;
+
+    if (e == NULL) {
+        omDelPrcObj(NULL);
+        return;
+    }
+    path = e->a;
+    MBPlayerMotionSet(-1, -1, 2);
+    if (MBItemFind(system->current_player_index, ITEM_SKELETON_KEY) != -1) {
+        func_800DBEC0_shared_board(system->current_player_index);
+        func_800ED20C_shared_board(-1, 8, MBMasuLinkMasuIdGet(e->b, 0));
+        proc = HuPrcCurrentGet();
+        HuPrcChildLink(proc, MBCameraZoomMotStart(1.6f));
+        HuPrcChildWait();
+        MBPlayerVibrate(-1, 1);
+        while (1) {
+            MBDlgWinCreate(0x38, 0x4103);
+            ret = MB1Ev_YesNoChoiceGet((DecisionTreeNonLeafNode*)2, 0);
+            MBDlgWinClose();
+            MBDlgWinKill();
+            if (ret == 2) {
+                MB1_MapScroll();
+                continue;
+            }
+            break;
+        }
+        if (ret == 0) {
+            MBDlgWinExec(0x38, 0x4104);
+            GwPlayer[system->current_player_index].itemNo[MBItemFind(system->current_player_index, ITEM_SKELETON_KEY)] =
+                ITEM_NONE;
+            MBItemRemoveEmpty(system->current_player_index);
+            MBStatusItemIconSprReinit(-1);
+            path = e->b;
+            vib = MBPlayerVibrateObjCreate(-1, 2, 5);
+            HuPrcSleep(0x14);
+            MBPlayerVibrateObjKill(vib);
+        } else {
+            MBDlgWinExec(0x38, 0x4105);
+        }
+        func_800DB884_shared_board(system->current_player_index);
+        proc = HuPrcCurrentGet();
+        HuPrcChildLink(proc, MBCameraZoomMotStart(1.3f));
+        HuPrcChildWait();
+    } else {
+        MBDlgWinExec(-1, 0x4106);
+    }
+    MBMoveNextMasuSet(-1, path, 0);
+    omDelPrcObj(NULL);
+}
+
 static void guest_events_add(GuestBoard* g) {
     event_list_entry* list = guest_lists;
     event_table_entry* table = guest_table;
@@ -625,6 +690,11 @@ static void guest_events_add(GuestBoard* g) {
                     list->activation_type = 1;
                     list->execution_type = 2;
                     list->event_fn = GuestFork;
+                    break;
+                case GATE:
+                    list->activation_type = 1;
+                    list->execution_type = 2;
+                    list->event_fn = GuestGate;
                     break;
                 case STAR:
                     list->activation_type = 1;
