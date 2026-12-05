@@ -1156,6 +1156,16 @@ namespace recompui::renderer {
 }
 #endif
 
+// MP2's engine (a newer pin than MP3's) applies its Input Lag setting (input_lag.cpp) through its runtime's present at
+// the swap and its frontend's newest frame first, which MP3's runtime and RecompFrontend have no calls for yet. MP3's
+// runtime and renderer run every game here, by MP3's settings, so MP2's calls do nothing; weak, as above.
+namespace ultramodern {
+    __attribute__((weak)) void set_present_at_swap(bool) {}
+}
+namespace recompui::renderer {
+    __attribute__((weak)) void set_newest_frame_first(bool) {}
+}
+
 // The roulette's natives (mp3-patches/roulette.c). combined_roulette_mp2(kind): its pool of the kind's MP2 part, 0
 // none, 1 MP2's with MP3's, 2 MP2's alone (COMBINED_MP2), none while MP2 is not there to play them, and none for a
 // duel of Duel mode, which stays MP3's (mp3_kind).
