@@ -28,7 +28,6 @@ void* DataReadTemp(s32 dirAndFile);
 void DataCloseTemp(void* data);
 s16 func_80055810_main(void*);
 s32 _CheckFlag(s32);
-void HuAudFXPlay(s32);
 void HuPrcVSleep(void);
 void func_8010B82C_msetup(s32);
 void func_8010B858_msetup();

@@ -793,28 +793,35 @@ static void guest_blocks_set(void) {
     MBMasuBlockTblSet(guest_blocks);
 }
 
-// ---- Western Land's own (MP2's overlay 0x3E, its board's): the train, at one of its eight places, each a path whose
-// first space it stands on, facing the next.
+// ---- Western Land's own (MP2's overlay 0x3E, its board's): the train, at one of its three stations. Each station's
+// track is a path; the engine stands on its first space, facing the next, and its car a little behind.
 #define WESTERN_LAND 1
-static const s8 wl_train_paths[8] = { 0x13, 0x14, 0x15, 0x00, 0x2D, 0x34, 0x35, 0x36 };
-static s32 wl_train_at;
-static Object* wl_train;
+#define WL_STOP ((u8)GwSystem.boardData.bytes[16] % 3) // the train's station (0 to 2): saved with the party, cleared at
+                                                        // its start with the rest of boardData (Chilly uses [0] to [3])
+static const s8 wl_tracks[3] = { 19, 20, 21 };
+static Object* wl_engine;
+static Object* wl_car;
 
 static void wl_train_place(void) {
-    s32 path = wl_train_paths[wl_train_at & 7];
+    s32 track = wl_tracks[WL_STOP];
+    Vec* at = &MBMasuGet(MBMasuLinkMasuIdGet(track, 0))->coords;
+    Vec* next = &MBMasuGet(MBMasuLinkMasuIdGet(track, 1))->coords;
+    f32 d = HuVecDistance(next, at);
+    f32 back = (d > 0.0f) ? 24.0f / d : 0.0f;
 
-    HuVecCopy3F(&wl_train->coords, &MBMasuGet(MBMasuLinkMasuIdGet(path, 0))->coords);
-    MBVecDirGet(&MBMasuGet(MBMasuLinkMasuIdGet(path, 1))->coords, &wl_train->coords, &wl_train->rot);
+    HuVecCopy3F(&wl_engine->coords, at);
+    MBVecDirGet(next, at, &wl_engine->rot);
+    wl_car->coords.x = at->x - (next->x - at->x) * back;
+    wl_car->coords.y = at->y - (next->y - at->y) * back;
+    wl_car->coords.z = at->z - (next->z - at->z) * back;
+    HuVecCopy3F(&wl_car->rot, &wl_engine->rot);
 }
 
 static void western_land_setup(GuestBoard* g) {
-    wl_train = guest_model(0x74);
+    wl_engine = guest_model(0x74);
+    wl_car = guest_model(0x75);
     wl_train_place();
-    combined_board_trace(13, wl_train_at, MBMasuLinkMasuIdGet(wl_train_paths[wl_train_at & 7], 0), wl_train != NULL);
-    // DEBUG (not to land): at the first player's space, and its model and place.
-    HuVecCopy3F(&wl_train->coords, &MBMasuGet(MBMasuLinkMasuIdGet(GwPlayer[0].clink, GwPlayer[0].cidx))->coords);
-    combined_board_trace(14, wl_train->omObj1->model[0], (s32)wl_train->coords.x, (s32)wl_train->coords.z);
-    combined_board_trace(15, (s32)(wl_train->scale.x * 100), (s32)HmfModelData[wl_train->omObj1->model[0]].unk02, wl_train->flags);
+    combined_board_trace(13, WL_STOP, MBMasuLinkMasuIdGet(wl_tracks[WL_STOP], 0), wl_car != NULL);
 }
 
 // ---- Chilly Waters' setup, the guest's while it plays.
