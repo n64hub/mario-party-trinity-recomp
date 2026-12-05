@@ -40,9 +40,9 @@
 s32 combined_board_guest(void);
 s32 combined_board_info(void* out);
 void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
-__asm__(".globl combined_board_guest\n combined_board_guest = 0x8F000F08\n"
-        ".globl combined_board_info\n combined_board_info = 0x8F000F0C\n"
-        ".globl combined_board_trace\n combined_board_trace = 0x8F000F10\n");
+__asm__(".globl combined_board_guest\n combined_board_guest = 0x8F000F40\n"
+        ".globl combined_board_info\n combined_board_info = 0x8F000F44\n"
+        ".globl combined_board_trace\n combined_board_trace = 0x8F000F48\n");
 
 enum { MERGE = 1, SPLIT = 2, STAR = 3, BOO = 4, BANK = 5, SHOP = 6, OWN = 7 };
 
