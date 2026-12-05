@@ -761,10 +761,12 @@ extern event_table_entry mb1_TurnStatusEventTbl[];
 
 RECOMP_PATCH void MB1_Create(void) {
     GuestBoard* g = guest_board();
+    // A guest board plays its own song, added after MP3's in MP3's music bank (src/boards.cpp).
+    s16 song = (g != NULL && g->music >= 0) ? g->music : 0x18;
 
-    HuAudSeqPlay(0x18);
-    D_800CE198_main = 0x18;
-    func_800F8D6C_shared_board(0x18);
+    HuAudSeqPlay(song);
+    D_800CE198_main = song;
+    func_800F8D6C_shared_board(song);
     Hu3DCamInit(2);
     MB1_ObjectSetup();
     if (g != NULL) {

@@ -15,11 +15,13 @@
 //
 //   COMBINED_BOARD   a guest board for every party, for a test: mp2-western-land (or its number, 1)
 
+#include <algorithm>
 #include <cinttypes>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -178,6 +180,166 @@ namespace {
         std::ifstream file(path, std::ios::binary);
         return std::vector<uint8_t>((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
     }
+
+    // The music. MP3's sequence player reads its songs from one music bank (MBF0, at MP3_MBF0): a table of songs, each
+    // its MIDI and which of the bank file's instrument banks it plays with, then the bank file (B1, libaudio's
+    // ALBankFile, offsets from its start) and the wave table its samples are in (in ROM, read as they play). Its table and
+    // bank file are read once, at MP3's boot. So the guest boards' songs are made MP3's own here, before that: MP3's bank
+    // is remade in its place with each guest board's song added after MP3's (guest_songs), and a bank file of MP3's
+    // instrument banks and the ones those songs play with. A guest song's MIDI and samples stay in the guest's ROM, at
+    // offsets from MP3's bank and wave table; what no longer fits in place (the bank file, and the MIDIs the longer
+    // table covers) goes past the end of the cartridge space.
+    constexpr uint32_t MP3_MBF0 = 0x01881C40, MP2_MBF0 = 0x01750450;
+    constexpr gpr MP3_MUSIC_STATE = (gpr)(int32_t)0x800A97B8; // the sequence player's state, once MP3 has read its bank
+    int16_t guest_songs[16]; // MP3's song of each board's (boards[]), -1 without
+
+    uint32_t get32(const std::vector<uint8_t>& v, uint32_t at) {
+        return (uint32_t(v[at]) << 24) | (uint32_t(v[at + 1]) << 16) | (uint32_t(v[at + 2]) << 8) | v[at + 3];
+    }
+    void put32(std::vector<uint8_t>& v, uint32_t at, uint32_t value) {
+        v[at] = value >> 24; v[at + 1] = value >> 16; v[at + 2] = value >> 8; v[at + 3] = value;
+    }
+
+    // Instrument banks copied out of a bank file (from, in rom) into a new one (out), each object once, 16-aligned,
+    // its offsets the new file's, and its samples' (offsets in a wave table) moved by wave_delta.
+    struct BankCopy {
+        const std::vector<uint8_t>& rom;
+        uint32_t from;
+        uint32_t wave_delta;
+        std::vector<uint8_t>& out;
+        std::map<uint32_t, uint32_t> done;
+
+        uint32_t r32(uint32_t off) const { return get32(rom, from + off); }
+        uint32_t copy(uint32_t off, uint32_t size) {
+            const auto it = done.find(off);
+            if (it != done.end()) return it->second;
+            const uint32_t at = (out.size() + 15) & ~15u;
+            out.resize(at + size, 0);
+            std::memcpy(out.data() + at, rom.data() + from + off, size);
+            done[off] = at;
+            return at;
+        }
+        uint32_t wave(uint32_t off) {
+            if (done.count(off)) return done[off];
+            const uint32_t at = copy(off, 20);
+            put32(out, at, r32(off) + wave_delta);
+            const uint8_t type = rom[from + off + 8];
+            const uint32_t loop = r32(off + 12);
+            if (type == 0) { // ADPCM: its loop and its codebook
+                if (loop) put32(out, at + 12, copy(loop, 44));
+                if (const uint32_t book = r32(off + 16)) put32(out, at + 16, copy(book, 8 + r32(book) * r32(book + 4) * 16));
+            } else if (loop) { // raw
+                put32(out, at + 12, copy(loop, 12));
+            }
+            return at;
+        }
+        uint32_t sound(uint32_t off) {
+            if (done.count(off)) return done[off];
+            const uint32_t at = copy(off, 16);
+            if (const uint32_t env = r32(off)) put32(out, at, copy(env, 16));
+            if (const uint32_t keymap = r32(off + 4)) put32(out, at + 4, copy(keymap, 8));
+            if (const uint32_t w = r32(off + 8)) put32(out, at + 8, wave(w));
+            return at;
+        }
+        uint32_t instrument(uint32_t off) {
+            if (done.count(off)) return done[off];
+            const uint32_t n = (uint16_t)(r32(off + 12) & 0xFFFF);
+            const uint32_t at = copy(off, 16 + 4 * n);
+            for (uint32_t i = 0; i < n; i++) {
+                if (const uint32_t s = r32(off + 16 + 4 * i)) put32(out, at + 16 + 4 * i, sound(s));
+            }
+            return at;
+        }
+        uint32_t bank(uint32_t off) {
+            const uint32_t n = r32(off) >> 16;
+            const uint32_t at = copy(off, 12 + 4 * n);
+            if (const uint32_t percussion = r32(off + 8)) put32(out, at + 8, instrument(percussion));
+            for (uint32_t i = 0; i < n; i++) {
+                if (const uint32_t inst = r32(off + 12 + 4 * i)) put32(out, at + 12 + 4 * i, instrument(inst));
+            }
+            return at;
+        }
+    };
+
+    void merge_music(std::vector<uint8_t>& rom) {
+        for (auto& song : guest_songs) song = -1;
+        const uint32_t host = MP3_MBF0, guest = GUEST_ROM + MP2_MBF0;
+        if (get32(rom, host) != 0x4D424630 || get32(rom, guest) != 0x4D424630) { // "MBF0"
+            fprintf(stderr, "[combined] boards: no music bank where MP3's or MP2's should be, MP3's songs alone\n");
+            return;
+        }
+        const uint32_t host_count = get32(rom, host + 4), guest_count = get32(rom, guest + 4);
+        auto entry = [&](uint32_t bank, uint32_t i) { return bank + 0x40 + 16 * i; };
+        for (uint32_t i = 0; i < host_count; i++) if (rom[entry(host, i) + 3] != 0) return; // one bank file each, as both have
+        for (uint32_t i = 0; i < guest_count; i++) if (rom[entry(guest, i) + 3] != 0) return;
+        const uint32_t host_files = entry(host, host_count), guest_files = entry(guest, guest_count);
+        const uint32_t host_b1 = host + get32(rom, host_files), host_tbl = host + get32(rom, host_files + 8);
+        const uint32_t host_b1_size = get32(rom, host_files + 4), host_tbl_size = get32(rom, host_files + 12);
+        const uint32_t guest_b1 = guest + get32(rom, guest_files), guest_tbl = guest + get32(rom, guest_files + 8);
+
+        // The songs added, each board's once, and the guest's instrument banks they play with.
+        std::vector<uint32_t> songs, banks;
+        for (int i = 0; i < board_count; i++) {
+            const uint32_t song = boards[i].music;
+            if (song >= guest_count) continue;
+            auto at = std::find(songs.begin(), songs.end(), song);
+            if (at == songs.end()) at = songs.insert(songs.end(), song);
+            guest_songs[i] = (int16_t)(host_count + (at - songs.begin()));
+            const uint32_t bank = rom[entry(guest, song) + 2];
+            if (std::find(banks.begin(), banks.end(), bank) == banks.end()) banks.push_back(bank);
+        }
+        if (songs.empty()) return;
+
+        // The new bank file: MP3's banks, then the guest's, past the end of the cartridge space.
+        const uint32_t host_banks = get32(rom, host_b1) & 0xFFFF;
+        std::vector<uint8_t> b1(4 + 4 * (host_banks + banks.size()), 0);
+        put32(b1, 0, 0x42310000 | (uint32_t)(host_banks + banks.size()));
+        BankCopy host_copy{ rom, host_b1, 0, b1, {} };
+        for (uint32_t i = 0; i < host_banks; i++) put32(b1, 4 + 4 * i, host_copy.bank(get32(rom, host_b1 + 4 + 4 * i)));
+        BankCopy guest_copy{ rom, guest_b1, guest_tbl - host_tbl, b1, {} };
+        for (size_t i = 0; i < banks.size(); i++) {
+            put32(b1, 4 + 4 * (host_banks + i), guest_copy.bank(get32(rom, guest_b1 + 4 + 4 * banks[i])));
+        }
+
+        // The table, longer by the songs added: MP3's MIDIs it would cover go past the end too.
+        const uint32_t count = host_count + songs.size();
+        const uint32_t old_end = host_files + 16, new_end = entry(host, count) + 16;
+        uint32_t past = (rom.size() + 15) & ~15u;
+        std::vector<uint8_t> table(new_end - host, 0);
+        std::memcpy(table.data(), rom.data() + host, 0x40 + 16 * host_count);
+        put32(table, 4, count);
+        std::vector<std::pair<uint32_t, std::vector<uint8_t>>> moved;
+        for (uint32_t i = 0; i < host_count; i++) {
+            const uint32_t at = 0x40 + 16 * i, midi = get32(table, at + 8), size = get32(table, at + 12);
+            if (midi == 0 || host + midi >= new_end || host + midi + size <= old_end) continue;
+            moved.emplace_back(past, std::vector<uint8_t>(rom.begin() + host + midi, rom.begin() + host + midi + size));
+            put32(table, at + 8, past - host);
+            past = (past + size + 15) & ~15u;
+        }
+        for (size_t i = 0; i < songs.size(); i++) {
+            const uint32_t at = 0x40 + 16 * (host_count + i);
+            std::memcpy(table.data() + at, rom.data() + entry(guest, songs[i]), 16);
+            table[at + 2] = (uint8_t)(host_banks + (std::find(banks.begin(), banks.end(), rom[entry(guest, songs[i]) + 2]) - banks.begin()));
+            put32(table, at + 8, guest + get32(rom, entry(guest, songs[i]) + 8) - host);
+        }
+        const uint32_t b1_at = past;
+        put32(table, new_end - host - 16, b1_at - host);
+        put32(table, new_end - host - 12, b1.size());
+        put32(table, new_end - host - 8, host_tbl - host);
+        put32(table, new_end - host - 4, host_tbl_size);
+        if (host_tbl < new_end || host_b1 < new_end) {
+            fprintf(stderr, "[combined] boards: MP3's music bank isn't laid out as expected, MP3's songs alone\n");
+            for (auto& song : guest_songs) song = -1;
+            return;
+        }
+
+        rom.resize(b1_at + b1.size(), 0);
+        for (const auto& [at, midi] : moved) std::memcpy(rom.data() + at, midi.data(), midi.size());
+        std::memcpy(rom.data() + b1_at, b1.data(), b1.size());
+        std::memcpy(rom.data() + host, table.data(), table.size());
+        fprintf(stderr, "[combined] boards: MP3's music with %zu of MP2's songs (%zu instrument banks, %zu MIDIs moved): "
+            "a bank file of %zu bytes (MP3's %u)\n", songs.size(), banks.size(), moved.size(), b1.size(), host_b1_size);
+    }
 }
 
 // Maps MP2's ROM into MP3's cartridge space (on MP3's game thread, with MP3's slot in place, before any board).
@@ -200,6 +362,7 @@ void combined_boards_map_roms() {
     std::vector<uint8_t> rom(GUEST_ROM + guest_rom.size(), 0);
     std::memcpy(rom.data(), own.data(), own.size());
     std::memcpy(rom.data() + GUEST_ROM, guest_rom.data(), guest_rom.size());
+    merge_music(rom);
     recomp::set_rom_contents(std::move(rom));
 
     if (const char* board = std::getenv("COMBINED_BOARD")) {
@@ -263,7 +426,7 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
         h(0x3C + i * 2, i < b.bank_count ? half(b.overlay_rom + b.bank_coins_at + i * 2) : -1);
         h(0x42 + i * 2, i < b.shop_count ? half(b.overlay_rom + b.shops_at + i * 2) : -1);
     }
-    h(0x48, b.music);
+    h(0x48, guest_songs[chosen - 1]);
 
     const auto events = read_events(b);
     h(0x46, (int16_t)events.size());
