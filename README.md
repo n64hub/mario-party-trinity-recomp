@@ -19,7 +19,7 @@ from the three games' own recomps, each at its own pin.
   goes back to the board. MP2's picks count in MP3's rule against repeating a recent minigame. A Daisy or Waluigi
   player plays an MP2 minigame as an MP2 character nobody else in the party is, and the minigame's text says their
   own name where it names a player (who won).
-- **MP1's minigames in an MP3 party (Linux build).** MP1 boots with the others and parks. MP3's free-for-all, 1 vs 3
+- **MP1's minigames in an MP3 party.** MP1 boots with the others and parks. MP3's free-for-all, 1 vs 3
   and 2 vs 2 roulettes also draw MP1's minigames of their kind, each shown by its own name: one they land on is played
   in MP1, with MP3's players, its coins going back to the board, and counts against repeats as MP3's own do. The 18
   MP1 minigames MP2 remade (Bumper Balls, Face Lift, Bobsled Run...) count once, as MP2's version. MP1's 1-player
@@ -29,7 +29,7 @@ from the three games' own recomps, each at its own pin.
   from his space, rolls three dice and takes every coin of each player he passes. MP1's and MP3's boards have no Baby
   Bowser, so there Bowser hosts his own Chance Time instead: MP2's scene, played in MP2 as its minigames are, the
   Bomb's holder on the space, and the coins and Stars his blocks move go back to the board.
-- **Windows and Linux builds** of the one program (below); the Windows one has MP2 but not MP1 yet.
+- **Windows and Linux builds** of the one program, with all three games in each (below).
 - **Daisy and Waluigi in the guests, worked out**: MP1, MP2 and MP3 share their model and motion formats, so MP3's
   Daisy can play a guest minigame with Peach's motions and Waluigi with Luigi's (`docs/characters.md`).
 
@@ -37,7 +37,6 @@ from the three games' own recomps, each at its own pin.
 
 In no set order, and without dates:
 
-- MP1 in the Windows build.
 - Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, voice, MP1's names and the
   names some MP2 minigames draw as pictures (Slot Car Derby's).
 - MP2's and MP1's boards, rebuilt in MP3.
@@ -73,7 +72,7 @@ repository's root. The program and what it reads beside it are staged in `build/
 
     tools/build_windows.sh [<jobs>]
 
-Cross-built on Linux with clang-cl and lld-link, in the Windows image both games' own Windows builds are made in
+Cross-built on Linux with clang-cl and lld-link, in the Windows image the games' own Windows builds are made in
 (the one with `xwin-build`), from the repository's root. The program and its DLLs are staged in `build/windows`.
 
 ## How it's built
@@ -97,5 +96,6 @@ Cross-built on Linux with clang-cl and lld-link, in the Windows image both games
 - `tools/build.sh`: MP2's game and MP1's are each linked into one object with their own names made local, so names
   two games have never meet.
 - `tools/build_windows.sh` and `tools/coff_names.py`: Windows has no such partial link, so every name MP2 defines is
-  renamed `mp2_<name>` in all of MP2's objects instead, and they are linked in MP2's own order.
+  renamed `mp2_<name>` in all of MP2's objects instead (MP1's `mp1_<name>`), and each game's objects are linked in
+  its own order.
 - `tools/mainfs.py`: reads the data file system of any of the three games' ROMs.
