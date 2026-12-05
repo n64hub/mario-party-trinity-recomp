@@ -40,6 +40,8 @@
 //
 //   COMBINED_MP2            the roulette's pools: 0 MP3's minigames alone, 1 MP3's and MP2's (1), 2 MP2's alone (for
 //                           a test, an MP2 one every time)
+//   COMBINED_MP2_MINIGAME   for a test, MP2's 4-player minigames played in turn for each of MP2's 4-player ones the
+//                           roulette lands on: their IDs, comma-separated (0x35,0x48: Slot Car Derby, Deep Sea Salvage)
 //   COMBINED_MP2_ROM        MP2's ROM (marioparty2.us.z64 in the working directory)
 //   COMBINED_BABY_BOWSER    for a test, Baby Bowser on the board played, for the Bowser Bomb: his space's index, or
 //                           playerN for the space before player N's (1 to 4)
@@ -1143,8 +1145,26 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     const int type = index >= 1 ? MEM_B((index - 1) * mp3::MINIGAME_SIZE, mp3::MINIGAME_TABLE) : -1;
     const Kind kind = mp3_kind(rdram, type);
     // MP2's when the roulette landed on one of MP2's, MP3's first of the kind standing in for it as the minigame_index.
-    const int id = landed;
+    int id = landed;
     landed = 0;
+    // MP2's 4-player ones for a test (COMBINED_MP2_MINIGAME), in turn, for one of MP2's 4-player ones it landed on.
+    static const std::vector<int> mp2_test = [] {
+        std::vector<int> ids;
+        for (const char* at = std::getenv("COMBINED_MP2_MINIGAME"); at != nullptr && *at != '\0';) {
+            char* end = nullptr;
+            const long value = std::strtol(at, &end, 0);
+            if (end == at) {
+                break;
+            }
+            ids.push_back((int)value);
+            at = *end == ',' ? end + 1 : end;
+        }
+        return ids;
+    }();
+    static size_t mp2_test_next = 0;
+    if (id != 0 && kind == Kind::FourPlayer && !mp2_test.empty()) {
+        id = mp2_test[mp2_test_next++ % mp2_test.size()];
+    }
     // MP1's for a test (COMBINED_MP1_MINIGAME), whatever the roulette landed on: a 4-player, 1 vs 3 or 2 vs 2 one.
     static const int mp1_test = (int)env_or("COMBINED_MP1_MINIGAME", 0);
     const bool mp1_kind = kind == Kind::FourPlayer || kind == Kind::OneVsThree || kind == Kind::TwoVsTwo;
