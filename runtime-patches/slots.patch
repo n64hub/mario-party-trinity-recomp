@@ -1,5 +1,5 @@
 diff --git a/librecomp/include/librecomp/game.hpp b/librecomp/include/librecomp/game.hpp
-index da87827..942a715 100644
+index da87827..83013b6 100644
 --- a/librecomp/include/librecomp/game.hpp
 +++ b/librecomp/include/librecomp/game.hpp
 @@ -139,6 +139,22 @@ namespace recomp {
@@ -7,7 +7,7 @@ index da87827..942a715 100644
  
      SaveType get_save_type();
 +
-+    // A second game in the same app, one at a time (ultramodern::slots): slot 0 is the game the launcher started.
++    // More games in the same app, one at a time (ultramodern::slots): slot 0 is the game the launcher started.
 +    namespace slots {
 +        // Boots a slot's game the first time it's switched to, on a new host thread with that slot's state in place:
 +        // `register_game` registers its GameEntry, overlays, patches, RSP callbacks and ROM contents, after which the
@@ -148,7 +148,7 @@ index 71ee4d9..2d2baa0 100644
      set_save_file_path(u8"", recomp::current_game_id());
  
 diff --git a/librecomp/src/recomp.cpp b/librecomp/src/recomp.cpp
-index f5df252..44a69ca 100644
+index f5df252..b17b878 100644
 --- a/librecomp/src/recomp.cpp
 +++ b/librecomp/src/recomp.cpp
 @@ -14,6 +14,8 @@
@@ -160,13 +160,13 @@ index f5df252..44a69ca 100644
  
  #include "recomp.h"
  #include "librecomp/overlays.hpp"
-@@ -874,6 +876,118 @@ bool wait_for_game_started(uint8_t* rdram, recomp_context* context) {
+@@ -874,6 +876,123 @@ bool wait_for_game_started(uint8_t* rdram, recomp_context* context) {
      }
  }
  
-+// A second game in the same app (ultramodern::slots): the host's own per-game state, and each slot's RDRAM. Only one
-+// game's RDRAM is in place at a time; the parked game's waits in parked_rdram. Swapped is the game's 8 MB and the
-+// patches' RAM above it, up to the recomp heap, which both games share.
++// More games in the same app (ultramodern::slots): the host's own per-game state, and each slot's RDRAM. Only one
++// game's RDRAM is in place at a time; each parked game's waits in its slot's parked_rdram. Swapped is the game's 8 MB
++// and the patches' RAM above it, up to the recomp heap, which all the games share.
 +namespace {
 +    constexpr size_t slot_rdram_size = 0x01000000;
 +
@@ -177,10 +177,11 @@ index f5df252..44a69ca 100644
 +        std::u8string boot_game_id;
 +        bool started = false;
 +        moodycamel::LightweightSemaphore parked;
++        // The slot's RDRAM while another runs; empty while it runs, and before it boots.
++        std::vector<uint8_t> parked_rdram;
 +    };
 +
 +    HostSlot host_slots[ultramodern::slots::max_slots];
-+    std::vector<uint8_t> parked_rdram;
 +    std::atomic<uint64_t> last_switch_time_us{ 0 };
 +
 +    void boot_slot(uint8_t* rdram, int slot) {
@@ -245,18 +246,22 @@ index f5df252..44a69ca 100644
 +        }
 +
 +        if (boot) {
-+            parked_rdram.assign(rdram, rdram + slot_rdram_size);
++            out.parked_rdram.assign(rdram, rdram + slot_rdram_size);
 +            std::memset(rdram, 0, slot_rdram_size);
 +        }
 +        else {
-+            // Swapped through a small buffer, so only the parked game's RDRAM is ever held twice.
++            // Swapped through a small buffer with the incoming game's, which then holds the outgoing one's: each
++            // parked game's RDRAM is held once, and nothing is allocated.
 +            constexpr size_t chunk = 0x10000;
 +            static uint8_t temp[chunk];
++            uint8_t* parked = in.parked_rdram.data();
 +            for (size_t offset = 0; offset < slot_rdram_size; offset += chunk) {
 +                std::memcpy(temp, rdram + offset, chunk);
-+                std::memcpy(rdram + offset, parked_rdram.data() + offset, chunk);
-+                std::memcpy(parked_rdram.data() + offset, temp, chunk);
++                std::memcpy(rdram + offset, parked + offset, chunk);
++                std::memcpy(parked + offset, temp, chunk);
 +            }
++            out.parked_rdram = std::move(in.parked_rdram);
++            in.parked_rdram = {};
 +        }
 +
 +        recomp::overlays::swap_slot(from, to);
@@ -280,14 +285,22 @@ index f5df252..44a69ca 100644
      return save_type;
  }
 diff --git a/librecomp/src/rsp.cpp b/librecomp/src/rsp.cpp
-index 1cb3f6a..d91f492 100644
+index 1cb3f6a..632aa80 100644
 --- a/librecomp/src/rsp.cpp
 +++ b/librecomp/src/rsp.cpp
-@@ -10,6 +10,13 @@ void recomp::rsp::set_callbacks(const callbacks_t& callbacks) {
+@@ -3,6 +3,7 @@
+ #include <cinttypes>
+ 
+ #include "rsp.hpp"
++#include "ultramodern/ultramodern.hpp"
+ 
+ static recomp::rsp::callbacks_t rsp_callbacks {};
+ 
+@@ -10,6 +11,13 @@ void recomp::rsp::set_callbacks(const callbacks_t& callbacks) {
      rsp_callbacks = callbacks;
  }
  
-+static recomp::rsp::callbacks_t rsp_callback_slots[2] {};
++static recomp::rsp::callbacks_t rsp_callback_slots[ultramodern::slots::max_slots] {};
 +
 +void recomp::rsp::swap_slot(int from, int to) {
 +    rsp_callback_slots[from] = rsp_callbacks;
@@ -298,7 +311,7 @@ index 1cb3f6a..d91f492 100644
  uint16_t rspReciprocals[512];
  uint16_t rspInverseSquareRoots[512];
 diff --git a/ultramodern/include/ultramodern/ultramodern.hpp b/ultramodern/include/ultramodern/ultramodern.hpp
-index da24a61..e876939 100644
+index da24a61..47a3569 100644
 --- a/ultramodern/include/ultramodern/ultramodern.hpp
 +++ b/ultramodern/include/ultramodern/ultramodern.hpp
 @@ -8,6 +8,7 @@
@@ -314,11 +327,11 @@ index da24a61..e876939 100644
      const threads::callbacks_t& threads_callbacks
  );
 +
-+// Two games in one runtime, one at a time: each game owns a slot, and the runtime's per-game state (the scheduler's
++// Games in one runtime, one at a time: each game owns a slot, and the runtime's per-game state (the scheduler's
 +// running queue, external messages, timers, VI and event queues, audio rate) is kept per slot. Only the active slot
-+// runs; the other's game threads are all parked, so its state stays still.
++// runs; the others' game threads are all parked, so their state stays still. The host's game is slot 0.
 +namespace slots {
-+    constexpr int max_slots = 2;
++    constexpr int max_slots = 3;
 +    int active();
 +    // Runs at the start of every osViSwapBuffer, on the game thread that calls it: where a host switches games.
 +    using frame_hook_t = void(uint8_t* rdram);
@@ -342,14 +355,14 @@ index da24a61..e876939 100644
  
  #define MIN(a, b) ((a) < (b) ? (a) : (b))
 diff --git a/ultramodern/src/audio.cpp b/ultramodern/src/audio.cpp
-index 212234e..e417a50 100644
+index 212234e..2386b5e 100644
 --- a/ultramodern/src/audio.cpp
 +++ b/ultramodern/src/audio.cpp
 @@ -6,6 +6,27 @@
  static uint32_t sample_rate = 48000;
  
  static ultramodern::audio_callbacks_t audio_callbacks;
-+static uint32_t sample_rate_slots[ultramodern::slots::max_slots] = { 48000, 48000 };
++static uint32_t sample_rate_slots[ultramodern::slots::max_slots] = { 48000, 48000, 48000 };
 +// Each slot's reading of the queue (set_frames_remaining), nullptr for the host's, kept in host_frames_remaining.
 +static ultramodern::audio_callbacks_t::get_samples_remaining_t* frames_remaining_slots[ultramodern::slots::max_slots] = {};
 +static ultramodern::audio_callbacks_t::get_samples_remaining_t* host_frames_remaining = nullptr;
