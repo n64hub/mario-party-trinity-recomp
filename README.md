@@ -17,8 +17,9 @@ from the three games' own recomps, each at its own pin.
   Duel) draw from MP3's and MP2's minigames of their kind, each shown by its own name. An MP2 one the roulette lands
   on is played in MP2, with MP3's players, and what it pays (coins, the Battle's pot, an item, the Duel's stakes)
   goes back to the board. MP2's picks count in MP3's rule against repeating a recent minigame. A Daisy or Waluigi
-  player plays an MP2 minigame as an MP2 character nobody else in the party is, and the minigame's text says their
-  own name where it names a player (who won).
+  player plays an MP2 minigame as an MP2 character nobody else in the party is, is heard there with their own MP3
+  voice, and the minigame says their own name where it names a player: its text (who won), the names some
+  minigames draw as pictures (Slot Car Derby's and Deep Sea Salvage's corners), and Bowser's Chance Time.
 - **MP1's minigames in an MP3 party.** MP1 boots with the others and parks. MP3's free-for-all, 1 vs 3
   and 2 vs 2 roulettes also draw MP1's minigames of their kind, each shown by its own name: one they land on is played
   in MP1, with MP3's players, its coins going back to the board, and counts against repeats as MP3's own do. The 18
@@ -37,8 +38,7 @@ from the three games' own recomps, each at its own pin.
 
 In no set order, and without dates:
 
-- Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, voice, MP1's names and the
-  names some MP2 minigames draw as pictures (Slot Car Derby's).
+- Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, and MP1's voices and names.
 - MP2's and MP1's boards, rebuilt in MP3.
 - Menus with room for every board and minigame: board select, MP3's minigame modes, records.
 - The game's own look, once the rest is in.
@@ -52,13 +52,15 @@ No ROM, nor anything made from one, is kept here or goes into git. Bring your ow
 
     git clone --recursive https://github.com/n64hub/mario-party-trinity-recomp
 
-The program is `MarioPartyTrinityRecompiled` (`.exe` on Windows), titled Mario Party Trinity: Recompiled. Its
-settings, the ROM it stores and its saves are in a folder of its own, `%LOCALAPPDATA%\MarioPartyTrinityRecompiled`
-on Windows and `~/.config/MarioPartyTrinityRecompiled` on Linux (or beside it, with a `portable.txt` there), apart
-from a Mario Party 3: Recompiled install's: nothing is copied from that one, so the first start asks for MP3's ROM
-again. The name is set in one place, `cmake/inject.cmake`. To run it, put `marioparty2.us.z64` and
-`marioparty.us.z64` beside it (in the directory it is run from), or set `COMBINED_MP2_ROM` and `COMBINED_MP1_ROM` to
-their paths. `COMBINED_MP2=0` plays MP3's minigames alone, `COMBINED_MP2=2` MP2's alone, `COMBINED_MP1=0`
+The program is `MarioPartyTrinityRecompiled` (`.exe` on Windows), titled Mario Party Trinity: Recompiled. Its first
+start asks for the three games' US ROMs (`.z64`, or a byteswapped `.v64`/`.n64`), in any order and one or several at
+a time: its launcher has a row for each, says what a file it refuses is, and offers Start Game once all three are in.
+It keeps them, with its settings and saves, in a folder of its own, `%LOCALAPPDATA%\MarioPartyTrinityRecompiled` on
+Windows and `~/.config/MarioPartyTrinityRecompiled` on Linux (or beside it, with a `portable.txt` there), apart from a
+Mario Party 3: Recompiled install's: nothing is copied from that one. A later start asks for nothing. The name is set
+in one place, `cmake/inject.cmake`. `COMBINED_MP2_ROM` and `COMBINED_MP1_ROM`, set to a ROM's path, are read over the
+stored MP2 and MP1 ones (as is `marioparty2.us.z64` or `marioparty.us.z64` in the directory it is run from when none
+is stored). `COMBINED_MP2=0` plays MP3's minigames alone, `COMBINED_MP2=2` MP2's alone, `COMBINED_MP1=0`
 leaves MP1 out, and `COMBINED_MP1=2` with `COMBINED_MP2=0` MP1's alone where it has them (for testing).
 
 ### Linux
