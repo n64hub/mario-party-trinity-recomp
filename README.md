@@ -33,13 +33,17 @@ from the three games' own recomps, each at its own pin.
 - **Windows and Linux builds** of the one program, with all three games in each (below).
 - **Daisy and Waluigi in the guests, worked out**: MP1, MP2 and MP3 share their model and motion formats, so MP3's
   Daisy can play a guest minigame with Peach's motions and Waluigi with Luigi's (`docs/characters.md`).
+- **MP2's Western Land as an MP3 board.** R on board select flips its six boards to MP2's, with MP2's names and
+  texts. Western Land plays on MP3's rules with its own map, spaces, paths, look and music, all read from MP2's ROM.
+  Its train is rebuilt as MP3 code: the stations' rides, the happening's run and the Hootenanny, with MP2's own text
+  (`docs/boards.md`).
 
 ## Coming
 
 In no set order, and without dates:
 
 - Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, and MP1's voices and names.
-- MP2's and MP1's boards, rebuilt in MP3.
+- MP2's other boards and MP1's, rebuilt in MP3 as Western Land is.
 - Menus with room for every board and minigame: board select, MP3's minigame modes, records.
 - The game's own look, once the rest is in.
 - Online play across the games.
@@ -52,13 +56,15 @@ No ROM, nor anything made from one, is kept here or goes into git. Bring your ow
 
     git clone --recursive https://github.com/n64hub/mario-party-trinity-recomp
 
-The program is `MarioPartyTrinityRecompiled` (`.exe` on Windows), titled Mario Party Trinity: Recompiled. Its
-settings, the ROM it stores and its saves are in a folder of its own, `%LOCALAPPDATA%\MarioPartyTrinityRecompiled`
-on Windows and `~/.config/MarioPartyTrinityRecompiled` on Linux (or beside it, with a `portable.txt` there), apart
-from a Mario Party 3: Recompiled install's: nothing is copied from that one, so the first start asks for MP3's ROM
-again. The name is set in one place, `cmake/inject.cmake`. To run it, put `marioparty2.us.z64` and
-`marioparty.us.z64` beside it (in the directory it is run from), or set `COMBINED_MP2_ROM` and `COMBINED_MP1_ROM` to
-their paths. `COMBINED_MP2=0` plays MP3's minigames alone, `COMBINED_MP2=2` MP2's alone, `COMBINED_MP1=0`
+The program is `MarioPartyTrinityRecompiled` (`.exe` on Windows), titled Mario Party Trinity: Recompiled. Its first
+start asks for the three games' US ROMs (`.z64`, or a byteswapped `.v64`/`.n64`), in any order and one or several at
+a time: its launcher has a row for each, says what a file it refuses is, and offers Start Game once all three are in.
+It keeps them, with its settings and saves, in a folder of its own, `%LOCALAPPDATA%\MarioPartyTrinityRecompiled` on
+Windows and `~/.config/MarioPartyTrinityRecompiled` on Linux (or beside it, with a `portable.txt` there), apart from a
+Mario Party 3: Recompiled install's: nothing is copied from that one. A later start asks for nothing. The name is set
+in one place, `cmake/inject.cmake`. `COMBINED_MP2_ROM` and `COMBINED_MP1_ROM`, set to a ROM's path, are read over the
+stored MP2 and MP1 ones (as is `marioparty2.us.z64` or `marioparty.us.z64` in the directory it is run from when none
+is stored). `COMBINED_MP2=0` plays MP3's minigames alone, `COMBINED_MP2=2` MP2's alone, `COMBINED_MP1=0`
 leaves MP1 out, and `COMBINED_MP1=2` with `COMBINED_MP2=0` MP1's alone where it has them (for testing).
 
 ### Linux
@@ -93,6 +99,10 @@ Cross-built on Linux with clang-cl and lld-link, in the Windows image the games'
   players' choice, and Bowser's walk at the round's end. Added to MP3's patches the same way.
 - `mp3-patches/chance_time.c`: Bowser's Chance Time for the Bomb on a board with no Baby Bowser: MP3's screen fades
   out, `src/combined.cpp` plays the scene in MP2, and the coins and Stars it moved are given or taken by MP3's rules.
+- `mp3-patches/boards.c` and `src/boards.cpp`: another game's board played in MP3, on Chilly Waters' overlay with its
+  setup replaced. The program maps MP2's ROM into MP3's cartridge space and reads the board's data from its overlay;
+  the patch builds the board from it and runs the board's own events, rebuilt as MP3 code (`docs/boards.md`).
+- `mp3-patches/board_select.c`: MP3's board select, with R flipping between MP3's boards and MP2's.
 - `tools/build.sh`: MP2's game and MP1's are each linked into one object with their own names made local, so names
   two games have never meet.
 - `tools/build_windows.sh` and `tools/coff_names.py`: Windows has no such partial link, so every name MP2 defines is

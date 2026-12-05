@@ -10,8 +10,8 @@
 //        picture's start) and func_80096188 (a tile), which tools/build.sh keeps as mp2_* (on Windows every MP2 name
 //        is mp2_*), run on a memory of their own: MP2's main code and data copied in, the picture beside.
 //
-// Each is read once, at its first use, then kept. The guests' ROMs are where the program takes them from
-// (COMBINED_MP2_ROM, COMBINED_MP1_ROM, else marioparty2.us.z64 and marioparty.us.z64); MP3's is the running one.
+// Each is read once, at its first use, then kept. The guests' ROMs are read where their boots read them
+// (src/roms.h's read_guest: the stored copies the launcher keeps); MP3's is the running one.
 // COMBINED_LOGO_DUMP=<dir> writes each logo read there as a .tga, and MP2's whole title picture, to check them by.
 
 #include <algorithm>
@@ -28,6 +28,7 @@
 
 #include "recomp.h"
 #include "librecomp/game.hpp"
+#include "roms.h"
 
 extern "C" void mp2_func_80096708_97308(uint8_t* rdram, recomp_context* ctx);
 extern "C" void mp2_func_80096188_96D88(uint8_t* rdram, recomp_context* ctx);
@@ -51,29 +52,30 @@ namespace {
         return at + 2 > d.size() ? 0 : (uint16_t)(d[at] << 8 | d[at + 1]);
     }
 
-    Reader rom_file(const char* env, const char* fallback) {
-        const char* path = std::getenv(env);
-        auto file = std::make_shared<std::ifstream>(path != nullptr ? path : fallback, std::ios::binary);
-        return [file](size_t at, size_t n) {
-            std::vector<uint8_t> out(n);
-            file->clear();
-            file->seekg((std::streamoff)at);
-            file->read((char*)out.data(), (std::streamsize)n);
-            out.resize(file->good() || file->eof() ? (size_t)std::max<std::streamsize>(file->gcount(), 0) : 0);
-            return out;
-        };
-    }
-
-    Reader running_rom() {
-        const std::span<const uint8_t> rom = recomp::get_rom();
-        std::vector<uint8_t> copy(rom.begin(), rom.end());
-        auto kept = std::make_shared<std::vector<uint8_t>>(std::move(copy));
+    // A reader of bytes held.
+    Reader held(std::vector<uint8_t> bytes) {
+        auto kept = std::make_shared<std::vector<uint8_t>>(std::move(bytes));
         return [kept](size_t at, size_t n) {
             if (at >= kept->size()) {
                 return std::vector<uint8_t>{};
             }
             return std::vector<uint8_t>(kept->begin() + at, kept->begin() + std::min(at + n, kept->size()));
         };
+    }
+
+    // A guest's ROM, where its boot reads it from (src/roms.h), or why not in the log.
+    Reader guest_rom(combined_roms::Game game) {
+        std::string error;
+        std::vector<uint8_t> rom = combined_roms::read_guest(game, &error);
+        if (rom.empty()) {
+            std::fprintf(stderr, "[logos] %s's ROM: %s\n", combined_roms::info(game).display_name, error.c_str());
+        }
+        return held(std::move(rom));
+    }
+
+    Reader running_rom() {
+        const std::span<const uint8_t> rom = recomp::get_rom();
+        return held(std::vector<uint8_t>(rom.begin(), rom.end()));
     }
 
     // The data file system the three games share (each main's DataRead's): u32 dirs, u32 offsets from its start; a dir
@@ -152,7 +154,7 @@ namespace {
     }
 
     Image mp1_logo() {
-        const Reader read = rom_file("COMBINED_MP1_ROM", "marioparty.us.z64");
+        const Reader read = guest_rom(combined_roms::MP1);
         const std::vector<uint8_t> colour = fs_file(read, MP1_FS, 9, 114), alpha = fs_file(read, MP1_FS, 9, 115);
         Image out;
         int aw, ah;
@@ -260,7 +262,7 @@ namespace {
     void dump(const Image& image, const char* name);
 
     Image mp2_logo() {
-        const Reader read = rom_file("COMBINED_MP2_ROM", "marioparty2.us.z64");
+        const Reader read = guest_rom(combined_roms::MP2);
         const std::vector<uint16_t> picture = mp2_title_picture(read);
         if (picture.empty()) {
             fprintf(stderr, "[combined] MP2's title picture could not be read: no MP2 logo\n");
