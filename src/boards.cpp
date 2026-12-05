@@ -309,12 +309,16 @@ namespace {
         std::memcpy(table.data(), rom.data() + host, 0x40 + 16 * host_count);
         put32(table, 4, count);
         std::vector<std::pair<uint32_t, std::vector<uint8_t>>> moved;
+        std::map<uint32_t, uint32_t> moved_to; // a MIDI several songs share (MP3's silent one: 47) moved once
         for (uint32_t i = 0; i < host_count; i++) {
             const uint32_t at = 0x40 + 16 * i, midi = get32(table, at + 8), size = get32(table, at + 12);
             if (midi == 0 || host + midi >= new_end || host + midi + size <= old_end) continue;
-            moved.emplace_back(past, std::vector<uint8_t>(rom.begin() + host + midi, rom.begin() + host + midi + size));
-            put32(table, at + 8, past - host);
-            past = (past + size + 15) & ~15u;
+            if (!moved_to.count(midi)) {
+                moved_to[midi] = past;
+                moved.emplace_back(past, std::vector<uint8_t>(rom.begin() + host + midi, rom.begin() + host + midi + size));
+                past = (past + size + 15) & ~15u;
+            }
+            put32(table, at + 8, moved_to[midi] - host);
         }
         for (size_t i = 0; i < songs.size(); i++) {
             const uint32_t at = 0x40 + 16 * (host_count + i);
