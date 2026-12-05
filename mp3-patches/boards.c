@@ -81,7 +81,7 @@ typedef struct GuestBoard {
     /* 0x46 */ s16 events;
     /* 0x48 */ s16 music;
     /* 0x4A */ s16 testStart;  // a test's: every player starts the party one space before this one (-1 none), and
-                               // with 0x4000 holding a Skeleton Key
+                               // with 0x4000 holding a Skeleton Key, 0x2000 40 coins
     /* 0x4C */ GuestEvent event[GUEST_EVENTS];
 } GuestBoard;
 
@@ -523,6 +523,7 @@ static void GuestFork(void) {
 static void (*guest_happening)(void);
 
 static void GuestHappening(void) {
+    combined_board_trace(16, MBMasuCurGet(), GwSystem.current_player_index, guest_happening != NULL);
     if (guest_happening != NULL) {
         guest_happening();
     }
@@ -1152,6 +1153,7 @@ static void WlStation(void) {
         forward = rand8() & 1;
         wl_say(-1, forward ? 0x672 : 0x673);
         mask = wl_train_run(forward, cur, cur);
+        combined_board_trace(17, stop, forward, mask);
         if (mask != 0) {
             wl_show_hits(mask);
         }
@@ -1177,6 +1179,7 @@ static void wl_happening(void) {
     HuPrcSleep(5);
     wl_fade_in();
     mask = wl_train_run(1, -1, -1);
+    combined_board_trace(18, WL_STOP, 1, mask);
     if (mask != 0) {
         wl_show_hits(mask);
     } else {
@@ -1227,6 +1230,7 @@ static void WlHootenanny(void) {
             k++;
         }
         wl_fade_in();
+        combined_board_trace(19, cur, me->clink, me->cidx);
         wl_say(-1, 0xF3);
         HuPrcSleep(30);
     }
@@ -1288,6 +1292,11 @@ static void test_start(GuestBoard* g) {
     if (g->testStart & 0x4000) {
         for (p = 0; p < 4; p++) {
             GwPlayer[p].itemNo[MBItemFindEmpty(p)] = ITEM_SKELETON_KEY;
+        }
+    }
+    if (g->testStart & 0x2000) {
+        for (p = 0; p < 4; p++) {
+            GwPlayer[p].coin = 40;
         }
     }
     if (!space_place(g->testStart & 0xFFF, &link, &i)) {

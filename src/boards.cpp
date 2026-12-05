@@ -16,6 +16,7 @@
 //   COMBINED_BOARD   a guest board for every party, for a test: mp2-western-land (or its number, 1)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
+//   COMBINED_BOARD_COINS  and with 40 coins
 
 #include <algorithm>
 #include <cinttypes>
@@ -529,7 +530,9 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     h(0x48, guest_songs[chosen - 1]);
     const char* start = std::getenv("COMBINED_BOARD_START"); // a test's: the players start one space before it
     const char* key = std::getenv("COMBINED_BOARD_KEY"); // and every player with a Skeleton Key
-    h(0x4A, start != nullptr ? (int16_t)(std::strtol(start, nullptr, 0) | (key != nullptr ? 0x4000 : 0)) : -1);
+    const char* coins = std::getenv("COMBINED_BOARD_COINS"); // and 40 coins
+    h(0x4A, start != nullptr ? (int16_t)(std::strtol(start, nullptr, 0) | (key != nullptr ? 0x4000 : 0) |
+        (coins != nullptr ? 0x2000 : 0)) : -1);
 
     const auto events = read_events(b);
     h(0x46, (int16_t)events.size());
