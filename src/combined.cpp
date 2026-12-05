@@ -41,7 +41,8 @@
 //   COMBINED_MP2            the roulette's pools: 0 MP3's minigames alone, 1 MP3's and MP2's (1), 2 MP2's alone (for
 //                           a test, an MP2 one every time)
 //   COMBINED_MP2_MINIGAME   for a test, MP2's 4-player minigames played in turn for each of MP2's 4-player ones the
-//                           roulette lands on: their IDs, comma-separated (0x35,0x48: Slot Car Derby, Deep Sea Salvage)
+//                           roulette lands on: their IDs, comma- or colon-separated (0x35:0x48: Slot Car Derby, Deep
+//                           Sea Salvage)
 //   COMBINED_MP2_ROM        MP2's ROM (marioparty2.us.z64 in the working directory)
 //   COMBINED_BABY_BOWSER    for a test, Baby Bowser on the board played, for the Bowser Bomb: his space's index, or
 //                           playerN for the space before player N's (1 to 4)
@@ -1157,7 +1158,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
                 break;
             }
             ids.push_back((int)value);
-            at = *end == ',' ? end + 1 : end;
+            at = *end == ',' || *end == ':' ? end + 1 : end;
         }
         return ids;
     }();

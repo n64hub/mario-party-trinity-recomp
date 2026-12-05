@@ -17,8 +17,9 @@ from the three games' own recomps, each at its own pin.
   Duel) draw from MP3's and MP2's minigames of their kind, each shown by its own name. An MP2 one the roulette lands
   on is played in MP2, with MP3's players, and what it pays (coins, the Battle's pot, an item, the Duel's stakes)
   goes back to the board. MP2's picks count in MP3's rule against repeating a recent minigame. A Daisy or Waluigi
-  player plays an MP2 minigame as an MP2 character nobody else in the party is, and the minigame's text says their
-  own name where it names a player (who won).
+  player plays an MP2 minigame as an MP2 character nobody else in the party is, and the minigame says their own name
+  where it names a player: its text (who won), the names some minigames draw as pictures (Slot Car Derby's and Deep
+  Sea Salvage's corners), and Bowser's Chance Time.
 - **Mario Party 1 in the program (Linux build).** MP1 boots with the others and parks, and an MP3 party's
   free-for-all, 1 vs 3 or 2 vs 2 minigame can be played as one of MP1's own, with MP3's players, its coins going back
   to the board. The roulettes don't draw MP1's minigames yet: `COMBINED_MP1_MINIGAME=<MP1's minigame id>` plays one in
@@ -37,8 +38,7 @@ from the three games' own recomps, each at its own pin.
 In no set order, and without dates:
 
 - MP1's minigames in the roulettes (an MP1 minigame MP2 remade counts once), and MP1 in the Windows build.
-- Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, voice, MP1's names and the
-  names some MP2 minigames draw as pictures (Slot Car Derby's).
+- Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, voice, and MP1's names.
 - MP2's and MP1's boards, rebuilt in MP3.
 - Menus with room for every board and minigame: board select, MP3's minigame modes, records.
 - The game's own look, once the rest is in.

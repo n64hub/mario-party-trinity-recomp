@@ -58,8 +58,22 @@ are not read in a minigame: there the bank gives the explanation its minigame's 
 else. Its names are the board's and the menus', which the combined program never shows. The explanation writes no
 player's name; the results after a minigame are MP3's.
 
-Some minigames draw a name as a picture instead, which this leaves as it is: Slot Car Derby's corners (MARIO over
-its speed) are not text in its overlay nor the table's, while its "WALUIGI WON!" is the table's.
+Some minigames draw a name as a picture instead: Slot Car Derby's corners (MARIO over its speed), Deep Sea Salvage's
+(over the coins), Rakin' 'em In's, Quicksand Cache's and Torpedo Targets'. The pictures are files of MP2's data file
+system (`tools/mainfs.py`), dir 0, files 0x28 + character, Mario to DK: 60x12, 8-bit colour, orange to yellow letters
+outlined in purple, each letter centred in a 12-pixel cell (DK's two are not). Each of those minigames, and MP2's main
+code, reads them by a table of its own of the six file IDs, so the file entries are the one place to change.
+src/combined.cpp makes WALUIGI (84 pixels wide) and DAISY from MP2's own letters as it loads MP2's ROM: W from WARIO,
+A from MARIO, L, U, I and G from LUIGI, Y and S from YOSHI, D from DK. It puts them in the ROM's unused end (0xFF from
+0x1E2AFA0) as files of dir 0. As a minigame starts, it points dir 0's entry for the slot a stand-in plays at the
+stand-in's picture. It points the copy of dir 0's entries DataRead keeps in RAM at it too (0x800D81CC: the ROM address
+of the dir it holds; 0x800D81D4: the copy), when that copy is dir 0's. As the minigame ends, it puts both back.
+
+Bowser's Chance Time (MP2's overlay 0x34, for the Bowser Bomb) has names of its own in its overlay's data, ROM
+0x2672E0 (DK, 4 bytes) to 0x267304 (MARIO, 8 bytes each). The overlay is read from the ROM after the handover, so the
+same writes give the slot a stand-in plays the stand-in's name there ("WALUIGI" just fits in 8 bytes). A stand-in never
+plays DK's slot, whose 4 bytes are too short: it takes the first of the six nobody has, and four players leave one of
+the first five free.
 
 ## MP2 minigames with their own character files
 
