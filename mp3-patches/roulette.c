@@ -209,36 +209,54 @@ static const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
 }
 
 // MP1's of the 4-player, 1 vs 3 and 2 vs 2 kinds (its others: 1-player, which no MP3 roulette has), by MP1's IDs (its
-// GwSystem's unk_1E, src/combined.cpp's mp1::kind), with their names as MP1's own table spells them (ROM 0xFDBC00, in
-// ID order). The 18 MP2 remade are left out, MP2's playing for both: Hot Bob-omb 0x07, Crazy Cutter 0x0D, Face Lift
-// 0x0E, Balloon Burst 0x13, Skateboard Scamper 0x16, Platform Peril 0x18, Grab Bag 0x1C, Bumper Balls 0x1E, Tipsy
-// Tourney 0x21, Bombs Away 0x22, Slot Car Derby 0x25, Mario Bandstand 0x26 (MP2's Toad Bandstand), Shy Guy Says 0x28,
-// Hot Rope Jump 0x2E, Bowl Over 0x11, Crane Game 0x23, Bobsled Run 0x1D and Handcar Havoc 0x2F.
+// GwSystem's unk_1E, src/combined.cpp's mp1::kind), with their names as MP1's own table spells them (ROM 0xFDBC00's
+// table, in ID order). The 18 MP2 remade are here as MP1's own, beside MP2's versions in MP2's pools: the two play
+// differently, so each version is an entry of its own and a pick of its own (guest_pick), counting against repeats
+// alone. Each is of MP1's kind, which for some is not MP2's (MP2's Battle Hot Bob-omb, Crazy Cutters, Face Lift and
+// Grab Bag are MP1's 4-player ones).
 static const Mp2Minigame mp1_4p[] = {
     { 0x03, "\x0B" "Buried Treasure" },
     { 0x04, "\x0BTreasure Divers" },
+    { 0x07, "\x0BHot Bob\x3Domb" },
     { 0x0B, "\x0BMusical Mushroom" },
+    { 0x0D, "\x0B" "Crazy Cutter" },
+    { 0x0E, "\x0B" "Face Lift" },
+    { 0x13, "\x0B" "Balloon Burst" },
     { 0x14, "\x0B" "Coin Block Blitz" },
+    { 0x16, "\x0BSkateboard Scamper" },
     { 0x17, "\x0B" "Box Mountain Mayhem" },
+    { 0x18, "\x0BPlatform Peril" },
     { 0x1A, "\x0BMushroom Mix\x3DUp" },
+    { 0x1C, "\x0BGrab Bag" },
+    { 0x1E, "\x0B" "Bumper Balls" },
+    { 0x21, "\x0BTipsy Tourney" },
+    { 0x22, "\x0B" "Bombs Away" },
+    { 0x25, "\x0BSlot Car Derby" },
+    { 0x26, "\x0BMario Bandstand" },
+    { 0x28, "\x0BShy Guy Says" },
     { 0x2B, "\x0B" "Cast Aways" },
     { 0x2C, "\x0BKey\x3Dpa\x3DWay" },
     { 0x2D, "\x0BRunning of the Bulb" },
+    { 0x2E, "\x0BHot Rope Jump" },
     { 0x37, "\x0BHammer Drop" },
 };
 
 static const Mp2Minigame mp1_1v3[] = {
     { 0x10, "\x0B" "Bash \x5Cn\x5C Cash" },
+    { 0x11, "\x0B" "Bowl Over" },
     { 0x12, "\x0BGround Pound" },
     { 0x15, "\x0B" "Coin Block Bash" },
     { 0x1F, "\x0BTightRope Treachery" },
+    { 0x23, "\x0B" "Crane Game" },
     { 0x32, "\x0BPiranha\x5Cs Pursuit" },
     { 0x33, "\x0BTug o\x5C War" },
     { 0x34, "\x0BPaddle Battle" },
 };
 
 static const Mp2Minigame mp1_2v2[] = {
+    { 0x1D, "\x0B" "Bobsled Run" },
     { 0x27, "\x0B" "Desert Dash" },
+    { 0x2F, "\x0BHandcar Havoc" },
     { 0x31, "\x0B" "Deep Sea Divers" },
 };
 
