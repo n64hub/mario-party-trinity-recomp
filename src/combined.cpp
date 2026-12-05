@@ -9,8 +9,8 @@
 // (its boot leaving for the logos, 0x67, or the save's check, 0x68: lib/marioparty's src/engine/gameman.c).
 //
 // MP3's roulette (mp3-patches/roulette.c) draws each kind's minigame (free-for-all, 1 vs 3, 2 vs 2, Item, Battle and
-// Duel) from one pool of the kind, MP3's, MP2's and MP1's (4-player, 1 vs 3 and 2 vs 2), each shown by its own name,
-// and tells this program which it landed on (combined_roulette_landed).
+// Duel) from one pool of the kind, MP3's, MP2's and MP1's (4-player, 1 vs 3, 2 vs 2, and its 1-player ones as Item
+// minigames), each shown by its own name, and tells this program which it landed on (combined_roulette_landed).
 // MP3's board leaves for a minigame with the screen faded to black and its music faded out, by its boardcall overlay
 // (0x47) calling the minigame's instructions (0x70) (lib/marioparty3's ovl_80_shared_board). For a party's minigame
 // MP2 plays (one of MP2's the roulette landed on), the hook at
@@ -29,10 +29,13 @@
 //
 // A Duel plays without MP2's wager (as from its debug menu, not Mario Land): MP3's board has taken the stake and pays it.
 //
-// MP1 plays a 4-player, 1 vs 3 or 2 vs 2 minigame of its own the roulette landed on the same way (mp1_goto_hook): MP3's players set in its
+// MP1 plays a minigame of its own the roulette landed on the same way (mp1_goto_hook): MP3's players set in its
 // GwPlayer, the minigame's ID in GwSystem (unk_1E, which its explanation screen 0x6F reads), the teams its kind's, and
 // its explanation screen then the minigame, as its board goes there. Its outcome is each one's coins_mg (the winner's 10
 // in it, as its results 0x7C would add it), which goes into MP3's gameCoin, bonusCoin 0, and MP3 goes to its results.
+// Its 1-player ones are MP3's Item minigames: the player alone in group 0 and MP1's current player; any coins won is a
+// win, which gets one of Toad's items (mp3::TOAD_ITEMS, drawn by MP3's MBRand) into their bonusCoin, and MP3's board
+// gives it as after its own Item minigame.
 // Bowser's Chance Time (MP2's Chance Time scene, 0x34, with Bowser hosting) goes the same way, for the Bowser Bomb on a
 // board with no Baby Bowser (combined_chance_time): MP3's players, coins and Stars in, the coins and Stars it moved out.
 //
@@ -48,7 +51,7 @@
 //                           random)
 //   COMBINED_MP1            the roulette's pools, as COMBINED_MP2 for MP1's: 0 MP1 not booted, 1 its minigames with
 //                           the others (1), 2 without MP3's (for a test, with COMBINED_MP2=0 an MP1 one every
-//                           4-player, 1 vs 3 and 2 vs 2 roulette)
+//                           4-player, 1 vs 3, 2 vs 2 and Item roulette)
 //   COMBINED_MP1_ROM        MP1's ROM (marioparty.us.z64 in the working directory)
 //
 // MP1 is in the program when COMBINED_WITH_MP1 is 1, which cmake/inject.cmake sets in both builds (Linux links
@@ -138,6 +141,22 @@ namespace {
         constexpr int16_t DUEL_WIN = 10;                 // the winner's bonusCoin (MBKettouResultExec)
         // MP3's item for each of MP2's, by name. The Bowser Bomb is MP3's 20, after its own (mp3-patches/bowser_bomb.c).
         constexpr int8_t ITEMS[(int)Item::Count] = { 0, 1, 6, 20, 8, 5, 10, 11, 13, 14 };
+        // The items Toad gives on a board (ovl_80_shared_board's D_80101A20, func_800F74E4): Mushroom, Skeleton Key,
+        // Boo Repellent, Dueling Glove, Warp Block, Golden Mushroom, Magic Lamp, Cellular Shopper. An MP1 1-player
+        // minigame won pays one of them.
+        constexpr int8_t TOAD_ITEMS[] = { 0, 1, 12, 8, 5, 10, 14, 4 };
+        constexpr gpr RND_SEED = addr(0x80097650);       // u32, rand8's (src/util.c), which MBRand draws from
+        // MBRand(n) (ovl_80_shared_board's 101840.c): two of rand8's bytes, as a fraction of n.
+        int mb_rand(uint8_t* rdram, int n) {
+            auto rand8 = [rdram] {
+                const uint32_t seed = (uint32_t)MEM_W(0, RND_SEED) * 0x41C64E6Du + 0x3039u;
+                MEM_W(0, RND_SEED) = (int32_t)seed;
+                return (uint8_t)((seed + 1) >> 16);
+            };
+            const int high = rand8();
+            const int low = rand8();
+            return (int)(((high << 8 | low) / 65536.0f) * n);
+        }
         Kind kind(int type) {
             switch (type) {
             case TYPE_4P: return Kind::FourPlayer;
@@ -219,12 +238,13 @@ namespace {
         constexpr int COINS = 0x08, COINS_MG = 0x0A;     // s16: coins_mg, what the minigame gives (the winner's 10 in it)
         constexpr gpr MINIGAME_ID = addr(0x800ED5DE);    // s16, GwSystem's unk_1E: the explanation's minigame
         constexpr gpr SKIP_EXPLANATION = addr(0x800ED5E3); // s8, GwSystem's minigameExplanation: 1 skips it
+        constexpr gpr CURRENT_PLAYER = addr(0x800ED5DC); // s16, GwSystem's curPlayerIndex
         constexpr int32_t INSTRUCTIONS = 0x6F;
         constexpr int32_t EXPLANATION_STAT = 0x94;       // as a board goes there
         constexpr int CHARACTERS = 6;                    // Mario, Luigi, Peach, Yoshi, Wario, DK: as MP3's first six
         // The kinds of its party minigames, by their teams (its tools/shader_plan.json opens each with the teams a board
-        // gives it). Its 1-player ones (Mini-Game Island's, and a board's own), the other courses of Slot Car Derby and
-        // Minigame 0x2A are none MP3 plays.
+        // gives it), its 1-player ones (a board's Mini-Game space's, one player playing for coins) MP3's Item ones. The
+        // other courses of Slot Car Derby and Minigame 0x2A are none MP3 plays.
         Kind kind(int id) {
             switch (id) {
             case 0x03: case 0x04: case 0x07: case 0x0B: case 0x0D: case 0x0E: case 0x13: case 0x14: case 0x16: case 0x17:
@@ -235,6 +255,9 @@ namespace {
                 return Kind::OneVsThree;
             case 0x1D: case 0x27: case 0x2F: case 0x31:
                 return Kind::TwoVsTwo;
+            case 0x00: case 0x02: case 0x05: case 0x09: case 0x0A: case 0x0C: case 0x0F: case 0x19: case 0x1B: case 0x20:
+            case 0x24: case 0x29: case 0x35: case 0x36:
+                return Kind::Item;
             default:
                 return Kind::None;
             }
@@ -350,7 +373,7 @@ namespace {
         int player = 0;    // Item: whose minigame; Duel: the challenger; Chance Time: whose
         int opponent = 0;  // Duel
         int stake = 0;     // Duel: each one's coins
-        Item item = Item::None; // Item: what the player won
+        int item = -1;     // Item: what the player won, MP3's ID, -1 none
         int winner = -1;   // Duel: -1 a draw
     };
     Minigame minigame;
@@ -557,11 +580,11 @@ extern "C" void combined_roulette_mp2(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // combined_roulette_mp1(kind): its pool of the kind's MP1 part, as combined_roulette_mp2's (COMBINED_MP1), for a
-// 4-player, 1 vs 3 or 2 vs 2 one (MP1 has no other kinds) while MP1 is there to play them.
+// 4-player, 1 vs 3, 2 vs 2 or Item one (MP1 has no Battles or Duels) while MP1 is there to play them.
 extern "C" void combined_roulette_mp1(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
-    const int kind = (int32_t)ctx->r4; // enums.h's MINIGAME_4P, MINIGAME_1V3, MINIGAME_2V2
-    ctx->r2 = mp1_state == Guest::Off || kind < 0 || kind > 2 ? 0 : mp1_pools();
+    const int kind = (int32_t)ctx->r4; // enums.h's MINIGAME_4P, MINIGAME_1V3, MINIGAME_2V2, MINIGAME_ITEM
+    ctx->r2 = mp1_state == Guest::Off || kind < 0 || kind > 3 ? 0 : mp1_pools();
 }
 
 // combined_roulette_landed(game, id): the minigame it landed on, its game (2 MP2, 1 MP1) and ID, or 0 for MP3's.
@@ -618,7 +641,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         }
         if (minigame.kind == Kind::Item) {
             const int item = minigame.players[minigame.player].bonus;
-            minigame.item = item >= 0 && item < (int)Item::Count ? (Item)item : Item::None;
+            minigame.item = item >= 0 && item < (int)Item::Count ? mp3::ITEMS[item] : -1;
         }
         if (minigame.kind == Kind::ChanceTime) {
             for (int i = 0; i < 4; i++) {
@@ -637,7 +660,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             kind_names[(int)minigame.kind], minigame.id, from, ms_since(mark) / 1000, frames[1] - mark_frame, to,
             minigame.players[0].won, minigame.players[0].bonus, minigame.players[1].won, minigame.players[1].bonus,
             minigame.players[2].won, minigame.players[2].bonus, minigame.players[3].won, minigame.players[3].bonus,
-            (int)minigame.item, (int32_t)MEM_W(0, mp2::DUEL_WINNER), (int32_t)MEM_W(0, mp2::DUEL_LOSER));
+            minigame.item, (int32_t)MEM_W(0, mp2::DUEL_WINNER), (int32_t)MEM_W(0, mp2::DUEL_LOSER));
         minigame_names(rdram, false);
     }
     else {
@@ -788,6 +811,10 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
     }
     MEM_H(0, mp1::MINIGAME_ID) = (int16_t)minigame.id;
     MEM_B(0, mp1::SKIP_EXPLANATION) = 0;
+    if (minigame.kind == Kind::Item) {
+        // A 1-player one: the player alone in group 0 (its explanation's), and MP1's current player, as on its board.
+        MEM_H(0, mp1::CURRENT_PLAYER) = (int16_t)minigame.player;
+    }
     *overlay = mp1::INSTRUCTIONS;
     *event = 0;
     *stat = mp1::EXPLANATION_STAT;
@@ -938,6 +965,14 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
 
     mark = std::chrono::steady_clock::now();
     switch_slot(rdram, to_mp1 ? mp1::SLOT : 1, "MP3's minigame");
+    if (kind == Kind::Item && to_mp1) {
+        // MP1's 1-player minigame pays coins: any is a win, which gets one of Toad's items, drawn by MP3's own
+        // random numbers; none gets nothing.
+        const int won = minigame.players[minigame.player].won;
+        minigame.item = won > 0 ? mp3::TOAD_ITEMS[mp3::mb_rand(rdram, (int)std::size(mp3::TOAD_ITEMS))] : -1;
+        fprintf(stderr, "[combined] %.3f s: MP1's Item minigame 0x%02X: player %d won %d coins, MP3's item %d\n",
+            seconds(), minigame.id, minigame.player + 1, won, minigame.item);
+    }
 
     // Back with its outcome, as MP3's own minigame of the kind leaves it, and on to what follows that one.
     for (int i = 0; i < 4; i++) {
@@ -953,8 +988,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
             // The board gives the player the item in their bonusCoin, -1 none.
             if (i == minigame.player) {
                 MEM_H(mp3::GAME_COIN, player) = 0;
-                MEM_H(mp3::BONUS_COIN, player) =
-                    minigame.item == Item::None ? -1 : mp3::ITEMS[(int)minigame.item];
+                MEM_H(mp3::BONUS_COIN, player) = (int16_t)minigame.item;
             }
             break;
         case Kind::Duel:
