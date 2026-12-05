@@ -176,7 +176,10 @@ namespace combined_roms {
             fprintf(stderr, "[combined] %s\n", error.c_str());
             error_box(MP_PROGRAM_NAME, error + "\n\nStart the program again and load " + infos[game].display_name +
                 "'s ROM (US) in its launcher.");
-            std::exit(1);
+            // _Exit, not exit: this is the guest's start thread while MP3's and the renderer's threads run, and
+            // exit's static destructors pulled their state from under them (an access violation on Windows).
+            fflush(stderr);
+            std::_Exit(1);
         }
         return rom;
     }
