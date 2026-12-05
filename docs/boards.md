@@ -143,6 +143,10 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces. Their look stays blue. |
 | `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr. |
 
+A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
+the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
+waiting players on space 53, on the track of Western Land's first station, for the happening's train to knock off.
+
 ## Not done yet
 
 - MP2's direction block for Western Land's train (a random direction stands in), and MP2's sound effects in the

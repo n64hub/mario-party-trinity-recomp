@@ -836,7 +836,6 @@ static const s16 wl_hits2[] = { 85, 86, 87, 88, 89, 90, 91, 93, 94, 95, 96, 97, 
 static const s16* const wl_hits[3] = { wl_hits0, wl_hits1, wl_hits2 };
 static const s8 wl_hit_count[3] = { ARRAY_COUNT(wl_hits0), ARRAY_COUNT(wl_hits1), ARRAY_COUNT(wl_hits2) };
 static const s8 wl_back_end[3][2] = { { 20, 0 }, { 0, 20 }, { -20, 0 } }; // a backward run's end, past its stop (x, z)
-static const s8 wl_landing[4][2] = { { 20, -5 }, { 30, -5 }, { 20, 5 }, { 30, 5 } }; // knocked-off players at the start
 
 static Object* wl_engine;
 static Object* wl_car;
@@ -1083,26 +1082,36 @@ static void wl_show_hits(u32 mask) {
     MBCameraFocusStaticPosSet(start);
     MBCameraPos3DSet(start);
     HuPrcSleep(5);
-    wl_fade_in();
+    // Each where MP3 lays out players sharing the start, shown above it, and dropped onto it.
     for (p = 0; p < 4; p++) {
         if (mask & (1 << p)) {
             Object* o = GwPlayer[p].player_obj;
 
-            o->coords.x = start->x + wl_landing[p][0] * WL_UNIT;
-            o->coords.y = start->y + 120.0f * WL_UNIT;
-            o->coords.z = start->z + wl_landing[p][1] * WL_UNIT;
+            MBPlayerPosFixSet(p, 0);
+            HuVecCopy3F(&wl_fly_to[p], &o->coords);
+            o->coords.y += 120.0f * WL_UNIT;
             wl_player_shown(p, 1);
         }
     }
-    for (k = 1; k <= 10; k++) {
+    wl_fade_in();
+    for (k = 1; k <= 80; k++) {
+        f32 fall = k < 20 ? 1.0f - k / 20.0f : 0.0f;
+
         for (p = 0; p < 4; p++) {
             if (mask & (1 << p)) {
-                GwPlayer[p].player_obj->coords.y = start->y + 120.0f * WL_UNIT * (1.0f - k / 10.0f);
+                Object* o = GwPlayer[p].player_obj;
+
+                o->coords.x = wl_fly_to[p].x;
+                o->coords.y = wl_fly_to[p].y + 120.0f * WL_UNIT * fall * fall;
+                o->coords.z = wl_fly_to[p].z;
+                if (k == 1 || k == 40) {
+                    combined_board_trace(20, p * 100 + k, (s32)(o->coords.x - start->x), (s32)(o->coords.z - start->z));
+                    combined_board_trace(21, p, o->flags, (s32)(o->coords.y - start->y));
+                }
             }
         }
         HuPrcVSleep();
     }
-    HuPrcSleep(60);
     wl_fade_out();
     for (p = 0; p < 4; p++) {
         if (mask & (1 << p)) {
