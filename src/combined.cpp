@@ -38,6 +38,10 @@
 //
 // Each game's values cross only here, in its own layout, by the plain struct between them.
 //
+// A Daisy or Waluigi player plays an MP2 minigame in the place of an MP2 character (a stand-in), and is heard with their
+// own MP3 voice there: MP2's sound bank is grown at its ROM's load with MP3's voice samples for them, and while the
+// minigame plays the stand-in's voice entries point at them (guest_voices).
+//
 //   COMBINED_MP2            the roulette's pools: 0 MP3's minigames alone, 1 MP3's and MP2's (1), 2 MP2's alone (for
 //                           a test, an MP2 one every time)
 //   COMBINED_MP2_MINIGAME   for a test, MP2's 4-player minigames played in turn for each of MP2's 4-player ones the
@@ -67,6 +71,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -294,6 +299,333 @@ namespace {
         return text;
     }
 
+    // Daisy's and Waluigi's voices in MP2's minigames. MP2 plays a character's voice line as one sound of a run of six
+    // in its sound bank, the line's first (Mario's) plus the character (func_80079718, func_800797DC), and MP3 its own as
+    // a run of nine, the first a silence, plus the character plus one (CharFXPlay): Waluigi's the 7th, Daisy's the 8th.
+    // A stand-in's six lines are made theirs: MP3's nearest line of each, its wave in MP2's bank.
+    //
+    // Both banks are Hudson's SBF0. Its header (from its start, 0x40 on) gives each table's offset and size, which MP2's
+    // loader (func_80014520) reads into its audio heap (0x802E0000, 512 KiB, a bank using about a third) and makes
+    // pointers of:
+    //   waves:   16 bytes each, {envelope, sample rate, wave table, pan and volume}, then those (offsets from the table):
+    //            envelope 0x10, ADPCM book (order, predictors, order * predictors * 16 bytes), loop 0x30, wave table 0x18
+    //            {samples (from the bank's samples), length, type, loop, book}
+    //   sounds:  an offset for each (from the table), then each {layers, priority, 6 bytes, then 8 a layer: flags,
+    //            script}, then the scripts (0x93 wave, 0xB5 sample rate, 0x94 volume, 0x9B, 0x90, 0x80 the end)
+    // At MP2's ROM load (append), the waves table is made again, after the ROM, with MP3's waves in it (each a new
+    // index, its samples after the ROM too), and the sounds table with a sound for each of the stand-in's lines played
+    // with one of them, after the table's own (not one of its numbered sounds). The header says where.
+    //
+    // MP2 loads this bank (0x190A090, its boards' and minigames') when it leaves its title and menus, which have another
+    // (func_80079DB4), and again when it comes back to them. So while a stand-in plays, MP2's frames (frame_hook) point
+    // its lines' sounds at the new ones whenever the bank is loaded and they are not (apply), and the minigame's end puts
+    // them back (undress).
+    namespace guest_voices {
+        constexpr uint32_t MP2_BANK = 0x190A090, MP3_BANK = 0x1A56870;
+        constexpr uint32_t NWAVES = 0x44, WAVES = 0x48, WAVES_SIZE = 0x4C, SAMPLES = 0x54, NSOUNDS = 0x5C, SOUNDS = 0x60,
+            SOUNDS_SIZE = 0x64;
+        constexpr uint32_t ENVELOPE_SIZE = 0x10, LOOP_SIZE = 0x30, WAVE_TABLE_SIZE = 0x18;
+        constexpr gpr LOADED_BANK = addr(0x800D586C); // the audio's config in use (func_8000E3FC): its SBF0
+        constexpr gpr HEAP = addr(0x800D5850);        // its ALHeap: base, cur, len
+        constexpr gpr PLAYER = addr(0x800D58E4);      // the sound player (func_80014520), 0x454 bytes from the heap
+        constexpr int TABLE = 0x0C;                   // its sounds table
+        constexpr int READY = 0x450;                  // 1.0f, the last it sets once the bank is loaded
+        constexpr int PLAYER_SIZE = 0x454;
+        constexpr int SCRIPT = 0x0C;                  // a sound's first layer's script
+        constexpr int WALUIGI = 6, DAISY = 7;
+
+        // MP2's voice lines (Mario's sound of each), and MP3's nearest by ear and by length.
+        struct Line { uint16_t mp2, mp3; };
+        constexpr Line lines[] = { { 0x0F5, 0x262 }, { 0x0FC, 0x26B }, { 0x2CA, 0x26B }, { 0x103, 0x2BD },
+            { 0x1B8, 0x2BD }, { 0x4B6, 0x2BD }, { 0x10A, 0x27D }, { 0x111, 0x286 }, { 0x1DF, 0x286 }, { 0x2C3, 0x286 } };
+
+        uint32_t be32(std::span<const uint8_t> b, size_t o) {
+            return (uint32_t)b[o] << 24 | (uint32_t)b[o + 1] << 16 | (uint32_t)b[o + 2] << 8 | b[o + 3];
+        }
+        void put_be32(std::vector<uint8_t>& b, size_t o, uint32_t v) {
+            b[o] = v >> 24; b[o + 1] = v >> 16; b[o + 2] = v >> 8; b[o + 3] = v;
+        }
+        void align(std::vector<uint8_t>& b, size_t to) {
+            b.resize((b.size() + to - 1) & ~(to - 1));
+        }
+
+        // A script's first ops, to its first delay or an op not of these: its wave, and its volume and 0x9B.
+        struct Script { int wave = -1; int volume = -1; int fx = -1; };
+        Script read_script(std::span<const uint8_t> b, size_t at) {
+            Script s;
+            for (size_t i = at; i + 3 <= b.size() && i < at + 32;) {
+                const uint8_t op = b[i];
+                if (op == 0x93 || op == 0x92) { s.wave = b[i + 1] << 8 | b[i + 2]; i += 3; }
+                else if (op == 0x99 || op == 0x90 || op == 0xB5) { i += 3; }
+                else if (op == 0x94) { s.volume = b[i + 1]; i += 2; }
+                else if (op == 0x9B) { s.fx = b[i + 1]; i += 2; }
+                else if (op == 0x96) { i += 2; }
+                else { break; }
+            }
+            return s;
+        }
+
+        // MP3's waves of the lines, Waluigi's and Daisy's, read on MP3's thread (take_mp3_waves).
+        struct Wave {
+            uint16_t mp3_sound = 0;
+            uint32_t rate = 0, pan_volume = 0, type = 0;
+            uint8_t volume = 0x7F;
+            std::vector<uint8_t> envelope, book, loop, samples;
+        };
+        std::vector<Wave> waves;
+        // A line's sound for a character, in MP2's bank once grown (append): its offset in the sounds table, and its
+        // script's.
+        struct Sound { uint16_t mp2; int character; uint32_t at, script; };
+        std::vector<Sound> sounds;
+
+        void take_mp3_waves() {
+            const std::span<const uint8_t> rom = recomp::get_rom();
+            waves.clear();
+            if (rom.size() < MP3_BANK + 0x80 || be32(rom, MP3_BANK) != 0x53424630) { // "SBF0"
+                fprintf(stderr, "[combined] MP3's sound bank not found (a ROM not the US one?): no voices of its own in MP2\n");
+                return;
+            }
+            const size_t bank_waves = MP3_BANK + be32(rom, MP3_BANK + WAVES), samples = MP3_BANK + be32(rom, MP3_BANK + SAMPLES);
+            const size_t table = MP3_BANK + be32(rom, MP3_BANK + SOUNDS);
+            const uint32_t nwaves = be32(rom, MP3_BANK + NWAVES), nsounds = be32(rom, MP3_BANK + NSOUNDS);
+            for (const Line& line : lines) {
+                for (int character : { WALUIGI, DAISY }) {
+                    const uint16_t id = (uint16_t)(line.mp3 + character + 1);
+                    if (std::any_of(waves.begin(), waves.end(), [&](const Wave& w) { return w.mp3_sound == id; })) {
+                        continue;
+                    }
+                    if (id >= nsounds) {
+                        waves.clear();
+                        return;
+                    }
+                    const size_t sound = table + be32(rom, table + 4 * id);
+                    const Script script = read_script(rom, table + be32(rom, sound + SCRIPT));
+                    if (script.wave < 0 || (uint32_t)script.wave >= nwaves) {
+                        fprintf(stderr, "[combined] MP3's sound 0x%X plays no wave first: no voices of its own in MP2\n", id);
+                        waves.clear();
+                        return;
+                    }
+                    const size_t entry = bank_waves + 16 * script.wave;
+                    const size_t wave_table = bank_waves + be32(rom, entry + 8);
+                    const size_t book = bank_waves + be32(rom, wave_table + 0x10);
+                    const uint32_t loop = be32(rom, wave_table + 0x0C);
+                    const size_t book_size = 8 + 16 * (size_t)be32(rom, book) * be32(rom, book + 4);
+                    const size_t start = samples + be32(rom, wave_table), length = be32(rom, wave_table + 4);
+                    Wave w;
+                    w.mp3_sound = id;
+                    w.rate = be32(rom, entry + 4);
+                    w.pan_volume = be32(rom, entry + 12) & 0xFFFF0000u; // the low half the loader's
+                    w.type = be32(rom, wave_table + 8) & 0xFF000000u;   // the type, not the loader's mark after it
+                    w.volume = script.volume >= 0 ? (uint8_t)script.volume : 0x7F;
+                    const size_t envelope = bank_waves + be32(rom, entry);
+                    w.envelope.assign(rom.begin() + envelope, rom.begin() + envelope + ENVELOPE_SIZE);
+                    w.book.assign(rom.begin() + book, rom.begin() + book + book_size);
+                    if (loop != 0) {
+                        w.loop.assign(rom.begin() + bank_waves + loop, rom.begin() + bank_waves + loop + LOOP_SIZE);
+                    }
+                    w.samples.assign(rom.begin() + start, rom.begin() + start + length);
+                    waves.push_back(std::move(w));
+                }
+            }
+        }
+
+        // MP2's ROM as it is loaded: its bank grown with MP3's waves, and a sound for each line and character.
+        void append(std::vector<uint8_t>& rom) {
+            sounds.clear();
+            if (waves.empty()) {
+                return;
+            }
+            const uint32_t B = MP2_BANK;
+            if (rom.size() < B + 0x80 || be32(rom, B) != 0x53424630) {
+                fprintf(stderr, "[combined] MP2's sound bank not found (a ROM not the US one?): its stand-ins keep their voices\n");
+                return;
+            }
+            const uint32_t nwaves = be32(rom, B + NWAVES), nsounds = be32(rom, B + NSOUNDS);
+            const size_t old_waves = B + be32(rom, B + WAVES), old_waves_size = be32(rom, B + WAVES_SIZE);
+            const size_t old_sounds = B + be32(rom, B + SOUNDS), old_sounds_size = be32(rom, B + SOUNDS_SIZE);
+            const size_t samples = B + be32(rom, B + SAMPLES);
+
+            // The waves table: MP2's entries, MP3's after them, then everything after the entries one entry further
+            // for each, and MP3's waves' envelopes, books, loops and wave tables after it all.
+            const uint32_t shift = 16 * (uint32_t)waves.size();
+            std::vector<uint8_t> table(rom.begin() + old_waves, rom.begin() + old_waves + 16 * nwaves);
+            table.resize(table.size() + shift);
+            table.insert(table.end(), rom.begin() + old_waves + 16 * nwaves, rom.begin() + old_waves + old_waves_size);
+            std::vector<uint32_t> wave_tables;
+            for (uint32_t i = 0; i < nwaves; i++) {
+                const uint32_t envelope = be32(table, 16 * i), wave_table = be32(table, 16 * i + 8);
+                if (envelope < 16 * nwaves || wave_table < 16 * nwaves) {
+                    fprintf(stderr, "[combined] MP2's wave %u is not as expected: its stand-ins keep their voices\n", i);
+                    return;
+                }
+                put_be32(table, 16 * i, envelope + shift);
+                put_be32(table, 16 * i + 8, wave_table + shift);
+                if (std::find(wave_tables.begin(), wave_tables.end(), wave_table) == wave_tables.end()) {
+                    wave_tables.push_back(wave_table);
+                }
+            }
+            for (uint32_t wave_table : wave_tables) {
+                const size_t at = wave_table + shift;
+                if (const uint32_t loop = be32(table, at + 0x0C); loop != 0) {
+                    put_be32(table, at + 0x0C, loop + shift);
+                }
+                if (const uint32_t book = be32(table, at + 0x10); book != 0) { // none for a PCM wave
+                    put_be32(table, at + 0x10, book + shift);
+                }
+            }
+            align(rom, 16);
+            const size_t sample_at = rom.size(); // MP3's samples, after the ROM
+            size_t sample_end = sample_at;
+            for (size_t k = 0; k < waves.size(); k++) {
+                const Wave& w = waves[k];
+                align(table, 16);
+                const uint32_t envelope = (uint32_t)table.size();
+                table.insert(table.end(), w.envelope.begin(), w.envelope.end());
+                const uint32_t book = (uint32_t)table.size();
+                table.insert(table.end(), w.book.begin(), w.book.end());
+                align(table, 8);
+                uint32_t loop = 0;
+                if (!w.loop.empty()) {
+                    loop = (uint32_t)table.size();
+                    table.insert(table.end(), w.loop.begin(), w.loop.end());
+                }
+                const uint32_t wave_table = (uint32_t)table.size();
+                table.resize(table.size() + WAVE_TABLE_SIZE);
+                sample_end = (sample_end + 15) & ~(size_t)15;
+                put_be32(table, wave_table, (uint32_t)(sample_end - samples));
+                put_be32(table, wave_table + 4, (uint32_t)w.samples.size());
+                put_be32(table, wave_table + 8, w.type);
+                put_be32(table, wave_table + 0x0C, loop);
+                put_be32(table, wave_table + 0x10, book);
+                sample_end += w.samples.size();
+                const size_t entry = 16 * (nwaves + k);
+                put_be32(table, entry, envelope);
+                put_be32(table, entry + 4, w.rate);
+                put_be32(table, entry + 8, wave_table);
+                put_be32(table, entry + 12, w.pan_volume);
+            }
+            align(table, 16);
+            for (const Wave& w : waves) {
+                align(rom, 16);
+                rom.insert(rom.end(), w.samples.begin(), w.samples.end());
+            }
+
+            // The sounds table: MP2's, then a sound of one layer for each line and character, as the line's own
+            // (Mario's) but for its wave: MP3's, at MP3's rate and volume.
+            std::vector<uint8_t> sound_table(rom.begin() + old_sounds, rom.begin() + old_sounds + old_sounds_size);
+            for (const Line& line : lines) {
+                if (line.mp2 >= nsounds) {
+                    return;
+                }
+                const uint32_t own = be32(sound_table, 4 * line.mp2);
+                const Script mario = read_script(sound_table, be32(sound_table, own + SCRIPT));
+                for (int character : { WALUIGI, DAISY }) {
+                    const uint16_t mp3_sound = (uint16_t)(line.mp3 + character + 1);
+                    size_t k = 0;
+                    while (waves[k].mp3_sound != mp3_sound) {
+                        k++;
+                    }
+                    const Wave& w = waves[k];
+                    align(sound_table, 8);
+                    const uint32_t at = (uint32_t)sound_table.size();
+                    const std::vector<uint8_t> header(sound_table.begin() + own, sound_table.begin() + own + 16);
+                    sound_table.insert(sound_table.end(), header.begin(), header.end());
+                    sound_table[at] = 1;
+                    const uint32_t script = at + 16;
+                    const uint32_t wave = nwaves + (uint32_t)k;
+                    const uint8_t bytes[] = { 0x93, (uint8_t)(wave >> 8), (uint8_t)wave,
+                        0xB5, (uint8_t)(w.rate >> 8), (uint8_t)w.rate,
+                        0x94, w.volume,
+                        0x9B, (uint8_t)(mario.fx >= 0 ? mario.fx : 0x0A),
+                        0x90, 0x00, 0x00,
+                        0x80 };
+                    sound_table.insert(sound_table.end(), std::begin(bytes), std::end(bytes));
+                    put_be32(sound_table, at + SCRIPT, script);
+                    sounds.push_back({ line.mp2, character, at, script });
+                }
+            }
+            align(sound_table, 16);
+
+            align(rom, 16);
+            const size_t waves_at = rom.size();
+            rom.insert(rom.end(), table.begin(), table.end());
+            const size_t sounds_at = rom.size();
+            rom.insert(rom.end(), sound_table.begin(), sound_table.end());
+            put_be32(rom, B + NWAVES, nwaves + (uint32_t)waves.size());
+            put_be32(rom, B + WAVES, (uint32_t)(waves_at - B));
+            put_be32(rom, B + WAVES_SIZE, (uint32_t)table.size());
+            put_be32(rom, B + SOUNDS, (uint32_t)(sounds_at - B));
+            put_be32(rom, B + SOUNDS_SIZE, (uint32_t)sound_table.size());
+            fprintf(stderr, "[combined] MP2's sound bank: %zu of MP3's waves and %zu sounds in, at ROM 0x%zX, 0x%zX bytes\n",
+                waves.size(), sounds.size(), sample_at, rom.size() - sample_at);
+            waves.clear();
+        }
+
+        // The sounds a stand-in's lines play while it plays: each line's sound of the character's slot, its own then.
+        struct Pointed { uint32_t slot; uint32_t at, script; uint32_t own = 0; };
+        std::vector<Pointed> pointed;
+
+        void dress(int stand_in, int character) {
+            for (const Sound& s : sounds) {
+                if (s.character == character) {
+                    pointed.push_back({ 4u * (s.mp2 + stand_in), s.at, s.script });
+                }
+            }
+        }
+
+        // The sounds table when the bank is loaded and its sound player made, else 0. The player and the table, each
+        // from the heap, are below its next free byte unless the heap is being filled again (the bank reloaded).
+        uint32_t loaded_table(uint8_t* rdram) {
+            if ((uint32_t)MEM_W(0, LOADED_BANK) != MP2_BANK) {
+                return 0;
+            }
+            const uint32_t base = (uint32_t)MEM_W(0, HEAP), next = (uint32_t)MEM_W(4, HEAP);
+            const uint32_t player = (uint32_t)MEM_W(0, PLAYER);
+            if (player < base || player + PLAYER_SIZE > next || (uint32_t)MEM_W(READY, addr(player)) != 0x3F800000u) {
+                return 0;
+            }
+            const uint32_t table = (uint32_t)MEM_W(TABLE, addr(player));
+            return table >= base && table < next ? table : 0;
+        }
+
+        // On MP2's thread (its frames, its goto hook): the sounds pointed at the stand-ins' ones.
+        void apply(uint8_t* rdram) {
+            if (pointed.empty()) {
+                return;
+            }
+            const uint32_t table = loaded_table(rdram);
+            if (table == 0) {
+                return;
+            }
+            int n = 0;
+            for (Pointed& p : pointed) {
+                const uint32_t sound = table + p.at;
+                if ((uint32_t)MEM_W(p.slot, addr(table)) == sound) {
+                    continue;
+                }
+                p.own = (uint32_t)MEM_W(p.slot, addr(table));
+                MEM_W(SCRIPT, addr(sound)) = (int32_t)(table + p.script);
+                MEM_W(p.slot, addr(table)) = (int32_t)sound;
+                n++;
+            }
+            if (n != 0) {
+                const uint32_t free = (uint32_t)MEM_W(0, HEAP) + (uint32_t)MEM_W(8, HEAP) - (uint32_t)MEM_W(4, HEAP);
+                fprintf(stderr, "[combined] MP2's sound bank (its sounds at 0x%08X, its heap 0x%X bytes free): %d voice"
+                    " lines of the stand-ins' players\n", table, free, n);
+            }
+        }
+
+        void undress(uint8_t* rdram) {
+            const uint32_t table = loaded_table(rdram);
+            for (const Pointed& p : pointed) {
+                if (table != 0 && p.own != 0 && (uint32_t)MEM_W(p.slot, addr(table)) == table + p.at) {
+                    MEM_W(p.slot, addr(table)) = (int32_t)p.own;
+                }
+            }
+            pointed.clear();
+        }
+    }
+
     RspUcodeFunc* mp2_get_rsp_microcode(const OSTask* task) {
         if (task->t.type == M_AUDTASK) {
             return mp2_aspMain_run;
@@ -486,6 +818,7 @@ namespace {
             std::exit(1);
         }
         add_name_pictures(rom);
+        guest_voices::append(rom); // grows the ROM: its pointer is taken after
         mp2_rom = rom.data();
         mp2_rom_size = rom.size();
         recomp::set_rom_contents(std::move(rom));
@@ -600,6 +933,7 @@ namespace {
             .entrypoint = mp2_recomp_entrypoint,
         };
         recomp::register_game(entry);
+        guest_voices::take_mp3_waves();
         recomp::slots::set_slot_game(1, mp2_game_id, register_mp2);
         ultramodern::slots::set_frames_remaining(1, mp2_frames_remaining);
         mp2_state = Guest::Booting;
@@ -732,6 +1066,9 @@ namespace {
     void frame_hook(uint8_t* rdram) {
         const int slot = ultramodern::slots::active();
         frames[slot]++;
+        if (slot == 1) {
+            guest_voices::apply(rdram);
+        }
         static const bool mp2_enabled = env_or("COMBINED_MP2", 1) != 0;
         static const bool mp1_enabled = COMBINED_WITH_MP1 && env_or("COMBINED_MP1", 1) != 0;
         if (slot != 0) {
@@ -895,6 +1232,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             (int)minigame.item, (int32_t)MEM_W(0, mp2::DUEL_WINNER), (int32_t)MEM_W(0, mp2::DUEL_LOSER));
         minigame_names(rdram, false);
         stand_in_rom(rdram, false);
+        guest_voices::undress(rdram);
     }
     else {
         return;
@@ -930,6 +1268,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         const int character = characters[i];
         if (character != p.character && character < mp2::CHARACTERS) {
             stand_in[character] = p.character;
+            guest_voices::dress(character, p.character);
         }
         const gpr player = mp2::PLAYERS + i * mp2::PLAYER_SIZE;
         MEM_B(mp2::GROUP, player) = p.group;
@@ -945,6 +1284,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
     }
     minigame_names(rdram, true);
     stand_in_rom(rdram, true);
+    guest_voices::apply(rdram);
     MEM_H(0, mp2::MINIGAME_INDEX) = (int16_t)minigame.id;
     MEM_B(0, mp2::SKIP_EXPLANATION) = 0;
     set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_NO_RESULTS, false);

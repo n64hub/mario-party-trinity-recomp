@@ -79,6 +79,41 @@ reads DK, WARIO, DAISY, WALUIGI, DAISY, WALUIGI. A stand-in never
 plays DK's slot, whose 4 bytes are too short: it takes the first of the six nobody has, and four players leave one of
 the first five free.
 
+## MP2's voices
+
+MP2 plays a character's voice line as one sound of a run of six in its sound bank, Mario's plus the character
+(func_80079718 and func_800797DC: `base + chr`). MP3 has a run of nine for each of its lines, the first a silence
+(CharFXPlay: `base + chr + 1`), so Waluigi's is the line's 8th sound and Daisy's its 9th. Each game's sound effects
+are one Hudson SBF0 bank (MP2's boards' and minigames' at ROM 0x190A090, its title's and menus' at 0x1CBF410; MP3's at
+0x1A56870); voices are among the effects, not in a bank of their own. MP2's minigames use ten lines:
+
+| MP2 (Mario's sound) | MP3's nearest (its first sound) |
+|---|---|
+| 0x0F5 | 0x262 |
+| 0x0FC, 0x2CA | 0x26B |
+| 0x103, 0x1B8, 0x4B6 | 0x2BD |
+| 0x10A | 0x27D |
+| 0x111, 0x1DF, 0x2C3 | 0x286 |
+
+"Nearest" is by ear and length: MP3 recorded its lines again, so none is MP2's. Ten waves of MP3's are all of
+Waluigi's and Daisy's in them.
+
+A bank's header (its 0x40 on) gives the offset and size of each table, and MP2's loader (func_80014520) reads them
+into its audio heap (0x802E0000, 512 KiB, a bank using about a third) by those, so the bank can grow:
+
+- waves: 16 bytes each, {envelope, sample rate, wave table, pan and volume}, then what they point at, as offsets from
+  the table: an envelope (0x10), an ADPCM book (order, predictors, then order × predictors × 16 bytes), a loop
+  (0x30) and a wave table (0x18: the samples, from the bank's samples' start, their length, type, loop and book).
+- sounds: an offset each from the table, then each sound's layers (a byte of their count, its priority, 6 bytes, then
+  8 a layer: flags and its script's offset), then the scripts: 0x93 the wave, 0xB5 its sample rate, 0x94 the volume,
+  0x9B, 0x90, 0x80 the end.
+
+src/combined.cpp (guest_voices) grows MP2's bank as its ROM is loaded: the waves table again after the ROM's end, with
+MP3's ten waves added as new ones (their samples after the ROM too), and the sounds table with a sound for each
+line's Waluigi and Daisy that plays it, after MP2's own sounds (none of MP2's numbers moves). MP2 loads the bank
+anew each time it leaves its title and menus (func_80079DB4), so the sounds a stand-in's lines play are pointed at
+those while one plays, at each of MP2's frames, and put back as the minigame ends.
+
 ## MP2 minigames with their own character files
 
 Six files a character, or a row of motions a character, of the minigame's own:
