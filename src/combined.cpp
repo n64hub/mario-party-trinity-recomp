@@ -196,6 +196,23 @@ namespace {
         // character, Mario to DK, to its name in 7 letters, centred in spaces (" MARIO "), in MP2's main data.
         constexpr gpr NAMES = addr(0x800CD028);
         constexpr int NAME_SIZE = 7;
+        // The data file system DataRead reads (tools/mainfs.py): in the ROM, u32 dirs and u32 dir_off[] at FS; a dir,
+        // u32 files and u32 file_off[] from the dir's start; a file, u32 decoded size, u32 compression (0 none, 1
+        // LZSS), the data. DataDirInit keeps the last dir's file_off[] in RAM: FS_DIR is that dir's ROM address,
+        // FS_BASE + its dir_off (FS_DIRS, RAM), FS_FILES the copy.
+        constexpr uint32_t FS = 0x41DD30;
+        constexpr gpr FS_BASE = addr(0x800D81C0), FS_DIRS = addr(0x800D81C8), FS_DIR = addr(0x800D81CC);
+        constexpr gpr FS_FILES = addr(0x800D81D4);
+        // The names some minigames draw as pictures (Slot Car Derby's and Deep Sea Salvage's corners, Rakin' 'em In,
+        // Quicksand Cache, Torpedo Targets), each from its own table of these: dir 0, file 0x28 + character, Mario to
+        // DK. 60x12, 8-bit colour; each letter centred in a 12-pixel cell (DK's two not).
+        constexpr int NAME_PICTURES = 0x28;
+        constexpr int NAME_CELL = 12;
+        // Free ROM (0xFF from 0x1E2AFA0 to the end): where the stand-ins' name pictures are put as files of dir 0.
+        constexpr uint32_t FREE_ROM = 0x1F00000;
+        // Chance Time's (0x34) own names, in its overlay's data (ROM): Mario to Wario in 8 bytes, DK in 4.
+        constexpr uint32_t CHANCE_TIME_NAMES[CHARACTERS] = { 0x267304, 0x2672FC, 0x2672F4, 0x2672EC, 0x2672E4, 0x2672E0 };
+        constexpr int CHANCE_TIME_NAME_SIZE[CHARACTERS] = { 8, 8, 8, 8, 8, 4 };
         int32_t explanation(int id) { return id < 30 ? 0x5F : 0x60; }
         Kind kind(int type) {
             switch (type) {
@@ -292,6 +309,175 @@ namespace {
         return nullptr;
     }
 
+    // MP2's ROM as the runtime has it: the buffer set_rom_contents takes over, and the slot switches swap without moving.
+    uint8_t* mp2_rom = nullptr;
+    size_t mp2_rom_size = 0;
+    // The stand-ins' name pictures, by MP3 character: as dir 0's file offsets (from the dir's start), 0 none.
+    uint32_t name_picture[8]{};
+
+    uint32_t rom_u32(const std::vector<uint8_t>& rom, size_t at) {
+        return at + 4 > rom.size() ? 0 : (uint32_t)rom[at] << 24 | rom[at + 1] << 16 | rom[at + 2] << 8 | rom[at + 3];
+    }
+    uint16_t rom_u16(const std::vector<uint8_t>& data, size_t at) {
+        return at + 2 > data.size() ? 0 : (uint16_t)(data[at] << 8 | data[at + 1]);
+    }
+    void put_u32(uint8_t* to, uint32_t value) {
+        to[0] = value >> 24; to[1] = value >> 16; to[2] = value >> 8; to[3] = (uint8_t)value;
+    }
+    void put_u16(uint8_t* to, uint16_t value) { to[0] = value >> 8; to[1] = (uint8_t)value; }
+
+    // Dir `dir` of MP2's data file system, file `f`, decoded (none or LZSS, as DecodeData), or empty.
+    std::vector<uint8_t> mp2_file(const std::vector<uint8_t>& rom, uint32_t dir, uint32_t f) {
+        if (dir >= rom_u32(rom, mp2::FS)) {
+            return {};
+        }
+        const size_t d = mp2::FS + rom_u32(rom, mp2::FS + 4 + 4 * dir);
+        if (f >= rom_u32(rom, d)) {
+            return {};
+        }
+        size_t at = d + rom_u32(rom, d + 4 + 4 * f);
+        const uint32_t size = rom_u32(rom, at), compression = rom_u32(rom, at + 4);
+        at += 8;
+        if (size > 0x100000 || at >= rom.size()) {
+            return {};
+        }
+        std::vector<uint8_t> out;
+        if (compression == 0) {
+            if (at + size <= rom.size()) {
+                out.assign(rom.begin() + at, rom.begin() + at + size);
+            }
+            return out;
+        }
+        if (compression != 1) {
+            return {};
+        }
+        uint8_t window[1024]{};
+        size_t w = 0x3BE;
+        while (out.size() < size && at < rom.size()) {
+            const uint8_t flags = rom[at++];
+            for (int bit = 0; bit < 8 && out.size() < size && at < rom.size(); bit++) {
+                if (flags & (1 << bit)) {
+                    out.push_back(window[w] = rom[at++]);
+                    w = (w + 1) & 0x3FF;
+                    continue;
+                }
+                if (at + 2 > rom.size()) {
+                    break;
+                }
+                const size_t from = rom[at] | (rom[at + 1] & 0xC0) << 2;
+                const int count = (rom[at + 1] & 0x3F) + 3;
+                at += 2;
+                for (int i = 0; i < count; i++) {
+                    out.push_back(window[w] = window[(from + i) & 0x3FF]);
+                    w = (w + 1) & 0x3FF;
+                }
+            }
+        }
+        out.resize(size);
+        return out;
+    }
+
+    // A name picture (mp2::NAME_PICTURES) for `name`, of MP2's own letters from its own pictures, each centred in its
+    // cell as MP2's are; empty if a letter is not in them or the pictures are not as expected. In MP2's layout: the
+    // header (file 0x28's, its width, palette's offset and size, and centre made this one's), the 8-bit pixels, the
+    // RGBA5551 palette (0 clear).
+    std::vector<uint8_t> name_picture_for(const std::vector<uint8_t>& rom, const char* name) {
+        std::vector<uint8_t> source[mp2::CHARACTERS];
+        for (int c = 0; c < mp2::CHARACTERS; c++) {
+            source[c] = mp2_file(rom, 0, mp2::NAME_PICTURES + c);
+            const std::vector<uint8_t>& f = source[c];
+            if (f.size() < 0x2C || (uint32_t)rom_u16(f, 0x14) * mp2::NAME_CELL + 0x2C != rom_u32(f, 0xC)
+                || rom_u16(f, 0x16) != mp2::NAME_CELL || rom_u16(f, 0x18) != 8
+                || rom_u32(f, 0xC) + 2 * f[0x1A] > f.size()) {
+                fprintf(stderr, "[combined] MP2's name picture %d is not as expected\n", c);
+                return {};
+            }
+        }
+        // Each letter: the picture, and the columns it is in (DK's D, the cell's first 10, as its letters are not
+        // in cells).
+        struct Letter { char letter; int from, x0, x1; };
+        const Letter letters[] = { { 'W', 4, 0, 12 }, { 'A', 0, 12, 24 }, { 'L', 1, 0, 12 }, { 'U', 1, 12, 24 },
+            { 'G', 1, 36, 48 }, { 'I', 1, 48, 60 }, { 'Y', 3, 0, 12 }, { 'S', 3, 24, 36 }, { 'D', 5, 0, 10 } };
+        constexpr int cell = mp2::NAME_CELL, h = mp2::NAME_CELL;
+        const int width = cell * (int)strlen(name);
+        std::vector<uint8_t> pixels(width * h);
+        std::vector<uint16_t> palette{ 0 };
+        for (int i = 0; name[i] != '\0'; i++) {
+            const Letter* letter = nullptr;
+            for (const Letter& l : letters) {
+                letter = l.letter == name[i] ? &l : letter;
+            }
+            if (letter == nullptr) {
+                return {};
+            }
+            const std::vector<uint8_t>& f = source[letter->from];
+            const int w = rom_u16(f, 0x14);
+            const uint32_t colours = rom_u32(f, 0xC);
+            auto colour = [&](int x, int y) { return rom_u16(f, colours + 2 * f[0x2C + y * w + x]); };
+            // The letter's columns, without the clear ones round it.
+            int x0 = letter->x1, x1 = letter->x0;
+            for (int x = letter->x0; x < letter->x1; x++) {
+                for (int y = 0; y < h; y++) {
+                    if (colour(x, y) & 1) {
+                        x0 = std::min(x0, x);
+                        x1 = std::max(x1, x + 1);
+                    }
+                }
+            }
+            const int left = cell * i + (cell - (x1 - x0)) / 2;
+            for (int y = 0; y < h; y++) {
+                for (int x = x0; x < x1; x++) {
+                    const uint16_t c = colour(x, y);
+                    if (!(c & 1)) {
+                        continue;
+                    }
+                    auto at = std::find(palette.begin(), palette.end(), c);
+                    if (at == palette.end()) {
+                        if (palette.size() == 256) {
+                            return {};
+                        }
+                        at = palette.insert(palette.end(), c);
+                    }
+                    pixels[y * width + left + x - x0] = (uint8_t)(at - palette.begin());
+                }
+            }
+        }
+        std::vector<uint8_t> out(source[0].begin(), source[0].begin() + 0x2C);
+        put_u32(&out[0xC], 0x2C + width * h);
+        put_u16(&out[0x14], (uint16_t)width);
+        out[0x1A] = (uint8_t)palette.size();
+        put_u16(&out[0x24], (uint16_t)width);
+        put_u16(&out[0x28], (uint16_t)(width / 2));
+        out.insert(out.end(), pixels.begin(), pixels.end());
+        for (uint16_t c : palette) {
+            out.push_back(c >> 8);
+            out.push_back((uint8_t)c);
+        }
+        return out;
+    }
+
+    // WALUIGI and DAISY as name pictures, put in the ROM's free end as files of dir 0 (uncompressed), for
+    // stand_in_rom to point the slots a stand-in plays at.
+    void add_name_pictures(std::vector<uint8_t>& rom) {
+        const uint32_t dir0 = mp2::FS + rom_u32(rom, mp2::FS + 4);
+        uint32_t at = mp2::FREE_ROM;
+        for (int character = 6; character < 8; character++) {
+            const char* name = character == 6 ? "WALUIGI" : "DAISY";
+            const std::vector<uint8_t> picture = name_picture_for(rom, name);
+            const uint32_t size = (8 + (uint32_t)picture.size() + 15) & ~15u;
+            if (picture.empty() || at + size > rom.size()
+                || !std::all_of(rom.begin() + at, rom.begin() + at + size, [](uint8_t b) { return b == 0xFF; })) {
+                fprintf(stderr, "[combined] MP2: no name picture for %s: its minigames' pictures say the slot's\n", name);
+                continue;
+            }
+            std::fill(rom.begin() + at, rom.begin() + at + size, 0);
+            put_u32(&rom[at], (uint32_t)picture.size());
+            std::copy(picture.begin(), picture.end(), rom.begin() + at + 8);
+            name_picture[character] = at - dir0;
+            at += size;
+        }
+    }
+
     // Slot 1's game, registered on its first switch, on its own start thread, with slot 1's tables in place.
     void register_mp2(uint8_t* rdram) {
         (void)rdram;
@@ -306,6 +492,9 @@ namespace {
             fprintf(stderr, "[combined] MP2's ROM (big-endian .z64) not found: COMBINED_MP2_ROM\n");
             std::exit(1);
         }
+        add_name_pictures(rom);
+        mp2_rom = rom.data();
+        mp2_rom_size = rom.size();
         recomp::set_rom_contents(std::move(rom));
     }
 
@@ -456,6 +645,68 @@ namespace {
             }
             fprintf(stderr, "[combined] MP2's \"%s\" says \"%s\" in this minigame\n", mp2_names[c].c_str(),
                 centred.c_str());
+        }
+    }
+
+    // The ROM's bytes stand_in_rom changed, each with its own, to be put back.
+    std::vector<std::pair<uint32_t, uint8_t>> rom_kept;
+
+    // The names a minigame reads from the ROM, as minigame_names: dir 0's entries for a stand-in's slot's name picture
+    // made the stand-in's, and Chance Time's own name for the slot; or, !theirs, MP2's own again. MP2 reads both after
+    // the handover (the picture by its entry, when it loads the minigame's overlay; the name with that overlay). In
+    // MP2's RDRAM, so while MP2 is the slot running, as DataRead's cache of dir 0's entries is made the ROM's.
+    void stand_in_rom(uint8_t* rdram, bool theirs) {
+        if (mp2_rom == nullptr) {
+            return;
+        }
+        if (!theirs) {
+            for (auto at = rom_kept.rbegin(); at != rom_kept.rend(); at++) {
+                mp2_rom[at->first] = at->second;
+            }
+            rom_kept.clear();
+        }
+        auto write = [](uint32_t at, uint8_t value) {
+            if (at < mp2_rom_size) {
+                rom_kept.push_back({ at, mp2_rom[at] });
+                mp2_rom[at] = value;
+            }
+        };
+        const uint32_t dir0 = mp2::FS + ((uint32_t)mp2_rom[mp2::FS + 4] << 24 | mp2_rom[mp2::FS + 5] << 16
+            | mp2_rom[mp2::FS + 6] << 8 | mp2_rom[mp2::FS + 7]);
+        for (int c = 0; theirs && c < mp2::CHARACTERS; c++) {
+            if (stand_in[c] < 6) {
+                continue;
+            }
+            const uint32_t entry = dir0 + 4 + 4 * (mp2::NAME_PICTURES + c);
+            if (name_picture[stand_in[c]] != 0) {
+                uint8_t to[4];
+                put_u32(to, name_picture[stand_in[c]]);
+                for (int i = 0; i < 4; i++) {
+                    write(entry + i, to[i]);
+                }
+            }
+            const char* name = mp3_names[stand_in[c]];
+            if ((int)strlen(name) < mp2::CHANCE_TIME_NAME_SIZE[c]) {
+                for (int i = 0; i < mp2::CHANCE_TIME_NAME_SIZE[c]; i++) {
+                    write(mp2::CHANCE_TIME_NAMES[c] + i, i < (int)strlen(name) ? name[i] : 0);
+                }
+            }
+            fprintf(stderr, "[combined] MP2's %s's name picture and Chance Time name are %s's in this minigame\n",
+                mp3_names[c], name);
+        }
+        // DataRead's cache of dir 0's entries, if it has them, the ROM's as they are now.
+        const uint32_t cached = (uint32_t)MEM_W(0, mp2::FS_DIR);
+        const uint32_t base = (uint32_t)MEM_W(0, mp2::FS_BASE), dirs = (uint32_t)MEM_W(0, mp2::FS_DIRS);
+        const uint32_t files = (uint32_t)MEM_W(0, mp2::FS_FILES);
+        auto in_rdram = [](uint32_t at, uint32_t size) { return at >= 0x80000000u && at + size <= 0x80800000u; };
+        if (!in_rdram(dirs, 4) || !in_rdram(files, 4 * (mp2::NAME_PICTURES + mp2::CHARACTERS))
+            || cached != base + (uint32_t)MEM_W(0, (gpr)(int32_t)dirs)) {
+            return;
+        }
+        for (int c = 0; c < mp2::CHARACTERS; c++) {
+            const uint32_t entry = dir0 + 4 + 4 * (mp2::NAME_PICTURES + c);
+            MEM_W(4 * (mp2::NAME_PICTURES + c), (gpr)(int32_t)files) = (int32_t)((uint32_t)mp2_rom[entry] << 24
+                | mp2_rom[entry + 1] << 16 | mp2_rom[entry + 2] << 8 | mp2_rom[entry + 3]);
         }
     }
 
@@ -632,6 +883,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             minigame.players[2].won, minigame.players[2].bonus, minigame.players[3].won, minigame.players[3].bonus,
             (int)minigame.item, (int32_t)MEM_W(0, mp2::DUEL_WINNER), (int32_t)MEM_W(0, mp2::DUEL_LOSER));
         minigame_names(rdram, false);
+        stand_in_rom(rdram, false);
     }
     else {
         return;
@@ -681,6 +933,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_B(mp2::ITEM, player) = (uint8_t)-1;
     }
     minigame_names(rdram, true);
+    stand_in_rom(rdram, true);
     MEM_H(0, mp2::MINIGAME_INDEX) = (int16_t)minigame.id;
     MEM_B(0, mp2::SKIP_EXPLANATION) = 0;
     set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_NO_RESULTS, false);
