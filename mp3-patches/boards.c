@@ -166,27 +166,81 @@ static void guest_space_types(u16* data) {
     }
 }
 
-// data.c's, but for the host's board file, the guest's while it plays.
-RECOMP_PATCH void* DataRead(s32 dirAndFile) {
-    u32 dir = dirAndFile >> 16;
-    u32 file = dirAndFile & 0xFFFF;
-    GuestBoard* g;
-    void* data;
+// FA250.c's: the board's spaces and paths, read from the guest's board file in place of the host's while it plays
+// (MP3's DataRead is hooked by MP3's own config, so the patch is here, around it).
+extern void* D_801012C0_shared_board;
+extern void* D_80105278_shared_board;
+extern void* D_8010527C_shared_board;
+extern void* D_80105280_shared_board;
+extern void* D_80105284_shared_board;
+extern SpaceData* D_80105214_shared_board;
+extern u16 D_80105262_shared_board;
+extern s16 D_801054B6_shared_board;
+extern s16 D_801054F8_shared_board;
+void MBMasuDraw_000FE314(Gfx** arg0, Mtx* arg1, s32 arg2);
+u16* func_800EAE00_shared_board(u16* base, s32 offset);
 
-    if (dirAndFile == HOST_SPACES && (g = guest_board()) != NULL) {
-        data = guest_file(g->fs, g->spacesDir, g->spacesFile);
-        if (data != NULL) {
-            guest_space_types(data);
+RECOMP_PATCH s32 MBMasuCreate(s32 arg0, s32 arg1) {
+    SpaceData* space;
+    LinkData* link;
+    GuestBoard* g;
+    u16* data;
+    u16* chains;
+    s16* out;
+    s32 i;
+    s32 j;
+
+    if (((arg0 << 16) | (arg1 & 0xFFFF)) == HOST_SPACES && (g = guest_board()) != NULL) {
+        D_801012C0_shared_board = guest_file(g->fs, g->spacesDir, g->spacesFile);
+        if (D_801012C0_shared_board != NULL) {
+            guest_space_types(D_801012C0_shared_board);
         }
-        return data;
+    } else {
+        D_801012C0_shared_board = DataRead((arg0 << 0x10) | (arg1 << 0x10 >> 0x10));
     }
-    if (dir < DataDirMax) {
-        DataDirInit(ARCHIVE_DIRECT, dir);
-        if (file < DataFileMax) {
-            return DataDecode(ARCHIVE_CACHED, file);
+    if (D_801012C0_shared_board != NULL) {
+        D_80105278_shared_board = 0;
+        D_8010527C_shared_board = 0;
+        D_80105280_shared_board = 0;
+        D_80105284_shared_board = 0;
+        data = D_801012C0_shared_board;
+        gTotalSpaces = data[0];
+        D_80105212_shared_board = data[1];
+        D_80105214_shared_board = HuMemMemoryAllocTemp(gTotalSpaces * 0x24);
+        data = func_800EAE00_shared_board(D_801012C0_shared_board, 4);
+        space = D_80105214_shared_board;
+        for (i = 0; i < gTotalSpaces; i++, space++) {
+            space->unk_00 = 1;
+            space->unk_02 = *data++;
+            space->space_type = *data++;
+            space->coords.x = ((f32*)data)[0] * 5.0f * MBBackMdlScaleGet();
+            space->coords.y = ((f32*)data)[1] * 5.0f * MBBackMdlScaleGet();
+            space->coords.z = ((f32*)data)[2] * 5.0f * MBBackMdlScaleGet();
+            data += 6;
+            space->rot.x = MBBackMdlScaleGet();
+            space->rot.y = MBBackMdlScaleGet();
+            space->rot.z = MBBackMdlScaleGet();
+            space->event_list = NULL;
         }
+        D_80105218_shared_board = HuMemMemoryAllocTemp(D_80105212_shared_board * 8);
+        chains = func_800EAE00_shared_board(D_801012C0_shared_board, 6);
+        link = D_80105218_shared_board;
+        for (i = 0; i < D_80105212_shared_board; i++, link++) {
+            data = func_800EAE00_shared_board(chains, i * 2);
+            link->chainIndicies = *data++;
+            link->spaces = HuMemMemoryAllocTemp(link->chainIndicies << 1);
+            out = link->spaces;
+            for (j = 0; j < link->chainIndicies; j++) {
+                *out++ = *data++;
+            }
+        }
+        DataClose(D_801012C0_shared_board);
+        func_8001F95C_main(1, &MBMasuDraw_000FE314);
+        D_80105262_shared_board = 1;
     }
-    return NULL;
+    D_801054B6_shared_board = 0;
+    D_801054F8_shared_board = 0;
+    return 0;
 }
 
 // FA250.c's: the backgrounds' table, but for the host's board background, the guest's while it plays (an offset from
