@@ -346,6 +346,15 @@ static void GuestMerge(void) {
     }
 }
 
+// FA250.c's: the space a player is on is one byte in MP3's GW_SYSTEM (signed), which MP3's boards, under 128 spaces,
+// never outgrow but a guest's can (MP2's have up to about 190). So it reads as unsigned, but for MP3's own negative
+// ones (-1, none, and -2 to -5, the board's own event lists), which stay what they were.
+RECOMP_PATCH s16 MBMasuCurGet(void) {
+    s16 space = (u8)GwSystem.current_space_index;
+
+    return space >= 0xF0 ? space - 0x100 : space;
+}
+
 // FA250.c's, traced while a guest board plays (COMBINED_BOARD_TRACE): which space's events run, and when.
 extern s32 D_80105288_shared_board;
 
