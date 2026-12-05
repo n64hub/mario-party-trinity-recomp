@@ -15,8 +15,7 @@
 #      lib/mario-party-3-recomp/build/xwin-windows, then staged in build/windows with what it reads beside it.
 # Run it in that image, from the copy's root:  tools/build_windows.sh [<jobs>]
 # The ROMs: lib/mario-party-{2,3}-recomp/roms/marioparty{2,3}.us.z64 and lib/mario-party-recomp/roms/marioparty.us.z64,
-# never in git; marioparty2.us.z64 and marioparty.us.z64 beside the program (or COMBINED_MP2_ROM, COMBINED_MP1_ROM) to
-# run it.
+# never in git. The program's launcher asks for all three at its first start and keeps them in its config folder.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"

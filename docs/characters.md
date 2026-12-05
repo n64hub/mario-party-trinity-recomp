@@ -58,8 +58,61 @@ are not read in a minigame: there the bank gives the explanation its minigame's 
 else. Its names are the board's and the menus', which the combined program never shows. The explanation writes no
 player's name; the results after a minigame are MP3's.
 
-Some minigames draw a name as a picture instead, which this leaves as it is: Slot Car Derby's corners (MARIO over
-its speed) are not text in its overlay nor the table's, while its "WALUIGI WON!" is the table's.
+Some minigames draw a name as a picture instead: Slot Car Derby's corners (MARIO over its speed), Deep Sea Salvage's
+(over the coins), Rakin' 'em In's, Quicksand Cache's and Torpedo Targets'. The pictures are files of MP2's data file
+system (`tools/mainfs.py`), dir 0, files 0x28 + character, Mario to DK: 60x12, 8-bit colour, orange to yellow letters
+outlined in purple, each letter centred in a 12-pixel cell (DK's two are not). Each of those minigames, and MP2's main
+code, reads them by a table of its own of the six file IDs, so the file entries are the one place to change.
+src/combined.cpp makes WALUIGI (84 pixels wide) and DAISY from MP2's own letters as it loads MP2's ROM: W from WARIO,
+A from MARIO, L, U, I and G from LUIGI, Y and S from YOSHI, D from DK. It puts them in the ROM's unused end (0xFF from
+0x1E2AFA0) as files of dir 0. As a minigame starts, it points dir 0's entry for the slot a stand-in plays at the
+stand-in's picture. It points the copy of dir 0's entries DataRead keeps in RAM at it too (0x800D81CC: the ROM address
+of the dir it holds; 0x800D81D4: the copy), when that copy is dir 0's. As the minigame ends, it puts both back.
+
+Bowser's Chance Time (MP2's overlay 0x34, for the Bowser Bomb) has names of its own in its overlay's data, ROM
+0x2672E0 (DK, 4 bytes) to 0x267304 (MARIO, 8 bytes each; VRAM 0x801101E0, pointed at by a table at 0x801100C8). It
+copies them with sprintf into the arguments of the messages whose blocks name players (0x801107C8, 0x80110818,
+0x80110828), not into its other lines (Bowser's "not enough Coins" names nobody). The overlay is read from the ROM
+after the handover, so the same writes give the slot a stand-in plays the stand-in's name there ("WALUIGI" just fits
+in 8 bytes): with Waluigi and Daisy in Mario's, Luigi's, Peach's and Yoshi's slots, the table in RDRAM during the scene
+reads DK, WARIO, DAISY, WALUIGI, DAISY, WALUIGI. A stand-in never
+plays DK's slot, whose 4 bytes are too short: it takes the first of the six nobody has, and four players leave one of
+the first five free.
+
+## MP2's voices
+
+MP2 plays a character's voice line as one sound of a run of six in its sound bank, Mario's plus the character
+(func_80079718 and func_800797DC: `base + chr`). MP3 has a run of nine for each of its lines, the first a silence
+(CharFXPlay: `base + chr + 1`), so Waluigi's is the line's 8th sound and Daisy's its 9th. Each game's sound effects
+are one Hudson SBF0 bank (MP2's boards' and minigames' at ROM 0x190A090, its title's and menus' at 0x1CBF410; MP3's at
+0x1A56870); voices are among the effects, not in a bank of their own. MP2's minigames use ten lines:
+
+| MP2 (Mario's sound) | MP3's nearest (its first sound) |
+|---|---|
+| 0x0F5 | 0x262 |
+| 0x0FC, 0x2CA | 0x26B |
+| 0x103, 0x1B8, 0x4B6 | 0x2BD |
+| 0x10A | 0x27D |
+| 0x111, 0x1DF, 0x2C3 | 0x286 |
+
+"Nearest" is by ear and length: MP3 recorded its lines again, so none is MP2's. Ten waves of MP3's are all of
+Waluigi's and Daisy's in them.
+
+A bank's header (its 0x40 on) gives the offset and size of each table, and MP2's loader (func_80014520) reads them
+into its audio heap (0x802E0000, 512 KiB, a bank using about a third) by those, so the bank can grow:
+
+- waves: 16 bytes each, {envelope, sample rate, wave table, pan and volume}, then what they point at, as offsets from
+  the table: an envelope (0x10), an ADPCM book (order, predictors, then order × predictors × 16 bytes), a loop
+  (0x30) and a wave table (0x18: the samples, from the bank's samples' start, their length, type, loop and book).
+- sounds: an offset each from the table, then each sound's layers (a byte of their count, its priority, 6 bytes, then
+  8 a layer: flags and its script's offset), then the scripts: 0x93 the wave, 0xB5 its sample rate, 0x94 the volume,
+  0x9B, 0x90, 0x80 the end.
+
+src/combined.cpp (guest_voices) grows MP2's bank as its ROM is loaded: the waves table again after the ROM's end, with
+MP3's ten waves added as new ones (their samples after the ROM too), and the sounds table with a sound for each
+line's Waluigi and Daisy that plays it, after MP2's own sounds (none of MP2's numbers moves). MP2 loads the bank
+anew each time it leaves its title and menus (func_80079DB4), so the sounds a stand-in's lines play are pointed at
+those while one plays, at each of MP2's frames, and put back as the minigame ends.
 
 ## MP2 minigames with their own character files
 

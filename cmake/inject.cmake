@@ -1,7 +1,7 @@
 # Included by MP3's project() (CMAKE_PROJECT_MarioParty3Recompiled_INCLUDE, tools/build.sh and tools/build_windows.sh):
 # adds the guest games, their names kept apart from MP3's (on Linux each one object linked privately, mp2_all.o and
 # mp1_all.o; on Windows each guest's objects with every name renamed mp2_* or mp1_*, listed in its game's order in
-# COMBINED_MP2_OBJECTS and COMBINED_MP1_OBJECTS), and src/combined.cpp, which switches between them, to MP3's program once MP3's CMakeLists.txt has made it.
+# COMBINED_MP2_OBJECTS and COMBINED_MP1_OBJECTS), src/combined.cpp, which switches between them, and src/boards.cpp, other games' boards in MP3, to MP3's program once MP3's CMakeLists.txt has made it.
 # It also gives the program its own name (COMBINED_PROGRAM_NAME, below).
 set(COMBINED_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/..")
 
@@ -25,7 +25,10 @@ function(combined_add_guest)
     set_target_properties(MarioParty3Recompiled PROPERTIES OUTPUT_NAME "${COMBINED_PROGRAM_ID}")
     target_compile_definitions(MarioParty3Recompiled PRIVATE
         "MP_PROGRAM_NAME=\"${COMBINED_PROGRAM_NAME}\"" "MP_PROGRAM_ID=\"${COMBINED_PROGRAM_ID}\"")
-    target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp")
+    target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
+        "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp")
+    # MP3's main.cpp calls src/launcher.cpp's options in place of its own (runtime-patches/launcher.patch).
+    set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/main/main.cpp" APPEND PROPERTY COMPILE_DEFINITIONS COMBINED_LAUNCHER=1)
     set_source_files_properties("${COMBINED_SOURCE_DIR}/src/combined.cpp" PROPERTIES COMPILE_DEFINITIONS COMBINED_WITH_MP1=1)
     # MP3's hook at omOvlGotoEx's start (its src/game/survey.cpp) reaches combined.cpp's __wrap_mp_survey_goto first,
     # which calls MP3's own as __real_mp_survey_goto: where a board's minigame goes to MP2 or MP1 instead.
