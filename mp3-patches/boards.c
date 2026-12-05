@@ -76,7 +76,8 @@ typedef struct GuestBoard {
     /* 0x42 */ s16 shopMasu[2];
     /* 0x46 */ s16 events;
     /* 0x48 */ s16 music;
-    /* 0x4A */ s16 testStart;  // a test's: every player starts the party one space before this one (-1 none)
+    /* 0x4A */ s16 testStart;  // a test's: every player starts the party one space before this one (-1 none), and
+                               // with 0x4000 holding a Skeleton Key
     /* 0x4C */ GuestEvent event[GUEST_EVENTS];
 } GuestBoard;
 
@@ -763,9 +764,14 @@ static void test_start(GuestBoard* g) {
         return;
     }
     test_start_pending = 0;
+    if (g->testStart & 0x4000) {
+        for (p = 0; p < 4; p++) {
+            GwPlayer[p].itemNo[MBItemFindEmpty(p)] = ITEM_SKELETON_KEY;
+        }
+    }
     for (link = 0; link < D_80105212_shared_board; link++) {
         for (i = 0; i < D_80105218_shared_board[link].chainIndicies; i++) {
-            if (MBMasuLinkMasuIdGet(link, i) == g->testStart) {
+            if (MBMasuLinkMasuIdGet(link, i) == (g->testStart & 0xFFF)) {
                 for (p = 0; p < 4; p++) {
                     MBMoveMasuSet(p, link, i > 0 ? i - 1 : 0);
                 }
