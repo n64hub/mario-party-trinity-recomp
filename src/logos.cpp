@@ -31,6 +31,7 @@
 
 extern "C" void mp2_func_80096708_97308(uint8_t* rdram, recomp_context* ctx);
 extern "C" void mp2_func_80096188_96D88(uint8_t* rdram, recomp_context* ctx);
+bool combined_with_mp2_tables(const std::function<void()>& f); // src/combined.cpp's
 
 namespace {
     // A picture, its pixels' colours straight (not multiplied by their alpha), RGBA in rows.
@@ -227,21 +228,31 @@ namespace {
         if (std::memcmp(map.data() + std::min<size_t>(mps, map.size() - 11), "HVQ-MPS 1.1", 11) != 0) {
             return {};
         }
-        call(mp2_func_80096708_97308, PICTURE + mps, 0, 0, 0);
-        std::vector<uint16_t> picture((size_t)TITLE_W * TITLE_H);
         for (int t = 0; t < columns * rows; t++) {
-            const uint32_t at = be32(map, 4 + 4 * (2 + t));
-            if (be32(map, at) != 0x48565153) { // "HVQS"
+            if (be32(map, be32(map, 4 + 4 * (2 + t))) != 0x48565153) { // "HVQS"
                 return {};
             }
-            call(mp2_func_80096188_96D88, PICTURE + at + 4, TILE, tile_w, WORK);
-            const int x0 = (t % columns) * tile_w, y0 = (t / columns) * tile_h;
-            for (int y = 0; y < tile_h; y++) {
-                for (int x = 0; x < tile_w; x++) {
-                    const size_t from = (TILE - BASE + 2 * (y * tile_w + x)) ^ 2;
-                    picture[(size_t)(y0 + y) * TITLE_W + x0 + x] = (uint16_t)(memory[from] | memory[from + 1] << 8);
+        }
+        // A tile's decoding calls on through function pointers it set (0x800945F0, 0x80094058), which the runtime
+        // finds in the running game's tables: MP2's, for the while.
+        std::vector<uint16_t> picture((size_t)TITLE_W * TITLE_H);
+        const bool ran = combined_with_mp2_tables([&] {
+            call(mp2_func_80096708_97308, PICTURE + mps, 0, 0, 0);
+            for (int t = 0; t < columns * rows; t++) {
+                const uint32_t at = be32(map, 4 + 4 * (2 + t));
+                call(mp2_func_80096188_96D88, PICTURE + at + 4, TILE, tile_w, WORK);
+                const int x0 = (t % columns) * tile_w, y0 = (t / columns) * tile_h;
+                for (int y = 0; y < tile_h; y++) {
+                    for (int x = 0; x < tile_w; x++) {
+                        const size_t from = (TILE - BASE + 2 * (y * tile_w + x)) ^ 2;
+                        picture[(size_t)(y0 + y) * TITLE_W + x0 + x] = (uint16_t)(memory[from] | memory[from + 1] << 8);
+                    }
                 }
             }
+        });
+        if (!ran) {
+            std::fprintf(stderr, "[logos] MP2's title picture: MP2 is not there to decode it\n");
+            return {};
         }
         return picture;
     }

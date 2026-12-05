@@ -70,6 +70,7 @@
 #include <chrono>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <span>
 #include <string>
@@ -79,6 +80,7 @@
 #include "ultramodern/ultra64.h"
 #include "ultramodern/ultramodern.hpp"
 #include "librecomp/game.hpp"
+#include "librecomp/overlays.hpp"
 #include "librecomp/rsp.hpp"
 
 extern "C" void mp2_register_overlays();
@@ -1137,6 +1139,19 @@ namespace recompui::renderer {
     __attribute__((weak)) void set_texture_filter(TextureFilter) {}
 }
 #endif
+
+// For src/logos.cpp, which runs MP2's picture decoder from MP3's thread: f run with MP2's code tables in place of MP3's
+// (the slot switch's overlays alone, nothing else of MP2's), for a call the decoder makes through a pointer, which finds
+// its function in the tables of the running game; false, and f not run, unless MP2 is parked.
+bool combined_with_mp2_tables(const std::function<void()>& f) {
+    if (mp2_state != Guest::Parked) {
+        return false;
+    }
+    recomp::overlays::swap_slot(0, 1);
+    f();
+    recomp::overlays::swap_slot(1, 0);
+    return true;
+}
 
 // The roulette's natives (mp3-patches/roulette.c). combined_roulette_mp2(kind): its pool of the kind's MP2 part, 0
 // none, 1 MP2's with MP3's, 2 MP2's alone (COMBINED_MP2), none while MP2 is not there to play them, and none for a
