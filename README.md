@@ -17,8 +17,8 @@ from the three games' own recomps, each at its own pin.
   Duel) draw from MP3's and MP2's minigames of their kind, each shown by its own name. An MP2 one the roulette lands
   on is played in MP2, with MP3's players, and what it pays (coins, the Battle's pot, an item, the Duel's stakes)
   goes back to the board. MP2's picks count in MP3's rule against repeating a recent minigame. A Daisy or Waluigi
-  player plays an MP2 minigame as an MP2 character nobody else in the party is, and the minigame's text says their
-  own name where it names a player (who won).
+  player plays an MP2 minigame as an MP2 character nobody else in the party is, is heard there with their own MP3
+  voice, and the minigame's text says their own name where it names a player (who won).
 - **MP1's minigames in an MP3 party.** MP1 boots with the others and parks. MP3's free-for-all, 1 vs 3
   and 2 vs 2 roulettes also draw MP1's minigames of their kind, each shown by its own name: one they land on is played
   in MP1, with MP3's players, its coins going back to the board, and counts against repeats as MP3's own do. The 18
@@ -37,7 +37,7 @@ from the three games' own recomps, each at its own pin.
 
 In no set order, and without dates:
 
-- Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, voice, MP1's names and the
+- Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, MP1's voices and names, and the
   names some MP2 minigames draw as pictures (Slot Car Derby's).
 - MP2's and MP1's boards, rebuilt in MP3.
 - Menus with room for every board and minigame: board select, MP3's minigame modes, records.
