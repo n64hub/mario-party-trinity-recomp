@@ -113,7 +113,7 @@ namespace combined_roms {
                 case Read::NotARom:
                     return what + " is not an N64 ROM.";
                 case Read::WrongVersion:
-                    return what + " is " + infos[game].display_name + ", but not the US (NTSC-U) version this needs.";
+                    return what + " is " + infos[game].display_name + ", but not the US version.";
                 case Read::NotOurs:
                     return what + " is not Mario Party, Mario Party 2 or Mario Party 3.";
                 case Read::Good:
@@ -304,7 +304,9 @@ void combined_launcher_options(recompui::GameOptionsMenu* menu, const recomp::Ga
 
     recompui::ContextId context = recompui::get_current_context();
     for (int g = 0; g < GameCount; g++) {
-        l.rows[g] = context.create_element<recompui::Label>(menu, std::string(), recompui::LabelStyle::Normal);
+        // LabelSM, a size under the options': MP3's menu sits a quarter up from the bottom and grows upwards, so
+        // three rows and a line of message stay under the title.
+        l.rows[g] = context.create_element<recompui::Label>(menu, std::string(), recompui::theme::Typography::LabelSM);
     }
     l.message = context.create_element<recompui::Label>(menu, std::string(), recompui::LabelStyle::Small);
     l.message->set_text_align(recompui::TextAlign::Center);
@@ -319,7 +321,7 @@ void combined_launcher_options(recompui::GameOptionsMenu* menu, const recomp::Ga
     menu->add_exit_option();
 
     l.check();
-    l.say(l.all_in() ? "" : "This program runs three games: load the US ROM of each (.z64, .v64 or .n64).");
+    l.say(l.all_in() ? "" : "Load the US ROM of each game (.z64, .v64 or .n64).");
     l.show();
 }
 
