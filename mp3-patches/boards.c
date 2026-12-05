@@ -356,6 +356,24 @@ RECOMP_PATCH s16 MBMasuCurGet(void) {
     return space >= 0xF0 ? space - 0x100 : space;
 }
 
+// A space's events, for MBMasuEventCall (bowser_bomb.c's patch of it): read only when it is one of the board's, and
+// none when what is read there is no list (traced as 7: space, activation, what was read), so a fault is traced, not a
+// crash.
+event_list_entry* board_space_events(s16 space, s16 activation) {
+    event_list_entry* entry;
+
+    if (space < 0 || space >= gTotalSpaces) {
+        combined_board_trace(7, space, activation, -1);
+        return NULL;
+    }
+    entry = MBMasuGet(space)->event_list;
+    if (entry != NULL && (u32)entry < 0x80000400) {
+        combined_board_trace(7, space, activation, (s32)entry);
+        return NULL;
+    }
+    return entry;
+}
+
 // The fewest spaces from one to another along the guest's paths (forward), SPACES_MAX if it can't be reached.
 #define FAR 0x7FFF
 static s16 dist[0x200];
@@ -606,6 +624,7 @@ static void GuestGate(void) {
         return;
     }
     path = e->a;
+    combined_board_trace(12, MBMasuCurGet(), e->a, MBItemFind(system->current_player_index, ITEM_SKELETON_KEY));
     MBPlayerMotionSet(-1, -1, 2);
     if (MBItemFind(system->current_player_index, ITEM_SKELETON_KEY) != -1) {
         func_800DBEC0_shared_board(system->current_player_index);
@@ -755,10 +774,23 @@ static void guest_blocks_set(void) {
 // first move passes it. Set at the party's start (MB1_SaveInit), placed at the board's first setup, its spaces read.
 static s32 test_start_pending;
 
+// Where a space is: its path (link) and its place on it, the first path it is on; 0 when it is on none.
+static s32 space_place(s16 space, s32* link, s32* i) {
+    for (*link = 0; *link < D_80105212_shared_board; (*link)++) {
+        for (*i = 0; *i < D_80105218_shared_board[*link].chainIndicies; (*i)++) {
+            if (MBMasuLinkMasuIdGet(*link, *i) == space) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 static void test_start(GuestBoard* g) {
     s32 link;
     s32 i;
     s32 p;
+    s32 j;
 
     if (!test_start_pending || g->testStart < 0) {
         return;
@@ -769,15 +801,22 @@ static void test_start(GuestBoard* g) {
             GwPlayer[p].itemNo[MBItemFindEmpty(p)] = ITEM_SKELETON_KEY;
         }
     }
-    for (link = 0; link < D_80105212_shared_board; link++) {
-        for (i = 0; i < D_80105218_shared_board[link].chainIndicies; i++) {
-            if (MBMasuLinkMasuIdGet(link, i) == (g->testStart & 0xFFF)) {
-                for (p = 0; p < 4; p++) {
-                    MBMoveMasuSet(p, link, i > 0 ? i - 1 : 0);
-                }
-                return;
+    if (!space_place(g->testStart & 0xFFF, &link, &i)) {
+        return;
+    }
+    if (i > 0) {
+        i--;
+    } else {
+        // A path's first space: the space before it is the end of a path joined to it (MERGE), if one is.
+        for (j = 0; j < g->events; j++) {
+            if (g->event[j].kind == MERGE && g->event[j].a == link && g->event[j].b == 0) {
+                space_place(g->event[j].space, &link, &i);
+                break;
             }
         }
+    }
+    for (p = 0; p < 4; p++) {
+        MBMoveMasuSet(p, link, i);
     }
 }
 
