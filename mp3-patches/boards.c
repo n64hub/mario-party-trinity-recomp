@@ -12,6 +12,8 @@
 #include "game/data.h"
 #include "game/hmfman.h"
 #include "game/util.h"
+#include "game/wipe.h"
+#include "math.h"
 #include "decode.h"
 #include "malloc.h"
 #include "mallocblock.h"
@@ -517,8 +519,13 @@ static void GuestFork(void) {
     omDelPrcObj(NULL);
 }
 
-// A ? space: the guest's own happenings are not MP3's yet, so one does nothing.
+// A ? space: the guest's own happening where it is ported (its setup sets it), else nothing.
+static void (*guest_happening)(void);
+
 static void GuestHappening(void) {
+    if (guest_happening != NULL) {
+        guest_happening();
+    }
 }
 
 // MP3's bank, shop and Boo at the guest's: Chilly Waters' own events, each run with the guest's spaces in the places of
@@ -693,6 +700,8 @@ static void GuestGate(void) {
     omDelPrcObj(NULL);
 }
 
+static void (*guest_own_event(u32 fn))(void);
+
 static void guest_events_add(GuestBoard* g) {
     event_list_entry* list = guest_lists;
     event_table_entry* table = guest_table;
@@ -753,6 +762,15 @@ static void guest_events_add(GuestBoard* g) {
                     list->execution_type = 1;
                     list->event_fn = e->kind == BANK ? GuestBank : e->kind == SHOP ? GuestShop : GuestBoo;
                     break;
+                case OWN:
+                    // The guest's own, where it is ported: on MP2's activation, which is MP3's too.
+                    list->event_fn = guest_own_event(e->fn);
+                    if (list->event_fn == NULL) {
+                        continue;
+                    }
+                    list->activation_type = e->act;
+                    list->execution_type = 1;
+                    break;
                 default:
                     continue;
             }
@@ -793,21 +811,47 @@ static void guest_blocks_set(void) {
     MBMasuBlockTblSet(guest_blocks);
 }
 
-// ---- Western Land's own (MP2's overlay 0x3E, its board's): the train, at one of its three stations. Each station's
-// track is a path; the engine stands on its first space, facing the next, and its car a little behind.
+// ---- Western Land's own (MP2's overlay 0x3E, its board's): the train, at one of its three stations, and its events,
+// MP2's as MP3 code on MP3's rules, their text MP2's own (src/boards.cpp reads it from MP2's ROM). Each station's track
+// is a path the engine stands at the start of, facing along it, its car behind. Distances are MP2's in its units, five
+// to MP3's on a guest board (MP3 places spaces at five times their file's coordinates, MP2 at once).
 #define WESTERN_LAND 1
+#define WL_UNIT 5.0f
 #define WL_STOP ((u8)GwSystem.boardData.bytes[16] % 3) // the train's station (0 to 2): saved with the party, cleared at
                                                         // its start with the rest of boardData (Chilly uses [0] to [3])
+#define WL_START 165                                    // the board's start (path 0's first space)
+
+s32 combined_board_message(s32 id, char* text);
+__asm__(".globl combined_board_message\n combined_board_message = 0x8F000F54\n");
+
 static const s8 wl_tracks[3] = { 19, 20, 21 };
+static const s16 wl_stations[3] = { 174, 176, 178 };  // beside each stop, and where a rider gets off: path, place
+static const s8 wl_station_at[3][2] = { { 2, 5 }, { 3, 4 }, { 6, 3 } };
+static const s16 wl_faces[3] = { 29, 4, 13 };         // what a player at a station turns to (the engine's space)
+// The spaces each leg runs past: a player on one when the train comes is knocked off to the start.
+static const s16 wl_hits0[] = { 45, 52, 53, 54, 55, 56, 57, 58, 59, 61, 62, 63, 64, 65 };
+static const s16 wl_hits1[] = { 68, 69, 70, 72, 73, 74, 75, 76, 77, 78, 79, 80, 82 };
+static const s16 wl_hits2[] = { 85, 86, 87, 88, 89, 90, 91, 93, 94, 95, 96, 97, 101, 92, 103, 114, 125 };
+static const s16* const wl_hits[3] = { wl_hits0, wl_hits1, wl_hits2 };
+static const s8 wl_hit_count[3] = { ARRAY_COUNT(wl_hits0), ARRAY_COUNT(wl_hits1), ARRAY_COUNT(wl_hits2) };
+static const s8 wl_back_end[3][2] = { { 20, 0 }, { 0, 20 }, { -20, 0 } }; // a backward run's end, past its stop (x, z)
+static const s8 wl_landing[4][2] = { { 20, -5 }, { 30, -5 }, { 20, 5 }, { 30, 5 } }; // knocked-off players at the start
+static const s8 wl_gather[4][2] = { { -7, 7 }, { -7, -7 }, { 7, -7 }, { 7, 7 } };    // the Hootenanny's crowd
+
 static Object* wl_engine;
 static Object* wl_car;
+static char wl_text[256] __attribute__((aligned(8)));
+
+static Vec* wl_space(s16 space) {
+    return &MBMasuGet(space)->coords;
+}
 
 static void wl_train_place(void) {
     s32 track = wl_tracks[WL_STOP];
-    Vec* at = &MBMasuGet(MBMasuLinkMasuIdGet(track, 0))->coords;
-    Vec* next = &MBMasuGet(MBMasuLinkMasuIdGet(track, 1))->coords;
+    Vec* at = wl_space(MBMasuLinkMasuIdGet(track, 0));
+    Vec* next = wl_space(MBMasuLinkMasuIdGet(track, 1));
     f32 d = HuVecDistance(next, at);
-    f32 back = (d > 0.0f) ? 24.0f / d : 0.0f;
+    f32 back = (d > 0.0f) ? 24.0f * WL_UNIT / d : 0.0f;
 
     HuVecCopy3F(&wl_engine->coords, at);
     MBVecDirGet(next, at, &wl_engine->rot);
@@ -817,10 +861,399 @@ static void wl_train_place(void) {
     HuVecCopy3F(&wl_car->rot, &wl_engine->rot);
 }
 
+// MP2's message in a board window, the current player's name its insert (MP2's 0x11), and the answer when it asks
+// (0 yes, 1 no, 2 the map; cpu, a computer player's).
+static void wl_window(s32 speaker, s32 id) {
+    combined_board_message(id, wl_text);
+    MBDlgWinInsertCreate(speaker, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0, 0, 0, 0);
+}
+
+static void wl_say(s32 speaker, s32 id) {
+    wl_window(speaker, id);
+    func_800EC9DC_shared_board();
+    MBDlgWinClose();
+    MBDlgWinKill();
+}
+
+static s32 wl_ask(s32 speaker, s32 id, s32 cpu) {
+    s32 ret;
+
+    while (1) {
+        wl_window(speaker, id);
+        ret = MB1Ev_YesNoChoiceGet((DecisionTreeNonLeafNode*)2, cpu);
+        MBDlgWinClose();
+        MBDlgWinKill();
+        if (ret != 2) {
+            return ret;
+        }
+        MB1_MapScroll();
+    }
+}
+
+static void wl_fade_out(void) {
+    WipeCreateOut(0, 16);
+    HuPrcSleep(17);
+}
+
+static void wl_fade_in(void) {
+    WipeCreateIn(0, 16);
+    HuPrcSleep(17);
+}
+
+// The camera back on the current player, as MP3's own events leave it.
+static void wl_camera_back(void) {
+    MBCameraFocusModeSet(1);
+    MBCameraPos3DSet(&GwPlayer[GwSystem.current_player_index].player_obj->coords);
+    HuPrcSleep(5);
+}
+
+// A model's jump to a place over some frames, an arc of some height.
+static void wl_jump(Object* o, Vec* to, s32 frames, f32 height) {
+    Vec from;
+    s32 k;
+
+    HuVecCopy3F(&from, &o->coords);
+    MBVecDirGet(to, &from, &o->rot);
+    for (k = 1; k <= frames; k++) {
+        f32 t = (f32)k / frames;
+
+        o->coords.x = from.x + (to->x - from.x) * t;
+        o->coords.y = from.y + (to->y - from.y) * t + 4.0f * t * (1.0f - t) * height;
+        o->coords.z = from.z + (to->z - from.z) * t;
+        HuPrcVSleep();
+    }
+}
+
+static void wl_player_shown(s32 p, s32 shown) {
+    if (shown) {
+        GwPlayer[p].player_obj->flags |= 8;
+    } else {
+        GwPlayer[p].player_obj->flags &= ~8;
+    }
+}
+
+// The train's run, one leg: forward from its stop to the next, or backward to the one before. The rider (a player, or
+// -1) sits on the car; skip is a player the train passes by (the station's rider). Returns the players knocked off.
+#define WL_TRAIL 12
+static Vec wl_trail_at[WL_TRAIL];
+static Vec wl_trail_dir[WL_TRAIL];
+static Vec wl_fly_from[4];
+static Vec wl_fly_to[4];
+static s8 wl_fly_frame[4];
+
+static void wl_fly_step(void) {
+    s32 p;
+
+    for (p = 0; p < 4; p++) {
+        Object* o = GwPlayer[p].player_obj;
+        f32 t;
+
+        if (wl_fly_frame[p] <= 0) {
+            continue;
+        }
+        t = (30 - --wl_fly_frame[p]) / 30.0f;
+        o->coords.x = wl_fly_from[p].x + (wl_fly_to[p].x - wl_fly_from[p].x) * t;
+        o->coords.y = wl_fly_from[p].y + 4.0f * t * (1.0f - t) * 40.0f * WL_UNIT;
+        o->coords.z = wl_fly_from[p].z + (wl_fly_to[p].z - wl_fly_from[p].z) * t;
+        if (wl_fly_frame[p] == 0) {
+            wl_player_shown(p, 0);
+        }
+    }
+}
+
+static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
+    s32 stop = WL_STOP;
+    s32 leg = forward ? stop : (stop + 2) % 3;
+    s32 track = wl_tracks[leg];
+    s32 n = D_80105218_shared_board[track].chainIndicies;
+    Object* lead = forward ? wl_engine : wl_car;
+    Object* follow = forward ? wl_car : wl_engine;
+    f32 radius = (forward ? 20.0f : 15.0f) * WL_UNIT;
+    u32 mask = 0;
+    s32 ring = 0;
+    s32 i;
+    s32 j;
+    s32 k;
+    s32 p;
+
+    // The follower's trail, from it to the lead, so it keeps its place behind.
+    for (j = 0; j < WL_TRAIL; j++) {
+        f32 t = (f32)j / WL_TRAIL;
+
+        wl_trail_at[j].x = follow->coords.x + (lead->coords.x - follow->coords.x) * t;
+        wl_trail_at[j].y = follow->coords.y + (lead->coords.y - follow->coords.y) * t;
+        wl_trail_at[j].z = follow->coords.z + (lead->coords.z - follow->coords.z) * t;
+        HuVecCopy3F(&wl_trail_dir[j], &follow->rot);
+    }
+    for (p = 0; p < 4; p++) {
+        wl_fly_frame[p] = 0;
+    }
+    for (i = 1; i < n; i++) {
+        s16 to = MBMasuLinkMasuIdGet(track, forward ? i : n - 1 - i);
+        Vec from;
+        Vec end;
+        s32 steps;
+
+        HuVecCopy3F(&from, &lead->coords);
+        HuVecCopy3F(&end, wl_space(to));
+        if (!forward && i == n - 1) {
+            end.x += wl_back_end[leg][0] * WL_UNIT;
+            end.z += wl_back_end[leg][1] * WL_UNIT;
+        }
+        steps = (s32)(HuVecDistance(&end, &from) / (2.0f * WL_UNIT));
+        if (steps < 1) {
+            steps = 1;
+        }
+        MBVecDirGet(&end, &from, &lead->rot);
+        for (k = 1; k <= steps; k++) {
+            f32 t = (f32)k / steps;
+
+            lead->coords.x = from.x + (end.x - from.x) * t;
+            lead->coords.y = from.y + (end.y - from.y) * t;
+            lead->coords.z = from.z + (end.z - from.z) * t;
+            HuVecCopy3F(&follow->coords, &wl_trail_at[ring]);
+            HuVecCopy3F(&follow->rot, &wl_trail_dir[ring]);
+            HuVecCopy3F(&wl_trail_at[ring], &lead->coords);
+            HuVecCopy3F(&wl_trail_dir[ring], &lead->rot);
+            ring = (ring + 1) % WL_TRAIL;
+
+            for (j = 0; j < wl_hit_count[leg]; j++) {
+                s16 space = wl_hits[leg][j];
+
+                if (HuVecDistance(&lead->coords, wl_space(space)) >= radius) {
+                    continue;
+                }
+                for (p = 0; p < 4; p++) {
+                    Object* o = GwPlayer[p].player_obj;
+                    f32 dx;
+                    f32 dz;
+                    f32 d;
+
+                    if (p == skip || (mask & (1 << p)) ||
+                        MBMasuLinkMasuIdGet(GwPlayer[p].clink, GwPlayer[p].cidx) != space) {
+                        continue;
+                    }
+                    mask |= 1 << p;
+                    MBPlayerVibrate(p, 3);
+                    // Knocked away from the train, then gone until it is over; sent to the start.
+                    dx = o->coords.x - lead->coords.x;
+                    dz = o->coords.z - lead->coords.z;
+                    d = sqrtf(dx * dx + dz * dz);
+                    if (d < 1.0f) {
+                        dx = 1.0f;
+                        dz = 0.0f;
+                        d = 1.0f;
+                    }
+                    HuVecCopy3F(&wl_fly_from[p], &o->coords);
+                    wl_fly_to[p].x = o->coords.x + dx / d * 100.0f * WL_UNIT;
+                    wl_fly_to[p].y = o->coords.y;
+                    wl_fly_to[p].z = o->coords.z + dz / d * 100.0f * WL_UNIT;
+                    wl_fly_frame[p] = 30;
+                    MBMoveMasuSet(p, 0, 0);
+                }
+            }
+            wl_fly_step();
+            if (rider >= 0) {
+                Object* o = GwPlayer[rider].player_obj;
+
+                o->coords.x = wl_car->coords.x;
+                o->coords.y = wl_car->coords.y + 7.0f * WL_UNIT;
+                o->coords.z = wl_car->coords.z;
+                HuVecCopy3F(&o->rot, &wl_car->rot);
+            }
+            HuPrcVSleep();
+        }
+    }
+    GwSystem.boardData.bytes[16] = forward ? (stop + 1) % 3 : leg;
+    for (k = 0; k < 30; k++) {
+        wl_fly_step();
+        HuPrcVSleep();
+    }
+    return mask;
+}
+
+// The players the train knocked off, at the start: shown falling onto it, then the camera back.
+static void wl_show_hits(u32 mask) {
+    Vec* start = wl_space(WL_START);
+    s32 p;
+    s32 k;
+
+    wl_fade_out();
+    MBCameraFocusModeSet(2);
+    MBCameraFocusStaticPosSet(start);
+    MBCameraPos3DSet(start);
+    HuPrcSleep(5);
+    wl_fade_in();
+    for (p = 0; p < 4; p++) {
+        if (mask & (1 << p)) {
+            Object* o = GwPlayer[p].player_obj;
+
+            o->coords.x = start->x + wl_landing[p][0] * WL_UNIT;
+            o->coords.y = start->y + 120.0f * WL_UNIT;
+            o->coords.z = start->z + wl_landing[p][1] * WL_UNIT;
+            wl_player_shown(p, 1);
+        }
+    }
+    for (k = 1; k <= 10; k++) {
+        for (p = 0; p < 4; p++) {
+            if (mask & (1 << p)) {
+                GwPlayer[p].player_obj->coords.y = start->y + 120.0f * WL_UNIT * (1.0f - k / 10.0f);
+            }
+        }
+        HuPrcVSleep();
+    }
+    HuPrcSleep(60);
+    wl_fade_out();
+    for (p = 0; p < 4; p++) {
+        if (mask & (1 << p)) {
+            MBPlayerPosFixSet(p, 0);
+        }
+    }
+    wl_camera_back();
+    wl_fade_in();
+}
+
+// A station (spaces 174, 176, 178), passed with the train there: 5 coins to ride one leg, forward or back, off at the
+// station beside its new stop, the walk going on from there. The train runs over who stands on its track.
+static void WlStation(void) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    s16 space = MBMasuCurGet();
+    s32 stop = WL_STOP;
+    Process* proc;
+    Vec to;
+    s32 forward;
+    u32 mask;
+
+    if (cur >= 4 || space != wl_stations[stop]) {
+        return;
+    }
+    func_800DBEC0_shared_board(cur);
+    MBPlayerMotionSet(-1, -1, 2);
+    func_800ED20C_shared_board(-1, 8, wl_faces[stop]);
+    proc = HuPrcCurrentGet();
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.6f));
+    HuPrcChildWait();
+    if (me->coin < 5) {
+        wl_say(-1, 0x675);
+    } else if (wl_ask(-1, 0x66F, me->coin < 25) != 0) {
+        wl_say(-1, 0x670);
+    } else {
+        MBCoinChangeCreate(cur, -5);
+        MBCoinTakeCreate(cur, -5);
+        HuPrcSleep(30);
+        to.x = wl_car->coords.x;
+        to.y = wl_car->coords.y + 7.0f * WL_UNIT;
+        to.z = wl_car->coords.z;
+        wl_jump(me->player_obj, &to, 20, 15.0f * WL_UNIT);
+        HuPrcSleep(10);
+        wl_say(-1, 0x671);
+        // MP2's flipping block, forward or back, is a toss here for now.
+        forward = rand8() & 1;
+        wl_say(-1, forward ? 0x672 : 0x673);
+        mask = wl_train_run(forward, cur, cur);
+        if (mask != 0) {
+            wl_show_hits(mask);
+        }
+        wl_say(-1, 0x674);
+        stop = WL_STOP;
+        wl_jump(me->player_obj, wl_space(wl_stations[stop]), 20, 15.0f * WL_UNIT);
+        MBMoveMasuSet(cur, wl_station_at[stop][0], wl_station_at[stop][1]);
+    }
+    func_800DB884_shared_board(cur);
+    proc = HuPrcCurrentGet();
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.3f));
+    HuPrcChildWait();
+}
+
+// The happening (its ? spaces): the train runs on a leg, over anyone on its track, the lander too.
+static void wl_happening(void) {
+    u32 mask;
+
+    wl_fade_out();
+    MBCameraFocusModeSet(4);
+    MBCameraFocusVecSet(&wl_engine->coords);
+    MBCameraPos3DSet(&wl_engine->coords);
+    HuPrcSleep(5);
+    wl_fade_in();
+    mask = wl_train_run(1, -1, -1);
+    if (mask != 0) {
+        wl_show_hits(mask);
+    } else {
+        wl_fade_out();
+        wl_camera_back();
+        wl_fade_in();
+    }
+}
+
+// The Hootenanny (space 171, passed): 20 coins to bring every other player to it.
+static void WlHootenanny(void) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    Vec* hoot = wl_space(MBMasuCurGet());
+    Process* proc;
+    s32 p;
+    s32 k;
+
+    if (cur >= 4) {
+        return;
+    }
+    func_800DBEC0_shared_board(cur);
+    MBPlayerMotionSet(-1, -1, 2);
+    func_800ED20C_shared_board(-1, 8, 152);
+    proc = HuPrcCurrentGet();
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.6f));
+    HuPrcChildWait();
+    if (me->coin < 20) {
+        wl_say(-1, 0xF0);
+    } else if (wl_ask(-1, 0xEF, 0) != 0) {
+        wl_say(-1, 0xF1);
+    } else {
+        MBCoinChangeCreate(cur, -20);
+        MBCoinTakeCreate(cur, -20);
+        HuPrcSleep(30);
+        wl_say(-1, 0xF2);
+        wl_fade_out();
+        for (p = 0, k = 1; p < 4; p++) {
+            Object* o = GwPlayer[p].player_obj;
+
+            if (p == cur) {
+                continue;
+            }
+            MBMoveMasuSet(p, me->clink, me->cidx);
+            o->coords.x = hoot->x + wl_gather[k][0] * WL_UNIT;
+            o->coords.y = hoot->y;
+            o->coords.z = hoot->z + wl_gather[k][1] * WL_UNIT;
+            k++;
+        }
+        wl_fade_in();
+        wl_say(-1, 0xF3);
+        HuPrcSleep(30);
+    }
+    func_800DB884_shared_board(cur);
+    proc = HuPrcCurrentGet();
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.3f));
+    HuPrcChildWait();
+}
+
+// The guest's own events that are ported, by the guest's routine's address: MP3's in their place.
+static void (*guest_own_event(u32 fn))(void) {
+    if (guest_read == WESTERN_LAND) {
+        switch (fn) {
+            case 0x80110794:
+                return WlStation;
+            case 0x8010FD84:
+                return WlHootenanny;
+        }
+    }
+    return NULL;
+}
+
 static void western_land_setup(GuestBoard* g) {
     wl_engine = guest_model(0x74);
     wl_car = guest_model(0x75);
     wl_train_place();
+    guest_happening = wl_happening;
     combined_board_trace(13, WL_STOP, MBMasuLinkMasuIdGet(wl_tracks[WL_STOP], 0), wl_car != NULL);
 }
 
@@ -978,6 +1411,7 @@ static void guest_object_setup(GuestBoard* g) {
     if (g->banks > 0) {
         MB1_BankCoinCreateAll();
     }
+    guest_happening = NULL;
     if (guest_read == WESTERN_LAND) {
         western_land_setup(g);
     }

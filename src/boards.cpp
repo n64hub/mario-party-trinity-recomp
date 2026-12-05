@@ -472,6 +472,23 @@ extern "C" void combined_board_slot(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = guest;
 }
 
+// combined_board_message(id, char text[256]): MP2's message id as MP3's window draws it, for a guest board's own events
+// (a 0x11 in it is MP3's insert 0: the caller gives the player's name). 0, with no MP2 ROM.
+extern "C" void combined_board_message(uint8_t* rdram, recomp_context* ctx) {
+    const int id = (int)(int32_t)ctx->r4;
+    const gpr text = ctx->r5;
+    if (guest_rom.empty()) {
+        MEM_B(0, text) = 0;
+        ctx->r2 = 0;
+        return;
+    }
+    std::string s = mp2_message(id);
+    if (s.size() > 255) s.resize(255);
+    for (size_t i = 0; i < s.size(); i++) MEM_B(i, text) = (int8_t)s[i];
+    MEM_B(s.size(), text) = 0;
+    ctx->r2 = 1;
+}
+
 // combined_board_pick(guest): board select's pick, the guest board for the party (0: MP3's own), but for a test's.
 extern "C" void combined_board_pick(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
