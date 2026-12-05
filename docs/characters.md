@@ -70,8 +70,12 @@ stand-in's picture. It points the copy of dir 0's entries DataRead keeps in RAM 
 of the dir it holds; 0x800D81D4: the copy), when that copy is dir 0's. As the minigame ends, it puts both back.
 
 Bowser's Chance Time (MP2's overlay 0x34, for the Bowser Bomb) has names of its own in its overlay's data, ROM
-0x2672E0 (DK, 4 bytes) to 0x267304 (MARIO, 8 bytes each). The overlay is read from the ROM after the handover, so the
-same writes give the slot a stand-in plays the stand-in's name there ("WALUIGI" just fits in 8 bytes). A stand-in never
+0x2672E0 (DK, 4 bytes) to 0x267304 (MARIO, 8 bytes each; VRAM 0x801101E0, pointed at by a table at 0x801100C8). It
+copies them with sprintf into the arguments of the messages whose blocks name players (0x801107C8, 0x80110818,
+0x80110828), not into its other lines (Bowser's "not enough Coins" names nobody). The overlay is read from the ROM
+after the handover, so the same writes give the slot a stand-in plays the stand-in's name there ("WALUIGI" just fits
+in 8 bytes): with Waluigi and Daisy in Mario's, Luigi's, Peach's and Yoshi's slots, the table in RDRAM during the scene
+reads DK, WARIO, DAISY, WALUIGI, DAISY, WALUIGI. A stand-in never
 plays DK's slot, whose 4 bytes are too short: it takes the first of the six nobody has, and four players leave one of
 the first five free.
 
