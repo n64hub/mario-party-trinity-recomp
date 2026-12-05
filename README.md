@@ -19,10 +19,11 @@ from the three games' own recomps, each at its own pin.
   goes back to the board. MP2's picks count in MP3's rule against repeating a recent minigame. A Daisy or Waluigi
   player plays an MP2 minigame as an MP2 character nobody else in the party is, and the minigame's text says their
   own name where it names a player (who won).
-- **Mario Party 1 in the program (Linux build).** MP1 boots with the others and parks, and an MP3 party's
-  free-for-all, 1 vs 3 or 2 vs 2 minigame can be played as one of MP1's own, with MP3's players, its coins going back
-  to the board. The roulettes don't draw MP1's minigames yet: `COMBINED_MP1_MINIGAME=<MP1's minigame id>` plays one in
-  place of whatever the roulette lands on, for testing.
+- **MP1's minigames in an MP3 party.** MP1 boots with the others and parks. MP3's free-for-all, 1 vs 3
+  and 2 vs 2 roulettes also draw MP1's minigames of their kind, each shown by its own name: one they land on is played
+  in MP1, with MP3's players, its coins going back to the board, and counts against repeats as MP3's own do. The 18
+  MP1 minigames MP2 remade (Bumper Balls, Face Lift, Bobsled Run...) count once, as MP2's version. MP1's 1-player
+  minigames have no roulette of their kind in MP3, so they are not in the pools.
 - **MP2's Bowser Bomb as an MP3 item**, an Item minigame's prize: held in a slot with its icon, never used from the
   item menu (which says why) nor by a computer player. At the round's end, on a board with Baby Bowser, Bowser comes
   from his space, rolls three dice and takes every coin of each player he passes. MP1's and MP3's boards have no Baby
@@ -36,7 +37,6 @@ from the three games' own recomps, each at its own pin.
 
 In no set order, and without dates:
 
-- MP1's minigames in the roulettes (an MP1 minigame MP2 remade counts once).
 - Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, voice, MP1's names and the
   names some MP2 minigames draw as pictures (Slot Car Derby's).
 - MP2's and MP1's boards, rebuilt in MP3.
@@ -58,8 +58,8 @@ on Windows and `~/.config/MarioPartyTrinityRecompiled` on Linux (or beside it, w
 from a Mario Party 3: Recompiled install's: nothing is copied from that one, so the first start asks for MP3's ROM
 again. The name is set in one place, `cmake/inject.cmake`. To run it, put `marioparty2.us.z64` and
 `marioparty.us.z64` beside it (in the directory it is run from), or set `COMBINED_MP2_ROM` and `COMBINED_MP1_ROM` to
-their paths. `COMBINED_MP2=0` plays MP3's minigames alone, `COMBINED_MP2=2` MP2's alone, and `COMBINED_MP1=0`
-leaves MP1 out (for testing).
+their paths. `COMBINED_MP2=0` plays MP3's minigames alone, `COMBINED_MP2=2` MP2's alone, `COMBINED_MP1=0`
+leaves MP1 out, and `COMBINED_MP1=2` with `COMBINED_MP2=0` MP1's alone where it has them (for testing).
 
 ### Linux
 
