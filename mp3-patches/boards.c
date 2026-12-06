@@ -1904,7 +1904,8 @@ static void yti_face(Object* o, s16 space) {
 }
 
 // The swap (every ? space's, landed on): Toad and Bowser fly over the sea to each other's stand, and the star moves to
-// Toad's island. MP1 has a Cheep Cheep carry Toad; here they leap.
+// Toad's island. MP1 has a Cheep Cheep carry Toad; here they leap. Toad is the star's guide MP3 puts at its stand
+// (MB1_StarGuideCreate's, its first in D_8011FA70).
 static void yti_happening(void) {
     s32 from = YTI_STAR;
     Object* toad = D_8011FA70_ChillyWaters;
@@ -1954,6 +1955,7 @@ static void yti_happening(void) {
     MBMasuTypeSet(yti_place[from], 0);
     yti_star_set();
     MB1Ev_StarMasuInit();
+    func_800EBDAC_shared_board(); // the spaces drawn by their types again: the star's where it is now
     if (toad != NULL) {
         yti_face(toad, yti_place[from ^ 1]);
     }
