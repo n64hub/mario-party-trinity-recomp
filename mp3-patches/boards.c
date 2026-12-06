@@ -1,11 +1,11 @@
-// The combined program's: a board from MP2 played in MP3 (src/boards.cpp is the program's side, which reads the board
-// from MP2's ROM). MP3 plays it in Chilly Waters' overlay (its board 0), the host, whose setup is replaced here while a
+// The combined program's: a board from MP2 or MP1 played in MP3 (src/boards.cpp is the program's side, which reads the
+// board from its game's ROM). MP3 plays it in Chilly Waters' overlay (its board 0), the host, whose setup is replaced here while a
 // guest board is chosen: the guest's background and spaces in place of Chilly Waters', its stars, Toads, Boo and bank
 // where the guest has them, and its paths' joins and forks as MP3 events. The party, its items, characters and rules
 // are MP3's. tools/mp3_patches.sh adds this file to MP3's patches for the combined program only.
 //
-// MP2's ROM is in MP3's cartridge space past MP3's own (src/boards.cpp), so MP3's own reading of its files and
-// backgrounds reads the guest's at the addresses combined_board_info gives.
+// MP2's and MP1's ROMs are in MP3's cartridge space past MP3's own (src/boards.cpp), so MP3's own reading of its files
+// and backgrounds reads the guest's at the addresses combined_board_info gives.
 
 #include "patches.h"
 #include "game/board.h"
@@ -1280,6 +1280,384 @@ static void WlHootenanny(void) {
     HuPrcChildWait();
 }
 
+// ---- DK's Jungle Adventure's own (MP1's overlay at 0x2418A0, its board's): three Whomps, each blocking one of a fork's
+// two paths, which a player passes for 10 coins; two gates a player with 20 coins opens; and the boulder (its ? spaces),
+// which runs down whoever stands on its path. MP1's as MP3 code on MP3's rules, their text MP1's own. MP1's Koopa (a
+// coin bonus at the start) and Bowser's visit are its rules, not MP3's, so they stay out.
+#define DK_JUNGLE 2
+#define DK_UNIT 5.0f
+#define DK_WHOMPS ((u8)GwSystem.boardData.bytes[17]) // each Whomp's place (bit w): 1 blocking its fork's right path
+
+static const s16 dk_whomp_at[3] = { 116, 126, 133 };                // its fork's space, which it faces
+static const s8 dk_whomp_paths[3][2] = { { 1, 3 }, { 14, 15 }, { 5, 6 } };
+static const s16 dk_whomp_place[3][2] = { { 0x68, 0x65 }, { 0x66, 0x6C }, { 0x67, 0x5E } }; // blocking left, right
+// Passing a path's first space: the Whomp moves to block it (space, Whomp, place).
+static const s16 dk_whomp_pass[6][3] = { { 69, 0, 1 }, { 72, 0, 0 }, { 56, 1, 1 }, { 66, 1, 0 }, { 26, 2, 1 }, { 37, 2, 0 } };
+
+static const s16 dk_gate_at[2] = { 122, 123 };                      // the space before it
+static const s8 dk_gate_paths[2][2] = { { 0xB, 0xA }, { 8, 0x10 } }; // through it, past it
+static const s16 dk_gate_stand[2] = { 0x64, 0x63 };
+
+#define DK_BOULDER_PATH 17 // the boulder's path, past the ? spaces it is on, to its end (space 73)
+#define DK_BOULDER_TRACK 12 // where it rolls (spaces 0 to 7), above that path
+
+static Object* dk_whomp[3];
+static Object* dk_gate[2];
+static f32 dk_gate_full[2];
+static f32 dk_gate_to[2];
+static s32 dk_moving;
+
+// A guest model at a scale of its own (MP1 sets its pieces' after making them).
+static Object* dk_model(s32 index, f32 scale) {
+    Object* o = guest_model(index);
+
+    if (o != NULL) {
+        o->scale.x *= scale;
+        o->scale.y *= scale;
+        o->scale.z *= scale;
+    }
+    return o;
+}
+
+static Vec* dk_whomp_to(s32 w) {
+    return wl_space(dk_whomp_place[w][(DK_WHOMPS >> w) & 1]);
+}
+
+// The board's moving pieces: each Whomp walks to its place, then faces its fork; each gate rises or sinks to its height.
+static void dk_mover(void) {
+    s32 busy = 1;
+    s32 w;
+
+    while (busy) {
+        busy = 0;
+        for (w = 0; w < 3; w++) {
+            Object* o = dk_whomp[w];
+            Vec* to = dk_whomp_to(w);
+            f32 d;
+
+            if (o == NULL) {
+                continue;
+            }
+            d = HuVecDistance(to, &o->coords);
+            if (d > 0.5f) {
+                f32 step = 2.0f * DK_UNIT;
+
+                MBVecDirGet(to, &o->coords, &o->rot);
+                if (step > d) {
+                    step = d;
+                }
+                o->coords.x += (to->x - o->coords.x) * step / d;
+                o->coords.y += (to->y - o->coords.y) * step / d;
+                o->coords.z += (to->z - o->coords.z) * step / d;
+                busy = 1;
+            } else {
+                MBVecDirGet(wl_space(dk_whomp_at[w]), &o->coords, &o->rot);
+            }
+        }
+        for (w = 0; w < 2; w++) {
+            Object* o = dk_gate[w];
+            f32 step = dk_gate_full[w] * 0.05f;
+
+            if (o == NULL || o->scale.y == dk_gate_to[w]) {
+                continue;
+            }
+            if (o->scale.y < dk_gate_to[w]) {
+                o->scale.y = o->scale.y + step < dk_gate_to[w] ? o->scale.y + step : dk_gate_to[w];
+            } else {
+                o->scale.y = o->scale.y - step > dk_gate_to[w] ? o->scale.y - step : dk_gate_to[w];
+            }
+            busy = 1;
+        }
+        HuPrcVSleep();
+    }
+    dk_moving = 0;
+    omDelPrcObj(NULL);
+}
+
+static void dk_move(void) {
+    if (!dk_moving) {
+        dk_moving = 1;
+        omAddPrcObj(dk_mover, 0x4800, 0, 0);
+    }
+}
+
+static void dk_move_wait(void) {
+    dk_move();
+    while (dk_moving) {
+        HuPrcVSleep();
+    }
+}
+
+static void dk_turn_to(s16 space) {
+    Process* proc;
+
+    func_800DBEC0_shared_board(GwSystem.current_player_index);
+    MBPlayerMotionSet(-1, -1, 2);
+    func_800ED20C_shared_board(-1, 8, space);
+    proc = HuPrcCurrentGet();
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.6f));
+    HuPrcChildWait();
+}
+
+static void dk_turn_back(void) {
+    Process* proc;
+
+    func_800DB884_shared_board(GwSystem.current_player_index);
+    proc = HuPrcCurrentGet();
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.3f));
+    HuPrcChildWait();
+}
+
+// A Whomp's fork (passed): its free path, or with 10 coins the path it blocks, paid for, the Whomp stepping aside.
+static void DkWhomp(void) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    s16 space = MBMasuCurGet();
+    s32 w;
+    s32 blocked;
+    s32 free;
+    s32 path;
+
+    for (w = 0; w < 3 && dk_whomp_at[w] != space; w++) {
+    }
+    if (w == 3 || cur >= 4) {
+        return;
+    }
+    blocked = dk_whomp_paths[w][(DK_WHOMPS >> w) & 1];
+    free = dk_whomp_paths[w][((DK_WHOMPS >> w) & 1) ^ 1];
+    combined_board_trace(22, space, blocked, me->coin);
+    if (me->coin < 10) {
+        dk_turn_to(dk_whomp_place[w][(DK_WHOMPS >> w) & 1]);
+        wl_say(-1, 0x18B);
+        dk_turn_back();
+        MBMoveNextMasuSet(-1, free, 0);
+        return;
+    }
+    path = guest_choose(dk_whomp_paths[w][0], dk_whomp_paths[w][1]);
+    if (path != blocked) {
+        return;
+    }
+    dk_turn_to(dk_whomp_place[w][(DK_WHOMPS >> w) & 1]);
+    if (wl_ask(-1, 0x187, 0) == 0) {
+        MBCoinChangeCreate(cur, -10);
+        MBCoinTakeCreate(cur, -10);
+        HuPrcSleep(30);
+        wl_say(-1, 0x188);
+        GwSystem.boardData.bytes[17] = DK_WHOMPS ^ (1 << w);
+        dk_move_wait();
+        MBMoveNextMasuSet(-1, blocked, 0);
+    } else {
+        wl_say(-1, 0x189);
+        MBMoveNextMasuSet(-1, free, 0);
+    }
+    dk_turn_back();
+}
+
+// A path's first space past a Whomp's fork (passed): the Whomp moves behind the player, to block that path.
+static void DkWhompPass(void) {
+    s16 space = MBMasuCurGet();
+    s32 i;
+
+    for (i = 0; i < 6; i++) {
+        if (dk_whomp_pass[i][0] == space) {
+            s32 w = dk_whomp_pass[i][1];
+
+            GwSystem.boardData.bytes[17] = (DK_WHOMPS & ~(1 << w)) | (dk_whomp_pass[i][2] << w);
+            dk_move();
+            return;
+        }
+    }
+}
+
+// A gate (the space before it, passed): with 20 coins it opens and the player picks a way, through it or past it;
+// without, the way past it. Nothing is paid.
+static void DkGate(void) {
+    GW_PLAYER* me = &GwPlayer[GwSystem.current_player_index];
+    s16 space = MBMasuCurGet();
+    s32 g = space == dk_gate_at[1];
+
+    combined_board_trace(23, space, g, me->coin);
+    if (GwSystem.current_player_index >= 4) {
+        return;
+    }
+    if (me->coin < 20) {
+        dk_turn_to(dk_gate_stand[g]);
+        wl_say(-1, 0x186);
+        dk_turn_back();
+        MBMoveNextMasuSet(-1, dk_gate_paths[g][1], 0);
+        return;
+    }
+    dk_gate_to[g] = 0.0f;
+    dk_move_wait();
+    guest_choose(dk_gate_paths[g][0], dk_gate_paths[g][1]);
+    dk_gate_to[g] = dk_gate_full[g];
+    dk_move();
+}
+
+// The boulder (every ? space's, landed on): it rolls down its track, and each player on its path runs from it, ahead
+// of it to the path's end. With nobody on the path, nothing happens.
+static s8 dk_runner[4];
+
+static void dk_run_step(u32 who, f32 speed) {
+    s32 n = D_80105218_shared_board[DK_BOULDER_PATH].chainIndicies;
+    s32 p;
+
+    for (p = 0; p < 4; p++) {
+        Object* o = GwPlayer[p].player_obj;
+        Vec* to;
+        f32 d;
+
+        if (!(who & (1 << p)) || dk_runner[p] < 0 || dk_runner[p] >= n - 1) {
+            continue;
+        }
+        to = wl_space(MBMasuLinkMasuIdGet(DK_BOULDER_PATH, dk_runner[p] + 1));
+        d = HuVecDistance(to, &o->coords);
+        MBVecDirGet(to, &o->coords, &o->rot);
+        if (d <= speed) {
+            HuVecCopy3F(&o->coords, to);
+            if (++dk_runner[p] == n - 1) {
+                MBPlayerMotionSet(p, -1, 2);
+            }
+        } else {
+            o->coords.x += (to->x - o->coords.x) * speed / d;
+            o->coords.y += (to->y - o->coords.y) * speed / d;
+            o->coords.z += (to->z - o->coords.z) * speed / d;
+        }
+    }
+}
+
+static void dk_happening(void) {
+    s16 space = MBMasuCurGet();
+    s32 n = D_80105218_shared_board[DK_BOULDER_PATH].chainIndicies;
+    Object* boulder;
+    u32 mask = 0;
+    u32 running = 0;
+    s32 left;
+    s32 i;
+    s32 k;
+    s32 p;
+
+    for (p = 0; p < 4; p++) {
+        s16 at = MBMasuLinkMasuIdGet(GwPlayer[p].clink, GwPlayer[p].cidx);
+
+        dk_runner[p] = -1;
+        for (i = 0; i < n; i++) {
+            if (MBMasuLinkMasuIdGet(DK_BOULDER_PATH, i) == at) {
+                dk_runner[p] = i;
+                mask |= 1 << p;
+                break;
+            }
+        }
+    }
+    combined_board_trace(24, space, mask, 0);
+    if (mask == 0) {
+        wl_say(-1, 0x194);
+        return;
+    }
+    boulder = dk_model(0x26, 0.8f);
+    if (boulder == NULL) {
+        return;
+    }
+    HuVecCopy3F(&boulder->coords, wl_space(MBMasuLinkMasuIdGet(DK_BOULDER_TRACK, 0)));
+    wl_fade_out();
+    MBCameraFocusModeSet(4);
+    MBCameraFocusVecSet(&boulder->coords);
+    MBCameraPos3DSet(&boulder->coords);
+    HuPrcSleep(5);
+    wl_fade_in();
+    HuPrcSleep(30);
+    left = D_80105218_shared_board[DK_BOULDER_TRACK].chainIndicies;
+    for (i = 1; i < left; i++) {
+        Vec from;
+        Vec* to = wl_space(MBMasuLinkMasuIdGet(DK_BOULDER_TRACK, i));
+        s32 steps;
+
+        HuVecCopy3F(&from, &boulder->coords);
+        steps = (s32)(HuVecDistance(to, &from) / (2.5f * DK_UNIT));
+        if (steps < 1) {
+            steps = 1;
+        }
+        MBVecDirGet(to, &from, &boulder->rot);
+        for (k = 1; k <= steps; k++) {
+            f32 t = (f32)k / steps;
+            // From its next-to-last place it bounds to its last.
+            f32 hop = i == left - 1 ? 4.0f * t * (1.0f - t) * 38.0f * DK_UNIT : 0.0f;
+
+            boulder->coords.x = from.x + (to->x - from.x) * t;
+            boulder->coords.y = from.y + (to->y - from.y) * t + hop;
+            boulder->coords.z = from.z + (to->z - from.z) * t;
+            boulder->rot.x += 12.0f;
+            for (p = 0; p < 4; p++) {
+                if ((mask & ~running & (1 << p)) &&
+                    HuVecDistance(&boulder->coords, &GwPlayer[p].player_obj->coords) < 310.0f * DK_UNIT) {
+                    running |= 1 << p;
+                    MBPlayerVibrate(p, 3);
+                    MBPlayerMotionSet(p, 1, 2);
+                }
+            }
+            dk_run_step(running, 3.0f * DK_UNIT);
+            HuPrcVSleep();
+        }
+    }
+    MBModelKill(boulder);
+    // Whoever it hasn't reached runs too, and all on to the path's end.
+    for (p = 0; p < 4; p++) {
+        if (mask & ~running & (1 << p)) {
+            MBPlayerMotionSet(p, 1, 2);
+        }
+    }
+    for (k = 0; k < 600; k++) {
+        s32 busy = 0;
+
+        dk_run_step(mask, 3.0f * DK_UNIT);
+        for (p = 0; p < 4; p++) {
+            busy |= dk_runner[p] >= 0 && dk_runner[p] < n - 1;
+        }
+        if (!busy) {
+            break;
+        }
+        HuPrcVSleep();
+    }
+    wl_fade_out();
+    for (p = 0; p < 4; p++) {
+        if (mask & (1 << p)) {
+            MBPlayerMotionSet(p, -1, 2);
+            MBMoveMasuSet(p, 9, 0);
+        }
+    }
+    for (p = 0; p < 4; p++) {
+        if (mask & (1 << p)) {
+            MBPlayerPosFixSet(p, 0);
+        }
+    }
+    combined_board_trace(25, space, mask, MBMasuLinkMasuIdGet(9, 0));
+    wl_camera_back();
+    wl_fade_in();
+}
+
+static void dk_setup(GuestBoard* g) {
+    s32 w;
+
+    for (w = 0; w < 3; w++) {
+        dk_whomp[w] = dk_model(0xA, 0.8f);
+        if (dk_whomp[w] != NULL) {
+            HuVecCopy3F(&dk_whomp[w]->coords, dk_whomp_to(w));
+            MBVecDirGet(wl_space(dk_whomp_at[w]), &dk_whomp[w]->coords, &dk_whomp[w]->rot);
+        }
+    }
+    for (w = 0; w < 2; w++) {
+        dk_gate[w] = guest_model(0x29);
+        dk_gate_full[w] = dk_gate_to[w] = dk_gate[w] != NULL ? dk_gate[w]->scale.y : 0.0f;
+        if (dk_gate[w] != NULL) {
+            HuVecCopy3F(&dk_gate[w]->coords, wl_space(dk_gate_stand[w]));
+            MBVecDirGet(wl_space(dk_gate_at[w]), &dk_gate[w]->coords, &dk_gate[w]->rot);
+        }
+    }
+    dk_moving = 0;
+    guest_happening = dk_happening;
+    combined_board_trace(13, DK_WHOMPS, dk_whomp[0] != NULL, dk_gate[0] != NULL);
+}
+
 // The guest's own events that are ported, by the guest's routine's address: MP3's in their place.
 static void (*guest_own_event(u32 fn))(void) {
     if (guest_read == WESTERN_LAND) {
@@ -1288,6 +1666,19 @@ static void (*guest_own_event(u32 fn))(void) {
                 return WlStation;
             case 0x8010FD84:
                 return WlHootenanny;
+        }
+    }
+    if (guest_read == DK_JUNGLE) {
+        switch (fn) {
+            case 0x800F7A1C:
+            case 0x800F7C6C:
+            case 0x800F7EC0:
+                return DkWhomp;
+            case 0x800F8248:
+                return DkWhompPass;
+            case 0x800F8FC4:
+            case 0x800F91B4:
+                return DkGate;
         }
     }
     return NULL;
@@ -1470,6 +1861,9 @@ static void guest_object_setup(GuestBoard* g) {
     guest_happening = NULL;
     if (guest_read == WESTERN_LAND) {
         western_land_setup(g);
+    }
+    if (guest_read == DK_JUNGLE) {
+        dk_setup(g);
     }
     test_start(g);
     func_800EBDAC_shared_board();
