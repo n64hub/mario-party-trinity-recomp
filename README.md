@@ -60,6 +60,14 @@ In no set order, and without dates:
 - The game's own look, once the rest is in.
 - Online play across the games.
 
+## Docs
+
+- `docs/decisions.md`: the design decisions, one a line, with what is not built yet and the open questions. A
+  change that makes a design call adds it there.
+- `docs/boards.md`: how another game's board is rebuilt in MP3, and how to test one.
+- `docs/menus.md`: MP3's menus and how they grow to hold every board and minigame.
+- `docs/characters.md`: Daisy and Waluigi in the guest games.
+
 ## Building and running
 
 No ROM, nor anything made from one, is kept here or goes into git. Bring your own (US) and put them at
