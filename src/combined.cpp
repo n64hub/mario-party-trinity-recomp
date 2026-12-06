@@ -68,6 +68,9 @@
 //   COMBINED_MP1_MINIGAME   for a test, MP1's minigames played in turn, each for an MP1 one of its kind the roulette
 //                           lands on: their IDs, comma- or colon-separated (0x1E:0x07: Bumper Balls, Hot Bob-omb)
 //   COMBINED_MP1_ROM       MP1's ROM, over the one the launcher stored
+//   COMBINED_ROULETTE       for a test, each roulette's entries in turn: a game each (1 MP1, 2 MP2, 3 MP3), comma- or
+//                           slash-separated, an entry drawn from that game's pool of the kind, or game:ID for that
+//                           minigame (3/2:0x0F/1:0x11 in a 1 vs 3 one: one of MP3's, MP2's Bowl Over and MP1's)
 //   COMBINED_ROOM_ALL       1: every guest minigame open in the Mini-Game Room, for a test
 //   COMBINED_GOTO_TRACE     1: each of MP3's overlay changes on stderr
 //
@@ -84,6 +87,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <set>
 #include <span>
@@ -94,6 +98,7 @@
 #include "ultramodern/ultra64.h"
 #include "ultramodern/ultramodern.hpp"
 #include "librecomp/game.hpp"
+#include "librecomp/overlays.hpp"
 #include "librecomp/rsp.hpp"
 #include "roms.h"
 
@@ -1184,6 +1189,19 @@ namespace recompui::renderer {
 }
 #endif
 
+// For src/logos.cpp, which runs MP2's picture decoder from MP3's thread: f run with MP2's code tables in place of MP3's
+// (the slot switch's overlays alone, nothing else of MP2's), for a call the decoder makes through a pointer, which finds
+// its function in the tables of the running game; false, and f not run, unless MP2 is parked.
+bool combined_with_mp2_tables(const std::function<void()>& f) {
+    if (mp2_state != Guest::Parked) {
+        return false;
+    }
+    recomp::overlays::swap_slot(0, 1);
+    f();
+    recomp::overlays::swap_slot(1, 0);
+    return true;
+}
+
 // MP2's engine (a newer pin than MP3's) applies its Input Lag setting (input_lag.cpp) through its runtime's present at
 // the swap and its frontend's newest frame first, which MP3's runtime and RecompFrontend have no calls for yet. MP3's
 // runtime and renderer run every game here, by MP3's settings, so MP2's calls do nothing; weak, as above.
@@ -1210,6 +1228,31 @@ extern "C" void combined_roulette_mp1(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     const int kind = (int32_t)ctx->r4; // enums.h's MINIGAME_4P, MINIGAME_1V3, MINIGAME_2V2, MINIGAME_ITEM
     ctx->r2 = mp1_state == Guest::Off || kind < 0 || kind > 3 || pools() == 2 ? 0 : mp1_pools();
+}
+
+// combined_roulette_test(i): COMBINED_ROULETTE's entry i, (game << 16) | (ID + 1), the ID + 1 0 for any of the game's;
+// 0 for an entry it leaves to chance.
+extern "C" void combined_roulette_test(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    static const std::vector<int32_t> entries = [] {
+        std::vector<int32_t> out;
+        for (const char* at = std::getenv("COMBINED_ROULETTE"); at != nullptr && *at != '\0';) {
+            char* end = nullptr;
+            const long game = std::strtol(at, &end, 0);
+            long id = -1;
+            if (*end == ':') {
+                id = std::strtol(end + 1, &end, 0);
+            }
+            out.push_back(game >= 1 && game <= 3 ? (int32_t)((game << 16) | (id + 1)) : 0);
+            at = *end == ',' || *end == '/' ? end + 1 : end;
+            if (end == at && *at != '\0') {
+                break; // not a number
+            }
+        }
+        return out;
+    }();
+    const int32_t i = (int32_t)ctx->r4;
+    ctx->r2 = i >= 0 && i < (int32_t)entries.size() ? entries[i] : 0;
 }
 
 // combined_roulette_landed(game, id): the minigame it landed on, its game (2 MP2, 1 MP1) and ID, or 0 for MP3's.
