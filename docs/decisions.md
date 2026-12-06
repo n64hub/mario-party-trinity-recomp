@@ -1,0 +1,80 @@
+# Design decisions
+
+What Mario Party Trinity: Recompiled is meant to be, one decision a line. ⚠ marks a decision that is not built yet,
+or only in part.
+
+**Keep it current.** A change that makes a design call (what a player sees or does, what is in or out) adds it
+here in the same change, and one that overturns a decision edits its line rather than adding a second. Numbers are
+never reused or renumbered, so a comment can point at one: a new decision takes the next free number, under its
+group.
+
+## The program
+
+1. One program plays every board and minigame of MP1, MP2 and MP3. MP3 is the host: its party, characters and rules.
+2. It is called Mario Party Trinity: Recompiled, with its own exe, settings and saves (the name is set once, in `cmake/inject.cmake`).
+3. It is a fourth repository that pulls in the three games' recomps at fixed versions, so their fixes carry over and the single games keep shipping.
+4. It must feel like one game: the switch to another game is hidden in a fade, with the same window, controls and filtering.
+5. MP1's and MP2's minigames are never rewritten: each plays in its own game's code inside the program. Each guest boots a stripped-down copy of its game and waits, parked, until it is needed.
+6. The games exchange values only when one hands over to the other (`src/combined.cpp`). Going in: players, teams and coins. Coming back: places, coins, items and Stars.
+7. All three ROMs are required. The launcher shows a row for each, takes them in any order, refuses a wrong file with a message, and keeps them in the program's own folder. Nothing from a ROM goes in git or a download.
+8. Out of scope: playing MP1 or MP2 on its own, rewriting guest minigames in MP3's engine, and custom PartyPlanner64/Legacy boards (not yet).
+9. Windows test builds go out as prereleases on the repository (no ROM in them), deleted once the work they test is on main.
+
+## Minigames
+
+10. Every MP1 and MP2 minigame is in MP3's roulette of its kind (4-player, 1 vs 3, 2 vs 2, Battle, Item, Duel), under its own name, and plays in its own game.
+11. The 18 minigames MP2 remade from MP1 are in twice, MP1's version and MP2's, each in its own game's kind.
+12. Each roulette entry shows its game's logo, which is also what tells the two versions apart.
+13. Picking is MP3's own, with no weighting by game, so MP3's own minigames come up about a third of the time. MP3's rule against recent repeats counts each version on its own.
+14. 4-player, 1 vs 3 and 2 vs 2 minigames pay what their own game pays, losers' losses included.
+15. Battle: the guest game's placings split MP3's pot on MP3's own results screen.
+16. Duel: the guest game plays with no wager, and MP3's board handles the stake.
+17. MP2's Item minigames pay an item. Nine of MP2's ten items exist in MP3; the Bowser Bomb came over as a new MP3 item.
+18. MP1's 14 1-player minigames are in MP3's Item roulette: the player plays alone for MP1's coins, won or lost, and gets no item.
+19. MP2's explanation and results screens keep MP2's look for now, to be looked at later.
+20. MP1's unused Bombsketball stays out.
+
+## Boards
+
+21. Every MP1 and MP2 board is rebuilt in MP3: map, spaces, look and music are read from the guest's ROM, and the board's events are rewritten as MP3 code (`docs/boards.md`).
+22. A guest board plays as it does in its own game, with its original events and spaces and very few differences.
+23. Items work on every board, MP1's too.
+24. Spaces keep their own game's look, even where they work the MP3 way.
+25. MP1's boards get no shop or bank, only what each board had. MP1's village shop is out; its board extras are party-setup options instead (37).
+26. An MP1 Mushroom space rolls Mushroom or Poison Mushroom as in MP1, but gives it as MP3's item to keep rather than using it on the spot.
+27. MP1's 1-player space and MP3's Item space each keep their own look but do the same thing: one roulette of MP1's 1-player games (which pay coins) and the item games, MP3's and MP2's (which pay items). ⚠ Built for MP3's boards; MP1's boards in progress.
+28. A board's Chance Time is its own game's, played in that game's code: MP1's on MP1's boards, MP2's on MP2's. ⚠ Not built; MP2's Chance Time is in the program, MP1's not yet.
+29. Bowser Bomb: it is held, and goes off at the end of the round. On an MP2 board, Bowser comes from Baby Bowser's space, rolls three dice and takes the coins of everyone he passes. It is only on MP2's boards (35). ⚠ Off MP2's boards it still brings MP2's Chance Time today; that goes.
+30. Rejected for the Bomb: Bowser appearing at the old Star, at a random Star space or at the holder's space, and adding Baby Bowser to MP1's and MP3's boards.
+31. A guest board runs inside one of MP3's own boards (Chilly Waters), with that board's map and spaces swapped for the guest's. At a fork, a computer player takes the shorter way to the Star.
+32. A saved party remembers which guest board it is on, so resuming after a restart does not drop it onto Chilly Waters. ⚠ In progress.
+33. MP2's other five boards are rebuilt one at a time, after what every guest board needs (saving, portraits, MP2's sounds), with MP1's eight boards alongside.
+34. A board's own characters are its own game's: on an MP1 board, MP1's Bowser, Boo and Chance Time at their own spaces and places; on an MP2 board, MP2's. Not MP3's. ⚠ Not built; Western Land uses MP3's Boo, Star and bank today.
+35. Items a board can't use are left out of its prizes: Koopa Kard with no bank, Cellular Shopper with no shop, Skeleton Key with few gates, the Lamps where the Star doesn't move. The Bowser Bomb is only on MP2's boards. ⚠ Not built.
+36. Hidden blocks are each board's own game's. MP1's boards: MP1's Event Block, hidden on a space (Koopa gives 20 coins, Boo steals coins or a Star, Bowser takes 20 coins). MP2's boards: MP2's two (20 coins, a Star) when Bonus is on. ⚠ Not built.
+37. Party setup, beside the number of rounds and Bonus, has a board's own game's extras. On MP1's boards: the Event Block, on by default; the Speed and Slow dice, the Warp, Plus and Minus blocks, and No Koopa and No Boo, off by default. MP1 sold these at its village shop; MP3 has no shop outside a party, so here they are options. ⚠ Not built.
+38. Every board is open from the start: none of MP1's or MP2's unlocks (100 Stars, 980 coins, play every other board first).
+
+## Menus
+
+39. The menus grow out of MP3's own rather than separate screens, so it reads as one game (`docs/menus.md`).
+40. Board select: a page per game, each board with its own picture, name, difficulty and story, each page titled with its game's logo. Boards not rebuilt yet are dimmed. Party mode only; Duel keeps MP3's boards. ⚠ Flipping pages with L and R is a stand-in: how you move between games still needs a good design.
+41. Mini-Game Room: each of Toad's shelves also holds MP2's and MP1's minigames of its kind, on pages titled with each game's logo (L and R for now, as in 40). A guest minigame opens there once it has come up in a party.
+42. Guest minigames keep their own records in the room.
+43. The room pays nothing out, and Skip Rules skips a guest's explanation too.
+
+## Characters
+
+44. Daisy and Waluigi play guest minigames in the place of a character nobody is playing (never DK), with MP3's model, Peach's or Luigi's motions, and their own face, voice and name (`docs/characters.md`). ⚠ Names and voices built in MP2; models in progress; MP1 after.
+
+## Later
+
+45. The game's own look, beyond MP3's, comes last, shown with pictures first.
+46. Online play: every player switches to the same guest game on the same frame. ⚠ Waits on online play working in each game.
+47. Guest minigames in MP3's other minigame modes, beyond the Mini-Game Room: wanted, low priority, maybe after launch.
+
+## Open questions
+
+- How you move between the games' pages in board select and the Mini-Game Room, in place of L and R (40, 41).
+- What MP2's explanation and results screens should look like in the end (19).
+- Whether the Bowser Bomb, and other items off their own game's boards, get a new effect there (29); if one does, more should.
