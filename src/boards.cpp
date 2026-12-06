@@ -13,6 +13,10 @@
 // offsets each board's entry below gives (the same ones Party Planner 64 reads), and handed to the patches by
 // combined_board_info.
 //
+// The guest boards' music and the sound effects their events play are MP2's, merged into MP3's banks at the ROM's load
+// (merge_sfx: only the effects guest_sounds lists, for the room MP3's audio heap has; combined_board_sound gives an
+// event MP3's number for MP2's effect).
+//
 //   COMBINED_BOARD   a guest board for every new party, for a test: mp2-western-land (or its number, 1); a party
 //                    resumed from a save plays the board it saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
