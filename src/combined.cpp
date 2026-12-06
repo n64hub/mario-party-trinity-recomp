@@ -36,7 +36,7 @@
 // Its 1-player ones are MP3's Item minigames: the player alone in group 0 and MP1's current player. They pay MP1's coins
 // and no item: the coins go straight onto the player's (as MBPlayerCoinAdd adds them, and counted for the Minigame
 // Star, as MP3's results count a minigame's coins), bonusCoin -1, and MP3's board goes on as after its own Item
-// minigame lost.
+// minigame lost. A loss MP1 takes (some cost 5 coins) is taken off both the same way.
 // Bowser's Chance Time (MP2's Chance Time scene, 0x34, with Bowser hosting) goes the same way, for the Bowser Bomb on a
 // board with no Baby Bowser (combined_chance_time): MP3's players, coins and Stars in, the coins and Stars it moved out.
 //
@@ -1559,18 +1559,19 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     mark = std::chrono::steady_clock::now();
     switch_slot(rdram, to_mp1 ? mp1::SLOT : 1, "MP3's minigame");
     if (kind == Kind::Item && to_mp1) {
-        // MP1's 1-player minigame pays its coins and no item (minigame.item stays -1). MP3's board, after an Item
-        // minigame, only gives the item, so the coins go on here, as MBPlayerCoinAdd adds them (0 to 999, the Coin
-        // Star's most held raised), and onto the Minigame Star's count, as MP3's results add a minigame's.
+        // MP1's 1-player minigame pays its coins and no item (minigame.item stays -1): what MP1 gave or took, a loss
+        // too (some cost 5 coins). MP3's board, after an Item minigame, only gives the item, so the coins go on here,
+        // as MBPlayerCoinAdd adds them (0 to 999, the Coin Star's most held raised), and onto the Minigame Star's
+        // count, as MP3's results add a minigame's (a loss taken off).
         const gpr player = mp3::PLAYERS + minigame.player * mp3::PLAYER_SIZE;
-        const int won = std::max(minigame.players[minigame.player].won, 0);
+        const int won = minigame.players[minigame.player].won;
         const int coins = std::clamp((int16_t)MEM_H(mp3::COIN, player) + won, 0, 999);
         MEM_H(mp3::COIN, player) = (int16_t)coins;
         if ((int16_t)MEM_H(mp3::COIN_PRIZE, player) <= coins) {
             MEM_H(mp3::COIN_PRIZE, player) = (int16_t)coins;
         }
         MEM_H(mp3::GAME_PRIZE, player) = (int16_t)((int16_t)MEM_H(mp3::GAME_PRIZE, player) + won);
-        fprintf(stderr, "[combined] %.3f s: MP1's Item minigame 0x%02X: player %d won %d coins, now %d\n", seconds(),
+        fprintf(stderr, "[combined] %.3f s: MP1's Item minigame 0x%02X: player %d got %d coins, now %d\n", seconds(),
             minigame.id, minigame.player + 1, won, coins);
     }
 
