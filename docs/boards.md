@@ -15,7 +15,7 @@ text) is read from the guest game's ROM at run time.
 |---|---|
 | `src/boards.cpp` | The program's side: maps the guest ROM into MP3's cartridge space, reads each board's data out of its overlay, answers the patches' natives. |
 | `mp3-patches/boards.c` | MP3's side: the host board's setup replaced while a guest plays; the guest's spaces, paths, stars, Toads, Boos, bank, shop, models and own events. |
-| `mp3-patches/board_select.c` | MP3's board select with R flipping its six slots between MP3's boards and MP2's. |
+| `mp3-patches/board_select.c` | MP3's board select with a page for each game's boards, flipped with L and R. |
 
 `tools/mp3_patches.sh` adds both patches to MP3's for the combined program only, as it does every `mp3-patches/*.c`.
 
@@ -73,11 +73,12 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 | 0x8F000F40 | `combined_board_guest()`: the guest board for this party, 1-based, 0 for MP3's own. |
 | 0x8F000F44 | `combined_board_info(GuestBoard*)`: the guest board's data. |
 | 0x8F000F48 | `combined_board_trace(what, a, b, c)`: a line on stderr under `COMBINED_BOARD_TRACE=1`. |
-| 0x8F000F4C | `combined_board_slot(slot, text)`: board select's MP2 board in a slot, its text and its guest number. |
+| 0x8F000F4C | `combined_board_slot(game, slot, text)`: board select's board of a guest game in a slot, its text and its guest number. |
 | 0x8F000F50 | `combined_board_pick(guest)`: board select's pick. |
+| 0x8F000F88 | `combined_board_picture(game, slot, dst)`: that board's picture, as an MP3 sprite file. |
 | 0x8F000F54 | `combined_board_message(id, text)`: the board's game's message as MP3's window draws it. |
 
-0x8F000F58 and up are free.
+0x8F000F58 to 0x8F000F7C are free. 0x8F000F80, 0x8F000F84 and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 
 ## What the patch does with it
 
@@ -160,11 +161,24 @@ spaces are MP1's own, which aren't here yet: they are left as hooks (above).
 
 ## Board select
 
-R on board select flips all six slots between MP3's boards and MP2's, with the names and texts changing with it. MP2's
-slots, in MP2's own order, are in `src/boards.cpp`'s `slots` table, each with its MP2 message: name, difficulty and story
-as MP2's board select shows them. A board with no `BoardEntry` yet makes the buzzer sound and can't be picked. Picking
-an MP2 board picks the host for MP3 and tells the program the guest. The R flip is Party mode only; Duel keeps MP3's
-boards.
+Board select has a page for each game, MP1's first, flipped with L and R, and a window over the picture naming the
+page's game. It opens on the page and board last shown. Each page holds all of its game's boards: MP1's eight, MP2's six
+and MP3's five, or six once Waluigi's Island is open. A guest board shows its own game's picture, name, difficulty and
+story, read from that game's ROM:
+
+- MP2's slots, in MP2's own order, are in `src/boards.cpp`'s `slots` table. Each has its MP2 message (name, difficulty
+  and story, as MP2's board select shows them) and its picture (main file system dir 9, files 30-35: sprite files MP3
+  reads as they are).
+- MP1's are its messages 652-658 and 660 and its pictures (dir 9, files 17-24): each picture is a model file whose
+  four 64x32 textures tile, 2x2, into one 128x64 picture.
+- The names and difficulties are put in MP3's look: the name green and set off (`0x05 0x0F` ... `0x16 0x19`), the
+  difficulty red. MP1's difficulty line, a fourth line MP3's window doesn't show, becomes its stars beside the name.
+  In this font ';' is the star and '{' a colon.
+- A guest's picture is scaled to MP3's picture height, and up to half as wide again.
+
+A guest board with no `BoardEntry` yet is dimmed, makes the buzzer sound and can't be picked. Picking a guest board picks
+the host for MP3 and tells the program the guest. The pages are Party mode only, and a game's page shows only with its
+ROM; Duel keeps MP3's boards.
 
 ## Testing a board
 
@@ -191,7 +205,6 @@ DK's Jungle Adventure, `COMBINED_BOARD_START=116` with `COMBINED_BOARD_COINS=1` 
 - MP1's music for its boards.
 - A guest board's spaces drawn as in its own game (they are drawn as MP3's of the type they play as).
 - Speakers' portraits in the events' windows.
-- A guest board's picture on board select (its slot's MP3 one is shown).
 - The guest board is not saved with a party: a saved party resumed after the program restarts is on the host.
 - Computer players' choices in the events are simpler than MP2's.
 - An MP1 board's Chance Time, Bowser, Boo and Koopa: MP1's own, played in MP1, where its spaces and places are left

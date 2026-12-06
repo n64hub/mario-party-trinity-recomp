@@ -33,6 +33,7 @@
 
 #include "recomp.h"
 #include "librecomp/game.hpp"
+#include "mainfs.h"
 #include "roms.h"
 
 #if defined(__linux__)
@@ -115,13 +116,15 @@ namespace {
     // Board select's MP2 set (mp3-patches/board_select.c), in MP2's own order: each board's name here and its MP2
     // message, its name, difficulty and story as MP2's board select shows them (Bowser Land, which MP2's hasn't, its
     // host's welcome).
+    // Each one's picture is MP2's board select's, its main file system's dir 9 file `picture`.
     struct Slot {
         const char* name;
         uint16_t message;
+        uint16_t picture;
     };
     const Slot slots[6] = {
-        { "mp2-western-land", 0xC5 }, { "mp2-pirate-land", 0xC6 }, { "mp2-horror-land", 0xC9 },
-        { "mp2-space-land", 0xC7 }, { "mp2-mystery-land", 0xC8 }, { "mp2-bowser-land", 0xDC },
+        { "mp2-western-land", 0xC5, 30 }, { "mp2-pirate-land", 0xC6, 31 }, { "mp2-horror-land", 0xC9, 32 },
+        { "mp2-space-land", 0xC7, 33 }, { "mp2-mystery-land", 0xC8, 34 }, { "mp2-bowser-land", 0xDC, 35 },
     };
 
     // The game a board is from; a board is played only with its game's ROM here.
@@ -167,6 +170,132 @@ namespace {
         }
         if (out.empty()) out.push_back(0x0B);
         return out;
+    }
+
+    uint32_t be32_of(const std::vector<uint8_t>& d, size_t at) {
+        return at + 4 > d.size() ? 0 : (uint32_t)d[at] << 24 | d[at + 1] << 16 | d[at + 2] << 8 | d[at + 3];
+    }
+    uint16_t be16_of(const std::vector<uint8_t>& d, size_t at) {
+        return at + 2 > d.size() ? 0 : (uint16_t)(d[at] << 8 | d[at + 1]);
+    }
+
+    // MP1's (US) boards on board select, in its own order: DK's Jungle Adventure, Peach's Birthday Cake, Yoshi's Tropical
+    // Island, Wario's Battle Canyon, Luigi's Engine Room, Mario's Rainbow Castle, Bowser's Magma Mountain, Eternal Star.
+    // Each one's text is MP1's board select's, its message (a table at MP1_MESSAGES as MP2's: u32 count, u32 offsets
+    // from it, each a u16 size and its text); its picture is MP1's board select's, a model file (an IFF FORM) in dir 9
+    // whose four 64x32 textures (BMP1, 8-bit, each with its palette, PAL1, of RGBA32 colours) are its picture's quarters
+    // in their order, left to right and down.
+    constexpr uint32_t MP1_MAINFS = 0x31C7E0;
+    constexpr uint32_t MP1_MESSAGES = 0xFCB860;
+    constexpr int MP1_BOARDS = 8;
+    constexpr uint16_t mp1_messages[MP1_BOARDS] = { 652, 653, 654, 655, 656, 657, 658, 660 };
+    constexpr uint16_t mp1_pictures[MP1_BOARDS] = { 17, 20, 18, 19, 21, 22, 23, 24 };
+    // Each one's name as its BoardEntry has it (once it has one: a board not made yet is dimmed).
+    constexpr const char* mp1_names[MP1_BOARDS] = { "mp1-dk-jungle-adventure", "mp1-peachs-birthday-cake",
+        "mp1-yoshis-tropical-island", "mp1-warios-battle-canyon", "mp1-luigis-engine-room", "mp1-marios-rainbow-castle",
+        "mp1-bowsers-magma-mountain", "mp1-eternal-star" };
+
+    // MP3's look for a board's name in board select: green, set off (0x0F to 0x16), then back to the window's colour
+    // (0x19); and for its difficulty, red, set off. Its stars are ';' (and '{' a colon), in MP2's font as in MP3's.
+    const char NAME_START[] = "\x05\x0F";
+    const char DIFFICULTY_START[] = "\x03\x0F";
+    const char LOOK_END[] = "\x16\x19";
+
+    // MP1's board text as MP3's board select shows its own: the name, its difficulty's stars beside it, and the blurb. MP1's own is the name (0x05 to 0x02, its colour's end), the blurb, and a fourth line, "Map
+    // Difficulty" and its stars ('*', in 0x06's colour), which MP3's three-line window would leave on a page it doesn't
+    // turn to. Their font and codes are otherwise one (0x10 a space in both).
+    std::string mp1_text(const std::vector<uint8_t>& rom, int id) {
+        std::string raw;
+        const uint32_t count = be32_of(rom, MP1_MESSAGES);
+        if (id >= 0 && (uint32_t)id < count && count < 0x10000) {
+            const uint32_t at = MP1_MESSAGES + be32_of(rom, MP1_MESSAGES + 4 + id * 4);
+            const uint32_t size = be16_of(rom, at);
+            for (uint32_t i = 0; i < size && at + 2 + i < rom.size() && rom[at + 2 + i] != 0x00; i++) {
+                raw.push_back((char)rom[at + 2 + i]);
+            }
+        }
+        const size_t name = raw.find('\x05'), name_end = raw.find('\x02');
+        const size_t blurb = raw.find('\x0A'), difficulty = raw.find('\x06');
+        if (name == std::string::npos || name_end == std::string::npos || blurb == std::string::npos || blurb < name_end) {
+            return raw.empty() ? std::string(1, '\x0B') : raw;
+        }
+        std::string out = "\x0B";
+        out += NAME_START + raw.substr(name + 1, name_end - name - 1) + LOOK_END;
+        if (difficulty != std::string::npos) {
+            const size_t stars = std::count(raw.begin() + difficulty, raw.end(), '*');
+            out += std::string("\x10\x10") + DIFFICULTY_START + std::string(stars, ';') + LOOK_END;
+        }
+        // The blurb, to the line that holds the difficulty.
+        size_t blurb_end = difficulty != std::string::npos ? raw.rfind('\x0A', difficulty) : raw.size();
+        if (blurb_end == std::string::npos || blurb_end < blurb) blurb_end = raw.size();
+        out += raw.substr(blurb, blurb_end - blurb);
+        return out;
+    }
+
+    std::vector<uint8_t> mp1_picture(const std::vector<uint8_t>& rom, int file) {
+        const std::vector<uint8_t> form = mainfs::file(rom, MP1_MAINFS, 9, file);
+        if (form.size() < 12 || std::memcmp(form.data(), "FORM", 4) != 0) return {};
+        std::vector<std::pair<size_t, uint32_t>> bmps; // each texture's data and size
+        std::map<uint16_t, size_t> palettes;           // each palette's data by its number
+        for (size_t at = 12; at + 8 <= form.size();) {
+            const uint32_t n = be32_of(form, at + 4);
+            if (at + 8 + n > form.size()) break;
+            if (std::memcmp(&form[at], "BMP1", 4) == 0) bmps.push_back({ at + 8, n });
+            if (std::memcmp(&form[at], "PAL1", 4) == 0) palettes[be16_of(form, at + 8)] = at + 8;
+            at += 8 + n + (n & 1);
+        }
+        constexpr int TW = 64, TH = 32, W = 2 * TW, H = 2 * TH;
+        if (bmps.size() != 4) return {};
+        std::vector<uint8_t> rgba((size_t)W * H * 4);
+        for (int t = 0; t < 4; t++) {
+            // A texture: u16 its number, u8 its format (1: 8-bit), ..., u16 width at +5, height at +7, palette at +9,
+            // its pixels at +17.
+            const size_t b = bmps[t].first;
+            const auto pal = palettes.find(be16_of(form, b + 9));
+            if (form[b + 2] != 1 || be16_of(form, b + 5) != TW || be16_of(form, b + 7) != TH || pal == palettes.end() ||
+                bmps[t].second < 17 + TW * TH) {
+                return {};
+            }
+            const size_t colours = pal->second + 4;
+            const int x0 = (t % 2) * TW, y0 = (t / 2) * TH;
+            for (int y = 0; y < TH; y++) {
+                for (int x = 0; x < TW; x++) {
+                    const size_t c = colours + 4 * form[b + 17 + y * TW + x];
+                    if (c + 4 > form.size()) return {};
+                    std::copy(form.begin() + c, form.begin() + c + 4, rgba.begin() + ((size_t)(y0 + y) * W + x0 + x) * 4);
+                }
+            }
+        }
+        return mainfs::sprite_file(W, H, rgba);
+    }
+
+    // MP1's boards' texts and pictures, read from its ROM at their first use (where its boot reads it), the ROM let go.
+    struct Mp1Boards {
+        bool read = false;
+        std::string text[MP1_BOARDS];
+        std::vector<uint8_t> picture[MP1_BOARDS];
+    };
+    const Mp1Boards& mp1_boards() {
+        static Mp1Boards mp1;
+        static bool tried = false;
+        if (!tried) {
+            tried = true;
+            std::string error;
+            const std::vector<uint8_t> rom = combined_roms::read_guest(combined_roms::MP1, &error);
+            if (rom.empty()) {
+                fprintf(stderr, "[combined] boards: MP1's ROM: %s; no MP1 boards on board select\n", error.c_str());
+                return mp1;
+            }
+            mp1.read = true;
+            for (int i = 0; i < MP1_BOARDS; i++) {
+                mp1.text[i] = mp1_text(rom, mp1_messages[i]);
+                mp1.picture[i] = mp1_picture(rom, mp1_pictures[i]);
+                if (mp1.picture[i].empty()) {
+                    fprintf(stderr, "[combined] boards: MP1's board picture %d could not be read\n", mp1_pictures[i]);
+                }
+            }
+        }
+        return mp1;
     }
 
     struct Event {
@@ -658,24 +787,87 @@ extern "C" void combined_board_guest(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = playable(chosen) ? chosen : 0;
 }
 
-// combined_board_slot(slot, char text[256]): board select's MP2 board in a slot (0 to 5), its text in text and its
-// guest number (0: not made yet); -1, with no MP2 ROM, for no MP2 set.
+// combined_board_slot(game, slot, char text[256]): board select's board of a guest game (2 MP2, 1 MP1) in a slot (MP2's
+// 0 to 5, MP1's 0 to 7, each game's own order), its text in text and its guest number (0: not made yet); -1, without
+// that game's ROM or past its boards, for none.
 extern "C" void combined_board_slot(uint8_t* rdram, recomp_context* ctx) {
-    const int slot = (int)(int32_t)ctx->r4;
-    const gpr text = ctx->r5;
-    if (guests[G_MP2].rom.empty() || slot < 0 || slot >= 6) {
-        ctx->r2 = (gpr)(int64_t)-1;
-        return;
+    const int game = (int)(int32_t)ctx->r4;
+    const int slot = (int)(int32_t)ctx->r5;
+    const gpr text = ctx->r6;
+    std::string s;
+    int guest = 0;
+    if (game == 2) {
+        if (guests[G_MP2].rom.empty() || slot < 0 || slot >= 6) {
+            ctx->r2 = (gpr)(int64_t)-1;
+            return;
+        }
+        s = guest_message(guests[G_MP2], slots[slot].message);
+        // Its name (in MP2's 0x06, which guest_message makes 0x02, to 0x19) and its difficulty (0x04, made 0x03, to the
+        // line's end, its stars past a 0x19) in MP3's look.
+        if (s.size() > 2 && s[1] == '\x02') {
+            const size_t end = s.find('\x19');
+            if (end != std::string::npos) s = std::string("\x0B") + NAME_START + s.substr(2, end - 2) + LOOK_END + s.substr(end + 1);
+        }
+        const size_t difficulty = s.find('\x03');
+        if (difficulty != std::string::npos) {
+            size_t end = s.find('\x0A', difficulty);
+            if (end == std::string::npos) end = s.size();
+            std::string line = s.substr(difficulty + 1, end - difficulty - 1);
+            line.erase(std::remove(line.begin(), line.end(), '\x19'), line.end());
+            s = s.substr(0, difficulty) + DIFFICULTY_START + line + LOOK_END + s.substr(end);
+        }
+        for (int i = 0; i < board_count; i++) {
+            if (std::strcmp(boards[i].name, slots[slot].name) == 0) guest = i + 1;
+        }
+    } else {
+        const Mp1Boards& mp1 = mp1_boards();
+        if (game != 1 || !mp1.read || slot < 0 || slot >= MP1_BOARDS) {
+            ctx->r2 = (gpr)(int64_t)-1;
+            return;
+        }
+        s = mp1.text[slot];
+        for (int i = 0; i < board_count; i++) {
+            if (std::strcmp(boards[i].name, mp1_names[slot]) == 0) guest = i + 1;
+        }
     }
-    std::string s = guest_message(guests[G_MP2], slots[slot].message);
     if (s.size() > 255) s.resize(255);
     for (size_t i = 0; i < s.size(); i++) MEM_B(i, text) = (int8_t)s[i];
     MEM_B(s.size(), text) = 0;
-    int guest = 0;
-    for (int i = 0; i < board_count; i++) {
-        if (std::strcmp(boards[i].name, slots[slot].name) == 0) guest = i + 1;
-    }
     ctx->r2 = guest;
+}
+
+// combined_board_picture(game, slot, dst): the picture of a guest game's board (as combined_board_slot numbers them) as
+// MP3's board select shows its own, an MP3 sprite file of one image written at dst; its size in bytes, 0 for none. dst
+// 0: the size alone, to allocate. MP2's is its own board select's (64x48, a sprite file MP3 reads as it is), MP1's its
+// own's (128x64, put together from its model's four textures).
+extern "C" void combined_board_picture(uint8_t* rdram, recomp_context* ctx) {
+    const int game = (int)(int32_t)ctx->r4;
+    const int slot = (int)(int32_t)ctx->r5;
+    const gpr dst = ctx->r6;
+    const std::vector<uint8_t>* file = nullptr;
+    if (game == 2 && slot >= 0 && slot < 6) {
+        static std::vector<uint8_t> mp2_pictures[6];
+        static bool mp2_read[6];
+        if (!mp2_read[slot] && !guests[G_MP2].rom.empty()) {
+            mp2_read[slot] = true;
+            mp2_pictures[slot] = mainfs::file(guests[G_MP2].rom, guests[G_MP2].mainfs, 9, slots[slot].picture);
+            if (mp2_pictures[slot].size() < 0x30) {
+                fprintf(stderr, "[combined] boards: MP2's picture of %s could not be read\n", slots[slot].name);
+                mp2_pictures[slot].clear();
+            }
+        }
+        file = &mp2_pictures[slot];
+    } else if (game == 1 && slot >= 0 && slot < MP1_BOARDS) {
+        file = &mp1_boards().picture[slot];
+    }
+    if (file == nullptr || file->empty()) {
+        ctx->r2 = 0;
+        return;
+    }
+    ctx->r2 = (gpr)(int32_t)file->size();
+    if ((uint32_t)dst != 0) {
+        for (size_t i = 0; i < file->size(); i++) MEM_B(i, dst) = (int8_t)(*file)[i];
+    }
 }
 
 // combined_board_message(id, char text[256]): the guest board's game's message id as MP3's window draws it, for its own
