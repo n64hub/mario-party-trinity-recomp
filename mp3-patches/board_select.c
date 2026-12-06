@@ -1,7 +1,8 @@
-// The combined program's: MP3's board select (its msetup overlay's, 506F20.c's func_80113ED4_msetup), with R flipping
-// the boards it steps through between MP3's six and MP2's six. Each board's text follows the set; a guest board is
-// played on MP3's host board (mp3-patches/boards.c), so picking one picks the host and tells the program the guest
-// (src/boards.cpp). An MP2 board not made yet says so and can't be picked. Party mode only: Duel's boards stay MP3's.
+// The combined program's: MP3's board select (its msetup overlay's, 506F20.c's func_80113ED4_msetup) with a page for
+// each game's boards, L and R flipping between them: MP1's eight, MP2's six and MP3's own, each board with its own game's
+// picture and text (read from that game's ROM by src/boards.cpp) and a window naming the page's game. A guest board is
+// played on MP3's host board (mp3-patches/boards.c), so picking one picks the host and tells the program the guest. A
+// guest board not made yet says so and can't be picked. Party mode only: Duel's boards stay MP3's.
 
 #include "patches.h"
 
@@ -48,25 +49,87 @@ extern s16 D_8011A938_msetup;
 extern s16 D_8011A948_msetup;
 extern u8 D_8011AA45_msetup;
 
-// The natives (src/boards.cpp): MP2's board in a slot (0 to 5, MP2's own order), its guest number (0: not made yet,
-// -1: no MP2 ROM) and its text, MP2's own as MP3's window draws it, in text; and the guest board picked for the party
-// (0: MP3's own).
-s32 combined_board_slot(s32 slot, char* text);
+// The natives (src/boards.cpp): a guest game's board (2 MP2, 1 MP1) in a slot, its guest number (0: not made yet, -1:
+// none, without the game's ROM or past its boards) and its text, its game's own as MP3's window draws it, in text; the
+// guest board picked for the party (0: MP3's own); and the board's picture, as an MP3 sprite file at dst, its size (dst
+// NULL: the size alone; 0: none).
+s32 combined_board_slot(s32 game, s32 slot, char* text);
 void combined_board_pick(s32 guest);
+s32 combined_board_picture(s32 game, s32 slot, void* dst);
 __asm__(".globl combined_board_slot\n combined_board_slot = 0x8F000F4C\n"
-        ".globl combined_board_pick\n combined_board_pick = 0x8F000F50\n");
+        ".globl combined_board_pick\n combined_board_pick = 0x8F000F50\n"
+        ".globl combined_board_picture\n combined_board_picture = 0x8F000F88\n");
+
+void* HuMemMemoryAllocTemp(u32 size);
+void HuMemMemoryFreeTemp(void* ptr);
 
 #define MODE_PARTY 0
 #define MODE_DUEL 1
 #define FLAG_WALUIGIS_ISLAND 0x31
 #define FLAG_BACKTRACK 0x30
-#define GUEST_SLOTS 6
 #define HOST_BOARD 0
+#define MAX_SLOTS 8 // MP1's eight
+// The window naming the page's game, over the picture.
+#define TITLE_X 0x38
+#define TITLE_Y 0x08
+#define TITLE_W 0xD0
+#define TITLE_H 0x20
 
-static s32 guest_shown;            // MP2's boards are the ones shown (kept for the next visit, as the board is)
-static u8 guest_slot;              // and the one last picked of them
-static s32 guest_ids[GUEST_SLOTS];
-static char guest_text[GUEST_SLOTS][256] __attribute__((aligned(8)));
+// The pages, by their game (1 MP1, 2 MP2, 3 MP3), MP1's first, as the games came.
+#define GAME_MP3 3
+static s32 page_games[3];
+static s32 page_count;
+static s32 shown_game = GAME_MP3; // the page shown (kept for the next visit, as the board is)
+static s16 page_board[4];         // each game's board last shown
+static s32 guest_count;           // the shown guest page's boards
+static s32 guest_ids[MAX_SLOTS];
+static char guest_text[MAX_SLOTS][256] __attribute__((aligned(8)));
+static char title_text[32] __attribute__((aligned(8)));
+
+// A guest game's page: its boards' texts and numbers, how many it has.
+static s32 guest_page_read(s32 game) {
+    s32 n = 0;
+    while (n < MAX_SLOTS && (guest_ids[n] = combined_board_slot(game, n, guest_text[n])) >= 0) {
+        n++;
+    }
+    return n;
+}
+
+static void title_set(s16 window, s32 game) {
+    char* at = title_text;
+    const char* name = game == 1 ? "\x0BMario Party" : game == 2 ? "\x0BMario Party 2" : "\x0BMario Party 3";
+    const char* lr = "      L  R";
+    while (*name != 0) {
+        *at++ = *name++;
+    }
+    while (*lr != 0) {
+        *at++ = *lr++;
+    }
+    *at = 0;
+    func_8005B43C_main(window, (s32)(u32)title_text, -1, -1);
+}
+
+// A board's picture as a sprite: a guest's from the program, else MP3's from its file; its width and height.
+static s16 picture_make(s32 game, s32 slot, s32* mainFSArray, s32 mp3_slot, s32* w, s32* h) {
+    s32 size = game != GAME_MP3 ? combined_board_picture(game, slot, NULL) : 0;
+    u8* data;
+    s16 sprite;
+
+    if (size > 0 && (data = HuMemMemoryAllocTemp(size)) != NULL) {
+        combined_board_picture(game, slot, data);
+        *w = *(u16*)(data + 0x14);
+        *h = *(u16*)(data + 0x16);
+        sprite = func_80055810_main(data);
+        HuMemMemoryFreeTemp(data);
+        return sprite;
+    }
+    data = DataReadTemp(mainFSArray[mp3_slot]);
+    *w = *(u16*)(data + 0x14);
+    *h = *(u16*)(data + 0x16);
+    sprite = func_80055810_main(data);
+    DataCloseTemp(data);
+    return sprite;
+}
 
 RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
     Array2D sp20;
@@ -74,7 +137,6 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
     s32* mainFSArray;
     s32 boardCountMaxCopy;
     f32 var_f20;
-    void* temp_v0_4;
     omObjData* temp_s5;
     s16 prevBoardIndex;
     s16 backgroundEspriteSlot;
@@ -84,23 +146,23 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
     s32 boardCountMax;
     s32* boardDescriptionId;
     s16 curBoardIndex;
-    s16 hostIndex;
     s16 temp;
-    s32 guests;
     s32 i;
     f32 tempFloat;
+    s32 game;          // the page shown's game
+    s32 page;          // its place in page_games
+    s16 title = -1;    // the window naming it, with more than one page
+    s32 host_w = 0, host_h = 0;
 
     boardDescriptionId = NULL;
     mainFSArray = NULL;
     curBoardIndex = D_8011AA45_msetup;
-    hostIndex = curBoardIndex;
     arg0->unk4 = 0;
     backgroundEspriteSlot = -1;
     var_s6 = -1;
     boardCountMax = 6;
     var_fp = 70;
     tempFloat = 1.0f;
-    guests = D_8011A938_msetup == MODE_PARTY;
 
     switch (D_8011A938_msetup) {
         case MODE_PARTY:
@@ -123,16 +185,38 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
             }
             break;
     }
-    if (guests) {
-        for (i = 0; i < GUEST_SLOTS; i++) {
-            guest_ids[i] = combined_board_slot(i, guest_text[i]);
+    boardCountMaxCopy = boardCountMax;
+
+    // The pages: a guest game's only in a party and with its ROM (its first slot there).
+    page_count = 0;
+    if (D_8011A938_msetup == MODE_PARTY) {
+        for (game = 1; game < GAME_MP3; game++) {
+            if (combined_board_slot(game, 0, guest_text[0]) >= 0) {
+                page_games[page_count++] = game;
+            }
         }
-        guests = guest_ids[0] >= 0; // no MP2 set without MP2's ROM
     }
-    if (!guests) {
-        guest_shown = 0;
-    } else if (guest_shown) {
-        curBoardIndex = guest_slot;
+    page_games[page_count++] = GAME_MP3;
+    game = GAME_MP3;
+    page = page_count - 1;
+    if (D_8011A938_msetup == MODE_PARTY) {
+        for (i = 0; i < page_count; i++) {
+            if (page_games[i] == shown_game) {
+                game = shown_game;
+                page = i;
+            }
+        }
+    }
+    if (game != GAME_MP3) {
+        guest_count = guest_page_read(game);
+        curBoardIndex = page_board[game] < guest_count ? page_board[game] : 0;
+    }
+    // A guest's picture is scaled to fit MP3's (its first board's) size.
+    {
+        u8* host = DataReadTemp(mainFSArray[0]);
+        host_w = *(u16*)(host + 0x14);
+        host_h = *(u16*)(host + 0x16);
+        DataCloseTemp(host);
     }
 
     func_8010B998_msetup();
@@ -161,15 +245,19 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
     }
 
     Hu3DModelScaleSet(temp, 2.5f, 2.5f, 2.5f);
+    if (page_count > 1) {
+        title = func_80061188_main(-1, TITLE_X, TITLE_Y, TITLE_W, TITLE_H, 0);
+        title_set(title, game);
+        func_80061388_main(title);
+    }
     prevBoardIndex = -1;
     pad = func_8010D684_msetup(D_8011A948_msetup, &unk_68);
-    boardCountMaxCopy = boardCountMax;
     while (1) {
-        s32 count = guest_shown ? GUEST_SLOTS : boardCountMaxCopy;
+        s32 count = game == GAME_MP3 ? boardCountMaxCopy : guest_count;
 
         pad = func_8010D684_msetup(D_8011A948_msetup, &unk_68);
         if (pad & A_BUTTON) {
-            if (guest_shown && guest_ids[curBoardIndex] == 0) {
+            if (game != GAME_MP3 && guest_ids[curBoardIndex] == 0) {
                 HuAudFXPlay(4); // not made yet
             } else {
                 HuAudFXPlay(2);
@@ -181,19 +269,22 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
             curBoardIndex = -1;
             break;
         }
-        if (guests && (pad & R_TRIG)) {
-            // The other set, at the board of it last shown.
-            if (guest_shown) {
-                guest_slot = curBoardIndex;
-                curBoardIndex = hostIndex;
+        if (page_count > 1 && (pad & (L_TRIG | R_TRIG))) {
+            // The next or last game's page, at its board last shown.
+            page_board[game] = curBoardIndex;
+            page = (page + ((pad & R_TRIG) ? 1 : page_count - 1)) % page_count;
+            game = shown_game = page_games[page];
+            if (game != GAME_MP3) {
+                guest_count = guest_page_read(game);
+                count = guest_count;
             } else {
-                hostIndex = curBoardIndex;
-                curBoardIndex = guest_slot;
+                count = boardCountMaxCopy;
             }
-            guest_shown = !guest_shown;
+            curBoardIndex = page_board[game] < count ? page_board[game] : 0;
+            title_set(title, game);
             prevBoardIndex = -1;
             HuAudFXPlay(1);
-            temp_s5->work[0] = 4;
+            temp_s5->work[0] = (pad & R_TRIG) ? 4 : 3;
         } else if (pad & (U_JPAD | R_JPAD)) {
             curBoardIndex++;
             curBoardIndex = (count <= curBoardIndex) ? 0 : curBoardIndex;
@@ -207,6 +298,9 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
             temp_s5->work[0] = 3;
         }
         if (prevBoardIndex != curBoardIndex) {
+            s32 w, h;
+            f32 scale = tempFloat;
+
             if (backgroundEspriteSlot >= 0) {
                 for (i = 255; i > 0; i -= (255 / 5)) {
                     func_8000BBFC_main(backgroundEspriteSlot, i);
@@ -215,36 +309,47 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
                 func_8000C184_main(backgroundEspriteSlot);
                 HuSprKill(var_s6);
             }
-            // A guest board's picture is its slot's MP3 one for now.
-            temp_v0_4 = DataReadTemp(mainFSArray[curBoardIndex]);
-            var_s6 = func_80055810_main(temp_v0_4);
-            DataCloseTemp(temp_v0_4);
+            // MP3's slots past its own boards have no picture: a guest's, if it has none, shows MP3's first.
+            var_s6 = picture_make(game, curBoardIndex, mainFSArray,
+                                  game == GAME_MP3 ? curBoardIndex : 0, &w, &h);
+            if (game != GAME_MP3 && w > 0 && h > 0 && host_w > 0 && host_h > 0) {
+                f32 sx = (f32)host_w / w;
+                f32 sy = (f32)host_h / h;
+                scale = sx < sy ? sx : sy;
+            }
             backgroundEspriteSlot = InitEspriteSlot(var_s6, 0, 1);
             func_8000BC48_main(backgroundEspriteSlot, 0x1000);
             func_8000BCC8_main(backgroundEspriteSlot, 1);
             func_8000BBD4_main(backgroundEspriteSlot, 0xA0, var_fp);
-            func_8000BE5C_main(backgroundEspriteSlot, tempFloat, tempFloat);
+            func_8000BE5C_main(backgroundEspriteSlot, scale, scale);
             for (i = 0; i < 255; i += (255 / 5)) {
                 func_8000BBFC_main(backgroundEspriteSlot, i);
                 HuPrcVSleep();
             }
             func_8000BBFC_main(backgroundEspriteSlot, 0xFF);
             prevBoardIndex = curBoardIndex;
-            func_8010B82C_msetup(guest_shown ? (s32)(u32)guest_text[curBoardIndex] : boardDescriptionId[curBoardIndex]);
+            func_8010B82C_msetup(game != GAME_MP3 ? (s32)(u32)guest_text[curBoardIndex] : boardDescriptionId[curBoardIndex]);
         }
         HuPrcVSleep();
     }
 
-    arg0->unk4 = curBoardIndex;
+    if (title >= 0) {
+        func_80061A5C_main(title, 0);
+    }
     if (curBoardIndex >= 0) {
-        if (guest_shown) {
-            guest_slot = curBoardIndex;
+        page_board[game] = curBoardIndex;
+        if (game != GAME_MP3) {
+            // Played on the host board: MP3's arrays past it (and MP1's slots past MP3's six) are not the guest's.
             combined_board_pick(guest_ids[curBoardIndex]);
             D_8011AA45_msetup = HOST_BOARD;
+            arg0->unk4 = HOST_BOARD;
         } else {
             combined_board_pick(0);
             D_8011AA45_msetup = curBoardIndex;
+            arg0->unk4 = curBoardIndex;
         }
+    } else {
+        arg0->unk4 = -1;
     }
 
     temp_s5->work[0] = 2;
@@ -256,6 +361,9 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
     }
 
     func_8000BBFC_main(backgroundEspriteSlot, 0);
+    if (title >= 0) {
+        func_8005F364_main(title);
+    }
 
     for (var_f20 = 2.5f; var_f20 > 1.0f; var_f20 += -(3.0f / 14.0f)) {
         Hu3DModelScaleSet(temp, var_f20, var_f20, var_f20);
