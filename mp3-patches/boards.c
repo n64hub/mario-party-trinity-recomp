@@ -1141,8 +1141,11 @@ static void wl_show_hits(u32 mask) {
 #define WL_FORWARD_SOUND 0xC       // MP2's sound effects
 #define WL_BACK_SOUND 0xD
 
-void func_800DAAAC_shared_board(omObjData* arg0);
-void func_800DDBC8_shared_board(void* arg0);
+void func_800DAAAC_shared_board_000EE6CC(omObjData* arg0);
+void func_800DDBC8_shared_board_000F17E8(void* arg0);
+extern u8 D_80105700_shared_board; // the dice block: whether it has been hit
+extern f32 D_80105708_shared_board; // its height over the player
+extern u8 D_8010570F_shared_board; // the kind of block (2, a star or direction block: no number)
 s16 func_80055810_main(void*);
 s32 combined_board_sound(s32 fx);
 __asm__(".globl combined_board_sound\n combined_board_sound = 0x8F000F58\n");
@@ -1183,7 +1186,7 @@ static void guest_block_create(s32 p, s32 model) {
     func_8001C448_main(entry->unk_16);
     func_8001C954_main(entry->unk_16);
     D_80105700_shared_board = 0;
-    dice = omAddObj(-0x8000, 1, 1, -1, func_800DAAAC_shared_board);
+    dice = omAddObj(-0x8000, 1, 1, -1, func_800DAAAC_shared_board_000EE6CC);
     entry->dice = dice;
     dice->model[0] = entry->unk_16;
     omSetStatBit(dice, 0xA0);
@@ -1247,7 +1250,7 @@ static s32 wl_direction_block(s32 p) {
     HuPrcSleep(5);
     func_800DCBCC_shared_board(p);
     func_800F2388_shared_board(p, -1, 0, 10, 2);
-    func_800DDBC8_shared_board(me->player_obj);
+    func_800DDBC8_shared_board_000F17E8(me->player_obj);
     D_8010570F_shared_board = 0;
     guest_sound(forward ? WL_FORWARD_SOUND : WL_BACK_SOUND);
     wl_direction_shown(p, forward);
