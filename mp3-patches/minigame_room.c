@@ -25,7 +25,7 @@ const GuestMinigame* mp1_pool(s32 kind, s32* count);
 // The natives (src/combined.cpp): whether a guest's minigame has come up in a party (1), not yet (0) or the game is
 // not there to play it (-1); and the guest's minigame picked, to play when MP3 leaves for the stand-in.
 s32 combined_room_unlocked(s32 game, s32 id);
-void combined_room_play(s32 game, s32 id);
+void combined_room_play(s32 game, s32 id, s32 skip_rules);
 __asm__(".globl combined_room_unlocked\n combined_room_unlocked = 0x8F000F80\n"
         ".globl combined_room_play\n combined_room_play = 0x8F000F84\n");
 
@@ -499,7 +499,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
             GwSystem.show_minigame_explanations = choice == 1;
             if (guest != NULL) {
                 index = stand_in(kind);
-                combined_room_play(pages[page].game, guest->id);
+                combined_room_play(pages[page].game, guest->id, choice == 1);
                 // The room's other functions see MP3's page again.
                 for (i = 0; i < count; i++) {
                     D_8011B6B0_mgmode[kind][i] = mp3_books[i];

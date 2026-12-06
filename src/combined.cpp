@@ -894,6 +894,7 @@ namespace {
         int stake = 0;     // Duel: each one's coins
         Item item = Item::None; // Item: what the player won
         int winner = -1;   // Duel: -1 a draw
+        bool skip_rules = false; // its explanation skipped (the Mini-Game Room's Skip Rules)
     };
     Minigame minigame;
     // The minigame the roulette landed on, until MP3 leaves for it: its game (0 MP3, 2 MP2, 1 MP1, as Minigame's) and
@@ -1304,7 +1305,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
     stand_in_rom(rdram, true);
     guest_voices::apply(rdram);
     MEM_H(0, mp2::MINIGAME_INDEX) = (int16_t)minigame.id;
-    MEM_B(0, mp2::SKIP_EXPLANATION) = 0;
+    MEM_B(0, mp2::SKIP_EXPLANATION) = minigame.skip_rules ? 1 : 0;
     set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_NO_RESULTS, false);
     set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_NO_RESULTS_2, false);
     *event = 0;
@@ -1402,7 +1403,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(mp1::COINS_MG, player) = 0;
     }
     MEM_H(0, mp1::MINIGAME_ID) = (int16_t)minigame.id;
-    MEM_B(0, mp1::SKIP_EXPLANATION) = 0;
+    MEM_B(0, mp1::SKIP_EXPLANATION) = minigame.skip_rules ? 1 : 0;
     *overlay = mp1::INSTRUCTIONS;
     *event = 0;
     *stat = mp1::EXPLANATION_STAT;
@@ -1509,6 +1510,7 @@ namespace {
     // The guest's minigame picked in the room, until MP3 leaves for its stand-in (0: none).
     int room_game = 0;
     int room_id = 0;
+    bool room_skip_rules = false;
 
     // The guests' minigames that have come up in a party, open in the room: "MP2 0x25" a line, in a file beside the
     // launcher's ROMs, MP3's own unlocks being in its save.
@@ -1568,7 +1570,8 @@ namespace {
                 index);
             return;
         }
-        minigame = Minigame{ .kind = kind, .game = game, .id = id, .player = 0, .opponent = 1 };
+        minigame = Minigame{ .kind = kind, .game = game, .id = id, .player = 0, .opponent = 1,
+            .skip_rules = room_skip_rules };
         mp3_players(rdram);
         for (int i = 0; i < 4; i++) {
             switch (kind) {
@@ -1630,13 +1633,15 @@ extern "C" void combined_room_unlocked(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = all || played_minigames().count({ game, id }) != 0 ? 1 : 0;
 }
 
-// combined_room_play(game, id): the guest's minigame picked in the room, played when MP3 leaves for its stand-in.
+// combined_room_play(game, id, skip_rules): the guest's minigame picked in the room, played when MP3 leaves for its
+// stand-in, its explanation skipped when the room's Skip Rules was chosen.
 extern "C" void combined_room_play(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     room_game = (int32_t)ctx->r4;
     room_id = (int32_t)ctx->r5;
-    fprintf(stderr, "[combined] %.3f s: the Mini-Game Room picked MP%d's minigame 0x%02X\n", seconds(), room_game,
-        room_id);
+    room_skip_rules = (int32_t)ctx->r6 != 0;
+    fprintf(stderr, "[combined] %.3f s: the Mini-Game Room picked MP%d's minigame 0x%02X%s\n", seconds(), room_game,
+        room_id, room_skip_rules ? ", its rules skipped" : "");
 }
 
 // MP3's omOvlGotoEx, at its start (its survey hook, by the linker's --wrap): where a board's minigame goes to MP2 or MP1.
