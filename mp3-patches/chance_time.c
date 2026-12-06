@@ -1,7 +1,7 @@
 // The combined program's: Bowser's Chance Time, MP2's Chance Time scene with Bowser hosting (MP2's overlay 0x34, as
-// his Bowser space sends it there), played from an MP3 party, for the Bowser Bomb on a board with no Baby Bowser for
-// Bowser to appear from (mp3-patches/bowser_bomb.c). tools/build.sh adds this file to MP3's patches for the combined
-// program only.
+// his Bowser space sends it there), played from an MP3 party. It was the Bowser Bomb's off MP2's boards, which no longer
+// hand the Bomb out; it stays for MP2's boards' own Chance Time. tools/build.sh adds this file to MP3's patches for the
+// combined program only.
 //
 // MP3's screen fades out, src/combined.cpp plays the scene in MP2 as it plays MP2's minigames (MP3's players, coins and
 // Stars in, the bomb's holder as the one on the space), and what it moved comes back as each player's change of coins

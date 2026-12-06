@@ -37,8 +37,8 @@
 // and no item: the coins go straight onto the player's (as MBPlayerCoinAdd adds them, and counted for the Minigame
 // Star, as MP3's results count a minigame's coins), bonusCoin -1, and MP3's board goes on as after its own Item
 // minigame lost. A loss MP1 takes (some cost 5 coins) is taken off both the same way.
-// Bowser's Chance Time (MP2's Chance Time scene, 0x34, with Bowser hosting) goes the same way, for the Bowser Bomb on a
-// board with no Baby Bowser (combined_chance_time): MP3's players, coins and Stars in, the coins and Stars it moved out.
+// Bowser's Chance Time (MP2's Chance Time scene, 0x34, with Bowser hosting) goes the same way (combined_chance_time),
+// for MP2's boards' own Chance Time: MP3's players, coins and Stars in, the coins and Stars it moved out.
 //
 // MP3's Mini-Game Room (mp3-patches/minigame_room.c) shelves MP2's and MP1's minigames too, each open once it has come
 // up in a party (played_minigames, a file beside the launcher's ROMs). One picked there plays the same way: the room
@@ -2056,8 +2056,8 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
         (int)*stat);
 }
 
-// The Bowser Bomb's native (mp3-patches/bowser_bomb.c), on a board with no Baby Bowser for Bowser to appear from.
-// combined_chance_time(player, changes): Bowser's Chance Time in MP2, the Bomb's holder as the one on its space, with
+// mp3-patches/chance_time.c's native, for MP2's boards' own Chance Time.
+// combined_chance_time(player, changes): Bowser's Chance Time in MP2, player as the one on its space, with
 // MP3's screen faded out. It leaves what it moved in changes, s16[8]: each player's coins, then each one's Stars, for
 // MP3's board to give or take by its own rules. 0 if MP2 is not there to play it, and nothing changed.
 extern "C" void combined_chance_time(uint8_t* rdram, recomp_context* ctx) {
