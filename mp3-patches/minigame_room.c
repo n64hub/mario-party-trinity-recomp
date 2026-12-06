@@ -298,8 +298,10 @@ static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u1
         func_80109C10_mgmode(shelf, book);
     }
     if (guest != NULL && index != EMPTY) {
-        char* at = text_add(book_text, guest->name);
-        at = text_add(at, "\x0A\x0BFrom Mario Party ");
+        // Green, as MP3's names are (0x05; 0x08 back to white), and its game below.
+        char* at = text_add(book_text, "\x0B\x05");
+        at = text_add(at, guest->name[0] == 0x0B ? guest->name + 1 : guest->name);
+        at = text_add(at, "\x08\x0A" "From Mario Party ");
         number_add(at, pages[page].game == GAME_MP2 ? 2 : 1);
         func_8000BB94_main(picture);
         func_8000BB94_main(marker);
@@ -415,7 +417,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
     book_show(shelf, page, book, window, picture, marker, 1);
     func_80061388_main(window);
     if (page_count > 1) {
-        page_window = func_80061188_main(-1, 0x18, 0x60, 0x110, 0x20, 0);
+        page_window = func_80061188_main(-1, 0x48, 0xC4, 0xB0, 0x20, 0); // over the shelf's bottom edge, clear of its books
         page_window_text(page_window, page);
         func_80061388_main(page_window);
     }
