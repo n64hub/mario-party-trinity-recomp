@@ -48,9 +48,9 @@
 //
 //   COMBINED_MP2            the roulette's pools: 0 MP3's minigames alone, 1 MP3's and MP2's (1), 2 MP2's alone (for
 //                           a test, an MP2 one every time)
-//   COMBINED_MP2_MINIGAME   for a test, MP2's 4-player minigames played in turn for each of MP2's 4-player ones the
-//                           roulette lands on: their IDs, comma- or colon-separated (0x35:0x48: Slot Car Derby, Deep
-//                           Sea Salvage)
+//   COMBINED_MP2_MINIGAME   for a test, MP2's minigames played in turn, each for an MP2 one of its kind (4-player, 1 vs
+//                           3, 2 vs 2) the roulette lands on: their IDs, comma- or colon-separated (0x35:0x48: Slot
+//                           Car Derby, Deep Sea Salvage; 0x1B: Bobsled Run)
 //   COMBINED_MP2_ROM        MP2's ROM, over the one the launcher stored (src/roms.h)
 //   COMBINED_BABY_BOWSER    for a test, Baby Bowser on the board played, for the Bowser Bomb: his space's index, or
 //                           playerN for the space before player N's (1 to 4)
@@ -239,6 +239,24 @@ namespace {
             case TYPE_ITEM: return Kind::Item;
             case TYPE_DUEL: return Kind::Duel;
             default: return Kind::None;
+            }
+        }
+        // The kind of one of its 4-player, 1 vs 3 and 2 vs 2 minigames, by mp3-patches/roulette.c's pools: for a test
+        // (COMBINED_MP2_MINIGAME), each ID plays for one of its kind the roulette lands on.
+        Kind kind_of(int id) {
+            switch (id) {
+            case 0x25: case 0x26: case 0x27: case 0x28: case 0x29: case 0x2A: case 0x2B: case 0x2C: case 0x2D: case 0x2E:
+            case 0x30: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x36: case 0x37: case 0x45: case 0x46:
+            case 0x48:
+                return Kind::FourPlayer;
+            case 0x0F: case 0x10: case 0x11: case 0x12: case 0x13: case 0x14: case 0x15: case 0x16: case 0x17: case 0x18:
+            case 0x47:
+                return Kind::OneVsThree;
+            case 0x1A: case 0x1B: case 0x1C: case 0x1E: case 0x1F: case 0x20: case 0x21: case 0x23: case 0x24: case 0x42:
+            case 0x43: case 0x44:
+                return Kind::TwoVsTwo;
+            default:
+                return Kind::None;
             }
         }
     }
@@ -1156,6 +1174,16 @@ namespace recompui::renderer {
 }
 #endif
 
+// MP2's engine (a newer pin than MP3's) applies its Input Lag setting (input_lag.cpp) through its runtime's present at
+// the swap and its frontend's newest frame first, which MP3's runtime and RecompFrontend have no calls for yet. MP3's
+// runtime and renderer run every game here, by MP3's settings, so MP2's calls do nothing; weak, as above.
+namespace ultramodern {
+    __attribute__((weak)) void set_present_at_swap(bool) {}
+}
+namespace recompui::renderer {
+    __attribute__((weak)) void set_newest_frame_first(bool) {}
+}
+
 // The roulette's natives (mp3-patches/roulette.c). combined_roulette_mp2(kind): its pool of the kind's MP2 part, 0
 // none, 1 MP2's with MP3's, 2 MP2's alone (COMBINED_MP2), none while MP2 is not there to play them, and none for a
 // duel of Duel mode, which stays MP3's (mp3_kind).
@@ -1522,11 +1550,15 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     landed = 0;
     landed_game = 0;
     const bool to_mp1 = game == 1;
-    // MP2's 4-player ones for a test (COMBINED_MP2_MINIGAME), in turn, for one of MP2's 4-player ones it landed on.
+    // MP2's ones for a test (COMBINED_MP2_MINIGAME), in turn, each for one of MP2's of its kind it landed on.
     static const std::vector<int> mp2_test = env_ids("COMBINED_MP2_MINIGAME");
     static size_t mp2_test_next = 0;
-    if (id != 0 && !to_mp1 && kind == Kind::FourPlayer && !mp2_test.empty()) {
-        id = mp2_test[mp2_test_next++ % mp2_test.size()];
+    for (size_t tried = 0; id != 0 && !to_mp1 && tried < mp2_test.size(); tried++) {
+        const int test = mp2_test[mp2_test_next++ % mp2_test.size()];
+        if (mp2::kind_of(test) == kind) {
+            id = test;
+            break;
+        }
     }
 #if COMBINED_WITH_MP1
     // MP1's for a test (COMBINED_MP1_MINIGAME), in turn, the next listed of the kind for one of MP1's it landed on.
