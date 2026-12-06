@@ -13,7 +13,8 @@
 // offsets each board's entry below gives (the same ones Party Planner 64 reads), and handed to the patches by
 // combined_board_info.
 //
-//   COMBINED_BOARD   a guest board for every party, for a test: mp2-western-land (or its number, 1)
+//   COMBINED_BOARD   a guest board for every new party, for a test: mp2-western-land (or its number, 1); a party
+//                    resumed from a save plays the board it saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
 //   COMBINED_BOARD_COINS  and with 40 coins
@@ -501,12 +502,14 @@ extern "C" void combined_board_pick(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// combined_board_info(GuestBoard* out): the guest board's data, in mp3-patches/boards.c's GuestBoard.
+// combined_board_info(GuestBoard* out, guest): guest board guest's data (1-based, the one the party saved), in
+// mp3-patches/boards.c's GuestBoard; 0, with no MP2 ROM or no such board.
 extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4;
+    const int id = (int)(int32_t)ctx->r5;
     ctx->r2 = 0;
-    if (guest_rom.empty() || chosen == 0) return;
-    const BoardEntry& b = boards[chosen - 1];
+    if (guest_rom.empty() || id < 1 || id > board_count) return;
+    const BoardEntry& b = boards[id - 1];
     auto h = [&](int offset, int16_t value) { MEM_H(offset, out) = value; };
 
     MEM_W(0x00, out) = GUEST_ROM + MP2_HVQFS;
@@ -528,7 +531,7 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
         h(0x3C + i * 2, i < b.bank_count ? half(b.overlay_rom + b.bank_coins_at + i * 2) : -1);
         h(0x42 + i * 2, i < b.shop_count ? half(b.overlay_rom + b.shops_at + i * 2) : -1);
     }
-    h(0x48, guest_songs[chosen - 1]);
+    h(0x48, guest_songs[id - 1]);
     const char* start = std::getenv("COMBINED_BOARD_START"); // a test's: the players start one space before it
     const char* key = std::getenv("COMBINED_BOARD_KEY"); // and every player with a Skeleton Key
     const char* coins = std::getenv("COMBINED_BOARD_COINS"); // and 40 coins

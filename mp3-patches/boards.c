@@ -40,9 +40,10 @@
 #include "overlays/ovl_80_shared_board/EA790.h"
 #include "overlays/ovl_80_shared_board/EAB00.h"
 
-// The natives (src/boards.cpp): the guest board this party plays (0 none), and its data, in a GuestBoard.
+// The natives (src/boards.cpp): the guest board board select picked for a new party (0 none), and a guest board's data,
+// in a GuestBoard.
 s32 combined_board_guest(void);
-s32 combined_board_info(void* out);
+s32 combined_board_info(void* out, s32 id);
 void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
 __asm__(".globl combined_board_guest\n combined_board_guest = 0x8F000F40\n"
         ".globl combined_board_info\n combined_board_info = 0x8F000F44\n"
@@ -114,6 +115,13 @@ void dmaRead(u32 romAddr, u8* dest, s32 size);
 static GuestBoard guest;
 static s32 guest_read = -1; // the board guest holds (-1: none yet)
 
+// Which board a party on the host plays is saved with it, in boardData's last byte (MP3 saves GwSystem with the party,
+// and clears boardData at a new party's start before the board's MB1_SaveInit runs): GUEST_SAVED with the guest's
+// number, GUEST_SAVED alone for Chilly Waters itself. 0 is a party MB1_SaveInit has not reached yet, or one saved
+// before the guest was, which plays board select's pick. A guest board's own saved state takes the bytes below it.
+#define GUEST_SAVE_BYTE 17
+#define GUEST_SAVED 0x80
+
 // The guest board this party plays, while MP3 is on its host, or NULL.
 static GuestBoard* guest_board(void) {
     s32 id;
@@ -121,12 +129,13 @@ static GuestBoard* guest_board(void) {
     if (GwSystem.current_board_index != HOST_BOARD) {
         return NULL;
     }
-    id = combined_board_guest();
+    id = (u8)GwSystem.boardData.bytes[GUEST_SAVE_BYTE];
+    id = (id & GUEST_SAVED) ? (id & ~GUEST_SAVED) : combined_board_guest();
     if (id == 0) {
         return NULL;
     }
     if (guest_read != id) {
-        if (!combined_board_info(&guest)) {
+        if (!combined_board_info(&guest, id)) {
             return NULL;
         }
         guest_read = id;
@@ -1331,6 +1340,7 @@ static void test_start(GuestBoard* g) {
 }
 
 RECOMP_PATCH void MB1_SaveInit(void) {
+    GwSystem.boardData.bytes[GUEST_SAVE_BYTE] = GUEST_SAVED | combined_board_guest(); // the party's board, saved
     omInitObjMan(0xA, 0);
     MBMoveMasuSet(0, 0, 0);
     MBMoveMasuSet(1, 0, 0);
