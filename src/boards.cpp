@@ -13,8 +13,8 @@
 // offsets each board's entry below gives (the same ones Party Planner 64 reads), and handed to the patches by
 // combined_board_info.
 //
-//   COMBINED_BOARD   a guest board for every party, for a test: its name (mp2-western-land, mp1-dk-jungle-adventure)
-//                    or its number (1, 2)
+//   COMBINED_BOARD   a guest board for every party, for a test: its name (mp2-western-land, mp1-dk-jungle-adventure,
+//                    mp1-peachs-birthday-cake) or its number (1, 2, 3)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
 //   COMBINED_BOARD_COINS  and with 40 coins
@@ -91,6 +91,8 @@ namespace {
         // routine's own MBMoveNextMasuSet calls).
         uint32_t gate_fns[2];
         int16_t gate_shut[2], gate_open[2];
+        // A board with one star in one place, which its overlay doesn't list (stars_at 0): its space and its Toad's.
+        int16_t star_space, toad_space;
     };
 
     const BoardEntry boards[] = {
@@ -106,6 +108,13 @@ namespace {
           0x3320, 0x3330, 7, 0x33AC, 2, 0, 0, 0, 0, 0,
           0x800F96A8, 0x800F9798, 0, 0, 0xFFFF,
           { 0, 0 }, { 0, 0 }, { 0, 0 } },
+        // MP1's overlay after DK's. Its event tables: its spaces', its Koopa's and its Bowser's (its detour's). Its one star
+        // is bought passing space 80, from Toad at 68 (where its routine turns the camera). It has no Boo, bank or shop.
+        { "mp1-peachs-birthday-cake", G_MP1, 0x2455C0, 0x800F65E0, 70, 7,
+          { { 0x06F4, 0x06FC }, { 0x0710, 0x0718 }, { 0x072C, 0x0734 }, { 0, 0 } },
+          0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+          0x800F76FC, 0, 0, 0, 0xFFFF,
+          { 0, 0 }, { 0, 0 }, { 0, 0 }, 80, 68 },
     };
     constexpr int board_count = sizeof(boards) / sizeof(boards[0]);
 
@@ -915,8 +924,9 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     h(0x0C, b.board_file);
     h(0x0E, b.star_count);
     for (uint32_t i = 0; i < 8; i++) {
-        h(0x10 + i * 2, i < b.star_count ? half(b.overlay_rom + b.stars_at + i * 2) : -1);
-        h(0x20 + i * 2, i < b.star_count ? half(b.overlay_rom + b.toads_at + i * 2) : -1);
+        const bool listed = b.stars_at != 0;
+        h(0x10 + i * 2, i >= b.star_count ? -1 : listed ? half(b.overlay_rom + b.stars_at + i * 2) : b.star_space);
+        h(0x20 + i * 2, i >= b.star_count ? -1 : listed ? half(b.overlay_rom + b.toads_at + i * 2) : b.toad_space);
     }
     h(0x30, b.boo_count);
     h(0x36, b.bank_count);
