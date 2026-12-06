@@ -64,6 +64,8 @@
 //   COMBINED_CHARACTERS     the first players' characters as MP3's are handed to a guest's minigame, a digit each, MP3's
 //                           numbers (67: Waluigi and Daisy), for a test of MP3's own two in one (MP3's party picks at
 //                           random)
+//   COMBINED_GUEST_DIRS     for a test, what of Daisy's and Waluigi's MP3 files an MP2 minigame plays them with
+//                           (guest_dirs): 0 none, 1 the pictures, 2 the models, 3 both (3)
 //   COMBINED_MP1            the roulette's pools, as COMBINED_MP2 for MP1's: 0 MP1 not booted, 1 its minigames with
 //                           the others (1), 2 without MP3's (for a test, with COMBINED_MP2=0 an MP1 one every
 //                           4-player, 1 vs 3, 2 vs 2 and Item roulette)
@@ -981,8 +983,13 @@ namespace {
 
         // MP2's ROM as it is loaded: their dirs after it.
         void append_dirs(std::vector<uint8_t>& rom) {
+            // For a test, what is theirs (COMBINED_GUEST_DIRS): 0 nothing, 1 the pictures, 2 the models, 3 both.
+            const int what = (int)env_or("COMBINED_GUEST_DIRS", 3);
             for (Guest& g : guests) {
                 g.dir = 0;
+                if ((what & 3) == 0) {
+                    continue;
+                }
                 const auto [source, source_end] = dir_range(rom, MP2_FS, g.source_dir);
                 bool whole = source_end != 0 && be32(rom, source) == DIR_FILES && g.bytes.size() == g.files.size();
                 for (const auto& bytes : g.bytes) {
@@ -998,6 +1005,9 @@ namespace {
                 const size_t at = rom.size();
                 rom.insert(rom.end(), copy.begin(), copy.end());
                 for (size_t i = 0; i < g.files.size(); i++) {
+                    if ((what & (g.files[i].mp2 >= 0xDE ? 1 : 2)) == 0) {
+                        continue;
+                    }
                     rom.resize((rom.size() + 15) & ~(size_t)15);
                     put_be32(rom, at + 4 + 4 * g.files[i].mp2, (uint32_t)(rom.size() - at));
                     rom.insert(rom.end(), g.bytes[i].begin(), g.bytes[i].end());
