@@ -74,6 +74,8 @@ extern s16 D_8011B950_mgmode;
 extern s16 D_8011B95A_mgmode;
 extern u8 D_800D2120_main[];              // + 4: each shelf's book last picked
 extern s16 D_800D1FDC_main[];
+extern u8 D_800D1FF0_main;                 // the model's vertex buffers
+extern u8 D_800D20AC_main[];              // + 4: the shelf a minigame was picked from
 
 #define BUTTON_A 0x8000
 #define BUTTON_B 0x4000
@@ -502,7 +504,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
                 }
             }
             GwSystem.minigame_index = index + 1;
-            ((u8*)&D_800D20AC_main)[4] = (u8)shelf;
+            D_800D20AC_main[4] = (u8)shelf;
             omOvlHisChg(0, 0x69, 1, 0x84);
             D_80118EB1_mgmode = 1;
             D_8011B95A_mgmode = 0x68;
