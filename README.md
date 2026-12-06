@@ -25,6 +25,8 @@ from the three games' own recomps, each at its own pin.
   in MP1, with MP3's players, its coins going back to the board, and counts against repeats as MP3's own do. The 18
   MP1 minigames MP2 remade (Bumper Balls, Face Lift, Bobsled Run...) count once, as MP2's version. MP1's 1-player
   minigames have no roulette of their kind in MP3, so they are not in the pools.
+- **Each minigame in the roulettes marked with its game's logo** (MP1's, MP2's or MP3's) at the left of its name, as
+  the list opens, spins and lands. The logos are read from the games' own ROMs as the program runs (`src/logos.cpp`).
 - **MP2's Bowser Bomb as an MP3 item**, an Item minigame's prize: held in a slot with its icon, never used from the
   item menu (which says why) nor by a computer player. At the round's end, on a board with Baby Bowser, Bowser comes
   from his space, rolls three dice and takes every coin of each player he passes. MP1's and MP3's boards have no Baby
