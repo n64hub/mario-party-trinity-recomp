@@ -13,7 +13,7 @@
 // first of MP3's own list of the kind, which its board and results read for the kind, and the natives tell
 // combined.cpp which game's minigame to play.
 //
-// Each entry has its game's logo at its left, read from that game's ROM (src/logos.cpp's combined_logo): a sprite
+// Each entry has its game's logo at its right, read from that game's ROM (src/logos.cpp's combined_logo): a sprite
 // group of the list's own, each member following its entry's window as it opens, spins and lands (its centre and
 // scale, each frame), killed with the list (MBMgCallClose, patched here for it).
 
@@ -334,8 +334,8 @@ static void roulette_name_set(s16 obj, s32 kind, s32 minigame) {
     }
 }
 
-// The logos: a display box at each entry's left, in the game's pixels, drawn from a picture LOGO_DETAIL times as
-// fine, so they stay sharp at a high resolution. In front of the windows (0x2328 and 0x2710), behind the cursor (0x100).
+// The logos: a display box at each entry's right (its left is where the cursor points), in the game's pixels, drawn
+// from a picture LOGO_DETAIL times as fine, so they stay sharp at a high resolution. In front of the windows (0x2328 and 0x2710), behind the cursor (0x100).
 #define LOGO_W 36
 #define LOGO_H 13
 #define LOGO_MARGIN 5
@@ -405,7 +405,7 @@ static void logos_create(s32 count) {
     }
 }
 
-// Each logo at its entry's window's left, scaled as the window is, hidden until the list opens.
+// Each logo at its entry's window's right, scaled as the window is, hidden until the list opens.
 static void logos_place(omObjData* list) {
     s32 i;
     s32 game;
@@ -429,7 +429,7 @@ static void logos_place(omObjData* list) {
         sx = *(f32*)((u8*)window + 0xEC); // func_8005BB18_main's scale
         sy = *(f32*)((u8*)window + 0xF0);
         w = (f32)logo_widths[game - 1] / LOGO_DETAIL;
-        func_80054904_main(logo_group, i, (s16)(window->unk3C + (-entry->w / 2 + LOGO_MARGIN + w / 2) * sx),
+        func_80054904_main(logo_group, i, (s16)(window->unk3C + (entry->w / 2 - LOGO_MARGIN - w / 2) * sx),
             (s16)window->unk3E);
         HuSprScaleSet(logo_group, i, sx / LOGO_DETAIL, sy / LOGO_DETAIL);
         HuSprAttrReset(logo_group, i, SPRITE_HIDDEN);
