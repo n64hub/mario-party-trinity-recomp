@@ -1990,7 +1990,6 @@ static void PeachLottery(void) {
     if (shown != NULL) {
         HuVecCopy3F(&shown->coords, peach_goomba != NULL ? &peach_goomba->coords : wl_space(PEACH_GOOMBA_AT));
         shown->coords.y += 60.0f * PEACH_UNIT;
-        HuAudFXPlay(won ? 0x4A : 0x4B);
     }
     HuPrcSleep(30);
     wl_say(-1, won ? 0x1AB : 0x1AC);
