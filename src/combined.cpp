@@ -56,7 +56,9 @@
 //   COMBINED_MP1            the roulette's pools, as COMBINED_MP2 for MP1's: 0 MP1 not booted, 1 its minigames with
 //                           the others (1), 2 without MP3's (for a test, with COMBINED_MP2=0 an MP1 one every
 //                           4-player, 1 vs 3 and 2 vs 2 roulette)
-//   COMBINED_MP1_ROM        MP1's ROM, over the one the launcher stored
+//   COMBINED_MP1_MINIGAME   for a test, MP1's minigames played in turn, each for an MP1 one of its kind the roulette
+//                           lands on: their IDs, comma- or colon-separated (0x1E:0x07: Bumper Balls, Hot Bob-omb)
+//   COMBINED_MP1_ROM       MP1's ROM, over the one the launcher stored
 //
 // MP1 is in the program when COMBINED_WITH_MP1 is 1, which cmake/inject.cmake sets in both builds (Linux links
 // mp1_all.o, Windows MP1's renamed objects).
@@ -272,6 +274,21 @@ namespace {
     long env_or(const char* name, long fallback) {
         const char* value = std::getenv(name);
         return value != nullptr && *value != '\0' ? std::strtol(value, nullptr, 0) : fallback;
+    }
+
+    // An environment variable's IDs, comma- or colon-separated (a test's minigames).
+    std::vector<int> env_ids(const char* name) {
+        std::vector<int> ids;
+        for (const char* at = std::getenv(name); at != nullptr && *at != '\0';) {
+            char* end = nullptr;
+            const long value = std::strtol(at, &end, 0);
+            if (end == at) {
+                break;
+            }
+            ids.push_back((int)value);
+            at = *end == ',' || *end == ':' ? end + 1 : end;
+        }
+        return ids;
     }
 
     const auto started = std::chrono::steady_clock::now();
@@ -1493,23 +1510,23 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     landed_game = 0;
     const bool to_mp1 = game == 1;
     // MP2's 4-player ones for a test (COMBINED_MP2_MINIGAME), in turn, for one of MP2's 4-player ones it landed on.
-    static const std::vector<int> mp2_test = [] {
-        std::vector<int> ids;
-        for (const char* at = std::getenv("COMBINED_MP2_MINIGAME"); at != nullptr && *at != '\0';) {
-            char* end = nullptr;
-            const long value = std::strtol(at, &end, 0);
-            if (end == at) {
-                break;
-            }
-            ids.push_back((int)value);
-            at = *end == ',' || *end == ':' ? end + 1 : end;
-        }
-        return ids;
-    }();
+    static const std::vector<int> mp2_test = env_ids("COMBINED_MP2_MINIGAME");
     static size_t mp2_test_next = 0;
     if (id != 0 && !to_mp1 && kind == Kind::FourPlayer && !mp2_test.empty()) {
         id = mp2_test[mp2_test_next++ % mp2_test.size()];
     }
+#if COMBINED_WITH_MP1
+    // MP1's for a test (COMBINED_MP1_MINIGAME), in turn, the next listed of the kind for one of MP1's it landed on.
+    static const std::vector<int> mp1_test = env_ids("COMBINED_MP1_MINIGAME");
+    static size_t mp1_test_next = 0;
+    for (size_t tried = 0; id != 0 && to_mp1 && tried < mp1_test.size(); tried++) {
+        const int test = mp1_test[mp1_test_next++ % mp1_test.size()];
+        if (mp1::kind(test) == kind) {
+            id = test;
+            break;
+        }
+    }
+#endif
     const Guest state = to_mp1 ? mp1_state : mp2_state;
     if (kind == Kind::None || id == 0 || state != Guest::Parked) {
         fprintf(stderr, "[combined] %.3f s: MP3's minigame 0x%02X, of type %d%s: MP3's own, %s\n", seconds(), index, type,
