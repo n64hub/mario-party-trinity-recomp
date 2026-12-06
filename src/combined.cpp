@@ -37,8 +37,9 @@
 // and no item: the coins go straight onto the player's (as MBPlayerCoinAdd adds them, and counted for the Minigame
 // Star, as MP3's results count a minigame's coins), bonusCoin -1, and MP3's board goes on as after its own Item
 // minigame lost. A loss MP1 takes (some cost 5 coins) is taken off both the same way.
-// Bowser's Chance Time (MP2's Chance Time scene, 0x34, with Bowser hosting) goes the same way, for the Bowser Bomb on a
-// board with no Baby Bowser (combined_chance_time): MP3's players, coins and Stars in, the coins and Stars it moved out.
+// MP2's Chance Time scene (0x34) goes the same way (combined_chance_time): its ! space's on an MP2 board, and Bowser's,
+// with Bowser hosting, from his space there or for the Bowser Bomb on a board with no Baby Bowser. MP3's players, coins
+// and Stars in, the coins and Stars it moved out.
 //
 // MP3's Mini-Game Room (mp3-patches/minigame_room.c) shelves MP2's and MP1's minigames too, each open once it has come
 // up in a party (played_minigames, a file beside the launcher's ROMs). One picked there plays the same way: the room
@@ -132,11 +133,11 @@ namespace {
 
     constexpr gpr addr(uint32_t a) { return (gpr)(int32_t)a; }
 
-    // The kinds of minigame MP2 and MP1 play for MP3, in none's numbering. Bowser's Chance Time is no minigame but a
-    // scene of MP2's own (its overlay 0x34), played the same way.
+    // The kinds of minigame MP2 and MP1 play for MP3, in none's numbering. Chance Time is no minigame but a scene of
+    // MP2's own (its overlay 0x34), Bowser's or its ! space's, played the same way.
     enum class Kind { None, FourPlayer, OneVsThree, TwoVsTwo, Battle, Item, Duel, ChanceTime };
     constexpr const char* kind_names[] = { "none", "4-player", "1 vs 3", "2 vs 2", "Battle", "Item", "Duel",
-        "Bowser's Chance Time" };
+        "Chance Time" };
 
     // The items an Item minigame gives, in MP2's numbering (its gPlayers' item).
     enum class Item { None = -1, Mushroom, SkeletonKey, PlunderChest, BowserBomb, DuelingGlove, WarpBlock,
@@ -936,6 +937,7 @@ namespace {
         int stake = 0;     // Duel: each one's coins
         int item = -1;     // Item: what the player won, MP3's ID, -1 none
         int winner = -1;   // Duel: -1 a draw
+        bool bowser = false; // Chance Time: Bowser's (he hosts it), else the ! space's
         bool skip_rules = false; // its explanation skipped (the Mini-Game Room's Skip Rules)
     };
     Minigame minigame;
@@ -1565,8 +1567,8 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         *stat = mp2::DUEL_STAT;
         break;
     case Kind::ChanceTime:
-        // No explanation: straight to the scene, Bowser hosting.
-        set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_BOWSER_CHANCE_TIME, true);
+        // No explanation: straight to the scene, Bowser hosting his own.
+        set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_BOWSER_CHANCE_TIME, minigame.bowser);
         *overlay = playing;
         *stat = mp2::CHANCE_TIME_STAT;
         break;
@@ -2056,38 +2058,41 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
         (int)*stat);
 }
 
-// The Bowser Bomb's native (mp3-patches/bowser_bomb.c), on a board with no Baby Bowser for Bowser to appear from.
-// combined_chance_time(player, changes): Bowser's Chance Time in MP2, the Bomb's holder as the one on its space, with
-// MP3's screen faded out. It leaves what it moved in changes, s16[8]: each player's coins, then each one's Stars, for
-// MP3's board to give or take by its own rules. 0 if MP2 is not there to play it, and nothing changed.
+// mp3-patches/chance_time.c's native: the Bowser Bomb's on a board with no Baby Bowser for Bowser to appear from, and
+// an MP2 board's ! and Bowser spaces'. combined_chance_time(player, changes, bowser): MP2's Chance Time, Bowser's
+// (bowser 1, Bowser hosting) or its ! space's, player as the one on the space, with MP3's screen faded out. It leaves
+// what it moved in changes, s16[8]: each player's coins, then each one's Stars, for MP3's board to give or take by its
+// own rules. 0 if MP2 is not there to play it, and nothing changed.
 extern "C" void combined_chance_time(uint8_t* rdram, recomp_context* ctx) {
     const int holder = (int32_t)ctx->r4;
     const gpr changes = (gpr)(int32_t)ctx->r5;
+    const bool bowser = (int32_t)ctx->r6 != 0;
+    const char* const name = bowser ? "Bowser's Chance Time" : "Chance Time";
     if (mp2_state != Guest::Parked || holder < 0 || holder > 3) {
-        fprintf(stderr, "[combined] %.3f s: Bowser's Chance Time for player %d: MP2 not there\n", seconds(), holder + 1);
+        fprintf(stderr, "[combined] %.3f s: %s for player %d: MP2 not there\n", seconds(), name, holder + 1);
         ctx->r2 = 0;
         return;
     }
-    minigame = Minigame{ .kind = Kind::ChanceTime, .player = holder };
+    minigame = Minigame{ .kind = Kind::ChanceTime, .player = holder, .bowser = bowser };
     mp3_players(rdram);
     for (int i = 0; i < 4; i++) {
         minigame.players[i].group = i == holder ? 0 : 1;
     }
-    fprintf(stderr, "[combined] %.3f s: Bowser's Chance Time for player %d; coins %d %d %d %d, Stars %d %d %d %d\n",
-        seconds(), holder + 1, minigame.players[0].coins, minigame.players[1].coins, minigame.players[2].coins,
+    fprintf(stderr, "[combined] %.3f s: %s for player %d; coins %d %d %d %d, Stars %d %d %d %d\n",
+        seconds(), name, holder + 1, minigame.players[0].coins, minigame.players[1].coins, minigame.players[2].coins,
         minigame.players[3].coins, minigame.players[0].stars, minigame.players[1].stars, minigame.players[2].stars,
         minigame.players[3].stars);
 
     mark = std::chrono::steady_clock::now();
-    switch_slot(rdram, 1, "Bowser's Chance Time");
+    switch_slot(rdram, 1, name);
 
     for (int i = 0; i < 4; i++) {
         const Player& p = minigame.players[i];
         MEM_H(i * 2, changes) = (int16_t)(p.coins_after - p.coins);
         MEM_H(8 + i * 2, changes) = (int16_t)(p.stars_after - p.stars);
     }
-    fprintf(stderr, "[combined] %.3f s: Bowser's Chance Time over: coins %+d %+d %+d %+d, Stars %+d %+d %+d %+d\n",
-        seconds(), (int16_t)MEM_H(0, changes), (int16_t)MEM_H(2, changes), (int16_t)MEM_H(4, changes),
+    fprintf(stderr, "[combined] %.3f s: %s over: coins %+d %+d %+d %+d, Stars %+d %+d %+d %+d\n",
+        seconds(), name, (int16_t)MEM_H(0, changes), (int16_t)MEM_H(2, changes), (int16_t)MEM_H(4, changes),
         (int16_t)MEM_H(6, changes), (int16_t)MEM_H(8, changes), (int16_t)MEM_H(10, changes),
         (int16_t)MEM_H(12, changes), (int16_t)MEM_H(14, changes));
     ctx->r2 = 1;

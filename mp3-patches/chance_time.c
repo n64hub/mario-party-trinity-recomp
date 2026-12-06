@@ -1,10 +1,10 @@
-// The combined program's: Bowser's Chance Time, MP2's Chance Time scene with Bowser hosting (MP2's overlay 0x34, as
-// his Bowser space sends it there), played from an MP3 party, for the Bowser Bomb on a board with no Baby Bowser for
-// Bowser to appear from (mp3-patches/bowser_bomb.c). tools/build.sh adds this file to MP3's patches for the combined
-// program only.
+// The combined program's: MP2's Chance Time scene (MP2's overlay 0x34), played from an MP3 party. Its ! space's on an
+// MP2 board (mp3-patches/boards.c), and Bowser's, with Bowser hosting as his Bowser space sends it there: from his space
+// on an MP2 board, and for the Bowser Bomb on a board with no Baby Bowser for Bowser to appear from
+// (mp3-patches/bowser_bomb.c). tools/build.sh adds this file to MP3's patches for the combined program only.
 //
 // MP3's screen fades out, src/combined.cpp plays the scene in MP2 as it plays MP2's minigames (MP3's players, coins and
-// Stars in, the bomb's holder as the one on the space), and what it moved comes back as each player's change of coins
+// Stars in, the one who landed, or the bomb's holder, as the one on the space), and what it moved comes back as each player's change of coins
 // and Stars, given or taken here by MP3's own rules: coins by MBPlayerCoinAdd (0 to 999, the coin record), Stars 0 to
 // 99. The status boxes read both from GwPlayer each frame.
 
@@ -16,19 +16,21 @@
 #include "overlays/ovl_80_shared_board/105D50.h"
 
 // The native (src/combined.cpp), at an address of its own past MP3's patches/syms.ld: plays it with player as the one
-// on the space, and leaves each player's change of coins, then of Stars, in changes. 0 if MP2 is not there to play it.
-s32 combined_chance_time(s32 player, s16* changes);
+// on the space, Bowser hosting if bowser, and leaves each player's change of coins, then of Stars, in changes. 0 if MP2
+// is not there to play it.
+s32 combined_chance_time(s32 player, s16* changes, s32 bowser);
 __asm__(".globl combined_chance_time\n combined_chance_time = 0x8F000F0C\n");
 
-// Bowser's Chance Time for player holder, from a board process. 0 if it was not played, and nothing changed.
-s32 combined_bowser_chance_time(s32 holder) {
+// MP2's Chance Time for player holder, Bowser's if bowser, from a board process. 0 if it was not played, and nothing
+// changed.
+s32 combined_mp2_chance_time(s32 holder, s32 bowser) {
     s16 changes[8];
     s32 played;
     s32 i, stars;
 
     WipeCreateOut(0, 0x10);
     HuPrcSleep(0x11);
-    played = combined_chance_time(holder, changes);
+    played = combined_chance_time(holder, changes, bowser);
     if (played) {
         for (i = 0; i < 4; i++) {
             MBPlayerCoinAdd(i, changes[i]);
@@ -39,4 +41,9 @@ s32 combined_bowser_chance_time(s32 holder) {
     WipeCreateIn(0, 0x10);
     HuPrcSleep(0x11);
     return played;
+}
+
+// Bowser's, for the Bowser Bomb.
+s32 combined_bowser_chance_time(s32 holder) {
+    return combined_mp2_chance_time(holder, 1);
 }
