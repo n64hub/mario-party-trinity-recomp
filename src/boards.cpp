@@ -226,12 +226,13 @@ namespace {
     constexpr uint16_t mp1_messages[MP1_BOARDS] = { 652, 653, 654, 655, 656, 657, 658, 660 };
     constexpr uint16_t mp1_pictures[MP1_BOARDS] = { 17, 20, 18, 19, 21, 22, 23, 24 };
 
-    // MP3's look for a board's name in board select: green, set off (0x0F to 0x16), then back to the window's colour (0x19).
+    // MP3's look for a board's name in board select: green, set off (0x0F to 0x16), then back to the window's colour
+    // (0x19); and for its difficulty, red, set off. Its stars are ';' (and '{' a colon), in MP2's font as in MP3's.
     const char NAME_START[] = "\x05\x0F";
-    const char NAME_END[] = "\x16\x19";
+    const char DIFFICULTY_START[] = "\x03\x0F";
+    const char LOOK_END[] = "\x16\x19";
 
-    // MP1's board text as MP3's board select shows its own: the name, its difficulty's stars beside it in red (MP3's
-    // '{'), and the blurb. MP1's own is the name (0x05 to 0x02, its colour's end), the blurb, and a fourth line, "Map
+    // MP1's board text as MP3's board select shows its own: the name, its difficulty's stars beside it, and the blurb. MP1's own is the name (0x05 to 0x02, its colour's end), the blurb, and a fourth line, "Map
     // Difficulty" and its stars ('*', in 0x06's colour), which MP3's three-line window would leave on a page it doesn't
     // turn to. Their font and codes are otherwise one (0x10 a space in both).
     std::string mp1_text(const std::vector<uint8_t>& rom, int id) {
@@ -250,10 +251,10 @@ namespace {
             return raw.empty() ? std::string(1, '\x0B') : raw;
         }
         std::string out = "\x0B";
-        out += NAME_START + raw.substr(name + 1, name_end - name - 1) + NAME_END;
+        out += NAME_START + raw.substr(name + 1, name_end - name - 1) + LOOK_END;
         if (difficulty != std::string::npos) {
             const size_t stars = std::count(raw.begin() + difficulty, raw.end(), '*');
-            out += "\x10\x10\x03" + std::string(stars, '{') + "\x19";
+            out += std::string("\x10\x10") + DIFFICULTY_START + std::string(stars, ';') + LOOK_END;
         }
         // The blurb, to the line that holds the difficulty.
         size_t blurb_end = difficulty != std::string::npos ? raw.rfind('\x0A', difficulty) : raw.size();
@@ -657,10 +658,19 @@ extern "C" void combined_board_slot(uint8_t* rdram, recomp_context* ctx) {
             return;
         }
         s = mp2_message(slots[slot].message);
-        // Its name (in MP2's 0x06, which mp2_message makes 0x02, to 0x19) in MP3's look.
+        // Its name (in MP2's 0x06, which mp2_message makes 0x02, to 0x19) and its difficulty (0x04, made 0x03, to the
+        // line's end, its stars past a 0x19) in MP3's look.
         if (s.size() > 2 && s[1] == '\x02') {
             const size_t end = s.find('\x19');
-            if (end != std::string::npos) s = std::string("\x0B") + NAME_START + s.substr(2, end - 2) + NAME_END + s.substr(end + 1);
+            if (end != std::string::npos) s = std::string("\x0B") + NAME_START + s.substr(2, end - 2) + LOOK_END + s.substr(end + 1);
+        }
+        const size_t difficulty = s.find('\x03');
+        if (difficulty != std::string::npos) {
+            size_t end = s.find('\x0A', difficulty);
+            if (end == std::string::npos) end = s.size();
+            std::string line = s.substr(difficulty + 1, end - difficulty - 1);
+            line.erase(std::remove(line.begin(), line.end(), '\x19'), line.end());
+            s = s.substr(0, difficulty) + DIFFICULTY_START + line + LOOK_END + s.substr(end);
         }
         for (int i = 0; i < board_count; i++) {
             if (std::strcmp(boards[i].name, slots[slot].name) == 0) guest = i + 1;

@@ -323,11 +323,12 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
             func_8000BCC8_main(backgroundEspriteSlot, 1);
             func_8000BBD4_main(backgroundEspriteSlot, 0xA0, var_fp);
             func_8000BE5C_main(backgroundEspriteSlot, scale, scale);
-            for (i = 0; i < 255; i += (255 / 5)) {
+            for (i = 0; i < (game != GAME_MP3 && guest_ids[curBoardIndex] == 0 ? 0x60 : 255); i += (255 / 5)) {
                 func_8000BBFC_main(backgroundEspriteSlot, i);
                 HuPrcVSleep();
             }
-            func_8000BBFC_main(backgroundEspriteSlot, 0xFF);
+            // A guest board not made yet is dimmed (and A on it buzzes).
+            func_8000BBFC_main(backgroundEspriteSlot, game != GAME_MP3 && guest_ids[curBoardIndex] == 0 ? 0x60 : 0xFF);
             prevBoardIndex = curBoardIndex;
             func_8010B82C_msetup(game != GAME_MP3 ? (s32)(u32)guest_text[curBoardIndex] : boardDescriptionId[curBoardIndex]);
         }
