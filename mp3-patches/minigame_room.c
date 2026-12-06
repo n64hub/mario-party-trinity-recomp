@@ -417,7 +417,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
     book_show(shelf, page, book, window, picture, marker, 1);
     func_80061388_main(window);
     if (page_count > 1) {
-        page_window = func_80061188_main(-1, 0x48, 0xC4, 0xB0, 0x20, 0); // over the shelf's bottom edge, clear of its books
+        page_window = func_80061188_main(-1, 0x48, 0xCC, 0xB0, 0x20, 0); // over the shelf's bottom edge, clear of its books
         page_window_text(page_window, page);
         func_80061388_main(page_window);
     }
