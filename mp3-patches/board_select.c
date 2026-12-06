@@ -70,10 +70,10 @@ void HuMemMemoryFreeTemp(void* ptr);
 #define HOST_BOARD 0
 #define MAX_SLOTS 8 // MP1's eight
 // The window naming the page's game, over the picture.
-#define TITLE_X 0x38
-#define TITLE_Y 0x08
-#define TITLE_W 0xD0
-#define TITLE_H 0x20
+#define TITLE_X 0x4C
+#define TITLE_Y 0x04
+#define TITLE_W 0xA8
+#define TITLE_H 0x18
 
 // The pages, by their game (1 MP1, 2 MP2, 3 MP3), MP1's first, as the games came.
 #define GAME_MP3 3
@@ -211,7 +211,7 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
         guest_count = guest_page_read(game);
         curBoardIndex = page_board[game] < guest_count ? page_board[game] : 0;
     }
-    // A guest's picture is scaled to fit MP3's (its first board's) size.
+    // A guest's picture is scaled to MP3's (its first board's) size.
     {
         u8* host = DataReadTemp(mainFSArray[0]);
         host_w = *(u16*)(host + 0x14);
@@ -313,7 +313,8 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
             var_s6 = picture_make(game, curBoardIndex, mainFSArray,
                                   game == GAME_MP3 ? curBoardIndex : 0, &w, &h);
             if (game != GAME_MP3 && w > 0 && h > 0 && host_w > 0 && host_h > 0) {
-                f32 sx = (f32)host_w / w;
+                // As tall as MP3's at most, and up to half as wide again (the guests' are wider than they are tall).
+                f32 sx = (f32)host_w * 1.5f / w;
                 f32 sy = (f32)host_h / h;
                 scale = sx < sy ? sx : sy;
             }
