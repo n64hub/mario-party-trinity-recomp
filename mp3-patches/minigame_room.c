@@ -35,6 +35,17 @@ __asm__(".globl combined_room_unlocked\n combined_room_unlocked = 0x8F000F80\n"
 #define GAME_MP1 1
 #define GAME_MP2 2
 
+// mp3-patches/logo_title.c's: a game's logo in front of the window, and away.
+s32 logo_title_show(s32 game, s32 x, s32 y, s32 max_w, s32 max_h);
+void logo_title_hide(void);
+// The page's window, over the shelf's bottom edge, clear of its books, and its game's logo at its left.
+#define PAGE_X 0x48
+#define PAGE_Y 0xCC
+#define PAGE_W 0xB0
+#define PAGE_H 0x20
+#define PAGE_LOGO_W 0x3C
+#define PAGE_LOGO_H 0x1A
+
 void func_8000BC48_main(u16, s32);
 void func_8000BE5C_main(u16, f32, f32);
 s16 func_8002C834_main(HmfData*, char*);
@@ -276,10 +287,17 @@ static const GuestMinigame* page_book(s32 page, s32 book) {
     return pages[page].game != 0 && at < page_pool_count ? &page_pool[at] : NULL;
 }
 
-// The page's window: its game, which of the game's pages, and L and R for the others.
+// The page's window: its game (its logo at the left, or its name in text if its logo can't be read), which of the
+// game's pages, and L and R for the others.
 static void page_window_text(s16 window, s32 page) {
-    char* at = text_add(page_text, "\x0BMario Party ");
-    at = number_add(at, pages[page].game == GAME_MP2 ? 2 : pages[page].game == GAME_MP1 ? 1 : 3);
+    s32 game = pages[page].game == GAME_MP2 ? 2 : pages[page].game == GAME_MP1 ? 1 : 3;
+    char* at;
+    if (logo_title_show(game, PAGE_X + 6 + PAGE_LOGO_W / 2, PAGE_Y + PAGE_H / 2, PAGE_LOGO_W, PAGE_LOGO_H) > 0) {
+        at = text_add(page_text, "\x0B                  ");
+    } else {
+        at = text_add(page_text, "\x0BMario Party ");
+        at = number_add(at, game);
+    }
     if (pages[page].of > 1) {
         at = text_add(at, "  ");
         at = number_add(at, pages[page].nth);
@@ -436,7 +454,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
     book_show(shelf, page, book, window, picture, marker, 1);
     func_80061388_main(window);
     if (page_count > 1) {
-        page_window = func_80061188_main(-1, 0x48, 0xCC, 0xB0, 0x20, 0); // over the shelf's bottom edge, clear of its books
+        page_window = func_80061188_main(-1, PAGE_X, PAGE_Y, PAGE_W, PAGE_H, 0);
         page_window_text(page_window, page);
         func_80061388_main(page_window);
     }
@@ -513,6 +531,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
                 continue;
             }
             func_801182B4_mgmode(0);
+            logo_title_hide(); // before the room goes, its sprites with it
             _SetFlag(0xD);
             func_80109DBC_mgmode(shelf, book);
             GwSystem.show_minigame_explanations = choice == 1;
@@ -552,6 +571,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
             func_8000C184_main(marker);
             HuSprKill(marker_slot);
             if (page_window >= 0) {
+                logo_title_hide();
                 func_80061A5C_main(page_window, 0);
             }
             func_80061A5C_main(window, 0);
