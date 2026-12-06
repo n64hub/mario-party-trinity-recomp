@@ -395,6 +395,227 @@ namespace {
         fprintf(stderr, "[combined] boards: MP3's music with %zu of MP2's songs (%zu instrument banks, %zu MIDIs moved): "
             "a bank file of %zu bytes (MP3's %u)\n", songs.size(), banks.size(), moved.size(), b1.size(), host_b1_size);
     }
+
+    // The sound effects. MP3's driver plays an effect from one bank (SBF0, at MP3_SBF0), which both games' is laid out
+    // as: "SBF0", the effect count, and at 0x40 where its sections are (offsets from the bank's start). Its sounds
+    // section starts with a 16-byte entry per sound (its envelope's and wave's offsets in the section, at 0 and 8),
+    // then their records (libaudio's ALEnvelope, ALWaveTable, ALADPCMloop and ALADPCMBook); a wave's samples are at its
+    // offset in the bank's wave section, in ROM, read as they play. Its effects section starts with an offset per
+    // effect, then their records (a count of layers at 0 and, from 8, each layer's 8 bytes: a word and its script's
+    // offset at 4) and scripts, bytecode whose 0x92 and 0x93 name a sound and 0x83 and 0x84 jump and call (relative
+    // to the instruction). Both sections are read into MP3's audio heap when it boots, after this, and the heap has
+    // little room left then (0x2BD0 bytes of 0x80000), far from enough for all of MP2's. So the MP2 effects the guest
+    // boards' events play (guest_sounds) are made MP3's here: both sections are remade past the end of the cartridge
+    // space with them after MP3's, each with only the script it runs and the sounds those name, its waves read from
+    // MP2's wave section. An event plays guest_sounds[i] as MP3's effect sfx_base + i (combined_board_sound).
+    constexpr uint32_t MP3_SBF0 = 0x01A56870, MP2_SBF0 = 0x0190A090;
+    constexpr uint32_t SFX_ROOM = 0x2000; // what the sections may grow by: the heap's room, less a margin
+    constexpr uint16_t guest_sounds[] = {
+        0x0C, 0x0D, // Western Land: the direction block's forward and back
+    };
+    constexpr int guest_sound_count = sizeof(guest_sounds) / sizeof(guest_sounds[0]);
+    int sfx_base = -1; // MP3's effect of guest_sounds[0], -1 without
+
+    // The length of a script instruction's operands, by its opcode (the byte with its top bit set; without it, a
+    // MIDI-style delay follows the byte first), -1 for none known. Read from the driver's jump table at 0x800A67E0.
+    int sfx_operands(uint8_t op) {
+        switch (op) {
+        case 0x80: case 0x81: case 0x91: case 0xA5: case 0xC1: case 0xC3: case 0xC5: return 0;
+        case 0x94: case 0x95: case 0x96: case 0x97: case 0x9B: case 0xB0: case 0xB1: case 0xD0: case 0xD8: case 0xD9:
+        case 0xDA: return 1;
+        case 0x90: case 0x92: case 0x93: case 0x99: case 0x9A: case 0xA1: case 0xA4: case 0xB5: return 2;
+        case 0x82: case 0xA3: case 0xC0: case 0xC2: case 0xD1: case 0xD2: return 3;
+        case 0x83: case 0x84: case 0xA0: case 0xB2: case 0xB3: case 0xB4: return 4;
+        case 0xA2: case 0xC4: return 5;
+        default: return -1;
+        }
+    }
+
+    void merge_sfx(std::vector<uint8_t>& rom) {
+        sfx_base = -1;
+        const uint32_t host = MP3_SBF0, guest = GUEST_ROM + MP2_SBF0;
+        if (get32(rom, host) != 0x53424630 || get32(rom, guest) != 0x53424630) { // "SBF0"
+            fprintf(stderr, "[combined] boards: no sound bank where MP3's or MP2's should be, MP3's sound effects alone\n");
+            return;
+        }
+        struct Bank {
+            uint32_t sounds, sound_at, sound_size, wave_at, effects, fx_at, fx_size;
+        };
+        auto read = [&](uint32_t at) {
+            auto d = [&](int i) { return get32(rom, at + 0x40 + 4 * i); };
+            return Bank{ d(1), at + d(2), d(3), at + d(5), d(7), at + d(8), d(9) };
+        };
+        const Bank h = read(host), g = read(guest);
+
+        // The instructions the guest's effects run (by their offset in its effects section, with their length), and
+        // the sounds those name, each its new number.
+        std::map<uint32_t, uint32_t> code, code_to, sounds;
+        std::vector<uint32_t> records;
+        for (const uint16_t x : guest_sounds) {
+            const uint32_t at = x < g.effects ? get32(rom, g.fx_at + 4 * x) : 0;
+            if (at == 0 || at >= g.fx_size) {
+                fprintf(stderr, "[combined] boards: MP2 has no sound effect 0x%X, MP3's sound effects alone\n", x);
+                return;
+            }
+            if (std::find(records.begin(), records.end(), at) == records.end()) records.push_back(at);
+            std::vector<uint32_t> todo;
+            for (uint32_t layer = 0; layer < rom[g.fx_at + at]; layer++) todo.push_back(get32(rom, g.fx_at + at + 12 + 8 * layer));
+            while (!todo.empty()) {
+                uint32_t p = todo.back();
+                todo.pop_back();
+                while (!code.count(p)) {
+                    if (p >= g.fx_size) {
+                        fprintf(stderr, "[combined] boards: MP2's sound effect 0x%X runs off its section, MP3's sound effects alone\n", x);
+                        return;
+                    }
+                    const uint32_t from = g.fx_at + p;
+                    uint32_t q = p + 1;
+                    if (!(rom[from] & 0x80)) {
+                        while (q < g.fx_size && (rom[g.fx_at + q] & 0x80)) q++;
+                        q++;
+                    }
+                    const uint8_t op = rom[from] | 0x80;
+                    const int n = sfx_operands(op);
+                    if (n < 0 || q + n > g.fx_size) {
+                        fprintf(stderr, "[combined] boards: MP2's sound effect 0x%X has an instruction 0x%02X not known, MP3's sound effects alone\n", x, rom[from]);
+                        return;
+                    }
+                    code[p] = q + n - p;
+                    if (op == 0x92 || op == 0x93) sounds.emplace(((rom[g.fx_at + q] << 8) | rom[g.fx_at + q + 1]) & 0x7FFF, 0);
+                    if (op == 0x83 || op == 0x84) todo.push_back(p + get32(rom, g.fx_at + q));
+                    if (op == 0x80 || op == 0x83) break;
+                    p = q + n;
+                }
+            }
+        }
+        for (const auto& [sound, to] : sounds) {
+            if (sound >= g.sounds) {
+                fprintf(stderr, "[combined] boards: MP2's sound effects name a sound 0x%X it hasn't, MP3's sound effects alone\n", sound);
+                return;
+            }
+        }
+
+        // The sounds: MP3's entries and the guest's after them, then MP3's records where they were from its entries'
+        // end, then the guest's, each record once, its waves read from the guest's wave section.
+        const uint32_t total_sounds = h.sounds + sounds.size();
+        const uint32_t h_records = 16 * h.sounds, h_to = (16 * total_sounds + 15) & ~15u, h_moved = h_to - h_records;
+        std::vector<uint8_t> snd(h_to + h.sound_size - h_records, 0);
+        std::memcpy(snd.data(), rom.data() + h.sound_at, h_records);
+        std::memcpy(snd.data() + h_to, rom.data() + h.sound_at + h_records, h.sound_size - h_records);
+        std::vector<bool> host_waves(snd.size(), false);
+        for (uint32_t i = 0; i < h.sounds; i++) {
+            const uint32_t env = get32(snd, 16 * i), wave = get32(snd, 16 * i + 8);
+            if (env) put32(snd, 16 * i, env + h_moved);
+            if (!wave) continue;
+            put32(snd, 16 * i + 8, wave + h_moved);
+            const uint32_t at = wave + h_moved;
+            if (host_waves[at]) continue;
+            host_waves[at] = true;
+            if (const uint32_t loop = get32(snd, at + 12)) put32(snd, at + 12, loop + h_moved);
+            if (snd[at + 8] == 0) { // ADPCM: its codebook
+                if (const uint32_t book = get32(snd, at + 16)) put32(snd, at + 16, book + h_moved);
+            }
+        }
+        std::map<uint32_t, uint32_t> copied;
+        auto copy = [&](uint32_t off, uint32_t size) {
+            if (copied.count(off)) return copied[off];
+            const uint32_t at = (snd.size() + 15) & ~15u;
+            snd.resize(at + size, 0);
+            std::memcpy(snd.data() + at, rom.data() + g.sound_at + off, size);
+            return copied[off] = at;
+        };
+        auto g32 = [&](uint32_t off) { return get32(rom, g.sound_at + off); };
+        uint32_t next = h.sounds;
+        for (auto& [sound, to] : sounds) {
+            to = next++;
+            const uint32_t entry = 16 * to, from = 16 * sound;
+            std::memcpy(snd.data() + entry, rom.data() + g.sound_at + from, 16);
+            if (const uint32_t env = g32(from)) put32(snd, entry, copy(env, 16));
+            const uint32_t wave = g32(from + 8);
+            if (!wave) continue;
+            const bool again = copied.count(wave) != 0;
+            const uint32_t at = copy(wave, 20);
+            put32(snd, entry + 8, at);
+            if (again) continue;
+            put32(snd, at, g32(wave) + (g.wave_at - h.wave_at));
+            if (const uint32_t loop = g32(wave + 12)) put32(snd, at + 12, copy(loop, rom[g.sound_at + wave + 8] == 0 ? 44 : 12));
+            if (rom[g.sound_at + wave + 8] == 0) {
+                if (const uint32_t book = g32(wave + 16)) put32(snd, at + 16, copy(book, 8 + g32(book) * g32(book + 4) * 16));
+            }
+        }
+
+        // The effects: MP3's offsets and the guest's after them, MP3's records and scripts where they were from its
+        // offsets' end, then the guest's records and the instructions they run, in their order, their sounds and
+        // jumps made the new ones.
+        const uint32_t total_effects = h.effects + guest_sound_count;
+        const uint32_t h_table = 4 * h.effects, fh_to = (4 * total_effects + 15) & ~15u, f_moved = fh_to - h_table;
+        std::vector<uint8_t> fx(fh_to + h.fx_size - h_table, 0);
+        std::memcpy(fx.data() + fh_to, rom.data() + h.fx_at + h_table, h.fx_size - h_table);
+        std::vector<bool> host_records(fx.size(), false);
+        for (uint32_t i = 0; i < h.effects; i++) {
+            const uint32_t off = get32(rom, h.fx_at + 4 * i);
+            if (!off) continue;
+            const uint32_t at = off + f_moved;
+            put32(fx, 4 * i, at);
+            if (host_records[at]) continue;
+            host_records[at] = true;
+            for (uint32_t layer = 0; layer < fx[at]; layer++) put32(fx, at + 12 + 8 * layer, get32(fx, at + 12 + 8 * layer) + f_moved);
+        }
+        std::map<uint32_t, uint32_t> record_to;
+        for (const uint32_t at : records) {
+            const uint32_t size = 8 + 8 * rom[g.fx_at + at], to = (fx.size() + 15) & ~15u;
+            fx.resize(to + size, 0);
+            std::memcpy(fx.data() + to, rom.data() + g.fx_at + at, size);
+            record_to[at] = to;
+        }
+        for (const auto& [p, size] : code) {
+            code_to[p] = fx.size();
+            fx.insert(fx.end(), rom.begin() + g.fx_at + p, rom.begin() + g.fx_at + p + size);
+        }
+        for (const auto& [p, size] : code) {
+            const uint32_t at = code_to[p];
+            uint32_t q = at + 1;
+            if (!(fx[at] & 0x80)) {
+                while (fx[q] & 0x80) q++;
+                q++;
+            }
+            const uint8_t op = fx[at] | 0x80;
+            if (op == 0x92 || op == 0x93) {
+                const uint16_t sound = (fx[q] << 8) | fx[q + 1];
+                const uint16_t now = (sound & 0x8000) | sounds[sound & 0x7FFF];
+                fx[q] = now >> 8;
+                fx[q + 1] = now & 0xFF;
+            }
+            if (op == 0x83 || op == 0x84) put32(fx, q, code_to[p + get32(rom, g.fx_at + p + (q - at))] - at);
+        }
+        for (const auto& [at, to] : record_to) {
+            for (uint32_t layer = 0; layer < fx[to]; layer++) put32(fx, to + 12 + 8 * layer, code_to[get32(fx, to + 12 + 8 * layer)]);
+        }
+        for (int i = 0; i < guest_sound_count; i++) put32(fx, 4 * (h.effects + i), record_to[get32(rom, g.fx_at + 4 * guest_sounds[i])]);
+
+        const uint32_t grown = (snd.size() - h.sound_size) + (fx.size() - h.fx_size);
+        if (grown > SFX_ROOM) {
+            fprintf(stderr, "[combined] boards: MP2's sound effects would take 0x%X bytes of MP3's audio heap, more than "
+                "its 0x%X, MP3's sound effects alone\n", grown, SFX_ROOM);
+            return;
+        }
+
+        // Both past the end of the cartridge space, and MP3's bank told where they are and how many.
+        const uint32_t snd_at = (rom.size() + 15) & ~15u, fx_at = (snd_at + snd.size() + 15) & ~15u;
+        rom.resize(fx_at + fx.size(), 0);
+        std::memcpy(rom.data() + snd_at, snd.data(), snd.size());
+        std::memcpy(rom.data() + fx_at, fx.data(), fx.size());
+        put32(rom, host + 4, total_effects);
+        put32(rom, host + 0x40 + 4 * 1, total_sounds);
+        put32(rom, host + 0x40 + 4 * 2, snd_at - host);
+        put32(rom, host + 0x40 + 4 * 3, snd.size());
+        put32(rom, host + 0x40 + 4 * 7, total_effects);
+        put32(rom, host + 0x40 + 4 * 8, fx_at - host);
+        put32(rom, host + 0x40 + 4 * 9, fx.size());
+        sfx_base = (int)h.effects;
+        fprintf(stderr, "[combined] boards: MP3's sound effects with %d of MP2's from 0x%X (%zu sounds, %zu instructions): "
+            "0x%X bytes more of its audio heap\n", guest_sound_count, h.effects, sounds.size(), code.size(), grown);
+    }
 }
 
 // Maps MP2's ROM into MP3's cartridge space (on MP3's game thread, with MP3's slot in place, before any board).
@@ -418,6 +639,7 @@ void combined_boards_map_roms() {
     std::memcpy(rom.data(), own.data(), own.size());
     std::memcpy(rom.data() + GUEST_ROM, guest_rom.data(), guest_rom.size());
     merge_music(rom);
+    merge_sfx(rom);
     recomp::set_rom_contents(std::move(rom));
 
     if (const char* board = std::getenv("COMBINED_BOARD")) {
@@ -490,6 +712,20 @@ extern "C" void combined_board_message(uint8_t* rdram, recomp_context* ctx) {
     for (size_t i = 0; i < s.size(); i++) MEM_B(i, text) = (int8_t)s[i];
     MEM_B(s.size(), text) = 0;
     ctx->r2 = 1;
+}
+
+// combined_board_sound(fx): MP3's sound effect that plays MP2's effect fx, for a guest board's own events; -1, with no
+// MP2 ROM or an effect not in guest_sounds (merge_sfx).
+extern "C" void combined_board_sound(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    const int fx = (int)(int32_t)ctx->r4;
+    ctx->r2 = (gpr)(int64_t)-1;
+    for (int i = 0; sfx_base >= 0 && i < guest_sound_count; i++) {
+        if (guest_sounds[i] == fx) ctx->r2 = sfx_base + i;
+    }
+    if ((int64_t)ctx->r2 < 0 && sfx_base >= 0) {
+        fprintf(stderr, "[combined] boards: MP2's sound effect 0x%X isn't one of src/boards.cpp's guest_sounds\n", fx);
+    }
 }
 
 // combined_board_pick(guest): board select's pick, the guest board for the party (0: MP3's own), but for a test's.

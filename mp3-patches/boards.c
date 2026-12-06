@@ -1131,6 +1131,131 @@ static void wl_show_hits(u32 mask) {
     wl_fade_in();
 }
 
+// The direction block, MP2's (its func_80048860's): MP3's own block over the player (EE660.c's star block, the model
+// MP2's), hit as MP3's is, with A or at once by a computer, which shows the way the train goes over the player's head
+// with MP2's sound for it: back one time in six, as MP2 has it, else forward. Returns 1 for forward; the way stays
+// shown until wl_direction_shown(-1, 0).
+#define WL_BLOCK (GUEST_DATA | 0x000A0193)
+#define WL_FORWARD_SIGN 0x000A0198 // MP2's data numbers
+#define WL_BACK_SIGN 0x000A0199
+#define WL_FORWARD_SOUND 0xC       // MP2's sound effects
+#define WL_BACK_SOUND 0xD
+
+void func_800DAAAC_shared_board(omObjData* arg0);
+void func_800DDBC8_shared_board(void* arg0);
+s16 func_80055810_main(void*);
+s32 combined_board_sound(s32 fx);
+__asm__(".globl combined_board_sound\n combined_board_sound = 0x8F000F58\n");
+
+static s16 wl_sign = -1;
+static s16 wl_sign_sprite = -1;
+
+// MP2's sound effect fx, played as MP3's (src/boards.cpp's merge_sfx); none without MP2's.
+static void guest_sound(s32 fx) {
+    s32 id = combined_board_sound(fx);
+
+    if (id >= 0) {
+        HuAudFXPlay(id);
+    }
+}
+
+// EE660.c's func_800DC718_shared_board for a guest's model (MP3's DataRead reads MP3's files only), with no motions.
+static void guest_block_create(s32 p, s32 model) {
+    UnkDiceRelated* entry = &D_800CDBD0_main[p];
+    GuestBoard* g = guest_board();
+    omObjData* dice;
+    s32 i;
+
+    if (entry->unk_16 != -1 || g == NULL) {
+        return;
+    }
+    D_80105708_shared_board = 25.0f;
+    func_800DBEC0_shared_board(p);
+    entry->unk_0A = 0;
+    entry->unk_16 = Hu3DModelCreate(guest_file(g->fs, (model >> 16) & 0x3FFF, model & 0xFFFF), 0x6A9);
+    func_8001C8A8_main(entry->unk_16, 1);
+    Hu3DModelScaleSet(entry->unk_16, 0.0f, 0.0f, 0.0f);
+    func_8001C2FC_main(entry->unk_16, 0x20000, 0x20000);
+    entry->unk_2C = NULL;
+    for (i = 0; i < 6; i++) {
+        entry->unk_1A[i] = -1;
+    }
+    func_8001C448_main(entry->unk_16);
+    func_8001C954_main(entry->unk_16);
+    D_80105700_shared_board = 0;
+    dice = omAddObj(-0x8000, 1, 1, -1, func_800DAAAC_shared_board);
+    entry->dice = dice;
+    dice->model[0] = entry->unk_16;
+    omSetStatBit(dice, 0xA0);
+    dice->trans.x = GwPlayer[p].player_obj->coords.x;
+    dice->trans.y = GwPlayer[p].player_obj->coords.y + D_80105708_shared_board;
+    dice->trans.z = GwPlayer[p].player_obj->coords.z;
+    dice->rot.y = -90.0f;
+    dice->scale.z = dice->scale.y = dice->scale.x = dice->rot.x = dice->rot.z = 0.0f;
+    dice->work[0] = 0;
+    dice->work[1] = 0x87;
+    dice->work[2] = 0;
+    dice->work[3] = p;
+    entry->unk48 = 1.0f;
+    entry->unk40 = 0.0f;
+    entry->unk44 = 1.0f;
+    HuAudFXPlay(0x10E);
+    D_8010570F_shared_board = 2; // a block of no number, as the star block (func_800DC9F8_shared_board)
+}
+
+// The way shown over player p's head (MP2's sign for it), or taken down with -1.
+static void wl_direction_shown(s32 p, s32 forward) {
+    GuestBoard* g = guest_board();
+    s32 sign = forward ? WL_FORWARD_SIGN : WL_BACK_SIGN;
+    void* data;
+    Vec pos;
+    f32 pos2d[2];
+
+    if (wl_sign != -1) {
+        HuSprGrpKill(wl_sign);
+        HuSprKill(wl_sign_sprite);
+        wl_sign = wl_sign_sprite = -1;
+    }
+    if (p < 0 || g == NULL || (data = guest_file(g->fs, (sign >> 16) & 0x3FFF, sign & 0xFFFF)) == NULL) {
+        return;
+    }
+    wl_sign_sprite = func_80055810_main(data);
+    DataClose(data);
+    wl_sign = HuSprGrpCreate(1, 5);
+    func_80055024_main(wl_sign, 0, wl_sign_sprite, 0);
+    HuSprPriSet(wl_sign, 0, 0x4000);
+    HuSprAttrSet(wl_sign, 0, 0x1000);
+    func_800550F4_main(wl_sign, 0, 1);
+    pos.x = GwPlayer[p].player_obj->coords.x;
+    pos.y = GwPlayer[p].player_obj->coords.y + D_80105708_shared_board;
+    pos.z = GwPlayer[p].player_obj->coords.z;
+    MBCamera3Dto2D(&pos, pos2d);
+    func_80054904_main(wl_sign, 0, pos2d[0], pos2d[1]);
+}
+
+static s32 wl_direction_block(s32 p) {
+    GW_PLAYER* me = &GwPlayer[p];
+    s32 forward = (rand8() % 6) != 0;
+
+    guest_block_create(p, WL_BLOCK);
+    HuPrcSleep(20);
+    while (!(me->stat & 1) && !(D_800D5558_main[me->pad] & 0x8000)) {
+        HuPrcVSleep();
+    }
+    MBPlayerMotionSet(p, 2, 0);
+    func_800EE688_shared_board(me->player_obj, 2.0f, -0.3f);
+    HuPrcSleep(5);
+    func_800DCBCC_shared_board(p);
+    func_800F2388_shared_board(p, -1, 0, 10, 2);
+    func_800DDBC8_shared_board(me->player_obj);
+    D_8010570F_shared_board = 0;
+    guest_sound(forward ? WL_FORWARD_SOUND : WL_BACK_SOUND);
+    wl_direction_shown(p, forward);
+    HuPrcSleep(30);
+    combined_board_trace(20, p, forward, combined_board_sound(forward ? WL_FORWARD_SOUND : WL_BACK_SOUND));
+    return forward;
+}
+
 // A station (spaces 174, 176, 178), passed with the train there: 5 coins to ride one leg, forward or back, off at the
 // station beside its new stop, the walk going on from there. The train runs over who stands on its track.
 static void WlStation(void) {
@@ -1166,9 +1291,9 @@ static void WlStation(void) {
         wl_jump(me->player_obj, &to, 20, 15.0f * WL_UNIT);
         HuPrcSleep(10);
         wl_say(-1, 0x671);
-        // MP2's flipping block, forward or back, is a toss here for now.
-        forward = rand8() & 1;
+        forward = wl_direction_block(cur);
         wl_say(-1, forward ? 0x672 : 0x673);
+        wl_direction_shown(-1, 0);
         mask = wl_train_run(forward, cur, cur);
         combined_board_trace(17, stop, forward, mask);
         if (mask != 0) {
