@@ -1,7 +1,8 @@
 // The combined program's: MP2's Chance Time scene (MP2's overlay 0x34), played from an MP3 party. Its ! space's on an
 // MP2 board (mp3-patches/boards.c), and Bowser's, with Bowser hosting as his Bowser space sends it there: from his space
 // on an MP2 board, and for the Bowser Bomb on a board with no Baby Bowser for Bowser to appear from
-// (mp3-patches/bowser_bomb.c). tools/build.sh adds this file to MP3's patches for the combined program only.
+// (mp3-patches/bowser_bomb.c). And MP2's Bowser space scene (its overlay 0x53), an MP2 board's Bowser space's, the same
+// way (mp2_scene). tools/build.sh adds this file to MP3's patches for the combined program only.
 //
 // MP3's screen fades out, src/combined.cpp plays the scene in MP2 as it plays MP2's minigames (MP3's players, coins and
 // Stars in, the one who landed, or the bomb's holder, as the one on the space), and what it moved comes back as each player's change of coins
@@ -26,8 +27,7 @@ __asm__(".globl combined_chance_time\n combined_chance_time = 0x8F000F0C\n");
 // in the low byte (MP2's: 0 Coins for Bowser, 1 Coin Potluck, 2 Chance Time, 3 Revolution, 4 Appearing Act, 5
 // Multiplying Toads), and 0x200 for Bowser at the turn's end (the Appearing Act's). Coins and Stars as Chance Time's.
 s32 combined_bowser_space(s32 player, s16* changes);
-__asm__(".globl combined_bowser_space
- combined_bowser_space = 0x8F000F60
+__asm__(".globl combined_bowser_space\n combined_bowser_space = 0x8F000F60
 ");
 
 // MP2's Chance Time (scene 0) or Bowser space (1) for player holder, Bowser's Chance Time if bowser, from a board

@@ -39,7 +39,9 @@
 // minigame lost. A loss MP1 takes (some cost 5 coins) is taken off both the same way.
 // MP2's Chance Time scene (0x34) goes the same way (combined_chance_time): its ! space's on an MP2 board, and Bowser's,
 // with Bowser hosting, from his space there or for the Bowser Bomb on a board with no Baby Bowser. MP3's players, coins
-// and Stars in, the coins and Stars it moved out.
+// and Stars in, the coins and Stars it moved out. So does MP2's Bowser space (0x53, combined_bowser_space), an MP2
+// board's: his roulette's outcome comes back with them, and where it lands on his Chance Time, MP2 goes on to it (0x34)
+// in the same trip.
 //
 // MP3's Mini-Game Room (mp3-patches/minigame_room.c) shelves MP2's and MP1's minigames too, each open once it has come
 // up in a party (played_minigames, a file beside the launcher's ROMs). One picked there plays the same way: the room
