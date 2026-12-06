@@ -311,9 +311,9 @@ static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u1
     }
     if (pages[page].game != 0) {
         // A guest's not yet open, or a gap at the end of its last page. MP3's message 0x4401 is not one for this,
-        // and a line wider than MP3's blurbs' (about 26 letters) crashes the window.
-        text_add(book_text, guest != NULL ? "\x0B\x05???\x08\x0A" "Not played yet. It opens\x0A"
-                                            "once it comes up in a\x0A" "party."
+        // and MP3 has ? and . at 0xC3 and 0x85: their ASCII codes crash its text.
+        text_add(book_text, guest != NULL ? "\x0B\x05\xC3\xC3\xC3\x08\x0A" "Not played yet\x85 It opens\x0A"
+                                            "once it comes up in a\x0A" "party\x85"
                                           : "\x0B ");
         func_8000BB94_main(picture);
         func_8000BB94_main(marker);
