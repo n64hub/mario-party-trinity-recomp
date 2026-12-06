@@ -18,8 +18,9 @@
 // event MP3's number for MP2's effect).
 //
 //   COMBINED_BOARD   a guest board for every new party, for a test: its name (mp2-western-land,
-//                    mp1-dk-jungle-adventure, mp1-yoshis-tropical-island) or its number (1, 2, 3); a party resumed
-//                    from a save plays the board it saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
+//                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island) or its number
+//                    (1, 2, 3, 4); a party resumed from a save plays the board it saved (mp3-patches/boards.c's
+//                    GUEST_SAVE_BYTE)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
 //   COMBINED_BOARD_COINS  and with 40 coins
@@ -98,8 +99,8 @@ namespace {
         // routine's own MBMoveNextMasuSet calls).
         uint32_t gate_fns[2];
         int16_t gate_shut[2], gate_open[2];
-        // Its star places, where its overlay keeps none in a list (stars_at unused then); none, {0}.
-        int16_t star_places[8];
+        // Its stars' spaces and their Toads', where its overlay keeps no list of them (stars_at, toads_at 0); none, {}.
+        int16_t star_places[8], toad_places[8];
     };
 
     const BoardEntry boards[] = {
@@ -114,7 +115,14 @@ namespace {
           { { 0x0BD0, 0x0BD8 }, { 0x0BEC, 0x0BF4 }, { 0x0C08, 0x0C10 }, { 0x0C24, 0x0C2C } },
           0x3320, 0x3330, 7, 0x33AC, 2, 0, 0, 0, 0, 0,
           0x800F96A8, 0x800F9798, 0, 0, 0xFFFF,
-          { 0, 0 }, { 0, 0 }, { 0, 0 }, {} },
+          { 0, 0 }, { 0, 0 }, { 0, 0 } },
+        // MP1's overlay after DK's. Its event tables: its spaces', its Koopa's and its Bowser's (its detour's). Its one star
+        // is bought passing space 80, from Toad at 68 (where its routine turns the camera). It has no Boo, bank or shop.
+        { "mp1-peachs-birthday-cake", G_MP1, 0x2455C0, 0x800F65E0, 70, 7,
+          { { 0x06F4, 0x06FC }, { 0x0710, 0x0718 }, { 0x072C, 0x0734 }, { 0, 0 } },
+          0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+          0x800F76FC, 0, 0, 0, 0xFFFF,
+          { 0, 0 }, { 0, 0 }, { 0, 0 }, { 80 }, { 68 } },
         // MP1's overlay 0x38. Its event tables: its spaces' and its Boo's (its Koopa's, a coin bonus, stays out, as
         // DK's). Its star has two places, one on each island (its overlay sets their types itself; none in a list), each
         // with Toad's or Bowser's stand beside it (D_800F8058). Its Boo stands where its overlay draws it (an immediate).
@@ -1174,9 +1182,8 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     h(0x0C, b.board_file);
     h(0x0E, b.star_count);
     for (uint32_t i = 0; i < 8; i++) {
-        h(0x10 + i * 2, i >= b.star_count ? -1 : b.star_places[0] != 0 ? b.star_places[i] :
-            half(b.overlay_rom + b.stars_at + i * 2));
-        h(0x20 + i * 2, i < b.star_count ? half(b.overlay_rom + b.toads_at + i * 2) : -1);
+        h(0x10 + i * 2, i >= b.star_count ? -1 : b.stars_at != 0 ? half(b.overlay_rom + b.stars_at + i * 2) : b.star_places[i]);
+        h(0x20 + i * 2, i >= b.star_count ? -1 : b.toads_at != 0 ? half(b.overlay_rom + b.toads_at + i * 2) : b.toad_places[i]);
     }
     h(0x30, b.boo_count);
     h(0x36, b.bank_count);

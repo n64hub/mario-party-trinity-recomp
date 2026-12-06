@@ -419,7 +419,7 @@ RECOMP_PATCH void MB1Ev_StarShuffle(void) {
     }
 }
 
-#define YOSHI_ISLAND 3
+#define YOSHI_ISLAND 4 // its boards[] number (src/boards.cpp)
 
 RECOMP_PATCH void MB1Ev_StarNextPos(void) {
     GuestBoard* g = guest_board();
@@ -2193,6 +2193,310 @@ static void yoshi_island_setup(GuestBoard* g) {
     combined_board_trace(13, YTI_STAR, YTI_TOLL(0) | YTI_TOLL(1) << 8, yti_thwomp[0] != NULL && yti_bowser != NULL);
 }
 
+// ---- Peach's Birthday Cake's own (MP1's overlay at 0x2455C0, its board's): its fourteen ? spaces, each a Piranha
+// Plant's spot, which a player landing on plants for 30 coins and which then takes a star from whoever else lands
+// there; and the Flower Lottery at its fork (space 81), a Goomba's four seeds, one a winner, which sends a player on to
+// Toad (a loser) or on the detour (the winner). MP1's as MP3 code on MP3's rules, their text MP1's own. MP1's Koopa (a
+// coin bonus at the start) and Bowser's visit on the detour are its rules, not MP3's, so they stay out.
+//
+// What it keeps between turns is boardData's (saved with the party and cleared at its start): each spot's owner, 3 bits
+// (the player's index + 1, 0 none) from bit 3 * spot of bytes 10 to 15, and the lottery in byte 16. Chilly Waters' own
+// use [0] to [3], GUEST_SAVE_BYTE is 17, and Western Land's and DK's byte 16 is free here, as one guest board plays a
+// party.
+#define PEACH_CAKE 3
+#define PEACH_UNIT 5.0f
+#define PEACH_SPOTS 14
+#define PEACH_LOTTERY_AT 81
+#define PEACH_GOOMBA_AT 69
+#define PEACH_LOTTERY ((u8)GwSystem.boardData.bytes[16]) // its seeds taken (bits 0 to 3), the winner (4, 5), and 0x40
+                                                          // once drawn
+
+static const s16 peach_spot_at[PEACH_SPOTS] = { 22, 33, 55, 56, 2, 3, 6, 7, 12, 13, 14, 15, 18, 19 };
+static const s16 peach_pot_at[PEACH_SPOTS] = { 70, 71, 72, 73, 74, 75, 59, 60, 61, 62, 63, 64, 65, 66 };
+static const s8 peach_plant_x[PEACH_SPOTS] = { -80, -80, -80, -80, -80, -80, 80, 80, 70, 80, 80, 80, 80, 80 };
+// Each player's plant, by MP3's character: MP1's six (its models 0x1D to 0x22), Waluigi's Wario's and Daisy's Peach's.
+static const u8 peach_plant_model[8] = { 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x21, 0x1F };
+
+static Object* peach_flower[PEACH_SPOTS];
+static Object* peach_plant[PEACH_SPOTS];
+static Object* peach_goomba;
+
+static s32 peach_owner(s32 spot) {
+    s32 owner = 0;
+    s32 i;
+
+    for (i = 0; i < 3; i++) {
+        s32 bit = spot * 3 + i;
+        owner |= ((u8)GwSystem.boardData.bytes[10 + bit / 8] >> (bit % 8) & 1) << i;
+    }
+    return owner - 1;
+}
+
+static void peach_owner_set(s32 spot, s32 p) {
+    s32 i;
+
+    for (i = 0; i < 3; i++) {
+        s32 bit = spot * 3 + i;
+        u8* b = (u8*)&GwSystem.boardData.bytes[10 + bit / 8];
+
+        *b = (*b & ~(1 << (bit % 8))) | (((p + 1) >> i & 1) << (bit % 8));
+    }
+}
+
+// A spot's flower (MP1's 0x23) in its place, and its owner's Piranha Plant beside it, facing the spot.
+static void peach_spot_show(s32 spot) {
+    s32 owner = peach_owner(spot);
+    Vec* pot = wl_space(peach_pot_at[spot]);
+    Object* o;
+
+    if (owner < 0 || owner >= 4) {
+        return;
+    }
+    if (peach_flower[spot] == NULL && (o = dk_model(0x23, 0.8f)) != NULL) {
+        HuVecCopy3F(&o->coords, pot);
+        peach_flower[spot] = o;
+    }
+    if (peach_plant[spot] == NULL && (o = dk_model(peach_plant_model[GwPlayer[owner].chr & 7], 0.8f)) != NULL) {
+        o->coords.x = pot->x + peach_plant_x[spot] * PEACH_UNIT;
+        o->coords.y = pot->y;
+        o->coords.z = pot->z + 70.0f * PEACH_UNIT;
+        MBVecDirGet(wl_space(peach_spot_at[spot]), &o->coords, &o->rot);
+        peach_plant[spot] = o;
+    }
+}
+
+// A Piranha Plant's spot (a ? space, landed on): with no plant, 30 coins plant one; on another's, it takes a star.
+static void peach_happening(void) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    s16 space = MBMasuCurGet();
+    s32 spot;
+    s32 owner;
+
+    for (spot = 0; spot < PEACH_SPOTS && peach_spot_at[spot] != space; spot++) {
+    }
+    owner = spot < PEACH_SPOTS ? peach_owner(spot) : -1;
+    combined_board_trace(28, space, spot, owner);
+    if (spot == PEACH_SPOTS || cur >= 4) {
+        wl_say(-1, 0x1A4);
+        return;
+    }
+    dk_turn_to(peach_pot_at[spot]);
+    if (owner < 0) {
+        if (me->coin < 30) {
+            wl_say(-1, 0x1A4);
+        } else if (wl_ask(-1, 0x1A3, 0) == 0) {
+            MBCoinChangeCreate(cur, -30);
+            MBCoinTakeCreate(cur, -30);
+            HuPrcSleep(30);
+            peach_owner_set(spot, cur);
+            peach_spot_show(spot);
+            if (peach_plant[spot] != NULL) {
+                f32 full = peach_plant[spot]->scale.y;
+                s32 k;
+
+                for (k = 1; k <= 20; k++) {
+                    peach_plant[spot]->scale.y = full * k / 20;
+                    HuPrcVSleep();
+                }
+            }
+            wl_say(-1, 0x198);
+            wl_say(-1, 0x199);
+        } else {
+            wl_say(-1, 0x197);
+        }
+    } else if (owner == cur) {
+        wl_say(-1, 0x1A6);
+    } else if (me->star <= 0) {
+        wl_say(-1, 0x1A5);
+    } else {
+        // MP1's steal, which says nothing: the plant snaps at the player and the star is its owner's.
+        Object* o = peach_plant[spot];
+
+        if (o != NULL) {
+            Vec home;
+            Vec* at = &me->player_obj->coords;
+            Vec to;
+
+            HuVecCopy3F(&home, &o->coords);
+            to.x = home.x + (at->x - home.x) * 0.6f;
+            to.y = home.y;
+            to.z = home.z + (at->z - home.z) * 0.6f;
+            wl_jump(o, &to, 12, 20.0f * PEACH_UNIT);
+            MBPlayerVibrate(cur, 3);
+            MBPlayerMotionSet(-1, 1, 2);
+            HuPrcSleep(20);
+            wl_jump(o, &home, 12, 20.0f * PEACH_UNIT);
+            MBVecDirGet(wl_space(space), &o->coords, &o->rot);
+            MBPlayerMotionSet(-1, -1, 2);
+        }
+        me->star--;
+        if (GwPlayer[owner].star < 99) {
+            GwPlayer[owner].star++;
+        }
+        combined_board_trace(29, space, cur, owner);
+        HuPrcSleep(30);
+    }
+    dk_turn_back();
+}
+
+// The Flower Lottery's seeds as MP1's window asks (its message 0x1A8), less the ones taken: the window lists the rest,
+// for its cursor has no way to skip one. MP1's 0x12 to 0x15, a seed's place in its own window, are left out.
+static void peach_seeds_text(u32 taken) {
+    char* in;
+    char* out;
+    s32 seed = -1;
+    s32 skip = 0;
+
+    combined_board_message(0x1A8, wl_text);
+    for (in = out = wl_text; *in != 0; in++) {
+        u8 c = *in;
+
+        if (c == 0x0A && in[1] == 0x0E && in[2] == 0x0C) {
+            seed++;
+            skip = (taken >> seed) & 1;
+        }
+        if (c >= 0x12 && c <= 0x15) {
+            continue;
+        }
+        if (!skip) {
+            *out++ = c;
+        }
+    }
+    *out = 0;
+}
+
+// MP1's 0x1AD, the fee when a player has under 10 coins: its count (MP1's insert, which MP3's window hasn't) put in.
+static void peach_fee_text(s32 coins) {
+    char tail[64];
+    char* at = NULL;
+    char* s;
+    s32 n;
+
+    combined_board_message(0x1AD, wl_text);
+    for (s = wl_text; *s != 0; s++) {
+        if (s[0] == 0x03 && s[1] == 0x10 && s[2] == 'C') {
+            at = s + 1;
+        }
+    }
+    if (at == NULL || coins < 1 || coins > 9) {
+        return;
+    }
+    for (n = 0; at[n] != 0 && n < 63; n++) {
+        tail[n] = at[n];
+    }
+    tail[n] = 0;
+    at[0] = '0' + coins;
+    for (n = 0; tail[n] != 0 && at + 1 + n < wl_text + sizeof(wl_text) - 1; n++) {
+        at[1 + n] = tail[n];
+    }
+    at[1 + n] = 0;
+}
+
+static s32 peach_window_ask(s32 cpu) {
+    s32 ret;
+
+    MBDlgWinInsertCreate(-1, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0, 0, 0, 0);
+    ret = MB1Ev_YesNoChoiceGet((DecisionTreeNonLeafNode*)2, cpu);
+    MBDlgWinClose();
+    MBDlgWinKill();
+    return ret;
+}
+
+static void peach_window_say(void) {
+    MBDlgWinInsertCreate(-1, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0, 0, 0, 0);
+    func_800EC9DC_shared_board();
+    MBDlgWinClose();
+    MBDlgWinKill();
+}
+
+// The Flower Lottery (its fork, passed): the fee (10 coins, or all a player has, or free with none), a seed of the ones
+// left, and the way the seed says: the detour for the winner (path 2), Toad's for a loser (path 0). Its seeds are drawn
+// again, the winner among them, once all are taken.
+static void PeachLottery(void) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    u32 state = PEACH_LOTTERY;
+    u32 taken;
+    s32 left[4];
+    s32 n = 0;
+    s32 pick;
+    s32 seed;
+    s32 won;
+    s32 i;
+    Object* shown;
+
+    if (cur >= 4) {
+        return;
+    }
+    if (!(state & 0x40) || (state & 0xF) == 0xF) {
+        state = 0x40 | ((rand8() & 3) << 4);
+    }
+    taken = state & 0xF;
+    for (i = 0; i < 4; i++) {
+        if (!((taken >> i) & 1)) {
+            left[n++] = i;
+        }
+    }
+    dk_turn_to(PEACH_GOOMBA_AT);
+    if (me->coin <= 0) {
+        wl_say(-1, 0x1AE);
+    } else if (me->coin < 10) {
+        s32 fee = me->coin;
+
+        peach_fee_text(fee);
+        peach_window_say();
+        MBCoinChangeCreate(cur, -fee);
+        MBCoinTakeCreate(cur, -fee);
+        HuPrcSleep(30);
+    } else {
+        wl_say(-1, 0x1A7);
+        MBCoinChangeCreate(cur, -10);
+        MBCoinTakeCreate(cur, -10);
+        HuPrcSleep(30);
+    }
+    peach_seeds_text(taken);
+    pick = peach_window_ask(rand8() % n);
+    if (pick < 0 || pick >= n) {
+        pick = 0;
+    }
+    seed = left[pick];
+    state |= 1 << seed;
+    GwSystem.boardData.bytes[16] = state;
+    won = seed == ((state >> 4) & 3);
+    combined_board_trace(30, seed, won, state);
+    wl_say(-1, 0x1A9);
+    shown = guest_model(won ? 0x82 : 0x81);
+    if (shown != NULL) {
+        HuVecCopy3F(&shown->coords, peach_goomba != NULL ? &peach_goomba->coords : wl_space(PEACH_GOOMBA_AT));
+        shown->coords.y += 60.0f * PEACH_UNIT;
+    }
+    HuPrcSleep(30);
+    wl_say(-1, won ? 0x1AB : 0x1AC);
+    if (shown != NULL) {
+        MBModelKill(shown);
+    }
+    dk_turn_back();
+    MBMoveNextMasuSet(-1, won ? 2 : 0, 0);
+}
+
+static void peach_setup(GuestBoard* g) {
+    s32 spot;
+
+    for (spot = 0; spot < PEACH_SPOTS; spot++) {
+        peach_flower[spot] = NULL;
+        peach_plant[spot] = NULL;
+        peach_spot_show(spot);
+    }
+    peach_goomba = dk_model(0xB, 0.8f);
+    if (peach_goomba != NULL) {
+        HuVecCopy3F(&peach_goomba->coords, wl_space(PEACH_GOOMBA_AT));
+        MBVecDirGet(wl_space(PEACH_LOTTERY_AT), &peach_goomba->coords, &peach_goomba->rot);
+    }
+    guest_happening = peach_happening;
+    combined_board_trace(13, PEACH_LOTTERY, peach_owner(0), peach_goomba != NULL);
+}
+
 // The guest's own events that are ported, by the guest's routine's address: MP3's in their place.
 static void (*guest_own_event(u32 fn))(void) {
     if (guest_read == WESTERN_LAND) {
@@ -2226,6 +2530,14 @@ static void (*guest_own_event(u32 fn))(void) {
             case 0x800F7E24:
             case 0x800F7E8C:
                 return YtiPlace;
+        }
+    }
+    if (guest_read == PEACH_CAKE) {
+        // Its plants are its ? spaces' (peach_happening); its fork's second routine, the way the lottery said, is
+        // PeachLottery's own.
+        switch (fn) {
+            case 0x800F73F4:
+                return PeachLottery;
         }
     }
     return NULL;
@@ -2473,6 +2785,9 @@ static void guest_object_setup(GuestBoard* g) {
     }
     if (guest_read == YOSHI_ISLAND) {
         yoshi_island_setup(g);
+    }
+    if (guest_read == PEACH_CAKE) {
+        peach_setup(g);
     }
     test_happen(g);
     test_start(g);
