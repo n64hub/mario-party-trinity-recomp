@@ -800,6 +800,7 @@ extern "C" void combined_board_trace(uint8_t* rdram, recomp_context* ctx) {
     if (tracing) {
         fprintf(stderr, "[combined] board trace %d: %d %d %d\n", (int)(int32_t)ctx->r4, (int)(int32_t)ctx->r5,
             (int)(int32_t)ctx->r6, (int)(int32_t)ctx->r7);
+        fflush(stderr);
     }
 }
 

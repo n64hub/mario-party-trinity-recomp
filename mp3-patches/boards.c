@@ -1186,7 +1186,6 @@ static void wl_show_hits(u32 mask) {
 #define WL_BACK_SOUND 0xD
 
 void func_800DAAAC_shared_board_000EE6CC(omObjData* arg0);
-void func_800DDBC8_shared_board_000F17E8(void* arg0);
 extern u8 D_80105700_shared_board; // the dice block: whether it has been hit
 extern f32 D_80105708_shared_board; // its height over the player
 extern u8 D_8010570F_shared_board; // the kind of block (2, a star or direction block: no number)
@@ -1282,6 +1281,7 @@ static void wl_direction_shown(s32 p, s32 forward) {
 static s32 wl_direction_block(s32 p) {
     GW_PLAYER* me = &GwPlayer[p];
     s32 forward = (rand8() % 6) != 0;
+    s32 i;
 
     guest_block_create(p, WL_BLOCK);
     HuPrcSleep(20);
@@ -1293,7 +1293,12 @@ static s32 wl_direction_block(s32 p) {
     HuPrcSleep(5);
     func_800DCBCC_shared_board(p);
     func_800F2388_shared_board(p, -1, 0, 10, 2);
-    func_800DDBC8_shared_board_000F17E8(me->player_obj);
+    // The block bursts (its object's state 2) and func_800DCA64_shared_board takes it down; no Star's hit
+    // (func_800DDBC8_shared_board, which gives one) follows, as none follows a coin block's (func_800DDE3C).
+    for (i = 0; i < 60 && D_800CDBD0_main[p].unk_16 != -1; i++) {
+        HuPrcVSleep();
+    }
+    combined_board_trace(22, p, i, D_800CDBD0_main[p].unk_16);
     D_8010570F_shared_board = 0;
     guest_sound(forward ? WL_FORWARD_SOUND : WL_BACK_SOUND);
     wl_direction_shown(p, forward);
