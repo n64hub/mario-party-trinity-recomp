@@ -678,8 +678,7 @@ extern "C" void combined_board_picture(uint8_t* rdram, recomp_context* ctx) {
             mp2_read[slot] = true;
             mp2_pictures[slot] = fs_file(guest_rom, MP2_MAINFS, 9, slots[slot].picture);
             if (mp2_pictures[slot].size() < 0x30) {
-                fprintf(stderr, "[combined] boards: MP2's picture of %s could not be read
-", slots[slot].name);
+                fprintf(stderr, "[combined] boards: MP2's picture of %s could not be read\n", slots[slot].name);
                 mp2_pictures[slot].clear();
             }
         }
