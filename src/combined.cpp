@@ -888,6 +888,7 @@ namespace {
     namespace guest_dirs {
         constexpr uint32_t MP2_FS = mp2::FS, MP3_FS = 0x557E20; // each game's file system in its ROM
         constexpr gpr DATA_ROM_ADDR = mp2::FS_BASE, DATA_DIR_TBL = mp2::FS_DIRS, DATA_FILE_ROM_ADDR = mp2::FS_DIR;
+        constexpr gpr FS_FILE_MAX = addr(0x800D81D0);    // DataFileMax: the kept table's count
         constexpr gpr CHARACTER_TABLE = addr(0x800CD43C); // 0x18 a row: dir << 16, models, scale (float, +0x10)
         constexpr int ROW_SIZE = 0x18, SCALE = 0x10;
         constexpr uint32_t ONE = 0x3F800000;              // 1.0f: MP3's Daisy's and Waluigi's scale
@@ -1007,15 +1008,27 @@ namespace {
             }
         }
 
-        // DataDirInit keeps the last dir's file table, and reads another's when asked for a dir at another address:
-        // one at none (not the file system's own, which it would free) makes it read the next one asked for.
-        void forget_file_table(uint8_t* rdram) {
-            if (MEM_W(0, DATA_FILE_ROM_ADDR) != MEM_W(0, DATA_ROM_ADDR)) {
-                MEM_W(0, DATA_FILE_ROM_ADDR) = 0;
+        // DataDirInit keeps the last dir's file table (FS_FILES) and its address (FS_DIR), and DataInfoRead reads a
+        // file by them alone: so when the dir moved (from, to) is the one kept, the kept table is made the
+        // new dir's, as it would have read it (the two have the same count of files). Another dir's kept stays.
+        void move_file_table(uint8_t* rdram, uint32_t from, uint32_t to) {
+            const uint32_t base = (uint32_t)MEM_W(0, DATA_ROM_ADDR);
+            if ((uint32_t)MEM_W(0, DATA_FILE_ROM_ADDR) != base + from || mp2_rom == nullptr) {
+                return;
             }
+            const std::span<const uint8_t> rom(mp2_rom, mp2_rom_size);
+            const uint32_t count = (uint32_t)MEM_W(0, FS_FILE_MAX);
+            const gpr files = (gpr)(int32_t)MEM_W(0, mp2::FS_FILES);
+            if (count != be32(rom, MP2_FS + to)) {
+                return;
+            }
+            for (uint32_t i = 0; i < count; i++) {
+                MEM_W(4 * i, files) = (int32_t)be32(rom, MP2_FS + to + 4 + 4 * i);
+            }
+            MEM_W(0, DATA_FILE_ROM_ADDR) = (int32_t)(base + to);
         }
 
-        struct Dressed { int dir; uint32_t entry; uint32_t scale; gpr row; };
+        struct Dressed { int dir; uint32_t entry; uint32_t guest; uint32_t scale; gpr row; };
         std::vector<Dressed> dressed;
 
         // MP2's character `stand_in` played by MP3's `character`: Daisy's or Waluigi's things for its dir.
@@ -1027,10 +1040,11 @@ namespace {
                 const gpr row = CHARACTER_TABLE + stand_in * ROW_SIZE;
                 const int dir = (int)((uint32_t)MEM_W(0, row) >> 16);
                 const gpr table = (gpr)(int32_t)MEM_W(0, DATA_DIR_TBL);
-                dressed.push_back({ dir, (uint32_t)MEM_W(dir * 4, table), (uint32_t)MEM_W(SCALE, row), row });
+                const uint32_t entry = (uint32_t)MEM_W(dir * 4, table);
+                dressed.push_back({ dir, entry, g.dir, (uint32_t)MEM_W(SCALE, row), row });
                 MEM_W(dir * 4, table) = g.dir;
                 MEM_W(SCALE, row) = ONE;
-                forget_file_table(rdram);
+                move_file_table(rdram, entry, g.dir);
                 fprintf(stderr, "[combined] MP2's character %d (dir %d) is %s for this minigame\n", stand_in, dir, g.name);
             }
         }
@@ -1040,9 +1054,7 @@ namespace {
             for (auto d = dressed.rbegin(); d != dressed.rend(); ++d) {
                 MEM_W(d->dir * 4, table) = d->entry;
                 MEM_W(SCALE, d->row) = d->scale;
-            }
-            if (!dressed.empty()) {
-                forget_file_table(rdram);
+                move_file_table(rdram, d->guest, d->entry);
             }
             dressed.clear();
         }
