@@ -70,13 +70,11 @@ has come up in a party.
   every overlay change. A guest's Duel shows its own rules and waits for Start (Enter), at MP2's omovl
   (0x800FA63C) = 0x3F.
 
-## Board select (to do)
+## Board select
 
 Decided with Alek: three pages to flip between with the shoulder buttons, one per game, each with all of that game's
-boards (MP1's 8, MP2's 6, MP3's 6) and titled with the game, preferably its logo read from that game's ROM. It replaces
-today's R flip to MP2's boards (src/boards.cpp, mp3-patches/boards.c), and shows each guest board's own picture (MP1's
-in its dir 9, files 17-24; MP2's in dir 9, files 30-35; MP1's texts in its strings 652-660). A board not yet rebuilt
-in MP3 stays unpickable on its page. The Duel board select stays MP3's.
+boards, titled with the game, preferably its logo read from that game's ROM. Built: mp3-patches/board_select.c and
+src/boards.cpp (docs/boards.md's Board select). The titles are the game's name in text for now; the logo is to come.
 
 What MP3's is made of: msetup 0x78, func_80113ED4 is C in the decomp; 5 or 6 boards, D_8011AA45 the pick, the commit
 at 0x80108274 writes 0x800CD059 and goes to 0x47; D_80101B40_shared_board maps board to overlay.
