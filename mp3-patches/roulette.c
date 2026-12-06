@@ -1,16 +1,21 @@
-// The combined program's: MP3's minigame roulette, its free-for-all, 1 vs 3 and 2 vs 2 lists drawn from one pool a
-// kind, MP3's minigames of that kind and MP2's, each by its own name, so the one it lands on is the one played
-// (src/combined.cpp plays an MP2 one). Item, battle and duel minigames are MP3's alone. tools/build.sh adds this file to
-// MP3's patches for the combined program only.
+// The combined program's: MP3's minigame roulette, each kind's list (free-for-all, 1 vs 3, 2 vs 2, item, battle and
+// duel) drawn from one pool of the kind, MP3's minigames of that kind, MP2's and MP1's, each by its own name, so the
+// one it lands on is the one played (src/combined.cpp plays an MP2 or MP1 one). tools/build.sh adds this file to MP3's
+// patches for the combined program only.
 //
 // The two functions are lib/marioparty3's (src/overlays/ovl_80_shared_board/F2910.c), as they are but for that:
 // MBMgCallListCreate fills the list (up to 5, D_80102C08), each pick drawn again while it is one the list has already,
 // one of the last ones played of its kind (MP3's history, D_800CC4A0's recentMinigames, as many as MP3 forbids) or
 // one MP3 keeps out of the first turns; MBMgCallListExec turns the cursor, lands, adds the pick to the history and
-// sets GwSystem's minigame_index (GWMgNoSet). An MP2 minigame is its ID negated in both (MP3's are 1 to 0x46, an
-// empty history entry -1, and MP2's in the pools 0x0F to 0x48), so MP3's own rule keeps a recent one out as it does
-// its own. On landing on one, the minigame_index is the first of MP3's own list of the kind, which its board and
-// results read for the kind, and the natives tell combined.cpp which MP2 minigame to play.
+// sets GwSystem's minigame_index (GWMgNoSet). A guest's minigame is negative in both (guest_pick): MP3's are 1 to
+// 0x46 and an empty history entry -1, MP2's IDs (0x01 to 0x48) are -0x02 to -0x49 and MP1's (0x00 to 0x37) -0x4A to
+// -0x80 (its 0x00 as its unused 0x01, guest_pick), so MP3's own rule keeps a recent one out as it does its own. On
+// landing on one, the minigame_index is the first of MP3's own list of the kind, which its board and results read for
+// the kind, and the natives tell combined.cpp which game's minigame to play.
+//
+// Each entry has its game's logo at its right, read from that game's ROM (src/logos.cpp's combined_logo): a sprite
+// group of the list's own, each member following its entry's window as it opens, spins and lands (its centre and
+// scale, each frame), killed with the list (MBMgCallClose, patched here for it).
 
 #include "patches.h"
 #include "game/board.h"
@@ -20,12 +25,26 @@
 #include "overlays/ovl_80_shared_board/101840.h"
 #include "overlays/ovl_80_shared_board/10C230.h"
 
-// The natives (src/combined.cpp), at addresses of their own past MP3's patches/syms.ld: the pools' MP2 part (0 none,
-// 1 MP2's with MP3's, 2 MP2's alone, for a test) and the minigame landed on, its MP2 ID (0: MP3's).
-s32 combined_roulette_mp2(void);
-void combined_roulette_landed(s32 mp2_id);
+// The natives (src/combined.cpp), at addresses of their own past MP3's patches/syms.ld: the pools' MP2 and MP1 parts
+// for a kind (0 none, 1 the game's with MP3's, 2 without MP3's, for a test) and the minigame landed on, its game (2
+// MP2, 1 MP1, 0 MP3's) and that game's ID.
+s32 combined_roulette_mp2(s32 kind);
+s32 combined_roulette_mp1(s32 kind);
+void combined_roulette_landed(s32 game, s32 id);
 __asm__(".globl combined_roulette_mp2\n combined_roulette_mp2 = 0x8F000F00\n"
-        ".globl combined_roulette_landed\n combined_roulette_landed = 0x8F000F04\n");
+        ".globl combined_roulette_landed\n combined_roulette_landed = 0x8F000F04\n"
+        ".globl combined_roulette_mp1\n combined_roulette_mp1 = 0x8F000F10\n");
+// src/logos.cpp's: game's logo (1 MP1, 2 MP2, 3 MP3) fit in max_w x max_h pixels as a one-image sprite file at dst,
+// its size (0 none; dst NULL the size alone).
+s32 combined_logo(s32 game, void* dst, s32 max_w, s32 max_h);
+__asm__(".globl combined_logo\n combined_logo = 0x8F000F14\n");
+// combined.cpp's: for a test (COMBINED_ROULETTE), entry i's game and minigame, (game << 16) | (ID + 1), game as
+// combined_logo numbers them, the ID + 1 0 for any of the game's; 0 for none.
+s32 combined_roulette_test(s32 i);
+__asm__(".globl combined_roulette_test\n combined_roulette_test = 0x8F000F58\n");
+// MP3's native (its patches/syms.ld), told the row the cursor is on while the list spins: the engine unpairs the frame
+// it wraps from the last name to the first, so the hand and the green highlight are not slid up the list between.
+void recomp_hud_cursor_at(u32 key, s32 row);
 
 // F2910.c's.
 typedef struct ItemRect {
@@ -78,14 +97,21 @@ extern u8 D_80100E84_shared_board[];
 extern u8 D_80100E8C_shared_board[];
 extern s8 D_80100E94_shared_board[][2];
 extern u16 D_80102BD4_shared_board;
+extern s16 D_80102C10_shared_board;
+extern s16 D_80102C14_shared_board;
+void* HuMemMemoryAllocTemp(u32 size);
+void HuMemMemoryFreeTemp(void* ptr);
 
 void MBMgCallCursorFXPlay_000F2910(void);
 void MBMgCallCursorSprCreate_000F36F4(void);
 void MBMgCallListBgSprCreate_000F360C(void);
 void MBMgCallListExec_000F295C(omObjData* arg0);
 
-// MP2's minigames of each kind, as its own board's roulette has them (its ROM's lists, in its order), by MP2's IDs (its
-// GwSystem's chosenMinigameIndex), with their names in the games' text (a message's 0x0B to its 0: ' is 0x5C, - 0x3D).
+// MP2's minigames of each kind, by MP2's IDs (its GwSystem's chosenMinigameIndex), with their names in the games' text
+// (a message's 0x0B to its 0: ' is 0x5C, - 0x3D, ! 0xC2, comma 0x82). The 4-player, 1 vs 3, 2 vs 2 and battle ones as
+// its own board's roulette has them (its ROM's lists, in its order); its item and duel ones in its minigame table's
+// order (type 4 and 7 there), as its board draws no list of them: a duel is its board's own (MP2's table of duel
+// overlays by board, the minigame table's 0x3B to 0x40 in the same order).
 typedef struct Mp2Minigame {
     s8 id;
     const char* name;
@@ -144,7 +170,37 @@ static const Mp2Minigame mp2_2v2[] = {
     { 0x44, "\x0B" "Destruction Duet" },
 };
 
-static const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
+static const Mp2Minigame mp2_item[] = {
+    { 0x01, "\x0B" "Bowser Slots" },
+    { 0x02, "\x0BRoll Out the Barrels" },
+    { 0x03, "\x0B" "Coffin Congestion" },
+    { 0x04, "\x0BHammer Slammer" },
+    { 0x05, "\x0BGive Me a Brake\xC2" },
+    { 0x06, "\x0BMallet\x3DGo\x3DRound" },
+};
+
+static const Mp2Minigame mp2_battle[] = {
+    { 0x07, "\x0BGrab Bag" },
+    { 0x08, "\x0B" "Bumper Balloon Cars" },
+    { 0x09, "\x0BRakin\x5C \x5C" "em In" },
+    { 0x0B, "\x0B" "Day at the Races" },
+    { 0x0C, "\x0B" "Face Lift" },
+    { 0x0D, "\x0B" "Crazy Cutters" },
+    { 0x0E, "\x0BHot Bob\x3Domb" },
+    { 0x41, "\x0B" "Bowser\x5Cs Big Blast" },
+};
+
+static const Mp2Minigame mp2_duel[] = {
+    { 0x3B, "\x0BQuick Draw Corks" },
+    { 0x3C, "\x0BSaber Slashes" },
+    { 0x3D, "\x0BMushroom Brew" },
+    { 0x3E, "\x0BTime Bomb" },
+    { 0x3F, "\x0BPsychic Safari" },
+    { 0x40, "\x0BRock\x82 Paper\x82 Mario" },
+};
+
+// Not static: mp3-patches/minigame_room.c fills the Mini-Game Room's shelves from these too.
+const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
     switch (kind) {
         case MINIGAME_4P:
             *count = ARRAY_COUNT(mp2_4p);
@@ -155,14 +211,147 @@ static const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
         case MINIGAME_2V2:
             *count = ARRAY_COUNT(mp2_2v2);
             return mp2_2v2;
+        case MINIGAME_ITEM:
+            *count = ARRAY_COUNT(mp2_item);
+            return mp2_item;
+        case MINIGAME_BATTLE:
+            *count = ARRAY_COUNT(mp2_battle);
+            return mp2_battle;
+        case MINIGAME_1V1:
+            *count = ARRAY_COUNT(mp2_duel);
+            return mp2_duel;
     }
     *count = 0;
     return NULL;
 }
 
-static const char* mp2_name(s32 kind, s32 id) {
+// MP1's of the 4-player, 1 vs 3 and 2 vs 2 kinds, and its 1-player ones as Item minigames (one player plays, for MP1's
+// coins and no item: src/combined.cpp's handover), by MP1's IDs (its GwSystem's unk_1E, src/combined.cpp's mp1::kind),
+// with their names as MP1's own table spells them (ROM 0xFDBC00's table, in ID order). The 18 MP2 remade are here as
+// MP1's own, beside MP2's versions in MP2's pools: the two play differently, so each version is an entry of its own and
+// a pick of its own (guest_pick), counting against repeats alone. Each is of MP1's kind, which for some is not MP2's
+// (MP2's Battle Hot Bob-omb, Crazy Cutters, Face Lift and Grab Bag are MP1's 4-player ones).
+static const Mp2Minigame mp1_4p[] = {
+    { 0x03, "\x0B" "Buried Treasure" },
+    { 0x04, "\x0BTreasure Divers" },
+    { 0x07, "\x0BHot Bob\x3Domb" },
+    { 0x0B, "\x0BMusical Mushroom" },
+    { 0x0D, "\x0B" "Crazy Cutter" },
+    { 0x0E, "\x0B" "Face Lift" },
+    { 0x13, "\x0B" "Balloon Burst" },
+    { 0x14, "\x0B" "Coin Block Blitz" },
+    { 0x16, "\x0BSkateboard Scamper" },
+    { 0x17, "\x0B" "Box Mountain Mayhem" },
+    { 0x18, "\x0BPlatform Peril" },
+    { 0x1A, "\x0BMushroom Mix\x3DUp" },
+    { 0x1C, "\x0BGrab Bag" },
+    { 0x1E, "\x0B" "Bumper Balls" },
+    { 0x21, "\x0BTipsy Tourney" },
+    { 0x22, "\x0B" "Bombs Away" },
+    { 0x25, "\x0BSlot Car Derby" },
+    { 0x26, "\x0BMario Bandstand" },
+    { 0x28, "\x0BShy Guy Says" },
+    { 0x2B, "\x0B" "Cast Aways" },
+    { 0x2C, "\x0BKey\x3Dpa\x3DWay" },
+    { 0x2D, "\x0BRunning of the Bulb" },
+    { 0x2E, "\x0BHot Rope Jump" },
+    { 0x37, "\x0BHammer Drop" },
+};
+
+static const Mp2Minigame mp1_1v3[] = {
+    { 0x10, "\x0B" "Bash \x5Cn\x5C Cash" },
+    { 0x11, "\x0B" "Bowl Over" },
+    { 0x12, "\x0BGround Pound" },
+    { 0x15, "\x0B" "Coin Block Bash" },
+    { 0x1F, "\x0BTightRope Treachery" },
+    { 0x23, "\x0B" "Crane Game" },
+    { 0x32, "\x0BPiranha\x5Cs Pursuit" },
+    { 0x33, "\x0BTug o\x5C War" },
+    { 0x34, "\x0BPaddle Battle" },
+};
+
+static const Mp2Minigame mp1_2v2[] = {
+    { 0x1D, "\x0B" "Bobsled Run" },
+    { 0x27, "\x0B" "Desert Dash" },
+    { 0x2F, "\x0BHandcar Havoc" },
+    { 0x31, "\x0B" "Deep Sea Divers" },
+};
+
+static const Mp2Minigame mp1_item[] = {
+    { 0x00, "\x0BMemory Match" },
+    { 0x02, "\x0BSlot Machine" },
+    { 0x05, "\x0BShell Game" },
+    { 0x09, "\x0BPipe Maze" },
+    { 0x0A, "\x0BGhost Guess" },
+    { 0x0C, "\x0BPedal Power" },
+    { 0x0F, "\x0BWhack\x3D" "a\x3DPlant" },
+    { 0x19, "\x0BTeetering Towers" },
+    { 0x1B, "\x0B" "Bumper Ball Maze 1" },
+    { 0x20, "\x0BKnock Block Tower" },
+    { 0x24, "\x0B" "Bumper Ball Maze 2" },
+    { 0x29, "\x0BLimbo Dance" },
+    { 0x35, "\x0B" "Bumper Ball Maze 3" },
+    { 0x36, "\x0B" "Coin Shower Flower" },
+};
+
+const Mp2Minigame* mp1_pool(s32 kind, s32* count) {
+    switch (kind) {
+        case MINIGAME_4P:
+            *count = ARRAY_COUNT(mp1_4p);
+            return mp1_4p;
+        case MINIGAME_1V3:
+            *count = ARRAY_COUNT(mp1_1v3);
+            return mp1_1v3;
+        case MINIGAME_2V2:
+            *count = ARRAY_COUNT(mp1_2v2);
+            return mp1_2v2;
+        case MINIGAME_ITEM:
+            *count = ARRAY_COUNT(mp1_item);
+            return mp1_item;
+    }
+    *count = 0;
+    return NULL;
+}
+
+// A pick in the list and the history: MP3's own (its ID, 1 to 0x46), or a guest's, negative, below -1 (MP3's empty
+// history entry): MP2's ID + 1, or MP1's + 0x49. MP1's 0x00 (Memory Match) would be MP2's 0x48 there, and below MP1's
+// 0x37 the byte has no room: it is MP1's 0x01 instead, which is no minigame.
+#define GAME_MP3 0
+#define GAME_MP1 1
+#define GAME_MP2 2
+#define MP2_PICK_BASE 1
+#define MP1_PICK_BASE 0x49
+#define MP1_MEMORY_MATCH 0x00
+#define MP1_UNUSED 0x01
+
+static s8 guest_pick(s32 game, s32 id) {
+    if (game == GAME_MP1 && id == MP1_MEMORY_MATCH) {
+        id = MP1_UNUSED;
+    }
+    return -(id + (game == GAME_MP1 ? MP1_PICK_BASE : MP2_PICK_BASE));
+}
+
+static s32 pick_game(s32 pick) {
+    if (pick >= 0) {
+        return GAME_MP3;
+    }
+    return -pick > MP1_PICK_BASE ? GAME_MP1 : GAME_MP2;
+}
+
+static s32 pick_id(s32 pick) {
+    switch (pick_game(pick)) {
+        case GAME_MP1:
+            return -pick - MP1_PICK_BASE == MP1_UNUSED ? MP1_MEMORY_MATCH : -pick - MP1_PICK_BASE;
+        case GAME_MP2:
+            return -pick - MP2_PICK_BASE;
+    }
+    return pick;
+}
+
+static const char* guest_name(s32 kind, s32 pick) {
     s32 count;
-    const Mp2Minigame* pool = mp2_pool(kind, &count);
+    const Mp2Minigame* pool = pick_game(pick) == GAME_MP1 ? mp1_pool(kind, &count) : mp2_pool(kind, &count);
+    s32 id = pick_id(pick);
     s32 i;
 
     for (i = 0; i < count; i++) {
@@ -183,15 +372,167 @@ static u8* mp3_pool(s32 kind, s32* count) {
     return D_801020C8_shared_board[kind];
 }
 
-// A list entry's name: MP3's message for one of its own (or its "?" one, not unlocked yet), MP2's text for MP2's.
+// A list entry's name: MP3's message for one of its own (or its "?" one, not unlocked yet), a guest's own text for its.
 static void roulette_name_set(s16 obj, s32 kind, s32 minigame) {
     if (minigame < 0) {
-        func_8005B43C_main(obj, (s32)(u32)mp2_name(kind, -minigame), -2, 4);
+        func_8005B43C_main(obj, (s32)(u32)guest_name(kind, minigame), -2, 4);
     } else if (GWMgUnlockCheck(minigame - 1) != FALSE) {
         func_8005B43C_main(obj, minigame + FILE_FROM_OVL_ID(boardcall) - 1, -2, 4);
     } else {
         func_8005B43C_main(obj, 0x4748, -2, 4);
     }
+}
+
+// The logos: a display box at each entry's right (its left is where the cursor points), in the game's pixels, drawn
+// from a picture LOGO_DETAIL times as fine, so they stay sharp at a high resolution. In front of the windows (0x2328 and 0x2710), behind the cursor (0x100).
+#define LOGO_W 36
+#define LOGO_H 13
+#define LOGO_MARGIN 5
+#define LOGO_DETAIL 3
+#define LOGO_PRIORITY 0x2000
+#define SPRITE_HIDDEN 0x8000
+
+static s16 logo_group = -1;
+static s16 logo_anims[3] = { -1, -1, -1 }; // MP1's, MP2's, MP3's
+static s16 logo_widths[3];                  // their pictures' widths
+
+// A pick's game, 1 to 3, as combined_logo numbers them.
+static s32 logo_game(s32 pick) {
+    switch (pick_game(pick)) {
+        case GAME_MP1:
+            return 1;
+        case GAME_MP2:
+            return 2;
+    }
+    return 3;
+}
+
+static s16 logo_anim(s32 game) {
+    s16* anim = &logo_anims[game - 1];
+    s32 size;
+    u8* data;
+
+    if (*anim == -1) {
+        size = combined_logo(game, NULL, LOGO_W * LOGO_DETAIL, LOGO_H * LOGO_DETAIL);
+        if (size == 0) {
+            return -1;
+        }
+        data = HuMemMemoryAllocTemp(size);
+        if (data == NULL) {
+            return -1;
+        }
+        combined_logo(game, data, LOGO_W * LOGO_DETAIL, LOGO_H * LOGO_DETAIL);
+        logo_widths[game - 1] = *(u16*)(data + 0x14);
+        *anim = func_80055810_main(data);
+        HuMemMemoryFreeTemp(data);
+    }
+    return *anim;
+}
+
+static void logos_create(s32 count) {
+    s32 i;
+    s16 anim;
+
+    logo_group = HuSprGrpCreate(count, 0);
+    if (logo_group == -1) {
+        return;
+    }
+    for (i = 0; i < count; i++) {
+        anim = logo_anim(logo_game(D_80102C08_shared_board[i]));
+        if (anim == -1) {
+            // None to draw (its ROM not there): another game's in its place, kept hidden, so the member has one.
+            anim = logo_anims[0] != -1 ? logo_anims[0] : logo_anims[1] != -1 ? logo_anims[1] : logo_anims[2];
+            if (anim == -1) {
+                HuSprGrpKill(logo_group);
+                logo_group = -1;
+                return;
+            }
+        }
+        func_80055024_main(logo_group, i, anim, 0);
+        HuSprPriSet(logo_group, i, LOGO_PRIORITY);
+        HuSprAttrSet(logo_group, i, SPRITE_HIDDEN);
+    }
+}
+
+// Each logo at its entry's window's right, scaled as the window is, hidden until the list opens.
+static void logos_place(omObjData* list) {
+    s32 i;
+    s32 game;
+    ItemSlotEntry* entry;
+    TextWindow* window;
+    f32 sx;
+    f32 sy;
+    f32 w;
+
+    if (logo_group == -1) {
+        return;
+    }
+    for (i = 0; i < D_80100E18_shared_board[D_80102C0D_shared_board]; i++) {
+        entry = &D_80102BD0_shared_board[i];
+        game = logo_game(D_80102C08_shared_board[i]);
+        if (list->work[0] == 3 || entry->obj == -1 || logo_anims[game - 1] == -1) {
+            HuSprAttrSet(logo_group, i, SPRITE_HIDDEN);
+            continue;
+        }
+        window = &D_800CC69C_main[entry->obj];
+        sx = *(f32*)((u8*)window + 0xEC); // func_8005BB18_main's scale
+        sy = *(f32*)((u8*)window + 0xF0);
+        w = (f32)logo_widths[game - 1] / LOGO_DETAIL;
+        func_80054904_main(logo_group, i, (s16)(window->unk3C + (entry->w / 2 - LOGO_MARGIN - w / 2) * sx),
+            (s16)window->unk3E);
+        HuSprScaleSet(logo_group, i, sx / LOGO_DETAIL, sy / LOGO_DETAIL);
+        HuSprAttrReset(logo_group, i, SPRITE_HIDDEN);
+    }
+}
+
+static void logos_kill(void) {
+    s32 i;
+
+    if (logo_group != -1) {
+        HuSprGrpKill(logo_group);
+        logo_group = -1;
+    }
+    for (i = 0; i < 3; i++) {
+        if (logo_anims[i] != -1) {
+            HuSprKill(logo_anims[i]);
+            logo_anims[i] = -1;
+        }
+    }
+}
+
+// F2910.c's, and the logos killed with the rest.
+RECOMP_PATCH void MBMgCallClose(void) {
+    ItemSlotEntry* entry;
+    s32 i;
+
+    for (i = 0; i < ARRAY_COUNT(D_80102BD0_shared_board); i++) {
+        entry = &D_80102BD0_shared_board[i];
+        if (entry->obj != -1) {
+            func_8005F364_main(entry->obj);
+            entry->obj = -1;
+        }
+    }
+    if (D_80102C04_shared_board != NULL) {
+        omDelObj(D_80102C04_shared_board);
+        D_80102C04_shared_board = NULL;
+    }
+    if (D_80102C0E_shared_board != -1) {
+        HuSprGrpKill(D_80102C0E_shared_board);
+        D_80102C0E_shared_board = -1;
+    }
+    if (D_80102C10_shared_board != -1) {
+        HuSprKill(D_80102C10_shared_board);
+        D_80102C10_shared_board = -1;
+    }
+    if (D_80102C12_shared_board != -1) {
+        HuSprGrpKill(D_80102C12_shared_board);
+        D_80102C12_shared_board = -1;
+    }
+    if (D_80102C14_shared_board != -1) {
+        HuSprKill(D_80102C14_shared_board);
+        D_80102C14_shared_board = -1;
+    }
+    logos_kill();
 }
 
 RECOMP_PATCH void MBMgCallListExec_000F295C(omObjData* arg0) {
@@ -346,8 +687,8 @@ RECOMP_PATCH void MBMgCallListExec_000F295C(omObjData* arg0) {
                 } else {
                     D_800CC3DC_main.unk_04[kind] = (D_800CC3DC_main.unk_04[kind] % (s32)D_80100E20_shared_board[kind]);
                 }
-                // MP2's: MP3's first of the kind stands in for it here, and combined.cpp plays MP2's.
-                combined_roulette_landed(pick < 0 ? -pick : 0);
+                // A guest's: MP3's first of the kind stands in for it here, and combined.cpp plays the guest's.
+                combined_roulette_landed(pick_game(pick), pick < 0 ? pick_id(pick) : 0);
                 GWMgNoSet(pick < 0 ? D_801020C8_shared_board[kind][0] : pick);
                 if (GwSystem.current_board_index != 6) {
                     MBTelopMgTypeKill();
@@ -367,6 +708,10 @@ RECOMP_PATCH void MBMgCallListExec_000F295C(omObjData* arg0) {
         func_80054904_main(D_80102C12_shared_board, 0, (D_80100E94_shared_board[i][1] + 50),
             (D_80100E8C_shared_board[kind] + (arg0->work[1] * 20)));
     }
+    if (arg0->work[0] == 1) {
+        recomp_hud_cursor_at((u32)arg0, arg0->work[1]);
+    }
+    logos_place(arg0);
 }
 
 RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
@@ -383,6 +728,11 @@ RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
     const Mp2Minigame* mp2_list;
     s32 mp2_count;
     s32 mp2;
+    const Mp2Minigame* mp1_list;
+    s32 mp1_count;
+    s32 mp1;
+    s32 tries;
+    s32 test;
 
     switch (arg0) {
         case -1:
@@ -405,13 +755,20 @@ RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
 
     D_80102C0D_shared_board = category;
 
-    // The pool: MP3's list of the kind and MP2's of it after (none for item, battle and duel minigames).
+    // The pool: MP3's list of the kind, MP2's of it after and MP1's after those; MP3's left out for a test (a guest's
+    // pool 2) while a guest has some of the kind.
     mp3_list = mp3_pool(category, &mp3_count);
     mp2_list = mp2_pool(category, &mp2_count);
-    mp2 = mp2_count != 0 ? combined_roulette_mp2() : 0;
+    mp1_list = mp1_pool(category, &mp1_count);
+    mp2 = combined_roulette_mp2(category);
+    mp1 = combined_roulette_mp1(category);
     if (mp2 == 0) {
         mp2_count = 0;
-    } else if (mp2 == 2) {
+    }
+    if (mp1 == 0) {
+        mp1_count = 0;
+    }
+    if ((mp2 == 2 || mp1 == 2) && mp2_count + mp1_count > 0) {
         mp3_count = 0;
     }
 
@@ -429,9 +786,30 @@ RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
         func_8005BCA4_main(entry->obj, entry->w / 2, entry->h / 2);
         func_8005BEE0_main(entry->obj, 0);
 
-        while (1) {
-            j = MBRand((f32)(mp3_count + mp2_count));
-            D_80102C08_shared_board[i] = j < mp3_count ? (s8)mp3_list[j] : -mp2_list[j - mp3_count].id;
+        // A pool too small for a list of its own (a test's, of one guest's few) lets one in twice after a while.
+        for (tries = 0;; tries++) {
+            j = MBRand((f32)(mp3_count + mp2_count + mp1_count));
+            if (j < mp3_count) {
+                D_80102C08_shared_board[i] = (s8)mp3_list[j];
+            } else if (j < mp3_count + mp2_count) {
+                D_80102C08_shared_board[i] = guest_pick(GAME_MP2, mp2_list[j - mp3_count].id);
+            } else {
+                D_80102C08_shared_board[i] = guest_pick(GAME_MP1, mp1_list[j - mp3_count - mp2_count].id);
+            }
+            if (tries >= 200) {
+                break;
+            }
+
+            test = combined_roulette_test(i);
+            if (test != 0 && (test & 0xFFFF) != 0) {
+                minigame = (test & 0xFFFF) - 1;
+                D_80102C08_shared_board[i] =
+                    (test >> 16) == 3 ? (s8)minigame : guest_pick((test >> 16) == 1 ? GAME_MP1 : GAME_MP2, minigame);
+                break;
+            }
+            if (test != 0 && logo_game(D_80102C08_shared_board[i]) != (test >> 16)) {
+                continue;
+            }
 
             for (j = 0; j < i; j++) {
                 if (D_80102C08_shared_board[j] == D_80102C08_shared_board[i]) {
@@ -473,6 +851,11 @@ RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
         func_8005C02C_main(entry->obj, D_80100E9B_shared_board[minigame > 0 ? minigame : D_801020C8_shared_board[category][0]]);
         func_8005BDFC_main(entry->obj, 0);
     }
+
+    // Forgotten, not killed, should a list not have been closed: what they named may be gone, and taken again.
+    logo_group = -1;
+    logo_anims[0] = logo_anims[1] = logo_anims[2] = -1;
+    logos_create(D_80100E18_shared_board[category]);
 
     obj = omAddObj(-0x8000, 0, 0, -1, MBMgCallListExec_000F295C);
     D_80102C04_shared_board = obj;

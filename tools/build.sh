@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# Builds the combined program on Linux, in MP3's tools/docker/Dockerfile.linux image (both games build in it):
+# Builds the combined program on Linux, in MP3's tools/docker/Dockerfile.linux image (all three games build in it):
 #   1. MP2, by its own CMakeLists.txt, into lib/mario-party-2-recomp/build/combined;
 #   2. MP2's game, all of it but its main.cpp (RecompiledFuncs, PatchesLib and its game/ and engine sources), linked
 #      into one object, build/mp2_all.o, whose own names are made local, so MP2's 191-249 names that MP3 has too never
-#      meet MP3's. Four are kept, renamed mp2_*, for src/combined.cpp: its overlays' and patches' registration, its
-#      entrypoint (and its address) and its audio microcode. What it calls outside itself (the runtime, RT64,
-#      RecompFrontend, libc) is MP3's;
-#   3. plain MP3 (no MP2) into build/plain, for the size the guest adds (COMBINED_PLAIN=0 leaves it out), then MP3 by
-#      its own CMakeLists.txt with cmake/inject.cmake, adding build/mp2_all.o and src/combined.cpp, and with
+#      meet MP3's. Five are kept, renamed mp2_*, for src/combined.cpp: its overlays' and patches' registration, its
+#      entrypoint (and its address) and its audio microcode; and MP2's three of its picture decoder, for src/logos.cpp.
+#      What it calls outside itself (the runtime, RT64, RecompFrontend, libc) is MP3's;
+#   3. MP1 the same way (lib/mario-party-recomp, build/mp1_all.o, mp1_*);
+#   4. plain MP3 (no guests) into build/plain, for the size the guests add (COMBINED_PLAIN=0 leaves it out), then MP3 by
+#      its own CMakeLists.txt with cmake/inject.cmake, adding build/mp2_all.o, build/mp1_all.o and src/combined.cpp, and with
 #      mp3-patches/*.c among its patches (copied into its patches/ as combined_*.c, which its Makefile takes, and
 #      taken out again before a plain build), into build/combined.
-# The ROMs: lib/mario-party-{2,3}-recomp/roms/marioparty{2,3}.us.z64, never in git.
+# The ROMs: lib/mario-party-{2,3}-recomp/roms/marioparty{2,3}.us.z64 and lib/mario-party-recomp/roms/marioparty.us.z64,
+# never in git.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
@@ -22,92 +24,103 @@ cc_args=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CX
     -DPATCHES_C_COMPILER=clang -DPATCHES_LD=ld.lld -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
 step() { echo "== $* ($(date +%T))"; }
 
-step "MP2: recompile and build"
-mp2=lib/mario-party-2-recomp
-(cd $mp2 && bash tools/recompile.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)
-cmake -S $mp2 -B $mp2/build/combined "${cc_args[@]}" > build/mp2-cmake.log 2>&1 || { tail -20 build/mp2-cmake.log; exit 1; }
-ninja -C $mp2/build/combined MarioParty2Recompiled > build/mp2-build.log 2>&1 ||
-    { grep -E ' error|FAILED|undefined' build/mp2-build.log | head -20; exit 1; }
+# A guest game: its recomp in lib/<dir>, built by its own CMakeLists.txt (target <target>), then all of it but its
+# main.cpp linked into one object, build/<p>_all.o, its own names made local and the five combined.cpp calls renamed
+# <p>_* (the comments in it say how). MP2 is p=mp2, MP1 p=mp1.
+guest() {
+    local dir=lib/$1 target=$2 p=$3 name=$4
+    step "$name: recompile and build"
+    (cd $dir && bash tools/recompile.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)
+    cmake -S $dir -B $dir/build/combined "${cc_args[@]}" > build/$p-cmake.log 2>&1 || { tail -20 build/$p-cmake.log; exit 1; }
+    ninja -C $dir/build/combined $target > build/$p-build.log 2>&1 ||
+        { grep -E ' error|FAILED|undefined' build/$p-build.log | head -20; exit 1; }
 
-step "MP2: one object of its game"
-b=$mp2/build/combined
-objs=$(find $b/CMakeFiles/MarioParty2Recompiled.dir -name '*.o' ! -name 'main.cpp.o' ! -name '*_bytes.c.o' \
-    ! -name 'window_icon_bmp.c.o' | sort)
-echo "$objs" | sed "s|$b/CMakeFiles/MarioParty2Recompiled.dir/||" | tr '\n' ' '; echo
-patches=$(find $b -name 'libPatchesLib.a' | head -1)
-# The patches before the recompiled code: a patched function is weak in both, and the first one linked is the one kept,
-# as in MP2's own link.
-# MP2's hook at omOvlGotoEx's start (its src/game/survey.cpp, called by a hook in its us.toml) is where the combined
-# program takes MP2 to a minigame and back (src/combined.cpp): its definition is renamed mp2_survey_goto before the
-# link, and the recompiled code's call of it, left outside the object, mp2_goto_hook after, which combined.cpp defines.
-survey=$(echo "$objs" | grep '/survey\.cpp\.o$' || true)
-objcopy --redefine-sym mp_survey_goto=mp2_survey_goto "${survey:?no survey.cpp.o}" build/mp2_survey.o
-objs=$(echo "$objs" | sed "s|^$survey\$|build/mp2_survey.o|")
-ld.lld -r -o build/mp2_raw.o $objs --whole-archive ${patches:?no libPatchesLib.a} $b/libRecompiledFuncs.a --no-whole-archive
-nm -u build/mp2_raw.o | grep ' mp_survey_goto$' > /dev/null || { echo "mp2_all.o: no call of mp_survey_goto left to hook"; exit 1; }
-# The four names combined.cpp calls, found by their mangled forms (C++ or C linkage), each to be one defined function.
-renames=(--redefine-sym mp_survey_goto=mp2_goto_hook)
-for name in register_overlays register_patches recomp_entrypoint get_entrypoint_address aspMain_run; do
-    sym=$(nm --defined-only build/mp2_raw.o | awk '$2 == "T" || $2 == "W" { print $3 }' |
-        grep -E "(^|[0-9])${name}(E?v|Ev|P[A-Za-z0-9_]*)?$" || true)
-    [ "$(echo "$sym" | grep -c .)" = 1 ] || { echo "mp2_all.o: '$name' is not one function: [$sym]"; exit 1; }
-    renames+=(--redefine-sym "$sym=mp2_$name")
-    echo "  $sym -> mp2_$name"
-done
-objcopy "${renames[@]}" build/mp2_raw.o build/mp2_renamed.o
-# Every other strong name of MP2's own made local, and its weak C names (the recompiled code's, recomp_entrypoint's
-# kind) but the compiler's own (DW.ref.__gxx_personality_v0, __*), which libstdc++ shares. Weak C++ ones (inline
-# functions and templates of the headers both games share, and the static data some hold) stay global, so they merge
-# with MP3's, one copy and one state.
-nm --defined-only build/mp2_renamed.o | awk '($2 ~ /^[TDBRGS]$/ || ($2 ~ /^[WV]$/ && $3 !~ /^(_Z|DW.|__)/)) && $3 !~ /^mp2_/ { print $3 }' > build/mp2_local.txt
-objcopy --localize-symbols=build/mp2_local.txt build/mp2_renamed.o build/mp2_all.o
-rm build/mp2_raw.o build/mp2_renamed.o build/mp2_survey.o
-echo "  $(wc -l < build/mp2_local.txt) names made local; $(nm -u build/mp2_all.o | wc -l) taken from MP3's program"
-size build/mp2_all.o
+    step "$name: one object of its game"
+    local b=$dir/build/combined objs patches survey sym renames name_
+    objs=$(find $b/CMakeFiles/$target.dir -name '*.o' ! -name 'main.cpp.o' ! -name '*_bytes.c.o' \
+        ! -name 'window_icon_bmp.c.o' | sort)
+    echo "$objs" | sed "s|$b/CMakeFiles/$target.dir/||" | tr '\n' ' '; echo
+    patches=$(find $b -name 'libPatchesLib.a' | head -1)
+    # The patches before the recompiled code: a patched function is weak in both, and the first one linked is the one
+    # kept, as in the game's own link.
+    # The game's hook at omOvlGotoEx's start (its src/game/survey.cpp, called by a hook in its us.toml) is where the
+    # combined program takes it to a minigame and back (src/combined.cpp): its definition is renamed <p>_survey_goto
+    # before the link, and the recompiled code's call of it, left outside the object, <p>_goto_hook after, which
+    # combined.cpp defines.
+    survey=$(echo "$objs" | grep '/survey\.cpp\.o$' || true)
+    objcopy --redefine-sym mp_survey_goto=${p}_survey_goto "${survey:?no survey.cpp.o}" build/${p}_survey.o
+    objs=$(echo "$objs" | sed "s|^$survey\$|build/${p}_survey.o|")
+    ld.lld -r -o build/${p}_raw.o $objs --whole-archive ${patches:?no libPatchesLib.a} $b/libRecompiledFuncs.a --no-whole-archive
+    nm -u build/${p}_raw.o | grep ' mp_survey_goto$' > /dev/null || { echo "${p}_all.o: no call of mp_survey_goto left to hook"; exit 1; }
+    # The names combined.cpp calls, found by their mangled forms (C++ or C linkage), each to be one defined function.
+    renames=(--redefine-sym mp_survey_goto=${p}_goto_hook)
+    for name_ in register_overlays register_patches recomp_entrypoint get_entrypoint_address aspMain_run; do
+        sym=$(nm --defined-only build/${p}_raw.o | awk '$2 == "T" || $2 == "W" { print $3 }' |
+            grep -E "(^|[0-9])${name_}(E?v|Ev|P[A-Za-z0-9_]*)?$" || true)
+        [ "$(echo "$sym" | grep -c .)" = 1 ] || { echo "${p}_all.o: '$name_' is not one function: [$sym]"; exit 1; }
+        renames+=(--redefine-sym "$sym=${p}_$name_")
+        echo "  $sym -> ${p}_$name_"
+    done
+    # MP2's picture decoder (HVQ: its colour tables, its start and a tile's), which src/logos.cpp runs to draw MP2's title picture.
+    local own=()
+    [ "$p" = mp2 ] && own=(func_80096C10_97810 func_80096708_97308 func_80096188_96D88)
+    for name_ in "${own[@]}"; do
+        nm --defined-only build/${p}_raw.o | awk -v n="$name_" '$3 == n { found = 1 } END { exit !found }' ||
+            { echo "${p}_all.o: no function '$name_'"; exit 1; }
+        renames+=(--redefine-sym "$name_=${p}_$name_")
+        echo "  $name_ -> ${p}_$name_"
+    done
+    objcopy "${renames[@]}" build/${p}_raw.o build/${p}_renamed.o
+    # Every other strong name of the game's own made local, and its weak C names (the recompiled code's,
+    # recomp_entrypoint's kind) but the compiler's own (DW.ref.__gxx_personality_v0, __*), which libstdc++ shares. Weak
+    # C++ ones (inline functions and templates of the headers the games share, and the static data some hold) stay
+    # global, so they merge with MP3's, one copy and one state.
+    nm --defined-only build/${p}_renamed.o | awk -v p="${p}_" '($2 ~ /^[TDBRGS]$/ || ($2 ~ /^[WV]$/ && $3 !~ /^(_Z|DW.|__)/)) && index($3, p) != 1 { print $3 }' > build/${p}_local.txt
+    objcopy --localize-symbols=build/${p}_local.txt build/${p}_renamed.o build/${p}_all.o
+    rm build/${p}_raw.o build/${p}_renamed.o build/${p}_survey.o
+    echo "  $(wc -l < build/${p}_local.txt) names made local; $(nm -u build/${p}_all.o | wc -l) taken from MP3's program"
+    size build/${p}_all.o
+}
+
+guest mario-party-2-recomp MarioParty2Recompiled mp2 MP2
+guest mario-party-recomp MarioPartyRecompiled mp1 MP1
 
 step "MP3: recompile"
 mp3=lib/mario-party-3-recomp
 (cd $mp3 && bash tools/recompile.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)
 
-# The combined program's own MP3 patches, in MP3's patches/ for its build only. A plain build's patches.elf is linked
-# again without them: its Makefile relinks for a newer object, not for one gone.
-combined_patches() {
-    local f dest changed=0
-    for f in mp3-patches/*.c; do
-        dest=$mp3/patches/combined_$(basename "$f")
-        if [ "$1" = in ]; then
-            cmp -s "$f" "$dest" || { cp "$f" "$dest"; changed=1; }
-        elif [ -e "$dest" ]; then
-            rm -f "$dest" "${dest%.c}.o" "${dest%.c}.d"
-            changed=1
-        fi
-    done
-    if [ $changed = 1 ]; then rm -f $mp3/patches/patches.elf; fi
-}
-
 if [ "${COMBINED_PLAIN:-1}" = 1 ]; then
     step "MP3 alone (build/plain), for the size"
-    combined_patches out
+    bash tools/mp3_patches.sh out
     cmake -S $mp3 -B build/plain "${cc_args[@]}" > build/plain-cmake.log 2>&1 || { tail -20 build/plain-cmake.log; exit 1; }
     ninja -C build/plain MarioParty3Recompiled > build/plain-build.log 2>&1 ||
         { grep -E ' error|FAILED|undefined' build/plain-build.log | head -30; exit 1; }
 fi
 
-step "MP3 with MP2 (build/combined)"
-combined_patches in
+step "MP3 with MP2 and MP1 (build/combined)"
+# Each native's address its own: mp3-patches/*.c name theirs (name = 0x8F...), MP3's patches/syms.ld its own. Two at one
+# address build, but the program exits at its start with no name of either ("Duplicate manual patch symbol address").
+dup=$( { grep -ohE '[A-Za-z_][A-Za-z_0-9]* *= *0x8F[0-9A-Fa-f]+' mp3-patches/*.c $mp3/patches/syms.ld || true; } |
+    tr -d ' ' | sort -u | awk -F= '{ a = toupper($2); n[a] = n[a] " " $1; c[a]++ } END { for (a in c) if (c[a] > 1) print a ":" n[a] }')
+[ -z "$dup" ] || { echo "natives at one address (give one of each another):"; echo "$dup"; exit 1; }
+bash tools/mp3_patches.sh in
 cmake -S $mp3 -B build/combined "${cc_args[@]}" -DCMAKE_PROJECT_MarioParty3Recompiled_INCLUDE="$root/cmake/inject.cmake" \
-    -DCOMBINED_MP2_OBJECT="$root/build/mp2_all.o" > build/combined-cmake.log 2>&1 || { tail -20 build/combined-cmake.log; exit 1; }
+    -DCOMBINED_MP2_OBJECT="$root/build/mp2_all.o" -DCOMBINED_MP1_OBJECT="$root/build/mp1_all.o" \
+    -DCOMBINED_HOOKS="$(sort -u build/combined_hooks.txt | paste -sd';')" \
+    > build/combined-cmake.log 2>&1 || { tail -20 build/combined-cmake.log; exit 1; }
 ninja -k 0 -C build/combined MarioParty3Recompiled > build/combined-build.log 2>&1 ||
     { grep -E ' error|FAILED|undefined|multiple definition' build/combined-build.log | head -60; exit 1; }
+# The program's own name, which cmake/inject.cmake gives it.
+id=$(cat build/combined/program_id.txt)
 if [ "${COMBINED_PLAIN:-1}" = 1 ]; then
-    ls -l build/plain/MarioParty3Recompiled build/combined/MarioParty3Recompiled
-    size build/plain/MarioParty3Recompiled build/combined/MarioParty3Recompiled
+    ls -l build/plain/MarioParty3Recompiled build/combined/$id
+    size build/plain/MarioParty3Recompiled build/combined/$id
 fi
 
 step "stage (build/stage)"
 rm -rf build/stage && mkdir -p build/stage
-cp build/combined/MarioParty3Recompiled $mp3/recompcontrollerdb.txt $mp3/recomplauncher.json build/stage/
+cp build/combined/$id build/combined/recomplauncher.json $mp3/recompcontrollerdb.txt build/stage/
 cp -L /usr/local/lib/libSDL2-2.0.so.0 /usr/lib/x86_64-linux-gnu/libatomic.so.1 build/stage/
-patchelf --set-rpath '$ORIGIN' build/stage/MarioParty3Recompiled
+patchelf --set-rpath '$ORIGIN' build/stage/$id
 cp -r $mp3/assets build/stage/
 step done

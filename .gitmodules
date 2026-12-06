@@ -4,3 +4,6 @@
 [submodule "lib/mario-party-2-recomp"]
 	path = lib/mario-party-2-recomp
 	url = https://github.com/n64hub/mario-party-2-recomp
+[submodule "lib/mario-party-recomp"]
+	path = lib/mario-party-recomp
+	url = https://github.com/n64hub/mario-party-recomp
