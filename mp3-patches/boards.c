@@ -191,19 +191,32 @@ static Object* guest_model(s32 index) {
 // 6 and of its paths at 10), made MP3's (8: count, paths, spaces' offset, paths') here; its spaces and paths are MP3's.
 // Its space types are its own: blue, red and the happening are MP3's; its star space MP3's, its Chance Time space MP3's
 // Chance Time, its Bowser space MP3's; its start a space of no kind, as MP2's is. Its Mini-Game spaces are MP3's Item
-// spaces (where MP1's 1-player minigames play, roulette.c), and its Mushroom spaces too, for now.
-static const s8 mp1_space_types[10] = { 0, 1, 2, 6, 4, 14, 5, 0, 6, 12 };
+// spaces (where MP1's 1-player minigames play, roulette.c). Its Mushroom spaces are ? spaces marked in guest_mushrooms,
+// which GuestHappening answers with MP3's Mushroom or Poison Mushroom item (guest_mushroom).
+static const s8 mp1_space_types[10] = { 0, 1, 2, 6, 4, 14, 5, 0, 4, 12 };
+#define MP1_MUSHROOM 8
+static u32 guest_mushrooms[16]; // a bit a space: an MP1 Mushroom space
+
+static s32 guest_is_mushroom(s32 masu) {
+    return masu >= 0 && masu < 512 && (guest_mushrooms[masu >> 5] & (1u << (masu & 31))) != 0;
+}
 
 static void guest_space_types(GuestBoard* g, u16* data) {
     u16* space;
     s32 i;
 
+    for (i = 0; i < 16; i++) {
+        guest_mushrooms[i] = 0;
+    }
     if (g->game == GAME_MP1) {
         data[1] = data[2];
         data[2] = data[3];
         data[3] = data[5];
         space = (u16*)((u8*)data + data[2]);
         for (i = 0; i < data[0]; i++, space += 8) {
+            if (space[1] == MP1_MUSHROOM && i < 512) {
+                guest_mushrooms[i >> 5] |= 1u << (i & 31);
+            }
             space[1] = space[1] < 10 ? mp1_space_types[space[1]] : 0;
         }
         return;
@@ -554,11 +567,43 @@ static void GuestFork(void) {
     omDelPrcObj(NULL);
 }
 
-// A ? space: the guest's own happening where it is ported (its setup sets it), else nothing.
+// An MP1 Mushroom space, MP3's way: MP3's Mushroom or Poison Mushroom item, one or the other at even
+// odds as MP1's two chests are, handed over as Toad hands an item space's (shared board's func_800F76A4, its item
+// list D_80105630 ended at one, its name for the message in D_8010565C). A full hand gets MP3's item space's "no room"
+// message. MP3 counted the landing for the ? space star, as a ? space; it is not one, so the count is taken back.
+extern s32 D_80105630_shared_board[3];
+extern s32 D_8010565C_shared_board;
+void func_800F76A4_shared_board(s32 arg0);
+void MBDlgResultWinExec(s32 arg0);
+
+static void guest_mushroom(void) {
+    s32 p = GwSystem.current_player_index;
+    s32 item = MBRand(2.0f) == 0 ? ITEM_MUSHROOM : ITEM_POISON_MUSHROOM;
+
+    if (GwPlayer[p].stats.prize.hatenaPrize > 0) {
+        GwPlayer[p].stats.prize.hatenaPrize--;
+    }
+    combined_board_trace(26, MBMasuCurGet(), p, MBItemFindEmpty(p) == -1 ? -1 : item);
+    if (MBItemFindEmpty(p) == -1) {
+        MBDlgResultWinExec(0x3C00);
+        return;
+    }
+    D_80105630_shared_board[0] = item;
+    D_80105630_shared_board[1] = -1;
+    D_8010565C_shared_board = item;
+    func_800F76A4_shared_board(1);
+}
+
+// A ? space: the guest's own happening where it is ported (its setup sets it), else nothing. An MP1 Mushroom space is
+// one too, for its item.
 static void (*guest_happening)(void);
 
 static void GuestHappening(void) {
     combined_board_trace(16, MBMasuCurGet(), GwSystem.current_player_index, guest_happening != NULL);
+    if (guest_is_mushroom(MBMasuCurGet())) {
+        guest_mushroom();
+        return;
+    }
     if (guest_happening != NULL) {
         guest_happening();
     }
