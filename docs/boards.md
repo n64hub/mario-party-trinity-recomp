@@ -1,8 +1,10 @@
 # Boards from other games, played in MP3
 
 The combined program plays MP2's and MP1's boards as MP3 boards: MP3's party, items, characters and rules, on the
-other game's map, spaces, paths, look and music, with the board's own events rebuilt as MP3 code. Western Land (MP2)
-and DK's Jungle Adventure (MP1) are done; this is how they are put together, for the boards after them.
+other game's map, spaces, paths, look and music, with the board's own events rebuilt as MP3 code. An MP1 board plays
+as it did in MP1, with its own events and spaces, items being the one thing added: no shop or bank is, and MP3's Boo,
+Bowser and Chance Time stay off it (its own are to come). Western Land (MP2) and DK's Jungle Adventure (MP1) are done;
+this is how they are put together, for the boards after them.
 
 Nothing of a ROM is in the repo. Everything of the guest board (its map, its models, its background, its music, its
 text) is read from the guest game's ROM at run time.
@@ -84,15 +86,24 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
   guest's distances are multiplied by five on a guest board (`WL_UNIT`, `DK_UNIT`). MP1's board file has a longer
   header, made MP3's, and space types of its own: its Mini-Game spaces are MP3's Item spaces (where MP1's 1-player
   minigames play), and its Mushroom spaces ? spaces that give MP3's Mushroom or Poison Mushroom item
-  (`guest_mushroom`), not counted for the ? space star.
-- **Background.** The guest's background, through MP3's own streaming.
+  (`guest_mushroom`), not counted for the ? space star. Its Chance Time and Bowser spaces are ? spaces too, marked with
+  their MP1 kind (`guest_marks`): MP1's own Chance Time and Bowser aren't here yet, so landing on one is only traced
+  (`guest_mp1_space`, trace 27), a hook for them, and isn't counted for the ? space star.
+- **Background.** The guest's background, through MP3's own streaming. MP2's is HVQ-MPS, as MP3's, and is read where
+  it is. MP1's tiles are HVQ 2.0, which MP3's decoder doesn't read, but MP3's board also takes a tile as a picture
+  compressed its own way (a tag other than `HVQS`, a word, then MP3's slide compression of the 64x48 RGBA5551 pixels).
+  So at start `mp1_backgrounds` (`src/boards.cpp`) decodes each tile of an MP1 board's background with MP1's own
+  recompiled decoder (`func_8007FAC0`, `func_8007F54C`, which `tools/build.sh` exports as `mp1_func_...`, the names the
+  Windows build gives them too), run on a memory of its own since its globals sit where MP3's code is, and writes them
+  that way into a background directory after the guest ROMs: MP1's file 0, MP3's own HVQ-MPS tables, then the tiles.
 - **Camera clip.** MP2's backgrounds look from about five times as far as MP3's. At that distance a term of the board
   camera's projection overflows a matrix's 16.16, and every model in that camera draws nowhere. `guest_clip_set`
   halves the near distance.
 - **Paths.** `MERGE` and `SPLIT` become MP3 events (`GuestMerge`, `GuestFork`). A computer player's fork choice takes
   the shorter way to the star.
 - **Stars, Toads, Boos, bank, shop.** These use Chilly's routines at the guest's spaces. Its second Boo is made by
-  `guest_boo2_create`.
+  `guest_boo2_create`. An MP1 board's Boos are MP1's own, which aren't here yet: MP3's Boo isn't put at its Boo places
+  (`guest_mp3_boo`), which are left as they are, and the Boo Bell does nothing there (`MBItemNullExec`).
 - **Gates.** `GuestGate` opens with a Skeleton Key.
 - **Models.** The guest's own models load by its game's data number. `func_8000B108_main` is patched so that a number
   with `GUEST_DATA` (0x40000000) set is read from the guest's file system. `guest_model(index)` reads the game's board
@@ -136,7 +147,8 @@ Its train stands at one of three stations. Each station's track is a path, the e
 
 ### DK's Jungle Adventure
 
-MP1's own rules where they are MP3's too; its Koopa and Bowser's visit, MP1's, are left out. Its text is MP1's.
+Its own events, as in MP1, with MP1's text. Its Koopa, its Bowser's visit, its Boo and its Chance Time and Bowser
+spaces are MP1's own, which aren't here yet: they are left as hooks (above).
 
 - **Whomps** (`DkWhomp`): three, each standing on one of a fork's two paths (spaces 116, 126 and 133). With 10 coins
   the player picks a path (`guest_choose`); on the Whomp's, the Whomp asks for 10 coins to step aside, and without
@@ -182,5 +194,7 @@ DK's Jungle Adventure, `COMBINED_BOARD_START=116` with `COMBINED_BOARD_COINS=1` 
 - A guest board's picture on board select (its slot's MP3 one is shown).
 - The guest board is not saved with a party: a saved party resumed after the program restarts is on the host.
 - Computer players' choices in the events are simpler than MP2's.
+- An MP1 board's Chance Time, Bowser, Boo and Koopa: MP1's own, played in MP1, where its spaces and places are left
+  as hooks.
 - MP2's other boards and MP1's other seven each need their `BoardEntry`, their own events and their slot. MP1's boards
   have no board select slot yet: `COMBINED_BOARD` plays one.
