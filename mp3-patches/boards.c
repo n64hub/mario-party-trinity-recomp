@@ -1804,9 +1804,14 @@ static void test_start(GuestBoard* g) {
         }
     }
     if (g->testStart & 0x1000) {
+        // and of the start space's MP1 kind, where it is a Mushroom, Chance Time or Bowser one
+        p = guest_mark(g->testStart & 0xFFF);
         for (j = 0; j < gTotalSpaces; j++) {
             if (MBMasuGet(j)->space_type == 1) {
                 MBMasuGet(j)->space_type = 4;
+                if (j < 512) {
+                    guest_marks[j] = p;
+                }
             }
         }
     }

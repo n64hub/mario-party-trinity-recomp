@@ -18,7 +18,8 @@
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
 //   COMBINED_BOARD_COINS  and with 40 coins
-//   COMBINED_BOARD_HAPPEN and its blue spaces ? ones (the board's happening on each)
+//   COMBINED_BOARD_HAPPEN and its blue spaces ? ones (the board's happening on each; on an MP1 board, of the start
+//                         space's kind where it is a Mushroom, Chance Time or Bowser one)
 
 #include <algorithm>
 #include <cinttypes>
