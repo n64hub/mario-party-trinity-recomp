@@ -49,6 +49,7 @@ They are the same ones Party Planner 64 reads.
 | `star_fn`, `boo_fn`, `bank_fn`, `shop_fn` | The overlay's routines for those events. They are known by address and replaced with MP3's own. |
 | `music` | MP2's sequence for the board; 0xFFFF for none (MP1's music is of another kind). |
 | `gate_fns`, `gate_shut`, `gate_open` | Skeleton Key gates: the routine, the path the gate shuts, the path through it. |
+| `star_space`, `toad_space` | A board with one star that its overlay doesn't list (`stars_at` 0): the star's space and its Toad's. |
 
 `read_events` walks the event tables and classifies each routine into a `GuestEvent`:
 
@@ -134,7 +135,8 @@ player's name; MP1's 0x11 is left out. Where the guest shows a speaker's portrai
 
 State a board keeps across turns goes in `GwSystem.boardData`. It is saved with the party and cleared at its start.
 Chilly uses bytes 0 to 3; Western Land keeps its train's station in byte 16, DK's Jungle Adventure its Whomps' sides
-in byte 17.
+in byte 17, Peach's Birthday Cake its plants' owners in bytes 10 to 16 and its lottery in byte 17. The array is 18
+bytes long, so there is no byte 18.
 
 ### Western Land
 
@@ -158,6 +160,22 @@ spaces are MP1's own, which aren't here yet: they are left as hooks (above).
   past it; with fewer, past it.
 - **The boulder** (`dk_happening`): on a ? space, the boulder rolls down its track, and the players on the path below
   run ahead of it to its end, then stand at the start of the board's path 9.
+
+### Peach's Birthday Cake
+
+Its own events, as in MP1, with MP1's text. Its star is bought from Toad passing space 80, as in MP1; it has no shop,
+bank or Boo. Its Koopa, its Bowser's visit and its Chance Time and Bowser spaces are hooks, as on DK's.
+
+- **Piranha Plants** (`peach_happening`): its 14 ? spaces each have a pot beside them (`peach_spot_at`,
+  `peach_pot_at`). Landing on one with no plant, a player with 30 coins is asked to plant one (MP1's "See Map" choice
+  answers no). Landing on another player's plant, the plant takes one of the lander's stars and gives it to its
+  owner. On one's own plant, or with no stars, nothing happens. The owners are kept a nibble a pot in bytes 10 to 16
+  (the player plus one, 0 for none), and the plants are shown again when the board is set up.
+- **The Flower Lottery** (`PeachLottery`): passing space 81, the Goomba takes 10 coins (all of them under 10, none at
+  0) and the player picks one of the seeds left. Four seeds, one of them Bowser's, drawn again once all four are taken
+  (byte 17: the taken seeds in bits 0-3, Bowser's in bits 4-5, and 0x40 once drawn). Bowser's seed sends the player
+  down path 2, the detour, where MP1's Bowser visit is a hook; the others go on along path 0. MP3's window can't grey a
+  choice out, so the seeds taken are left out of the list, not greyed.
 
 ## Board select
 
@@ -186,7 +204,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 
 | Variable | Effect |
 |---|---|
-| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it): `mp2-western-land` (1) or `mp1-dk-jungle-adventure` (2). |
+| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it): `mp2-western-land` (1), `mp1-dk-jungle-adventure` (2) or `mp1-peachs-birthday-cake` (3). |
 | `COMBINED_BOARD_START=<space>` | Every player starts one space before that space. |
 | `COMBINED_BOARD_KEY=1` | Everyone starts holding a Skeleton Key. |
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |
@@ -197,6 +215,8 @@ A run with the same switches plays the same way every time: the same rolls, the 
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
 waiting players on space 53, on the track of Western Land's first station, for the happening's train to knock off. On
 DK's Jungle Adventure, `COMBINED_BOARD_START=116` with `COMBINED_BOARD_COINS=1` brings the players to the first Whomp.
+On Peach's Birthday Cake, `COMBINED_BOARD_START=12` with `COMBINED_BOARD_COINS=1` brings them among the plants' spaces
+with the coins to plant, `COMBINED_BOARD_START=81` to the lottery and `COMBINED_BOARD_START=80` to the star.
 
 ## Not done yet
 
@@ -209,5 +229,7 @@ DK's Jungle Adventure, `COMBINED_BOARD_START=116` with `COMBINED_BOARD_COINS=1` 
 - Computer players' choices in the events are simpler than MP2's.
 - An MP1 board's Chance Time, Bowser, Boo and Koopa: MP1's own, played in MP1, where its spaces and places are left
   as hooks.
-- MP2's other boards and MP1's other seven each need their `BoardEntry`, their own events and their slot. MP1's boards
-  have no board select slot yet: `COMBINED_BOARD` plays one.
+- MP2's other boards and MP1's other six each need their `BoardEntry` and their own events; a board's slot is dimmed
+  until then.
+- Peach's Birthday Cake's plants are MP1's model with no growing or biting motion of its own: the plant is scaled up
+  as it grows and jumps at the player it robs.
