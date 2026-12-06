@@ -10,7 +10,7 @@ void* HuMemMemoryAllocTemp(u32 size);
 void HuMemMemoryFreeTemp(void* ptr);
 s16 func_80055810_main(void*);
 
-#define LOGO_DETAIL 3
+#define LOGO_DETAIL 2 // 3 makes MP2's and MP3's files (73 and 83 KB) too big for the temp heap at board select
 #define LOGO_PRIORITY 0x2000 // in front of the windows (0x2328 and 0x2710)
 
 static s16 logo_group = -1;

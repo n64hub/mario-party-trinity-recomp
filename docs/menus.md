@@ -35,7 +35,7 @@ has come up in a party.
 
 - **Pages.** A shelf's books are fixed (its model's objects), so each shelf pages: page 1 is MP3's books as MP3 fills
   them, then MP2's minigames of the shelf's kind, then MP1's, each game's run cut into pages of the shelf's book count
-  (`pages_make`). L and R flip, with a window under the shelf naming the game and the page ("Mario Party 2  1 of 2",
+  (`pages_make`). L and R flip, with a window under the shelf naming the game by its logo and the page ("1 of 2  L R",
   shown only when the shelf has more than one page). A shelf remembers its page for the next visit and for the way back
   from a minigame. The guests' lists are mp3-patches/roulette.c's pools (MP2's six kinds, MP1's 4P, 1 vs 3 and
   2 vs 2: MP1's 1-player ones have no shelf), so the roulette and the room show the same names. MP3's grey shelf
@@ -82,7 +82,8 @@ has come up in a party.
 
 Decided with Alek: three pages to flip between with the shoulder buttons, one per game, each with all of that game's
 boards, titled with the game, preferably its logo read from that game's ROM. Built: mp3-patches/board_select.c and
-src/boards.cpp (docs/boards.md's Board select). The titles are the game's name in text for now; the logo is to come.
+src/boards.cpp (docs/boards.md's Board select). Both page windows' logos are mp3-patches/logo_title.c's:
+src/logos.cpp's picture of the logo, made a sprite in front of the window (its name in text if it can't be read).
 
 What MP3's is made of: msetup 0x78, func_80113ED4 is C in the decomp; 5 or 6 boards, D_8011AA45 the pick, the commit
 at 0x80108274 writes 0x800CD059 and goes to 0x47; D_80101B40_shared_board maps board to overlay.

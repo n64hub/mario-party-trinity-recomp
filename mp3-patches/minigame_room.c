@@ -40,7 +40,7 @@ s32 logo_title_show(s32 game, s32 x, s32 y, s32 max_w, s32 max_h);
 void logo_title_hide(void);
 // The page's window, over the shelf's bottom edge, clear of its books, and its game's logo at its left.
 #define PAGE_X 0x48
-#define PAGE_Y 0xCC
+#define PAGE_Y 0xC0 // where MP3 draws it: it moves a window up to end inside the screen's safe area
 #define PAGE_W 0xB0
 #define PAGE_H 0x20
 #define PAGE_LOGO_W 0x3C
