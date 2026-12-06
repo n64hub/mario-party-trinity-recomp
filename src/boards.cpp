@@ -1001,6 +1001,19 @@ void combined_boards_map_roms() {
 #endif
 }
 
+// The game of the board MP3 plays now, as mp3-patches/boards.c's guest_board() reads it (GwSystem's
+// current_board_index, the host's, and boardData's GUEST_SAVE_BYTE, 0x80 with the guest's number, else board select's
+// pick): 2 MP2, 1 MP1, 3 MP3's own board.
+int combined_boards_game_now(uint8_t* rdram) {
+    constexpr gpr CURRENT_BOARD = (gpr)(int32_t)0x800CD059; // s8, GwSystem's current_board_index
+    constexpr gpr GUEST_SAVE = (gpr)(int32_t)0x800CD0A7;    // GwSystem's boardData.bytes[17]
+    if (MEM_B(0, CURRENT_BOARD) != 0) return 3;
+    const uint8_t saved = (uint8_t)MEM_B(0, GUEST_SAVE);
+    const int id = (saved & 0x80) ? (saved & 0x7F) : (playable(chosen) ? chosen : 0);
+    if (id < 1 || id > board_count) return 3;
+    return boards[id - 1].game == G_MP2 ? 2 : 1;
+}
+
 // combined_board_trace(what, a, b, c): one line of the guest board's events on stderr, with COMBINED_BOARD_TRACE.
 extern "C" void combined_board_trace(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;

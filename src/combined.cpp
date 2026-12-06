@@ -125,6 +125,7 @@ extern "C" void __real_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
 size_t get_frames_remaining();
 
 void combined_boards_map_roms();
+int combined_boards_game_now(uint8_t* rdram); // src/boards.cpp: the board played's game, 2 MP2, 1 MP1, 3 MP3
 
 namespace {
     const std::u8string mp2_game_id = u8"marioparty2.n64.us.1.0";
@@ -171,6 +172,7 @@ namespace {
         constexpr int16_t DUEL_WIN = 10;                 // the winner's bonusCoin (MBKettouResultExec)
         // MP3's item for each of MP2's, by name. The Bowser Bomb is MP3's 20, after its own (mp3-patches/bowser_bomb.c).
         constexpr int8_t ITEMS[(int)Item::Count] = { 0, 1, 6, 20, 8, 5, 10, 11, 13, 14 };
+        constexpr int BOMB = 20;
         Kind kind(int type) {
             switch (type) {
             case TYPE_4P: return Kind::FourPlayer;
@@ -1459,6 +1461,12 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         if (minigame.kind == Kind::Item) {
             const int item = minigame.players[minigame.player].bonus;
             minigame.item = item >= 0 && item < (int)Item::Count ? mp3::ITEMS[item] : -1;
+            if (minigame.item == mp3::BOMB && combined_boards_game_now(rdram) != 2) {
+                // The Bomb is on MP2's boards only (mp3-patches/items.c): off them, a Mushroom.
+                fprintf(stderr, "[combined] %.3f s: MP2's Item minigame gave the Bowser Bomb off MP2's boards: a Mushroom\n",
+                    seconds());
+                minigame.item = 0;
+            }
         }
         if (minigame.kind == Kind::ChanceTime) {
             for (int i = 0; i < 4; i++) {

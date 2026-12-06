@@ -951,13 +951,64 @@ static void guest_events_add(GuestBoard* g) {
     MBMasuEventTblAdd(guest_table);
 }
 
-// Hidden blocks: on any of the guest's blue spaces. MBMasuBlockTblSet's table is the spaces MP3 keeps them off
-// (MBMasuBlockGet counts the blue spaces less those, and picks one of the rest), and a guest board keeps them off none:
-// with its blue spaces listed there, a board of 31 or fewer would have nowhere left to hide one.
+// Hidden blocks are the board's own game's. An MP2 board's are MP2's two, 20 coins and a Star, each on a blue space
+// while Bonus is on: MP3's coin and Star blocks, which MP3 hides only then (10C230.c's MBBlockMasuUpdate, under board
+// flag 0xF, Bonus), and not its Item block, MP3's own. An MP1 board's is MP1's Event Block (mp1_event_block), not
+// MP3's. MBBlockMasuUpdate places a block where its space is -1 (none yet) or another block's, and MBMain finds one
+// where a player lands on its space: a block the board hasn't is given a space no board has, each its own, so it is
+// never placed and never found.
+//
+// The blocks MP3 places go on any of the guest's blue spaces. MBMasuBlockTblSet's table is the spaces MP3 keeps them
+// off (MBMasuBlockGet counts the blue spaces less those, and picks one of the rest), and a guest board keeps them off
+// none: with its blue spaces listed there, a board of 31 or fewer would have nowhere left to hide one.
+#define NO_COIN_BLOCK 0x7FFD
+#define NO_STAR_BLOCK 0x7FFE
+#define NO_ITEM_BLOCK 0x7FFF
 static s16 guest_blocks[1] = { -1 };
 
-static void guest_blocks_set(void) {
+static void guest_blocks_set(GuestBoard* g) {
     MBMasuBlockTblSet(guest_blocks);
+    kakusiMasuItem = NO_ITEM_BLOCK;
+    if (g->game == GAME_MP1) {
+        kakusiMasuCoin = NO_COIN_BLOCK;
+        kakusiMasuStar = NO_STAR_BLOCK;
+    }
+}
+
+// The items (a bit for each) the board played can't use (mp3-patches/items.c): MP3's own boards all but the Bomb; a
+// guest board the Koopa Kard without a bank, the Cellular Shopper without a shop, the Skeleton Key without a gate a key
+// opens, the Lamps where its Star doesn't move, and the Bomb off MP2's boards.
+#define ITEM_BIT(i) (1u << (i))
+#define BOMB_ITEM 20 // mp3-patches/bowser_bomb.c's
+
+void combined_items_setup(void); // mp3-patches/items.c's
+
+u32 combined_item_mask(void) {
+    GuestBoard* g = guest_board();
+    u32 mask = 0;
+    s32 i;
+
+    if (g == NULL) {
+        return ITEM_BIT(BOMB_ITEM);
+    }
+    if (g->banks == 0) {
+        mask |= ITEM_BIT(ITEM_KOOPA_KARD);
+    }
+    if (g->shops == 0) {
+        mask |= ITEM_BIT(ITEM_CELLULAR_SHOPPER);
+    }
+    for (i = 0; i < g->events && g->event[i].kind != GATE; i++) {
+    }
+    if (i == g->events) {
+        mask |= ITEM_BIT(ITEM_SKELETON_KEY);
+    }
+    if (g->stars <= 1) {
+        mask |= ITEM_BIT(ITEM_LUCKY_LAMP) | ITEM_BIT(ITEM_MAGIC_LAMP);
+    }
+    if (g->game != GAME_MP2) {
+        mask |= ITEM_BIT(BOMB_ITEM);
+    }
+    return mask;
 }
 
 // ---- Western Land's own (MP2's overlay 0x3E, its board's): the train, at one of its three stations, and its events,
@@ -2119,7 +2170,8 @@ static void guest_object_setup(GuestBoard* g) {
     HmfLightColorSet(2, 0xC8, 0xC8, 0xC8);
     MBObjectSetup(HOST_BG, 0x23A, 5, 0);
     guest_clip_set();
-    guest_blocks_set();
+    guest_blocks_set(g);
+    combined_items_setup();
     item_hooks_set();
     if (!guest_mp3_boo(g)) {
         MBItemHookSet(0, (void (*)())MBItemNullExec); // the Boo Bell: no MP3 Boo here (guest_mp3_boo)
