@@ -2071,9 +2071,15 @@ static s32 space_place(s16 space, s32* link, s32* i) {
 }
 
 // A test's ? spaces (COMBINED_BOARD_HAPPEN): the blue spaces ? ones, and of the start space's MP1 kind where it is a
-// Mushroom, Chance Time or Bowser one. At every setup, as each reads the board's spaces again.
+// Mushroom, Chance Time or Bowser one. At every setup, as each reads the board's spaces again. Every k-th blue space
+// stays blue, one in eight at most and at least 13 of them: MP3's three hidden blocks each go on a blue space other
+// than the others' and its own last ten (MBBlockMasuUpdate), and with fewer it never finds one (Yoshi's Tropical
+// Island, with one in eight by space number, kept 3 and crashed).
 static void test_happen(GuestBoard* g) {
     s32 mark;
+    s32 blue = 0;
+    s32 every;
+    s32 k = 0;
     s32 j;
 
     if (g->testStart < 0 || !(g->testStart & 0x1000)) {
@@ -2081,7 +2087,12 @@ static void test_happen(GuestBoard* g) {
     }
     mark = guest_mark(g->testStart & 0xFFF);
     for (j = 0; j < gTotalSpaces; j++) {
-        if (MBMasuGet(j)->space_type == 1 && j % 8 != 0) { // one in eight stays blue: the hidden blocks need one
+        blue += MBMasuGet(j)->space_type == 1;
+    }
+    every = blue / 13;
+    every = every < 1 ? 1 : every > 8 ? 8 : every;
+    for (j = 0; j < gTotalSpaces; j++) {
+        if (MBMasuGet(j)->space_type == 1 && k++ % every != 0) {
             MBMasuGet(j)->space_type = 4;
             if (j < 512) {
                 guest_marks[j] = mark;
