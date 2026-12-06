@@ -83,7 +83,14 @@ typedef struct GuestBoard {
     /* 0x4A */ s16 testStart;  // a test's: every player starts the party one space before this one (-1 none), and
                                // with 0x4000 holding a Skeleton Key, 0x2000 40 coins, 0x1000 its blue spaces ? ones
     /* 0x4C */ GuestEvent event[GUEST_EVENTS];
+    /* 0x64C */ s16 game;      // its game: GAME_MP2 or GAME_MP1
+    /* 0x64E */ s16 pad;
+    /* 0x650 */ u32 rom;       // its game's ROM's place in MP3's cartridge space
+    /* 0x654 */ u32 models;    // its game's board models' table: {data number, its shadow's, scale, shadow's}
 } GuestBoard;
+
+#define GAME_MP2 1
+#define GAME_MP1 2
 
 // The host: Chilly Waters, its board file and background.
 #define HOST_BOARD 0
@@ -157,9 +164,7 @@ static void* guest_file(u32 fs, s32 dir, s32 file) {
 }
 
 // ---- The guest's own models: its files by its data numbers, made as MP3's own are (MBModelCreate's table), for its
-// board's own pieces (Western Land's train). A data number with GUEST_DATA set is the guest's.
-#define GUEST_ROM 0x02000000          // MP2's ROM's place in MP3's cartridge space (src/boards.cpp)
-#define GUEST_MODELS (GUEST_ROM + 0xCBD60) // MP2's board models' table: {data number, its shadow's, scale, shadow's}
+// board's own pieces (Western Land's train, DK's Whomps). A data number with GUEST_DATA set is the guest's.
 #define GUEST_DATA 0x40000000
 
 RECOMP_PATCH u16 func_8000B108_main(s32 arg0, s32 arg1) {
@@ -171,20 +176,39 @@ RECOMP_PATCH u16 func_8000B108_main(s32 arg0, s32 arg1) {
     return Hu3DModelCreate(DataRead(arg0), arg1);
 }
 
-// The guest's board model number index (MP2's func_80043510's), with no shadow.
+// The guest's board model number index (MP2's func_80043510's, MP1's MBModelCreate's), with no shadow.
 static Object* guest_model(s32 index) {
     u32 e[4] __attribute__((aligned(8)));
 
-    dmaRead(GUEST_MODELS + index * 16, (u8*)e, 16);
+    dmaRead(guest.models + index * 16, (u8*)e, 16);
     return MBModelFileCreate(GUEST_DATA | e[0], -1, *(f32*)&e[2], 0.0f, NULL);
 }
 
 // MP2's space types are MP3's, but for a few MP3 hasn't or has as others: Toad's and Baby Bowser's places, MP2's
 // black star (MP3's Game Guy) and MP2's other kinds, which are spaces of no kind here.
-static void guest_space_types(u16* data) {
-    u16* space = (u16*)((u8*)data + data[2]);
+//
+// MP1's board file has a longer header (12 bytes: its spaces' count, its paths' count at 4, the offsets of its spaces at
+// 6 and of its paths at 10), made MP3's (8: count, paths, spaces' offset, paths') here; its spaces and paths are MP3's.
+// Its space types are its own: blue, red and the happening are MP3's; its star space MP3's, its Chance Time space MP3's
+// Chance Time, its Bowser space MP3's; its start a space of no kind, as MP2's is. Its Mini-Game spaces are MP3's Item
+// spaces (where MP1's 1-player minigames play, roulette.c), and its Mushroom spaces too, for now.
+static const s8 mp1_space_types[10] = { 0, 1, 2, 6, 4, 14, 5, 0, 6, 12 };
+
+static void guest_space_types(GuestBoard* g, u16* data) {
+    u16* space;
     s32 i;
 
+    if (g->game == GAME_MP1) {
+        data[1] = data[2];
+        data[2] = data[3];
+        data[3] = data[5];
+        space = (u16*)((u8*)data + data[2]);
+        for (i = 0; i < data[0]; i++, space += 8) {
+            space[1] = space[1] < 10 ? mp1_space_types[space[1]] : 0;
+        }
+        return;
+    }
+    space = (u16*)((u8*)data + data[2]);
     for (i = 0; i < data[0]; i++, space += 8) {
         switch (space[1]) {
             case 0: case 1: case 2: case 4: case 5: case 6: case 7: case 9: case 12: case 13: case 14:
@@ -223,7 +247,7 @@ RECOMP_PATCH s32 MBMasuCreate(s32 arg0, s32 arg1) {
     if (((arg0 << 16) | (arg1 & 0xFFFF)) == HOST_SPACES && (g = guest_board()) != NULL) {
         D_801012C0_shared_board = guest_file(g->fs, g->spacesDir, g->spacesFile);
         if (D_801012C0_shared_board != NULL) {
-            guest_space_types(D_801012C0_shared_board);
+            guest_space_types(g, D_801012C0_shared_board);
         }
     } else {
         D_801012C0_shared_board = DataRead((arg0 << 0x10) | (arg1 << 0x10 >> 0x10));

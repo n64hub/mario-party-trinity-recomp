@@ -5,15 +5,16 @@
 // Chilly Waters), whose setup the patches replace while a guest board is chosen.
 //
 // MP3 reads the guest's files with its own code: its DMA, its file system's decoder and its background streaming. So
-// the guest game's ROM is mapped into MP3's cartridge space, after MP3's own, at GUEST_ROM (MP2's at 0x02000000), and
-// a guest file's ROM address is the guest's own plus that.
+// each guest game's ROM is mapped into MP3's cartridge space, after MP3's own, at its base (MP2's at 0x02000000, MP1's
+// at 0x04000000), and a guest file's ROM address is the guest's own plus that.
 //
 // What MP3 needs of a guest board (its background, its board file, where its stars, Toad, Boos, banks and shop are,
 // and its events: how its paths join and fork, and its own ones) is read here from the guest's board overlay, at the
 // offsets each board's entry below gives (the same ones Party Planner 64 reads), and handed to the patches by
 // combined_board_info.
 //
-//   COMBINED_BOARD   a guest board for every party, for a test: mp2-western-land (or its number, 1)
+//   COMBINED_BOARD   a guest board for every party, for a test: its name (mp2-western-land, mp1-dk-jungle-adventure)
+//                    or its number (1, 2)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
 //   COMBINED_BOARD_COINS  and with 40 coins
@@ -31,6 +32,7 @@
 
 #include "recomp.h"
 #include "librecomp/game.hpp"
+#include "roms.h"
 
 #if defined(__linux__)
 #include <csignal>
@@ -39,12 +41,21 @@
 #endif
 
 namespace {
-    constexpr uint32_t GUEST_ROM = 0x02000000; // MP2's ROM's place in MP3's cartridge space
-
-    // MP2's (US).
-    constexpr uint32_t MP2_MAINFS = 0x0041DD30;
-    constexpr uint32_t MP2_HVQFS = 0x01164160;
-    constexpr uint16_t MP2_BOARD_DIR = 10;
+    // A guest game (US): its ROM, its place in MP3's cartridge space, and where in it are its file system, its
+    // backgrounds, its messages (a table of offsets in an uncompressed bank, each a size and its text), its board
+    // models' table ({data number, its shadow's, scale, shadow's}, as MBModelCreate reads it) and its boards' files.
+    struct Guest {
+        combined_roms::Game game;
+        const char* name;
+        uint32_t base, mainfs, hvqfs, messages, models;
+        uint16_t board_dir;
+        std::vector<uint8_t> rom;
+    };
+    enum { G_MP2 = 0, G_MP1 = 1 };
+    Guest guests[2] = {
+        { combined_roms::MP2, "MP2", 0x02000000, 0x0041DD30, 0x01164160, 0x01142DD0, 0x000CBD60, 10, {} },
+        { combined_roms::MP1, "MP1", 0x04000000, 0x0031C7E0, 0x00FE2310, 0x00FCB860, 0x000C4F50, 10, {} },
+    };
 
     // What a guest event is to MP3 (mp3-patches/boards.c's GuestEvent's kind).
     enum Kind : int16_t {
@@ -60,14 +71,15 @@ namespace {
 
     struct BoardEntry {
         const char* name;
+        int game;                   // its game's place in guests[]
         uint32_t overlay_rom, overlay_vram;
         uint16_t board_file, bg;
-        uint32_t table_refs[3][2];  // where the overlay loads each event table's address (lui, addiu)
+        uint32_t table_refs[4][2];  // where the overlay loads each event table's address (lui, addiu), {0, 0} none
         uint32_t stars_at, toads_at, star_count;
         uint32_t boos_at, boo_count, banks_at, bank_coins_at, bank_count, shops_at, shop_count;
         // The overlay's routines for the events every board has.
         uint32_t star_fn, boo_fn, bank_fn, shop_fn;
-        uint16_t music;             // MP2's sequence (its overlay's HuAudSeqPlay)
+        uint16_t music;             // MP2's sequence (its overlay's HuAudSeqPlay), 0xFFFF none (MP1's are another kind)
         // Its gates (Western Land's two), each its routine, the path it takes shut and the one through it open (MP2's
         // routine's own MBMoveNextMasuSet calls).
         uint32_t gate_fns[2];
@@ -75,15 +87,21 @@ namespace {
     };
 
     const BoardEntry boards[] = {
-        { "mp2-western-land", 0x297AD0, 0x80102800, 64, 2,
-          { { 0x33EC, 0x33F4 }, { 0x33F8, 0x3400 }, { 0x3404, 0x340C } },
+        { "mp2-western-land", G_MP2, 0x297AD0, 0x80102800, 64, 2,
+          { { 0x33EC, 0x33F4 }, { 0x33F8, 0x3400 }, { 0x3404, 0x340C }, { 0, 0 } },
           0xF184, 0xF194, 7, 0xF268, 2, 0xF388, 0xF26C, 2, 0xF38C, 1,
           0x80108E0C, 0x8010BA48, 0x8010964C, 0x80109B30, 8,
           { 0x80108424, 0x8010871C }, { 0x0E, 0x11 }, { 0x0F, 0x12 } },
+        // MP1's overlay 0x36. Its event tables: its spaces', its Koopa's, its Boos' and its Bowser's. Its Boos stand
+        // where its overlay draws them (D_800F998C). It has no bank or shop, as no MP1 board has.
+        { "mp1-dk-jungle-adventure", G_MP1, 0x2418A0, 0x800F65E0, 69, 0,
+          { { 0x0BD0, 0x0BD8 }, { 0x0BEC, 0x0BF4 }, { 0x0C08, 0x0C10 }, { 0x0C24, 0x0C2C } },
+          0x3320, 0x3330, 7, 0x33AC, 2, 0, 0, 0, 0, 0,
+          0x800F96A8, 0x800F9798, 0, 0, 0xFFFF,
+          { 0, 0 }, { 0, 0 }, { 0, 0 } },
     };
     constexpr int board_count = sizeof(boards) / sizeof(boards[0]);
 
-    std::vector<uint8_t> guest_rom;
     bool mapped = false;
     int chosen = 0; // the guest board, 1-based (0: MP3's own)
     bool forced = false; // chosen by COMBINED_BOARD, which board select doesn't change
@@ -100,30 +118,32 @@ namespace {
         { "mp2-space-land", 0xC7 }, { "mp2-mystery-land", 0xC8 }, { "mp2-bowser-land", 0xDC },
     };
 
-    // MP2's (US) messages: a table of 1787 offsets in an uncompressed bank, each a size and its text.
-    constexpr uint32_t MP2_MESSAGES = 0x1142DD0;
+    // The game a board is from; a board is played only with its game's ROM here.
+    const Guest& game_of(const BoardEntry& b) { return guests[b.game]; }
+    bool playable(int guest) { return guest >= 1 && guest <= board_count && !game_of(boards[guest - 1]).rom.empty(); }
 
-    uint32_t word(uint32_t at) {
-        if (at + 4 > guest_rom.size()) return 0;
-        return (uint32_t(guest_rom[at]) << 24) | (uint32_t(guest_rom[at + 1]) << 16) | (uint32_t(guest_rom[at + 2]) << 8) |
-            guest_rom[at + 3];
+    uint32_t word(const Guest& g, uint32_t at) {
+        const auto& rom = g.rom;
+        if (at + 4 > rom.size()) return 0;
+        return (uint32_t(rom[at]) << 24) | (uint32_t(rom[at + 1]) << 16) | (uint32_t(rom[at + 2]) << 8) | rom[at + 3];
     }
-    int16_t half(uint32_t at) {
-        if (at + 2 > guest_rom.size()) return -1;
-        return (int16_t)((guest_rom[at] << 8) | guest_rom[at + 1]);
+    int16_t half(const Guest& g, uint32_t at) {
+        if (at + 2 > g.rom.size()) return -1;
+        return (int16_t)((g.rom[at] << 8) | g.rom[at + 1]);
     }
 
-    // MP2's message id as MP3's window draws it (0x0B to 0x00). The two games' window codes and fonts are one but for a
-    // few bytes: MP2's icon code 0x18 and its argument, which MP3 hasn't; two colours MP3 hasn't or has as others; and
-    // two glyphs MP3 has others at (MP2's blank 0xE4, and its 0xD4, a c).
-    std::string mp2_message(int id) {
+    // A guest's message id as MP3's window draws it (0x0B to 0x00). MP2's and MP3's window codes and fonts are one but
+    // for a few bytes: MP2's icon code 0x18 and its argument, which MP3 hasn't; two colours MP3 hasn't or has as others;
+    // and two glyphs MP3 has others at (MP2's blank 0xE4, and its 0xD4, a c). MP1's are MP2's but for its 0x11, which
+    // is not MP3's insert (MP1 has it in a choice): left out.
+    std::string guest_message(const Guest& g, int id) {
         std::string out;
-        const uint32_t count = word(MP2_MESSAGES);
+        const uint32_t count = word(g, g.messages);
         if (id >= 0 && (uint32_t)id < count && count < 0x10000) {
-            const uint32_t at = MP2_MESSAGES + word(MP2_MESSAGES + 4 + id * 4);
-            const uint32_t size = (uint16_t)half(at);
-            for (uint32_t i = 0; i < size && at + 2 + i < guest_rom.size(); i++) {
-                uint8_t c = guest_rom[at + 2 + i];
+            const uint32_t at = g.messages + word(g, g.messages + 4 + id * 4);
+            const uint32_t size = (uint16_t)half(g, at);
+            for (uint32_t i = 0; i < size && at + 2 + i < g.rom.size(); i++) {
+                uint8_t c = g.rom[at + 2 + i];
                 if (c == 0x00) break;
                 switch (c) {
                     case 0x18: i++; continue;
@@ -131,6 +151,9 @@ namespace {
                     case 0x06: c = 0x02; break;
                     case 0xD4: c = 'c'; break;
                     case 0xE4: continue;
+                    case 0x11:
+                        if (g.game == combined_roms::MP1) continue;
+                        break;
                     default: break;
                 }
                 out.push_back((char)c);
@@ -145,8 +168,10 @@ namespace {
         uint32_t fn;
     };
 
-    // A path's end joining another (MP2's, 9 words): li a0,-1; li a1,path; jal (next space); li a2,index | move a2,zero.
-    bool is_merge(uint32_t at, int16_t& path, int16_t& index) {
+    // A path's end joining another (MP2's and MP1's, 9 words): li a0,-1; li a1,path; jal (next space); li a2,index |
+    // move a2,zero.
+    bool is_merge(const Guest& g, uint32_t at, int16_t& path, int16_t& index) {
+        auto word = [&](uint32_t a) { return ::word(g, a); };
         const uint32_t a1 = word(at + 0x0C), a2 = word(at + 0x14);
         if (word(at) != 0x27BDFFE8 || word(at + 0x04) != 0xAFBF0010 || word(at + 0x08) != 0x2404FFFF ||
             (word(at + 0x10) >> 26) != 3 || word(at + 0x18) != 0x8FBF0010 || word(at + 0x1C) != 0x03E00008 ||
@@ -163,7 +188,9 @@ namespace {
     }
 
     // A fork (MP2's): the player's choice of two paths, li a1,left at +0xE8, li a1,right at +0xEC, before the jal.
-    bool is_split(uint32_t at, int16_t& left, int16_t& right) {
+    bool is_split(const Guest& g, uint32_t at, int16_t& left, int16_t& right) {
+        auto word = [&](uint32_t a) { return ::word(g, a); };
+        if (g.game != combined_roms::MP2) return false; // MP1's are of another shape, read when a board of it has one
         const uint32_t l = word(at + 0xE8), r = word(at + 0xEC);
         if (word(at) != 0x27BDFFD8 || word(at + 0x14) != 0x2404FFFF || word(at + 0x18) != 0x2405FFFF ||
             (l >> 16) != 0x2405 || (r >> 16) != 0x2405 || (word(at + 0xF0) >> 26) != 3) {
@@ -175,9 +202,13 @@ namespace {
     }
 
     std::vector<Event> read_events(const BoardEntry& b) {
+        const Guest& g = game_of(b);
+        auto word = [&](uint32_t a) { return ::word(g, a); };
+        auto half = [&](uint32_t a) { return ::half(g, a); };
         std::vector<Event> events;
         auto rom_of = [&](uint32_t vram) { return b.overlay_rom + (vram - b.overlay_vram); };
         for (const auto& ref : b.table_refs) {
+            if (ref[0] == 0) continue;
             const uint32_t hi = word(b.overlay_rom + ref[0]) & 0xFFFF;
             const int32_t lo = (int16_t)(word(b.overlay_rom + ref[1]) & 0xFFFF);
             const uint32_t table = (hi << 16) + lo;
@@ -189,16 +220,16 @@ namespace {
                     Event ev{ space, OWN, half(e), half(e + 2), 0, 0, word(e + 4) };
                     if (ev.fn == b.star_fn) ev.kind = STAR;
                     else if (ev.fn == b.boo_fn) ev.kind = BOO;
-                    else if (ev.fn == b.bank_fn) ev.kind = BANK;
-                    else if (ev.fn == b.shop_fn) ev.kind = SHOP;
-                    else if (ev.fn == b.gate_fns[0] || ev.fn == b.gate_fns[1]) {
+                    else if (b.bank_fn != 0 && ev.fn == b.bank_fn) ev.kind = BANK;
+                    else if (b.shop_fn != 0 && ev.fn == b.shop_fn) ev.kind = SHOP;
+                    else if (b.gate_fns[0] != 0 && (ev.fn == b.gate_fns[0] || ev.fn == b.gate_fns[1])) {
                         const int g = ev.fn == b.gate_fns[0] ? 0 : 1;
                         ev.kind = GATE;
                         ev.a = b.gate_shut[g];
                         ev.b = b.gate_open[g];
                     }
-                    else if (is_merge(rom_of(ev.fn), ev.a, ev.b)) ev.kind = MERGE;
-                    else if (is_split(rom_of(ev.fn), ev.a, ev.b)) ev.kind = SPLIT;
+                    else if (is_merge(g, rom_of(ev.fn), ev.a, ev.b)) ev.kind = MERGE;
+                    else if (is_split(g, rom_of(ev.fn), ev.a, ev.b)) ev.kind = SPLIT;
                     events.push_back(ev);
                 }
             }
@@ -313,7 +344,8 @@ namespace {
 
     void merge_music(std::vector<uint8_t>& rom) {
         for (auto& song : guest_songs) song = -1;
-        const uint32_t host = MP3_MBF0, guest = GUEST_ROM + MP2_MBF0;
+        if (guests[G_MP2].rom.empty()) return;
+        const uint32_t host = MP3_MBF0, guest = guests[G_MP2].base + MP2_MBF0;
         if (get32(rom, host) != 0x4D424630 || get32(rom, guest) != 0x4D424630) { // "MBF0"
             fprintf(stderr, "[combined] boards: no music bank where MP3's or MP2's should be, MP3's songs alone\n");
             return;
@@ -331,7 +363,7 @@ namespace {
         std::vector<uint32_t> songs, banks;
         for (int i = 0; i < board_count; i++) {
             const uint32_t song = boards[i].music;
-            if (song >= guest_count) continue;
+            if (boards[i].game != G_MP2 || song >= guest_count) continue;
             auto at = std::find(songs.begin(), songs.end(), song);
             if (at == songs.end()) at = songs.insert(songs.end(), song);
             guest_songs[i] = (int16_t)(host_count + (at - songs.begin()));
@@ -396,26 +428,33 @@ namespace {
     }
 }
 
-// Maps MP2's ROM into MP3's cartridge space (on MP3's game thread, with MP3's slot in place, before any board).
+// Maps MP2's and MP1's ROMs into MP3's cartridge space (on MP3's game thread, with MP3's slot in place, before any
+// board). A game whose ROM isn't here has no boards to play; the other's still play.
 void combined_boards_map_roms() {
     if (mapped) return;
     mapped = true;
-    const char* path = std::getenv("COMBINED_MP2_ROM");
-    guest_rom = read_file(path != nullptr ? path : "marioparty2.us.z64");
-    if (guest_rom.size() < 0x1000 || guest_rom[0] != 0x80 || guest_rom[1] != 0x37) {
-        fprintf(stderr, "[combined] boards: MP2's ROM not found, MP3's boards alone\n");
-        guest_rom.clear();
-        return;
-    }
     const auto own = recomp::get_rom();
-    if (own.size() > GUEST_ROM) {
-        fprintf(stderr, "[combined] boards: MP3's ROM is larger than 0x%08X, MP3's boards alone\n", GUEST_ROM);
-        guest_rom.clear();
-        return;
+    size_t end = own.size();
+    for (int i = 0; i < 2; i++) {
+        Guest& g = guests[i];
+        std::string error;
+        g.rom = combined_roms::read_guest(g.game, &error);
+        const uint32_t room = i + 1 < 2 ? guests[i + 1].base - g.base : 0x04000000;
+        if (g.rom.empty()) {
+            fprintf(stderr, "[combined] boards: %s's boards not played: %s\n", g.name, error.c_str());
+        } else if (own.size() > guests[0].base || g.rom.size() > room) {
+            fprintf(stderr, "[combined] boards: %s's boards not played: a ROM larger than its place\n", g.name);
+            g.rom.clear();
+        } else {
+            end = g.base + g.rom.size();
+        }
     }
-    std::vector<uint8_t> rom(GUEST_ROM + guest_rom.size(), 0);
+    if (guests[G_MP2].rom.empty() && guests[G_MP1].rom.empty()) return;
+    std::vector<uint8_t> rom(end, 0);
     std::memcpy(rom.data(), own.data(), own.size());
-    std::memcpy(rom.data() + GUEST_ROM, guest_rom.data(), guest_rom.size());
+    for (const Guest& g : guests) {
+        if (!g.rom.empty()) std::memcpy(rom.data() + g.base, g.rom.data(), g.rom.size());
+    }
     merge_music(rom);
     recomp::set_rom_contents(std::move(rom));
 
@@ -423,10 +462,13 @@ void combined_boards_map_roms() {
         for (int i = 0; i < board_count; i++) {
             if (std::strcmp(board, boards[i].name) == 0 || std::atoi(board) == i + 1) chosen = i + 1;
         }
+        if (!playable(chosen)) chosen = 0;
         forced = chosen != 0;
     }
-    fprintf(stderr, "[combined] boards: MP2's ROM mapped at 0x%08X; the guest board: %s\n", GUEST_ROM,
-        chosen ? boards[chosen - 1].name : "none");
+    for (const Guest& g : guests) {
+        if (!g.rom.empty()) fprintf(stderr, "[combined] boards: %s's ROM mapped at 0x%08X\n", g.name, g.base);
+    }
+    fprintf(stderr, "[combined] boards: the guest board: %s\n", chosen ? boards[chosen - 1].name : "none");
     tracing = std::getenv("COMBINED_BOARD_TRACE") != nullptr;
 #if defined(__linux__)
     if (tracing) {
@@ -451,7 +493,7 @@ extern "C" void combined_board_trace(uint8_t* rdram, recomp_context* ctx) {
 // combined_board_guest(): the guest board this party plays (1-based), 0 for MP3's own.
 extern "C" void combined_board_guest(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
-    ctx->r2 = guest_rom.empty() ? 0 : chosen;
+    ctx->r2 = playable(chosen) ? chosen : 0;
 }
 
 // combined_board_slot(slot, char text[256]): board select's MP2 board in a slot (0 to 5), its text in text and its
@@ -459,11 +501,11 @@ extern "C" void combined_board_guest(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void combined_board_slot(uint8_t* rdram, recomp_context* ctx) {
     const int slot = (int)(int32_t)ctx->r4;
     const gpr text = ctx->r5;
-    if (guest_rom.empty() || slot < 0 || slot >= 6) {
+    if (guests[G_MP2].rom.empty() || slot < 0 || slot >= 6) {
         ctx->r2 = (gpr)(int64_t)-1;
         return;
     }
-    std::string s = mp2_message(slots[slot].message);
+    std::string s = guest_message(guests[G_MP2], slots[slot].message);
     if (s.size() > 255) s.resize(255);
     for (size_t i = 0; i < s.size(); i++) MEM_B(i, text) = (int8_t)s[i];
     MEM_B(s.size(), text) = 0;
@@ -474,17 +516,17 @@ extern "C" void combined_board_slot(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = guest;
 }
 
-// combined_board_message(id, char text[256]): MP2's message id as MP3's window draws it, for a guest board's own events
-// (a 0x11 in it is MP3's insert 0: the caller gives the player's name). 0, with no MP2 ROM.
+// combined_board_message(id, char text[256]): the guest board's game's message id as MP3's window draws it, for its own
+// events (a 0x11 in it is MP3's insert 0: the caller gives the player's name). 0, with no guest board.
 extern "C" void combined_board_message(uint8_t* rdram, recomp_context* ctx) {
     const int id = (int)(int32_t)ctx->r4;
     const gpr text = ctx->r5;
-    if (guest_rom.empty()) {
+    if (!playable(chosen)) {
         MEM_B(0, text) = 0;
         ctx->r2 = 0;
         return;
     }
-    std::string s = mp2_message(id);
+    std::string s = guest_message(game_of(boards[chosen - 1]), id);
     if (s.size() > 255) s.resize(255);
     for (size_t i = 0; i < s.size(); i++) MEM_B(i, text) = (int8_t)s[i];
     MEM_B(s.size(), text) = 0;
@@ -505,14 +547,16 @@ extern "C" void combined_board_pick(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4;
     ctx->r2 = 0;
-    if (guest_rom.empty() || chosen == 0) return;
+    if (!playable(chosen)) return;
     const BoardEntry& b = boards[chosen - 1];
+    const Guest& g = game_of(b);
     auto h = [&](int offset, int16_t value) { MEM_H(offset, out) = value; };
+    auto half = [&](uint32_t a) { return ::half(g, a); };
 
-    MEM_W(0x00, out) = GUEST_ROM + MP2_HVQFS;
-    MEM_W(0x04, out) = GUEST_ROM + MP2_MAINFS;
+    MEM_W(0x00, out) = g.base + g.hvqfs;
+    MEM_W(0x04, out) = g.base + g.mainfs;
     h(0x08, b.bg);
-    h(0x0A, MP2_BOARD_DIR);
+    h(0x0A, g.board_dir);
     h(0x0C, b.board_file);
     h(0x0E, b.star_count);
     for (uint32_t i = 0; i < 8; i++) {
@@ -551,6 +595,9 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
         MEM_W(0x0C, at) = e.fn;
         counts[e.kind]++;
     }
+    h(0x64C, g.game == combined_roms::MP1 ? 2 : 1);
+    MEM_W(0x650, out) = g.base;
+    MEM_W(0x654, out) = g.base + g.models;
     fprintf(stderr, "[combined] boards: %s: %zu events (%d joins, %d forks, %d stars, %d Boos, %d banks, %d shops, %d gates, %d its own)\n",
         b.name, events.size(), counts[MERGE], counts[SPLIT], counts[STAR], counts[BOO], counts[BANK], counts[SHOP],
         counts[GATE], counts[OWN]);
