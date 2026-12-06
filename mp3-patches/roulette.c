@@ -38,6 +38,10 @@ __asm__(".globl combined_roulette_mp2\n combined_roulette_mp2 = 0x8F000F00\n"
 // its size (0 none; dst NULL the size alone).
 s32 combined_logo(s32 game, void* dst, s32 max_w, s32 max_h);
 __asm__(".globl combined_logo\n combined_logo = 0x8F000F14\n");
+// combined.cpp's: for a test (COMBINED_ROULETTE), entry i's game and minigame, (game << 16) | (ID + 1), game as
+// combined_logo numbers them, the ID + 1 0 for any of the game's; 0 for none.
+s32 combined_roulette_test(s32 i);
+__asm__(".globl combined_roulette_test\n combined_roulette_test = 0x8F000F58\n");
 // MP3's native (its patches/syms.ld), told the row the cursor is on while the list spins: the engine unpairs the frame
 // it wraps from the last name to the first, so the hand and the green highlight are not slid up the list between.
 void recomp_hud_cursor_at(u32 key, s32 row);
@@ -701,6 +705,7 @@ RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
     s32 mp1_count;
     s32 mp1;
     s32 tries;
+    s32 test;
 
     switch (arg0) {
         case -1:
@@ -766,6 +771,17 @@ RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
             }
             if (tries >= 200) {
                 break;
+            }
+
+            test = combined_roulette_test(i);
+            if (test != 0 && (test & 0xFFFF) != 0) {
+                minigame = (test & 0xFFFF) - 1;
+                D_80102C08_shared_board[i] =
+                    (test >> 16) == 3 ? (s8)minigame : guest_pick((test >> 16) == 1 ? GAME_MP1 : GAME_MP2, minigame);
+                break;
+            }
+            if (test != 0 && logo_game(D_80102C08_shared_board[i]) != (test >> 16)) {
+                continue;
             }
 
             for (j = 0; j < i; j++) {

@@ -59,6 +59,9 @@
 //   COMBINED_MP1_MINIGAME   for a test, MP1's minigames played in turn, each for an MP1 one of its kind the roulette
 //                           lands on: their IDs, comma- or colon-separated (0x1E:0x07: Bumper Balls, Hot Bob-omb)
 //   COMBINED_MP1_ROM       MP1's ROM, over the one the launcher stored
+//   COMBINED_ROULETTE       for a test, each roulette's entries in turn: a game each (1 MP1, 2 MP2, 3 MP3), comma- or
+//                           slash-separated, an entry drawn from that game's pool of the kind, or game:ID for that
+//                           minigame (3/2:0x0F/1:0x11 in a 1 vs 3 one: one of MP3's, MP2's Bowl Over and MP1's)
 //
 // MP1 is in the program when COMBINED_WITH_MP1 is 1, which cmake/inject.cmake sets in both builds (Linux links
 // mp1_all.o, Windows MP1's renamed objects).
@@ -1178,6 +1181,31 @@ extern "C" void combined_roulette_mp1(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     const int kind = (int32_t)ctx->r4; // enums.h's MINIGAME_4P, MINIGAME_1V3, MINIGAME_2V2
     ctx->r2 = mp1_state == Guest::Off || kind < 0 || kind > 2 || pools() == 2 ? 0 : mp1_pools();
+}
+
+// combined_roulette_test(i): COMBINED_ROULETTE's entry i, (game << 16) | (ID + 1), the ID + 1 0 for any of the game's;
+// 0 for an entry it leaves to chance.
+extern "C" void combined_roulette_test(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    static const std::vector<int32_t> entries = [] {
+        std::vector<int32_t> out;
+        for (const char* at = std::getenv("COMBINED_ROULETTE"); at != nullptr && *at != '\0';) {
+            char* end = nullptr;
+            const long game = std::strtol(at, &end, 0);
+            long id = -1;
+            if (*end == ':') {
+                id = std::strtol(end + 1, &end, 0);
+            }
+            out.push_back(game >= 1 && game <= 3 ? (int32_t)((game << 16) | (id + 1)) : 0);
+            at = *end == ',' || *end == '/' ? end + 1 : end;
+            if (end == at && *at != '\0') {
+                break; // not a number
+            }
+        }
+        return out;
+    }();
+    const int32_t i = (int32_t)ctx->r4;
+    ctx->r2 = i >= 0 && i < (int32_t)entries.size() ? entries[i] : 0;
 }
 
 // combined_roulette_landed(game, id): the minigame it landed on, its game (2 MP2, 1 MP1) and ID, or 0 for MP3's.
