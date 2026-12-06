@@ -1788,6 +1788,26 @@ static s32 space_place(s16 space, s32* link, s32* i) {
     return 0;
 }
 
+// A test's ? spaces (COMBINED_BOARD_HAPPEN): every blue space a ? one, and of the start space's MP1 kind where it is a
+// Mushroom, Chance Time or Bowser one. At every setup, as each reads the board's spaces again.
+static void test_happen(GuestBoard* g) {
+    s32 mark;
+    s32 j;
+
+    if (g->testStart < 0 || !(g->testStart & 0x1000)) {
+        return;
+    }
+    mark = guest_mark(g->testStart & 0xFFF);
+    for (j = 0; j < gTotalSpaces; j++) {
+        if (MBMasuGet(j)->space_type == 1) {
+            MBMasuGet(j)->space_type = 4;
+            if (j < 512) {
+                guest_marks[j] = mark;
+            }
+        }
+    }
+}
+
 static void test_start(GuestBoard* g) {
     s32 link;
     s32 i;
@@ -1801,18 +1821,6 @@ static void test_start(GuestBoard* g) {
     if (g->testStart & 0x4000) {
         for (p = 0; p < 4; p++) {
             GwPlayer[p].itemNo[MBItemFindEmpty(p)] = ITEM_SKELETON_KEY;
-        }
-    }
-    if (g->testStart & 0x1000) {
-        // and of the start space's MP1 kind, where it is a Mushroom, Chance Time or Bowser one
-        p = guest_mark(g->testStart & 0xFFF);
-        for (j = 0; j < gTotalSpaces; j++) {
-            if (MBMasuGet(j)->space_type == 1) {
-                MBMasuGet(j)->space_type = 4;
-                if (j < 512) {
-                    guest_marks[j] = p;
-                }
-            }
         }
     }
     if (g->testStart & 0x2000) {
@@ -1951,6 +1959,7 @@ static void guest_object_setup(GuestBoard* g) {
     if (guest_read == DK_JUNGLE) {
         dk_setup(g);
     }
+    test_happen(g);
     test_start(g);
     func_800EBDAC_shared_board();
     guest_events_add(g);
