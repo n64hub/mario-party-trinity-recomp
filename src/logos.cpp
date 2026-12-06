@@ -177,7 +177,7 @@ namespace {
     std::vector<uint16_t> mp2_title_picture(const Reader& read) {
         // MP2's backgrounds: u32 count, u32 offsets from the start. One: u32 parts, u32 offsets from its start, the
         // last its end; its first part u32 tile width, height, columns, rows; its second the decoder's "HVQ-MPS 1.1"
-        // start; then each tile in rows, "HVQS" and its data.
+        // start; then each tile in rows from the bottom up, "HVQS" and its data.
         constexpr uint32_t BACKGROUNDS = 0x1164160, TITLE = 0x3E;
         const uint32_t count = be32(read(BACKGROUNDS, 4), 0);
         if (count <= TITLE + 1 || count > 0x1000) {
@@ -246,7 +246,8 @@ namespace {
             for (int t = 0; t < columns * rows; t++) {
                 const uint32_t at = be32(map, 4 + 4 * (2 + t));
                 call(mp2_func_80096188_96D88, PICTURE + at + 4, TILE, tile_w, WORK);
-                const int x0 = (t % columns) * tile_w, y0 = (t / columns) * tile_h;
+                // Its rows from the bottom up.
+                const int x0 = (t % columns) * tile_w, y0 = (rows - 1 - t / columns) * tile_h;
                 for (int y = 0; y < tile_h; y++) {
                     for (int x = 0; x < tile_w; x++) {
                         const size_t from = (TILE - BASE + 2 * (y * tile_w + x)) ^ 2;
