@@ -13,6 +13,8 @@
 #include "game/hmfman.h"
 #include "game/util.h"
 #include "game/wipe.h"
+#include "game/window.h"
+#include "game/sprite.h"
 #include "math.h"
 #include "decode.h"
 #include "malloc.h"
@@ -40,9 +42,10 @@
 #include "overlays/ovl_80_shared_board/EA790.h"
 #include "overlays/ovl_80_shared_board/EAB00.h"
 
-// The natives (src/boards.cpp): the guest board this party plays (0 none), and its data, in a GuestBoard.
+// The natives (src/boards.cpp): the guest board board select picked for a new party (0 none), and a guest board's data,
+// in a GuestBoard.
 s32 combined_board_guest(void);
-s32 combined_board_info(void* out);
+s32 combined_board_info(void* out, s32 id);
 void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
 __asm__(".globl combined_board_guest\n combined_board_guest = 0x8F000F40\n"
         ".globl combined_board_info\n combined_board_info = 0x8F000F44\n"
@@ -81,7 +84,8 @@ typedef struct GuestBoard {
     /* 0x46 */ s16 events;
     /* 0x48 */ s16 music;
     /* 0x4A */ s16 testStart;  // a test's: every player starts the party one space before this one (-1 none), and
-                               // with 0x4000 holding a Skeleton Key, 0x2000 40 coins, 0x1000 its blue spaces ? ones
+                               // with 0x4000 holding a Skeleton Key, 0x2000 40 coins, 0x1000 its blue spaces ? ones,
+                               // 0x0800 the first player a Bowser Bomb (mp3-patches/bowser_bomb.c's item 20)
     /* 0x4C */ GuestEvent event[GUEST_EVENTS];
     /* 0x64C */ s16 game;      // its game: GAME_MP2 or GAME_MP1
     /* 0x64E */ s16 pad;
@@ -121,6 +125,13 @@ void dmaRead(u32 romAddr, u8* dest, s32 size);
 static GuestBoard guest;
 static s32 guest_read = -1; // the board guest holds (-1: none yet)
 
+// Which board a party on the host plays is saved with it, in boardData's last byte (MP3 saves GwSystem with the party,
+// and clears boardData at a new party's start before the board's MB1_SaveInit runs): GUEST_SAVED with the guest's
+// number, GUEST_SAVED alone for Chilly Waters itself. 0 is a party MB1_SaveInit has not reached yet, or one saved
+// before the guest was, which plays board select's pick. A guest board's own saved state takes the bytes below it.
+#define GUEST_SAVE_BYTE 17
+#define GUEST_SAVED 0x80
+
 // The guest board this party plays, while MP3 is on its host, or NULL.
 static GuestBoard* guest_board(void) {
     s32 id;
@@ -128,12 +139,13 @@ static GuestBoard* guest_board(void) {
     if (GwSystem.current_board_index != HOST_BOARD) {
         return NULL;
     }
-    id = combined_board_guest();
+    id = (u8)GwSystem.boardData.bytes[GUEST_SAVE_BYTE];
+    id = (id & GUEST_SAVED) ? (id & ~GUEST_SAVED) : combined_board_guest();
     if (id == 0) {
         return NULL;
     }
     if (guest_read != id) {
-        if (!combined_board_info(&guest)) {
+        if (!combined_board_info(&guest, id)) {
             return NULL;
         }
         guest_read = id;
@@ -166,6 +178,40 @@ static void* guest_file(u32 fs, s32 dir, s32 file) {
 // ---- The guest's own models: its files by its data numbers, made as MP3's own are (MBModelCreate's table), for its
 // board's own pieces (Western Land's train, DK's Whomps). A data number with GUEST_DATA set is the guest's.
 #define GUEST_DATA 0x40000000
+#define MP2_PORTRAITS 0xCE798 // MP2's speakers' portraits in its ROM, a data number each (as MP3's D_800A25D0_main)
+
+// ---- A guest speaker's portrait in a board window: window.c's func_8005B7B8_main, which puts a portrait (MP3's data
+// number) in a window, puts the guest's instead while guest_portrait is one of its data numbers (guest_window).
+static s32 guest_portrait = -1;
+
+RECOMP_PATCH s16 func_8005B7B8_main(s16 win_id, u32 spriteMainFsPair, s16 arg2, s16 arg3, u16 arg4) {
+    TextWindow* window = &D_800CC69C_main[win_id];
+    GuestBoard* g = guest_board();
+    s16 spriteId;
+    void* spriteBytes;
+    s16 i;
+
+    for (i = 4; i < ARRAY_COUNT(window->unk_6E); i++) {
+        if (window->unk_6E[i] == -1) {
+            break;
+        }
+    }
+    if (i >= ARRAY_COUNT(window->unk_6E)) {
+        return -1;
+    }
+    if (guest_portrait != -1 && g != NULL) {
+        spriteBytes = guest_file(g->fs, (guest_portrait >> 16) & 0x3FFF, guest_portrait & 0xFFFF);
+    } else {
+        spriteBytes = DataRead(spriteMainFsPair);
+    }
+    spriteId = func_80055810_main(spriteBytes);
+    window->unk_6E[i] = spriteId;
+    HuMemMemoryFreePerm(spriteBytes);
+    func_80055024_main(window->unk_6C, i, spriteId, arg4);
+    func_80054904_main(window->unk_6C, i, arg2, arg3);
+    func_800554C4_main(window->unk_6C, i, 0);
+    return i;
+}
 
 RECOMP_PATCH u16 func_8000B108_main(s32 arg0, s32 arg1) {
     GuestBoard* g;
@@ -928,6 +974,8 @@ static void guest_blocks_set(void) {
 #define WL_STOP ((u8)GwSystem.boardData.bytes[16] % 3) // the train's station (0 to 2): saved with the party, cleared at
                                                         // its start with the rest of boardData (Chilly uses [0] to [3])
 #define WL_START 165                                    // the board's start (path 0's first space)
+#define WL_STATION_SPEAKER 8                            // the speaker (portrait) MP2's stations' messages have
+#define WL_HOOTENANNY_SPEAKER 0x16                      // and its Hootenanny's
 
 s32 combined_board_message(s32 id, char* text);
 __asm__(".globl combined_board_message\n combined_board_message = 0x8F000F54\n");
@@ -967,11 +1015,18 @@ static void wl_train_place(void) {
     HuVecCopy3F(&wl_car->rot, &wl_engine->rot);
 }
 
-// MP2's message in a board window, the current player's name its insert (MP2's 0x11), and the answer when it asks
-// (0 yes, 1 no, 2 the map; cpu, a computer player's).
+// MP2's message in a board window, the current player's name its insert (MP2's 0x11), with MP2's speaker's portrait
+// (speaker as MP2's code passes it, -1 none), and the answer when it asks (0 yes, 1 no, 2 the map; cpu, a computer
+// player's). MP3's window is made for its speaker 0, which only sizes it for a portrait, and shows the guest's
+// (func_8005B7B8_main above).
 static void wl_window(s32 speaker, s32 id) {
+    GuestBoard* g = guest_board();
+
     combined_board_message(id, wl_text);
-    MBDlgWinInsertCreate(speaker, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0, 0, 0, 0);
+    guest_portrait = speaker >= 0 && g != NULL ? (s32)rom_word(g->rom + MP2_PORTRAITS + speaker * 4) : -1;
+    MBDlgWinInsertCreate(speaker >= 0 ? 0 : -1, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0,
+                         0, 0, 0);
+    guest_portrait = -1;
 }
 
 static void wl_say(s32 speaker, s32 id) {
@@ -1229,6 +1284,138 @@ static void wl_show_hits(u32 mask) {
     wl_fade_in();
 }
 
+// The direction block, MP2's (its func_80048860's): MP3's own block over the player (EE660.c's star block, the model
+// MP2's), hit as MP3's is, with A or at once by a computer, which shows the way the train goes over the player's head
+// with MP2's sound for it: back one time in six, as MP2 has it, else forward. Returns 1 for forward; the way stays
+// shown until wl_direction_shown(-1, 0).
+#define WL_BLOCK (GUEST_DATA | 0x000A0193)
+#define WL_FORWARD_SIGN 0x000A0198 // MP2's data numbers
+#define WL_BACK_SIGN 0x000A0199
+#define WL_FORWARD_SOUND 0xC       // MP2's sound effects
+#define WL_BACK_SOUND 0xD
+
+void func_800DAAAC_shared_board_000EE6CC(omObjData* arg0);
+extern u8 D_80105700_shared_board; // the dice block: whether it has been hit
+extern f32 D_80105708_shared_board; // its height over the player
+extern u8 D_8010570F_shared_board; // the kind of block (2, a star or direction block: no number)
+s32 combined_board_sound(s32 fx);
+__asm__(".globl combined_board_sound\n combined_board_sound = 0x8F000F5C\n");
+
+static s16 wl_sign = -1;
+static s16 wl_sign_sprite = -1;
+
+// MP2's sound effect fx, played as MP3's (src/boards.cpp's merge_sfx); none without MP2's.
+static void guest_sound(s32 fx) {
+    s32 id = combined_board_sound(fx);
+
+    if (id >= 0) {
+        HuAudFXPlay(id);
+    }
+}
+
+// EE660.c's func_800DC718_shared_board for a guest's model (MP3's DataRead reads MP3's files only), with no motions.
+static void guest_block_create(s32 p, s32 model) {
+    UnkDiceRelated* entry = &D_800CDBD0_main[p];
+    GuestBoard* g = guest_board();
+    omObjData* dice;
+    s32 i;
+
+    if (entry->unk_16 != -1 || g == NULL) {
+        return;
+    }
+    D_80105708_shared_board = 25.0f;
+    func_800DBEC0_shared_board(p);
+    entry->unk_0A = 0;
+    entry->unk_16 = Hu3DModelCreate(guest_file(g->fs, (model >> 16) & 0x3FFF, model & 0xFFFF), 0x6A9);
+    func_8001C8A8_main(entry->unk_16, 1);
+    Hu3DModelScaleSet(entry->unk_16, 0.0f, 0.0f, 0.0f);
+    func_8001C2FC_main(entry->unk_16, 0x20000, 0x20000);
+    entry->unk_2C = NULL;
+    for (i = 0; i < 6; i++) {
+        entry->unk_1A[i] = -1;
+    }
+    func_8001C448_main(entry->unk_16);
+    func_8001C954_main(entry->unk_16);
+    D_80105700_shared_board = 0;
+    dice = omAddObj(-0x8000, 1, 1, -1, func_800DAAAC_shared_board_000EE6CC);
+    entry->dice = dice;
+    dice->model[0] = entry->unk_16;
+    omSetStatBit(dice, 0xA0);
+    dice->trans.x = GwPlayer[p].player_obj->coords.x;
+    dice->trans.y = GwPlayer[p].player_obj->coords.y + D_80105708_shared_board;
+    dice->trans.z = GwPlayer[p].player_obj->coords.z;
+    dice->rot.y = -90.0f;
+    dice->scale.z = dice->scale.y = dice->scale.x = dice->rot.x = dice->rot.z = 0.0f;
+    dice->work[0] = 0;
+    dice->work[1] = 0x87;
+    dice->work[2] = 0;
+    dice->work[3] = p;
+    entry->unk48 = 1.0f;
+    entry->unk40 = 0.0f;
+    entry->unk44 = 1.0f;
+    HuAudFXPlay(0x10E);
+    D_8010570F_shared_board = 2; // a block of no number, as the star block (func_800DC9F8_shared_board)
+}
+
+// The way shown over player p's head (MP2's sign for it), or taken down with -1.
+static void wl_direction_shown(s32 p, s32 forward) {
+    GuestBoard* g = guest_board();
+    s32 sign = forward ? WL_FORWARD_SIGN : WL_BACK_SIGN;
+    void* data;
+    Vec pos;
+    f32 pos2d[2];
+
+    if (wl_sign != -1) {
+        HuSprGrpKill(wl_sign);
+        HuSprKill(wl_sign_sprite);
+        wl_sign = wl_sign_sprite = -1;
+    }
+    if (p < 0 || g == NULL || (data = guest_file(g->fs, (sign >> 16) & 0x3FFF, sign & 0xFFFF)) == NULL) {
+        return;
+    }
+    wl_sign_sprite = func_80055810_main(data);
+    DataClose(data);
+    wl_sign = HuSprGrpCreate(1, 5);
+    func_80055024_main(wl_sign, 0, wl_sign_sprite, 0);
+    HuSprPriSet(wl_sign, 0, 0x4000);
+    HuSprAttrSet(wl_sign, 0, 0x1000);
+    func_800550F4_main(wl_sign, 0, 1);
+    pos.x = GwPlayer[p].player_obj->coords.x;
+    pos.y = GwPlayer[p].player_obj->coords.y + D_80105708_shared_board;
+    pos.z = GwPlayer[p].player_obj->coords.z;
+    MBCamera3Dto2D(&pos, pos2d);
+    func_80054904_main(wl_sign, 0, pos2d[0], pos2d[1]);
+}
+
+static s32 wl_direction_block(s32 p) {
+    GW_PLAYER* me = &GwPlayer[p];
+    s32 forward = (rand8() % 6) != 0;
+    s32 i;
+
+    guest_block_create(p, WL_BLOCK);
+    HuPrcSleep(20);
+    while (!(me->stat & 1) && !(D_800D5558_main[me->pad] & 0x8000)) {
+        HuPrcVSleep();
+    }
+    MBPlayerMotionSet(p, 2, 0);
+    func_800EE688_shared_board(me->player_obj, 2.0f, -0.3f);
+    HuPrcSleep(5);
+    func_800DCBCC_shared_board(p);
+    func_800F2388_shared_board(p, -1, 0, 10, 2);
+    // The block bursts (its object's state 2) and func_800DCA64_shared_board takes it down; no Star's hit
+    // (func_800DDBC8_shared_board, which gives one) follows, as none follows a coin block's (func_800DDE3C).
+    for (i = 0; i < 60 && D_800CDBD0_main[p].unk_16 != -1; i++) {
+        HuPrcVSleep();
+    }
+    combined_board_trace(22, p, i, D_800CDBD0_main[p].unk_16);
+    D_8010570F_shared_board = 0;
+    guest_sound(forward ? WL_FORWARD_SOUND : WL_BACK_SOUND);
+    wl_direction_shown(p, forward);
+    HuPrcSleep(30);
+    combined_board_trace(20, p, forward, combined_board_sound(forward ? WL_FORWARD_SOUND : WL_BACK_SOUND));
+    return forward;
+}
+
 // A station (spaces 174, 176, 178), passed with the train there: 5 coins to ride one leg, forward or back, off at the
 // station beside its new stop, the walk going on from there. The train runs over who stands on its track.
 static void WlStation(void) {
@@ -1251,9 +1438,9 @@ static void WlStation(void) {
     HuPrcChildLink(proc, MBCameraZoomMotStart(1.6f));
     HuPrcChildWait();
     if (me->coin < 5) {
-        wl_say(-1, 0x675);
-    } else if (wl_ask(-1, 0x66F, me->coin < 25) != 0) {
-        wl_say(-1, 0x670);
+        wl_say(WL_STATION_SPEAKER, 0x675);
+    } else if (wl_ask(WL_STATION_SPEAKER, 0x66F, me->coin < 25) != 0) {
+        wl_say(WL_STATION_SPEAKER, 0x670);
     } else {
         MBCoinChangeCreate(cur, -5);
         MBCoinTakeCreate(cur, -5);
@@ -1263,16 +1450,16 @@ static void WlStation(void) {
         to.z = wl_car->coords.z;
         wl_jump(me->player_obj, &to, 20, 15.0f * WL_UNIT);
         HuPrcSleep(10);
-        wl_say(-1, 0x671);
-        // MP2's flipping block, forward or back, is a toss here for now.
-        forward = rand8() & 1;
-        wl_say(-1, forward ? 0x672 : 0x673);
+        wl_say(WL_STATION_SPEAKER, 0x671);
+        forward = wl_direction_block(cur);
+        wl_say(WL_STATION_SPEAKER, forward ? 0x672 : 0x673);
+        wl_direction_shown(-1, 0);
         mask = wl_train_run(forward, cur, cur);
         combined_board_trace(17, stop, forward, mask);
         if (mask != 0) {
             wl_show_hits(mask);
         }
-        wl_say(-1, 0x674);
+        wl_say(WL_STATION_SPEAKER, 0x674);
         stop = WL_STOP;
         wl_jump(me->player_obj, wl_space(wl_stations[stop]), 20, 15.0f * WL_UNIT);
         MBMoveMasuSet(cur, wl_station_at[stop][0], wl_station_at[stop][1]);
@@ -1321,14 +1508,14 @@ static void WlHootenanny(void) {
     HuPrcChildLink(proc, MBCameraZoomMotStart(1.6f));
     HuPrcChildWait();
     if (me->coin < 20) {
-        wl_say(-1, 0xF0);
-    } else if (wl_ask(-1, 0xEF, 0) != 0) {
-        wl_say(-1, 0xF1);
+        wl_say(WL_HOOTENANNY_SPEAKER, 0xF0);
+    } else if (wl_ask(WL_HOOTENANNY_SPEAKER, 0xEF, 0) != 0) {
+        wl_say(WL_HOOTENANNY_SPEAKER, 0xF1);
     } else {
         MBCoinChangeCreate(cur, -20);
         MBCoinTakeCreate(cur, -20);
         HuPrcSleep(30);
-        wl_say(-1, 0xF2);
+        wl_say(WL_HOOTENANNY_SPEAKER, 0xF2);
         wl_fade_out();
         // Everyone on the space, laid out as MP3 lays out players who share one.
         for (p = 0; p < 4; p++) {
@@ -1343,7 +1530,7 @@ static void WlHootenanny(void) {
         }
         wl_fade_in();
         combined_board_trace(19, cur, me->clink, me->cidx);
-        wl_say(-1, 0xF3);
+        wl_say(WL_HOOTENANNY_SPEAKER, 0xF3);
         HuPrcSleep(30);
     }
     func_800DB884_shared_board(cur);
@@ -1358,7 +1545,7 @@ static void WlHootenanny(void) {
 // coin bonus at the start) and Bowser's visit are its rules, not MP3's, so they stay out.
 #define DK_JUNGLE 2
 #define DK_UNIT 5.0f
-#define DK_WHOMPS ((u8)GwSystem.boardData.bytes[17]) // each Whomp's place (bit w): 1 blocking its fork's right path
+#define DK_WHOMPS ((u8)GwSystem.boardData.bytes[16]) // each Whomp's place (bit w): 1 blocking its fork's right path
 
 static const s16 dk_whomp_at[3] = { 116, 126, 133 };                // its fork's space, which it faces
 static const s8 dk_whomp_paths[3][2] = { { 1, 3 }, { 14, 15 }, { 5, 6 } };
@@ -1515,7 +1702,7 @@ static void DkWhomp(void) {
         MBCoinTakeCreate(cur, -10);
         HuPrcSleep(30);
         wl_say(-1, 0x188);
-        GwSystem.boardData.bytes[17] = DK_WHOMPS ^ (1 << w);
+        GwSystem.boardData.bytes[16] = DK_WHOMPS ^ (1 << w);
         dk_move_wait();
         MBMoveNextMasuSet(-1, blocked, 0);
     } else {
@@ -1534,7 +1721,7 @@ static void DkWhompPass(void) {
         if (dk_whomp_pass[i][0] == space) {
             s32 w = dk_whomp_pass[i][1];
 
-            GwSystem.boardData.bytes[17] = (DK_WHOMPS & ~(1 << w)) | (dk_whomp_pass[i][2] << w);
+            GwSystem.boardData.bytes[16] = (DK_WHOMPS & ~(1 << w)) | (dk_whomp_pass[i][2] << w);
             dk_move();
             return;
         }
@@ -2070,6 +2257,31 @@ static s32 space_place(s16 space, s32* link, s32* i) {
     return 0;
 }
 
+// Baby Bowser's space, where the Bowser Bomb's Bowser walks from (mp3-patches/bowser_bomb.c), on every MP2 board alike:
+// MP2 keeps Baby Bowser at one of Toad's places, and moves him to Toad's last one each time a Star is bought. Here,
+// the place of the Star before this one in the party's order of Stars (at the party's first Star, its last), passing
+// any that is this Star's own: its Star space, the path beside his place that Bowser walks from. -1 off an MP2 board
+// (MP1's and MP3's boards: Bowser's Chance Time instead).
+s16 combined_baby_bowser_space(void) {
+    GuestBoard* g = guest_board();
+    s16 now;
+    s16 at;
+    s32 i;
+
+    if (g == NULL || g->game == GAME_MP1) {
+        return -1;
+    }
+    now = mb1ev_StarMasu[GwSystem.star_spawn_indices[GwSystem.current_star_spawn]];
+    for (i = 1; i < STAR_POSITIONS_TOTAL; i++) {
+        at = mb1ev_StarMasu[GwSystem.star_spawn_indices[(GwSystem.current_star_spawn - i + STAR_POSITIONS_TOTAL) %
+            STAR_POSITIONS_TOTAL]];
+        if (at != now) {
+            return at;
+        }
+    }
+    return -1;
+}
+
 // A test's ? spaces (COMBINED_BOARD_HAPPEN): the blue spaces ? ones, and of the start space's MP1 kind where it is a
 // Mushroom, Chance Time or Bowser one. At every setup, as each reads the board's spaces again. Every k-th blue space
 // stays blue, one in eight at most and at least 13 of them: MP3's three hidden blocks each go on a blue space other
@@ -2121,7 +2333,10 @@ static void test_start(GuestBoard* g) {
             GwPlayer[p].coin = 40;
         }
     }
-    if (!space_place(g->testStart & 0xFFF, &link, &i)) {
+    if (g->testStart & 0x0800) {
+        GwPlayer[0].itemNo[MBItemFindEmpty(0)] = 20;
+    }
+    if (!space_place(g->testStart & 0x7FF, &link, &i)) {
         return;
     }
     if (i > 0) {
@@ -2141,6 +2356,7 @@ static void test_start(GuestBoard* g) {
 }
 
 RECOMP_PATCH void MB1_SaveInit(void) {
+    GwSystem.boardData.bytes[GUEST_SAVE_BYTE] = GUEST_SAVED | combined_board_guest(); // the party's board, saved
     omInitObjMan(0xA, 0);
     MBMoveMasuSet(0, 0, 0);
     MBMoveMasuSet(1, 0, 0);
