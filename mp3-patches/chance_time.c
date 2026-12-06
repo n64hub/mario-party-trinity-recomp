@@ -21,16 +21,25 @@
 s32 combined_chance_time(s32 player, s16* changes, s32 bowser);
 __asm__(".globl combined_chance_time\n combined_chance_time = 0x8F000F0C\n");
 
-// MP2's Chance Time for player holder, Bowser's if bowser, from a board process. 0 if it was not played, and nothing
-// changed.
-s32 combined_mp2_chance_time(s32 holder, s32 bowser) {
+// And an MP2 board's Bowser space: MP2's own scene of it (its overlay 0x53), his roulette and his Chance Time after it
+// where it lands there, player as the one on the space. 0 if it was not played, else 0x100 with the roulette's outcome
+// in the low byte (MP2's: 0 Coins for Bowser, 1 Coin Potluck, 2 Chance Time, 3 Revolution, 4 Appearing Act, 5
+// Multiplying Toads), and 0x200 for Bowser at the turn's end (the Appearing Act's). Coins and Stars as Chance Time's.
+s32 combined_bowser_space(s32 player, s16* changes);
+__asm__(".globl combined_bowser_space
+ combined_bowser_space = 0x8F000F60
+");
+
+// MP2's Chance Time (scene 0) or Bowser space (1) for player holder, Bowser's Chance Time if bowser, from a board
+// process: what the native returned, 0 if it was not played, and nothing changed.
+static s32 mp2_scene(s32 scene, s32 holder, s32 bowser) {
     s16 changes[8];
     s32 played;
     s32 i, stars;
 
     WipeCreateOut(0, 0x10);
     HuPrcSleep(0x11);
-    played = combined_chance_time(holder, changes, bowser);
+    played = scene ? combined_bowser_space(holder, changes) : combined_chance_time(holder, changes, bowser);
     if (played) {
         for (i = 0; i < 4; i++) {
             MBPlayerCoinAdd(i, changes[i]);
@@ -41,6 +50,17 @@ s32 combined_mp2_chance_time(s32 holder, s32 bowser) {
     WipeCreateIn(0, 0x10);
     HuPrcSleep(0x11);
     return played;
+}
+
+// MP2's Chance Time for player holder, Bowser's if bowser, from a board process. 0 if it was not played, and nothing
+// changed.
+s32 combined_mp2_chance_time(s32 holder, s32 bowser) {
+    return mp2_scene(0, holder, bowser);
+}
+
+// MP2's Bowser space for player, from a board process: combined_bowser_space's value.
+s32 combined_mp2_bowser_space(s32 player) {
+    return mp2_scene(1, player, 1);
 }
 
 // Bowser's, for the Bowser Bomb.

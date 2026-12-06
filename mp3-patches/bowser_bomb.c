@@ -53,6 +53,8 @@ __asm__(".globl combined_baby_bowser_test\n combined_baby_bowser_test = 0x8F000F
 
 // mp3-patches/chance_time.c's: Bowser's Chance Time, played in MP2, for player holder. 0 if it was not played.
 s32 combined_bowser_chance_time(s32 holder);
+// mp3-patches/boards.c's: MP2's Bowser's Appearing Act (his Bowser space's roulette) pending for this turn's end, taken.
+s32 guest_appearing_act_take(void);
 
 // mp3-patches/boards.c's: Baby Bowser's space on the board played, -1 on a board without him.
 s16 combined_baby_bowser_space(void);
@@ -206,7 +208,8 @@ static void bowser_take(s32 p) {
     HuPrcSleep(30);
 }
 
-// The Bomb goes off: Bowser where Baby Bowser stands, three dice, his walk, and gone.
+// The Bomb goes off: Bowser where Baby Bowser stands, three dice, his walk, and gone. MP2's Appearing Act (from his
+// Bowser space) brings the same walk, as MP2 has it: Bowser appears at the turn's end for either (its func_8004E94C).
 static void bomb_go_off(void) {
     GW_PLAYER* bowser = &GwPlayer[4];
     SpaceData* space;
@@ -219,6 +222,7 @@ static void bomb_go_off(void) {
     s8 link, idx;
     s32 held = 0;
     s32 holder = -1;
+    s32 act = guest_appearing_act_take();
     s32 i, j;
 
     for (i = 0; i < 4; i++) {
@@ -231,10 +235,13 @@ static void bomb_go_off(void) {
             }
         }
     }
-    if (!held) {
+    if (!held && !act) {
         return;
     }
     at = baby_bowser_space();
+    if (at < 0 && !held) {
+        return;
+    }
     if (at < 0) {
         // No Baby Bowser: Bowser's Chance Time, the first player holding a Bomb its one on the space. The Bombs stay
         // if it could not be played.
@@ -279,7 +286,9 @@ static void bomb_go_off(void) {
     HuPrcChildLink(HuPrcCurrentGet(), func_800F29EC_shared_board());
     HuPrcChildWait();
 
-    MBDlgWinExec(CHAR_BABY_BOWSER, (s32)(u32)bomb_baby_bowser);
+    if (held) {
+        MBDlgWinExec(CHAR_BABY_BOWSER, (s32)(u32)bomb_baby_bowser);
+    }
     HuVecCopyXYZ(&obj->scale, 0.0f, 0.0f, 0.0f);
     MBModelDispOn(obj);
     HuAudFXPlay(0x143);

@@ -2051,6 +2051,90 @@ static void test_start(GuestBoard* g) {
     }
 }
 
+// A board's own scenes: MP3's landing on a ! or Bowser space (10C230.c) sets its scene's overlay going (Chance Time's
+// 0x6A, Bowser's 0x50) by func_800FF794_shared_board, sleeps for good while the board is left for it, and goes on where
+// the board comes back (the space's activation 5 events, its label2444). On a guest board whose game has its own scene,
+// that game's plays here instead, in place, in the guest game's own code (mp3-patches/chance_time.c), and the lander
+// is woken after its sleep to go on as after MP3's. MP2's boards: its Chance Time, and its Bowser space's roulette. An
+// MP1 board's go here too once its ! and Bowser spaces are MP3's (they are ? spaces of its own today, guest_mp1_space):
+// its case in guest_scene. Traced (28: the scene, the player, what the scene returned).
+#define SCENE_CHANCE_TIME 0x6A
+#define SCENE_BOWSER 0x50
+// MP2's Bowser's Appearing Act, pending until the turn's end (mp3-patches/bowser_bomb.c's walk, as for a Bomb held):
+// boardData's byte 15 on a guest board, saved with the party.
+#define APPEARING_ACT_BYTE 15
+
+extern s32 D_80105668_shared_board;
+extern s16 D_8010566C_shared_board;
+extern s16 D_80105664_shared_board;
+extern s16 D_80105666_shared_board;
+extern s16 D_800D1380_main;
+s32 combined_mp2_chance_time(s32 holder, s32 bowser);
+s32 combined_mp2_bowser_space(s32 player);
+
+static Process* scene_lander;
+
+// The lander's HuPrcSleep(-1), after its scene played in place: 1 wakes it on the next frame.
+static void scene_wake(void) {
+    if (scene_lander != NULL) {
+        scene_lander->sleep_time = 1;
+        scene_lander = NULL;
+    }
+    omDelPrcObj(NULL);
+}
+
+// Plays the guest's own scene for the current player: what it returned, 0 if it wasn't played (MP3's own then plays).
+static s32 guest_scene(GuestBoard* g, s32 scene) {
+    s32 cur = GwSystem.current_player_index;
+    s32 played = 0;
+
+    switch (g->game) {
+        case GAME_MP2:
+            if (scene == SCENE_CHANCE_TIME) {
+                played = combined_mp2_chance_time(cur, 0);
+            } else {
+                played = combined_mp2_bowser_space(cur);
+                if (played & 0x200) {
+                    GwSystem.boardData.bytes[APPEARING_ACT_BYTE] = 1;
+                }
+            }
+            break;
+        default: // MP1's: its Chance Time and Bowser, to come
+            break;
+    }
+    combined_board_trace(28, scene, cur, played);
+    return played;
+}
+
+// Takes MP2's Appearing Act's Bowser for this turn's end, if pending.
+s32 guest_appearing_act_take(void) {
+    if (guest_board() == NULL || GwSystem.boardData.bytes[APPEARING_ACT_BYTE] == 0) {
+        return 0;
+    }
+    GwSystem.boardData.bytes[APPEARING_ACT_BYTE] = 0;
+    return 1;
+}
+
+RECOMP_PATCH void func_800FF794_shared_board(s32 arg0, s32 arg1, s32 arg2, s32 arg3) {
+    GuestBoard* g = guest_board();
+    s32 cur = GwSystem.current_player_index;
+
+    if (g != NULL && cur < 4 && arg1 == 0 && arg3 == 1 &&
+        ((arg0 == SCENE_CHANCE_TIME && mbGameMode == 0x10) ||
+         (arg0 == SCENE_BOWSER && mbGameMode == 6 && GwSystem.playerIndexVisitingBowser == cur &&
+          MBMasuGet(MBMasuLinkMasuIdGet(GwPlayer[cur].clink, GwPlayer[cur].cidx))->space_type == SPACE_BOWSER)) &&
+        guest_scene(g, arg0) != 0) {
+        scene_lander = HuPrcCurrentGet();
+        omAddPrcObj(scene_wake, 0x4800, 0, 0);
+        return;
+    }
+    D_80105668_shared_board = arg0;
+    D_8010566C_shared_board = arg1;
+    D_80105664_shared_board = 8;
+    D_800D1380_main = arg2;
+    D_80105666_shared_board = arg3;
+}
+
 RECOMP_PATCH void MB1_SaveInit(void) {
     GwSystem.boardData.bytes[GUEST_SAVE_BYTE] = GUEST_SAVED | combined_board_guest(); // the party's board, saved
     omInitObjMan(0xA, 0);
