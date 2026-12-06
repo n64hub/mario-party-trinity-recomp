@@ -498,12 +498,13 @@ static s32 distance(s16 from, s16 to) {
 }
 
 // The computer's choice at a fork: the right path when it is the shorter way to the star.
-static GuestEvent* fork;
+static s16 fork_left;
+static s16 fork_right;
 
 static s32 GuestForkRightIsShorter(void) {
     s16 star = mb1ev_StarMasu[GwSystem.star_spawn_indices[GwSystem.current_star_spawn]];
 
-    return distance(MBMasuLinkMasuIdGet(fork->b, 0), star) < distance(MBMasuLinkMasuIdGet(fork->a, 0), star);
+    return distance(MBMasuLinkMasuIdGet(fork_right, 0), star) < distance(MBMasuLinkMasuIdGet(fork_left, 0), star);
 }
 
 // MBComTreeExec's nodes: the chance it is followed by difficulty (7 bits each, easy first), and its answer (bit 28).
@@ -513,32 +514,42 @@ static DecisionTreeNonLeafNode* fork_trees[4];
 static s16 fork_masu[4][3];
 static BranchLink fork_links[4][2];
 
-static void GuestFork(void) {
+// The current player's choice of two paths (each from its first space), as MP3's forks ask it; returns the path taken,
+// which is the player's next too.
+static s32 guest_choose(s16 left, s16 right) {
     s32 row;
 
-    fork = guest_event(MBMasuCurGet(), SPLIT);
+    fork_left = left;
+    fork_right = right;
+    fork_tree[0].type = 6;
+    fork_tree[0].node_data1.func = GuestForkRightIsShorter;
+    fork_tree[0].node_data2.data = CHANCES | (1 << 28);
+    fork_tree[1].type = 0;
+    fork_tree[1].node_data1.data = 0;
+    fork_tree[1].node_data2.data = CHANCES;
+    // One choice, in every row MB1Ev_BranchMain may pick (it skips a row holding the space the player came from).
+    for (row = 0; row < 4; row++) {
+        fork_masu[row][0] = MBMasuLinkMasuIdGet(left, 0);
+        fork_masu[row][1] = MBMasuLinkMasuIdGet(right, 0);
+        fork_masu[row][2] = -1;
+        fork_links[row][0].link = left;
+        fork_links[row][0].idx = 0;
+        fork_links[row][0].rev = 0;
+        fork_links[row][1].link = right;
+        fork_links[row][1].idx = 0;
+        fork_links[row][1].rev = 0;
+        fork_trees[row] = fork_tree;
+    }
+    MB1Ev_BranchMain(fork_masu, fork_links, fork_trees);
+    return GwPlayer[GwSystem.current_player_index].nlink;
+}
+
+static void GuestFork(void) {
+    GuestEvent* fork = guest_event(MBMasuCurGet(), SPLIT);
+
     combined_board_trace(2, MBMasuCurGet(), fork != NULL ? fork->a : -1, fork != NULL ? fork->b : -1);
     if (fork != NULL) {
-        fork_tree[0].type = 6;
-        fork_tree[0].node_data1.func = GuestForkRightIsShorter;
-        fork_tree[0].node_data2.data = CHANCES | (1 << 28);
-        fork_tree[1].type = 0;
-        fork_tree[1].node_data1.data = 0;
-        fork_tree[1].node_data2.data = CHANCES;
-        // One choice, in every row MB1Ev_BranchMain may pick (it skips a row holding the space the player came from).
-        for (row = 0; row < 4; row++) {
-            fork_masu[row][0] = MBMasuLinkMasuIdGet(fork->a, 0);
-            fork_masu[row][1] = MBMasuLinkMasuIdGet(fork->b, 0);
-            fork_masu[row][2] = -1;
-            fork_links[row][0].link = fork->a;
-            fork_links[row][0].idx = 0;
-            fork_links[row][0].rev = 0;
-            fork_links[row][1].link = fork->b;
-            fork_links[row][1].idx = 0;
-            fork_links[row][1].rev = 0;
-            fork_trees[row] = fork_tree;
-        }
-        MB1Ev_BranchMain(fork_masu, fork_links, fork_trees);
+        guest_choose(fork->a, fork->b);
     }
     omDelPrcObj(NULL);
 }
