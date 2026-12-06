@@ -1,4 +1,4 @@
-# Menus with room for every board and minigame (work in progress: findings, no code yet)
+# Menus with room for every board and minigame (the Mini-Game Room built; board select to come)
 
 What MP3's own menus are made of, and the design picked for growing them (MP3's own menus, not launcher screens, so it
 reads as one game). Decided with Alek: MP1's and MP2's minigames open in the Mini-Game Room the way MP3's do, once each
@@ -29,21 +29,51 @@ has come up in a party.
 - Unlocks: GwCommon.mgUnlock 0x800CC0DE (9 bytes, 71 bits); GWMgUnlockSet 0x80035B2C (set by inst's func_801059A0 with
   minigame_index-1), Check 0x80035BD8. Records: 10 u16 at 0x800CC0CA, GWMgRecordSet/Get 0x80035C20/0x80035C6C.
   GwCommon is packed: guest unlocks need storage of their own (a host-side file per save file, through natives).
-- Every overlay symbol is in lib/mario-party-3-recomp/syms/*.toml, so a patch can name them all.
+- Every overlay symbol is in lib/mario-party-3-recomp/syms/*.toml, so a patch can name them## The Mini-Game Room with the guests' minigames (built)
 
-## Design (decided, not built)
+`mp3-patches/minigame_room.c` replaces two of mgmode's functions; `src/combined.cpp` plays what it picks.
 
-1. A catalogue of the three games' minigames by kind (MP2's names are in mp3-patches/roulette.c's pools).
-2. RECOMP_PATCH func_8010A8E4 in C: per kind, one list of all three games' entries (MP3 index, or guest game + id) with
-   its unlock state; a shelf shows a PAGE of as many entries as it has books, and page turns (the stick past the last
-   book, or Z/R) refill D_8011B6B0's window and recolour the books (undo the old texture offset, add the new).
-3. RECOMP_PATCH func_801090C4 in C: guest entries' name (a raw string message), picture (none yet: the look is card
-   17963308477620000's) and start: a native tells src/combined.cpp which guest minigame the instructions trip (0x70
-   from mgenter, not only boardcall) plays, and it comes back to mgmode evt 1.
-4. Guest unlocks set when a guest minigame is played in a party (the roulette's landing), kept by the host per save.
-5. Board select (msetup 0x78, func_80113ED4 is C in the decomp; 5 or 6 boards, D_8011AA45 the pick, the commit at
-   0x80108274 writes 0x800CD059 and goes to 0x47; D_80101B40_shared_board maps board to overlay): a registry of every
-   board built, hidden until built; it picks a guest board through a native that src/boards.cpp's `chosen` (card
-   17963308190870000's, not landed) reads.
+- **Pages.** A shelf's books are fixed (its model's objects), so each shelf pages: page 1 is MP3's books as MP3 fills
+  them, then MP2's minigames of the shelf's kind, then MP1's, each game's run cut into pages of the shelf's book count
+  (`pages_make`). L and R flip, with a window under the shelf naming the game and the page ("Mario Party 2  1 of 2",
+  shown only when the shelf has more than one page). A shelf remembers its page for the next visit and for the way back
+  from a minigame. The guests' lists are mp3-patches/roulette.c's pools (MP2's six kinds, MP1's 4P, 1 vs 3 and
+  2 vs 2: MP1's 1-player ones have no shelf), so the roulette and the room show the same names. MP3's grey shelf
+  (kind 7, its specials) has no guests' page.
+- **Books.** A page refills `D_8011B6B0[kind]` (an open guest book as 0x80+n, its n in the page's pool; 0xFF a closed
+  or missing one), the glove's lock marks (`D_8011B630`) and the books' colours (`books_colour`: the texture-coordinate
+  offsets func_801076B0 adds, undone and redone per book). A guest book shows its name in green with "From Mario
+  Party N" below it, and no picture. The shelf's hover text (func_80108CF4) counts the guests' open and all books
+  with MP3's ("You can play all 16 of the Duel Mini-Games").
+- **Playing one.** A on a guest book goes the way MP3's own do (teams screen for 1 vs 3 and 2 vs 2, the View/Skip
+  Rules prompt, mgenter 0x68), with MP3's first minigame of the shelf's type as minigame_index, a stand-in, and the
+  native `combined_room_play(game, id, skip_rules)` (0x8F000F84) telling src/combined.cpp the guest's pick. At
+  mgenter's goto to the stand-in (its instructions 0x70, or itself), `__wrap_mp_survey_goto` calls `room_play`, which
+  hands the trip to the guest game as a party's minigame goes (the room's teams; an Item one the first player's, a
+  Duel the first two players'; Skip Rules sets the guest's own skip flag) and, when it parks again, sends MP3 back to
+  the room's entry in the overlay history (0x69, event 1), as after MP3's own. Nothing is paid or recorded: the room's
+  players are not a party's.
+- **Unlocks.** A guest's minigame opens in the room once it has come up in a party: the party path calls
+  `minigame_played`, which keeps "MP2 0x25"-style lines in `played_minigames.txt` in the program's settings folder
+  (MP3's own unlocks stay in its save; GwCommon is packed, with no room for 100 more bits). The native
+  `combined_room_unlocked(game, id)` (0x8F000F80) answers 1 open, 0 not yet, -1 when that guest game is not there
+  (then its pages are left out). `COMBINED_ROOM_ALL=1` opens them all, for a test.
+- **Records.** The guests' minigames keep no records in the room: MP3's records are its own minigames' 10 u16s in
+  GwCommon, and the guests' own record screens are not part of this.
+- **Testing.** A frame-dump plan: OR in MP3's unlocks (`0x800CC0DC 0x0000FFFF`, `0x800CC0E0 0xFFFFFFFF`,
+  `0x800CC0E4 0xFFFFFF00`), into the room from the hub (w, A, a, A), then wait for omovl 0x69 and press A about 15
+  times at 1.2-1.5 s: Toad's welcome, "Free-Play Information", the shelves (glove on the Duel shelf), the shelf's
+  books. R there flips; d before the shelf is picked moves to the 4-player one. `COMBINED_GOTO_TRACE=1` prints MP3's
+  every overlay change. A guest's Duel shows its own rules and waits for Start (Enter), at MP2's omovl
+  (0x800FA63C) = 0x3F.
 
-Natives 0x8F000F00/04 are roulette.c's and 0x8F000F08/0C boards.c's (unlanded); this work would take 0x8F000F10 on.
+## Board select (to do)
+
+Decided with Alek: three pages to flip between with the shoulder buttons, one per game, each with all of that game's
+boards (MP1's 8, MP2's 6, MP3's 6) and titled with the game, preferably its logo read from that game's ROM. It replaces
+today's R flip to MP2's boards (src/boards.cpp, mp3-patches/boards.c), and shows each guest board's own picture (MP1's
+in its dir 9, files 17-24; MP2's in dir 9, files 30-35; MP1's texts in its strings 652-660). A board not yet rebuilt
+in MP3 stays unpickable on its page. The Duel board select stays MP3's.
+
+What MP3's is made of: msetup 0x78, func_80113ED4 is C in the decomp; 5 or 6 boards, D_8011AA45 the pick, the commit
+at 0x80108274 writes 0x800CD059 and goes to 0x47; D_80101B40_shared_board maps board to overlay.
