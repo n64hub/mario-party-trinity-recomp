@@ -13,6 +13,8 @@
 #include "game/hmfman.h"
 #include "game/util.h"
 #include "game/wipe.h"
+#include "game/window.h"
+#include "game/sprite.h"
 #include "math.h"
 #include "decode.h"
 #include "malloc.h"
@@ -170,6 +172,40 @@ static void* guest_file(u32 fs, s32 dir, s32 file) {
 #define GUEST_ROM 0x02000000          // MP2's ROM's place in MP3's cartridge space (src/boards.cpp)
 #define GUEST_MODELS (GUEST_ROM + 0xCBD60) // MP2's board models' table: {data number, its shadow's, scale, shadow's}
 #define GUEST_DATA 0x40000000
+#define GUEST_PORTRAITS (GUEST_ROM + 0xCE798) // MP2's speakers' portraits, a data number each (MP3's D_800A25D0_main)
+
+// ---- A guest speaker's portrait in a board window: window.c's func_8005B7B8_main, which puts a portrait (MP3's data
+// number) in a window, puts the guest's instead while guest_portrait is one of its data numbers (guest_window).
+static s32 guest_portrait = -1;
+
+RECOMP_PATCH s16 func_8005B7B8_main(s16 win_id, u32 spriteMainFsPair, s16 arg2, s16 arg3, u16 arg4) {
+    TextWindow* window = &D_800CC69C_main[win_id];
+    GuestBoard* g = guest_board();
+    s16 spriteId;
+    void* spriteBytes;
+    s16 i;
+
+    for (i = 4; i < ARRAY_COUNT(window->unk_6E); i++) {
+        if (window->unk_6E[i] == -1) {
+            break;
+        }
+    }
+    if (i >= ARRAY_COUNT(window->unk_6E)) {
+        return -1;
+    }
+    if (guest_portrait != -1 && g != NULL) {
+        spriteBytes = guest_file(g->fs, (guest_portrait >> 16) & 0x3FFF, guest_portrait & 0xFFFF);
+    } else {
+        spriteBytes = DataRead(spriteMainFsPair);
+    }
+    spriteId = func_80055810_main(spriteBytes);
+    window->unk_6E[i] = spriteId;
+    HuMemMemoryFreePerm(spriteBytes);
+    func_80055024_main(window->unk_6C, i, spriteId, arg4);
+    func_80054904_main(window->unk_6C, i, arg2, arg3);
+    func_800554C4_main(window->unk_6C, i, 0);
+    return i;
+}
 
 RECOMP_PATCH u16 func_8000B108_main(s32 arg0, s32 arg1) {
     GuestBoard* g;
@@ -830,6 +866,8 @@ static void guest_blocks_set(void) {
 #define WL_STOP ((u8)GwSystem.boardData.bytes[16] % 3) // the train's station (0 to 2): saved with the party, cleared at
                                                         // its start with the rest of boardData (Chilly uses [0] to [3])
 #define WL_START 165                                    // the board's start (path 0's first space)
+#define WL_STATION_SPEAKER 8                            // the speaker (portrait) MP2's stations' messages have
+#define WL_HOOTENANNY_SPEAKER 0x16                      // and its Hootenanny's
 
 s32 combined_board_message(s32 id, char* text);
 __asm__(".globl combined_board_message\n combined_board_message = 0x8F000F54\n");
@@ -869,11 +907,16 @@ static void wl_train_place(void) {
     HuVecCopy3F(&wl_car->rot, &wl_engine->rot);
 }
 
-// MP2's message in a board window, the current player's name its insert (MP2's 0x11), and the answer when it asks
-// (0 yes, 1 no, 2 the map; cpu, a computer player's).
+// MP2's message in a board window, the current player's name its insert (MP2's 0x11), with MP2's speaker's portrait
+// (speaker as MP2's code passes it, -1 none), and the answer when it asks (0 yes, 1 no, 2 the map; cpu, a computer
+// player's). MP3's window is made for its speaker 0, which only sizes it for a portrait, and shows the guest's
+// (func_8005B7B8_main above).
 static void wl_window(s32 speaker, s32 id) {
     combined_board_message(id, wl_text);
-    MBDlgWinInsertCreate(speaker, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0, 0, 0, 0);
+    guest_portrait = speaker >= 0 ? (s32)rom_word(GUEST_PORTRAITS + speaker * 4) : -1;
+    MBDlgWinInsertCreate(speaker >= 0 ? 0 : -1, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0,
+                         0, 0, 0);
+    guest_portrait = -1;
 }
 
 static void wl_say(s32 speaker, s32 id) {
@@ -1146,7 +1189,6 @@ void func_800DDBC8_shared_board_000F17E8(void* arg0);
 extern u8 D_80105700_shared_board; // the dice block: whether it has been hit
 extern f32 D_80105708_shared_board; // its height over the player
 extern u8 D_8010570F_shared_board; // the kind of block (2, a star or direction block: no number)
-s16 func_80055810_main(void*);
 s32 combined_board_sound(s32 fx);
 __asm__(".globl combined_board_sound\n combined_board_sound = 0x8F000F58\n");
 
@@ -1281,9 +1323,9 @@ static void WlStation(void) {
     HuPrcChildLink(proc, MBCameraZoomMotStart(1.6f));
     HuPrcChildWait();
     if (me->coin < 5) {
-        wl_say(-1, 0x675);
-    } else if (wl_ask(-1, 0x66F, me->coin < 25) != 0) {
-        wl_say(-1, 0x670);
+        wl_say(WL_STATION_SPEAKER, 0x675);
+    } else if (wl_ask(WL_STATION_SPEAKER, 0x66F, me->coin < 25) != 0) {
+        wl_say(WL_STATION_SPEAKER, 0x670);
     } else {
         MBCoinChangeCreate(cur, -5);
         MBCoinTakeCreate(cur, -5);
@@ -1293,16 +1335,16 @@ static void WlStation(void) {
         to.z = wl_car->coords.z;
         wl_jump(me->player_obj, &to, 20, 15.0f * WL_UNIT);
         HuPrcSleep(10);
-        wl_say(-1, 0x671);
+        wl_say(WL_STATION_SPEAKER, 0x671);
         forward = wl_direction_block(cur);
-        wl_say(-1, forward ? 0x672 : 0x673);
+        wl_say(WL_STATION_SPEAKER, forward ? 0x672 : 0x673);
         wl_direction_shown(-1, 0);
         mask = wl_train_run(forward, cur, cur);
         combined_board_trace(17, stop, forward, mask);
         if (mask != 0) {
             wl_show_hits(mask);
         }
-        wl_say(-1, 0x674);
+        wl_say(WL_STATION_SPEAKER, 0x674);
         stop = WL_STOP;
         wl_jump(me->player_obj, wl_space(wl_stations[stop]), 20, 15.0f * WL_UNIT);
         MBMoveMasuSet(cur, wl_station_at[stop][0], wl_station_at[stop][1]);
@@ -1351,14 +1393,14 @@ static void WlHootenanny(void) {
     HuPrcChildLink(proc, MBCameraZoomMotStart(1.6f));
     HuPrcChildWait();
     if (me->coin < 20) {
-        wl_say(-1, 0xF0);
-    } else if (wl_ask(-1, 0xEF, 0) != 0) {
-        wl_say(-1, 0xF1);
+        wl_say(WL_HOOTENANNY_SPEAKER, 0xF0);
+    } else if (wl_ask(WL_HOOTENANNY_SPEAKER, 0xEF, 0) != 0) {
+        wl_say(WL_HOOTENANNY_SPEAKER, 0xF1);
     } else {
         MBCoinChangeCreate(cur, -20);
         MBCoinTakeCreate(cur, -20);
         HuPrcSleep(30);
-        wl_say(-1, 0xF2);
+        wl_say(WL_HOOTENANNY_SPEAKER, 0xF2);
         wl_fade_out();
         // Everyone on the space, laid out as MP3 lays out players who share one.
         for (p = 0; p < 4; p++) {
@@ -1373,7 +1415,7 @@ static void WlHootenanny(void) {
         }
         wl_fade_in();
         combined_board_trace(19, cur, me->clink, me->cidx);
-        wl_say(-1, 0xF3);
+        wl_say(WL_HOOTENANNY_SPEAKER, 0xF3);
         HuPrcSleep(30);
     }
     func_800DB884_shared_board(cur);

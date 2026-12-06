@@ -68,8 +68,9 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 | 0x8F000F4C | `combined_board_slot(slot, text)`: board select's MP2 board in a slot, its text and its guest number. |
 | 0x8F000F50 | `combined_board_pick(guest)`: board select's pick. |
 | 0x8F000F54 | `combined_board_message(id, text)`: an MP2 message as MP3's window draws it. |
+| 0x8F000F58 | `combined_board_sound(fx)`: MP3's sound effect that plays MP2's effect fx, -1 if it isn't merged. |
 
-0x8F000F58 and up are free.
+0x8F000F5C and up are free.
 
 ## What the patch does with it
 
@@ -89,6 +90,19 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
   `GUEST_DATA` (0x40000000) set is read from the guest's file system. `guest_model(index)` reads MP2's board model
   table (MP2's `func_80043510`) for a board piece.
 - **Music.** MP2's sequence for the board.
+- **Sound effects.** MP3 plays effects from one bank. At the ROM's load, `merge_sfx` (`src/boards.cpp`) adds to it the
+  MP2 effects listed in `guest_sounds`, with only the scripts they run and the sounds those name; the waves are read
+  from MP2's ROM as they play. The bank's effect and sound sections are read into MP3's audio heap at boot, and only
+  0x2BD0 bytes of its 512 KB are free then, so all of MP2's effects (about 165 KB) can't fit. The merge stays within
+  `SFX_ROOM` (0x2000) and leaves MP3's bank alone, with a line on stderr, if the list would take more. An event plays
+  MP2's effect with `guest_sound(fx)`, MP2's own number; a number that isn't listed plays nothing and says so on
+  stderr. Each board adds the effects its events play to `guest_sounds`. Western Land's are 0x0C and 0x0D (the
+  direction block's forward and back), which take about 0x600 bytes.
+- **Portraits.** A board window shows MP2's speaker's portrait: the event passes the speaker number MP2's code passes
+  (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
+  (`GUEST_PORTRAITS`, ROM 0xCE798, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,
+  which sizes it for a portrait. The patch of window.c's `func_8005B7B8_main` then loads the guest's picture in its
+  place while `guest_portrait` is set.
 - **The board's own events.** `guest_events_add` asks `guest_own_event(fn)` for each `OWN` event. It returns the MP3
   port of that MP2 routine, or NULL to leave the event out. A ? space calls `guest_happening` when the board's setup
   sets it, and does nothing otherwise.
@@ -107,7 +121,7 @@ translated line by line. MP3 calls worth knowing:
 
 MP2's text is read from its ROM at run time: `mp2_message` reads MP2's message table (0x1142DD0) and maps the few
 bytes where the two games' window codes differ. A 0x11 in the text is MP3's insert 0, so the caller passes the player's
-name. Where MP2 shows a speaker's portrait, -1 (none) is used for now.
+name. The speaker is MP2's own number for its portrait (Portraits, above); -1 shows none.
 
 State a board keeps across turns goes in `GwSystem.boardData`. It is saved with the party and cleared at its start.
 Chilly uses bytes 0 to 3; Western Land keeps its train's station in byte 16. Byte 17 is which board the party plays
@@ -120,9 +134,11 @@ select's pick.
 
 Its train stands at one of three stations. Each station's track is a path, the engine at its start, its car behind.
 
-- **A station** (`WlStation`): asks the player to pay 5 coins and ride. The direction is random for now; MP2 hits a
-  block for it. The train runs, knocks the players on its way back to the start, and the rider gets off at the next
-  station.
+- **A station** (`WlStation`): asks the player to pay 5 coins and ride. The rider hits MP2's direction block
+  (`wl_direction_block`): MP3's star block, made with MP2's model (`guest_block_create`) and hit as MP3's dice are. It
+  goes back one time in six, as in MP2, and shows MP2's sign for the way over the player's head with MP2's sound for it.
+  The train runs, knocks the players on its way back to the start, and the rider gets off at the next station. MP2's
+  voices on the block (its 0x42 and 0xFC plus the character) aren't played.
 - **The happening** (`wl_happening`): on a ? space, the train runs forward from its station.
 - **The Hootenanny** (`WlHootenanny`): pay 20 coins; the players are gathered on the space.
 
@@ -153,9 +169,6 @@ waiting players on space 53, on the track of Western Land's first station, for t
 
 ## Not done yet
 
-- MP2's direction block for Western Land's train (a random direction stands in), and MP2's sound effects in the
-  events.
-- Speakers' portraits in the events' windows.
 - A guest board's picture on board select (its slot's MP3 one is shown).
 - Computer players' choices in the events are simpler than MP2's.
 - MP2's other boards and MP1's boards each need their `BoardEntry`, their own events and their slot.
