@@ -8,9 +8,10 @@
 // (GwPlayer[4], the dice's and MBKSuitCreate's own fifth, remnants of MP2's), junctions at random and passing no
 // event, takes all the coins of each player he passes, and is gone, and every Bomb with him.
 //
-// Only a board with a Baby Bowser has a place for him to appear: MP2's, which set combined_baby_bowser_space to his
-// space. On any other board (MP1's and MP3's) Bowser hosts his own Chance Time instead, played in MP2 as its minigames
-// are (mp3-patches/chance_time.c), the first player holding a Bomb as the one on the space, and every Bomb goes with it.
+// Only a board with a Baby Bowser has a place for him to appear: MP2's, whose space for him
+// combined_baby_bowser_space() gives (mp3-patches/boards.c: the space of the Star before the current one). On any other
+// board (MP1's and MP3's) Bowser hosts his own Chance Time instead, played in MP2 as its minigames are
+// (mp3-patches/chance_time.c), the first player holding a Bomb as the one on the space, and every Bomb goes with it.
 // COMBINED_BABY_BOWSER (src/combined.cpp) puts him on an MP3 board for a test.
 //
 // MP3's tables of items (icons, the menu's functions, the descriptions) end at 19 or 20, so the functions that read
@@ -53,8 +54,8 @@ __asm__(".globl combined_baby_bowser_test\n combined_baby_bowser_test = 0x8F000F
 // mp3-patches/chance_time.c's: Bowser's Chance Time, played in MP2, for player holder. 0 if it was not played.
 s32 combined_bowser_chance_time(s32 holder);
 
-// Baby Bowser's space on the board played, -1 on a board without him. An MP2 board's own code keeps it.
-s16 combined_baby_bowser_space = -1;
+// mp3-patches/boards.c's: Baby Bowser's space on the board played, -1 on a board without him.
+s16 combined_baby_bowser_space(void);
 
 // F5E80.c's.
 typedef struct Unk3 Unk3;
@@ -146,11 +147,12 @@ static const char bomb_bowser_gone[] = "\x0B" "Bwahaha\xC2 So long\x82 losers\xC
 static const char bowser_name[] = "Bowser";
 
 static s16 baby_bowser_space(void) {
+    s16 at = combined_baby_bowser_space();
     s32 test;
     s32 p;
 
-    if (combined_baby_bowser_space >= 0) {
-        return combined_baby_bowser_space;
+    if (at >= 0) {
+        return at;
     }
     test = combined_baby_bowser_test();
     if (test >= 0) {
