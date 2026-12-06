@@ -23,7 +23,8 @@ from the three games' own recomps, each at its own pin.
 - **MP1's minigames in an MP3 party.** MP1 boots with the others and parks. MP3's free-for-all, 1 vs 3
   and 2 vs 2 roulettes also draw MP1's minigames of their kind, each shown by its own name: one they land on is played
   in MP1, with MP3's players, its coins going back to the board, and counts against repeats as MP3's own do. The 18
-  MP1 minigames MP2 remade (Bumper Balls, Face Lift, Bobsled Run...) count once, as MP2's version. MP1's 1-player
+  MP1 minigames MP2 remade (Bumper Balls, Face Lift, Bobsled Run...) are in twice, MP1's version and MP2's, each of
+  its own game's kind, played in its own game and counted against repeats on its own. MP1's 1-player
   minigames have no roulette of their kind in MP3, so they are not in the pools.
 - **MP2's Bowser Bomb as an MP3 item**, an Item minigame's prize: held in a slot with its icon, never used from the
   item menu (which says why) nor by a computer player. At the round's end, on a board with Baby Bowser, Bowser comes
