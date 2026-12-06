@@ -183,7 +183,8 @@ static const Mp2Minigame mp2_duel[] = {
     { 0x40, "\x0BRock\x82 Paper\x82 Mario" },
 };
 
-static const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
+// Not static: mp3-patches/minigame_room.c fills the Mini-Game Room's shelves from these too.
+const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
     switch (kind) {
         case MINIGAME_4P:
             *count = ARRAY_COUNT(mp2_4p);
@@ -277,7 +278,7 @@ static const Mp2Minigame mp1_item[] = {
     { 0x36, "\x0B" "Coin Shower Flower" },
 };
 
-static const Mp2Minigame* mp1_pool(s32 kind, s32* count) {
+const Mp2Minigame* mp1_pool(s32 kind, s32* count) {
     switch (kind) {
         case MINIGAME_4P:
             *count = ARRAY_COUNT(mp1_4p);

@@ -32,6 +32,10 @@ from the three games' own recomps, each at its own pin.
   from his space, rolls three dice and takes every coin of each player he passes. MP1's and MP3's boards have no Baby
   Bowser, so there Bowser hosts his own Chance Time instead: MP2's scene, played in MP2 as its minigames are, the
   Bomb's holder on the space, and the coins and Stars his blocks move go back to the board.
+- **MP2's and MP1's minigames in MP3's Mini-Game Room.** Each of Toad's shelves pages with L and R, from MP3's books
+  to MP2's and MP1's minigames of its kind, each page titled with its game; Toad's counts include them. A guest's
+  minigame opens there once it has come up in a party, and plays in its own game with the room's players and teams,
+  its rules shown or skipped as picked, then back to the shelf.
 - **Windows and Linux builds** of the one program, with all three games in each (below).
 - **Daisy and Waluigi in the guests, worked out**: MP1, MP2 and MP3 share their model and motion formats, so MP3's
   Daisy can play a guest minigame with Peach's motions and Waluigi with Luigi's (`docs/characters.md`).
@@ -46,7 +50,8 @@ In no set order, and without dates:
 
 - Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, and MP1's voices and names.
 - MP2's other boards and MP1's, rebuilt in MP3 as Western Land is.
-- Menus with room for every board and minigame: board select, MP3's minigame modes, records.
+- Board select with every board: a page for each game, titled with its logo. The guests' minigames in MP3's other
+  minigame modes and their records.
 - The game's own look, once the rest is in.
 - Online play across the games.
 
