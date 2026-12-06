@@ -23,18 +23,30 @@ from the three games' own recomps, each at its own pin.
 - **MP1's minigames in an MP3 party.** MP1 boots with the others and parks. MP3's free-for-all, 1 vs 3
   and 2 vs 2 roulettes also draw MP1's minigames of their kind, each shown by its own name: one they land on is played
   in MP1, with MP3's players, its coins going back to the board, and counts against repeats as MP3's own do. The 18
-  MP1 minigames MP2 remade (Bumper Balls, Face Lift, Bobsled Run...) count once, as MP2's version. MP1's 1-player
-  minigames have no roulette of their kind in MP3, so they are not in the pools.
+  MP1 minigames MP2 remade (Bumper Balls, Face Lift, Bobsled Run...) are in twice, MP1's version and MP2's, each of
+  its own game's kind, played in its own game and counted against repeats on its own. MP1's 14 1-player minigames
+  (Memory Match, Pipe Maze, Bumper Ball Maze...) are in MP3's Item roulette: the player on the Item space plays alone
+  for MP1's coins (won or lost) in place of an item.
+- **Each minigame in the roulettes marked with its game's logo** (MP1's, MP2's or MP3's) at the right of its name,
+  as the list opens, spins and lands. The logos are read from the games' own ROMs as the program runs (`src/logos.cpp`).
 - **MP2's Bowser Bomb as an MP3 item**, an Item minigame's prize: held in a slot with its icon, never used from the
   item menu (which says why) nor by a computer player. At the round's end, on a board with Baby Bowser, Bowser comes
   from his space, rolls three dice and takes every coin of each player he passes. MP1's and MP3's boards have no Baby
   Bowser, so there Bowser hosts his own Chance Time instead: MP2's scene, played in MP2 as its minigames are, the
   Bomb's holder on the space, and the coins and Stars his blocks move go back to the board.
+- **MP2's and MP1's minigames in MP3's Mini-Game Room.** Each of Toad's shelves pages with L and R, from MP3's books
+  to MP2's and MP1's minigames of its kind, each page titled with its game's logo; Toad's counts include them. A guest's
+  minigame opens there once it has come up in a party, and plays in its own game with the room's players and teams,
+  its rules shown or skipped as picked, then back to the shelf. The guests' minigames that keep a record in their own
+  game (a best time or distance) keep it here too, from a party or the room, and show it in their books.
+- **Board select with every board.** L and R flip between a page for each game: MP1's eight boards, MP2's six and
+  MP3's own, each page titled with its game's logo, each board with its own game's picture, name, difficulty and story read
+  from that game's ROM, in MP3's colours. A board not rebuilt in MP3 yet is dimmed and can't be picked. Duel's board
+  select stays MP3's.
 - **Windows and Linux builds** of the one program, with all three games in each (below).
 - **Daisy and Waluigi in the guests, worked out**: MP1, MP2 and MP3 share their model and motion formats, so MP3's
   Daisy can play a guest minigame with Peach's motions and Waluigi with Luigi's (`docs/characters.md`).
-- **MP2's Western Land as an MP3 board.** R on board select flips its six boards to MP2's, with MP2's names and
-  texts. Western Land plays on MP3's rules with its own map, spaces, paths, look and music, all read from MP2's ROM.
+- **MP2's Western Land as an MP3 board**, picked from board select's MP2 page. Western Land plays on MP3's rules with its own map, spaces, paths, look and music, all read from MP2's ROM.
   Its train is rebuilt as MP3 code: the stations' rides, the happening's run and the Hootenanny, with MP2's own text
   (`docs/boards.md`).
 
@@ -44,9 +56,17 @@ In no set order, and without dates:
 
 - Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, and MP1's voices and names.
 - MP2's other boards and MP1's, rebuilt in MP3 as Western Land is.
-- Menus with room for every board and minigame: board select, MP3's minigame modes, records.
+- The guests' minigames in MP3's other minigame modes.
 - The game's own look, once the rest is in.
 - Online play across the games.
+
+## Docs
+
+- `docs/decisions.md`: the design decisions, one a line, with what is not built yet and the open questions. A
+  change that makes a design call adds it there.
+- `docs/boards.md`: how another game's board is rebuilt in MP3, and how to test one.
+- `docs/menus.md`: MP3's menus and how they grow to hold every board and minigame.
+- `docs/characters.md`: Daisy and Waluigi in the guest games.
 
 ## Building and running
 
@@ -102,7 +122,7 @@ Cross-built on Linux with clang-cl and lld-link, in the Windows image the games'
 - `mp3-patches/boards.c` and `src/boards.cpp`: another game's board played in MP3, on Chilly Waters' overlay with its
   setup replaced. The program maps MP2's ROM into MP3's cartridge space and reads the board's data from its overlay;
   the patch builds the board from it and runs the board's own events, rebuilt as MP3 code (`docs/boards.md`).
-- `mp3-patches/board_select.c`: MP3's board select, with R flipping between MP3's boards and MP2's.
+- `mp3-patches/board_select.c`: MP3's board select, with a page for each game's boards (L and R).
 - `tools/build.sh`: MP2's game and MP1's are each linked into one object with their own names made local, so names
   two games have never meet.
 - `tools/build_windows.sh` and `tools/coff_names.py`: Windows has no such partial link, so every name MP2 defines is

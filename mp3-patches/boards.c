@@ -1191,7 +1191,7 @@ extern u8 D_80105700_shared_board; // the dice block: whether it has been hit
 extern f32 D_80105708_shared_board; // its height over the player
 extern u8 D_8010570F_shared_board; // the kind of block (2, a star or direction block: no number)
 s32 combined_board_sound(s32 fx);
-__asm__(".globl combined_board_sound\n combined_board_sound = 0x8F000F58\n");
+__asm__(".globl combined_board_sound\n combined_board_sound = 0x8F000F5C\n");
 
 static s16 wl_sign = -1;
 static s16 wl_sign_sprite = -1;
