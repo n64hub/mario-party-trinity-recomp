@@ -309,6 +309,16 @@ static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u1
         func_8005B43C_main(window, (s32)(u32)book_text, -1, -1);
         return;
     }
+    if (pages[page].game != 0) {
+        // A guest's not yet open, or a gap at the end of its last page. MP3's message 0x4401 is not one for this.
+        text_add(book_text, guest != NULL ? "\x0B\x05???\x08\x0A" "Not played yet: it opens once it\x0A"
+                                            "has come up in a party."
+                                          : "\x0B");
+        func_8000BB94_main(picture);
+        func_8000BB94_main(marker);
+        func_8005B43C_main(window, (s32)(u32)book_text, -1, -1);
+        return;
+    }
     if (index != EMPTY && index < MP3_MINIGAMES) {
         u16 info = *(u16*)((u8*)&D_800A6D44_main[index] + 2);
         func_8000BB54_main(picture);
