@@ -58,6 +58,9 @@ has come up in a party.
   (MP3's own unlocks stay in its save; GwCommon is packed, with no room for 100 more bits). The native
   `combined_room_unlocked(game, id)` (0x8F000F80) answers 1 open, 0 not yet, -1 when that guest game is not there
   (then its pages are left out). `COMBINED_ROOM_ALL=1` opens them all, for a test.
+  A book not open yet is grey and its window says so ("??? Not played yet..."): MP3's own text for a locked book,
+  message 0x4401, is another minigame's blurb, as MP3's glove never stops on one. Text written for MP3 uses its own
+  codes for punctuation (? 0xC3, . 0x85, ! 0xC2, comma 0x82, ' 0x5C): an ASCII ? or . crashes its text.
 - **Records.** The guests' minigames keep no records in the room: MP3's records are its own minigames' 10 u16s in
   GwCommon, and the guests' own record screens are not part of this.
 - **Testing.** A frame-dump plan: OR in MP3's unlocks (`0x800CC0DC 0x0000FFFF`, `0x800CC0E0 0xFFFFFFFF`,
