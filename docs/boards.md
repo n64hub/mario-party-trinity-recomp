@@ -62,8 +62,8 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 
 | Address | Native |
 |---|---|
-| 0x8F000F40 | `combined_board_guest()`: the guest board for this party, 1-based, 0 for MP3's own. |
-| 0x8F000F44 | `combined_board_info(GuestBoard*)`: the guest board's data. |
+| 0x8F000F40 | `combined_board_guest()`: board select's pick for a new party, 1-based, 0 for MP3's own. |
+| 0x8F000F44 | `combined_board_info(GuestBoard*, guest)`: a guest board's data. |
 | 0x8F000F48 | `combined_board_trace(what, a, b, c)`: a line on stderr under `COMBINED_BOARD_TRACE=1`. |
 | 0x8F000F4C | `combined_board_slot(slot, text)`: board select's MP2 board in a slot, its text and its guest number. |
 | 0x8F000F50 | `combined_board_pick(guest)`: board select's pick. |
@@ -110,7 +110,11 @@ bytes where the two games' window codes differ. A 0x11 in the text is MP3's inse
 name. Where MP2 shows a speaker's portrait, -1 (none) is used for now.
 
 State a board keeps across turns goes in `GwSystem.boardData`. It is saved with the party and cleared at its start.
-Chilly uses bytes 0 to 3; Western Land keeps its train's station in byte 16.
+Chilly uses bytes 0 to 3; Western Land keeps its train's station in byte 16. Byte 17 is which board the party plays
+(`GUEST_SAVE_BYTE`): `MB1_SaveInit` writes it at a new party's start (0x80 with the guest's number, 0x80 alone for
+Chilly itself), and `guest_board()` plays the board it names, so a party resumed after the program restarts is on its
+own board whatever board select or `COMBINED_BOARD` says. A 0 there (a party saved before it was kept) plays board
+select's pick.
 
 ### Western Land
 
@@ -153,6 +157,5 @@ waiting players on space 53, on the track of Western Land's first station, for t
   events.
 - Speakers' portraits in the events' windows.
 - A guest board's picture on board select (its slot's MP3 one is shown).
-- The guest board is not saved with a party: a saved party resumed after the program restarts is on the host.
 - Computer players' choices in the events are simpler than MP2's.
 - MP2's other boards and MP1's boards each need their `BoardEntry`, their own events and their slot.
