@@ -1779,9 +1779,6 @@ static void yti_mover(void) {
             } else if (o->coords.y > to) {
                 o->coords.y = o->coords.y - 8.0f * YTI_UNIT > to ? o->coords.y - 8.0f * YTI_UNIT : to;
                 busy = 1;
-                if (o->coords.y == to) {
-                    MBCameraQuakeSet(10, 2.0f); // a Thwomp's landing
-                }
             }
         }
         HuPrcVSleep();
