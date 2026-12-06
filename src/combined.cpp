@@ -125,7 +125,7 @@ extern "C" void __real_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
 size_t get_frames_remaining();
 
 void combined_boards_map_roms();
-int combined_boards_game_now(uint8_t* rdram); // src/boards.cpp: the board played's game, 2 MP2, 1 MP1, 3 MP3
+uint32_t combined_boards_item_mask(uint8_t* rdram); // src/boards.cpp: the items (MP3's, a bit each) the board can't use
 
 namespace {
     const std::u8string mp2_game_id = u8"marioparty2.n64.us.1.0";
@@ -172,7 +172,6 @@ namespace {
         constexpr int16_t DUEL_WIN = 10;                 // the winner's bonusCoin (MBKettouResultExec)
         // MP3's item for each of MP2's, by name. The Bowser Bomb is MP3's 20, after its own (mp3-patches/bowser_bomb.c).
         constexpr int8_t ITEMS[(int)Item::Count] = { 0, 1, 6, 20, 8, 5, 10, 11, 13, 14 };
-        constexpr int BOMB = 20;
         Kind kind(int type) {
             switch (type) {
             case TYPE_4P: return Kind::FourPlayer;
@@ -1040,6 +1039,60 @@ namespace {
         }
     }
 
+    // MP2's Item minigames' prizes: five of its items, one of four sets its explanation (overlay 0x5F, func_8010881C)
+    // draws at random (the party's flag 0x17 clear, as here) into the list the minigame pays from. The sets are in the
+    // overlay's data (u16[4][5] at 0x80113B50, ROM 0x3BCCF0), which MP2 loads from the ROM, so before an Item minigame
+    // the items the board can't use (mp3-patches/items.c) are changed there: the Bowser Bomb as MP2's own explanation
+    // changes it when a Bomb is out (its party's path, func_8004E94C), a Mushroom in set 1 and a Bowser Suit in the
+    // others; any other the first of MP2_SPARES not in its set yet.
+    constexpr uint32_t ITEM_SETS = 0x3BCCF0;
+    constexpr uint16_t MP2_SETS[4][5] = { { 4, 6, 7, 8, 9 }, { 2, 3, 4, 5, 7 }, { 0, 1, 2, 3, 6 }, { 0, 1, 2, 5, 6 } };
+    constexpr uint16_t MP2_SPARES[] = { 5, 4, 7, 8, 6, 0, 2 }; // Warp, Glove, Boo Bell, Suit, Golden, Mushroom, Plunder
+
+    template <typename Write> void item_sets(uint8_t* rdram, Write write) {
+        const uint32_t mask = combined_boards_item_mask(rdram);
+        auto out = [&](int item) { return (mask >> mp3::ITEMS[item] & 1) != 0; };
+        if (ITEM_SETS + sizeof(MP2_SETS) > mp2_rom_size) {
+            return;
+        }
+        for (int set = 0; set < 4; set++) {
+            for (int i = 0; i < 5; i++) {
+                const uint32_t at = ITEM_SETS + 2 * (5 * set + i);
+                if ((mp2_rom[at] << 8 | mp2_rom[at + 1]) != MP2_SETS[set][i]) {
+                    fprintf(stderr, "[combined] MP2's Item minigame prizes are not at ROM 0x%X: left as they are\n",
+                        ITEM_SETS);
+                    return;
+                }
+            }
+        }
+        for (int set = 0; set < 4; set++) {
+            uint16_t items[5];
+            std::copy(std::begin(MP2_SETS[set]), std::end(MP2_SETS[set]), items);
+            for (int i = 0; i < 5; i++) {
+                if (!out(items[i])) {
+                    continue;
+                }
+                uint16_t instead = (uint16_t)Item::Mushroom;
+                if (items[i] == (uint16_t)Item::BowserBomb) {
+                    instead = (uint16_t)(set == 1 ? Item::Mushroom : Item::BowserSuit);
+                }
+                else {
+                    for (const uint16_t spare : MP2_SPARES) {
+                        if (!out(spare) && std::find(std::begin(items), std::end(items), spare) == std::end(items)) {
+                            instead = spare;
+                            break;
+                        }
+                    }
+                }
+                fprintf(stderr, "[combined] MP2's Item minigame prizes, set %d: item %d, which this board can't use, is %d\n",
+                    set, items[i], instead);
+                items[i] = instead;
+                write(ITEM_SETS + 2 * (5 * set + i), (uint8_t)(instead >> 8));
+                write(ITEM_SETS + 2 * (5 * set + i) + 1, (uint8_t)instead);
+            }
+        }
+    }
+
     // The ROM's bytes stand_in_rom changed, each with its own, to be put back.
     std::vector<std::pair<uint32_t, uint8_t>> rom_kept;
 
@@ -1085,6 +1138,9 @@ namespace {
             }
             fprintf(stderr, "[combined] MP2's %s's name picture and Chance Time name are %s's in this minigame\n",
                 mp3_names[c], name);
+        }
+        if (theirs && minigame.kind == Kind::Item) {
+            item_sets(rdram, write);
         }
         // DataRead's cache of dir 0's entries, if it has them, the ROM's as they are now.
         const uint32_t cached = (uint32_t)MEM_W(0, mp2::FS_DIR);
@@ -1461,10 +1517,10 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         if (minigame.kind == Kind::Item) {
             const int item = minigame.players[minigame.player].bonus;
             minigame.item = item >= 0 && item < (int)Item::Count ? mp3::ITEMS[item] : -1;
-            if (minigame.item == mp3::BOMB && combined_boards_game_now(rdram) != 2) {
-                // The Bomb is on MP2's boards only (mp3-patches/items.c): off them, a Mushroom.
-                fprintf(stderr, "[combined] %.3f s: MP2's Item minigame gave the Bowser Bomb off MP2's boards: a Mushroom\n",
-                    seconds());
+            if (minigame.item >= 0 && (combined_boards_item_mask(rdram) >> minigame.item & 1) != 0) {
+                // An item the board can't use, which item_sets leaves out of the prizes, should one come: a Mushroom.
+                fprintf(stderr, "[combined] %.3f s: MP2's Item minigame gave item %d, which this board can't use: a Mushroom\n",
+                    seconds(), minigame.item);
                 minigame.item = 0;
             }
         }
