@@ -84,7 +84,8 @@ typedef struct GuestBoard {
     /* 0x46 */ s16 events;
     /* 0x48 */ s16 music;
     /* 0x4A */ s16 testStart;  // a test's: every player starts the party one space before this one (-1 none), and
-                               // with 0x4000 holding a Skeleton Key, 0x2000 40 coins, 0x1000 its blue spaces ? ones
+                               // with 0x4000 holding a Skeleton Key, 0x2000 40 coins, 0x1000 its blue spaces ? ones,
+                               // 0x0800 the first player a Bowser Bomb (mp3-patches/bowser_bomb.c's item 20)
     /* 0x4C */ GuestEvent event[GUEST_EVENTS];
 } GuestBoard;
 
@@ -1463,6 +1464,31 @@ static s32 space_place(s16 space, s32* link, s32* i) {
     return 0;
 }
 
+// Baby Bowser's space, where the Bowser Bomb's Bowser walks from (mp3-patches/bowser_bomb.c), on every MP2 board alike:
+// MP2 keeps Baby Bowser at one of Toad's places, and moves him to Toad's last one each time a Star is bought. Here,
+// the place of the Star before this one in the party's order of Stars (at the party's first Star, its last), passing
+// any that is this Star's own: its Star space, the path beside his place that Bowser walks from. -1 with no guest
+// board (MP1's and MP3's boards: Bowser's Chance Time instead).
+s16 combined_baby_bowser_space(void) {
+    GuestBoard* g = guest_board();
+    s16 now;
+    s16 at;
+    s32 i;
+
+    if (g == NULL) {
+        return -1;
+    }
+    now = mb1ev_StarMasu[GwSystem.star_spawn_indices[GwSystem.current_star_spawn]];
+    for (i = 1; i < STAR_POSITIONS_TOTAL; i++) {
+        at = mb1ev_StarMasu[GwSystem.star_spawn_indices[(GwSystem.current_star_spawn - i + STAR_POSITIONS_TOTAL) %
+            STAR_POSITIONS_TOTAL]];
+        if (at != now) {
+            return at;
+        }
+    }
+    return -1;
+}
+
 static void test_start(GuestBoard* g) {
     s32 link;
     s32 i;
@@ -1490,7 +1516,10 @@ static void test_start(GuestBoard* g) {
             GwPlayer[p].coin = 40;
         }
     }
-    if (!space_place(g->testStart & 0xFFF, &link, &i)) {
+    if (g->testStart & 0x0800) {
+        GwPlayer[0].itemNo[MBItemFindEmpty(0)] = 20;
+    }
+    if (!space_place(g->testStart & 0x7FF, &link, &i)) {
         return;
     }
     if (i > 0) {

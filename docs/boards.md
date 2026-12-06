@@ -85,6 +85,10 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
   the shorter way to the star.
 - **Stars, Toads, Boos, bank, shop.** These use Chilly's routines at the guest's spaces. Its second Boo is made by
   `guest_boo2_create`.
+- **Baby Bowser.** The Bowser Bomb's Bowser (`mp3-patches/bowser_bomb.c`) walks from Baby Bowser's space, which
+  `combined_baby_bowser_space()` gives for every guest board alike. MP2 keeps Baby Bowser at one of Toad's places and
+  moves him to Toad's last place each time a Star is bought, so his space is the Star space of the Star before the
+  current one in the party's order (the order's last at the party's first Star). He isn't drawn on the board yet.
 - **Gates.** `GuestGate` opens with a Skeleton Key.
 - **Models.** The guest's own models load by MP2 data number. `func_8000B108_main` is patched so that a number with
   `GUEST_DATA` (0x40000000) set is read from the guest's file system. `guest_model(index)` reads MP2's board model
@@ -97,7 +101,7 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
   `SFX_ROOM` (0x2000) and leaves MP3's bank alone, with a line on stderr, if the list would take more. An event plays
   MP2's effect with `guest_sound(fx)`, MP2's own number; a number that isn't listed plays nothing and says so on
   stderr. Each board adds the effects its events play to `guest_sounds`. Western Land's are 0x0C and 0x0D (the
-  direction block's forward and back), which take about 0x600 bytes.
+  direction block's forward and back), which take 0x1EE bytes.
 - **Portraits.** A board window shows MP2's speaker's portrait: the event passes the speaker number MP2's code passes
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`GUEST_PORTRAITS`, ROM 0xCE798, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,
@@ -161,6 +165,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_KEY=1` | Everyone starts holding a Skeleton Key. |
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |
 | `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces. Their look stays blue. |
+| `COMBINED_BOARD_BOMB=1` | The first player starts holding a Bowser Bomb, which goes off at the first round's end. |
 | `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr. |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
@@ -171,4 +176,5 @@ waiting players on space 53, on the track of Western Land's first station, for t
 
 - A guest board's picture on board select (its slot's MP3 one is shown).
 - Computer players' choices in the events are simpler than MP2's.
+- Baby Bowser isn't drawn on the board (Bowser appears on his space when a Bomb goes off).
 - MP2's other boards and MP1's boards each need their `BoardEntry`, their own events and their slot.
