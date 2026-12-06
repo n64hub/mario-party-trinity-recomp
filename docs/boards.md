@@ -70,7 +70,7 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 | 0x8F000F88 | `combined_board_picture(game, slot, dst)`: that board's picture, as an MP3 sprite file. |
 | 0x8F000F54 | `combined_board_message(id, text)`: an MP2 message as MP3's window draws it. |
 
-0x8F000F58 to 0x8F000F7C are free. 0x8F000F80 and 0x8F000F84 are the Mini-Game Room's (`docs/menus.md`).
+0x8F000F58 to 0x8F000F7C are free. 0x8F000F80, 0x8F000F84 and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 
 ## What the patch does with it
 

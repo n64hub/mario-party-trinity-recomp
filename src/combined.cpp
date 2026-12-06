@@ -89,6 +89,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <set>
 #include <span>
 #include <string>
@@ -203,6 +204,11 @@ namespace {
         constexpr gpr DUEL_WINNER = addr(0x800FC880);    // s32, the winner's index, -1 a draw
         constexpr gpr DUEL_LOSER = addr(0x800F8C5C);     // s32
         constexpr gpr FLAGS_ARRAY = addr(0x800F8CD8);    // _SetFlag's bits, 8 a byte
+        // GwCommon's minigame records, s16 each (its setter 0x80068088, its getter 0x800680D4, the defaults 0x8001CA48
+        // sets): 1 Bobsled Run, 2 Handcar Havoc, 3 Sky Pilots, 4 Mecha-Marathon, 5-7 Slot Car Derby's courses, 8-12
+        // Driver's Ed's, as its Records Bottle (messages 0x3A3 to 0x3AE) shows them.
+        constexpr gpr RECORDS = addr(0x800F8C62);
+        constexpr int RECORD_COUNT = 13;
         constexpr int FLAG_NO_RESULTS = 0xC, FLAG_NO_RESULTS_2 = 0x13; // either sends the minigame back, not to 0x70
         // A Duel started from Mario Land (0x5B), the only one to set it: clear, a duel plays without a wager, taking
         // and paying no coins of its own (each duel's init reads it into its mode word).
@@ -287,6 +293,10 @@ namespace {
         constexpr gpr MINIGAME_ID = addr(0x800ED5DE);    // s16, GwSystem's unk_1E: the explanation's minigame
         constexpr gpr SKIP_EXPLANATION = addr(0x800ED5E3); // s8, GwSystem's minigameExplanation: 1 skips it
         constexpr gpr CURRENT_PLAYER = addr(0x800ED5DC); // s16, GwSystem's curPlayerIndex
+        // GwCommon.mgRecord[8] (lib/marioparty's src/59E80.c; the defaults in src/engine/gameman.c): 0 Bobsled Run, 1-2
+        // Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's (not a minigame's), 5-7 Bumper Ball Maze 1-3.
+        constexpr gpr RECORDS = addr(0x800ED102);
+        constexpr int RECORD_COUNT = 8;
         constexpr int32_t INSTRUCTIONS = 0x6F;
         constexpr int32_t EXPLANATION_STAT = 0x94;       // as a board goes there
         constexpr int CHARACTERS = 6;                    // Mario, Luigi, Peach, Yoshi, Wario, DK: as MP3's first six
@@ -1287,6 +1297,145 @@ extern "C" void combined_baby_bowser_test(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = (gpr)(int64_t)space;
 }
 
+// The guests' minigame records (mp1::RECORDS, mp2::RECORDS): each guest's are its own, its minigames comparing against
+// them and setting them as in its own game, from a party or the Mini-Game Room. They are kept in a file beside the
+// launcher's ROMs ("MP2 1 4950" a line: the game, the record's index in its GwCommon, the value), put in the guest's
+// GwCommon before each of its minigames and read back after it, a changed one kept. One never set stays the guest's
+// default (book() has them, for the room's books).
+namespace records {
+    struct Game {
+        gpr at;
+        int count;
+    };
+    const Game& game_of(int game) {
+        static constexpr Game mp1_records{ mp1::RECORDS, mp1::RECORD_COUNT };
+        static constexpr Game mp2_records{ mp2::RECORDS, mp2::RECORD_COUNT };
+        return game == 1 ? mp1_records : mp2_records;
+    }
+
+    // What was put in before the guest's minigame (by game: 1 MP1, 2 MP2), and whether it was.
+    uint16_t before[3][16];
+    bool put[3];
+
+    std::filesystem::path path() {
+        return recomp::get_config_path() / "minigame_records.txt";
+    }
+
+    std::map<std::pair<int, int>, uint16_t>& kept() {
+        static std::map<std::pair<int, int>, uint16_t> records = [] {
+            std::map<std::pair<int, int>, uint16_t> read;
+            std::ifstream in(path());
+            std::string game;
+            int index;
+            long value;
+            while (in >> game >> index >> value) {
+                const int g = game == "MP1" ? 1 : game == "MP2" ? 2 : 0;
+                if (g != 0 && index >= 0 && index < game_of(g).count && value >= 0 && value <= 0xFFFF) {
+                    read[{ g, index }] = (uint16_t)value;
+                }
+            }
+            return read;
+        }();
+        return records;
+    }
+
+    void save() {
+        std::error_code ec;
+        std::filesystem::create_directories(recomp::get_config_path(), ec);
+        std::ofstream out(path(), std::ios::trunc);
+        for (const auto& [key, value] : kept()) {
+            out << "MP" << key.first << ' ' << key.second << ' ' << value << '\n';
+        }
+        if (!out) {
+            fprintf(stderr, "[combined] the minigame records could not be written to %s\n", path().string().c_str());
+        }
+    }
+
+    // In the guest's slot, as it leaves for its minigame: the kept records into its GwCommon.
+    void put_in(uint8_t* rdram, int game) {
+        const Game& g = game_of(game);
+        for (int i = 0; i < g.count; i++) {
+            const auto it = kept().find({ game, i });
+            if (it != kept().end()) {
+                MEM_H(i * 2, g.at) = (int16_t)it->second;
+            }
+            before[game][i] = (uint16_t)MEM_H(i * 2, g.at);
+        }
+        put[game] = true;
+    }
+
+    // In the guest's slot, its minigame over: what it changed, kept.
+    void take_out(uint8_t* rdram, int game) {
+        if (!put[game]) {
+            return;
+        }
+        put[game] = false;
+        const Game& g = game_of(game);
+        bool changed = false;
+        for (int i = 0; i < g.count; i++) {
+            const uint16_t now = (uint16_t)MEM_H(i * 2, g.at);
+            if (now != before[game][i]) {
+                fprintf(stderr, "[combined] MP%d's record %d: %u (was %u)\n", game, i, now, before[game][i]);
+                kept()[{ game, i }] = now;
+                changed = true;
+            }
+        }
+        if (changed) {
+            save();
+        }
+    }
+
+    // The room's minigames that keep one: its index, its default (the guest's own), and whether it is Mecha-Marathon's
+    // yards (the yards in the high byte, its hundredths in the low, as MP2's Records Bottle shows it) or a time in frames.
+    struct Book {
+        int game;
+        int id;
+        int index;
+        uint16_t first;
+        bool yards;
+    };
+    constexpr Book BOOKS[] = {
+        { 1, 0x1D, 0, 0x4650, false }, // Bobsled Run
+        { 1, 0x25, 1, 0x0E10, false }, // Slot Car Derby, its first course (the one MP3 plays)
+        { 1, 0x2F, 3, 0x4650, false }, // Handcar Havoc
+        { 1, 0x1B, 5, 0x0E10, false }, // Bumper Ball Maze 1
+        { 1, 0x24, 6, 0x0E10, false }, // Bumper Ball Maze 2
+        { 1, 0x35, 7, 0x0E10, false }, // Bumper Ball Maze 3
+        { 2, 0x1B, 1, 0x1518, false }, // Bobsled Run
+        { 2, 0x1C, 2, 0x0E10, false }, // Handcar Havoc
+        { 2, 0x1F, 3, 0x1518, false }, // Sky Pilots
+        { 2, 0x29, 4, 0x0000, true },  // Mecha-Marathon
+        { 2, 0x35, 5, 0x04B0, false }, // Slot Car Derby, its first course
+    };
+
+    const Book* book(int game, int id) {
+        for (const Book& b : BOOKS) {
+            if (b.game == game && b.id == id) {
+                return &b;
+            }
+        }
+        return nullptr;
+    }
+
+    // The record as its game's records screen writes it, in MP3's text: a time M'SS"hh (MP3's ' and " are 0x5C and
+    // 0x5B), or yards with MP3's . (0x85).
+    std::string text(const Book& b) {
+        const auto it = kept().find({ b.game, b.index });
+        const uint16_t value = it != kept().end() ? it->second : b.first;
+        char out[32];
+        if (b.yards) {
+            const uint16_t v = value == 0 ? 0x1400 : value; // MP2 shows an unset one as 20.00
+            std::snprintf(out, sizeof(out), "%d\x85%02d yards", v >> 8, v & 0xFF);
+        }
+        else {
+            const int frames = (int16_t)value < 0 ? 0x7FFF : (int16_t)value;
+            const int rest = frames % 3600;
+            std::snprintf(out, sizeof(out), "%d\x5C%02d\x5B%02d", frames / 3600, rest / 60, rest % 60 * 100 / 60);
+        }
+        return out;
+    }
+}
+
 // MP2's omOvlGotoEx, at its start (its survey hook, renamed by tools/build.sh): where MP2 waits between minigames.
 extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat) {
     mp2_survey_goto(rdram, overlay, event, stat);
@@ -1332,6 +1481,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         minigame_names(rdram, false);
         stand_in_rom(rdram, false);
         guest_voices::undress(rdram);
+        records::take_out(rdram, 2);
     }
     else {
         return;
@@ -1384,6 +1534,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
     minigame_names(rdram, true);
     stand_in_rom(rdram, true);
     guest_voices::apply(rdram);
+    records::put_in(rdram, 2);
     MEM_H(0, mp2::MINIGAME_INDEX) = (int16_t)minigame.id;
     MEM_B(0, mp2::SKIP_EXPLANATION) = minigame.skip_rules ? 1 : 0;
     set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_NO_RESULTS, false);
@@ -1455,6 +1606,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             " 0x%02X: coins %d %d %d %d\n", seconds(), kind_names[(int)minigame.kind], minigame.id, from,
             ms_since(mark) / 1000, frames[mp1::SLOT] - mark_frame, to, minigame.players[0].won, minigame.players[1].won,
             minigame.players[2].won, minigame.players[3].won);
+        records::take_out(rdram, 1);
     }
     else {
         return;
@@ -1482,6 +1634,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(mp1::COINS, player) = (int16_t)p.coins;
         MEM_H(mp1::COINS_MG, player) = 0;
     }
+    records::put_in(rdram, 1);
     MEM_H(0, mp1::MINIGAME_ID) = (int16_t)minigame.id;
     MEM_B(0, mp1::SKIP_EXPLANATION) = minigame.skip_rules ? 1 : 0;
     if (minigame.kind == Kind::Item) {
@@ -1726,6 +1879,24 @@ extern "C" void combined_room_play(uint8_t* rdram, recomp_context* ctx) {
     room_skip_rules = (int32_t)ctx->r6 != 0;
     fprintf(stderr, "[combined] %.3f s: the Mini-Game Room picked MP%d's minigame 0x%02X%s\n", seconds(), room_game,
         room_id, room_skip_rules ? ", its rules skipped" : "");
+}
+
+// combined_room_record(game, id, text): the record of that guest's minigame, as its own game's records screen writes it
+// (records::text), into text (32 bytes, MP3's text without its 0x0B), and 1; 0 for one that keeps none.
+extern "C" void combined_room_record(uint8_t* rdram, recomp_context* ctx) {
+    const records::Book* book = records::book((int32_t)ctx->r4, (int32_t)ctx->r5);
+    const gpr text = ctx->r6;
+    if (book == nullptr) {
+        MEM_B(0, text) = 0;
+        ctx->r2 = 0;
+        return;
+    }
+    const std::string s = records::text(*book);
+    for (size_t i = 0; i < s.size() && i < 31; i++) {
+        MEM_B(i, text) = (int8_t)s[i];
+    }
+    MEM_B(s.size() < 31 ? s.size() : 31, text) = 0;
+    ctx->r2 = 1;
 }
 
 // MP3's omOvlGotoEx, at its start (its survey hook, by the linker's --wrap): where a board's minigame goes to MP2 or MP1.

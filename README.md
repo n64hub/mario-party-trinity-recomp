@@ -37,7 +37,8 @@ from the three games' own recomps, each at its own pin.
 - **MP2's and MP1's minigames in MP3's Mini-Game Room.** Each of Toad's shelves pages with L and R, from MP3's books
   to MP2's and MP1's minigames of its kind, each page titled with its game; Toad's counts include them. A guest's
   minigame opens there once it has come up in a party, and plays in its own game with the room's players and teams,
-  its rules shown or skipped as picked, then back to the shelf.
+  its rules shown or skipped as picked, then back to the shelf. The guests' minigames that keep a record in their own
+  game (a best time or distance) keep it here too, from a party or the room, and show it in their books.
 - **Board select with every board.** L and R flip between a page for each game: MP1's eight boards, MP2's six and
   MP3's own, each page titled with its game, each board with its own game's picture, name, difficulty and story read
   from that game's ROM, in MP3's colours. A board not rebuilt in MP3 yet is dimmed and can't be picked. Duel's board
@@ -55,8 +56,7 @@ In no set order, and without dates:
 
 - Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, and MP1's voices and names.
 - MP2's other boards and MP1's, rebuilt in MP3 as Western Land is.
-- Board select's page titles as each game's logo. The guests' minigames in MP3's other minigame modes and their
-  records.
+- Board select's page titles as each game's logo. The guests' minigames in MP3's other minigame modes.
 - The game's own look, once the rest is in.
 - Online play across the games.
 

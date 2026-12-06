@@ -23,11 +23,14 @@ const GuestMinigame* mp2_pool(s32 kind, s32* count);
 const GuestMinigame* mp1_pool(s32 kind, s32* count);
 
 // The natives (src/combined.cpp): whether a guest's minigame has come up in a party (1), not yet (0) or the game is
-// not there to play it (-1); and the guest's minigame picked, to play when MP3 leaves for the stand-in.
+// not there to play it (-1); the guest's minigame picked, to play when MP3 leaves for the stand-in; and its record
+// (its own game's, kept by src/combined.cpp), as its game's records screen writes it, 0 for one that keeps none.
 s32 combined_room_unlocked(s32 game, s32 id);
 void combined_room_play(s32 game, s32 id, s32 skip_rules);
+s32 combined_room_record(s32 game, s32 id, char* text);
 __asm__(".globl combined_room_unlocked\n combined_room_unlocked = 0x8F000F80\n"
-        ".globl combined_room_play\n combined_room_play = 0x8F000F84\n");
+        ".globl combined_room_play\n combined_room_play = 0x8F000F84\n"
+        ".globl combined_room_record\n combined_room_record = 0x8F000F8C\n");
 
 #define GAME_MP1 1
 #define GAME_MP2 2
@@ -298,11 +301,16 @@ static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u1
         func_80109C10_mgmode(shelf, book);
     }
     if (guest != NULL && index != EMPTY) {
-        // Green, as MP3's names are (0x05; 0x08 back to white), and its game below.
+        // Green, as MP3's names are (0x05; 0x08 back to white), its game below, and its record if it keeps one.
+        char record[32];
         char* at = text_add(book_text, "\x0B\x05");
         at = text_add(at, guest->name[0] == 0x0B ? guest->name + 1 : guest->name);
         at = text_add(at, "\x08\x0A" "From Mario Party ");
-        number_add(at, pages[page].game == GAME_MP2 ? 2 : 1);
+        at = number_add(at, pages[page].game == GAME_MP2 ? 2 : 1);
+        if (combined_room_record(pages[page].game, guest->id, record)) {
+            at = text_add(at, "\x0A" "Record  ");
+            text_add(at, record);
+        }
         func_8000BB94_main(picture);
         func_8000BB94_main(marker);
         func_8005B6BC_main(window, (u32)guest->name, 0);
