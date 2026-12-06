@@ -71,15 +71,17 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 
 | Address | Native |
 |---|---|
-| 0x8F000F40 | `combined_board_guest()`: the guest board for this party, 1-based, 0 for MP3's own. |
-| 0x8F000F44 | `combined_board_info(GuestBoard*)`: the guest board's data. |
+| 0x8F000F40 | `combined_board_guest()`: board select's pick for a new party, 1-based, 0 for MP3's own. |
+| 0x8F000F44 | `combined_board_info(GuestBoard*, guest)`: a guest board's data. |
 | 0x8F000F48 | `combined_board_trace(what, a, b, c)`: a line on stderr under `COMBINED_BOARD_TRACE=1`. |
 | 0x8F000F4C | `combined_board_slot(game, slot, text)`: board select's board of a guest game in a slot, its text and its guest number. |
 | 0x8F000F50 | `combined_board_pick(guest)`: board select's pick. |
 | 0x8F000F88 | `combined_board_picture(game, slot, dst)`: that board's picture, as an MP3 sprite file. |
 | 0x8F000F54 | `combined_board_message(id, text)`: the board's game's message as MP3's window draws it. |
+| 0x8F000F5C | `combined_board_sound(fx)`: MP3's sound effect that plays MP2's effect fx, -1 if it isn't merged. |
 
-0x8F000F58 to 0x8F000F7C are free. 0x8F000F80, 0x8F000F84 and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
+0x8F000F58 is the roulette's test (`mp3-patches/roulette.c`); 0x8F000F60 to 0x8F000F7C are free. 0x8F000F80, 0x8F000F84
+and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 
 ## What the patch does with it
 
@@ -106,11 +108,29 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 - **Stars, Toads, Boos, bank, shop.** These use Chilly's routines at the guest's spaces. Its second Boo is made by
   `guest_boo2_create`. An MP1 board's Boos are MP1's own, which aren't here yet: MP3's Boo isn't put at its Boo places
   (`guest_mp3_boo`), which are left as they are, and the Boo Bell does nothing there (`MBItemNullExec`).
+- **Baby Bowser.** The Bowser Bomb's Bowser (`mp3-patches/bowser_bomb.c`) walks from Baby Bowser's space, which
+  `combined_baby_bowser_space()` gives for every MP2 board alike (an MP1 board's Bomb is Bowser's Chance Time, as on
+  MP3's own). MP2 keeps Baby Bowser at one of Toad's places and moves him to Toad's last place each time a Star is
+  bought, so his space is the Star space of the Star before the current one in the party's order (the order's last at
+  the party's first Star). He isn't drawn on the board yet.
 - **Gates.** `GuestGate` opens with a Skeleton Key.
 - **Models.** The guest's own models load by its game's data number. `func_8000B108_main` is patched so that a number
   with `GUEST_DATA` (0x40000000) set is read from the guest's file system. `guest_model(index)` reads the game's board
   model table (MP2's `func_80043510`'s, MP1's `MBModelCreate`'s) for a board piece.
 - **Music.** MP2's sequence for the board. MP1's boards have none yet.
+- **Sound effects.** MP3 plays effects from one bank. At the ROM's load, `merge_sfx` (`src/boards.cpp`) adds to it the
+  MP2 effects listed in `guest_sounds`, with only the scripts they run and the sounds those name; the waves are read
+  from MP2's ROM as they play. The bank's effect and sound sections are read into MP3's audio heap at boot, and only
+  0x2BD0 bytes of its 512 KB are free then, so all of MP2's effects (about 165 KB) can't fit. The merge stays within
+  `SFX_ROOM` (0x2000) and leaves MP3's bank alone, with a line on stderr, if the list would take more. An event plays
+  MP2's effect with `guest_sound(fx)`, MP2's own number; a number that isn't listed plays nothing and says so on
+  stderr. Each board adds the effects its events play to `guest_sounds`. Western Land's are 0x0C and 0x0D (the
+  direction block's forward and back), which take 0x1EE bytes.
+- **Portraits.** A board window shows MP2's speaker's portrait: the event passes the speaker number MP2's code passes
+  (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
+  (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,
+  which sizes it for a portrait. The patch of window.c's `func_8005B7B8_main` then loads the guest's picture in its
+  place while `guest_portrait` is set.
 - **Forks.** `guest_choose(left, right)` is MP3's fork choice between two paths, returning the one taken, for a
   board's own events that end in one (DK's Whomps and gates).
 - **The board's own events.** `guest_events_add` asks `guest_own_event(fn)` for each `OWN` event. It returns the MP3
@@ -131,20 +151,27 @@ translated line by line. MP3 calls worth knowing:
 
 The guest's text is read from its ROM at run time: `guest_message` reads the game's message table and maps the few
 bytes where its window codes differ from MP3's. A 0x11 in MP2's text is MP3's insert 0, so the caller passes the
-player's name; MP1's 0x11 is left out. Where the guest shows a speaker's portrait, -1 (none) is used for now.
+player's name; MP1's 0x11 is left out. The speaker is MP2's own number for its portrait (Portraits, above); -1 shows
+none, as an MP1 board's windows do for now.
 
 State a board keeps across turns goes in `GwSystem.boardData`. It is saved with the party and cleared at its start.
-Chilly uses bytes 0 to 3; Western Land keeps its train's station in byte 16, DK's Jungle Adventure its Whomps' sides
-in byte 17, Peach's Birthday Cake its plants' owners in bytes 10 to 16 and its lottery in byte 17. The array is 18
-bytes long, so there is no byte 18.
+Chilly uses bytes 0 to 3. A guest board's own take the bytes below byte 17, and one board plays at a time, so they can
+share: Western Land keeps its train's station in byte 16, DK's Jungle Adventure its Whomps' sides, Peach's Birthday
+Cake its Flower Lottery, and its plants' owners in bytes 10 to 15 (3 bits each). Byte 17, the last, is which board the
+party plays (`GUEST_SAVE_BYTE`): `MB1_SaveInit` writes it at a new party's start (0x80 with the guest's number, 0x80
+alone for Chilly itself), and `guest_board()` plays the board it names, so a party resumed after the program restarts
+is on its own board whatever board select or `COMBINED_BOARD` says. A 0 there (a party saved before it was kept) plays
+board select's pick. The array is 18 bytes long, so there is no byte 18.
 
 ### Western Land
 
 Its train stands at one of three stations. Each station's track is a path, the engine at its start, its car behind.
 
-- **A station** (`WlStation`): asks the player to pay 5 coins and ride. The direction is random for now; MP2 hits a
-  block for it. The train runs, knocks the players on its way back to the start, and the rider gets off at the next
-  station.
+- **A station** (`WlStation`): asks the player to pay 5 coins and ride. The rider hits MP2's direction block
+  (`wl_direction_block`): MP3's star block, made with MP2's model (`guest_block_create`) and hit as MP3's dice are. It
+  goes back one time in six, as in MP2, and shows MP2's sign for the way over the player's head with MP2's sound for it.
+  The train runs, knocks the players on its way back to the start, and the rider gets off at the next station. MP2's
+  voices on the block (its 0x42 and 0xFC plus the character) aren't played.
 - **The happening** (`wl_happening`): on a ? space, the train runs forward from its station.
 - **The Hootenanny** (`WlHootenanny`): pay 20 coins; the players are gathered on the space.
 
@@ -169,11 +196,11 @@ bank or Boo. Its Koopa, its Bowser's visit and its Chance Time and Bowser spaces
 - **Piranha Plants** (`peach_happening`): its 14 ? spaces each have a pot beside them (`peach_spot_at`,
   `peach_pot_at`). Landing on one with no plant, a player with 30 coins is asked to plant one (MP1's "See Map" choice
   answers no). Landing on another player's plant, the plant takes one of the lander's stars and gives it to its
-  owner. On one's own plant, or with no stars, nothing happens. The owners are kept a nibble a pot in bytes 10 to 16
+  owner. On one's own plant, or with no stars, nothing happens. The owners are kept 3 bits a pot (from bit 3 * pot) in bytes 10 to 15
   (the player plus one, 0 for none), and the plants are shown again when the board is set up.
 - **The Flower Lottery** (`PeachLottery`): passing space 81, the Goomba takes 10 coins (all of them under 10, none at
   0) and the player picks one of the seeds left. Four seeds, one of them Bowser's, drawn again once all four are taken
-  (byte 17: the taken seeds in bits 0-3, Bowser's in bits 4-5, and 0x40 once drawn). Bowser's seed sends the player
+  (byte 16: the taken seeds in bits 0-3, Bowser's in bits 4-5, and 0x40 once drawn). Bowser's seed sends the player
   down path 2, the detour, where MP1's Bowser visit is a hook; the others go on along path 0. MP3's window can't grey a
   choice out, so the seeds taken are left out of the list, not greyed.
 
@@ -209,6 +236,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_KEY=1` | Everyone starts holding a Skeleton Key. |
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |
 | `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces, all but one in eight (MP3's hidden blocks need a blue space). Their look stays blue. On an MP1 board, when the start space is a Mushroom, Chance Time or Bowser space, they become that kind: `COMBINED_BOARD_START=45` on DK's Jungle Adventure makes them Mushroom spaces. |
+| `COMBINED_BOARD_BOMB=1` | The first player starts holding a Bowser Bomb, which goes off at the first round's end. |
 | `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr. |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
@@ -220,15 +248,12 @@ with the coins to plant, `COMBINED_BOARD_START=81` to the lottery and `COMBINED_
 
 ## Not done yet
 
-- MP2's direction block for Western Land's train (a random direction stands in), and MP2's and MP1's sound effects
-  in the events.
-- MP1's music for its boards.
+- MP1's sound effects in its boards' events, and MP1's music for its boards.
 - A guest board's spaces drawn as in its own game (they are drawn as MP3's of the type they play as).
-- Speakers' portraits in the events' windows.
-- The guest board is not saved with a party: a saved party resumed after the program restarts is on the host.
 - Computer players' choices in the events are simpler than MP2's.
+- Baby Bowser isn't drawn on an MP2 board (Bowser appears on his space when a Bomb goes off).
 - An MP1 board's Chance Time, Bowser, Boo and Koopa: MP1's own, played in MP1, where its spaces and places are left
-  as hooks.
+  as hooks. An MP1 board's windows show no portrait.
 - MP2's other boards and MP1's other six each need their `BoardEntry` and their own events; a board's slot is dimmed
   until then.
 - Peach's Birthday Cake's plants are MP1's model with no growing or biting motion of its own: the plant is scaled up
