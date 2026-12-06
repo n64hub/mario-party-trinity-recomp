@@ -63,7 +63,7 @@ guest() {
     done
     # The game's own functions src/ calls by name (recompiled code, C names), each <p>_<name> as on Windows.
     for name_ in $exports; do
-        nm --defined-only build/${p}_raw.o | awk '$2 == "T" || $2 == "W" { print $3 }' | grep -qx "$name_" ||
+        nm --defined-only build/${p}_raw.o | awk '$2 == "T" || $2 == "W" { print $3 }' | grep -x "$name_" > /dev/null ||
             { echo "${p}_all.o: no function '$name_'"; exit 1; }
         renames+=(--redefine-sym "$name_=${p}_$name_")
         echo "  $name_ -> ${p}_$name_"
