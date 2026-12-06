@@ -1,8 +1,10 @@
 # Boards from other games, played in MP3
 
-The combined program plays MP2's boards (and, later, MP1's) as MP3 boards: MP3's party, items, characters and rules,
-on the other game's map, spaces, paths, look and music, with the board's own events rebuilt as MP3 code. Western Land
-is the first one done; this is how it is put together, for the boards after it.
+The combined program plays MP2's and MP1's boards as MP3 boards: MP3's party, items, characters and rules, on the
+other game's map, spaces, paths, look and music, with the board's own events rebuilt as MP3 code. An MP1 board plays
+as it did in MP1, with its own events and spaces, items being the one thing added: no shop or bank is, and MP3's Boo,
+Bowser and Chance Time stay off it (its own are to come). Western Land (MP2) and DK's Jungle Adventure (MP1) are done;
+this is how they are put together, for the boards after them.
 
 Nothing of a ROM is in the repo. Everything of the guest board (its map, its models, its background, its music, its
 text) is read from the guest game's ROM at run time.
@@ -24,11 +26,13 @@ A guest board runs in the overlay of one of MP3's boards, the host: Chilly Water
 guest's board in place of Chilly's. With no guest, Chilly plays as it always does. Chilly's own star code, Toad and
 Boo routines are reused, at the guest's spaces.
 
-### The guest ROM
+### The guest ROMs
 
-MP2's ROM sits in MP3's cartridge space at 0x02000000, after MP3's own. MP3's own DMA, its file system decoder and its
-background streaming then read MP2's files at MP2's address plus that offset. `combined_board_info` hands the patch
-MP2's file system (0x0041DD30) and its backgrounds' (0x01164160) at their mapped addresses.
+MP2's ROM sits in MP3's cartridge space at 0x02000000, after MP3's own, and MP1's at 0x04000000. MP3's own DMA, its
+file system decoder and its background streaming then read a guest's files at its address plus that offset. Each guest
+game is a `Guest` in `src/boards.cpp`: its ROM's place, its file system, its backgrounds', its message bank and its
+board models' table. `combined_board_info` hands the patch the board's game's at their mapped addresses. A game whose
+ROM isn't there has no boards to play; the other's still play.
 
 ### A board's entry
 
@@ -37,23 +41,27 @@ They are the same ones Party Planner 64 reads.
 
 | Field | Meaning |
 |---|---|
+| `game` | Its game, `G_MP2` or `G_MP1`. |
 | `overlay_rom`, `overlay_vram` | Where the board's overlay is in the ROM and where it runs. |
-| `board_file`, `bg` | Its spaces' file (in MP2's directory 10) and its background. |
-| `table_refs` | The `lui`/`addiu` pairs where the overlay loads its three event tables. |
+| `board_file`, `bg` | Its spaces' file (in its game's directory 10) and its background. |
+| `table_refs` | The `lui`/`addiu` pairs where the overlay loads its event tables, up to four (MP1's boards have four). |
 | `stars_at`, `toads_at`, `boos_at`, `banks_at`, `bank_coins_at`, `shops_at` | Its star, Toad, Boo, bank and shop space lists, with their counts. |
 | `star_fn`, `boo_fn`, `bank_fn`, `shop_fn` | The overlay's routines for those events. They are known by address and replaced with MP3's own. |
-| `music` | MP2's sequence for the board. |
+| `music` | MP2's sequence for the board; 0xFFFF for none (MP1's music is of another kind). |
 | `gate_fns`, `gate_shut`, `gate_open` | Skeleton Key gates: the routine, the path the gate shuts, the path through it. |
 
 `read_events` walks the event tables and classifies each routine into a `GuestEvent`:
 
-- `MERGE`: a path's end joining another, recognised by its 9-word shape.
-- `SPLIT`: a fork, with its left and right path read from the routine.
+- `MERGE`: a path's end joining another, recognised by its 9-word shape (MP1's have it too).
+- `SPLIT`: a fork, with its left and right path read from the routine (MP2's shape only; MP1's forks so far are each
+  board's own).
 - `STAR`, `BOO`, `BANK`, `SHOP`: by the routine addresses above.
 - `GATE`: by `gate_fns`.
 - `OWN`: anything else, the board's own event, with the routine's address in `fn`.
 
-`combined_board_info` packs all of it into the patch's `GuestBoard`. The two structs' offsets have to match.
+`combined_board_info` packs all of it into the patch's `GuestBoard`. The two structs' offsets have to match. Past the
+events, at 0x64C, are the board's game (`GAME_MP2` 1, `GAME_MP1` 2), at 0x650 its ROM's place in MP3's cartridge space
+and at 0x654 its board models' table.
 
 ### The natives
 
@@ -68,7 +76,7 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 | 0x8F000F4C | `combined_board_slot(game, slot, text)`: board select's board of a guest game in a slot, its text and its guest number. |
 | 0x8F000F50 | `combined_board_pick(guest)`: board select's pick. |
 | 0x8F000F88 | `combined_board_picture(game, slot, dst)`: that board's picture, as an MP3 sprite file. |
-| 0x8F000F54 | `combined_board_message(id, text)`: an MP2 message as MP3's window draws it. |
+| 0x8F000F54 | `combined_board_message(id, text)`: the board's game's message as MP3's window draws it. |
 | 0x8F000F5C | `combined_board_sound(fx)`: MP3's sound effect that plays MP2's effect fx, -1 if it isn't merged. |
 
 0x8F000F58 is the roulette's test (`mp3-patches/roulette.c`); 0x8F000F60 to 0x8F000F7C are free. 0x8F000F80, 0x8F000F84
@@ -77,25 +85,38 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 ## What the patch does with it
 
 - **Spaces.** `MBMasuCreate` reads the guest's board file in place of the host's. Space types MP3 hasn't become blank
-  ones (`guest_space_types`). MP3 places spaces at five times their file's coordinates and MP2 at once, so MP2
-  distances are multiplied by five on a guest board (`WL_UNIT`).
-- **Background.** The guest's background, through MP3's own streaming.
+  ones (`guest_space_types`). MP3 places spaces at five times their file's coordinates and MP2 and MP1 at once, so a
+  guest's distances are multiplied by five on a guest board (`WL_UNIT`, `DK_UNIT`). MP1's board file has a longer
+  header, made MP3's, and space types of its own: its Mini-Game spaces are MP3's Item spaces (where MP1's 1-player
+  minigames play), and its Mushroom spaces ? spaces that give MP3's Mushroom or Poison Mushroom item
+  (`guest_mushroom`), not counted for the ? space star. Its Chance Time and Bowser spaces are ? spaces too, marked with
+  their MP1 kind (`guest_marks`): MP1's own Chance Time and Bowser aren't here yet, so landing on one is only traced
+  (`guest_mp1_space`, trace 27), a hook for them, and isn't counted for the ? space star.
+- **Background.** The guest's background, through MP3's own streaming. MP2's is HVQ-MPS, as MP3's, and is read where
+  it is. MP1's tiles are HVQ 2.0, which MP3's decoder doesn't read, but MP3's board also takes a tile as a picture
+  compressed its own way (a tag other than `HVQS`, a word, then MP3's slide compression of the 64x48 RGBA5551 pixels).
+  So at start `mp1_backgrounds` (`src/boards.cpp`) decodes each tile of an MP1 board's background with MP1's own
+  recompiled decoder (`func_8007FAC0`, `func_8007F54C`, which `tools/build.sh` exports as `mp1_func_...`, the names the
+  Windows build gives them too), run on a memory of its own since its globals sit where MP3's code is, and writes them
+  that way into a background directory after the guest ROMs: MP1's file 0, MP3's own HVQ-MPS tables, then the tiles.
 - **Camera clip.** MP2's backgrounds look from about five times as far as MP3's. At that distance a term of the board
   camera's projection overflows a matrix's 16.16, and every model in that camera draws nowhere. `guest_clip_set`
   halves the near distance.
 - **Paths.** `MERGE` and `SPLIT` become MP3 events (`GuestMerge`, `GuestFork`). A computer player's fork choice takes
   the shorter way to the star.
 - **Stars, Toads, Boos, bank, shop.** These use Chilly's routines at the guest's spaces. Its second Boo is made by
-  `guest_boo2_create`.
+  `guest_boo2_create`. An MP1 board's Boos are MP1's own, which aren't here yet: MP3's Boo isn't put at its Boo places
+  (`guest_mp3_boo`), which are left as they are, and the Boo Bell does nothing there (`MBItemNullExec`).
 - **Baby Bowser.** The Bowser Bomb's Bowser (`mp3-patches/bowser_bomb.c`) walks from Baby Bowser's space, which
-  `combined_baby_bowser_space()` gives for every guest board alike. MP2 keeps Baby Bowser at one of Toad's places and
-  moves him to Toad's last place each time a Star is bought, so his space is the Star space of the Star before the
-  current one in the party's order (the order's last at the party's first Star). He isn't drawn on the board yet.
+  `combined_baby_bowser_space()` gives for every MP2 board alike (an MP1 board's Bomb is Bowser's Chance Time, as on
+  MP3's own). MP2 keeps Baby Bowser at one of Toad's places and moves him to Toad's last place each time a Star is
+  bought, so his space is the Star space of the Star before the current one in the party's order (the order's last at
+  the party's first Star). He isn't drawn on the board yet.
 - **Gates.** `GuestGate` opens with a Skeleton Key.
-- **Models.** The guest's own models load by MP2 data number. `func_8000B108_main` is patched so that a number with
-  `GUEST_DATA` (0x40000000) set is read from the guest's file system. `guest_model(index)` reads MP2's board model
-  table (MP2's `func_80043510`) for a board piece.
-- **Music.** MP2's sequence for the board.
+- **Models.** The guest's own models load by its game's data number. `func_8000B108_main` is patched so that a number
+  with `GUEST_DATA` (0x40000000) set is read from the guest's file system. `guest_model(index)` reads the game's board
+  model table (MP2's `func_80043510`'s, MP1's `MBModelCreate`'s) for a board piece.
+- **Music.** MP2's sequence for the board. MP1's boards have none yet.
 - **Sound effects.** MP3 plays effects from one bank. At the ROM's load, `merge_sfx` (`src/boards.cpp`) adds to it the
   MP2 effects listed in `guest_sounds`, with only the scripts they run and the sounds those name; the waves are read
   from MP2's ROM as they play. The bank's effect and sound sections are read into MP3's audio heap at boot, and only
@@ -106,9 +127,11 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   direction block's forward and back), which take 0x1EE bytes.
 - **Portraits.** A board window shows MP2's speaker's portrait: the event passes the speaker number MP2's code passes
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
-  (`GUEST_PORTRAITS`, ROM 0xCE798, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,
+  (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,
   which sizes it for a portrait. The patch of window.c's `func_8005B7B8_main` then loads the guest's picture in its
   place while `guest_portrait` is set.
+- **Forks.** `guest_choose(left, right)` is MP3's fork choice between two paths, returning the one taken, for a
+  board's own events that end in one (DK's Whomps and gates).
 - **The board's own events.** `guest_events_add` asks `guest_own_event(fn)` for each `OWN` event. It returns the MP3
   port of that MP2 routine, or NULL to leave the event out. A ? space calls `guest_happening` when the board's setup
   sets it, and does nothing otherwise.
@@ -125,16 +148,18 @@ translated line by line. MP3 calls worth knowing:
 | `MBMoveMasuSet` + `MBPlayerPosFixSet(p, 0)` | Put players on a space as MP3 lays out players sharing one. |
 | `WipeCreateOut` / `WipeCreateIn(0, 16)` | Fades, as MP3's own events use them. |
 
-MP2's text is read from its ROM at run time: `mp2_message` reads MP2's message table (0x1142DD0) and maps the few
-bytes where the two games' window codes differ. A 0x11 in the text is MP3's insert 0, so the caller passes the player's
-name. The speaker is MP2's own number for its portrait (Portraits, above); -1 shows none.
+The guest's text is read from its ROM at run time: `guest_message` reads the game's message table and maps the few
+bytes where its window codes differ from MP3's. A 0x11 in MP2's text is MP3's insert 0, so the caller passes the
+player's name; MP1's 0x11 is left out. The speaker is MP2's own number for its portrait (Portraits, above); -1 shows
+none, as an MP1 board's windows do for now.
 
 State a board keeps across turns goes in `GwSystem.boardData`. It is saved with the party and cleared at its start.
-Chilly uses bytes 0 to 3; Western Land keeps its train's station in byte 16. Byte 17 is which board the party plays
-(`GUEST_SAVE_BYTE`): `MB1_SaveInit` writes it at a new party's start (0x80 with the guest's number, 0x80 alone for
-Chilly itself), and `guest_board()` plays the board it names, so a party resumed after the program restarts is on its
-own board whatever board select or `COMBINED_BOARD` says. A 0 there (a party saved before it was kept) plays board
-select's pick.
+Chilly uses bytes 0 to 3. A guest board's own take the bytes below byte 17, and one board plays at a time, so they can
+share: Western Land keeps its train's station in byte 16, DK's Jungle Adventure its Whomps' sides. Byte 17, the last,
+is which board the party plays (`GUEST_SAVE_BYTE`): `MB1_SaveInit` writes it at a new party's start (0x80 with the
+guest's number, 0x80 alone for Chilly itself), and `guest_board()` plays the board it names, so a party resumed after
+the program restarts is on its own board whatever board select or `COMBINED_BOARD` says. A 0 there (a party saved
+before it was kept) plays board select's pick.
 
 ### Western Land
 
@@ -147,6 +172,19 @@ Its train stands at one of three stations. Each station's track is a path, the e
   voices on the block (its 0x42 and 0xFC plus the character) aren't played.
 - **The happening** (`wl_happening`): on a ? space, the train runs forward from its station.
 - **The Hootenanny** (`WlHootenanny`): pay 20 coins; the players are gathered on the space.
+
+### DK's Jungle Adventure
+
+Its own events, as in MP1, with MP1's text. Its Koopa, its Bowser's visit, its Boo and its Chance Time and Bowser
+spaces are MP1's own, which aren't here yet: they are left as hooks (above).
+
+- **Whomps** (`DkWhomp`): three, each standing on one of a fork's two paths (spaces 116, 126 and 133). With 10 coins
+  the player picks a path (`guest_choose`); on the Whomp's, the Whomp asks for 10 coins to step aside, and without
+  them the player takes the other path. Passing the Whomp's path (`DkWhompPass`) moves it to the path just taken.
+- **Gates** (`DkGate`): two, at 122 and 123. With 20 coins the gate sinks and the player picks a path, through it or
+  past it; with fewer, past it.
+- **The boulder** (`dk_happening`): on a ? space, the boulder rolls down its track, and the players on the path below
+  run ahead of it to its end, then stand at the start of the board's path 9.
 
 ## Board select
 
@@ -175,20 +213,26 @@ Environment switches for a run, read in `src/boards.cpp`:
 
 | Variable | Effect |
 |---|---|
-| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it). |
+| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it): `mp2-western-land` (1) or `mp1-dk-jungle-adventure` (2). |
 | `COMBINED_BOARD_START=<space>` | Every player starts one space before that space. |
 | `COMBINED_BOARD_KEY=1` | Everyone starts holding a Skeleton Key. |
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |
-| `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces. Their look stays blue. |
+| `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces, all but one in eight (MP3's hidden blocks need a blue space). Their look stays blue. On an MP1 board, when the start space is a Mushroom, Chance Time or Bowser space, they become that kind: `COMBINED_BOARD_START=45` on DK's Jungle Adventure makes them Mushroom spaces. |
 | `COMBINED_BOARD_BOMB=1` | The first player starts holding a Bowser Bomb, which goes off at the first round's end. |
 | `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr. |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
-waiting players on space 53, on the track of Western Land's first station, for the happening's train to knock off.
+waiting players on space 53, on the track of Western Land's first station, for the happening's train to knock off. On
+DK's Jungle Adventure, `COMBINED_BOARD_START=116` with `COMBINED_BOARD_COINS=1` brings the players to the first Whomp.
 
 ## Not done yet
 
+- MP1's sound effects in its boards' events, and MP1's music for its boards.
+- A guest board's spaces drawn as in its own game (they are drawn as MP3's of the type they play as).
 - Computer players' choices in the events are simpler than MP2's.
-- Baby Bowser isn't drawn on the board (Bowser appears on his space when a Bomb goes off).
-- MP2's other boards and MP1's boards each need their `BoardEntry`, their own events and their slot.
+- Baby Bowser isn't drawn on an MP2 board (Bowser appears on his space when a Bomb goes off).
+- An MP1 board's Chance Time, Bowser, Boo and Koopa: MP1's own, played in MP1, where its spaces and places are left
+  as hooks. An MP1 board's windows show no portrait.
+- MP2's other boards and MP1's other seven each need their `BoardEntry`, their own events and their slot. MP1's boards
+  have no board select slot yet: `COMBINED_BOARD` plays one.
