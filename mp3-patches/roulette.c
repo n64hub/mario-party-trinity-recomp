@@ -8,10 +8,10 @@
 // one of the last ones played of its kind (MP3's history, D_800CC4A0's recentMinigames, as many as MP3 forbids) or
 // one MP3 keeps out of the first turns; MBMgCallListExec turns the cursor, lands, adds the pick to the history and
 // sets GwSystem's minigame_index (GWMgNoSet). A guest's minigame is negative in both (guest_pick): MP3's are 1 to
-// 0x46 and an empty history entry -1, MP2's IDs (0x01 to 0x48) are -0x02 to -0x49 and MP1's (0x03 to 0x37) -0x4C to
-// -0x80, so MP3's own rule keeps a recent one out as it does its own. On landing on one, the minigame_index is the
-// first of MP3's own list of the kind, which its board and results read for the kind, and the natives tell
-// combined.cpp which game's minigame to play.
+// 0x46 and an empty history entry -1, MP2's IDs (0x01 to 0x48) are -0x02 to -0x49 and MP1's (0x00 to 0x37) -0x4A to
+// -0x80 (its 0x00 as its unused 0x01, guest_pick), so MP3's own rule keeps a recent one out as it does its own. On
+// landing on one, the minigame_index is the first of MP3's own list of the kind, which its board and results read for
+// the kind, and the natives tell combined.cpp which game's minigame to play.
 //
 // Each entry has its game's logo at its right, read from that game's ROM (src/logos.cpp's combined_logo): a sprite
 // group of the list's own, each member following its entry's window as it opens, spins and lands (its centre and
@@ -199,7 +199,8 @@ static const Mp2Minigame mp2_duel[] = {
     { 0x40, "\x0BRock\x82 Paper\x82 Mario" },
 };
 
-static const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
+// Not static: mp3-patches/minigame_room.c fills the Mini-Game Room's shelves from these too.
+const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
     switch (kind) {
         case MINIGAME_4P:
             *count = ARRAY_COUNT(mp2_4p);
@@ -224,12 +225,12 @@ static const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
     return NULL;
 }
 
-// MP1's of the 4-player, 1 vs 3 and 2 vs 2 kinds (its others: 1-player, which no MP3 roulette has), by MP1's IDs (its
-// GwSystem's unk_1E, src/combined.cpp's mp1::kind), with their names as MP1's own table spells them (ROM 0xFDBC00's
-// table, in ID order). The 18 MP2 remade are here as MP1's own, beside MP2's versions in MP2's pools: the two play
-// differently, so each version is an entry of its own and a pick of its own (guest_pick), counting against repeats
-// alone. Each is of MP1's kind, which for some is not MP2's (MP2's Battle Hot Bob-omb, Crazy Cutters, Face Lift and
-// Grab Bag are MP1's 4-player ones).
+// MP1's of the 4-player, 1 vs 3 and 2 vs 2 kinds, and its 1-player ones as Item minigames (one player plays, for MP1's
+// coins and no item: src/combined.cpp's handover), by MP1's IDs (its GwSystem's unk_1E, src/combined.cpp's mp1::kind),
+// with their names as MP1's own table spells them (ROM 0xFDBC00's table, in ID order). The 18 MP2 remade are here as
+// MP1's own, beside MP2's versions in MP2's pools: the two play differently, so each version is an entry of its own and
+// a pick of its own (guest_pick), counting against repeats alone. Each is of MP1's kind, which for some is not MP2's
+// (MP2's Battle Hot Bob-omb, Crazy Cutters, Face Lift and Grab Bag are MP1's 4-player ones).
 static const Mp2Minigame mp1_4p[] = {
     { 0x03, "\x0B" "Buried Treasure" },
     { 0x04, "\x0BTreasure Divers" },
@@ -276,7 +277,24 @@ static const Mp2Minigame mp1_2v2[] = {
     { 0x31, "\x0B" "Deep Sea Divers" },
 };
 
-static const Mp2Minigame* mp1_pool(s32 kind, s32* count) {
+static const Mp2Minigame mp1_item[] = {
+    { 0x00, "\x0BMemory Match" },
+    { 0x02, "\x0BSlot Machine" },
+    { 0x05, "\x0BShell Game" },
+    { 0x09, "\x0BPipe Maze" },
+    { 0x0A, "\x0BGhost Guess" },
+    { 0x0C, "\x0BPedal Power" },
+    { 0x0F, "\x0BWhack\x3D" "a\x3DPlant" },
+    { 0x19, "\x0BTeetering Towers" },
+    { 0x1B, "\x0B" "Bumper Ball Maze 1" },
+    { 0x20, "\x0BKnock Block Tower" },
+    { 0x24, "\x0B" "Bumper Ball Maze 2" },
+    { 0x29, "\x0BLimbo Dance" },
+    { 0x35, "\x0B" "Bumper Ball Maze 3" },
+    { 0x36, "\x0B" "Coin Shower Flower" },
+};
+
+const Mp2Minigame* mp1_pool(s32 kind, s32* count) {
     switch (kind) {
         case MINIGAME_4P:
             *count = ARRAY_COUNT(mp1_4p);
@@ -287,20 +305,29 @@ static const Mp2Minigame* mp1_pool(s32 kind, s32* count) {
         case MINIGAME_2V2:
             *count = ARRAY_COUNT(mp1_2v2);
             return mp1_2v2;
+        case MINIGAME_ITEM:
+            *count = ARRAY_COUNT(mp1_item);
+            return mp1_item;
     }
     *count = 0;
     return NULL;
 }
 
 // A pick in the list and the history: MP3's own (its ID, 1 to 0x46), or a guest's, negative, below -1 (MP3's empty
-// history entry): MP2's ID + 1, or MP1's + 0x49.
+// history entry): MP2's ID + 1, or MP1's + 0x49. MP1's 0x00 (Memory Match) would be MP2's 0x48 there, and below MP1's
+// 0x37 the byte has no room: it is MP1's 0x01 instead, which is no minigame.
 #define GAME_MP3 0
 #define GAME_MP1 1
 #define GAME_MP2 2
 #define MP2_PICK_BASE 1
 #define MP1_PICK_BASE 0x49
+#define MP1_MEMORY_MATCH 0x00
+#define MP1_UNUSED 0x01
 
 static s8 guest_pick(s32 game, s32 id) {
+    if (game == GAME_MP1 && id == MP1_MEMORY_MATCH) {
+        id = MP1_UNUSED;
+    }
     return -(id + (game == GAME_MP1 ? MP1_PICK_BASE : MP2_PICK_BASE));
 }
 
@@ -314,7 +341,7 @@ static s32 pick_game(s32 pick) {
 static s32 pick_id(s32 pick) {
     switch (pick_game(pick)) {
         case GAME_MP1:
-            return -pick - MP1_PICK_BASE;
+            return -pick - MP1_PICK_BASE == MP1_UNUSED ? MP1_MEMORY_MATCH : -pick - MP1_PICK_BASE;
         case GAME_MP2:
             return -pick - MP2_PICK_BASE;
     }
