@@ -1191,6 +1191,7 @@ RECOMP_PATCH s32 MBComItemDecide(void) {
 }
 
 // FA250.c's board events.
+event_list_entry* board_space_events(s16 space, s16 activation);
 RECOMP_PATCH s32 MBMasuEventCall(s16 arg0, s16 arg1) {
     event_list_entry *entry;
     Process *proc;
@@ -1211,7 +1212,7 @@ RECOMP_PATCH s32 MBMasuEventCall(s16 arg0, s16 arg1) {
         case -3: entry = D_8010527C_shared_board; break;
         case -4: entry = D_80105280_shared_board; break;
         case -5: entry = D_80105284_shared_board; break;
-        default: entry = MBMasuGet(arg0)->event_list;     break;
+        default: entry = board_space_events(arg0, arg1); break; // boards.c's
     }
 
     ret = 0;

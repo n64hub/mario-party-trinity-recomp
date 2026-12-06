@@ -47,7 +47,7 @@
 //   COMBINED_MP2_MINIGAME   for a test, MP2's minigames played in turn, each for an MP2 one of its kind (4-player, 1 vs
 //                           3, 2 vs 2) the roulette lands on: their IDs, comma- or colon-separated (0x35:0x48: Slot
 //                           Car Derby, Deep Sea Salvage; 0x1B: Bobsled Run)
-//   COMBINED_MP2_ROM        MP2's ROM (marioparty2.us.z64 in the working directory)
+//   COMBINED_MP2_ROM        MP2's ROM, over the one the launcher stored (src/roms.h)
 //   COMBINED_BABY_BOWSER    for a test, Baby Bowser on the board played, for the Bowser Bomb: his space's index, or
 //                           playerN for the space before player N's (1 to 4)
 //   COMBINED_CHARACTERS     the first players' characters as MP3's are handed to a guest's minigame, a digit each, MP3's
@@ -56,7 +56,7 @@
 //   COMBINED_MP1            the roulette's pools, as COMBINED_MP2 for MP1's: 0 MP1 not booted, 1 its minigames with
 //                           the others (1), 2 without MP3's (for a test, with COMBINED_MP2=0 an MP1 one every
 //                           4-player, 1 vs 3 and 2 vs 2 roulette)
-//   COMBINED_MP1_ROM        MP1's ROM (marioparty.us.z64 in the working directory)
+//   COMBINED_MP1_ROM        MP1's ROM, over the one the launcher stored
 //
 // MP1 is in the program when COMBINED_WITH_MP1 is 1, which cmake/inject.cmake sets in both builds (Linux links
 // mp1_all.o, Windows MP1's renamed objects).
@@ -80,6 +80,7 @@
 #include "ultramodern/ultramodern.hpp"
 #include "librecomp/game.hpp"
 #include "librecomp/rsp.hpp"
+#include "roms.h"
 
 extern "C" void mp2_register_overlays();
 extern "C" void mp2_register_patches();
@@ -101,6 +102,8 @@ extern "C" void mp1_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, gpr* s
 extern "C" void __real_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat);
 // MP3's main.cpp's reading of the audio queue (osAiGetLength's): the frames queued less a retrace.
 size_t get_frames_remaining();
+
+void combined_boards_map_roms();
 
 namespace {
     const std::u8string mp2_game_id = u8"marioparty2.n64.us.1.0";
@@ -828,13 +831,8 @@ namespace {
         mp2_register_patches();
         recomp::rsp::set_callbacks({ .get_rsp_microcode = mp2_get_rsp_microcode });
 
-        const char* path = std::getenv("COMBINED_MP2_ROM");
-        std::ifstream file(path != nullptr ? path : "marioparty2.us.z64", std::ios::binary);
-        std::vector<uint8_t> rom((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-        if (rom.size() < 0x1000 || rom[0] != 0x80 || rom[1] != 0x37) {
-            fprintf(stderr, "[combined] MP2's ROM (big-endian .z64) not found: COMBINED_MP2_ROM\n");
-            std::exit(1);
-        }
+        // The one the launcher stored (src/roms.h), or a message box naming the game when it is not there.
+        std::vector<uint8_t> rom = combined_roms::read_guest_or_quit(combined_roms::MP2);
         add_name_pictures(rom);
         guest_voices::append(rom); // grows the ROM: its pointer is taken after
         mp2_rom = rom.data();
@@ -858,14 +856,7 @@ namespace {
         mp1_register_patches();
         recomp::rsp::set_callbacks({ .get_rsp_microcode = mp1_get_rsp_microcode });
 
-        const char* path = std::getenv("COMBINED_MP1_ROM");
-        std::ifstream file(path != nullptr ? path : "marioparty.us.z64", std::ios::binary);
-        std::vector<uint8_t> rom((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-        if (rom.size() < 0x1000 || rom[0] != 0x80 || rom[1] != 0x37) {
-            fprintf(stderr, "[combined] MP1's ROM (big-endian .z64) not found: COMBINED_MP1_ROM\n");
-            std::exit(1);
-        }
-        recomp::set_rom_contents(std::move(rom));
+        recomp::set_rom_contents(combined_roms::read_guest_or_quit(combined_roms::MP1));
     }
 
 #endif
@@ -1092,6 +1083,7 @@ namespace {
         if (slot != 0) {
             return;
         }
+        combined_boards_map_roms(); // src/boards.cpp: MP2's ROM in MP3's cartridge space, once, before MP2's boot
         if (mp2_state == Guest::Off && mp2_enabled) {
             boot_mp2(rdram);
         }
