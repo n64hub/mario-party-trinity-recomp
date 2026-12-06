@@ -91,7 +91,8 @@ static s16 page_board[4];         // each game's board last shown
 static s32 guest_count;           // the shown guest page's boards
 static s32 guest_ids[MAX_SLOTS];
 static char guest_text[MAX_SLOTS][256] __attribute__((aligned(8)));
-static char title_text[32] __attribute__((aligned(8)));
+// The longest title is the logo's L and R, 39 characters and its end (at 32 it ran 8 bytes into the guest board's data).
+static char title_text[48] __attribute__((aligned(8)));
 
 // A guest game's page: its boards' texts and numbers, how many it has.
 static s32 guest_page_read(s32 game) {
