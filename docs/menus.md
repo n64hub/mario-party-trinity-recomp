@@ -51,8 +51,8 @@ has come up in a party.
   mgenter's goto to the stand-in (its instructions 0x70, or itself), `__wrap_mp_survey_goto` calls `room_play`, which
   hands the trip to the guest game as a party's minigame goes (the room's teams; an Item one the first player's, a
   Duel the first two players'; Skip Rules sets the guest's own skip flag) and, when it parks again, sends MP3 back to
-  the room's entry in the overlay history (0x69, event 1), as after MP3's own. Nothing is paid or recorded: the room's
-  players are not a party's.
+  the room's entry in the overlay history (0x69, event 1), as after MP3's own. Nothing is paid: the room's players are
+  not a party's. A record is kept, as below.
 - **Unlocks.** A guest's minigame opens in the room once it has come up in a party: the party path calls
   `minigame_played`, which keeps "MP2 0x25"-style lines in `played_minigames.txt` in the program's settings folder
   (MP3's own unlocks stay in its save; GwCommon is packed, with no room for 100 more bits). The native
@@ -61,8 +61,16 @@ has come up in a party.
   A book not open yet is grey and its window says so ("??? Not played yet..."): MP3's own text for a locked book,
   message 0x4401, is another minigame's blurb, as MP3's glove never stops on one. Text written for MP3 uses its own
   codes for punctuation (? 0xC3, . 0x85, ! 0xC2, comma 0x82, ' 0x5C): an ASCII ? or . crashes its text.
-- **Records.** The guests' minigames keep no records in the room: MP3's records are its own minigames' 10 u16s in
-  GwCommon, and the guests' own record screens are not part of this.
+- **Records.** A guest's minigame that keeps a record in its own game keeps it here: MP1's 8 u16s at 0x800ED102
+  (GwCommon's mgRecord: 0 Bobsled Run, 1-2 Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's toy,
+  5-7 Bumper Ball Maze 1-3, in frames) and MP2's 13 at 0x800F8C62 (1 Bobsled Run, 2 Handcar Havoc, 3 Sky Pilots,
+  4 Mecha-Marathon, 5-7 Slot Car Derby's courses, 8-12 Driver's Ed's; frames, but Mecha-Marathon's yards in the high
+  byte and hundredths in the low). src/combined.cpp's `records` writes the kept ones into the guest's array before
+  each of its minigames (a party's or the room's) and reads it back when it is over, so the guest's own code compares,
+  shows NEW RECORD and sets one as in its own game; the changed ones go into `minigame_records.txt` ("MP2 4 7736"
+  lines) beside `played_minigames.txt`. A slot never set is the guest's own default. The book's window shows it under
+  "From Mario Party N" through the native `combined_room_record(game, id, text)` (0x8F000F8C), which writes it in
+  MP3's records' style (M'SS"hh, or yards with MP3's . 0x85) and answers 0 for a minigame with none.
 - **Testing.** A frame-dump plan: OR in MP3's unlocks (`0x800CC0DC 0x0000FFFF`, `0x800CC0E0 0xFFFFFFFF`,
   `0x800CC0E4 0xFFFFFF00`), into the room from the hub (w, A, a, A), then wait for omovl 0x69 and press A about 15
   times at 1.2-1.5 s: Toad's welcome, "Free-Play Information", the shelves (glove on the Duel shelf), the shelf's

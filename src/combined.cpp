@@ -1343,7 +1343,7 @@ namespace records {
     }
 
     // The room's minigames that keep one: its index, its default (the guest's own), and whether it is Mecha-Marathon's
-    // yards (the yards in the high byte, the tenths in the low, as MP2's Records Bottle shows it) or a time in frames.
+    // yards (the yards in the high byte, its hundredths in the low, as MP2's Records Bottle shows it) or a time in frames.
     struct Book {
         int game;
         int id;
@@ -1381,8 +1381,8 @@ namespace records {
         const uint16_t value = it != kept().end() ? it->second : b.first;
         char out[32];
         if (b.yards) {
-            const uint16_t v = value == 0 ? 0x1400 : value; // MP2 shows an unset one as 20.0
-            std::snprintf(out, sizeof(out), "%d\x85%d yards", v >> 8, v & 0xFF);
+            const uint16_t v = value == 0 ? 0x1400 : value; // MP2 shows an unset one as 20.00
+            std::snprintf(out, sizeof(out), "%d\x85%02d yards", v >> 8, v & 0xFF);
         }
         else {
             const int frames = (int16_t)value < 0 ? 0x7FFF : (int16_t)value;
