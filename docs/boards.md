@@ -166,7 +166,6 @@ waiting players on space 53, on the track of Western Land's first station, for t
 - MP2's direction block for Western Land's train (a random direction stands in), and MP2's sound effects in the
   events.
 - Speakers' portraits in the events' windows.
-- Board select's page titles as each game's logo (they are its name in text).
 - The guest board is not saved with a party: a saved party resumed after the program restarts is on the host.
 - Computer players' choices in the events are simpler than MP2's.
 - MP2's other boards and MP1's boards each need their `BoardEntry`, their own events and their slot.

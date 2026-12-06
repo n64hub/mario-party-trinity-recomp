@@ -29,6 +29,7 @@
 
 #include "recomp.h"
 #include "librecomp/game.hpp"
+#include "mainfs.h"
 #include "roms.h"
 
 extern "C" void mp2_func_80096C10_97810(uint8_t* rdram, recomp_context* ctx);
@@ -44,9 +45,6 @@ namespace {
         bool empty() const { return w <= 0 || h <= 0; }
     };
 
-    // A ROM's bytes from `at`, `n` of them (fewer at its end, none past it).
-    using Reader = std::function<std::vector<uint8_t>(size_t at, size_t n)>;
-
     uint32_t be32(const std::vector<uint8_t>& d, size_t at) {
         return at + 4 > d.size() ? 0 : (uint32_t)d[at] << 24 | d[at + 1] << 16 | d[at + 2] << 8 | d[at + 3];
     }
@@ -54,16 +52,8 @@ namespace {
         return at + 2 > d.size() ? 0 : (uint16_t)(d[at] << 8 | d[at + 1]);
     }
 
-    // A reader of bytes held.
-    Reader held(std::vector<uint8_t> bytes) {
-        auto kept = std::make_shared<std::vector<uint8_t>>(std::move(bytes));
-        return [kept](size_t at, size_t n) {
-            if (at >= kept->size()) {
-                return std::vector<uint8_t>{};
-            }
-            return std::vector<uint8_t>(kept->begin() + at, kept->begin() + std::min(at + n, kept->size()));
-        };
-    }
+    using mainfs::Reader;
+    using mainfs::held;
 
     // A guest's ROM, where its boot reads it from (src/roms.h), or why not in the log.
     Reader guest_rom(combined_roms::Game game) {
@@ -80,58 +70,6 @@ namespace {
         return held(std::vector<uint8_t>(rom.begin(), rom.end()));
     }
 
-    // The data file system the three games share (each main's DataRead's): u32 dirs, u32 offsets from its start; a dir
-    // u32 files, u32 offsets from the dir's start; a file u32 size, u32 compression (0 none, 1 LZSS: all the logos'),
-    // its data. Dir `dir`'s file `f`, decoded, or empty.
-    std::vector<uint8_t> fs_file(const Reader& read, uint32_t fs, uint32_t dir, uint32_t f) {
-        if (dir >= be32(read(fs, 4), 0)) {
-            return {};
-        }
-        const uint32_t d = fs + be32(read(fs + 4 + 4 * dir, 4), 0);
-        if (f >= be32(read(d, 4), 0)) {
-            return {};
-        }
-        const uint32_t at = d + be32(read(d + 4 + 4 * f, 4), 0);
-        const std::vector<uint8_t> head = read(at, 8);
-        const uint32_t size = be32(head, 0), compression = be32(head, 4);
-        if (head.size() < 8 || size > 0x100000) {
-            return {};
-        }
-        if (compression == 0) {
-            std::vector<uint8_t> out = read(at + 8, size);
-            return out.size() == size ? out : std::vector<uint8_t>{};
-        }
-        if (compression != 1) {
-            return {};
-        }
-        const std::vector<uint8_t> src = read(at + 8, size + size / 8 + 16); // LZSS's most
-        std::vector<uint8_t> out;
-        out.reserve(size);
-        uint8_t window[1024]{};
-        size_t w = 0x3BE, i = 0;
-        while (out.size() < size && i < src.size()) {
-            const uint8_t flags = src[i++];
-            for (int bit = 0; bit < 8 && out.size() < size && i < src.size(); bit++) {
-                if (flags & (1 << bit)) {
-                    out.push_back(window[w] = src[i++]);
-                    w = (w + 1) & 0x3FF;
-                    continue;
-                }
-                if (i + 2 > src.size()) {
-                    return {};
-                }
-                const size_t from = src[i] | (src[i + 1] & 0xC0) << 2;
-                const int count = (src[i + 1] & 0x3F) + 3;
-                i += 2;
-                for (int k = 0; k < count; k++) {
-                    out.push_back(window[w] = window[(from + k) & 0x3FF]);
-                    w = (w + 1) & 0x3FF;
-                }
-            }
-        }
-        return out.size() == size ? out : std::vector<uint8_t>{};
-    }
-
     // A sprite file's first image (the games' format: +0x14 u16 width, height, +0x18 u16 format, +0x20 u32 the pixels'
     // offset): its size and pixels' offset if it is of format `format` and whole.
     bool sprite_image(const std::vector<uint8_t>& d, uint16_t format, int bytes_per_pixel, int& w, int& h, size_t& at) {
@@ -145,7 +83,7 @@ namespace {
     constexpr uint16_t RGBA32 = 0x20, I8 = 0x8008;
 
     Image mp3_logo() {
-        const std::vector<uint8_t> d = fs_file(running_rom(), MP3_FS, 0x10, 2);
+        const std::vector<uint8_t> d = mainfs::file(running_rom(), MP3_FS, 0x10, 2);
         Image out;
         size_t at;
         if (!sprite_image(d, RGBA32, 4, out.w, out.h, at)) {
@@ -157,7 +95,7 @@ namespace {
 
     Image mp1_logo() {
         const Reader read = guest_rom(combined_roms::MP1);
-        const std::vector<uint8_t> colour = fs_file(read, MP1_FS, 9, 114), alpha = fs_file(read, MP1_FS, 9, 115);
+        const std::vector<uint8_t> colour = mainfs::file(read, MP1_FS, 9, 114), alpha = mainfs::file(read, MP1_FS, 9, 115);
         Image out;
         int aw, ah;
         size_t at, alpha_at;
@@ -285,7 +223,7 @@ namespace {
         }
         // The patch over the logo's area, without it (patches/title.c's PATCH_*).
         constexpr int X = 28, Y = 29, W = 262, H = 82, DIFFERS = 24;
-        const std::vector<uint8_t> file = fs_file(read, MP2_FS, 0xE, 0x1B);
+        const std::vector<uint8_t> file = mainfs::file(read, MP2_FS, 0xE, 0x1B);
         int pw, ph;
         size_t at;
         if (!sprite_image(file, RGBA32, 4, pw, ph, at) || pw != W || ph != H) {
@@ -482,30 +420,12 @@ extern "C" void combined_logo(uint8_t* rdram, recomp_context* ctx) {
         ctx->r2 = 0;
         return;
     }
-    const uint32_t pixels = 0x2C, size = pixels + (uint32_t)image.w * image.h * 4;
+    const std::vector<uint8_t> file = mainfs::sprite_file(image.w, image.h, image.rgba);
+    const uint32_t size = (uint32_t)file.size();
     ctx->r2 = (gpr)(int32_t)size;
     if ((uint32_t)dst == 0) {
         return;
     }
-    std::vector<uint8_t> file(size);
-    auto u32 = [&](size_t at, uint32_t v) { file[at] = v >> 24; file[at + 1] = v >> 16; file[at + 2] = v >> 8; file[at + 3] = (uint8_t)v; };
-    auto u16 = [&](size_t at, uint16_t v) { file[at] = v >> 8; file[at + 1] = (uint8_t)v; };
-    // The header's words as MP3's own logo file has them: 0x20, the pixels' offset twice, the file's end (where a
-    // palette would be), one image.
-    u32(0x00, 0x20);
-    u32(0x04, pixels);
-    u32(0x08, pixels);
-    u32(0x0C, size);
-    u16(0x10, 1);
-    u16(0x14, (uint16_t)image.w);
-    u16(0x16, (uint16_t)image.h);
-    u16(0x18, 0x20);                 // RGBA32
-    u32(0x20, pixels);               // the image: its pixels, size and centre
-    u16(0x24, (uint16_t)image.w);
-    u16(0x26, (uint16_t)image.h);
-    u16(0x28, (uint16_t)(image.w / 2));
-    u16(0x2A, (uint16_t)(image.h / 2));
-    std::copy(image.rgba.begin(), image.rgba.end(), file.begin() + pixels);
     for (uint32_t i = 0; i < size; i++) {
         MEM_B(i, dst) = (int8_t)file[i];
     }

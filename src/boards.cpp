@@ -31,6 +31,7 @@
 
 #include "recomp.h"
 #include "librecomp/game.hpp"
+#include "mainfs.h"
 #include "roms.h"
 
 #if defined(__linux__)
@@ -150,70 +151,6 @@ namespace {
         return at + 2 > d.size() ? 0 : (uint16_t)(d[at] << 8 | d[at + 1]);
     }
 
-    // A file of a game's main file system (the three games share its form, each main's DataRead's): u32 dirs, u32
-    // offsets from its start; a dir u32 files, u32 offsets from the dir's start; a file u32 size, u32 compression (0
-    // none, 1 LZSS: the board pictures'), its data. Decoded, or empty.
-    std::vector<uint8_t> fs_file(const std::vector<uint8_t>& rom, uint32_t fs, uint32_t dir, uint32_t f) {
-        if (dir >= be32_of(rom, fs)) return {};
-        const uint32_t d = fs + be32_of(rom, fs + 4 + 4 * dir);
-        if (f >= be32_of(rom, d)) return {};
-        const uint32_t at = d + be32_of(rom, d + 4 + 4 * f);
-        const uint32_t size = be32_of(rom, at), compression = be32_of(rom, at + 4);
-        if (at + 8 > rom.size() || size > 0x100000) return {};
-        if (compression == 0) {
-            if (at + 8 + size > rom.size()) return {};
-            return std::vector<uint8_t>(rom.begin() + at + 8, rom.begin() + at + 8 + size);
-        }
-        if (compression != 1) return {};
-        std::vector<uint8_t> out;
-        out.reserve(size);
-        uint8_t window[1024]{};
-        size_t w = 0x3BE, i = at + 8;
-        while (out.size() < size && i < rom.size()) {
-            const uint8_t flags = rom[i++];
-            for (int bit = 0; bit < 8 && out.size() < size && i < rom.size(); bit++) {
-                if (flags & (1 << bit)) {
-                    out.push_back(window[w] = rom[i++]);
-                    w = (w + 1) & 0x3FF;
-                    continue;
-                }
-                if (i + 2 > rom.size()) return {};
-                const size_t from = rom[i] | (rom[i + 1] & 0xC0) << 2;
-                const int count = (rom[i + 1] & 0x3F) + 3;
-                i += 2;
-                for (int k = 0; k < count; k++) {
-                    out.push_back(window[w] = window[(from + k) & 0x3FF]);
-                    w = (w + 1) & 0x3FF;
-                }
-            }
-        }
-        return out.size() == size ? out : std::vector<uint8_t>{};
-    }
-
-    // An MP3 sprite file of one RGBA32 image (as MP3's own logo's, its file 0x10/2), which func_80055810_main makes a
-    // sprite of: the header's words, then the image's pixels, size and centre.
-    std::vector<uint8_t> sprite_file(int w, int h, const std::vector<uint8_t>& rgba) {
-        const uint32_t pixels = 0x2C, size = pixels + (uint32_t)w * h * 4;
-        std::vector<uint8_t> file(size);
-        auto u32 = [&](size_t at, uint32_t v) { file[at] = v >> 24; file[at + 1] = v >> 16; file[at + 2] = v >> 8; file[at + 3] = (uint8_t)v; };
-        auto u16 = [&](size_t at, uint16_t v) { file[at] = v >> 8; file[at + 1] = (uint8_t)v; };
-        u32(0x00, 0x20);
-        u32(0x04, pixels);
-        u32(0x08, pixels);
-        u32(0x0C, size);
-        u16(0x10, 1);
-        u16(0x14, (uint16_t)w);
-        u16(0x16, (uint16_t)h);
-        u16(0x18, 0x20); // RGBA32
-        u32(0x20, pixels);
-        u16(0x24, (uint16_t)w);
-        u16(0x26, (uint16_t)h);
-        u16(0x28, (uint16_t)(w / 2));
-        u16(0x2A, (uint16_t)(h / 2));
-        std::copy(rgba.begin(), rgba.end(), file.begin() + pixels);
-        return file;
-    }
-
     // MP1's (US) boards on board select, in its own order: DK's Jungle Adventure, Peach's Birthday Cake, Yoshi's Tropical
     // Island, Wario's Battle Canyon, Luigi's Engine Room, Mario's Rainbow Castle, Bowser's Magma Mountain, Eternal Star.
     // Each one's text is MP1's board select's, its message (a table at MP1_MESSAGES as MP2's: u32 count, u32 offsets
@@ -264,7 +201,7 @@ namespace {
     }
 
     std::vector<uint8_t> mp1_picture(const std::vector<uint8_t>& rom, int file) {
-        const std::vector<uint8_t> form = fs_file(rom, MP1_MAINFS, 9, file);
+        const std::vector<uint8_t> form = mainfs::file(rom, MP1_MAINFS, 9, file);
         if (form.size() < 12 || std::memcmp(form.data(), "FORM", 4) != 0) return {};
         std::vector<std::pair<size_t, uint32_t>> bmps; // each texture's data and size
         std::map<uint16_t, size_t> palettes;           // each palette's data by its number
@@ -297,7 +234,7 @@ namespace {
                 }
             }
         }
-        return sprite_file(W, H, rgba);
+        return mainfs::sprite_file(W, H, rgba);
     }
 
     // MP1's boards' texts and pictures, read from its ROM at their first use (where its boot reads it), the ROM let go.
@@ -703,7 +640,7 @@ extern "C" void combined_board_picture(uint8_t* rdram, recomp_context* ctx) {
         static bool mp2_read[6];
         if (!mp2_read[slot] && !guest_rom.empty()) {
             mp2_read[slot] = true;
-            mp2_pictures[slot] = fs_file(guest_rom, MP2_MAINFS, 9, slots[slot].picture);
+            mp2_pictures[slot] = mainfs::file(guest_rom, MP2_MAINFS, 9, slots[slot].picture);
             if (mp2_pictures[slot].size() < 0x30) {
                 fprintf(stderr, "[combined] boards: MP2's picture of %s could not be read\n", slots[slot].name);
                 mp2_pictures[slot].clear();

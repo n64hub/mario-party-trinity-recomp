@@ -63,6 +63,10 @@ __asm__(".globl combined_board_slot\n combined_board_slot = 0x8F000F4C\n"
 void* HuMemMemoryAllocTemp(u32 size);
 void HuMemMemoryFreeTemp(void* ptr);
 
+// mp3-patches/logo_title.c's: a game's logo in front of the window, and away.
+s32 logo_title_show(s32 game, s32 x, s32 y, s32 max_w, s32 max_h);
+void logo_title_hide(void);
+
 #define MODE_PARTY 0
 #define MODE_DUEL 1
 #define FLAG_WALUIGIS_ISLAND 0x31
@@ -74,6 +78,9 @@ void HuMemMemoryFreeTemp(void* ptr);
 #define TITLE_Y 0x04
 #define TITLE_W 0xA8
 #define TITLE_H 0x18
+// The game's logo in it, between L and R, a little taller than the window.
+#define LOGO_W 0x70
+#define LOGO_H 0x1E
 
 // The pages, by their game (1 MP1, 2 MP2, 3 MP3), MP1's first, as the games came.
 #define GAME_MP3 3
@@ -95,10 +102,15 @@ static s32 guest_page_read(s32 game) {
     return n;
 }
 
+// The page's game in its window: its logo between L and R, or its name in text if its logo can't be read.
 static void title_set(s16 window, s32 game) {
     char* at = title_text;
     const char* name = game == 1 ? "\x0BMario Party" : game == 2 ? "\x0BMario Party 2" : "\x0BMario Party 3";
     const char* lr = "      L  R";
+    if (logo_title_show(game, TITLE_X + TITLE_W / 2, TITLE_Y + TITLE_H / 2, LOGO_W, LOGO_H) > 0) {
+        name = "\x0B" " L";
+        lr = "                                   R";
+    }
     while (*name != 0) {
         *at++ = *name++;
     }
@@ -336,6 +348,7 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
     }
 
     if (title >= 0) {
+        logo_title_hide();
         func_80061A5C_main(title, 0);
     }
     if (curBoardIndex >= 0) {
