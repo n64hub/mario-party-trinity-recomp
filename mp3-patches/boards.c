@@ -189,24 +189,27 @@ static Object* guest_model(s32 index) {
 //
 // MP1's board file has a longer header (12 bytes: its spaces' count, its paths' count at 4, the offsets of its spaces at
 // 6 and of its paths at 10), made MP3's (8: count, paths, spaces' offset, paths') here; its spaces and paths are MP3's.
-// Its space types are its own: blue, red and the happening are MP3's; its star space MP3's, its Chance Time space MP3's
-// Chance Time, its Bowser space MP3's; its start a space of no kind, as MP2's is. Its Mini-Game spaces are MP3's Item
-// spaces (where MP1's 1-player minigames play, roulette.c). Its Mushroom spaces are ? spaces marked in guest_mushrooms,
-// which GuestHappening answers with MP3's Mushroom or Poison Mushroom item (guest_mushroom).
-static const s8 mp1_space_types[10] = { 0, 1, 2, 6, 4, 14, 5, 0, 4, 12 };
+// Its space types are its own: blue, red and the happening are MP3's; its star space MP3's; its start a space of no
+// kind, as MP2's is. Its Mini-Game spaces are MP3's Item spaces (where MP1's 1-player minigames play, roulette.c). Its
+// Mushroom, Chance Time and Bowser spaces are ? spaces marked with their MP1 kind in guest_marks, which GuestHappening
+// answers: a Mushroom with MP3's Mushroom or Poison Mushroom item (guest_mushroom); a Chance Time or Bowser space with
+// MP1's own (guest_mp1_space), not MP3's, which an MP1 board doesn't have.
+static const s8 mp1_space_types[10] = { 0, 1, 2, 6, 4, 14, 4, 0, 4, 4 };
+#define MP1_CHANCE 6
 #define MP1_MUSHROOM 8
-static u32 guest_mushrooms[16]; // a bit a space: an MP1 Mushroom space
+#define MP1_BOWSER 9
+static u8 guest_marks[512]; // a space's MP1 kind where it isn't what MP3's type says: a Mushroom, Chance or Bowser one
 
-static s32 guest_is_mushroom(s32 masu) {
-    return masu >= 0 && masu < 512 && (guest_mushrooms[masu >> 5] & (1u << (masu & 31))) != 0;
+static s32 guest_mark(s32 masu) {
+    return masu >= 0 && masu < 512 ? guest_marks[masu] : 0;
 }
 
 static void guest_space_types(GuestBoard* g, u16* data) {
     u16* space;
     s32 i;
 
-    for (i = 0; i < 16; i++) {
-        guest_mushrooms[i] = 0;
+    for (i = 0; i < 512; i++) {
+        guest_marks[i] = 0;
     }
     if (g->game == GAME_MP1) {
         data[1] = data[2];
@@ -214,8 +217,8 @@ static void guest_space_types(GuestBoard* g, u16* data) {
         data[3] = data[5];
         space = (u16*)((u8*)data + data[2]);
         for (i = 0; i < data[0]; i++, space += 8) {
-            if (space[1] == MP1_MUSHROOM && i < 512) {
-                guest_mushrooms[i >> 5] |= 1u << (i & 31);
+            if ((space[1] == MP1_MUSHROOM || space[1] == MP1_CHANCE || space[1] == MP1_BOWSER) && i < 512) {
+                guest_marks[i] = space[1];
             }
             space[1] = space[1] < 10 ? mp1_space_types[space[1]] : 0;
         }
@@ -594,14 +597,32 @@ static void guest_mushroom(void) {
     func_800F76A4_shared_board(1);
 }
 
-// A ? space: the guest's own happening where it is ported (its setup sets it), else nothing. An MP1 Mushroom space is
-// one too, for its item.
+// An MP1 Chance Time or Bowser space: MP1's own Chance Time (played in MP1, as its minigames are) or MP1's Bowser,
+// neither here yet, and not MP3's. Its hook: the landing is traced (27: the space, the player, its MP1 kind) and
+// nothing else happens. MP3 counted it for the ? space star, as a ? space; it is not one, so the count is taken back.
+static void guest_mp1_space(s32 kind) {
+    s32 p = GwSystem.current_player_index;
+
+    if (GwPlayer[p].stats.prize.hatenaPrize > 0) {
+        GwPlayer[p].stats.prize.hatenaPrize--;
+    }
+    combined_board_trace(27, MBMasuCurGet(), p, kind);
+}
+
+// A ? space: the guest's own happening where it is ported (its setup sets it), else nothing. An MP1 Mushroom, Chance
+// Time or Bowser space is one too, for its own.
 static void (*guest_happening)(void);
 
 static void GuestHappening(void) {
+    s32 mark = guest_mark(MBMasuCurGet());
+
     combined_board_trace(16, MBMasuCurGet(), GwSystem.current_player_index, guest_happening != NULL);
-    if (guest_is_mushroom(MBMasuCurGet())) {
+    if (mark == MP1_MUSHROOM) {
         guest_mushroom();
+        return;
+    }
+    if (mark != 0) {
+        guest_mp1_space(mark);
         return;
     }
     if (guest_happening != NULL) {
@@ -783,6 +804,14 @@ static void GuestGate(void) {
 
 static void (*guest_own_event(u32 fn))(void);
 
+// Whether the guest board has MP3's Boo at its own: an MP2 board's Boos are MP3's, an MP1 board's MP1's own, which
+// aren't here yet (their spaces are left as they are, a hook; the Boo Bell does nothing there, MBItemNullExec).
+s32 MBItemNullExec(void);
+
+static s32 guest_mp3_boo(GuestBoard* g) {
+    return g->game != GAME_MP1 && g->boos > 0;
+}
+
 static void guest_events_add(GuestBoard* g) {
     event_list_entry* list = guest_lists;
     event_table_entry* table = guest_table;
@@ -836,9 +865,13 @@ static void guest_events_add(GuestBoard* g) {
                     list->execution_type = 1;
                     list->event_fn = MB1Ev_StarMasu;
                     break;
+                case BOO:
+                    if (!guest_mp3_boo(g)) {
+                        continue; // MP1's Boo, not MP3's: its hook (to come)
+                    }
+                    // fallthrough
                 case BANK:
                 case SHOP:
-                case BOO:
                     list->activation_type = 1;
                     list->execution_type = 1;
                     list->event_fn = e->kind == BANK ? GuestBank : e->kind == SHOP ? GuestShop : GuestBoo;
@@ -1870,6 +1903,9 @@ static void guest_object_setup(GuestBoard* g) {
     guest_clip_set();
     guest_blocks_set();
     item_hooks_set();
+    if (!guest_mp3_boo(g)) {
+        MBItemHookSet(0, (void (*)())MBItemNullExec); // the Boo Bell: no MP3 Boo here (guest_mp3_boo)
+    }
 
     // The guest's stars and their Toads in Chilly Waters' tables, the places past its last its last's.
     for (i = 0; i < STAR_POSITIONS_TOTAL; i++) {
@@ -1880,7 +1916,7 @@ static void guest_object_setup(GuestBoard* g) {
         D_8011D334_ChillyWaters[i][1] = 0;
         MBMasuTypeSet(mb1ev_StarMasu[i], 0);
     }
-    if (g->boos > 0) {
+    if (guest_mp3_boo(g)) {
         D_8011D39C_ChillyWaters[0] = g->booMasu[0];
     }
     for (i = 0; i < 2; i++) {
@@ -1896,7 +1932,7 @@ static void guest_object_setup(GuestBoard* g) {
     }
     MB1Ev_StarMasuInit();
     MB1_StarGuideCreateAll();
-    if (g->boos > 0) {
+    if (guest_mp3_boo(g)) {
         MB1_TeresaGuideCreateAll();
         guest_boo2_create(g);
     }
