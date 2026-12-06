@@ -40,6 +40,11 @@
 #include <unistd.h>
 #endif
 
+// MP1's background decoder (its HVQ 2.0 tiles; MP3's boards' are HVQ-MPS, another), recompiled: its setup and a tile's
+// decode (code, RGBA5551 out, the row's width in pixels, a work buffer). tools/build.sh names them so.
+extern "C" void mp1_func_8007FAC0(uint8_t* rdram, recomp_context* ctx);
+extern "C" void mp1_func_8007F54C(uint8_t* rdram, recomp_context* ctx);
+
 namespace {
     // A guest game (US): its ROM, its place in MP3's cartridge space, and where in it are its file system, its
     // backgrounds, its messages (a table of offsets in an uncompressed bank, each a size and its text), its board
@@ -428,6 +433,161 @@ namespace {
     }
 }
 
+namespace {
+    // An MP1 board's background, as MP3 draws it. MP1's tiles are HVQ 2.0, which MP3's decoder doesn't read, but MP3's
+    // board also takes a tile as a compressed picture (FA250.c's func_800E6CF8: a tag other than "HVQS", a word, then
+    // MP3's slide compression of its 64x48 RGBA5551 pixels). So each tile is decoded here, once, by MP1's own
+    // recompiled decoder, which runs on a memory of its own (its globals are where MP3's code is in MP3's), and
+    // written that way into a background directory of the board's own after the guest ROMs: MP1's file 0 (its size,
+    // camera and tile counts, the format MP3's is), MP3's own HVQ-MPS tables (which its decoder sets up from whatever
+    // tile is drawn), then the tiles in MP1's order, which is MP3's.
+    uint32_t board_bg[sizeof(boards) / sizeof(boards[0])]; // a board's own background directory's file system, 0 none
+    constexpr uint32_t MP3_HVQ_FS = 0x0128CC60; // MP3's hvq_data_ROM_START
+
+    // MP3's slide compression of data (a back reference is 2 bytes: its length - 2 in 4 bits, or 0 and a byte of
+    // length - 18, and its distance - 1 in 12; a word of 32 flags, the first the highest, 1 for a literal byte).
+    std::vector<uint8_t> slide(const std::vector<uint8_t>& data) {
+        std::vector<uint8_t> out;
+        const size_t n = data.size();
+        std::vector<int> head(1 << 12, -1), prev(n, -1);
+        auto hash = [&](size_t i) { return ((data[i] << 8) ^ (data[i + 1] << 4) ^ data[i + 2]) & 0xFFF; };
+        size_t flags_at = 0;
+        int flag_bits = 0;
+        uint32_t flags = 0;
+        auto flag = [&](bool literal) {
+            if (flag_bits == 0) {
+                flags_at = out.size();
+                out.insert(out.end(), 4, 0);
+                flags = 0;
+            }
+            if (literal) flags |= 0x80000000u >> flag_bits;
+            if (++flag_bits == 32) flag_bits = 0;
+            for (int b = 0; b < 4; b++) out[flags_at + b] = (uint8_t)(flags >> (24 - 8 * b));
+        };
+        for (size_t i = 0; i < n;) {
+            size_t best = 0, best_dist = 0;
+            if (i + 3 <= n) {
+                const size_t limit = std::min<size_t>(0x111, n - i);
+                int tries = 64;
+                for (int j = head[hash(i)]; j >= 0 && i - j <= 0x1000 && tries-- > 0; j = prev[j]) {
+                    size_t len = 0;
+                    while (len < limit && data[j + len] == data[i + len]) len++;
+                    if (len > best) { best = len; best_dist = i - j; }
+                    if (best == limit) break;
+                }
+            }
+            const size_t step = best >= 3 ? best : 1;
+            if (best >= 3) {
+                flag(false);
+                const uint32_t d = (uint32_t)best_dist - 1;
+                if (best <= 17) {
+                    out.push_back((uint8_t)(((best - 2) << 4) | (d >> 8)));
+                    out.push_back((uint8_t)d);
+                } else {
+                    out.push_back((uint8_t)(d >> 8));
+                    out.push_back((uint8_t)d);
+                    out.push_back((uint8_t)(best - 0x12));
+                }
+            } else {
+                flag(true);
+                out.push_back(data[i]);
+            }
+            for (size_t k = 0; k < step; k++, i++) {
+                if (i + 3 <= n) {
+                    const int h = hash(i);
+                    prev[i] = head[h];
+                    head[h] = (int)i;
+                }
+            }
+        }
+        return out;
+    }
+
+    // MP1's board backgrounds, each into a directory of its own put at rom's end.
+    void mp1_backgrounds(std::vector<uint8_t>& rom) {
+        const Guest& g = guests[G_MP1];
+        if (g.rom.empty()) return;
+        auto w = [&](uint32_t at) { return word(g, at); };
+        // MP1's decoder's memory, as the recompiled code reads it (0x80000000 at its start; words in the host's order).
+        constexpr uint32_t K0 = 0x80000000, CODE = 0x80400000, OUT = 0x80500000, WORK = 0x80510000, STACK = 0x807FFF00;
+        std::vector<uint8_t> mem(0x800000, 0);
+        auto call = [&](void (*fn)(uint8_t*, recomp_context*), uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3) {
+            recomp_context ctx{};
+            ctx.f_odd = &ctx.f0.u32h;
+            ctx.r29 = (gpr)(int64_t)(int32_t)STACK;
+            ctx.r4 = (gpr)(int64_t)(int32_t)a0;
+            ctx.r5 = (gpr)(int64_t)(int32_t)a1;
+            ctx.r6 = (gpr)(int64_t)(int32_t)a2;
+            ctx.r7 = (gpr)(int64_t)(int32_t)a3;
+            fn(mem.data(), &ctx);
+        };
+        call(mp1_func_8007FAC0, 0, 0, 0, 0);
+
+        const uint32_t mps_dir = MP3_HVQ_FS + get32(rom, MP3_HVQ_FS + 4);
+        const uint32_t mps = mps_dir + get32(rom, mps_dir + 8), mps_size = get32(rom, mps_dir + 12) - get32(rom, mps_dir + 8);
+        if (get32(rom, mps) != 0x4856512D || mps_size > 0x10000) { // "HVQ-"
+            fprintf(stderr, "[combined] boards: MP3's HVQ-MPS tables aren't where expected; MP1's backgrounds not drawn\n");
+            return;
+        }
+        for (int i = 0; i < board_count; i++) {
+            const BoardEntry& b = boards[i];
+            if (b.game != G_MP1) continue;
+            const uint32_t dir = g.hvqfs + w(g.hvqfs + 4 + 4 * b.bg);
+            const uint32_t meta = dir + w(dir + 4), meta_size = w(dir + 8) - w(dir + 4);
+            const uint32_t tiles = w(meta + 8) * w(meta + 12);
+            if (meta_size < 0x30 || meta_size > 0x100 || w(meta) != 64 || w(meta + 4) != 48 || tiles == 0 ||
+                tiles > 1024 || w(dir) < tiles + 2) {
+                fprintf(stderr, "[combined] boards: %s's background isn't MP1's kind; not drawn\n", b.name);
+                continue;
+            }
+            std::vector<std::vector<uint8_t>> files;
+            files.emplace_back(g.rom.begin() + meta, g.rom.begin() + meta + meta_size);
+            files.emplace_back(rom.begin() + mps, rom.begin() + mps + mps_size);
+            int odd = 0;
+            for (uint32_t t = 0; t < tiles; t++) {
+                const uint32_t at = dir + w(dir + 8 + 4 * t), size = w(dir + 12 + 4 * t) - w(dir + 8 + 4 * t);
+                std::vector<uint8_t> pixels(0x1800, 0);
+                if (size >= 0x40 && size < OUT - CODE && at + size <= g.rom.size() && w(at) == 0x48565120 && // "HVQ "
+                    (w(at + 16) >> 16) == 64 && (w(at + 16) & 0xFFFF) == 48) {
+                    for (uint32_t k = 0; k < size; k++) mem[(CODE - K0 + k) ^ 3] = g.rom[at + k];
+                    call(mp1_func_8007F54C, CODE, OUT, 64, WORK);
+                    for (uint32_t k = 0; k < 64 * 48; k++) {
+                        // MP1 leaves the alpha bit clear (its background is drawn opaque); MP3's is set.
+                        const uint16_t c = *(uint16_t*)&mem[(OUT - K0 + 2 * k) ^ 2] | 1;
+                        pixels[2 * k] = (uint8_t)(c >> 8);
+                        pixels[2 * k + 1] = (uint8_t)c;
+                    }
+                } else {
+                    odd++;
+                }
+                std::vector<uint8_t> file = { 'S', 'L', 'I', 'D', 0, 0, 0x18, 0 };
+                const auto packed = slide(pixels);
+                file.insert(file.end(), packed.begin(), packed.end());
+                files.push_back(std::move(file));
+            }
+            // The file system (one directory), the directory (its count, then each file's offset and the end's).
+            const uint32_t fs = (uint32_t)((rom.size() + 15) & ~size_t(15));
+            const uint32_t count = (uint32_t)files.size();
+            uint32_t at = (16 + 4 * (count + 2) + 15) & ~15u;
+            std::vector<uint32_t> offsets;
+            for (const auto& f : files) {
+                offsets.push_back(at);
+                at = (at + (uint32_t)f.size() + 15) & ~15u;
+            }
+            offsets.push_back(at);
+            rom.resize(fs + 16 + at, 0);
+            put32(rom, fs, 1);
+            put32(rom, fs + 4, 16);
+            put32(rom, fs + 16, count + 1); // as the games count: the files and the end
+            for (uint32_t k = 0; k <= count; k++) put32(rom, fs + 16 + 4 + 4 * k, offsets[k]);
+            for (uint32_t k = 0; k < count; k++) std::memcpy(rom.data() + fs + 16 + offsets[k], files[k].data(), files[k].size());
+            board_bg[i] = fs;
+            fprintf(stderr, "[combined] boards: %s's background: %u tiles decoded (%d not MP1's kind), %u bytes at 0x%08X\n",
+                b.name, tiles, odd, at, fs);
+        }
+    }
+}
+
 // Maps MP2's and MP1's ROMs into MP3's cartridge space (on MP3's game thread, with MP3's slot in place, before any
 // board). A game whose ROM isn't here has no boards to play; the other's still play.
 void combined_boards_map_roms() {
@@ -456,6 +616,7 @@ void combined_boards_map_roms() {
         if (!g.rom.empty()) std::memcpy(rom.data() + g.base, g.rom.data(), g.rom.size());
     }
     merge_music(rom);
+    mp1_backgrounds(rom);
     recomp::set_rom_contents(std::move(rom));
 
     if (const char* board = std::getenv("COMBINED_BOARD")) {
@@ -553,9 +714,10 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     auto h = [&](int offset, int16_t value) { MEM_H(offset, out) = value; };
     auto half = [&](uint32_t a) { return ::half(g, a); };
 
-    MEM_W(0x00, out) = g.base + g.hvqfs;
+    const uint32_t own_bg = board_bg[chosen - 1];
+    MEM_W(0x00, out) = own_bg != 0 ? own_bg : g.base + g.hvqfs;
     MEM_W(0x04, out) = g.base + g.mainfs;
-    h(0x08, b.bg);
+    h(0x08, own_bg != 0 ? 0 : b.bg);
     h(0x0A, g.board_dir);
     h(0x0C, b.board_file);
     h(0x0E, b.star_count);

@@ -28,7 +28,7 @@ step() { echo "== $* ($(date +%T))"; }
 # main.cpp linked into one object, build/<p>_all.o, its own names made local and the five combined.cpp calls renamed
 # <p>_* (the comments in it say how). MP2 is p=mp2, MP1 p=mp1.
 guest() {
-    local dir=lib/$1 target=$2 p=$3 name=$4
+    local dir=lib/$1 target=$2 p=$3 name=$4 exports=${5:-}
     step "$name: recompile and build"
     (cd $dir && bash tools/recompile.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)
     cmake -S $dir -B $dir/build/combined "${cc_args[@]}" > build/$p-cmake.log 2>&1 || { tail -20 build/$p-cmake.log; exit 1; }
@@ -61,6 +61,13 @@ guest() {
         renames+=(--redefine-sym "$sym=${p}_$name_")
         echo "  $sym -> ${p}_$name_"
     done
+    # The game's own functions src/ calls by name (recompiled code, C names), each <p>_<name> as on Windows.
+    for name_ in $exports; do
+        nm --defined-only build/${p}_raw.o | awk '$2 == "T" { print $3 }' | grep -qx "$name_" ||
+            { echo "${p}_all.o: no function '$name_'"; exit 1; }
+        renames+=(--redefine-sym "$name_=${p}_$name_")
+        echo "  $name_ -> ${p}_$name_"
+    done
     objcopy "${renames[@]}" build/${p}_raw.o build/${p}_renamed.o
     # Every other strong name of the game's own made local, and its weak C names (the recompiled code's,
     # recomp_entrypoint's kind) but the compiler's own (DW.ref.__gxx_personality_v0, __*), which libstdc++ shares. Weak
@@ -74,7 +81,8 @@ guest() {
 }
 
 guest mario-party-2-recomp MarioParty2Recompiled mp2 MP2
-guest mario-party-recomp MarioPartyRecompiled mp1 MP1
+# MP1's background decoder (HVQ 2.0), which src/boards.cpp runs to draw an MP1 board's background in MP3.
+guest mario-party-recomp MarioPartyRecompiled mp1 MP1 "func_8007FAC0 func_8007F54C"
 
 step "MP3: recompile"
 mp3=lib/mario-party-3-recomp
