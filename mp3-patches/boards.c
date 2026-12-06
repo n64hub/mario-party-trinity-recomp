@@ -905,23 +905,12 @@ static void guest_events_add(GuestBoard* g) {
     MBMasuEventTblAdd(guest_table);
 }
 
-// Hidden blocks: on the guest's blue spaces, as many as MP3 keeps (31 of them, spread over the board).
-static s16 guest_blocks[32];
+// Hidden blocks: on any of the guest's blue spaces. MBMasuBlockTblSet's table is the spaces MP3 keeps them off
+// (MBMasuBlockGet counts the blue spaces less those, and picks one of the rest), and a guest board keeps them off none:
+// with its blue spaces listed there, a board of 31 or fewer would have nowhere left to hide one.
+static s16 guest_blocks[1] = { -1 };
 
 static void guest_blocks_set(void) {
-    s32 blue = 0;
-    s32 n = 0;
-    s32 i;
-
-    for (i = 0; i < gTotalSpaces; i++) {
-        blue += MBMasuGet(i)->space_type == 1;
-    }
-    for (i = 0; i < gTotalSpaces && n < 31; i++) {
-        if (MBMasuGet(i)->space_type == 1 && (blue <= 31 || (i % ((blue + 30) / 31)) == 0)) {
-            guest_blocks[n++] = i;
-        }
-    }
-    guest_blocks[n] = -1;
     MBMasuBlockTblSet(guest_blocks);
 }
 
@@ -1788,7 +1777,7 @@ static s32 space_place(s16 space, s32* link, s32* i) {
     return 0;
 }
 
-// A test's ? spaces (COMBINED_BOARD_HAPPEN): every blue space a ? one, and of the start space's MP1 kind where it is a
+// A test's ? spaces (COMBINED_BOARD_HAPPEN): the blue spaces ? ones, and of the start space's MP1 kind where it is a
 // Mushroom, Chance Time or Bowser one. At every setup, as each reads the board's spaces again.
 static void test_happen(GuestBoard* g) {
     s32 mark;
@@ -1799,7 +1788,7 @@ static void test_happen(GuestBoard* g) {
     }
     mark = guest_mark(g->testStart & 0xFFF);
     for (j = 0; j < gTotalSpaces; j++) {
-        if (MBMasuGet(j)->space_type == 1) {
+        if (MBMasuGet(j)->space_type == 1 && j % 8 != 0) { // one in eight stays blue: the hidden blocks need one
             MBMasuGet(j)->space_type = 4;
             if (j < 512) {
                 guest_marks[j] = mark;
