@@ -8,11 +8,9 @@
 // (GwPlayer[4], the dice's and MBKSuitCreate's own fifth, remnants of MP2's), junctions at random and passing no
 // event, takes all the coins of each player he passes, and is gone, and every Bomb with him.
 //
-// Only a board with a Baby Bowser has a place for him to appear: MP2's, whose space for him
-// combined_baby_bowser_space() gives (mp3-patches/boards.c: the space of the Star before the current one). On any other
-// board (MP1's and MP3's) Bowser hosts his own Chance Time instead, played in MP2 as its minigames are
-// (mp3-patches/chance_time.c), the first player holding a Bomb as the one on the space, and every Bomb goes with it.
-// COMBINED_BABY_BOWSER (src/combined.cpp) puts him on an MP3 board for a test.
+// The Bomb is on MP2's boards only, the boards with a Baby Bowser, whose space for him combined_baby_bowser_space()
+// gives (mp3-patches/boards.c: the space of the Star before the current one): no other board hands it out
+// (mp3-patches/items.c). COMBINED_BABY_BOWSER (src/combined.cpp) puts him on an MP3 board for a test.
 //
 // MP3's tables of items (icons, the menu's functions, the descriptions) end at 19 or 20, so the functions that read
 // them for a player's item are lib/marioparty3's (src/overlays/ovl_80_shared_board: F5E80.c's MBItemSel and
@@ -50,9 +48,6 @@
 // place for Baby Bowser on a board without one: -1 none, a space, or -2 - p one space before player p's.
 s32 combined_baby_bowser_test(void);
 __asm__(".globl combined_baby_bowser_test\n combined_baby_bowser_test = 0x8F000F08\n");
-
-// mp3-patches/chance_time.c's: Bowser's Chance Time, played in MP2, for player holder. 0 if it was not played.
-s32 combined_bowser_chance_time(s32 holder);
 
 // mp3-patches/boards.c's: Baby Bowser's space on the board played, -1 on a board without him.
 s16 combined_baby_bowser_space(void);
@@ -130,13 +125,6 @@ static const char bomb_desc[] = "\x0B" "Baby Bowser turns into Bowser\x0A"
                                 "at the end of the turn\x82 and he\x0A"
                                 "takes all the coins of everyone\x0A"
                                 "he passes\xC2";
-// On a board with no Baby Bowser, Bowser hosts his own Chance Time (mp3-patches/chance_time.c).
-static const char bomb_desc_chance_time[] = "\x0B" "At the end of the turn\x82 Bowser\x0A"
-                                            "hosts his own Chance Time\x82 and\x0A"
-                                            "his blocks decide who gives\x0A"
-                                            "what to whom\xC2";
-static const char bomb_chance_time_line[] = "\x0B" "Bwahaha\xC2 No Baby Bowser here\x82\x0A"
-                                            "so it\x5Cs my own Chance Time\xC2";
 static const char bomb_by_itself[] = "\x0B" "The Bowser Bomb goes off by itself\x0A"
                                      "at the end of the turn\xC2";
 static const char bomb_baby_bowser[] = "\x0B" "What\x5Cs this\xC2 A Bowser Bomb\xC2\x0A"
@@ -218,16 +206,12 @@ static void bomb_go_off(void) {
     s16 at;
     s8 link, idx;
     s32 held = 0;
-    s32 holder = -1;
     s32 i, j;
 
     for (i = 0; i < 4; i++) {
         for (j = 0; j < 3; j++) {
             if (GwPlayer[i].itemNo[j] == BOMB_ID) {
                 held = 1;
-                if (holder < 0) {
-                    holder = i;
-                }
             }
         }
     }
@@ -236,12 +220,7 @@ static void bomb_go_off(void) {
     }
     at = baby_bowser_space();
     if (at < 0) {
-        // No Baby Bowser: Bowser's Chance Time, the first player holding a Bomb its one on the space. The Bombs stay
-        // if it could not be played.
-        MBDlgWinExec(CHAR_BOWSER, (s32)(u32)bomb_chance_time_line);
-        if (!combined_bowser_chance_time(holder)) {
-            return;
-        }
+        return; // no Baby Bowser: only MP2's boards hand the Bomb out, so it waits for a board with him
     }
     for (i = 0; i < 4; i++) {
         for (j = 0; j < 3; j++) {
@@ -253,9 +232,6 @@ static void bomb_go_off(void) {
         // Its status box's icons, the Bomb's gone, as MP3 does after an item's used
         // (MP3 refreshes only the current player's, CUR_PLAYER; the Bomb leaves every box).
         MBStatusItemIconSprReinit(i);
-    }
-    if (at < 0) {
-        return;
     }
 
     saved_player = GwSystem.current_player_index;
@@ -540,7 +516,7 @@ static s32 desc_picture(s32 item) {
 }
 
 static s32 desc_text(s32 item) {
-    return item == BOMB_ID ? (s32)(u32)(baby_bowser_space() < 0 ? bomb_desc_chance_time : bomb_desc)
+    return item == BOMB_ID ? (s32)(u32)bomb_desc
                            : D_801010F8_shared_board[item];
 }
 
@@ -1194,6 +1170,10 @@ RECOMP_PATCH s32 MBComItemDecide(void) {
 
 // FA250.c's board events.
 event_list_entry* board_space_events(s16 space, s16 activation);
+// boards.c's: MP1's Event Block, found where a player lands on its space (after the space's own events, as MP1's).
+void mp1_event_block_land(s16 space);
+// boards.c's: what MP1's block a roll was does, after the roll and before the walk.
+void mp1_block_after(void);
 RECOMP_PATCH s32 MBMasuEventCall(s16 arg0, s16 arg1) {
     event_list_entry *entry;
     Process *proc;
@@ -1239,6 +1219,12 @@ RECOMP_PATCH s32 MBMasuEventCall(s16 arg0, s16 arg1) {
             }
             entry++;
         }
+    }
+    if (arg1 == 3 && arg0 >= 0) {
+        mp1_event_block_land(arg0);
+    }
+    if (arg1 == 9) {
+        mp1_block_after();
     }
 
     MBMasuCurSet(prevSpace);

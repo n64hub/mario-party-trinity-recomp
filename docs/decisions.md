@@ -22,7 +22,7 @@ group.
 
 ## Minigames
 
-10. Every MP1 and MP2 minigame is in MP3's roulette of its kind (4-player, 1 vs 3, 2 vs 2, Battle, Item, Duel), under its own name, and plays in its own game.
+10. Every MP1 and MP2 minigame is in MP3's roulette of its kind (4-player, 1 vs 3, 2 vs 2, Battle, Item, Duel), under its own name, and plays in its own game. Battle and Duel are their own sets (MP2's and MP3's; MP1 has none) and draw nothing from the 4-player or 2 vs 2 pools.
 11. The 18 minigames MP2 remade from MP1 are in twice, MP1's version and MP2's, each in its own game's kind.
 12. Each roulette entry shows its game's logo, which is also what tells the two versions apart.
 13. Picking is MP3's own, with no weighting by game, so MP3's own minigames come up about a third of the time. MP3's rule against recent repeats counts each version on its own.
@@ -44,15 +44,15 @@ group.
 26. An MP1 Mushroom space rolls Mushroom or Poison Mushroom as in MP1, but gives it as MP3's item to keep rather than using it on the spot.
 27. MP1's 1-player space and MP3's Item space each keep their own look but do the same thing: one roulette of MP1's 1-player games (which pay coins) and the item games, MP3's and MP2's (which pay items). ⚠ Built for MP3's boards; MP1's boards in progress.
 28. A board's Chance Time is its own game's, played in that game's code: MP1's on MP1's boards, MP2's on MP2's. ⚠ Not built; MP2's Chance Time is in the program, MP1's not yet.
-29. Bowser Bomb: it is held, and goes off at the end of the round. On an MP2 board, Bowser comes from Baby Bowser's space, rolls three dice and takes the coins of everyone he passes. It is only on MP2's boards (35). ⚠ Off MP2's boards it still brings MP2's Chance Time today; that goes.
+29. Bowser Bomb: it is held, and goes off at the end of the round. On an MP2 board, Bowser comes from Baby Bowser's space, rolls three dice and takes the coins of everyone he passes. It is only on MP2's boards (35).
 30. Rejected for the Bomb: Bowser appearing at the old Star, at a random Star space or at the holder's space, and adding Baby Bowser to MP1's and MP3's boards.
 31. A guest board runs inside one of MP3's own boards (Chilly Waters), with that board's map and spaces swapped for the guest's. At a fork, a computer player takes the shorter way to the Star.
-32. A saved party remembers which guest board it is on, so resuming after a restart does not drop it onto Chilly Waters. ⚠ In progress.
+32. A saved party remembers which guest board it is on, so resuming after a restart does not drop it onto Chilly Waters.
 33. MP2's other five boards are rebuilt one at a time, after what every guest board needs (saving, portraits, MP2's sounds), with MP1's eight boards alongside.
 34. A board's own characters are its own game's: on an MP1 board, MP1's Bowser, Boo and Chance Time at their own spaces and places; on an MP2 board, MP2's. Not MP3's. ⚠ Not built; Western Land uses MP3's Boo, Star and bank today.
-35. Items a board can't use are left out of its prizes: Koopa Kard with no bank, Cellular Shopper with no shop, Skeleton Key with few gates, the Lamps where the Star doesn't move. The Bowser Bomb is only on MP2's boards. ⚠ Not built.
-36. Hidden blocks are each board's own game's. MP1's boards: MP1's Event Block, hidden on a space (Koopa gives 20 coins, Boo steals coins or a Star, Bowser takes 20 coins). MP2's boards: MP2's two (20 coins, a Star) when Bonus is on. ⚠ Not built.
-37. Party setup, beside the number of rounds and Bonus, has a board's own game's extras. On MP1's boards: the Event Block, on by default; the Speed and Slow dice, the Warp, Plus and Minus blocks, and No Koopa and No Boo, off by default. MP1 sold these at its village shop; MP3 has no shop outside a party, so here they are options. ⚠ Not built.
+35. Items a board can't use are left out of its prizes: Koopa Kard with no bank, Cellular Shopper with no shop, Skeleton Key with few gates, the Lamps where the Star doesn't move. The Bowser Bomb is only on MP2's boards.
+36. Hidden blocks are each board's own game's. MP1's boards: MP1's Event Block, hidden on a blue or red space (Koopa gives 20 coins, Boo steals coins or a Star, Bowser takes 20 coins, all where fewer, none at none: MP1's code). MP2's boards: MP2's two (20 coins, a Star) when Bonus is on. Until MP1's own Koopa, Boo and Bowser are in, the Event Block's look is MP3's, and its Boo a stand-in that steals up to 10 coins (no Star).
+37. Party setup, beside the number of rounds and Bonus, has a board's own game's extras. On MP1's boards: the Event Block, on by default; the Speed and Slow blocks, the Warp, Plus and Minus blocks, and No Koopa and No Boo, off by default. MP1 sold these at its village shop; MP3 has no shop outside a party, so here they are options. As in MP1's code, each block the party has comes at random, 1 roll in 32, rather than being a die a player picks. ⚠ Played, but not on the setup screen yet: a test's switch sets them (`docs/menus.md`).
 38. Every board is open from the start: none of MP1's or MP2's unlocks (100 Stars, 980 coins, play every other board first).
 
 ## Menus
