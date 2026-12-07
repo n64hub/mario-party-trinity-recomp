@@ -101,5 +101,6 @@ at a time (msetup, overlay 0x78: the number of turns, the Mini-Game option, Bonu
 them after it: Tumble says "Choose this board's Mario Party options.", and an MP3 window beside him lists the eight,
 each with On or Off, and OK. A on a row turns it on or off, OK goes on to MP3's "Are these settings OK?", B goes back
 to Bonus. On MP2's and MP3's boards there are no rows: Bonus goes straight to "Are these settings OK?". The rows keep
-their choice in `src/boards.cpp` (`combined_mp1_options`, 0x8F000F78), which `mp1_options` starts from, so the
-party's `boardData` has it. A test's `COMBINED_MP1_OPTIONS` still applies over it (docs/boards.md's Testing a board).
+their choice in `src/boards.cpp` (`combined_mp1_options`, 0x8F000F78), which `mp1_options` starts from, and the
+board's `MB1_SaveInit` reads the board's data again (board select read it before the rows), so the party's
+`boardData` has it. A test's `COMBINED_MP1_OPTIONS` still applies over it (docs/boards.md's Testing a board).
