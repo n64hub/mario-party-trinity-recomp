@@ -411,6 +411,7 @@ namespace {
                               { 0.38f, 0.5f }, { 0.0f, 0.5f } },
                             { { 0.3f, 0.5f }, { 0.58f, 1.0f } } } },
             { 'I', 0.3f, { { { 0.08f, 0.0f }, { 0.08f, 1.0f } } } },
+            { 'L', 0.56f, { { { 0.04f, 0.0f }, { 0.04f, 1.0f }, { 0.52f, 1.0f } } } },
             { 'N', 0.62f, { { { 0.0f, 1.0f }, { 0.0f, 0.0f }, { 0.56f, 1.0f }, { 0.56f, 0.0f } } } },
             { 'Y', 0.64f, { { { 0.0f, 0.0f }, { 0.3f, 0.5f }, { 0.6f, 0.0f } }, { { 0.3f, 0.5f }, { 0.3f, 1.0f } } } },
         };
@@ -644,7 +645,7 @@ extern "C" void combined_logo(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// The menus' backdrops in each game's colour (Alek's look D: MP1's pages orange, MP2's green, MP3's as they are).
+// The menus' backdrops in each game's colour (the look chosen for them: MP1's pages orange, MP2's green, MP3's as they are).
 // Board select's backdrop is a model, MP3's file 0x14/4: a 64x64 4-bit texture whose 16 colours are its FORM's PAL1, a
 // u16 number, u16 count and RGBA32 colours. The model loader (asm in the decomp) makes them the N64's RGBA16 colours
 // somewhere of its own, which is what is drawn; that copy is found by its colours once the model is made, and a page
@@ -655,6 +656,7 @@ namespace {
         std::vector<uint32_t> rgba32;     // the file's colours, as made
         std::vector<gpr> copies;          // where the loader's RGBA16 copies are
         std::vector<uint16_t> written;    // what they hold now
+        bool searched = false;            // the copies looked for, once the model is made
     };
     std::vector<BackdropPalette> backdrop_palettes;
 
@@ -704,9 +706,13 @@ namespace {
     constexpr uint32_t RDRAM_SIZE = 0x800000;
 
     // The model file at `form` made a model: its palettes, and where the loader put each one's RGBA16 colours.
-    void backdrop_found(uint8_t* rdram, gpr form) {
+    // The file's palettes, read before the model is made (the loader may change the file as it makes it).
+    void backdrop_read(uint8_t* rdram, gpr form) {
         backdrop_palettes.clear();
         if (rdram_be32(rdram, form) != 0x464F524D) { // "FORM"
+            fprintf(stderr, "[combined] menu backdrop: its file isn't a FORM (%08X): left as it is
+",
+                rdram_be32(rdram, form));
             return;
         }
         const uint32_t size = rdram_be32(rdram, form + 4);
@@ -724,7 +730,19 @@ namespace {
             }
             at += 8 + n + (n & 1);
         }
+        if (backdrop_palettes.empty()) {
+            fprintf(stderr, "[combined] menu backdrop: no palette in its file: left as it is
+");
+        }
+    }
+
+    // The loader's RGBA16 copies of the palettes, looked for once the model is made.
+    void backdrop_search(uint8_t* rdram) {
         for (BackdropPalette& p : backdrop_palettes) {
+            if (p.searched) {
+                continue;
+            }
+            p.searched = true;
             std::vector<uint16_t> want(p.rgba32.size());
             std::transform(p.rgba32.begin(), p.rgba32.end(), want.begin(), rgba16);
             const uint32_t len = (uint32_t)want.size() * 2;
@@ -747,6 +765,7 @@ namespace {
     }
 
     void backdrop_colour(uint8_t* rdram, int game) {
+        backdrop_search(rdram);
         for (BackdropPalette& p : backdrop_palettes) {
             std::vector<uint16_t> now(p.rgba32.size());
             for (size_t i = 0; i < now.size(); i++) {
@@ -770,14 +789,132 @@ namespace {
     }
 }
 
-// combined_menu_colour(game, form), a native at 0x8F000F64 (mp3-patches/logo_title.c declares it): form not 0, a menu
-// backdrop's model file just made a model (mp3-patches/boards.c's func_8000B108_main), its palettes found; then the
-// backdrop in game's colour (1 MP1, 2 MP2, 3 MP3; 0 MP3's too).
+// combined_menu_colour(game, form), a native at 0x8F000F68 (mp3-patches/logo_title.c declares it): form not 0, a menu
+// backdrop's model file about to make a model (mp3-patches/boards.c's func_8000B108_main), its palettes read; else the
+// backdrop in game's colour (1 MP1, 2 MP2, 3 MP3; 0 MP3's too), its palettes' copies looked for at the first call
+// after the model is made.
 extern "C" void combined_menu_colour(uint8_t* rdram, recomp_context* ctx) {
     const int game = (int32_t)ctx->r4;
     const gpr form = ctx->r5;
     if ((uint32_t)form != 0) {
-        backdrop_found(rdram, form);
+        backdrop_read(rdram, form);
+        return;
     }
     backdrop_colour(rdram, game);
+}
+
+// The page tabs (the menus' chosen look): a strip of the games' logos in place of the page windows' "L logo R", the page's
+// game's tab big and lit in the middle, the previous and next pages' small and dim either side, and the L and R
+// buttons' badges at the strip's ends. Each a sprite of its own (one picture of the strip would not fit the temp heap).
+namespace {
+    // `src` laid over `dst` with its top left at (x, y), its colours times `bright` and its alpha times `alpha`.
+    void over(Image& dst, const Image& src, int x, int y, float bright = 1, float alpha = 1) {
+        for (int sy = 0; sy < src.h; sy++) {
+            for (int sx = 0; sx < src.w; sx++) {
+                const int dx = x + sx, dy = y + sy;
+                if (dx < 0 || dy < 0 || dx >= dst.w || dy >= dst.h) {
+                    continue;
+                }
+                const uint8_t* s = &src.rgba[((size_t)sy * src.w + sx) * 4];
+                uint8_t* d = &dst.rgba[((size_t)dy * dst.w + dx) * 4];
+                const float a = s[3] / 255.0f * alpha, under = d[3] / 255.0f * (1 - a), out = a + under;
+                if (out <= 0) {
+                    continue;
+                }
+                for (int c = 0; c < 3; c++) {
+                    d[c] = (uint8_t)std::lround(std::clamp((s[c] * bright * a + d[c] * under) / out, 0.0f, 255.0f));
+                }
+                d[3] = (uint8_t)std::lround(out * 255);
+            }
+        }
+    }
+
+    // A rounded box `w` x `h` game pixels (made `detail` times as fine) of `fill`, inside a `border` `line` wide.
+    Image tab_box(float w, float h, float r, float line, const uint8_t fill[4], const uint8_t border[4], int detail) {
+        const float d = (float)detail;
+        int iw = (int)std::lround(w * d);
+        iw += (4 - iw % 4) % 4;
+        const int ih = (int)std::lround(h * d);
+        Image image{ iw, ih, std::vector<uint8_t>((size_t)iw * ih * 4) };
+        const float cx = iw / 2.0f, cy = ih / 2.0f, hw = w * d / 2 - 0.5f, hh = h * d / 2 - 0.5f;
+        paint(image, [&](float x, float y) { return box_outside(x, y, cx, cy, hw, hh, r * d); }, border);
+        Image inside{ iw, ih, std::vector<uint8_t>((size_t)iw * ih * 4) };
+        paint(inside, [&](float x, float y) {
+            return box_outside(x, y, cx, cy, hw - line * d, hh - line * d, std::max(0.0f, (r - line) * d));
+        }, fill);
+        for (size_t i = 0; i < (size_t)iw * ih; i++) { // the fill in place of the border's colour there, not over it
+            const float a = inside.rgba[i * 4 + 3] / 255.0f;
+            for (int c = 0; c < 4; c++) {
+                image.rgba[i * 4 + c] = (uint8_t)std::lround(inside.rgba[i * 4 + c] * a + image.rgba[i * 4 + c] * (1 - a));
+            }
+        }
+        return image;
+    }
+
+    Image page_tab(int kind, bool lit, int count, int current, int detail) {
+        const float d = (float)detail;
+        if (kind == 4 || kind == 5) { // the L or R button's badge
+            static const uint8_t fill[4] = { 60, 60, 70, 255 }, border[4] = { 230, 230, 230, 255 };
+            static const uint8_t white[4] = { 255, 255, 255, 255 };
+            Image image = tab_box(16, 15, 4, 1, fill, border, detail);
+            const char* letter = kind == 4 ? "L" : "R";
+            const float height = 8 * d, x = (image.w - text_width(letter, height, 0)) / 2, y = (image.h - height) / 2;
+            const std::vector<Segment> strokes = text_strokes(letter, x, y, height, 0);
+            paint(image, [&](float px, float py) { return nearest(strokes, px, py) - 0.85f * d; }, white);
+            return image;
+        }
+        const Image& whole = logo(kind);
+        if (whole.empty()) {
+            return {};
+        }
+        if (lit) {
+            static const uint8_t fill[4] = { 255, 250, 232, 235 }, border[4] = { 255, 200, 40, 255 };
+            static const uint8_t on[4] = { 255, 170, 0, 255 }, off[4] = { 150, 140, 120, 200 };
+            Image image = tab_box(101, 31, 9, 2, fill, border, detail);
+            const bool dots = count > 1;
+            const Image mark = fit(whole, (int)(83 * d), (int)((dots ? 19 : 23) * d));
+            const int top = (int)std::lround((dots ? 3 * d : (image.h - mark.h) / 2.0f));
+            over(image, mark, (image.w - mark.w) / 2, top);
+            for (int i = 0; dots && i < count; i++) { // the game's pages, the one shown filled
+                const float cx = image.w / 2.0f + (i - (count - 1) / 2.0f) * 6 * d, cy = image.h - 4.5f * d;
+                paint(image, [&](float x, float y) { return std::hypot(x - cx, y - cy) - 1.6f * d; },
+                      i == current ? on : off);
+            }
+            return image;
+        }
+        static const uint8_t fill[4] = { 20, 20, 60, 140 }, border[4] = { 255, 255, 255, 90 };
+        Image image = tab_box(71, 23, 7, 1, fill, border, detail);
+        const Image mark = fit(whole, (int)(60 * d), (int)(18 * d));
+        over(image, mark, (image.w - mark.w) / 2, (image.h - mark.h) / 2, 0.92f, 235 / 255.0f);
+        return image;
+    }
+}
+
+// combined_logo_tab(kind, dst, look, detail), a native at 0x8F000F6C (mp3-patches/logo_title.c declares it): a page
+// tab's picture as an MP3 sprite file (as combined_logo's), `detail` times as fine as the game's pixels. kind 1 to 3 a
+// game's tab (look's bit 0 lit; when lit, look's bits 8-15 the game's page count and 16-23 the page shown, dots under
+// the logo when more than one), 4 the L button's badge, 5 the R's. Its size in bytes, 0 if it can't be made (the
+// game's logo unread); dst 0: the size alone, to allocate.
+extern "C" void combined_logo_tab(uint8_t* rdram, recomp_context* ctx) {
+    const int kind = (int32_t)ctx->r4;
+    const gpr dst = ctx->r5;
+    const uint32_t look = (uint32_t)ctx->r6;
+    const int detail = std::clamp((int)(int32_t)ctx->r7, 1, 4);
+    const Image image = kind < 1 || kind > 5 ? Image{}
+        : page_tab(kind, look & 1, (look >> 8) & 0xFF, (look >> 16) & 0xFF, detail);
+    dump(image, ("tab" + std::to_string(kind) + ((look & 1) ? "_lit" : "") + "_" + std::to_string((look >> 8) & 0xFF) +
+                 "_" + std::to_string((look >> 16) & 0xFF)).c_str());
+    if (image.empty()) {
+        ctx->r2 = 0;
+        return;
+    }
+    const std::vector<uint8_t> file = mainfs::sprite_file(image.w, image.h, image.rgba);
+    const uint32_t size = (uint32_t)file.size();
+    ctx->r2 = (gpr)(int32_t)size;
+    if ((uint32_t)dst == 0) {
+        return;
+    }
+    for (uint32_t i = 0; i < size; i++) {
+        MEM_B(i, dst) = (int8_t)file[i];
+    }
 }

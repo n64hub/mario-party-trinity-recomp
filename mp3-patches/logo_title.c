@@ -6,10 +6,10 @@
 #include "patches.h"
 
 s32 combined_logo(s32 game, void* dst, s32 max_w, s32 max_h);
-// src/logos.cpp's: the setup screens' backdrop in a game's colour (Alek's look D), boards.c's func_8000B108_main telling
+// src/logos.cpp's: the setup screens' backdrop in a game's colour, boards.c's func_8000B108_main telling
 // it of the backdrop's model file once it is made.
 void combined_menu_colour(s32 game, void* form);
-__asm__(".globl combined_menu_colour\n combined_menu_colour = 0x8F000F64\n");
+__asm__(".globl combined_menu_colour\n combined_menu_colour = 0x8F000F68\n");
 void* HuMemMemoryAllocTemp(u32 size);
 void HuMemMemoryFreeTemp(void* ptr);
 s16 func_80055810_main(void*);
@@ -60,4 +60,97 @@ s32 logo_title_show(s32 game, s32 x, s32 y, s32 max_w, s32 max_h) {
     func_80054904_main(logo_group, 0, (s16)x, (s16)y);
     HuSprScaleSet(logo_group, 0, 1.0f / LOGO_DETAIL, 1.0f / LOGO_DETAIL);
     return (w + LOGO_DETAIL - 1) / LOGO_DETAIL;
+}
+
+// The page tabs (the menus' chosen look), in place of the page window: the page's game's logo on a big lit tab at
+// (TAB_X, y), the previous page's and next page's games' on small dim tabs either side (left or right 0: none), and the
+// L and R buttons' badges at the ends; when the game has more than one page (pages > 1), a dot under its logo for
+// each, page's filled. src/logos.cpp's combined_logo_tab draws each.
+s32 combined_logo_tab(s32 kind, void* dst, s32 look, s32 detail);
+__asm__(".globl combined_logo_tab\n combined_logo_tab = 0x8F000F6C\n");
+
+#define TAB_X 160
+#define TAB_SIDE 97  // the dim tabs' centres from the lit one's
+#define TAB_BADGE 147 // the L and R badges'
+#define TAB_L 4
+#define TAB_R 5
+#define TABS 5
+
+static s16 tab_group = -1;
+static s16 tab_anims[TABS] = { -1, -1, -1, -1, -1 };
+
+void logo_tabs_hide(void) {
+    s32 i;
+
+    if (tab_group != -1) {
+        HuSprGrpKill(tab_group);
+        tab_group = -1;
+    }
+    for (i = 0; i < TABS; i++) {
+        if (tab_anims[i] != -1) {
+            HuSprKill(tab_anims[i]);
+            tab_anims[i] = -1;
+        }
+    }
+}
+
+static s16 tab_anim(s32 kind, s32 look) {
+    s32 size = combined_logo_tab(kind, NULL, look, LOGO_DETAIL);
+    u8* data;
+    s16 anim;
+
+    if (size == 0 || (data = HuMemMemoryAllocTemp(size)) == NULL) {
+        return -1;
+    }
+    combined_logo_tab(kind, data, look, LOGO_DETAIL);
+    anim = func_80055810_main(data);
+    HuMemMemoryFreeTemp(data);
+    return anim;
+}
+
+// 1 if shown; 0 if the lit tab couldn't be made (then the caller shows its window).
+s32 logo_tabs_show(s32 left, s32 game, s32 right, s32 pages, s32 page, s32 y) {
+    s32 kinds[TABS];
+    s32 xs[TABS];
+    s32 n = 0;
+    s32 made;
+    s32 i;
+
+    logo_tabs_hide();
+    tab_anims[0] = tab_anim(game, 1 | ((pages & 0xFF) << 8) | ((page & 0xFF) << 16));
+    if (tab_anims[0] == -1) {
+        return 0;
+    }
+    kinds[n] = game;
+    xs[n++] = TAB_X;
+    if (left != 0) {
+        kinds[n] = left;
+        xs[n++] = TAB_X - TAB_SIDE;
+    }
+    if (right != 0) {
+        kinds[n] = right;
+        xs[n++] = TAB_X + TAB_SIDE;
+    }
+    kinds[n] = TAB_L;
+    xs[n++] = TAB_X - TAB_BADGE;
+    kinds[n] = TAB_R;
+    xs[n++] = TAB_X + TAB_BADGE;
+    for (i = 1, made = 1; i < n; i++) { // a dim tab or badge not made: the strip without it
+        if ((tab_anims[made] = tab_anim(kinds[i], 0)) != -1) {
+            xs[made++] = xs[i];
+        }
+    }
+    n = made;
+    tab_group = HuSprGrpCreate(n, 0);
+    if (tab_group == -1) {
+        logo_tabs_hide();
+        return 0;
+    }
+    for (i = 0; i < n; i++) {
+        func_80055024_main(tab_group, i, tab_anims[i], 0);
+        HuSprPriSet(tab_group, i, LOGO_PRIORITY);
+        func_80054904_main(tab_group, i, (s16)xs[i], (s16)y);
+        HuSprScaleSet(tab_group, i, 1.0f / LOGO_DETAIL, 1.0f / LOGO_DETAIL);
+    }
+    return 1;
 }
