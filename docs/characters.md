@@ -69,7 +69,7 @@ A from MARIO, L, U, I and G from LUIGI, Y and S from YOSHI, D from DK. It puts t
 stand-in's picture. It points the copy of dir 0's entries DataRead keeps in RAM at it too (0x800D81CC: the ROM address
 of the dir it holds; 0x800D81D4: the copy), when that copy is dir 0's. As the minigame ends, it puts both back.
 
-Bowser's Chance Time (MP2's overlay 0x34, for the Bowser Bomb) has names of its own in its overlay's data, ROM
+MP2's Chance Time (its overlay 0x34, an MP2 board's) has names of its own in its overlay's data, ROM
 0x2672E0 (DK, 4 bytes) to 0x267304 (MARIO, 8 bytes each; VRAM 0x801101E0, pointed at by a table at 0x801100C8). It
 copies them with sprintf into the arguments of the messages whose blocks name players (0x801107C8, 0x80110818,
 0x80110828), not into its other lines (Bowser's "not enough Coins" names nobody). The overlay is read from the ROM

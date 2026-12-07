@@ -785,6 +785,8 @@ static void GuestShop(void) {
     host_event(i == 0 ? 0x77 : 0x7C, i == 0 ? 0x73 : 0x6E, g->shopMasu[i], MB1Ev_ShopMasu);
 }
 
+static s32 boo_lines_on; // Chilly's Boo is on a guest board: on an MP2 board, it says MP2's Boo's lines (below)
+
 static void GuestBoo(void) {
     GuestBoard* g = guest_board();
     s32 i = nearest(MBMasuCurGet(), g->booMasu, g->boos);
@@ -795,9 +797,238 @@ static void GuestBoo(void) {
         D_8011FB0C_ChillyWaters[0] = guest_boo2;
     }
     D_8011D39C_ChillyWaters[0] = 0x6A;
+    boo_lines_on = 1;
     host_event(0x92, 0x6A, g->booMasu[i], MB1Ev_Teresa);
+    boo_lines_on = 0;
     D_8011D39C_ChillyWaters[0] = g->booMasu[0];
     D_8011FB0C_ChillyWaters[0] = first;
+}
+
+// ---- MP2's lines on an MP2 board, for what MP3's code plays there with MP2's rules: Boo and the duel.
+//
+// Boo: its rules are MP3's, which are MP2's (5 coins to steal coins from a rival, 50 to steal a Star, the rival
+// pressing ! to pull Boo away), so Chilly's Boo plays it (MB1Ev_Teresa), with MP2's lines and Boo's portrait. Its model
+// stays MP3's, which MB1Ev_Teresa's motions are made for.
+// The duel: MP3's board starts one as MP2's does, in the last five turns, when a player stops on a space (not a
+// happening one) another is on (10C230.c's MBKettouPlayerBitGet), for coins the player picks; it says MP2's lines.
+//
+// Neither is decompiled where it shows its windows, so the messages are swapped where MP3's board windows take them:
+// the four window functions below, FFB10.c's. Each MP3 message with an MP2 counterpart; MP3's others stay, where MP2
+// has none (Boo: no rival with coins or Stars, "Here I go", a rival's Boo Repellent, the weird gas; the duel: the tie)
+// or shows it its own way (picking the rival, the wager, the winner, which MBKettouExec draws itself). Boo's menu has
+// MP2's choices in MP3's order (coins, a Star, decline, the map), so the answer reads the same.
+#define BOO_SPEAKER 7 // Boo's portrait: speaker 7 in both games
+
+static const u16 boo_lines[][2] = {
+    { 0x6200, 0x6B5 }, // what shall I steal: the menu
+    { 0x6201, 0x6B6 }, // the player has no coins
+    { 0x6203, 0x6B7 }, // declined
+    { 0x6205, 0x6B9 }, // a Star stolen
+    { 0x620E, 0x6BA }, // to the rival: Boo has come, press ! to pull him away
+    { 0x6210, 0x6BB }, // coins stolen, from few to the most (MP3's five and MP2's five, in the same order)
+    { 0x6211, 0x6BC },
+    { 0x6212, 0x6BD },
+    { 0x6213, 0x6BE },
+    { 0x6214, 0x6BF },
+};
+static const u16 duel_lines[][2] = {
+    { 0x4000, 0x20F }, // time for a duel
+    { 0x4001, 0x210 }, // the player has no coins: no duel
+    { 0x4002, 0x211 }, // the others have none
+    { 0x4004, 0x214 }, // here we go
+};
+static char line_text[256] __attribute__((aligned(8)));
+static s32 line_swapped; // the window being made says MP2's line (its speaker gets MP2's portrait)
+
+s32 combined_board_message(s32 id, char* text);
+
+static s32 table_line(const u16 (*lines)[2], s32 count, s32 msg) {
+    s32 i;
+
+    for (i = 0; i < count; i++) {
+        if (msg == lines[i][0] && combined_board_message(lines[i][1], line_text)) {
+            line_swapped = 1;
+            return (s32)line_text;
+        }
+    }
+    return msg;
+}
+
+static s32 guest_line(s32 msg) {
+    GuestBoard* g = guest_board();
+
+    line_swapped = 0;
+    if (g == NULL || g->game != GAME_MP2) {
+        return msg;
+    }
+    if (boo_lines_on) {
+        msg = table_line(boo_lines, ARRAY_COUNT(boo_lines), msg);
+    }
+    return line_swapped ? msg : table_line(duel_lines, ARRAY_COUNT(duel_lines), msg);
+}
+
+// The speaker's MP2 portrait for a window guest_line swapped, and for all of Boo's (one face throughout); -1, MP3's.
+static s32 line_portrait(s16 speaker) {
+    GuestBoard* g = guest_board();
+
+    if (g == NULL || speaker < 0 || !(line_swapped || (boo_lines_on && speaker == BOO_SPEAKER))) {
+        return -1;
+    }
+    return (s32)rom_word(g->rom + MP2_PORTRAITS + speaker * 4);
+}
+
+extern s16 D_80101480_shared_board;
+extern s16 D_80101482_shared_board;
+s16 MBWinCreate(s16 arg0, s16* arg1, s16 arg2);
+void func_800EDC58_shared_board(s32 arg0, s32 arg1);
+void func_800EDC74_shared_board(s32 arg0, s32 arg1);
+void func_800EE2A4_shared_board(s32 arg0);
+void func_800EE2C0_shared_board(s32 arg0);
+
+// FFB10.c's func_800EBEF0_shared_board and func_800EBF48_shared_board (static there).
+static void boo_win_wait(s16 win) {
+    if (GwSystem.current_player_index == 4 || D_80101482_shared_board != 0) {
+        func_800EE2A4_shared_board(win);
+        return;
+    }
+    func_800EDC58_shared_board(win, GwSystem.current_player_index);
+}
+
+static void boo_win_choice(s16 win, s32 player) {
+    if (GwSystem.current_player_index == 4 || D_80101482_shared_board != 0) {
+        func_800EE2C0_shared_board(win);
+        return;
+    }
+    func_800EDC74_shared_board(win, player);
+}
+
+RECOMP_PATCH void MBWinInsertOpen(s32 arg0, char* arg1, u32 arg2, u32 arg3, u32 arg4, u32 arg5) {
+    s16 sp18[2];
+    s16 temp_v0;
+
+    arg0 = guest_line(arg0);
+    if (arg1 != NULL) {
+        func_8006022C_main((u32)arg1, 0);
+    }
+    if (arg2 != 0) {
+        func_8006022C_main(arg2, 1);
+    }
+    if (arg3 != 0) {
+        func_8006022C_main(arg3, 2);
+    }
+    if (arg4 != 0) {
+        func_8006022C_main(arg4, 3);
+    }
+    if (arg5 != 0) {
+        func_8006022C_main(arg5, 4);
+    }
+    func_80060394_main(1, sp18, arg0);
+    temp_v0 = func_80061188_main(-1, 0, 0, sp18[0], sp18[1], 2);
+    mbWinId = temp_v0;
+    if (D_800CB99C_main == 0) {
+        func_8005B63C_main(temp_v0, 0x40, 0x40);
+    }
+    if (arg1 != NULL) {
+        func_8005B6BC_main(temp_v0, (u32)arg1, 0);
+    }
+    if (arg2 != 0) {
+        func_8005B6BC_main(temp_v0, arg2, 1);
+    }
+    if (arg3 != 0) {
+        func_8005B6BC_main(temp_v0, arg3, 2);
+    }
+    if (arg4 != 0) {
+        func_8005B6BC_main(temp_v0, arg4, 3);
+    }
+    if (arg5 != 0) {
+        func_8005B6BC_main(temp_v0, arg5, 4);
+    }
+    func_8005B43C_main(temp_v0, arg0, -1, -1);
+    func_80061388_main(temp_v0);
+}
+
+RECOMP_PATCH void MBDlgWinExecY(s16 arg0, s32 arg1, s32 arg2) {
+    s16 sp10[2];
+    s16 temp_v0;
+
+    arg1 = guest_line(arg1);
+    func_80060394_main(1, sp10, arg1);
+    guest_portrait = line_portrait(arg0);
+    temp_v0 = MBWinCreate(arg0, sp10, arg2);
+    guest_portrait = -1;
+    mbDlgWinId = temp_v0;
+    func_8005B43C_main(temp_v0, arg1, -1, -1);
+    func_80061388_main(temp_v0);
+    boo_win_wait(temp_v0);
+    func_80061A5C_main(temp_v0, 0);
+    func_8005F364_main(temp_v0);
+}
+
+RECOMP_PATCH void MBDlgWinCreate(s32 arg0, s32 arg1) {
+    s16 sp10[2];
+    s16 temp_v0;
+
+    arg1 = guest_line(arg1);
+    func_80060394_main(1, sp10, arg1);
+    guest_portrait = line_portrait(arg0);
+    temp_v0 = MBWinCreate(arg0, sp10, -1);
+    guest_portrait = -1;
+    mbDlgWinId = temp_v0;
+    func_8005B43C_main(temp_v0, arg1, -1, -1);
+    func_80061388_main(temp_v0);
+}
+
+RECOMP_PATCH void MBDlgWinInsertCreateY(s16 arg0, s32 arg1, u32 arg2, u32 arg3, u32 arg4, u32 arg5, u32 arg6,
+                                        s16 arg7) {
+    s16 sp10[2];
+    s16 temp_v0;
+
+    arg1 = guest_line(arg1);
+    if (arg2 != 0) {
+        func_8006022C_main(arg2, 0);
+    }
+    if (arg3 != 0) {
+        func_8006022C_main(arg3, 1);
+    }
+    if (arg4 != 0) {
+        func_8006022C_main(arg4, 2);
+    }
+    if (arg5 != 0) {
+        func_8006022C_main(arg5, 3);
+    }
+    if (arg6 != 0) {
+        func_8006022C_main(arg6, 4);
+    }
+    func_80060394_main(1, sp10, arg1);
+    if (guest_portrait == -1) { // wl_window's own is set already
+        guest_portrait = line_portrait(arg0);
+        temp_v0 = MBWinCreate(arg0, sp10, arg7);
+        guest_portrait = -1;
+    } else {
+        temp_v0 = MBWinCreate(arg0, sp10, arg7);
+    }
+    mbDlgWinId = temp_v0;
+    if (arg2 != 0) {
+        func_8005B6BC_main(temp_v0, arg2, 0);
+    }
+    if (arg3 != 0) {
+        func_8005B6BC_main(temp_v0, arg3, 1);
+    }
+    if (arg4 != 0) {
+        func_8005B6BC_main(temp_v0, arg4, 2);
+    }
+    if (arg5 != 0) {
+        func_8005B6BC_main(temp_v0, arg5, 3);
+    }
+    if (arg6 != 0) {
+        func_8005B6BC_main(temp_v0, arg6, 4);
+    }
+    if (D_80101480_shared_board != 0) {
+        func_8005E1A8_main(temp_v0, D_80101480_shared_board);
+    }
+    func_8005B43C_main(temp_v0, arg1, -1, -1);
+    func_80061388_main(temp_v0);
+    boo_win_choice(temp_v0, GwSystem.current_player_index);
 }
 
 // The guest's second Boo, as MB1_TeresaGuideCreate makes Chilly's.
@@ -2986,12 +3217,14 @@ s16 combined_baby_bowser_space(void) {
 }
 
 // A test's ? spaces (COMBINED_BOARD_HAPPEN): the blue spaces ? ones, and of the start space's MP1 kind where it is a
-// Mushroom, Chance Time or Bowser one. At every setup, as each reads the board's spaces again. Every k-th blue space
-// stays blue, one in eight at most and at least 13 of them: MP3's three hidden blocks each go on a blue space other
-// than the others' and its own last ten (MBBlockMasuUpdate), and with fewer it never finds one (Yoshi's Tropical
-// Island, with one in eight by space number, kept 3 and crashed).
+// Mushroom, Chance Time or Bowser one. On an MP2 board, where the start space is a ! or Bowser space, they become that
+// instead. At every setup, as each reads the board's spaces again. Every k-th blue space stays blue, one in eight at
+// most and at least 13 of them: MP3's three hidden blocks each go on a blue space other than the others' and its own
+// last ten (MBBlockMasuUpdate), and with fewer it never finds one (Yoshi's Tropical Island, with one in eight by space
+// number, kept 3 and crashed).
 static void test_happen(GuestBoard* g) {
     s32 mark;
+    s32 type = 4;
     s32 blue = 0;
     s32 every;
     s32 k = 0;
@@ -3001,6 +3234,10 @@ static void test_happen(GuestBoard* g) {
         return;
     }
     mark = guest_mark(g->testStart & 0xFFF);
+    if (g->game == GAME_MP2 && (MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_CHANCE_TIME ||
+                                MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_BOWSER)) {
+        type = MBMasuGet(g->testStart & 0xFFF)->space_type;
+    }
     for (j = 0; j < gTotalSpaces; j++) {
         blue += MBMasuGet(j)->space_type == 1;
     }
@@ -3008,7 +3245,7 @@ static void test_happen(GuestBoard* g) {
     every = every < 1 ? 1 : every > 8 ? 8 : every;
     for (j = 0; j < gTotalSpaces; j++) {
         if (MBMasuGet(j)->space_type == 1 && k++ % every != 0) {
-            MBMasuGet(j)->space_type = 4;
+            MBMasuGet(j)->space_type = type;
             if (j < 512) {
                 guest_marks[j] = mark;
             }
@@ -3056,6 +3293,91 @@ static void test_start(GuestBoard* g) {
     for (p = 0; p < 4; p++) {
         MBMoveMasuSet(p, link, i);
     }
+}
+
+// A board's own scenes: MP3's landing on a ! or Bowser space (10C230.c) sets its scene's overlay going (Chance Time's
+// 0x6A, Bowser's 0x50) by func_800FF794_shared_board, sleeps for good while the board is left for it, and goes on where
+// the board comes back (the space's activation 5 events, its label2444). On a guest board whose game has its own scene,
+// that game's plays here instead, in place, in the guest game's own code (mp3-patches/chance_time.c), and the lander
+// is woken after its sleep to go on as after MP3's. MP2's boards: its Chance Time, and its Bowser space's roulette. An
+// MP1 board's go here too once its ! and Bowser spaces are MP3's (they are ? spaces of its own today, guest_mp1_space):
+// its case in guest_scene. Traced (40, clear of the boards' own events' numbers: the scene, the player, what the
+// scene returned).
+#define SCENE_CHANCE_TIME 0x6A
+#define SCENE_BOWSER 0x50
+// MP2's Bowser's Appearing Act, pending until the turn's end (mp3-patches/bowser_bomb.c's walk, as for a Bomb held):
+// boardData's byte 15 on a guest board, saved with the party.
+#define APPEARING_ACT_BYTE 15
+
+extern s32 D_80105668_shared_board;
+extern s16 D_8010566C_shared_board;
+extern s16 D_80105664_shared_board;
+extern s16 D_80105666_shared_board;
+extern s16 D_800D1380_main;
+s32 combined_mp2_chance_time(s32 holder, s32 bowser);
+s32 combined_mp2_bowser_space(s32 player);
+
+static Process* scene_lander;
+
+// The lander's HuPrcSleep(-1), after its scene played in place: 1 wakes it on the next frame.
+static void scene_wake(void) {
+    if (scene_lander != NULL) {
+        scene_lander->sleep_time = 1;
+        scene_lander = NULL;
+    }
+    omDelPrcObj(NULL);
+}
+
+// Plays the guest's own scene for the current player: what it returned, 0 if it wasn't played (MP3's own then plays).
+static s32 guest_scene(GuestBoard* g, s32 scene) {
+    s32 cur = GwSystem.current_player_index;
+    s32 played = 0;
+
+    switch (g->game) {
+        case GAME_MP2:
+            if (scene == SCENE_CHANCE_TIME) {
+                played = combined_mp2_chance_time(cur, 0);
+            } else {
+                played = combined_mp2_bowser_space(cur);
+                if (played & 0x200) {
+                    GwSystem.boardData.bytes[APPEARING_ACT_BYTE] = 1;
+                }
+            }
+            break;
+        default: // MP1's: its Chance Time and Bowser, to come
+            break;
+    }
+    combined_board_trace(40, scene, cur, played);
+    return played;
+}
+
+// Takes MP2's Appearing Act's Bowser for this turn's end, if pending.
+s32 guest_appearing_act_take(void) {
+    if (guest_board() == NULL || GwSystem.boardData.bytes[APPEARING_ACT_BYTE] == 0) {
+        return 0;
+    }
+    GwSystem.boardData.bytes[APPEARING_ACT_BYTE] = 0;
+    return 1;
+}
+
+RECOMP_PATCH void func_800FF794_shared_board(s32 arg0, s32 arg1, s32 arg2, s32 arg3) {
+    GuestBoard* g = guest_board();
+    s32 cur = GwSystem.current_player_index;
+
+    if (g != NULL && cur < 4 && arg1 == 0 && arg3 == 1 &&
+        ((arg0 == SCENE_CHANCE_TIME && mbGameMode == 0x10) ||
+         (arg0 == SCENE_BOWSER && mbGameMode == 6 && GwSystem.playerIndexVisitingBowser == cur &&
+          MBMasuGet(MBMasuLinkMasuIdGet(GwPlayer[cur].clink, GwPlayer[cur].cidx))->space_type == SPACE_BOWSER)) &&
+        guest_scene(g, arg0) != 0) {
+        scene_lander = HuPrcCurrentGet();
+        omAddPrcObj(scene_wake, 0x4800, 0, 0);
+        return;
+    }
+    D_80105668_shared_board = arg0;
+    D_8010566C_shared_board = arg1;
+    D_80105664_shared_board = 8;
+    D_800D1380_main = arg2;
+    D_80105666_shared_board = arg3;
 }
 
 RECOMP_PATCH void MB1_SaveInit(void) {

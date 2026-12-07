@@ -25,7 +25,8 @@
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
 //   COMBINED_BOARD_COINS  and with 40 coins
 //   COMBINED_BOARD_HAPPEN and its blue spaces ? ones (the board's happening on each; on an MP1 board, of the start
-//                         space's kind where it is a Mushroom, Chance Time or Bowser one)
+//                         space's kind where it is a Mushroom, Chance Time or Bowser one; on an MP2 board, of the
+//                         start space's type where it is a ! or Bowser space)
 //   COMBINED_BOARD_BOMB   and the first player with a Bowser Bomb (Bowser walks from Baby Bowser's space at the round's
 //                         end)
 //   COMBINED_BOARD_BONUS  and MP3's Bonus on, so the board's hidden blocks are there
@@ -1293,5 +1294,14 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     fprintf(stderr, "[combined] boards: %s: %zu events (%d joins, %d forks, %d stars, %d Boos, %d banks, %d shops, %d gates, %d its own)\n",
         b.name, events.size(), counts[MERGE], counts[SPLIT], counts[STAR], counts[BOO], counts[BANK], counts[SHOP],
         counts[GATE], counts[OWN]);
+    // The spaces of its Boos, banks and shops, where a test starts the players (COMBINED_BOARD_START)
+    std::string places;
+    for (const Event& e : events) {
+        if (e.kind == BOO || e.kind == BANK || e.kind == SHOP) {
+            places += std::string(places.empty() ? "" : ", ") + (e.kind == BOO ? "Boo " : e.kind == BANK ? "bank " : "shop ") +
+                std::to_string(e.space);
+        }
+    }
+    fprintf(stderr, "[combined] boards: %s: %s\n", b.name, places.empty() ? "no Boo, bank or shop" : places.c_str());
     ctx->r2 = 1;
 }
