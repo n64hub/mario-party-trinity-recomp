@@ -305,7 +305,6 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
         }
         if (pad & B_BUTTON) {
             HuAudFXPlay(4);
-            combined_menu_colour(GAME_MP3, NULL); // back to the steps before, MP3's
             curBoardIndex = -1;
             break;
         }
@@ -383,6 +382,7 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
         HuPrcVSleep();
     }
 
+    combined_menu_colour(GAME_MP3, NULL); // the steps before and after board select are MP3's own
     if (tabs) {
         logo_tabs_hide();
     }

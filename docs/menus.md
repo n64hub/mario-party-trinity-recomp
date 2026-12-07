@@ -104,7 +104,7 @@ model, MP3's file 0x14/4, a 64x64 4-bit texture with 16 colours (its FORM's PAL1
 reads its palette; the first call after finds the loader's RGBA16 copy of it in RDRAM by its colours, and each page
 turned writes it with the blues and purples (hue 200 to 300, not grey) turned to the game's hue, their saturation
 and value kept. A copy is written only while it still holds what was written last, so a screen gone is never written
-to. Leaving board select with B turns it back to MP3's.
+to. Leaving board select, a board picked or B, turns it back to MP3's: the setup's other steps are MP3's own.
 
 ## Party setup: a board's own game's options
 
