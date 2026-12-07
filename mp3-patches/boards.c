@@ -3157,7 +3157,6 @@ static Object* pl_thwomp[2];
 static f32 pl_thwomp_size[2]; // its model's own scale
 static s8 pl_thwomp_up[2];
 static Object* pl_sushi;
-static Object* pl_splash;
 static Object* pl_ball;
 
 static s32 space_place(s16 space, s32* link, s32* i);
@@ -3300,6 +3299,7 @@ static void PlThwompGone(void) {
 
     for (t = 0; t < 2; t++) {
         if (pl_thwomp_gone_at[t] == space) {
+            combined_board_trace(41, space, -1, pl_thwomp_up[t]);
             pl_thwomp_show(t, 0);
         }
     }
@@ -3308,10 +3308,7 @@ static void PlThwompGone(void) {
 static void pl_sushi_rise(s32 up) {
     s32 k;
 
-    if (pl_splash != NULL) {
-        HuVecCopy3F(&pl_splash->coords, &pl_sushi->coords);
-        MBModelDispOn(pl_splash);
-    }
+    // MP2's splash (its board model 0x7D) draws as a grey square here, so only its sound plays.
     guest_sound(0x3AD);
     if (up) {
         pl_sushi->coords.y -= 25.0f * PL_UNIT;
@@ -3323,9 +3320,6 @@ static void pl_sushi_rise(s32 up) {
     }
     if (!up) {
         MBModelDispOff(pl_sushi);
-    }
-    if (pl_splash != NULL) {
-        MBModelDispOff(pl_splash);
     }
 }
 
@@ -3501,6 +3495,11 @@ static void pl_happening(void) {
     s32 c;
     s32 j;
 
+    for (i = 0; i < 3; i++) {
+        if (pl_ride_from[i] == MBMasuCurGet()) {
+            return; // a ride's space a test made a ? space: its landing plays the ride (PlRide)
+        }
+    }
     for (i = 1; i < 10; i++) {
         if (HuVecDistance(wl_space(pl_happenings[i]), here) < HuVecDistance(wl_space(own), here)) {
             own = pl_happenings[i];
@@ -3539,15 +3538,12 @@ static void pirate_land_setup(GuestBoard* g) {
     if ((pl_sushi = guest_model(0x7E)) != NULL) {
         MBModelDispOff(pl_sushi);
     }
-    if ((pl_splash = guest_model(0x7D)) != NULL) {
-        MBModelDispOff(pl_splash);
-    }
     if ((pl_ball = guest_model(0x7F)) != NULL) {
         MBModelDispOff(pl_ball);
     }
     guest_happening = pl_happening;
     combined_board_trace(13, PL_TOLL(0) | PL_TOLL(1) << 8, pl_thwomp[0] != NULL && pl_thwomp[1] != NULL,
-                         pl_sushi != NULL && pl_splash != NULL && pl_ball != NULL);
+                         pl_sushi != NULL && pl_ball != NULL);
 }
 
 // The guest's own events that are ported, by the guest's routine's address: MP3's in their place.
