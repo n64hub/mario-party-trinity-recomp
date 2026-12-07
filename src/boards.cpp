@@ -1164,6 +1164,42 @@ extern "C" void combined_board_pick(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
+// An MP1 board's party options, as mp3-patches/boards.c's GuestBoard options: MP1's Event Block (0x01, on unless a
+// test turns it off), its Speed (0x02) and Slow (0x04) blocks, Warp (0x08), Plus (0x10) and Minus (0x20) blocks, and
+// No Koopa (0x40) and No Boo (0x80), off. A test's (COMBINED_MP1_OPTIONS, names among event, speed, slow, warp, plus,
+// minus, nokoopa and noboo, each with a - before it to turn it off) changes them, and COMBINED_EVENT_BLOCK (koopa,
+// boo or bowser) puts the Event Block on the test's start space (COMBINED_BOARD_START), with that outcome (0x100 and
+// the outcome's number, 1 to 3, at 0x200).
+static int mp1_options(bool mp1) {
+    static const char* const names[] = { "event", "speed", "slow", "warp", "plus", "minus", "nokoopa", "noboo" };
+    if (!mp1) return 0;
+    int options = 0x01;
+    if (const char* test = std::getenv("COMBINED_MP1_OPTIONS")) {
+        std::string list(test);
+        size_t at = 0;
+        while (at < list.size()) {
+            size_t end = list.find_first_of(", ", at);
+            if (end == std::string::npos) end = list.size();
+            std::string name = list.substr(at, end - at);
+            const bool off = !name.empty() && name[0] == '-';
+            if (off) name.erase(0, 1);
+            for (int i = 0; i < 8; i++) {
+                if (name == names[i]) options = off ? options & ~(1 << i) : options | (1 << i);
+            }
+            at = end + 1;
+        }
+    }
+    if (const char* test = std::getenv("COMBINED_EVENT_BLOCK")) {
+        static const char* const outcomes[] = { "koopa", "boo", "bowser" };
+        for (int i = 0; i < 3; i++) {
+            if (std::string(test) == outcomes[i]) options |= 0x100 | ((i + 1) << 9);
+        }
+    }
+    fprintf(stderr, "[combined] boards: MP1's options 0x%X
+", options);
+    return options;
+}
+
 // combined_board_info(GuestBoard* out, guest): guest board guest's data (1-based, the one the party saved), in
 // mp3-patches/boards.c's GuestBoard; 0, with no MP2 ROM or no such board.
 extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
@@ -1221,6 +1257,7 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
         counts[e.kind]++;
     }
     h(0x64C, g.game == combined_roms::MP1 ? 2 : 1);
+    h(0x64E, (int16_t)mp1_options(g.game == combined_roms::MP1));
     MEM_W(0x650, out) = g.base;
     MEM_W(0x654, out) = g.base + g.models;
     fprintf(stderr, "[combined] boards: %s: %zu events (%d joins, %d forks, %d stars, %d Boos, %d banks, %d shops, %d gates, %d its own)\n",
