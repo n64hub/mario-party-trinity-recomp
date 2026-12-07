@@ -231,7 +231,6 @@ RECOMP_PATCH u16 func_8000B108_main(s32 arg0, s32 arg1) {
         combined_menu_colour(0, data); // its palettes read before the loader makes them its own
     }
     model = Hu3DModelCreate(data, arg1);
-    combined_board_trace(98, arg0, *(s32*)0x800CE200, (model << 16) | (arg1 & 0xFFFF)); // TEMP DEBUG
     if (arg0 == MENU_BACKDROP) {
         combined_menu_colour(3, NULL); // MP3's own colours until a page says otherwise
     }
