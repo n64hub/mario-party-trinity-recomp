@@ -1469,8 +1469,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         // Bowser's roulette landed on his Chance Time: the trip goes on to it, as MP2's board would, and ends with it.
         minigame.outcome = (int32_t)MEM_W(0, mp2::BOWSER_OUTCOME);
         playing = mp2::CHANCE_TIME;
-        fprintf(stderr, "[combined] %.3f s: MP2's Bowser space (outcome %d) on to his Chance Time (0x%02X)
-", seconds(),
+        fprintf(stderr, "[combined] %.3f s: MP2's Bowser space (outcome %d) on to his Chance Time (0x%02X)\n", seconds(),
             minigame.outcome, to);
         return;
     }
@@ -2109,8 +2108,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
 static bool play_mp2_scene(uint8_t* rdram, Minigame scene, gpr changes, const char* name) {
     const int holder = scene.player;
     if (mp2_state != Guest::Parked || holder < 0 || holder > 3) {
-        fprintf(stderr, "[combined] %.3f s: %s for player %d: MP2 not there
-", seconds(), name, holder + 1);
+        fprintf(stderr, "[combined] %.3f s: %s for player %d: MP2 not there\n", seconds(), name, holder + 1);
         return false;
     }
     minigame = scene;
@@ -2118,8 +2116,7 @@ static bool play_mp2_scene(uint8_t* rdram, Minigame scene, gpr changes, const ch
     for (int i = 0; i < 4; i++) {
         minigame.players[i].group = i == holder ? 0 : 1;
     }
-    fprintf(stderr, "[combined] %.3f s: %s for player %d; coins %d %d %d %d, Stars %d %d %d %d
-",
+    fprintf(stderr, "[combined] %.3f s: %s for player %d; coins %d %d %d %d, Stars %d %d %d %d\n",
         seconds(), name, holder + 1, minigame.players[0].coins, minigame.players[1].coins, minigame.players[2].coins,
         minigame.players[3].coins, minigame.players[0].stars, minigame.players[1].stars, minigame.players[2].stars,
         minigame.players[3].stars);
@@ -2132,8 +2129,7 @@ static bool play_mp2_scene(uint8_t* rdram, Minigame scene, gpr changes, const ch
         MEM_H(i * 2, changes) = (int16_t)(p.coins_after - p.coins);
         MEM_H(8 + i * 2, changes) = (int16_t)(p.stars_after - p.stars);
     }
-    fprintf(stderr, "[combined] %.3f s: %s over: coins %+d %+d %+d %+d, Stars %+d %+d %+d %+d
-",
+    fprintf(stderr, "[combined] %.3f s: %s over: coins %+d %+d %+d %+d, Stars %+d %+d %+d %+d\n",
         seconds(), name, (int16_t)MEM_H(0, changes), (int16_t)MEM_H(2, changes), (int16_t)MEM_H(4, changes),
         (int16_t)MEM_H(6, changes), (int16_t)MEM_H(8, changes), (int16_t)MEM_H(10, changes),
         (int16_t)MEM_H(12, changes), (int16_t)MEM_H(14, changes));
@@ -2159,8 +2155,7 @@ extern "C" void combined_bowser_space(uint8_t* rdram, recomp_context* ctx) {
         ctx->r2 = 0;
         return;
     }
-    fprintf(stderr, "[combined] Bowser space's outcome %d%s
-", minigame.outcome,
+    fprintf(stderr, "[combined] Bowser space's outcome %d%s\n", minigame.outcome,
         minigame.appearing_act ? ", Bowser at the turn's end" : "");
     ctx->r2 = (gpr)(0x100 | (minigame.outcome & 0xFF) | (minigame.appearing_act ? 0x200 : 0));
 }
