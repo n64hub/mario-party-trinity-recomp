@@ -27,8 +27,7 @@ __asm__(".globl combined_chance_time\n combined_chance_time = 0x8F000F0C\n");
 // in the low byte (MP2's: 0 Coins for Bowser, 1 Coin Potluck, 2 Chance Time, 3 Revolution, 4 Appearing Act, 5
 // Multiplying Toads), and 0x200 for Bowser at the turn's end (the Appearing Act's). Coins and Stars as Chance Time's.
 s32 combined_bowser_space(s32 player, s16* changes);
-__asm__(".globl combined_bowser_space\n combined_bowser_space = 0x8F000F60
-");
+__asm__(".globl combined_bowser_space\n combined_bowser_space = 0x8F000F60\n");
 
 // MP2's Chance Time (scene 0) or Bowser space (1) for player holder, Bowser's Chance Time if bowser, from a board
 // process: what the native returned, 0 if it was not played, and nothing changed.
