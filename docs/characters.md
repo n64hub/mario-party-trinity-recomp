@@ -179,6 +179,43 @@ the stand-in's MP3 name over its slot's name in the three tables as the minigame
 two overlays' names in the ROM, which an overlay is loaded from after the handover. As the minigame ends it puts MP1's
 own names back.
 
+## MP1's voices
+
+MP1's sound effects are no SBF0 bank and no ALBank. A sound is an ID in a Hudson FX table ('T3', ROM 0x01832AE0,
+0x4AE IDs of 8 bytes: pan, volume, priority, an index into an array of libaudio ALSounds, the sample rate; or a script
+when the first byte's bit 7 is set). The table's descriptor after its entries (ROM 0x01835058) gives the ALSounds'
+array (411 of them, ROM 0x01835080, 0x13860 bytes with their envelopes, wave tables, books and loops) and the samples'
+start (ROM 0x018488E0). The loader (func_8000D65C) reads the table and the array into the audio heap (0x802E0000, 512
+KiB) and makes the array's offsets pointers. The samples stay in the ROM and are read as they play. The title's, the
+results' and a few other overlays have a table of their own (ROM 0x01BB8460), and the sound system loads the other
+when an overlay change switches between them (func_80060AF0). MP1 parks in one of those overlays.
+
+A minigame plays a voice line as `base + character + 1`, as MP3 does (Slot Machine: `addiu a0, a0, 0x44A`). The ID at
+`base` is another take, not a character's. MP1 recorded the same lines MP2 did, and the same samples encoded again:
+
+| MP1 (Mario's ID) | MP2's line | MP3's |
+|---|---|---|
+| 0x443 | 0x0F5 | 0x262 |
+| 0x44A | 0x0FC | 0x26B |
+| 0x451 | 0x103 | 0x2BD |
+| 0x458 | 0x10A | 0x27D |
+| 0x45F | 0x111 | 0x286 |
+
+The runs were matched by their waves' lengths and volume envelopes against MP2's (Yoshi's 0x44D is MP2's wave 110, byte
+for byte). Some of MP1's characters share a take between runs: Yoshi's 0x446 is his 0x45B, Wario's 0x447 his 0x455
+and DK's 0x448 his 0x456. The 0x45F run is scripts. 0x44A is played by Slot Machine, Bowl Over, Hot Rope Jump, Hot Bob-omb, Bash 'n' Cash
+and others, and 0x45F by Ground Pound, Ghost Guess, Pedal Power, Hammer Drop and others. The per-player sounds MP1's
+minigame code refills at each minigame's start (D_800B89A4, `0x113 + 7k + character`) are short calls of 0.2-0.8 s
+that MP2 plays as well (its sounds 0x34-0x4E). MP3 has nothing like them, so a stand-in keeps Peach's or Luigi's
+there.
+
+src/combined.cpp (mp1_voices) adds MP3's ten waves to MP1's ROM as it is loaded: their samples after the ROM, and a
+new array after them. The new array holds MP1's 411 sounds, then a sound for each of MP3's waves, then the rest of
+the old array moved down to make room (each pointer the more for it). The descriptor then points at the new array
+and counts 421 sounds. While a stand-in plays, MP1's frames write its five IDs in the FX table in the audio heap,
+whenever the main table is loaded and those IDs are still MP1's own. Each ID becomes a plain sound, not a script:
+MP3's wave at its own rate (12500 Hz). The minigame's end puts MP1's entries back.
+
 ## MP2 minigames with their own character files
 
 Six files a character, or a row of motions a character, of the minigame's own:
