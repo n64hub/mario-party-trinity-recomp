@@ -1204,5 +1204,14 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     fprintf(stderr, "[combined] boards: %s: %zu events (%d joins, %d forks, %d stars, %d Boos, %d banks, %d shops, %d gates, %d its own)\n",
         b.name, events.size(), counts[MERGE], counts[SPLIT], counts[STAR], counts[BOO], counts[BANK], counts[SHOP],
         counts[GATE], counts[OWN]);
+    // The spaces of its Boos, banks and shops, where a test starts the players (COMBINED_BOARD_START)
+    std::string places;
+    for (const Event& e : events) {
+        if (e.kind == BOO || e.kind == BANK || e.kind == SHOP) {
+            places += std::string(places.empty() ? "" : ", ") + (e.kind == BOO ? "Boo " : e.kind == BANK ? "bank " : "shop ") +
+                std::to_string(e.space);
+        }
+    }
+    fprintf(stderr, "[combined] boards: %s: %s\n", b.name, places.empty() ? "no Boo, bank or shop" : places.c_str());
     ctx->r2 = 1;
 }
