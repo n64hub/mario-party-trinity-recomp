@@ -24,8 +24,8 @@ __asm__(".globl combined_mp1_options\n combined_mp1_options = 0x8F000F78\n");
 #define ROW_OK ROWS
 #define ROWS_X 0x24
 #define ROWS_Y 0x0C
-#define ROWS_W 0x9C
-#define ROWS_H 0xA4
+#define ROWS_W 0x74
+#define ROWS_H 0x90
 
 // Each option's row, its blocks by MP1's names.
 static const char* const row_names[ROWS] = { "Event Block", "Speed Block", "Slow Block", "Warp Block",

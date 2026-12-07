@@ -95,6 +95,11 @@ blocks, the Warp, Plus and Minus blocks, No Koopa and No Boo, off. They are kept
 (`mp3-patches/boards.c`'s `MP1_OPTIONS`, from `GuestBoard`'s `options`, which `src/boards.cpp`'s `mp1_options`
 fills) and played as docs/boards.md's "MP1's party options" says.
 
-There are no rows for them on the party's setup yet: MP3's rules screen (msetup, overlay 0x78, past its board pick)
-is asm in the decomp, so rows of its own on it are a sizeable job. Until then a test sets them with
-`COMBINED_MP1_OPTIONS` (docs/boards.md's Testing a board), and a party on an MP1 board has MP1's defaults.
+They are rows on the party's setup, after Bonus, only where the board picked is an MP1 board. MP3 asks its rules one
+at a time (msetup, overlay 0x78: the number of turns, the Mini-Game option, Bonus, each a step of
+`func_80107FB4_msetup`'s table), so `mp3-patches/mp1_options.c` patches Bonus's step (`func_80107E48_msetup`) to ask
+them after it: Tumble says "Choose this board's Mario Party options.", and an MP3 window beside him lists the eight,
+each with On or Off, and OK. A on a row turns it on or off, OK goes on to MP3's "Are these settings OK?", B goes back
+to Bonus. On MP2's and MP3's boards there are no rows: Bonus goes straight to "Are these settings OK?". The rows keep
+their choice in `src/boards.cpp` (`combined_mp1_options`, 0x8F000F78), which `mp1_options` starts from, so the
+party's `boardData` has it. A test's `COMBINED_MP1_OPTIONS` still applies over it (docs/boards.md's Testing a board).
