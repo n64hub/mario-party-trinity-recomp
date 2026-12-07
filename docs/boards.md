@@ -244,7 +244,9 @@ Environment switches for a run, read in `src/boards.cpp`:
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
 waiting players on space 53, on the track of Western Land's first station, for the happening's train to knock off. On
-DK's Jungle Adventure, `COMBINED_BOARD_START=116` with `COMBINED_BOARD_COINS=1` brings the players to the first Whomp.
+DK's Jungle Adventure, `COMBINED_BOARD_START=116` with `COMBINED_BOARD_COINS=1` brings the players to the first Whomp. The
+board's load names its Boos', banks' and shops' spaces on stderr: `COMBINED_BOARD_START=175` with
+`COMBINED_BOARD_COINS=1` brings Western Land's players to its first Boo.
 
 ## Not done yet
 
