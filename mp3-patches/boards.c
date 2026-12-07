@@ -1610,6 +1610,143 @@ void mp1_event_block_land(s16 space) {
     HuPrcChildWait();
 }
 
+// ---- MP1's dice blocks, when the party has them: a roll is one of them, a 1 in 32 chance each (of those the party has,
+// none if they are off), as MP1's own roll (decision 37; MP1's code, where they are blocks that come at random, not
+// dice a player picks). Speed rolls 8 to 10, Slow 1 to 3; Plus gives the player as many coins as the roll, and Minus
+// takes as many (all where fewer); Warp swaps the player with another at random on another space (MP3's Warp Block's
+// swap, until MP1's own), and the player doesn't move after it. MP1's Warp refuses where there is nobody on another
+// space, and is a die's roll then. The roll is the die's (EE660.c's func_800DBC2C_shared_board, patched below), and
+// what it does after is done after the roll, before the walk (MBMain's MBMasuEventCall(space, 9), mp1_block_after).
+enum { MP1_PLUS, MP1_MINUS, MP1_SPEED, MP1_SLOW, MP1_WARP };
+#define MP1_TEST_BLOCK(o) (((o) >> 11) & 7) // a test's (COMBINED_MP1_BLOCK): every roll that block (1 Plus to 5 Warp)
+static const u8 mp1_block_bits[] = { MP1_PLUS_BLOCK, MP1_MINUS_BLOCK, MP1_SPEED_BLOCK, MP1_SLOW_BLOCK, MP1_WARP_BLOCK };
+static s32 mp1_block = -1; // this turn's roll's block, -1 a die's
+static s32 mp1_warp_to = -1; // the Warp's: who the player swaps with
+
+static s16 mp1_player_space(s32 p) {
+    return MBMasuLinkMasuIdGet(GwPlayer[p].clink, GwPlayer[p].cidx);
+}
+
+// Who a Warp swaps the player with: one of the others at random, on another space; -1 none (MP1's Warp is a die's
+// roll then).
+static s32 mp1_warp_target(s32 p) {
+    s32 start = rand8() & 3;
+    s32 i;
+    s32 o;
+
+    for (i = 0; i < 4; i++) {
+        o = (start + i) & 3;
+        if (o != p && mp1_player_space(o) != mp1_player_space(p)) {
+            return o;
+        }
+    }
+    return -1;
+}
+
+static void mp1_block_roll(s32 p, UnkDiceRelated* entry) {
+    GuestBoard* g = guest_board();
+    s8* roll = &entry->rollValue[entry->rollValueIdx];
+    s32 kind;
+
+    mp1_block = -1;
+    if (g == NULL || g->game != GAME_MP1 || p >= 4) {
+        return;
+    }
+    kind = MP1_TEST_BLOCK(g->options) != 0 ? MP1_TEST_BLOCK(g->options) - 1 : rand8() & 0x1F;
+    if (kind > MP1_WARP || !(MP1_OPTIONS & mp1_block_bits[kind])) {
+        return;
+    }
+    if (kind == MP1_WARP && (mp1_warp_to = mp1_warp_target(p)) < 0) {
+        return;
+    }
+    mp1_block = kind;
+    if (kind == MP1_SPEED) {
+        *roll = rand8() % 3 + 8;
+    } else if (kind == MP1_SLOW) {
+        *roll = rand8() % 3 + 1;
+    } else if (kind == MP1_WARP) {
+        *roll = 0;
+    }
+    combined_board_trace(32, p, kind, *roll);
+}
+
+RECOMP_PATCH void func_800DBC2C_shared_board_000EF84C(s32 arg0) {
+    UnkDiceRelated* entry = &D_800CDBD0_main[arg0];
+    s8 forcedRoll;
+    s32 i;
+
+    if (entry->unk_0B == 0 && entry->rollValueIdx == 0) {
+        func_800DBEC0_shared_board(arg0);
+    }
+    entry->unk_0B = 0;
+    if (D_8010570F_shared_board == 1) {
+        do {
+            if (entry->predecidedRollValue[entry->rollValueIdx] != 0) {
+                entry->rollValue[entry->rollValueIdx] = entry->predecidedRollValue[entry->rollValueIdx];
+                entry->predecidedRollValue[entry->rollValueIdx] = 0;
+            } else {
+                entry->rollValue[entry->rollValueIdx] = (rand8() % 10) + 1;
+            }
+            for (i = 0; i < 5; i++) {
+                if (i == arg0) {
+                    continue;
+                }
+                if (D_800CDBD0_main[i].rollValue[D_800CDBD0_main[i].rollValueIdx] ==
+                    entry->rollValue[entry->rollValueIdx]) {
+                    break;
+                }
+            }
+        } while (i != 5);
+    } else {
+        switch (entry->unk_0A) {
+            case 0:
+            case 1:
+            case 2:
+            case 4:
+                forcedRoll = entry->predecidedRollValue[entry->rollValueIdx];
+                if (forcedRoll != 0) {
+                    entry->rollValue[entry->rollValueIdx] = forcedRoll;
+                    entry->predecidedRollValue[entry->rollValueIdx] = 0;
+                } else {
+                    entry->rollValue[entry->rollValueIdx] = (rand8() % 10) + 1;
+                    if (entry->unk_0A == 0) {
+                        mp1_block_roll(arg0, entry); // a plain die's roll, not a Mushroom's, a Slow's or a forced one
+                    }
+                }
+                break;
+            case 3:
+                entry->rollValue[entry->rollValueIdx] = (rand8() % 3) + 1;
+                break;
+            case 5:
+                entry->rollValue[entry->rollValueIdx] = 0;
+                break;
+        }
+    }
+    func_800DB884_shared_board(arg0);
+}
+
+void mp1_block_after(void) {
+    s32 cur = GwSystem.current_player_index;
+    s32 kind = mp1_block;
+
+    mp1_block = -1;
+    if (kind < 0 || cur >= 4 || guest_board() == NULL) {
+        return;
+    }
+    combined_board_trace(33, cur, kind, mbWalkNum);
+    if (kind == MP1_PLUS) {
+        mp1_coins(cur, mbWalkNum);
+    } else if (kind == MP1_MINUS && GwPlayer[cur].coin > 0) {
+        mp1_coins(cur, -(mbWalkNum < GwPlayer[cur].coin ? mbWalkNum : GwPlayer[cur].coin));
+    } else if (kind == MP1_WARP && mp1_warp_to >= 0) {
+        mbWalkNum = 0; // MP1's: the player doesn't move after the Warp
+        MBItemWarpBlockSwapInit(); // MP3's Warp Block's swap (F5E80.c), as its item's (MB1Ev_ItemWarpBlock)
+        MBItemWarpBlockSwapPlayerSet(mp1_warp_to);
+        MBItemWarpBlockSwapCreate();
+        mp1_warp_to = -1;
+    }
+}
+
 // A station (spaces 174, 176, 178), passed with the train there: 5 coins to ride one leg, forward or back, off at the
 // station beside its new stop, the walk going on from there. The train runs over who stands on its track.
 static void WlStation(void) {

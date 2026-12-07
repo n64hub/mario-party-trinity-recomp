@@ -1172,6 +1172,8 @@ RECOMP_PATCH s32 MBComItemDecide(void) {
 event_list_entry* board_space_events(s16 space, s16 activation);
 // boards.c's: MP1's Event Block, found where a player lands on its space (after the space's own events, as MP1's).
 void mp1_event_block_land(s16 space);
+// boards.c's: what MP1's block a roll was does, after the roll and before the walk.
+void mp1_block_after(void);
 RECOMP_PATCH s32 MBMasuEventCall(s16 arg0, s16 arg1) {
     event_list_entry *entry;
     Process *proc;
@@ -1220,6 +1222,9 @@ RECOMP_PATCH s32 MBMasuEventCall(s16 arg0, s16 arg1) {
     }
     if (arg1 == 3 && arg0 >= 0) {
         mp1_event_block_land(arg0);
+    }
+    if (arg1 == 9) {
+        mp1_block_after();
     }
 
     MBMasuCurSet(prevSpace);

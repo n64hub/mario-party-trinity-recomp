@@ -1168,8 +1168,9 @@ extern "C" void combined_board_pick(uint8_t* rdram, recomp_context* ctx) {
 // test turns it off), its Speed (0x02) and Slow (0x04) blocks, Warp (0x08), Plus (0x10) and Minus (0x20) blocks, and
 // No Koopa (0x40) and No Boo (0x80), off. A test's (COMBINED_MP1_OPTIONS, names among event, speed, slow, warp, plus,
 // minus, nokoopa and noboo, each with a - before it to turn it off) changes them, and COMBINED_EVENT_BLOCK (koopa,
-// boo or bowser) puts the Event Block on the test's start space (COMBINED_BOARD_START), with that outcome (0x100 and
-// the outcome's number, 1 to 3, at 0x200).
+// boo or bowser) has the Event Block found at every landing, with that outcome (0x100, and the outcome's number, 1 to
+// 3, at 0x200), and COMBINED_MP1_BLOCK (plus, minus, speed, slow or warp) makes every roll that block, where the
+// options have it (its number, 1 to 5, at 0x800).
 static int mp1_options(bool mp1) {
     static const char* const names[] = { "event", "speed", "slow", "warp", "plus", "minus", "nokoopa", "noboo" };
     if (!mp1) return 0;
@@ -1195,8 +1196,13 @@ static int mp1_options(bool mp1) {
             if (std::string(test) == outcomes[i]) options |= 0x100 | ((i + 1) << 9);
         }
     }
-    fprintf(stderr, "[combined] boards: MP1's options 0x%X
-", options);
+    if (const char* test = std::getenv("COMBINED_MP1_BLOCK")) {
+        static const char* const blocks[] = { "plus", "minus", "speed", "slow", "warp" };
+        for (int i = 0; i < 5; i++) {
+            if (std::string(test) == blocks[i]) options |= (i + 1) << 11;
+        }
+    }
+    fprintf(stderr, "[combined] boards: MP1's options 0x%X\n", options);
     return options;
 }
 
