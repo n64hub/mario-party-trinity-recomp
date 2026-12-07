@@ -419,11 +419,16 @@ RECOMP_PATCH void MB1Ev_StarShuffle(void) {
     }
 }
 
+#define YOSHI_ISLAND 4 // its boards[] number (src/boards.cpp)
+
 RECOMP_PATCH void MB1Ev_StarNextPos(void) {
     GuestBoard* g = guest_board();
     s32 count = g != NULL ? g->stars : STAR_POSITIONS_TOTAL;
     s32 last;
 
+    if (g != NULL && guest_read == YOSHI_ISLAND) {
+        return; // MP1's: its star stays where it is when bought, and moves only with the swap
+    }
     if (++GwSystem.current_star_spawn >= count) {
         last = GwSystem.star_spawn_indices[count - 1];
         GwSystem.current_star_spawn = 0;
@@ -1912,6 +1917,282 @@ static void dk_setup(GuestBoard* g) {
     combined_board_trace(13, DK_WHOMPS, dk_whomp[0] != NULL, dk_gate[0] != NULL);
 }
 
+// ---- Yoshi's Tropical Island's own (MP1's overlay at 0x246DF0, its board's): two islands, the star's place on one, Toad
+// beside it, and Bowser's on the other; two Thwomps, each at the bridge to the other island, which a player crosses
+// paying more than its toll (the toll then what was paid); and the swap (its ? spaces), Toad and Bowser trading islands,
+// which is the only way the star moves (MP1's: buying it leaves it where it is). MP1's as MP3 code on MP3's rules, their
+// text MP1's own. Its Koopa (a coin bonus at the start) stays out, as DK's does; its Boo and Bowser's place are MP1's
+// own, not here yet: their hooks are traced. (YOSHI_ISLAND, its guest_read, is defined at MB1Ev_StarNextPos.)
+#define YTI_UNIT 5.0f
+// The star's place (0: the left island's, space 74; 1: the right's, 76), MP1's island state, which starts at 1: kept
+// flipped in boardData (cleared at the party's start; Chilly uses [0] to [3], Western Land [16], DK [17]).
+#define YTI_STAR ((GwSystem.boardData.bytes[14] & 1) ^ 1)
+#define YTI_TOLL(t) ((u8)GwSystem.boardData.bytes[12 + (t)]) // each Thwomp's toll, MP1's boardWork[0] and [1]
+#define YTI_TOLL_MAX 50                                       // MP1's most a player pays
+
+static const s16 yti_fork[2] = { 72, 77 };              // each Thwomp's fork: the end of a path, passed
+static const s8 yti_paths[2][2] = { { 1, 0 }, { 3, 2 } }; // its free path (the same island), its bridge's
+static const s16 yti_thwomp_at[2] = { 56, 57 };
+static const s16 yti_bridge[2] = { 50, 37 };            // each bridge's path's first space
+static const s16 yti_place[2] = { 74, 76 };             // the star's or Bowser's place on each island
+static const s16 yti_stand[2] = { 58, 59 };             // Toad's or Bowser's stand beside it (D_800F8058)
+static const s16 yti_cheeps[7] = { 0x43, 0x42, 0x45, 0x40, 0x41, 0x44, 0x46 }; // model 0x75's, D_800F8068
+static const f32 yti_cheep_yaw[7] = { 16.0f, 70.0f, 130.0f, 50.0f, 270.0f, 300.0f, 200.0f };   // D_800F8078
+
+extern Object* D_8011FA70_ChillyWaters; // the star's Toad (MB1_StarGuideCreate's)
+
+static Object* yti_thwomp[2];
+static f32 yti_thwomp_to[2]; // its height over its space: up while a player crosses its bridge
+static Object* yti_bowser;
+static s32 yti_moving;
+
+static void yti_mover(void) {
+    s32 busy = 1;
+    s32 t;
+
+    while (busy) {
+        busy = 0;
+        for (t = 0; t < 2; t++) {
+            Object* o = yti_thwomp[t];
+            f32 to;
+
+            if (o == NULL) {
+                continue;
+            }
+            to = wl_space(yti_thwomp_at[t])->y + yti_thwomp_to[t];
+            if (o->coords.y < to) {
+                o->coords.y = o->coords.y + 4.0f * YTI_UNIT < to ? o->coords.y + 4.0f * YTI_UNIT : to;
+                busy = 1;
+            } else if (o->coords.y > to) {
+                o->coords.y = o->coords.y - 8.0f * YTI_UNIT > to ? o->coords.y - 8.0f * YTI_UNIT : to;
+                busy = 1;
+            }
+        }
+        HuPrcVSleep();
+    }
+    yti_moving = 0;
+    omDelPrcObj(NULL);
+}
+
+static void yti_move_wait(s32 wait) {
+    if (!yti_moving) {
+        yti_moving = 1;
+        omAddPrcObj(yti_mover, 0x4800, 0, 0);
+    }
+    while (wait && yti_moving) {
+        HuPrcVSleep();
+    }
+}
+
+// MP1's message with its number (a toll) where MP1's code puts one (its 0x11, MP3's insert 0).
+static char yti_number[16];
+
+static void yti_window(s32 id, s32 n) {
+    combined_board_message(id | 0x10000, wl_text);
+    sprintf(yti_number, "%d", (int)n);
+    MBDlgWinInsertCreate(-1, (s32)wl_text, (s32)yti_number, 0, 0, 0, 0);
+}
+
+// A Thwomp's fork (passed): its free path, or with more coins than its toll, its bridge, paid for. MP1 has the player
+// pick how much (more than the toll, 50 at most), and the toll is that from then on; MP3 has no such picker, so the
+// least is paid, the toll one more each crossing (MP1's 50 its most).
+static void YtiThwomp(void) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    s16 space = MBMasuCurGet();
+    s32 t = space == yti_fork[1];
+    s32 pay;
+    s32 ret;
+
+    if ((!t && space != yti_fork[0]) || cur >= 4) {
+        return;
+    }
+    pay = YTI_TOLL(t) + 1 < YTI_TOLL_MAX ? YTI_TOLL(t) + 1 : YTI_TOLL_MAX;
+    combined_board_trace(28, space, pay, me->coin);
+    if (me->coin < pay) {
+        dk_turn_to(yti_thwomp_at[t]);
+        yti_window(pay == YTI_TOLL_MAX ? 0x1B8 : 0x1B5, pay);
+        func_800EC9DC_shared_board();
+        MBDlgWinClose();
+        MBDlgWinKill();
+        dk_turn_back();
+        MBMoveNextMasuSet(-1, yti_paths[t][0], 0);
+        return;
+    }
+    if (guest_choose(yti_paths[t][0], yti_paths[t][1]) != yti_paths[t][1]) {
+        return;
+    }
+    dk_turn_to(yti_thwomp_at[t]);
+    while (1) {
+        yti_window(pay == YTI_TOLL_MAX ? 0x1B7 : 0x1AF, pay);
+        ret = MB1Ev_YesNoChoiceGet((DecisionTreeNonLeafNode*)2, 0);
+        MBDlgWinClose();
+        MBDlgWinKill();
+        if (ret != 2) {
+            break;
+        }
+        MB1_MapScroll();
+    }
+    if (ret == 0) {
+        MBCoinChangeCreate(cur, -pay);
+        MBCoinTakeCreate(cur, -pay);
+        HuPrcSleep(30);
+        wl_say(-1, 0x1B1);
+        GwSystem.boardData.bytes[12 + t] = pay < YTI_TOLL_MAX ? pay : YTI_TOLL_MAX - 1;
+        yti_thwomp_to[t] = 60.0f * YTI_UNIT;
+        yti_move_wait(1);
+        MBMoveNextMasuSet(-1, yti_paths[t][1], 0);
+    } else {
+        wl_say(-1, 0x1B3);
+        MBMoveNextMasuSet(-1, yti_paths[t][0], 0);
+    }
+    combined_board_trace(28, space, ret, YTI_TOLL(t));
+    dk_turn_back();
+}
+
+// A bridge's first space (passed): the Thwomp comes down behind the player.
+static void YtiThwompClose(void) {
+    s16 space = MBMasuCurGet();
+    s32 t;
+
+    for (t = 0; t < 2; t++) {
+        if (yti_bridge[t] == space && yti_thwomp_to[t] != 0.0f) {
+            yti_thwomp_to[t] = 0.0f;
+            yti_move_wait(0);
+        }
+    }
+}
+
+// An island's place (passed): the star's, MP3's star there; else Bowser's, MP1's own, not here yet (its hook: traced, 30:
+// the space, the player).
+static void YtiPlace(void) {
+    s16 space = MBMasuCurGet();
+
+    if (space == yti_place[YTI_STAR]) {
+        MB1Ev_StarMasu();
+        return;
+    }
+    combined_board_trace(30, space, GwSystem.current_player_index, 0);
+}
+
+// The star at its island's place, as Chilly Waters' star code reads it: the stars' order is the places', the current
+// the island's (MB1Ev_StarNextPos leaves it be on this board).
+static void yti_star_set(void) {
+    s32 i;
+
+    for (i = 0; i < STAR_POSITIONS_TOTAL; i++) {
+        GwSystem.star_spawn_indices[i] = i < 2 ? i : 1;
+    }
+    GwSystem.current_star_spawn = YTI_STAR;
+}
+
+static void yti_face(Object* o, s16 space) {
+    MBVecDirGet(wl_space(space), &o->coords, &o->rot);
+}
+
+// The swap (every ? space's, landed on): Toad and Bowser fly over the sea to each other's stand, and the star moves to
+// Toad's island. MP1 has a Cheep Cheep carry Toad; here they leap. Toad is the star's guide MP3 puts at its stand
+// (MB1_StarGuideCreate's, its first in D_8011FA70).
+static void yti_happening(void) {
+    s32 from = YTI_STAR;
+    Object* toad = D_8011FA70_ChillyWaters;
+    Vec toad_at;
+    Vec bowser_at;
+    Vec* toad_to = wl_space(yti_stand[from ^ 1]);
+    Vec* bowser_to = wl_space(yti_stand[from]);
+    s32 k;
+
+    combined_board_trace(29, MBMasuCurGet(), from, toad != NULL);
+    wl_fade_out();
+    if (toad != NULL) {
+        MBCameraFocusModeSet(4);
+        MBCameraFocusVecSet(&toad->coords);
+        MBCameraPos3DSet(&toad->coords);
+    }
+    HuPrcSleep(5);
+    wl_fade_in();
+    HuPrcSleep(20);
+    HuAudFXPlay(0xB2);
+    if (toad != NULL) {
+        HuVecCopy3F(&toad_at, &toad->coords);
+        MBVecDirGet(toad_to, &toad_at, &toad->rot);
+    }
+    if (yti_bowser != NULL) {
+        HuVecCopy3F(&bowser_at, &yti_bowser->coords);
+        MBVecDirGet(bowser_to, &bowser_at, &yti_bowser->rot);
+    }
+    for (k = 1; k <= 90; k++) {
+        f32 t = k / 90.0f;
+        f32 hop = 4.0f * t * (1.0f - t) * 150.0f * YTI_UNIT;
+
+        if (toad != NULL) {
+            toad->coords.x = toad_at.x + (toad_to->x - toad_at.x) * t;
+            toad->coords.y = toad_at.y + (toad_to->y - toad_at.y) * t + hop;
+            toad->coords.z = toad_at.z + (toad_to->z - toad_at.z) * t;
+        }
+        if (yti_bowser != NULL) {
+            yti_bowser->coords.x = bowser_at.x + (bowser_to->x - bowser_at.x) * t;
+            yti_bowser->coords.y = bowser_at.y + (bowser_to->y - bowser_at.y) * t + hop;
+            yti_bowser->coords.z = bowser_at.z + (bowser_to->z - bowser_at.z) * t;
+        }
+        HuPrcVSleep();
+    }
+    HuAudFXPlay(0xAC);
+    GwSystem.boardData.bytes[14] ^= 1;
+    MBMasuTypeSet(yti_place[from], 0);
+    yti_star_set();
+    MB1Ev_StarMasuInit();
+    func_800EBDAC_shared_board(); // the spaces drawn by their types again: the star's where it is now
+    if (toad != NULL) {
+        yti_face(toad, yti_place[from ^ 1]);
+    }
+    if (yti_bowser != NULL) {
+        yti_face(yti_bowser, yti_place[from]);
+    }
+    HuPrcSleep(20);
+    wl_say(-1, 0x1C3);
+    wl_fade_out();
+    wl_camera_back();
+    wl_fade_in();
+    combined_board_trace(29, MBMasuCurGet(), YTI_STAR, GwSystem.current_star_spawn);
+}
+
+static void yoshi_island_setup(GuestBoard* g) {
+    Object* o;
+    s32 i;
+
+    for (i = 0; i < 2; i++) {
+        yti_thwomp[i] = guest_model(0xD);
+        yti_thwomp_to[i] = 0.0f;
+        if (yti_thwomp[i] != NULL) {
+            HuVecCopy3F(&yti_thwomp[i]->coords, wl_space(yti_thwomp_at[i]));
+        }
+    }
+    yti_bowser = guest_model(0x3B);
+    if (yti_bowser != NULL) {
+        HuVecCopy3F(&yti_bowser->coords, wl_space(yti_stand[YTI_STAR ^ 1]));
+        yti_face(yti_bowser, yti_place[YTI_STAR ^ 1]);
+    }
+    // The islands' own pieces, where MP1 places them.
+    if ((o = guest_model(0x72)) != NULL) {
+        HuVecCopy3F(&o->coords, wl_space(0x3D));
+        yti_face(o, 0x3C);
+    }
+    if ((o = guest_model(0x73)) != NULL) {
+        HuVecCopy3F(&o->coords, wl_space(0x3C));
+        yti_face(o, 0x3D);
+    }
+    for (i = 0; i < 7; i++) {
+        if ((o = guest_model(0x75)) != NULL) {
+            HuVecCopy3F(&o->coords, wl_space(yti_cheeps[i]));
+            o->rot.y = yti_cheep_yaw[i];
+        }
+    }
+    yti_moving = 0;
+    guest_happening = yti_happening;
+    combined_board_trace(13, YTI_STAR, YTI_TOLL(0) | YTI_TOLL(1) << 8, yti_thwomp[0] != NULL && yti_bowser != NULL);
+}
+
 // ---- Peach's Birthday Cake's own (MP1's overlay at 0x2455C0, its board's): its fourteen ? spaces, each a Piranha
 // Plant's spot, which a player landing on plants for 30 coins and which then takes a star from whoever else lands
 // there; and the Flower Lottery at its fork (space 81), a Goomba's four seeds, one a winner, which sends a player on to
@@ -2239,6 +2520,18 @@ static void (*guest_own_event(u32 fn))(void) {
                 return DkGate;
         }
     }
+    if (guest_read == YOSHI_ISLAND) {
+        switch (fn) {
+            case 0x800F7A74:
+            case 0x800F7AE0:
+                return YtiThwomp;
+            case 0x800F7B4C:
+                return YtiThwompClose;
+            case 0x800F7E24:
+            case 0x800F7E8C:
+                return YtiPlace;
+        }
+    }
     if (guest_read == PEACH_CAKE) {
         // Its plants are its ? spaces' (peach_happening); its fork's second routine, the way the lottery said, is
         // PeachLottery's own.
@@ -2302,9 +2595,15 @@ s16 combined_baby_bowser_space(void) {
 }
 
 // A test's ? spaces (COMBINED_BOARD_HAPPEN): the blue spaces ? ones, and of the start space's MP1 kind where it is a
-// Mushroom, Chance Time or Bowser one. At every setup, as each reads the board's spaces again.
+// Mushroom, Chance Time or Bowser one. At every setup, as each reads the board's spaces again. Every k-th blue space
+// stays blue, one in eight at most and at least 13 of them: MP3's three hidden blocks each go on a blue space other
+// than the others' and its own last ten (MBBlockMasuUpdate), and with fewer it never finds one (Yoshi's Tropical
+// Island, with one in eight by space number, kept 3 and crashed).
 static void test_happen(GuestBoard* g) {
     s32 mark;
+    s32 blue = 0;
+    s32 every;
+    s32 k = 0;
     s32 j;
 
     if (g->testStart < 0 || !(g->testStart & 0x1000)) {
@@ -2312,7 +2611,12 @@ static void test_happen(GuestBoard* g) {
     }
     mark = guest_mark(g->testStart & 0xFFF);
     for (j = 0; j < gTotalSpaces; j++) {
-        if (MBMasuGet(j)->space_type == 1 && j % 8 != 0) { // one in eight stays blue: the hidden blocks need one
+        blue += MBMasuGet(j)->space_type == 1;
+    }
+    every = blue / 13;
+    every = every < 1 ? 1 : every > 8 ? 8 : every;
+    for (j = 0; j < gTotalSpaces; j++) {
+        if (MBMasuGet(j)->space_type == 1 && k++ % every != 0) {
             MBMasuGet(j)->space_type = 4;
             if (j < 512) {
                 guest_marks[j] = mark;
@@ -2460,6 +2764,9 @@ static void guest_object_setup(GuestBoard* g) {
         GWBoardFlagClear(0xE);
         MB1Ev_StarNextPos();
     }
+    if (guest_read == YOSHI_ISLAND) {
+        yti_star_set(); // its star at its island's place, not where MP3's shuffle put it
+    }
     MB1Ev_StarMasuInit();
     MB1_StarGuideCreateAll();
     if (guest_mp3_boo(g)) {
@@ -2475,6 +2782,9 @@ static void guest_object_setup(GuestBoard* g) {
     }
     if (guest_read == DK_JUNGLE) {
         dk_setup(g);
+    }
+    if (guest_read == YOSHI_ISLAND) {
+        yoshi_island_setup(g);
     }
     if (guest_read == PEACH_CAKE) {
         peach_setup(g);
