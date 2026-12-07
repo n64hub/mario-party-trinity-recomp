@@ -52,6 +52,8 @@
 // A Daisy or Waluigi player plays an MP2 minigame in the place of an MP2 character (a stand-in), and is heard with their
 // own MP3 voice there: MP2's sound bank is grown at its ROM's load with MP3's voice samples for them, and while the
 // minigame plays the stand-in's voice entries point at them (guest_voices).
+// Their models and face pictures are MP3's there too, with Peach's or Luigi's motions: a dir of their own appended to
+// MP2's ROM, the stand-in's dir while the minigame plays (guest_dirs, docs/characters.md).
 //
 //   COMBINED_MP2            the roulette's pools: 0 MP3's minigames alone, 1 MP3's and MP2's (1), 2 MP2's alone (for
 //                           a test, an MP2 one every time)
@@ -64,6 +66,8 @@
 //   COMBINED_CHARACTERS     the first players' characters as MP3's are handed to a guest's minigame, a digit each, MP3's
 //                           numbers (67: Waluigi and Daisy), for a test of MP3's own two in one (MP3's party picks at
 //                           random)
+//   COMBINED_GUEST_DIRS     for a test, what of Daisy's and Waluigi's MP3 files an MP2 minigame plays them with
+//                           (guest_dirs): 0 none, 1 the pictures, 2 the models, 3 both (3)
 //   COMBINED_MP1            the roulette's pools, as COMBINED_MP2 for MP1's: 0 MP1 not booted, 1 its minigames with
 //                           the others (1), 2 without MP3's (for a test, with COMBINED_MP2=0 an MP1 one every
 //                           4-player, 1 vs 3, 2 vs 2 and Item roulette)
@@ -889,6 +893,210 @@ namespace {
         }
     }
 
+    // Daisy and Waluigi in MP2's minigames (docs/characters.md). MP2 reads all of a character's things (models,
+    // motions, pictures) as `dir << 16 | file`, the dir from its character table's row, and its DataRead finds a dir
+    // through DataDirTbl, a table in RAM of each dir's offset from the file system's start. So each of the two has a dir
+    // of their own, appended to MP2's ROM as it is loaded: a copy of Peach's dir (Daisy, who has Peach's skeleton, as
+    // MP3 plays her) or Luigi's (Waluigi, the male one), every motion of it theirs, with its models and pictures MP3's
+    // Daisy's or Waluigi's, as MP3's ROM holds them (MP2 reads the same FORM models and pictures, and the same
+    // compressions under other numbers: as_mp2_compression). A
+    // Daisy or Waluigi player still plays as an MP2 character no other player has (the stand-in, so every six-row table
+    // stays valid), and for the minigame the stand-in's DataDirTbl entry is that dir and its row's scale MP3's, 1.0.
+    // Both are put back when the minigame leaves.
+    namespace guest_dirs {
+        constexpr uint32_t MP2_FS = mp2::FS, MP3_FS = 0x557E20; // each game's file system in its ROM
+        constexpr gpr DATA_ROM_ADDR = mp2::FS_BASE, DATA_DIR_TBL = mp2::FS_DIRS, DATA_FILE_ROM_ADDR = mp2::FS_DIR;
+        constexpr gpr FS_FILE_MAX = addr(0x800D81D0);    // DataFileMax: the kept table's count
+        constexpr gpr CHARACTER_TABLE = addr(0x800CD43C); // 0x18 a row: dir << 16, models, scale (float, +0x10)
+        constexpr int ROW_SIZE = 0x18, SCALE = 0x10;
+        constexpr uint32_t ONE = 0x3F800000;              // 1.0f: MP3's Daisy's and Waluigi's scale
+        constexpr uint32_t DIR_FILES = 236;               // a character's dir in MP2
+
+        // MP2's file in the made-up dir, MP3's in the character's MP3 dir. MP2's models: 0xD1 high, 0xD2 medium, 0xD3
+        // low, and ten more in pairs, low then high, with the same skeleton; its pictures 0xDE-0xEB (the faces table,
+        // 0x800C9A70, is 0xDF-0xE8 of the dir). Daisy's MP3 dir has her fourteen in MP2's order; Waluigi's has nine, as
+        // MP3's Luigi, whose match MP2's Luigi's 0xDE-0xE2, 0xE6, 0xE9-0xEB byte for byte: the five MP3 dropped are
+        // taken from their neighbours.
+        struct File { uint16_t mp2, mp3; };
+        struct Guest {
+            const char* name;
+            int mp3_character;   // MP3's numbering: Waluigi 6, Daisy 7
+            int source_dir;      // MP2's dir of the motions: Peach's 7, Luigi's 3
+            int mp3_dir;         // MP3's: Waluigi 8, Daisy 9
+            std::vector<File> files;
+            std::vector<std::vector<uint8_t>> bytes; // MP3's files, taken while MP3 runs (boot_mp2)
+            uint32_t dir = 0;    // the made-up dir, its offset from MP2's file system's start; 0 none
+        };
+        std::vector<File> files(uint16_t high, uint16_t medium, uint16_t low, std::initializer_list<uint16_t> pictures) {
+            std::vector<File> out{ { 0xD1, high }, { 0xD2, medium }, { 0xD3, low } };
+            for (uint16_t f = 0xD4; f <= 0xDD; f++) {
+                out.push_back({ f, (f & 1) ? high : low });
+            }
+            uint16_t f = 0xDE;
+            for (uint16_t picture : pictures) {
+                out.push_back({ f++, picture });
+            }
+            return out;
+        }
+        Guest guests[] = {
+            { "Waluigi", 6, 3, 8, files(0xA0, 0xA1, 0xA2,
+                { 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA7, 0xA7, 0xA8, 0xA8, 0xA9, 0xA9, 0xAA, 0xAA, 0xAB }) },
+            { "Daisy", 7, 7, 9, files(0x00, 0x01, 0x03,
+                { 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27 }) },
+        };
+
+        uint32_t be32(std::span<const uint8_t> rom, size_t at) {
+            return at + 4 <= rom.size() ?
+                (uint32_t)rom[at] << 24 | (uint32_t)rom[at + 1] << 16 | (uint32_t)rom[at + 2] << 8 | rom[at + 3] : 0;
+        }
+        void put_be32(std::vector<uint8_t>& rom, size_t at, uint32_t value) {
+            for (int i = 0; i < 4; i++) {
+                rom[at + i] = (uint8_t)(value >> (24 - 8 * i));
+            }
+        }
+        // A dir's place in a ROM, [start, end): up to the next dir, or the ROM's end. {0, 0} if there is none.
+        std::pair<size_t, size_t> dir_range(std::span<const uint8_t> rom, uint32_t fs, int dir) {
+            const uint32_t dirs = be32(rom, fs);
+            if (dir < 0 || (uint32_t)dir >= dirs || dirs > 0x400) {
+                return { 0, 0 };
+            }
+            const size_t start = fs + be32(rom, fs + 4 + 4 * dir);
+            const size_t end = (uint32_t)dir + 1 < dirs ? fs + be32(rom, fs + 8 + 4 * dir) : rom.size();
+            return start < end && end <= rom.size() ? std::pair{ start, end } : std::pair<size_t, size_t>{ 0, 0 };
+        }
+        // A file as the file system holds it (its decoded size, its compression, its data): up to the next file of its
+        // dir, or the dir's end. Empty if there is none.
+        std::vector<uint8_t> file_bytes(std::span<const uint8_t> rom, uint32_t fs, int dir, int file) {
+            const auto [dir_start, dir_end] = dir_range(rom, fs, dir);
+            const uint32_t count = be32(rom, dir_start);
+            if (dir_end == 0 || (uint32_t)file >= count || dir_start + 4 + 4 * (size_t)count > dir_end) {
+                return {};
+            }
+            const size_t start = dir_start + be32(rom, dir_start + 4 + 4 * file);
+            size_t end = dir_end;
+            for (uint32_t f = 0; f < count; f++) {
+                const size_t other = dir_start + be32(rom, dir_start + 4 + 4 * f);
+                if (other > start && other < end) {
+                    end = other;
+                }
+            }
+            if (start + 8 > end || be32(rom, start + 4) > 5) { // DecodeData's six kinds
+                return {};
+            }
+            return std::vector<uint8_t>(rom.begin() + start, rom.begin() + end);
+        }
+        // An MP3 file's compression as MP2's DecodeData numbers it. MP3's has six kinds, fslide twice (3 and 4) and RLE
+        // 5; MP2's five, fslide 3 and RLE 4 (its jump table, 0x800D1EB0), so an MP3 file of kind 4 (most of its
+        // models) would be decoded as RLE there: garbage, written past the end of its buffer into MP2's heap (the
+        // synthesizer's player list, a crash in __nextSampleTime). The data is the same; only the number changes.
+        void as_mp2_compression(std::vector<uint8_t>& file) {
+            static constexpr uint8_t MP2_KIND[6] = { 0, 1, 2, 3, 3, 4 };
+            if (file.size() >= 8 && file[4] == 0 && file[5] == 0 && file[6] == 0 && file[7] <= 5) {
+                file[7] = MP2_KIND[file[7]];
+            }
+        }
+
+        // On MP3's thread, MP3's ROM in place: their files.
+        void take_mp3_files() {
+            const std::span<const uint8_t> rom = recomp::get_rom();
+            for (Guest& g : guests) {
+                g.bytes.clear();
+                for (const File& f : g.files) {
+                    g.bytes.push_back(file_bytes(rom, MP3_FS, g.mp3_dir, f.mp3));
+                    as_mp2_compression(g.bytes.back());
+                }
+            }
+        }
+
+        // MP2's ROM as it is loaded: their dirs after it.
+        void append_dirs(std::vector<uint8_t>& rom) {
+            // For a test, what is theirs (COMBINED_GUEST_DIRS): 0 nothing, 1 the pictures, 2 the models, 3 both.
+            const int what = (int)env_or("COMBINED_GUEST_DIRS", 3);
+            for (Guest& g : guests) {
+                g.dir = 0;
+                if ((what & 3) == 0) {
+                    continue;
+                }
+                const auto [source, source_end] = dir_range(rom, MP2_FS, g.source_dir);
+                bool whole = source_end != 0 && be32(rom, source) == DIR_FILES && g.bytes.size() == g.files.size();
+                for (const auto& bytes : g.bytes) {
+                    whole = whole && !bytes.empty();
+                }
+                if (!whole) {
+                    fprintf(stderr, "[combined] MP2: no dir for %s (a ROM not the US one?): the stand-in plays as itself\n",
+                        g.name);
+                    continue;
+                }
+                const std::vector<uint8_t> copy(rom.begin() + source, rom.begin() + source_end);
+                rom.resize((rom.size() + 15) & ~(size_t)15);
+                const size_t at = rom.size();
+                rom.insert(rom.end(), copy.begin(), copy.end());
+                for (size_t i = 0; i < g.files.size(); i++) {
+                    if ((what & (g.files[i].mp2 >= 0xDE ? 1 : 2)) == 0) {
+                        continue;
+                    }
+                    rom.resize((rom.size() + 15) & ~(size_t)15);
+                    put_be32(rom, at + 4 + 4 * g.files[i].mp2, (uint32_t)(rom.size() - at));
+                    rom.insert(rom.end(), g.bytes[i].begin(), g.bytes[i].end());
+                }
+                g.dir = (uint32_t)(at - MP2_FS);
+                g.bytes.clear();
+                fprintf(stderr, "[combined] MP2: %s's dir at ROM 0x%zX, 0x%zX bytes\n", g.name, at, rom.size() - at);
+            }
+        }
+
+        // DataDirInit keeps the last dir's file table (FS_FILES) and its address (FS_DIR), and DataInfoRead reads a
+        // file by them alone: so when the dir moved (from, to) is the one kept, the kept table is made the
+        // new dir's, as it would have read it (the two have the same count of files). Another dir's kept stays.
+        void move_file_table(uint8_t* rdram, uint32_t from, uint32_t to) {
+            const uint32_t base = (uint32_t)MEM_W(0, DATA_ROM_ADDR);
+            if ((uint32_t)MEM_W(0, DATA_FILE_ROM_ADDR) != base + from || mp2_rom == nullptr) {
+                return;
+            }
+            const std::span<const uint8_t> rom(mp2_rom, mp2_rom_size);
+            const uint32_t count = (uint32_t)MEM_W(0, FS_FILE_MAX);
+            const gpr files = (gpr)(int32_t)MEM_W(0, mp2::FS_FILES);
+            if (count != be32(rom, MP2_FS + to)) {
+                return;
+            }
+            for (uint32_t i = 0; i < count; i++) {
+                MEM_W(4 * i, files) = (int32_t)be32(rom, MP2_FS + to + 4 + 4 * i);
+            }
+            MEM_W(0, DATA_FILE_ROM_ADDR) = (int32_t)(base + to);
+        }
+
+        struct Dressed { int dir; uint32_t entry; uint32_t guest; uint32_t scale; gpr row; };
+        std::vector<Dressed> dressed;
+
+        // MP2's character `stand_in` played by MP3's `character`: Daisy's or Waluigi's things for its dir.
+        void dress(uint8_t* rdram, int stand_in, int character) {
+            for (const Guest& g : guests) {
+                if (g.mp3_character != character || g.dir == 0) {
+                    continue;
+                }
+                const gpr row = CHARACTER_TABLE + stand_in * ROW_SIZE;
+                const int dir = (int)((uint32_t)MEM_W(0, row) >> 16);
+                const gpr table = (gpr)(int32_t)MEM_W(0, DATA_DIR_TBL);
+                const uint32_t entry = (uint32_t)MEM_W(dir * 4, table);
+                dressed.push_back({ dir, entry, g.dir, (uint32_t)MEM_W(SCALE, row), row });
+                MEM_W(dir * 4, table) = g.dir;
+                MEM_W(SCALE, row) = ONE;
+                move_file_table(rdram, entry, g.dir);
+                fprintf(stderr, "[combined] MP2's character %d (dir %d) is %s for this minigame\n", stand_in, dir, g.name);
+            }
+        }
+
+        void undress(uint8_t* rdram) {
+            const gpr table = (gpr)(int32_t)MEM_W(0, DATA_DIR_TBL);
+            for (auto d = dressed.rbegin(); d != dressed.rend(); ++d) {
+                MEM_W(d->dir * 4, table) = d->entry;
+                MEM_W(SCALE, d->row) = d->scale;
+                move_file_table(rdram, d->guest, d->entry);
+            }
+            dressed.clear();
+        }
+    }
+
     // Slot 1's game, registered on its first switch, on its own start thread, with slot 1's tables in place.
     void register_mp2(uint8_t* rdram) {
         (void)rdram;
@@ -900,6 +1108,7 @@ namespace {
         std::vector<uint8_t> rom = combined_roms::read_guest_or_quit(combined_roms::MP2);
         add_name_pictures(rom);
         guest_voices::append(rom); // grows the ROM: its pointer is taken after
+        guest_dirs::append_dirs(rom);
         mp2_rom = rom.data();
         mp2_rom_size = rom.size();
         recomp::set_rom_contents(std::move(rom));
@@ -1012,6 +1221,7 @@ namespace {
         };
         recomp::register_game(entry);
         guest_voices::take_mp3_waves();
+        guest_dirs::take_mp3_files();
         recomp::slots::set_slot_game(1, mp2_game_id, register_mp2);
         ultramodern::slots::set_frames_remaining(1, mp2_frames_remaining);
         mp2_state = Guest::Booting;
@@ -1578,6 +1788,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         minigame_names(rdram, false);
         stand_in_rom(rdram, false);
         guest_voices::undress(rdram);
+        guest_dirs::undress(rdram);
         records::take_out(rdram, 2);
     }
     else {
@@ -1618,6 +1829,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         if (character != p.character && character < mp2::CHARACTERS) {
             stand_in[character] = p.character;
             guest_voices::dress(character, p.character);
+            guest_dirs::dress(rdram, character, p.character);
         }
         const gpr player = mp2::PLAYERS + i * mp2::PLAYER_SIZE;
         MEM_B(mp2::GROUP, player) = p.group;
