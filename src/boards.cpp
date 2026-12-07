@@ -27,6 +27,8 @@
 //                         space's kind where it is a Mushroom, Chance Time or Bowser one)
 //   COMBINED_BOARD_BOMB   and the first player with a Bowser Bomb (Bowser walks from Baby Bowser's space at the round's
 //                         end)
+//   COMBINED_BOARD_BONUS  and MP3's Bonus on, so the board's hidden blocks are there
+//   COMBINED_MP1_OPTIONS, COMBINED_EVENT_BLOCK, COMBINED_MP1_BLOCK  an MP1 board's party options (mp1_options)
 
 #include <algorithm>
 #include <cinttypes>
@@ -1263,7 +1265,8 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
         counts[e.kind]++;
     }
     h(0x64C, g.game == combined_roms::MP1 ? 2 : 1);
-    h(0x64E, (int16_t)mp1_options(g.game == combined_roms::MP1));
+    h(0x64E, (int16_t)(mp1_options(g.game == combined_roms::MP1) |
+        (std::getenv("COMBINED_BOARD_BONUS") != nullptr ? 0x4000 : 0))); // a test's: MP3's Bonus on
     MEM_W(0x650, out) = g.base;
     MEM_W(0x654, out) = g.base + g.models;
     fprintf(stderr, "[combined] boards: %s: %zu events (%d joins, %d forks, %d stars, %d Boos, %d banks, %d shops, %d gates, %d its own)\n",

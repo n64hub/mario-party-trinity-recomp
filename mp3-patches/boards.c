@@ -88,8 +88,8 @@ typedef struct GuestBoard {
                                // 0x0800 the first player a Bowser Bomb (mp3-patches/bowser_bomb.c's item 20)
     /* 0x4C */ GuestEvent event[GUEST_EVENTS];
     /* 0x64C */ s16 game;      // its game: GAME_MP2 or GAME_MP1
-    /* 0x64E */ s16 options;   // an MP1 board's party options (MP1_EVENT_BLOCK and the rest, below), and a test's
-                               // Event Block (MP1_TEST_*)
+    /* 0x64E */ s16 options;   // an MP1 board's party options (MP1_EVENT_BLOCK and the rest, below), a test's Event
+                               // Block and dice blocks (MP1_TEST_*), and a test's Bonus (TEST_BONUS, any guest board)
     /* 0x650 */ u32 rom;       // its game's ROM's place in MP3's cartridge space
     /* 0x654 */ u32 models;    // its game's board models' table: {data number, its shadow's, scale, shadow's}
 } GuestBoard;
@@ -966,6 +966,8 @@ static void guest_events_add(GuestBoard* g) {
 #define NO_STAR_BLOCK 0x7FFE
 #define NO_ITEM_BLOCK 0x7FFF
 static s16 guest_blocks[1] = { -1 };
+
+#define TEST_BONUS 0x4000 // GuestBoard's options: a test's Bonus on (COMBINED_BOARD_BONUS): the hidden blocks there
 
 static void guest_blocks_set(GuestBoard* g) {
     MBMasuBlockTblSet(guest_blocks);
@@ -2458,6 +2460,10 @@ static void guest_object_setup(GuestBoard* g) {
     MBObjectSetup(HOST_BG, 0x23A, 5, 0);
     guest_clip_set();
     guest_blocks_set(g);
+    if (g->options & TEST_BONUS) {
+        _SetFlag(0x1B); // MP3's Bonus, which the party's start reads into the board's flag 0xF
+        GWBoardFlagSet(0xF);
+    }
     if (g->game == GAME_MP1 && (MP1_OPTIONS & MP1_EVENT_BLOCK) && MP1_EVENT_SPACE <= 0) {
         mp1_event_block_place(-1);
     }
