@@ -12,8 +12,12 @@ void* DataRead(s32 dirAndFile);
 void* HuMemMemoryAllocPerm(u32 size);
 void HuMemMemoryFreePerm(void* ptr);
 s16 func_80055810_main(void*);
+void combined_board_trace(s32 what, s32 a, s32 b, s32 c); // TEMP DEBUG
 
 #define MP3_LOGO_FILE 0x100002
+// The picture's widest: the title draws its logo at the screen's pixels, and with the 1 2 3 beside the lettering it is
+// wider than MP3's (274 of the screen's 320), so it is made smaller to fit with a margin.
+#define TITLE_LOGO_W 290
 
 RECOMP_PATCH s16 func_8000B838_main(s32 arg0) {
     void* data;
@@ -21,9 +25,9 @@ RECOMP_PATCH s16 func_8000B838_main(s32 arg0) {
     s32 size;
 
     if (arg0 == MP3_LOGO_FILE) {
-        size = combined_logo(0, NULL, 1024, 1024);
+        size = combined_logo(0, NULL, TITLE_LOGO_W, 1024);
         if (size > 0 && (data = HuMemMemoryAllocPerm(size)) != NULL) {
-            combined_logo(0, data, 1024, 1024);
+            combined_logo(0, data, TITLE_LOGO_W, 1024);
             sprite = func_80055810_main(data);
             HuMemMemoryFreePerm(data);
             if (sprite != -1) {
@@ -33,6 +37,7 @@ RECOMP_PATCH s16 func_8000B838_main(s32 arg0) {
     }
     data = DataRead(arg0);
     sprite = func_80055810_main(data);
+    combined_board_trace(99, arg0, *(s32*)0x800CE200, ((u16*)data)[0x14 / 2] << 16 | ((u16*)data)[0x16 / 2]); // TEMP DEBUG
     HuMemMemoryFreePerm(data);
     return sprite;
 }
