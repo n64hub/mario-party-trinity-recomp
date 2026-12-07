@@ -45,6 +45,30 @@ So a Daisy or Waluigi player keeps the slot of a guest character no other player
 today), and what is read for that slot is made Daisy's or Waluigi's: the slot's dir's models are MP3's, its motions
 Peach's or Luigi's, its scale 1.0, its faces, voice and name theirs.
 
+## MP2's models, motions and faces
+
+MP2 reads everything of a character's (models, motions, face pictures: the table at 0x800C9A70 holds file numbers
+0xDF-0xE8, put with the character's dir) as `dir << 16 | file`, and DataRead finds a dir by DataDirTbl (its pointer
+at 0x800D81C8), each dir's offset from the file system's start. So src/combined.cpp (guest_dirs) gives Daisy and
+Waluigi a dir each, appended to MP2's ROM as it is loaded: a copy of Peach's dir 7 (Daisy) or Luigi's dir 3 (Waluigi),
+all 236 entries, so every motion is MP2's own, with these entries pointed at MP3's files, taken as they are from MP3's
+ROM but for the number of their compression. The kinds are the same, numbered otherwise: MP3's DecodeData has fslide
+as 3 and 4 and RLE as 5, MP2's (its jump table at 0x800D1EB0) fslide as 3 and RLE as 4, and MP2 uses no 4 of its own.
+Most of MP3's models are 4, which MP2 would decode as RLE, writing garbage past the end of the model's buffer into the
+heap (a crash in the synthesizer's player list, `__nextSampleTime`, a frame into the minigame), so they go in as 3:
+
+| MP2's entry | Daisy (MP3 dir 9) | Waluigi (MP3 dir 8) |
+|---|---|---|
+| 0xD1 high, 0xD2 medium, 0xD3 low | 0, 1, 3 | 0xA0, 0xA1, 0xA2 |
+| 0xD4-0xDD (low, high in turn, the same skeleton) | 3, 0 | 0xA2, 0xA0 |
+| pictures 0xDE-0xEB | 0x1A-0x27, in MP2's order | 0xA3-0xAB: MP3 has nine where MP2 has fourteen |
+
+Waluigi's nine match MP2's Luigi's 0xDE-0xE2, 0xE6 and 0xE9-0xEB byte for byte (0xE9 and 0xEA one picture); 0xE3-0xE4
+are 0xA7's, 0xE5 0xA8's and 0xE7-0xE8 0xA9's (the one of MP3's nine no MP2 picture matches). While a minigame
+plays, the stand-in's DataDirTbl entry is that dir and its row's scale (+0x10) is 1.0, MP3's for both; DataDirInit's
+kept file table (DataFileRomAddr, 0x800D81CC, and its offsets) is made the new dir's if it holds the old one's, as
+DataInfoRead reads a cached file by that table alone. All of it is put back as the minigame ends.
+
 ## MP2's names in a minigame
 
 A minigame writes a player's name in text ("LUIGI WON!", "MARIO / LUIGI WON!") from a table in MP2's main data,
