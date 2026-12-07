@@ -223,14 +223,31 @@ MP3's wave at its own rate (12500 Hz). The minigame's end puts MP1's entries bac
 
 ## MP2 minigames with their own character files
 
-Six files a character, or a row of motions a character, of the minigame's own:
+Some MP2 minigames read a file per character of their own, six in a row (Mario, Luigi, Peach, Yoshi, Wario, DK), by
+the character's number: the stand-in's file, not its dir, so guest_dirs leaves them the stand-in's. src/combined.cpp
+(guest_files) gives Daisy and Waluigi one each in those that draw a character with them. At MP2's ROM's load it appends
+the file to the ROM after the guest dirs, and while a minigame plays it points the stand-in's entry in the set's dir at
+it (the dir's offset table in ROM, and DataDirInit's kept copy when that dir is the one cached), as guest_dirs does.
+The minigame's end puts the entry back.
 
-- models: Coffin Congestion 0x130005-0x13000A, Day at the Races 0x1B000B-0x1B0010, Bowl Over 0x1E0012-0x1E0017,
-  Speed Hockey 0x2D001B-0x2D0020 (the cars), Face Lift (dir 0x31, tables 0x801098C4, 0x80109A0C), Shell Shocked
-  0x320005-0x32000A (the tanks) and 0x32000C-0x320011;
-- pictures: dir 0x14 (Hammer Slammer, Give Me a Brake, Mallet-Go-Round), dir 0x2A (Move to the Music, Toad
-  Bandstand, Handcar Havoc), dir 0x28, dir 0x21, the portraits 0xA010F-0xA0114 (results);
-- motion rows: Bob-omb Barrage, the duels (Desert, Pirate), Rules Land, the Minigame Coaster.
+| Set | Minigames | What it is | Daisy and Waluigi |
+|---|---|---|---|
+| 0x2A 0x0B-0x10 | Move to the Music, Toad Bandstand, Handcar Havoc (their tables at ROM 0x160388, 0x1A3EB4, 0x190DE8) | 16x16 4-bit heads, no outline | MP3's 0x21 0x0F and 0x0E as they are: 18x18, the same format and layout, with MP3's dark outline (their content fills all 18 rows, so they are not cut down) |
+| 0x1B 0x0B-0x10 | Day at the Races | a 32x32 head in a coloured bubble | made at the ROM's load: Peach's bubble with MP3's Daisy head, Luigi's with MP3's Waluigi head |
+| 0x31 0x36-0x3B | Face Lift | each character's glove (Luigi's white, Peach's long) | Peach's glove for Daisy, Luigi's for Waluigi |
 
-The rest use the character table and the character's dir alone. Not yet looked at: Bumper Balloon Cars, Look Away,
-Filet Relay, Sky Pilots, Magnet Carta, Crazy Cutters, Driver's Ed, Torpedo Targets.
+Day at the Races' bubbles (`bubble_with`): a bubble's own colours are those of its top and bottom four rows. Its ring
+is what a flood from the clear border reaches through those colours; everything else, the old head, becomes the
+bubble's inside colour (its pixel at 3, h/2), keeping the head's bounding box. MP3's head (0x21 0x0F or 0x0E) goes in
+centred on that box, in the palette slots the bubble does not use, its colours merged pairwise, the closest first,
+until they fit (Luigi's bubble is 4-bit, 16 colours; Peach's 8-bit). The file is written uncompressed.
+
+Not done yet, each its own work: Shell Shocked's tanks (0x32 0x05-0x0A, the faces in their textures) and coloured
+shells (0x32 0x0C-0x11), Speed Hockey's cars (0x2D 0x1B-0x20, low-poly character models) and Bowl Over's pins
+(0x1E 0x12-0x17, low-poly models with one shared colour strip; its table reorders them 12, 13, 15, 16, 17, 14). Those
+need MP3-made models of Daisy and Waluigi in the minigame's style, so they play the stand-in's.
+
+Not a character's: Coffin Congestion's 0x13 0x05-0x0A, dirs 0x14, 0x21 and 0x28, and Face Lift's models
+(0x31 0x1F-0x26). The results screen's portraits are MP3's own. Bumper Balloon Cars, Look Away, Filet Relay, Sky
+Pilots, Magnet Carta, Crazy Cutters, Driver's Ed and Torpedo Targets have no table of six of their own. Rows of
+motions a character, not looked at here: Bob-omb Barrage, the duels (Desert, Pirate), Rules Land, the Minigame Coaster.

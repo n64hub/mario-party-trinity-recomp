@@ -65,7 +65,7 @@ group.
 
 ## Characters
 
-44. Daisy and Waluigi play guest minigames in the place of a character nobody is playing (never DK), with MP3's model, Peach's or Luigi's motions, and their own face, voice and name (`docs/characters.md`). Built in both guests: a dir each with MP3's models (MP2's and MP1's), the names in each game's tables, and MP3's voice lines in each game's sounds. A minigame's own character files (Tug o' War's suit, Face Lift's faces in MP2) stay the stand-in's.
+44. Daisy and Waluigi play guest minigames in the place of a character nobody is playing (never DK), with MP3's model, Peach's or Luigi's motions, and their own face, voice and name (`docs/characters.md`). Built in both guests: a dir each with MP3's models (MP2's and MP1's), the names in each game's tables, and MP3's voice lines in each game's sounds. A minigame's own character files are theirs where MP3 has one to use or make one from (MP2's heads, Day at the Races' bubbles, Face Lift's gloves: `docs/characters.md`), and the stand-in's otherwise (Tug o' War's suit; MP2's Shell Shocked, Speed Hockey and Bowl Over models, still to do).
 
 ## Later
 
