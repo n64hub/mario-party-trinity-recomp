@@ -35,9 +35,7 @@ __asm__(".globl combined_bowser_space\n combined_bowser_space = 0x8F000F60\n");
 // went on to Bowser's Chance Time, and 0x400 with MP1's minigame number in the low byte if to his minigame. Coins and
 // Stars as Chance Time's.
 s32 combined_mp1_scene(s32 scene, s32 player, s16* changes, s32 turns);
-__asm__(".globl combined_mp1_scene
- combined_mp1_scene = 0x8F000F64
-");
+__asm__(".globl combined_mp1_scene\n combined_mp1_scene = 0x8F000F64\n");
 
 // MP2's Chance Time (scene 0) or Bowser space (1), or MP1's scene overlay (scene 0x100 | it), for player holder,
 // Bowser's Chance Time if bowser, from a board process: what the native returned, 0 if it was not played, and nothing
