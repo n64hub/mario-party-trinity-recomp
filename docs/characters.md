@@ -45,6 +45,30 @@ So a Daisy or Waluigi player keeps the slot of a guest character no other player
 today), and what is read for that slot is made Daisy's or Waluigi's: the slot's dir's models are MP3's, its motions
 Peach's or Luigi's, its scale 1.0, its faces, voice and name theirs.
 
+## MP2's models, motions and faces
+
+MP2 reads everything of a character's (models, motions, face pictures: the table at 0x800C9A70 holds file numbers
+0xDF-0xE8, put with the character's dir) as `dir << 16 | file`, and DataRead finds a dir by DataDirTbl (its pointer
+at 0x800D81C8), each dir's offset from the file system's start. So src/combined.cpp (guest_dirs) gives Daisy and
+Waluigi a dir each, appended to MP2's ROM as it is loaded: a copy of Peach's dir 7 (Daisy) or Luigi's dir 3 (Waluigi),
+all 236 entries, so every motion is MP2's own, with these entries pointed at MP3's files, taken as they are from MP3's
+ROM but for the number of their compression. The kinds are the same, numbered otherwise: MP3's DecodeData has fslide
+as 3 and 4 and RLE as 5, MP2's (its jump table at 0x800D1EB0) fslide as 3 and RLE as 4, and MP2 uses no 4 of its own.
+Most of MP3's models are 4, which MP2 would decode as RLE, writing garbage past the end of the model's buffer into the
+heap (a crash in the synthesizer's player list, `__nextSampleTime`, a frame into the minigame), so they go in as 3:
+
+| MP2's entry | Daisy (MP3 dir 9) | Waluigi (MP3 dir 8) |
+|---|---|---|
+| 0xD1 high, 0xD2 medium, 0xD3 low | 0, 1, 3 | 0xA0, 0xA1, 0xA2 |
+| 0xD4-0xDD (low, high in turn, the same skeleton) | 3, 0 | 0xA2, 0xA0 |
+| pictures 0xDE-0xEB | 0x1A-0x27, in MP2's order | 0xA3-0xAB: MP3 has nine where MP2 has fourteen |
+
+Waluigi's nine match MP2's Luigi's 0xDE-0xE2, 0xE6 and 0xE9-0xEB byte for byte (0xE9 and 0xEA one picture); 0xE3-0xE4
+are 0xA7's, 0xE5 0xA8's and 0xE7-0xE8 0xA9's (the one of MP3's nine no MP2 picture matches). While a minigame
+plays, the stand-in's DataDirTbl entry is that dir and its row's scale (+0x10) is 1.0, MP3's for both; DataDirInit's
+kept file table (DataFileRomAddr, 0x800D81CC, and its offsets) is made the new dir's if it holds the old one's, as
+DataInfoRead reads a cached file by that table alone. All of it is put back as the minigame ends.
+
 ## MP2's names in a minigame
 
 A minigame writes a player's name in text ("LUIGI WON!", "MARIO / LUIGI WON!") from a table in MP2's main data,
@@ -113,6 +137,89 @@ MP3's ten waves added as new ones (their samples after the ROM too), and the sou
 line's Waluigi and Daisy that plays it, after MP2's own sounds (none of MP2's numbers moves). MP2 loads the bank
 anew each time it leaves its title and menus (func_80079DB4), so the sounds a stand-in's lines play are pointed at
 those while one plays, at each of MP2's frames, and put back as the minigame ends.
+
+## MP1's models, motions and faces
+
+MP1 reads a character's files as MP2 does, `dir << 16 | file` from its character table (0x800C59A8, the dir at +4,
+the high and low model's numbers at +8 and +0xC, the scale at +0x10). Its DataDirTbl pointer is at 0x800D12F8, and
+the kept file table at 0x800D12FC (its dir's ROM address) and 0x800D1304 (its offsets). A character's dir has 163
+files, numbered the same in each: motions 0-0x9D, the high model 0x9E, the low 0x9F, and faces 0xA0-0xA2. So
+src/combined.cpp (mp1_guest_dirs) gives Daisy and Waluigi a dir each, appended to MP1's ROM as it is loaded: a copy of
+Peach's dir 6 (Daisy) or Luigi's dir 2 (Waluigi), every motion MP1's own, with its two models MP3's:
+
+| MP1's entry | Daisy (MP3 dir 9) | Waluigi (MP3 dir 8) |
+|---|---|---|
+| 0x9E high, 0x9F low | 0, 3 | 0xA0, 0xA2 |
+
+MP1's DecodeFile knows two compressions, none (0) and LZSS (1), and leaves a buffer as it was for any other. Most of
+MP3's models are its slide (4), so they are decoded as MP1's ROM is loaded and stored as none.
+
+The faces 0xA0-0xA2 are pictures the model maker puts on a model by a texture's name ("luigi_lod_DEF",
+"pe_lod1a_DEF"), on a path (0x80008DE0) only overlay 0x70 turns on (0x8000960C sets 0x800B895A), which is not a
+minigame. So the copy keeps Peach's or Luigi's there, and no minigame reads them. While a minigame plays, the
+stand-in's DataDirTbl entry is that dir, its row's scale 1.0, and the kept file table the new dir's if it held the
+old one's, as in MP2. All of it is put back as the minigame ends.
+
+A minigame with character files or tables of its own keeps the stand-in's there, as MP2's do. Tug o' War's Bowser
+suit has the slot character's head on it (Mario's for a Waluigi in Mario's slot). Face Lift draws no character, only
+a glove each in the slot character's colour from its own table (0x800FC77C), so a Waluigi in Luigi's slot has
+Luigi's green one.
+
+## MP1's names in a minigame
+
+MP1's names are 8 bytes each (DK's 4), the NUL among them, so "WALUIGI" just fits. MP1's main data has three tables
+of them, a pointer a character, Mario to DK:
+
+| table | names | read by |
+|---|---|---|
+| 0x800C624C | "MARIO" ... "DK", beside "ALL", "WINS", "LOSES" (0x800CBA40-0x800CBA98) | the "MARIO WINS" banners (0x80077838, 0x80077FC4, 0x8007A0FC, 0x8007A978) |
+| 0x800C5218 | "Mario" ... "DK" | many minigames' overlays |
+| 0x800C5230 | "Mario " ... "DK    ", spaced to 6 letters | the same |
+
+Two minigames have their own names in their overlay's data, DK's first and then Wario's to Mario's: Crazy Cutter's
+uppercase names at ROM 0x131F00, and Memory Match's mixed-case ones at ROM 0xE0230. (Another set, "DONKEY" and "YOSI",
+is in the overlay at 0x31BF04, which the combined program never plays.) The message bank's names (ROM 0xFCB860,
+messages 0x2C + character and 0x32 + character) are read only by the board's code. src/combined.cpp (mp1_names) writes
+the stand-in's MP3 name over its slot's name in the three tables as the minigame starts. It also writes it into the
+two overlays' names in the ROM, which an overlay is loaded from after the handover. As the minigame ends it puts MP1's
+own names back.
+
+## MP1's voices
+
+MP1's sound effects are no SBF0 bank and no ALBank. A sound is an ID in a Hudson FX table ('T3', ROM 0x01832AE0,
+0x4AE IDs of 8 bytes: pan, volume, priority, an index into an array of libaudio ALSounds, the sample rate; or a script
+when the first byte's bit 7 is set). The table's descriptor after its entries (ROM 0x01835058) gives the ALSounds'
+array (411 of them, ROM 0x01835080, 0x13860 bytes with their envelopes, wave tables, books and loops) and the samples'
+start (ROM 0x018488E0). The loader (func_8000D65C) reads the table and the array into the audio heap (0x802E0000, 512
+KiB) and makes the array's offsets pointers. The samples stay in the ROM and are read as they play. The title's, the
+results' and a few other overlays have a table of their own (ROM 0x01BB8460), and the sound system loads the other
+when an overlay change switches between them (func_80060AF0). MP1 parks in one of those overlays.
+
+A minigame plays a voice line as `base + character + 1`, as MP3 does (Slot Machine: `addiu a0, a0, 0x44A`). The ID at
+`base` is another take, not a character's. MP1 recorded the same lines MP2 did, and the same samples encoded again:
+
+| MP1 (Mario's ID) | MP2's line | MP3's |
+|---|---|---|
+| 0x443 | 0x0F5 | 0x262 |
+| 0x44A | 0x0FC | 0x26B |
+| 0x451 | 0x103 | 0x2BD |
+| 0x458 | 0x10A | 0x27D |
+| 0x45F | 0x111 | 0x286 |
+
+The runs were matched by their waves' lengths and volume envelopes against MP2's (Yoshi's 0x44D is MP2's wave 110, byte
+for byte). Some of MP1's characters share a take between runs: Yoshi's 0x446 is his 0x45B, Wario's 0x447 his 0x455
+and DK's 0x448 his 0x456. The 0x45F run is scripts. 0x44A is played by Slot Machine, Bowl Over, Hot Rope Jump, Hot Bob-omb, Bash 'n' Cash
+and others, and 0x45F by Ground Pound, Ghost Guess, Pedal Power, Hammer Drop and others. The per-player sounds MP1's
+minigame code refills at each minigame's start (D_800B89A4, `0x113 + 7k + character`) are short calls of 0.2-0.8 s
+that MP2 plays as well (its sounds 0x34-0x4E). MP3 has nothing like them, so a stand-in keeps Peach's or Luigi's
+there.
+
+src/combined.cpp (mp1_voices) adds MP3's ten waves to MP1's ROM as it is loaded: their samples after the ROM, and a
+new array after them. The new array holds MP1's 411 sounds, then a sound for each of MP3's waves, then the rest of
+the old array moved down to make room (each pointer the more for it). The descriptor then points at the new array
+and counts 421 sounds. While a stand-in plays, MP1's frames write its five IDs in the FX table in the audio heap,
+whenever the main table is loaded and those IDs are still MP1's own. Each ID becomes a plain sound, not a script:
+MP3's wave at its own rate (12500 Hz). The minigame's end puts MP1's entries back.
 
 ## MP2 minigames with their own character files
 

@@ -3658,6 +3658,7 @@ RECOMP_PATCH void MB1_SaveInit(void) {
     GwSystem.slow_dice_flags = 0;
     GwSystem.forceShopHost = 0;
     GwSystem.boardData.halfWordBytes[1] = 0;
+    guest_read = -1; // read again: party setup's rows (mp1_options.c) set the options after board select read it
     GwSystem.boardData.bytes[8] = guest_board() != NULL ? (u8)guest_board()->options : 0; // MP1_OPTIONS
     MP1_EVENT_SPACE = 0;
     omOvlReturnEx(1);
