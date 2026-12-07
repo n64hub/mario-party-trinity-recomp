@@ -1181,6 +1181,8 @@ event_list_entry* board_space_events(s16 space, s16 activation);
 void mp1_event_block_land(s16 space);
 // boards.c's: what MP1's block a roll was does, after the roll and before the walk.
 void mp1_block_after(void);
+// boards.c's: a guest board's own at the round's start, before the board's own events then.
+void combined_round_start(void);
 RECOMP_PATCH s32 MBMasuEventCall(s16 arg0, s16 arg1) {
     event_list_entry *entry;
     Process *proc;
@@ -1190,6 +1192,9 @@ RECOMP_PATCH s32 MBMasuEventCall(s16 arg0, s16 arg1) {
     // The round's end: the Bomb goes off before the board's own.
     if (arg0 == -3 && arg1 == 7) {
         bomb_go_off();
+    }
+    if (arg0 == -2 && arg1 == 7) {
+        combined_round_start();
     }
 
     if ((GwSystem.current_player_index == 4) && (arg1 != 1)) {

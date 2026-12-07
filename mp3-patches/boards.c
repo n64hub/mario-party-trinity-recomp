@@ -3119,6 +3119,250 @@ static void peach_setup(GuestBoard* g) {
     combined_board_trace(13, PEACH_LOTTERY, peach_owner(0), peach_goomba != NULL);
 }
 
+// ---- Luigi's Engine Room's own (MP1's overlay at 0x24C390, its board's): eleven doors, red and blue, one colour shut
+// and the other open, which turn over at each round's start from the second round on, at three of its ? spaces, and
+// for 20 coins at its two door switches (spaces 0x71 and 0x6D); the ways at five of its forks that the doors open and
+// shut; its pipes, which take a player under the board to space 0x62; and its steam (its other two ? spaces), which
+// blows the lander up onto the upper path. MP1's as MP3 code on MP3's rules, their text MP1's own. Its Koopa (a coin
+// bonus at the start) stays out, as DK's does; its Boo and Bowser's visit are MP1's own, not here yet: Bowser's visit
+// is a hook, traced (46: the space, the player).
+//
+// The doors are MP1's door state's low bit (MP1 counts the turnovers from 1), kept flipped in boardData's byte 16 so
+// the party's cleared byte is MP1's start: the red doors shut, the blue open.
+#define LUIGI_ENGINE 5
+#define LUIGI_UNIT 5.0f
+#define LUIGI_DOORS ((u8)GwSystem.boardData.bytes[16] & 1) // the colour shut: 0 red, 1 blue
+#define LUIGI_DOOR_COUNT 11
+#define LUIGI_DOORS_SEEN 0x67 // where the camera looks at the doors from (MP1's)
+#define LUIGI_PIPE_OUT 0x62   // the pipes' end, the start of path 5
+#define LUIGI_PIPE_PATH 5
+#define LUIGI_STEAM_PATH 4    // the steam's: its ? space 0x3E blows the lander to its first space, 0x3D to its second
+
+// Each door's space, colour (0 red, model 0x77; 1 blue, model 0x33) and turn (MP1's D_800F9574, 9590, 95A8).
+static const s16 luigi_door_at[LUIGI_DOOR_COUNT] = { 0x4A, 0x4C, 0x4B, 0x4D, 0x4E, 0x4F, 0x50, 0x52, 0x53, 0x55, 0x56 };
+static const s8 luigi_door_colour[LUIGI_DOOR_COUNT] = { 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 1 };
+static const s16 luigi_door_yaw[LUIGI_DOOR_COUNT] = { 90, 0, 90, 0, 90, 90, 90, 90, 90, 0, 90 };
+
+static Object* luigi_door[LUIGI_DOOR_COUNT];
+static f32 luigi_door_full[LUIGI_DOOR_COUNT];
+
+static s32 luigi_shut(s32 d) {
+    return luigi_door_colour[d] == LUIGI_DOORS;
+}
+
+// A door's height: whole shut, a tenth open (MP1's).
+static f32 luigi_door_height(s32 d) {
+    return luigi_door_full[d] * (luigi_shut(d) ? 1.0f : 0.1f);
+}
+
+// The doors turn over: those shut open and those open shut, over ten frames, and MP1's message says which.
+static void luigi_doors_switch(void) {
+    f32 from[LUIGI_DOOR_COUNT];
+    s32 d;
+    s32 k;
+
+    GwSystem.boardData.bytes[16] ^= 1;
+    for (d = 0; d < LUIGI_DOOR_COUNT; d++) {
+        from[d] = luigi_door[d] != NULL ? luigi_door[d]->scale.y : 0.0f;
+    }
+    HuAudFXPlay(0xB2);
+    for (k = 1; k <= 10; k++) {
+        for (d = 0; d < LUIGI_DOOR_COUNT; d++) {
+            if (luigi_door[d] != NULL) {
+                luigi_door[d]->scale.y = from[d] + (luigi_door_height(d) - from[d]) * k / 10.0f;
+            }
+        }
+        HuPrcVSleep();
+    }
+    HuAudFXPlay(0xAC);
+    HuPrcSleep(12);
+    wl_say(-1, LUIGI_DOORS ? 0x1DF : 0x1E0); // "Blue Doors closed, Red Doors opened", or the other way
+    HuPrcSleep(5);
+}
+
+// The turnover shown: the camera on the doors, then back on the current player (why: 0 the round's start, 1 a ?
+// space, 2 a door switch paid).
+static void luigi_doors_show(s32 why) {
+    s32 cur = GwSystem.current_player_index;
+
+    wl_fade_out();
+    MBCameraFocusModeSet(4);
+    MBCameraFocusVecSet(wl_space(LUIGI_DOORS_SEEN));
+    MBCameraPos3DSet(wl_space(LUIGI_DOORS_SEEN));
+    HuPrcSleep(5);
+    wl_fade_in();
+    HuPrcSleep(10);
+    luigi_doors_switch();
+    combined_board_trace(41, why, LUIGI_DOORS, MBMasuCurGet());
+    wl_fade_out();
+    if (cur >= 0 && cur < 4) {
+        wl_camera_back();
+    }
+    wl_fade_in();
+}
+
+// MP3's round start (MBMasuEventCall(-2, 7), mp3-patches/bowser_bomb.c): from the second round on, the doors turn over,
+// as MP1's turn-start event turns them (its flag 0x4F skips the first).
+void combined_round_start(void) {
+    if (guest_board() == NULL || guest_read != LUIGI_ENGINE || GwSystem.current_turn <= 1) {
+        return;
+    }
+    luigi_doors_show(0);
+}
+
+// A fork the doors decide (passed; MP1's D_800F9D30 lists the doors' states, of which these read their own):
+// at 0x6B the way down to the pipe (path 1) is open with door 3; at 0x68 path 2 with door 5, else path 6; at 0x6A path
+// 3 with door 7; at 0x6F path 14 with door 9, else path 15; at 0x67 the player picks path 13 or 11 with door 0, else
+// path 7. A door's way is the one through it: open, it is taken.
+static void LuigiDoorWay(void) {
+    s16 space = MBMasuCurGet();
+    s32 path = -1;
+
+    switch (space) {
+        case 0x6B:
+            path = luigi_shut(3) ? -1 : 1;
+            break;
+        case 0x68:
+            path = luigi_shut(5) ? 6 : 2;
+            break;
+        case 0x6A:
+            path = luigi_shut(7) ? -1 : 3;
+            break;
+        case 0x6F:
+            path = luigi_shut(9) ? 0xF : 0xE;
+            break;
+        case 0x67:
+            path = luigi_shut(0) ? 7 : -2;
+            break;
+    }
+    combined_board_trace(42, space, LUIGI_DOORS, path);
+    if (path == -2) {
+        guest_choose(0xD, 0xB);
+    } else if (path >= 0) {
+        MBMoveNextMasuSet(-1, path, 0);
+    }
+}
+
+// The fork at 0x6E (passed): the player's pick, path 9 or 10.
+static void LuigiFork(void) {
+    combined_board_trace(42, MBMasuCurGet(), LUIGI_DOORS, -2);
+    guest_choose(9, 0xA);
+}
+
+// A pipe (passed; spaces 0x63 to 0x66, under the board): the player sinks into it and comes up out of the one at 0x62,
+// the walk going on along path 5.
+static void LuigiPipe(void) {
+    s32 cur = GwSystem.current_player_index;
+    Object* o;
+    Vec* out = wl_space(LUIGI_PIPE_OUT);
+    s32 k;
+
+    if (cur >= 4) {
+        return;
+    }
+    o = GwPlayer[cur].player_obj;
+    combined_board_trace(43, MBMasuCurGet(), cur, LUIGI_PIPE_OUT);
+    HuAudFXPlay(0xB2);
+    for (k = 0; k < 20; k++) {
+        o->coords.y -= 2.0f * LUIGI_UNIT;
+        HuPrcVSleep();
+    }
+    wl_fade_out();
+    o->coords.x = out->x;
+    o->coords.y = out->y - 40.0f * LUIGI_UNIT;
+    o->coords.z = out->z;
+    MBMoveMasuSet(cur, LUIGI_PIPE_PATH, 0);
+    wl_camera_back();
+    wl_fade_in();
+    for (k = 0; k < 20; k++) {
+        o->coords.y += 2.0f * LUIGI_UNIT;
+        HuPrcVSleep();
+    }
+    HuVecCopy3F(&o->coords, out);
+}
+
+// A door switch (passed; spaces 0x71 and 0x6D, facing the switch at 0x57 or 0x54): 20 coins to turn the doors over.
+// MP1's "See Map" answer shows the map and asks again; a computer player pays one time in two.
+static void LuigiDoorSwitch(void) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    s16 space = MBMasuCurGet();
+    s32 answer = -1;
+
+    if (cur >= 4) {
+        return;
+    }
+    dk_turn_to(space == 0x71 ? 0x57 : 0x54);
+    if (me->coin < 20) {
+        wl_say(-1, 0x1D8);
+    } else {
+        answer = wl_ask(-1, 0x1D5, MBRand(2.0f) != 0);
+        if (answer != 0) {
+            wl_say(-1, 0x1D7);
+        } else {
+            MBCoinChangeCreate(cur, -20);
+            MBCoinTakeCreate(cur, -20);
+            HuPrcSleep(30);
+            wl_say(-1, 0x1D6);
+        }
+    }
+    combined_board_trace(44, space, me->coin, answer);
+    if (answer == 0) {
+        luigi_doors_show(2);
+    }
+    dk_turn_back();
+}
+
+// Bowser's visit (passed, space 0x60): MP1's own, not here yet; its hook, traced.
+static void LuigiBowser(void) {
+    combined_board_trace(46, MBMasuCurGet(), GwSystem.current_player_index, 0);
+}
+
+// The steam (its ? spaces 0x3E and 0x3D, landed on): it blows the lander up onto the steam's path, its first space
+// or its second, where the player stands; every other ? space turns the doors over.
+static void luigi_happening(void) {
+    s16 space = MBMasuCurGet();
+    s32 cur = GwSystem.current_player_index;
+    Object* o;
+    s32 i;
+    s16 to;
+
+    if ((space != 0x3E && space != 0x3D) || cur >= 4) {
+        luigi_doors_show(1);
+        return;
+    }
+    o = GwPlayer[cur].player_obj;
+    i = space == 0x3E ? 0 : 1;
+    to = MBMasuLinkMasuIdGet(LUIGI_STEAM_PATH, i);
+    combined_board_trace(45, space, cur, to);
+    MBCameraFocusModeSet(4);
+    MBCameraFocusVecSet(&o->coords);
+    HuAudFXPlay(0xB2);
+    HuPrcSleep(10);
+    wl_jump(o, wl_space(to), 30, 60.0f * LUIGI_UNIT);
+    HuAudFXPlay(0xAC);
+    MBMoveMasuSet(cur, LUIGI_STEAM_PATH, i);
+    MBPlayerPosFixSet(cur, 0);
+    HuPrcSleep(20);
+    wl_camera_back();
+}
+
+static void luigi_setup(GuestBoard* g) {
+    s32 d;
+
+    for (d = 0; d < LUIGI_DOOR_COUNT; d++) {
+        luigi_door[d] = guest_model(luigi_door_colour[d] ? 0x33 : 0x77);
+        luigi_door_full[d] = luigi_door[d] != NULL ? luigi_door[d]->scale.y : 0.0f;
+        if (luigi_door[d] != NULL) {
+            HuVecCopy3F(&luigi_door[d]->coords, wl_space(luigi_door_at[d]));
+            luigi_door[d]->rot.y = luigi_door_yaw[d];
+            luigi_door[d]->scale.y = luigi_door_height(d);
+        }
+    }
+    guest_happening = luigi_happening;
+    combined_board_trace(13, LUIGI_DOORS, luigi_door[0] != NULL, luigi_door[1] != NULL);
+}
+
 // The guest's own events that are ported, by the guest's routine's address: MP3's in their place.
 static void (*guest_own_event(u32 fn))(void) {
     if (guest_read == WESTERN_LAND) {
@@ -3160,6 +3404,25 @@ static void (*guest_own_event(u32 fn))(void) {
         switch (fn) {
             case 0x800F73F4:
                 return PeachLottery;
+        }
+    }
+    if (guest_read == LUIGI_ENGINE) {
+        // Its door switches' second routine (MP1's turnover after the payment) is LuigiDoorSwitch's own.
+        switch (fn) {
+            case 0x800F7E70:
+                return LuigiFork;
+            case 0x800F7F78:
+            case 0x800F8138:
+            case 0x800F817C:
+            case 0x800F81C8:
+            case 0x800F820C:
+                return LuigiDoorWay;
+            case 0x800F8258:
+                return LuigiPipe;
+            case 0x800F8E94:
+                return LuigiDoorSwitch;
+            case 0x800F8B10:
+                return LuigiBowser;
         }
     }
     return NULL;
@@ -3511,6 +3774,9 @@ static void guest_object_setup(GuestBoard* g) {
     }
     if (guest_read == PEACH_CAKE) {
         peach_setup(g);
+    }
+    if (guest_read == LUIGI_ENGINE) {
+        luigi_setup(g);
     }
     test_happen(g);
     test_start(g);
