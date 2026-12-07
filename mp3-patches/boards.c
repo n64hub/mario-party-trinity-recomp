@@ -471,6 +471,83 @@ RECOMP_PATCH void MB1Ev_StarNextPos(void) {
     }
 }
 
+// ---- An MP2 board's Toad and Boo: MP2's models where Chilly's star and Boo stand.
+//
+// Chilly's Star place shows MP3's star figure (model 0x3A, floating on a bob process); an MP2 board's shows MP2's
+// Toad (its model 0x17, which MP2's boards make at the Star's place and leave standing, as func_80105DDC does), the
+// same Object in Chilly's tables (D_8011FA70, D_8011FA78), so MB1Ev_StarMasu and the items that reach it find it. No
+// motion of MP3's plays on it: the star event hides and shows it, and the item that sends the Star away spins it.
+// Its bob (D_8011FA98) stays empty, which MP3's code checks before it stops one.
+// Boo: MB1Ev_Teresa makes the Boo it shows as a link of Chilly's first (D_8011FB08), and plays its default motion
+// (-1), so MP2's Boo (model 0x8) stands in for MP3's (0xA).
+#define MP2_TOAD_MODEL 0x17
+#define MP2_BOO_MODEL 0x8
+
+extern Object* D_8011FA70_ChillyWaters;
+extern Object* D_8011FA78_ChillyWaters[];
+extern Process* D_8011FA98_ChillyWaters[8];
+extern Object* D_8011FB0C_ChillyWaters[];
+extern Object* D_8011FB08_ChillyWaters;
+extern s16 D_8011D354_ChillyWaters[][2];
+
+static s32 guest_mp2_board(void) {
+    GuestBoard* g = guest_board();
+
+    return g != NULL && g->game == GAME_MP2;
+}
+
+RECOMP_PATCH void MB1_StarGuideCreate(s16 i) {
+    Object* o;
+
+    if (D_8011FA78_ChillyWaters[i] != NULL) {
+        return;
+    }
+    o = guest_mp2_board() ? guest_model(MP2_TOAD_MODEL) : NULL;
+    if (o == NULL) {
+        o = MBModelCreate(0x3A, NULL);
+        func_800461B4_main(o->omObj1->model[0]);
+    }
+    if (D_8011FA70_ChillyWaters == NULL) {
+        D_8011FA70_ChillyWaters = o;
+    }
+    D_8011FA78_ChillyWaters[i] = o;
+    o->flags |= 2;
+    o->velocity.x = 10.0f;
+    if (guest_mp2_board()) {
+        D_8011FA98_ChillyWaters[i] = NULL;
+    } else {
+        HuVecCopyXYZ(&o->scale, 0.6f, 0.6f, 0.6f);
+        D_8011FA98_ChillyWaters[i] = func_800EDB98_shared_board(o, 6.0f, 2.0f);
+    }
+    HuVecCopy3F(&o->coords, &MBMasuGet(D_8011D37C_ChillyWaters[i])->coords);
+    func_800D771C_shared_board(0xB, o, D_8011D334_ChillyWaters[i][0], D_8011D334_ChillyWaters[i][1]);
+}
+
+RECOMP_PATCH void MB1_TeresaGuideCreate(s16 i) {
+    Object* teresa;
+
+    if (D_8011FB0C_ChillyWaters[i] != NULL) {
+        return;
+    }
+    if (D_8011FB08_ChillyWaters == NULL) {
+        teresa = guest_mp2_board() ? guest_model(MP2_BOO_MODEL) : NULL;
+        if (teresa == NULL) {
+            teresa = MBModelCreate(0xA, NULL);
+            func_8001FA68_main(teresa->omObj1->model[0]);
+            func_8001FA68_main(teresa->omObj2->model[0]);
+        }
+        D_8011FB08_ChillyWaters = teresa;
+    } else {
+        teresa = MBModelLinkCreate(D_8011FB08_ChillyWaters);
+    }
+    MBModelDispOff(teresa);
+    D_8011FB0C_ChillyWaters[i] = teresa;
+    teresa->flags |= 2;
+    teresa->velocity.x = 15.0f;
+    HuVecCopy3F(&teresa->coords, &MBMasuGet(D_8011D39C_ChillyWaters[i])->coords);
+    func_800D771C_shared_board(0xA, teresa, D_8011D354_ChillyWaters[i][0], D_8011D354_ChillyWaters[i][1]);
+}
+
 // ---- The guest's paths: where a path's end joins another, and the forks.
 
 static GuestEvent* guest_event(s16 space, s16 kind) {
@@ -822,8 +899,8 @@ static void GuestBoo(void) {
 // ---- MP2's lines on an MP2 board, for what MP3's code plays there with MP2's rules: Boo and the duel.
 //
 // Boo: its rules are MP3's, which are MP2's (5 coins to steal coins from a rival, 50 to steal a Star, the rival
-// pressing ! to pull Boo away), so Chilly's Boo plays it (MB1Ev_Teresa), with MP2's lines and Boo's portrait. Its model
-// stays MP3's, which MB1Ev_Teresa's motions are made for.
+// pressing ! to pull Boo away), so Chilly's Boo plays it (MB1Ev_Teresa), with MP2's lines and Boo's portrait, and MP2's
+// Boo model (MB1_TeresaGuideCreate, above).
 // The duel: MP3's board starts one as MP2's does, in the last five turns, when a player stops on a space (not a
 // happening one) another is on (10C230.c's MBKettouPlayerBitGet), for coins the player picks; it says MP2's lines.
 //
@@ -870,8 +947,19 @@ static const u16 bank_lines[][2] = {
     { 0x1203, 0x19 }, // landing: all the bank's coins
     { 0x1204, 0x1A }, // landing on an empty bank
 };
+// The item shop: MP3's (its shared code, w06's 39AD50.c), whose welcome has MP2's choices in MP3's order (buy, nothing,
+// the map). MP3's full-items line (0x3B02) stays: MP2's says one item only, MP3's rules give three. Its lists of items
+// and prices (0x3B05 on) stay MP3's, which name the items this party sells.
+static const u16 shop_lines[][2] = {
+    { 0x3B00, 0x1EE }, // welcome: buy, nothing, the map
+    { 0x3B01, 0x1EF }, // not enough coins
+    { 0x3B03, 0x1F9 }, // closed: the last turn
+    { 0x3B04, 0x1F1 }, // nothing bought
+};
 #define MP3_TOAD_SPEAKER 0x16 // the Star's Toad: MP3's speaker 0x16, MP2's 3
 #define MP2_TOAD_SPEAKER 3
+#define MP3_SHOP_SPEAKER 3    // the shopkeeper: MP3's speaker 3, MP2's 1
+#define MP2_SHOP_SPEAKER 1
 static char line_text[256] __attribute__((aligned(8)));
 static s32 line_swapped; // the window being made says MP2's line (its speaker gets MP2's portrait)
 
@@ -896,26 +984,30 @@ static s32 guest_line(s32 msg) {
     if (g == NULL || g->game != GAME_MP2) {
         return msg;
     }
-    if (shop_lines_on) {
-        combined_board_trace(40, msg, 0, 0);
-    }
     if (boo_lines_on) {
         msg = table_line(boo_lines, ARRAY_COUNT(boo_lines), msg);
     } else if (star_lines_on) {
         msg = table_line(star_lines, ARRAY_COUNT(star_lines), msg);
     } else if (bank_lines_on) {
         msg = table_line(bank_lines, ARRAY_COUNT(bank_lines), msg);
+    } else if (shop_lines_on) {
+        msg = table_line(shop_lines, ARRAY_COUNT(shop_lines), msg);
     }
     return line_swapped ? msg : table_line(duel_lines, ARRAY_COUNT(duel_lines), msg);
 }
 
-// The speaker's MP2 portrait for a window guest_line swapped, and for all of Boo's and Toad's (one face throughout);
-// -1, MP3's.
+// The speaker's MP2 portrait for a window guest_line swapped, and for all of Boo's, Toad's and the shopkeeper's (one
+// face throughout); -1, MP3's.
 static s32 line_portrait(s16 speaker) {
     GuestBoard* g = guest_board();
 
+    if (shop_lines_on) {
+        combined_board_trace(40, speaker, line_swapped, 0);
+    }
     if (star_lines_on && speaker == MP3_TOAD_SPEAKER) {
         speaker = MP2_TOAD_SPEAKER;
+    } else if (shop_lines_on && speaker == MP3_SHOP_SPEAKER) {
+        speaker = MP2_SHOP_SPEAKER;
     } else if (g == NULL || speaker < 0 || !(line_swapped || (boo_lines_on && speaker == BOO_SPEAKER))) {
         return -1;
     }
