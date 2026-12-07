@@ -744,25 +744,22 @@ namespace {
     }
     void put_u16(uint8_t* to, uint16_t value) { to[0] = value >> 8; to[1] = (uint8_t)value; }
 
-    // Dir `dir` of MP2's data file system, file `f`, decoded (none or LZSS, as DecodeData), or empty.
-    std::vector<uint8_t> mp2_file(const std::vector<uint8_t>& rom, uint32_t dir, uint32_t f) {
-        if (dir >= rom_u32(rom, mp2::FS)) {
-            return {};
-        }
-        const size_t d = mp2::FS + rom_u32(rom, mp2::FS + 4 + 4 * dir);
-        if (f >= rom_u32(rom, d)) {
-            return {};
-        }
-        size_t at = d + rom_u32(rom, d + 4 + 4 * f);
-        const uint32_t size = rom_u32(rom, at), compression = rom_u32(rom, at + 4);
-        at += 8;
-        if (size > 0x100000 || at >= rom.size()) {
+    // A file as a file system holds it (its decoded size, its compression, its data), decoded: none or LZSS (the same
+    // numbers in MP1, MP2 and MP3, as DecodeData), or empty.
+    std::vector<uint8_t> decoded(std::span<const uint8_t> stored) {
+        const auto u32 = [&](size_t at) {
+            return at + 4 > stored.size() ? 0u : (uint32_t)stored[at] << 24 | (uint32_t)stored[at + 1] << 16
+                | (uint32_t)stored[at + 2] << 8 | stored[at + 3];
+        };
+        const uint32_t size = u32(0), compression = u32(4);
+        size_t at = 8;
+        if (size > 0x100000 || at >= stored.size()) {
             return {};
         }
         std::vector<uint8_t> out;
         if (compression == 0) {
-            if (at + size <= rom.size()) {
-                out.assign(rom.begin() + at, rom.begin() + at + size);
+            if (at + size <= stored.size()) {
+                out.assign(stored.begin() + at, stored.begin() + at + size);
             }
             return out;
         }
@@ -771,19 +768,19 @@ namespace {
         }
         uint8_t window[1024]{};
         size_t w = 0x3BE;
-        while (out.size() < size && at < rom.size()) {
-            const uint8_t flags = rom[at++];
-            for (int bit = 0; bit < 8 && out.size() < size && at < rom.size(); bit++) {
+        while (out.size() < size && at < stored.size()) {
+            const uint8_t flags = stored[at++];
+            for (int bit = 0; bit < 8 && out.size() < size && at < stored.size(); bit++) {
                 if (flags & (1 << bit)) {
-                    out.push_back(window[w] = rom[at++]);
+                    out.push_back(window[w] = stored[at++]);
                     w = (w + 1) & 0x3FF;
                     continue;
                 }
-                if (at + 2 > rom.size()) {
+                if (at + 2 > stored.size()) {
                     break;
                 }
-                const size_t from = rom[at] | (rom[at + 1] & 0xC0) << 2;
-                const int count = (rom[at + 1] & 0x3F) + 3;
+                const size_t from = stored[at] | (stored[at + 1] & 0xC0) << 2;
+                const int count = (stored[at + 1] & 0x3F) + 3;
                 at += 2;
                 for (int i = 0; i < count; i++) {
                     out.push_back(window[w] = window[(from + i) & 0x3FF]);
@@ -793,6 +790,19 @@ namespace {
         }
         out.resize(size);
         return out;
+    }
+
+    // Dir `dir` of MP2's data file system, file `f`, decoded (decoded), or empty.
+    std::vector<uint8_t> mp2_file(const std::vector<uint8_t>& rom, uint32_t dir, uint32_t f) {
+        if (dir >= rom_u32(rom, mp2::FS)) {
+            return {};
+        }
+        const size_t d = mp2::FS + rom_u32(rom, mp2::FS + 4 + 4 * dir);
+        if (f >= rom_u32(rom, d)) {
+            return {};
+        }
+        const size_t at = d + rom_u32(rom, d + 4 + 4 * f);
+        return at < rom.size() ? decoded(std::span<const uint8_t>(rom).subspan(at)) : std::vector<uint8_t>{};
     }
 
     // A name picture (mp2::NAME_PICTURES) for `name`, of MP2's own letters from its own pictures, each centred in its
@@ -1097,6 +1107,321 @@ namespace {
                 move_file_table(rdram, d->guest, d->entry);
             }
             dressed.clear();
+        }
+    }
+
+    // A few of MP2's minigames read a file of their own for each character (docs/characters.md): six in one of the
+    // minigame's dirs, Mario's to DK's, the slot's by its character. While a stand-in plays, its slot's file there is
+    // Daisy's or Waluigi's: MP3's own where MP3 has one, another character's of the six where that is the nearest,
+    // or one made here from MP2's and MP3's. A file of theirs goes after MP2's ROM as it is loaded, and stand_in_rom
+    // points the slot's entry of the dir at it while the minigame plays.
+    namespace guest_files {
+        using guest_dirs::be32;
+        const char* const NAMES[] = { "Mario", "Luigi", "Peach", "Yoshi", "Wario", "DK", "Waluigi", "Daisy" };
+        enum class From {
+            Mp3,       // MP3's file, as it is (a picture of the same layout)
+            Character, // the file of the six of another character (MP2's numbering)
+            Bubble,    // Day at the Races' bubble of another character, its head MP3's head picture
+        };
+        struct Source {
+            From from;
+            int character;              // Character, Bubble: whose of the six
+            uint16_t mp3_dir, mp3_file; // Mp3, Bubble: MP3's file
+        };
+        struct Set {
+            const char* minigames;
+            uint16_t dir;
+            uint16_t files[mp2::CHARACTERS]; // Mario's to DK's
+            Source guest[2];                 // Waluigi's, Daisy's (MP3's 6, 7)
+            std::vector<uint8_t> mp3[2]{};   // MP3's files, taken while MP3 runs (boot_mp2)
+            uint32_t entry[2]{};             // each guest's file, its offset from the dir's start; 0 none
+        };
+        // MP3's head pictures (dir 0x21, 0x08-0x0F by MP3's character, 18x18) are the layout of MP2's (dir 0x2A,
+        // 16x16): Waluigi's 0x0E, Daisy's 0x0F.
+        constexpr Source WALUIGI_HEAD{ From::Mp3, -1, 0x21, 0x0E }, DAISY_HEAD{ From::Mp3, -1, 0x21, 0x0F };
+        Set sets[] = {
+            { "Move to the Music, Toad Bandstand, Handcar Havoc (heads)", 0x2A, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
+                { WALUIGI_HEAD, DAISY_HEAD } },
+            // A glove of each character's colour: MP3 has none of theirs. Luigi's white one, Peach's long one.
+            { "Face Lift (gloves)", 0x31, { 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B },
+                { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
+            // Each character's head in a speech bubble of their colours: Luigi's or Peach's, with MP3's head.
+            { "Day at the Races (bubbles)", 0x1B, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
+                { { From::Bubble, 1, 0x21, 0x0E }, { From::Bubble, 2, 0x21, 0x0F } } },
+        };
+
+        // On MP3's thread, MP3's ROM in place: MP3's files of theirs.
+        void take_mp3_files() {
+            const std::span<const uint8_t> rom = recomp::get_rom();
+            for (Set& s : sets) {
+                for (int g = 0; g < 2; g++) {
+                    const Source& from = s.guest[g];
+                    s.mp3[g] = from.from == From::Character ? std::vector<uint8_t>{}
+                        : guest_dirs::file_bytes(rom, guest_dirs::MP3_FS, from.mp3_dir, from.mp3_file);
+                }
+            }
+        }
+
+        // A picture file's pixels (MP1-3's layout, as name_picture_for's), w by h; empty if it is not one of 4 or 8
+        // bits a pixel.
+        struct Rgba { uint8_t r, g, b, a; };
+        std::vector<Rgba> picture_pixels(const std::vector<uint8_t>& f, int& w, int& h) {
+            w = rom_u16(f, 0x14);
+            h = rom_u16(f, 0x16);
+            const int bits = rom_u16(f, 0x18), colours = f.size() > 0x1A ? f[0x1A] : 0;
+            const uint32_t pixels = rom_u32(f, 0x8), palette = rom_u32(f, 0xC);
+            if ((bits != 4 && bits != 8) || w <= 0 || h <= 0 || w > 64 || h > 64
+                || pixels + (size_t)w * h * bits / 8 > f.size() || palette + 2 * (size_t)colours > f.size()) {
+                return {};
+            }
+            std::vector<Rgba> out;
+            for (int i = 0; i < w * h; i++) {
+                const int v = bits == 8 ? f[pixels + i] : f[pixels + i / 2] >> (i % 2 ? 0 : 4) & 15;
+                const uint16_t c = v < colours ? rom_u16(f, palette + 2 * v) : 0;
+                out.push_back({ (uint8_t)((c >> 11) * 255 / 31), (uint8_t)((c >> 6 & 31) * 255 / 31),
+                    (uint8_t)((c >> 1 & 31) * 255 / 31), (uint8_t)((c & 1) * 255) });
+            }
+            return out;
+        }
+
+        // A model (FORM) of one texture: its BMP1's pixels (4 or 8 bits a pixel, indices in its PAL1) and its PAL1's
+        // colours (RGBA8888 each). The chunks are found by their tags, each checked by its sizes; none if not so.
+        struct Texture { size_t pixels = 0, palette = 0; int w = 0, h = 0, bits = 0, colours = 0; };
+        Texture form_texture(const std::vector<uint8_t>& form) {
+            Texture t;
+            int textures = 0, palettes = 0;
+            for (size_t at = 0; at + 12 <= form.size(); at++) {
+                const uint32_t size = rom_u32(form, at + 4);
+                if (memcmp(&form[at], "BMP1", 4) == 0 && size > 17 && at + 8 + size <= form.size()) {
+                    const int w = rom_u16(form, at + 8 + 5), h = rom_u16(form, at + 8 + 7);
+                    const int bits = w * h == 0 ? 0 : (int)((size - 17) * 8 / ((uint32_t)w * h));
+                    if ((bits == 4 || bits == 8) && 17 + (uint32_t)w * h * bits / 8 == size) {
+                        t.pixels = at + 8 + 17;
+                        t.w = w;
+                        t.h = h;
+                        t.bits = bits;
+                        textures++;
+                    }
+                }
+                if (memcmp(&form[at], "PAL1", 4) == 0 && at + 8 + size <= form.size()
+                    && 4 + 4 * (uint32_t)rom_u16(form, at + 10) == size) {
+                    t.palette = at + 12;
+                    t.colours = rom_u16(form, at + 10);
+                    palettes++;
+                }
+            }
+            return textures == 1 && palettes == 1 && t.colours <= (1 << t.bits) ? t : Texture{};
+        }
+
+        // Day at the Races' bubble of a character (`bubble`, decoded) with MP3's head picture (`head`, decoded) in it,
+        // as a file of no compression; empty if either is not as expected. The bubble's own colours are those of its
+        // top and bottom four rows (clear, its outline, its inside and the blends between them). Its ring, the pixels
+        // of those joined to the outside but its inside's, stays, and the rest is made its inside (the colour left of
+        // the head). The head goes where the old one was, in the palette's other entries: its colours merged, the
+        // nearest first, till they fit.
+        std::vector<uint8_t> bubble_with(std::vector<uint8_t> bubble, const std::vector<uint8_t>& head) {
+            const Texture t = form_texture(bubble);
+            int hw = 0, hh = 0;
+            const std::vector<Rgba> face = picture_pixels(head, hw, hh);
+            if (t.pixels == 0 || t.w < 16 || t.h < 16 || face.empty() || hw > t.w || hh > t.h) {
+                return {};
+            }
+            auto get = [&](int x, int y) -> int {
+                const size_t i = (size_t)y * t.w + x;
+                return t.bits == 8 ? bubble[t.pixels + i] : bubble[t.pixels + i / 2] >> (i % 2 ? 0 : 4) & 15;
+            };
+            auto put = [&](int x, int y, int v) {
+                const size_t i = (size_t)y * t.w + x;
+                uint8_t& b = bubble[t.pixels + (t.bits == 8 ? i : i / 2)];
+                b = t.bits == 8 ? (uint8_t)v : i % 2 ? (uint8_t)((b & 0xF0) | v) : (uint8_t)((b & 0x0F) | v << 4);
+            };
+            auto valid = [&](int v) { return v < t.colours; };
+            std::vector<bool> own(t.colours);
+            for (int y = 0; y < t.h; y++) {
+                for (int x = 0; x < t.w && (y < 4 || y >= t.h - 4); x++) {
+                    if (!valid(get(x, y))) {
+                        return {};
+                    }
+                    own[get(x, y)] = true;
+                }
+            }
+            const int inside = get(3, t.h / 2);
+            if (!valid(inside) || !own[inside]) {
+                return {};
+            }
+            // The ring: from the clear outside, through the bubble's colours but its inside.
+            std::vector<bool> ring(t.w * t.h);
+            std::vector<std::pair<int, int>> todo;
+            for (int y = 0; y < t.h; y++) {
+                for (int x = 0; x < t.w; x++) {
+                    if ((x == 0 || y == 0 || x == t.w - 1 || y == t.h - 1) && get(x, y) == 0) {
+                        ring[y * t.w + x] = true;
+                        todo.push_back({ x, y });
+                    }
+                }
+            }
+            while (!todo.empty()) {
+                const auto [x, y] = todo.back();
+                todo.pop_back();
+                const int next[4][2] = { { x - 1, y }, { x + 1, y }, { x, y - 1 }, { x, y + 1 } };
+                for (const auto& [nx, ny] : next) {
+                    if (nx >= 0 && ny >= 0 && nx < t.w && ny < t.h && !ring[ny * t.w + nx] && valid(get(nx, ny))
+                        && own[get(nx, ny)] && get(nx, ny) != inside) {
+                        ring[ny * t.w + nx] = true;
+                        todo.push_back({ nx, ny });
+                    }
+                }
+            }
+            int x0 = t.w, y0 = t.h, x1 = 0, y1 = 0;
+            for (int y = 0; y < t.h; y++) {
+                for (int x = 0; x < t.w; x++) {
+                    if (ring[y * t.w + x] || get(x, y) == inside) {
+                        continue;
+                    }
+                    if (!valid(get(x, y)) || !own[get(x, y)]) {
+                        x0 = std::min(x0, x);
+                        y0 = std::min(y0, y);
+                        x1 = std::max(x1, x + 1);
+                        y1 = std::max(y1, y + 1);
+                    }
+                    put(x, y, inside);
+                }
+            }
+            std::vector<int> free;
+            for (int i = 0; i < t.colours; i++) {
+                if (!own[i]) {
+                    free.push_back(i);
+                }
+            }
+            // The head's colours, merged till they fit: each time the two the least apart, weighed by the pixels of
+            // the fewer of the two.
+            struct Colour { int r, g, b, n; };
+            std::vector<Colour> colours;
+            for (const Rgba& p : face) {
+                if (p.a == 0) {
+                    continue;
+                }
+                auto c = std::find_if(colours.begin(), colours.end(),
+                    [&](const Colour& c) { return c.r == p.r && c.g == p.g && c.b == p.b; });
+                if (c == colours.end()) {
+                    colours.push_back({ p.r, p.g, p.b, 1 });
+                }
+                else {
+                    c->n++;
+                }
+            }
+            auto apart = [](const Colour& a, const Colour& b) {
+                return (a.r - b.r) * (a.r - b.r) + (a.g - b.g) * (a.g - b.g) + (a.b - b.b) * (a.b - b.b);
+            };
+            while (colours.size() > free.size() && colours.size() > 1) {
+                size_t a = 0, b = 1;
+                long best = -1;
+                for (size_t i = 0; i < colours.size(); i++) {
+                    for (size_t j = i + 1; j < colours.size(); j++) {
+                        const long d = (long)apart(colours[i], colours[j]) * std::min(colours[i].n, colours[j].n);
+                        if (best < 0 || d < best) {
+                            best = d;
+                            a = i;
+                            b = j;
+                        }
+                    }
+                }
+                Colour& m = colours[a];
+                const Colour o = colours[b];
+                const int n = m.n + o.n;
+                m = { (m.r * m.n + o.r * o.n) / n, (m.g * m.n + o.g * o.n) / n, (m.b * m.n + o.b * o.n) / n, n };
+                colours.erase(colours.begin() + b);
+            }
+            if (colours.empty() || colours.size() > free.size()) {
+                return {};
+            }
+            for (size_t i = 0; i < colours.size(); i++) {
+                uint8_t* p = &bubble[t.palette + 4 * free[i]];
+                p[0] = (uint8_t)colours[i].r;
+                p[1] = (uint8_t)colours[i].g;
+                p[2] = (uint8_t)colours[i].b;
+                p[3] = 0xFF;
+            }
+            // Centred on the old head (or the bubble, if it had none).
+            if (x1 <= x0) {
+                x0 = 0, y0 = 0, x1 = t.w, y1 = t.h;
+            }
+            const int left = std::clamp((x0 + x1 - hw) / 2, 0, t.w - hw);
+            const int top = std::clamp((y0 + y1 - hh) / 2, 0, t.h - hh);
+            for (int y = 0; y < hh; y++) {
+                for (int x = 0; x < hw; x++) {
+                    const Rgba& p = face[y * hw + x];
+                    if (p.a == 0) {
+                        continue;
+                    }
+                    const Colour c{ p.r, p.g, p.b, 0 };
+                    size_t nearest = 0;
+                    for (size_t i = 1; i < colours.size(); i++) {
+                        nearest = apart(colours[i], c) < apart(colours[nearest], c) ? i : nearest;
+                    }
+                    put(left + x, top + y, free[nearest]);
+                }
+            }
+            std::vector<uint8_t> out(8);
+            put_u32(&out[0], (uint32_t)bubble.size());
+            out.insert(out.end(), bubble.begin(), bubble.end());
+            return out;
+        }
+
+        // MP2's ROM as it is loaded: their files after it.
+        void append(std::vector<uint8_t>& rom) {
+            for (Set& s : sets) {
+                const size_t dir = guest_dirs::dir_range(rom, guest_dirs::MP2_FS, s.dir).first;
+                bool ours = dir != 0;
+                for (uint16_t f : s.files) {
+                    ours = ours && f < be32(rom, dir);
+                }
+                for (int g = 0; g < 2; g++) {
+                    s.entry[g] = 0;
+                    const Source& from = s.guest[g];
+                    std::vector<uint8_t> file;
+                    if (ours && from.from == From::Character) {
+                        s.entry[g] = be32(rom, dir + 4 + 4 * s.files[from.character]);
+                    }
+                    else if (ours && from.from == From::Mp3) {
+                        file = s.mp3[g];
+                        guest_dirs::as_mp2_compression(file);
+                    }
+                    else if (ours) {
+                        file = bubble_with(mp2_file(rom, s.dir, s.files[from.character]), decoded(s.mp3[g]));
+                    }
+                    if (!file.empty()) {
+                        rom.resize((rom.size() + 15) & ~(size_t)15);
+                        s.entry[g] = (uint32_t)(rom.size() - dir);
+                        rom.insert(rom.end(), file.begin(), file.end());
+                    }
+                    if (s.entry[g] == 0) {
+                        fprintf(stderr, "[combined] MP2: no file of %s's for %s (a ROM not the US one?): the "
+                            "stand-in's plays\n", NAMES[6 + g], s.minigames);
+                    }
+                }
+                s.mp3[0].clear();
+                s.mp3[1].clear();
+            }
+        }
+
+        // The slots stand-ins play, their entries made their files (by `write`, which keeps the ROM's own).
+        template <typename Write> void dress(const int (&stand_in)[mp2::CHARACTERS], Write write) {
+            const std::span<const uint8_t> rom(mp2_rom, mp2_rom_size);
+            for (const Set& s : sets) {
+                const uint32_t dir = mp2::FS + be32(rom, mp2::FS + 4 + 4 * s.dir);
+                for (int c = 0; c < mp2::CHARACTERS; c++) {
+                    const int g = stand_in[c] - 6;
+                    if (g < 0 || g > 1 || s.entry[g] == 0) {
+                        continue;
+                    }
+                    for (int i = 0; i < 4; i++) {
+                        write(dir + 4 + 4 * s.files[c] + i, (uint8_t)(s.entry[g] >> (24 - 8 * i)));
+                    }
+                    fprintf(stderr, "[combined] MP2's %s's file 0x%02X%04X is %s's (%s)\n", NAMES[c], s.dir,
+                        s.files[c], NAMES[6 + g], s.minigames);
+                }
+            }
         }
     }
 
@@ -1578,6 +1903,7 @@ namespace {
         add_name_pictures(rom);
         guest_voices::append(rom); // grows the ROM: its pointer is taken after
         guest_dirs::append_dirs(rom);
+        guest_files::append(rom);
         mp2_rom = rom.data();
         mp2_rom_size = rom.size();
         recomp::set_rom_contents(std::move(rom));
@@ -1696,6 +2022,7 @@ namespace {
         recomp::register_game(entry);
         guest_voices::take_mp3_waves();
         guest_dirs::take_mp3_files();
+        guest_files::take_mp3_files();
         recomp::slots::set_slot_game(1, mp2_game_id, register_mp2);
         ultramodern::slots::set_frames_remaining(1, mp2_frames_remaining);
         mp2_state = Guest::Booting;
@@ -1922,19 +2249,22 @@ namespace {
         if (theirs && minigame.kind == Kind::Item) {
             item_sets(rdram, write);
         }
-        // DataRead's cache of dir 0's entries, if it has them, the ROM's as they are now.
-        const uint32_t cached = (uint32_t)MEM_W(0, mp2::FS_DIR);
-        const uint32_t base = (uint32_t)MEM_W(0, mp2::FS_BASE), dirs = (uint32_t)MEM_W(0, mp2::FS_DIRS);
-        const uint32_t files = (uint32_t)MEM_W(0, mp2::FS_FILES);
+        if (theirs) {
+            guest_files::dress(stand_in, write);
+        }
+        // DataRead's kept file table (of dir 0, or of one guest_files changed), the ROM's as it is now: the whole of
+        // the kept dir's, when it has as many files as the table.
+        const uint32_t cached = (uint32_t)MEM_W(0, mp2::FS_DIR), base = (uint32_t)MEM_W(0, mp2::FS_BASE);
+        const uint32_t files = (uint32_t)MEM_W(0, mp2::FS_FILES), count = (uint32_t)MEM_W(0, guest_dirs::FS_FILE_MAX);
+        const size_t dir = mp2::FS + (size_t)(cached - base);
+        const std::span<const uint8_t> rom(mp2_rom, mp2_rom_size);
         auto in_rdram = [](uint32_t at, uint32_t size) { return at >= 0x80000000u && at + size <= 0x80800000u; };
-        if (!in_rdram(dirs, 4) || !in_rdram(files, 4 * (mp2::NAME_PICTURES + mp2::CHARACTERS))
-            || cached != base + (uint32_t)MEM_W(0, (gpr)(int32_t)dirs)) {
+        if (cached < base || count == 0 || count > 0x1000 || !in_rdram(files, 4 * count)
+            || dir + 4 + 4 * (size_t)count > mp2_rom_size || guest_dirs::be32(rom, dir) != count) {
             return;
         }
-        for (int c = 0; c < mp2::CHARACTERS; c++) {
-            const uint32_t entry = dir0 + 4 + 4 * (mp2::NAME_PICTURES + c);
-            MEM_W(4 * (mp2::NAME_PICTURES + c), (gpr)(int32_t)files) = (int32_t)((uint32_t)mp2_rom[entry] << 24
-                | mp2_rom[entry + 1] << 16 | mp2_rom[entry + 2] << 8 | mp2_rom[entry + 3]);
+        for (uint32_t f = 0; f < count; f++) {
+            MEM_W(4 * f, (gpr)(int32_t)files) = (int32_t)guest_dirs::be32(rom, dir + 4 + 4 * f);
         }
     }
 
