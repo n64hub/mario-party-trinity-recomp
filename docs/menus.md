@@ -35,8 +35,8 @@ has come up in a party.
 
 - **Pages.** A shelf's books are fixed (its model's objects), so each shelf pages: page 1 is MP3's books as MP3 fills
   them, then MP2's minigames of the shelf's kind, then MP1's, each game's run cut into pages of the shelf's book count
-  (`pages_make`). L and R flip, with a window under the shelf naming the game by its logo and the page ("1 of 2  L R",
-  shown only when the shelf has more than one page). A shelf remembers its page for the next visit and for the way back
+  (`pages_make`). L and R flip, with the pages' tabs under the shelf naming the games and the page (a dot for each of
+  the game's pages), shown only when the shelf has more than one page (the look below). A shelf remembers its page for the next visit and for the way back
   from a minigame. The guests' lists are mp3-patches/roulette.c's pools (MP2's six kinds, MP1's 4P, 1 vs 3 and
   2 vs 2: MP1's 1-player ones have no shelf), so the roulette and the room show the same names. MP3's grey shelf
   (kind 7, its specials) has no guests' page.
@@ -82,11 +82,29 @@ has come up in a party.
 
 Decided with Alek: three pages to flip between with the shoulder buttons, one per game, each with all of that game's
 boards, titled with the game, preferably its logo read from that game's ROM. Built: mp3-patches/board_select.c and
-src/boards.cpp (docs/boards.md's Board select). Both page windows' logos are mp3-patches/logo_title.c's:
-src/logos.cpp's picture of the logo, made a sprite in front of the window (its name in text if it can't be read).
+src/boards.cpp (docs/boards.md's Board select). Its pages are named by the tabs at the top (the look below).
 
 What MP3's is made of: msetup 0x78, func_80113ED4 is C in the decomp; 5 or 6 boards, D_8011AA45 the pick, the commit
 at 0x80108274 writes 0x800CD059 and goes to 0x47; D_80101B40_shared_board maps board to overlay.
+
+## The look: page tabs and each game's colour
+
+Decision 45's menus D. Board select's and the Mini-Game Room's pages are named by a strip of tabs in place of a window
+("L logo R"): the page's game's logo on a big lit tab in the middle (cream, a gold edge), the page before's and the page
+after's on small dim ones either side (with two pages, the other where it is in their order), and the L and R buttons'
+badges at the ends. In the room, a game with more than one page has a dot under its logo for each, the page shown's
+filled. `src/logos.cpp`'s `combined_logo_tab(kind, dst, look, detail)` (0x8F000F6C) draws each tab or badge as an MP3
+sprite file, the logo read from its game's ROM (as `combined_logo`, 0x8F000F14), and `mp3-patches/logo_title.c`'s
+`logo_tabs_show` makes them one sprite group, each twice as fine as the game's pixels (one picture of the whole strip
+would not fit the temp heap). If the lit tab can't be made, the screens show the old window with the game's name.
+
+Each game's pages take its colour: MP1's orange, MP2's green, MP3's blue as MP3 has it. Board select's backdrop is a
+model, MP3's file 0x14/4, a 64x64 4-bit texture with 16 colours (its FORM's PAL1). `mp3-patches/boards.c`'s
+`func_8000B108_main` hands the file to `combined_menu_colour(game, form)` (0x8F000F68) before the model is made, which
+reads its palette; the first call after finds the loader's RGBA16 copy of it in RDRAM by its colours, and each page
+turned writes it with the blues and purples (hue 200 to 300, not grey) turned to the game's hue, their saturation
+and value kept. A copy is written only while it still holds what was written last, so a screen gone is never written
+to. Leaving board select with B turns it back to MP3's.
 
 ## Party setup: a board's own game's options
 

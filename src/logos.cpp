@@ -705,13 +705,11 @@ namespace {
     constexpr gpr RDRAM_START = (gpr)(int32_t)0x80000000;
     constexpr uint32_t RDRAM_SIZE = 0x800000;
 
-    // The model file at `form` made a model: its palettes, and where the loader put each one's RGBA16 colours.
     // The file's palettes, read before the model is made (the loader may change the file as it makes it).
     void backdrop_read(uint8_t* rdram, gpr form) {
         backdrop_palettes.clear();
         if (rdram_be32(rdram, form) != 0x464F524D) { // "FORM"
-            fprintf(stderr, "[combined] menu backdrop: its file isn't a FORM (%08X): left as it is
-",
+            fprintf(stderr, "[combined] menu backdrop: its file isn't a FORM (%08X): left as it is\n",
                 rdram_be32(rdram, form));
             return;
         }
@@ -731,8 +729,7 @@ namespace {
             at += 8 + n + (n & 1);
         }
         if (backdrop_palettes.empty()) {
-            fprintf(stderr, "[combined] menu backdrop: no palette in its file: left as it is
-");
+            fprintf(stderr, "[combined] menu backdrop: no palette in its file: left as it is\n");
         }
     }
 
