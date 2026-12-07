@@ -86,6 +86,7 @@
 // Each step prints its time, the process's memory and the games' frame counts to stderr, "[combined] ...".
 
 #include <algorithm>
+#include <cctype>
 #include <cinttypes>
 #include <cstdio>
 #include <cstdlib>
@@ -1507,6 +1508,85 @@ namespace {
         }
     }
 
+#if COMBINED_WITH_MP1
+    // The names MP1's minigames write, as minigame_names and stand_in_rom are MP2's: a stand-in's slot says its
+    // player's MP3 name while the minigame plays, and MP1's own again after. Each name is 8 bytes, its NUL in them
+    // (DK's 4, never a stand-in's). MP1's main code keeps three tables of them, each of pointers by character (Mario
+    // to DK): UPPER ("MARIO", the "<name> WINS" banners'), MIXED ("Mario", which many minigames' overlays read) and
+    // PADDED ("Mario ", space to 6 letters). Two minigames keep their own in their overlay's data, DK first then
+    // Wario to Mario, the ROM's bytes, which the overlay is loaded from after the handover: Crazy Cutter's (upper) and
+    // Memory Match's (mixed).
+    namespace mp1_names {
+        constexpr gpr UPPER = (gpr)(int32_t)0x800C624Cu;
+        constexpr gpr MIXED = (gpr)(int32_t)0x800C5218u;
+        constexpr gpr PADDED = (gpr)(int32_t)0x800C5230u;
+        constexpr int NAME_SIZE = 8;
+        struct OverlayNames { const char* minigame; uint32_t dk; bool upper; };
+        constexpr OverlayNames OVERLAY_NAMES[] = { { "Crazy Cutter", 0x131F00, true }, { "Memory Match", 0xE0230, false } };
+        // Where each of Mario to Wario's is from an overlay's DK.
+        constexpr uint32_t OVERLAY_SLOT[] = { 0x24, 0x1C, 0x14, 0x0C, 0x04 };
+
+        std::vector<std::pair<gpr, uint8_t>> ram_kept;
+        std::vector<std::pair<uint32_t, uint8_t>> rom_kept;
+
+        std::string name_of(int character, bool upper, bool padded) {
+            std::string name = mp3_names[character];
+            for (size_t i = 1; !upper && i < name.size(); i++) {
+                name[i] = (char)std::tolower((unsigned char)name[i]);
+            }
+            if (padded && name.size() < 6) {
+                name.resize(6, ' ');
+            }
+            name.resize(NAME_SIZE, '\0');
+            return name;
+        }
+
+        // MP1's character `stand_in` played by MP3's `character`, in MP1's RDRAM and ROM: so while MP1 runs.
+        void dress(uint8_t* rdram, int stand_in, int character) {
+            if (stand_in < 0 || stand_in >= (int)std::size(OVERLAY_SLOT) || character < 6) {
+                return;
+            }
+            for (const gpr table : { UPPER, MIXED, PADDED }) {
+                const uint32_t at = (uint32_t)MEM_W(4 * stand_in, table);
+                if (at < 0x80000000u || at >= 0x80800000u - NAME_SIZE) {
+                    fprintf(stderr, "[combined] MP1's name %d of 0x%08X is at 0x%08X, not in its RDRAM: left as it is\n",
+                        stand_in, (uint32_t)table, at);
+                    continue;
+                }
+                const std::string name = name_of(character, table == UPPER, table == PADDED);
+                for (int i = 0; i < NAME_SIZE; i++) {
+                    ram_kept.push_back({ (gpr)(int32_t)(at + i), MEM_B(i, (gpr)(int32_t)at) });
+                    MEM_B(i, (gpr)(int32_t)at) = (uint8_t)name[i];
+                }
+            }
+            for (const OverlayNames& o : OVERLAY_NAMES) {
+                const uint32_t at = o.dk + OVERLAY_SLOT[stand_in];
+                if (mp1_rom == nullptr || at + NAME_SIZE > mp1_rom_size) {
+                    continue;
+                }
+                const std::string name = name_of(character, o.upper, false);
+                for (int i = 0; i < NAME_SIZE; i++) {
+                    rom_kept.push_back({ at + i, mp1_rom[at + i] });
+                    mp1_rom[at + i] = (uint8_t)name[i];
+                }
+            }
+            fprintf(stderr, "[combined] MP1's names of character %d say %s in this minigame\n", stand_in,
+                mp3_names[character]);
+        }
+
+        void undress(uint8_t* rdram) {
+            for (auto k = ram_kept.rbegin(); k != ram_kept.rend(); ++k) {
+                MEM_B(0, k->first) = k->second;
+            }
+            for (auto k = rom_kept.rbegin(); k != rom_kept.rend(); ++k) {
+                mp1_rom[k->first] = k->second;
+            }
+            ram_kept.clear();
+            rom_kept.clear();
+        }
+    }
+#endif
+
     // MP2's Item minigames' prizes: five of its items, one of four sets its explanation (overlay 0x5F, func_8010881C)
     // draws at random (the party's flag 0x17 clear, as here) into the list the minigame pays from. The sets are in the
     // overlay's data (u16[4][5] at 0x80113B50, ROM 0x3BCCF0), which MP2 loads from the ROM, so before an Item minigame
@@ -2169,6 +2249,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             ms_since(mark) / 1000, frames[mp1::SLOT] - mark_frame, to, minigame.players[0].won, minigame.players[1].won,
             minigame.players[2].won, minigame.players[3].won);
         mp1_guest_dirs::undress(rdram);
+        mp1_names::undress(rdram);
         records::take_out(rdram, 1);
     }
     else {
@@ -2194,6 +2275,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_B(mp1::PORT, player) = p.port;
         if (characters[i] != p.character && characters[i] < mp1::CHARACTERS) {
             mp1_guest_dirs::dress(rdram, characters[i], p.character);
+            mp1_names::dress(rdram, characters[i], p.character);
         }
         MEM_B(mp1::CHARACTER, player) = characters[i];
         MEM_H(mp1::FLAGS, player) = (MEM_H(mp1::FLAGS, player) & ~1) | (p.computer ? 1 : 0);
