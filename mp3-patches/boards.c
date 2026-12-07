@@ -1546,6 +1546,35 @@ static void mp1_coins(s32 p, s32 n) {
     HuPrcSleep(30);
 }
 
+// The Event Block's Boo, a stand-in until MP1's own Boo is here: Boo takes up to 10 coins from a rival with coins,
+// picked at random, for the player, free. MP3's Boo event (MB1Ev_Teresa) can't stand in: it moves the board's Boo, a
+// model only MP3's and MP2's boards make (guest_mp3_boo), and crashes on MP1's without it.
+#define MP1_BOO_COINS 10
+static void mp1_event_boo(s32 cur) {
+    s32 n = 0;
+    s32 k;
+    s32 p;
+    s32 take;
+
+    for (p = 0; p < 4; p++) {
+        n += p != cur && GwPlayer[p].coin > 0;
+    }
+    if (n == 0) {
+        combined_board_trace(34, cur, -1, 0);
+        return;
+    }
+    k = MBRand((f32)n);
+    for (p = 0; p < 4; p++) {
+        if (p != cur && GwPlayer[p].coin > 0 && k-- == 0) {
+            break;
+        }
+    }
+    take = GwPlayer[p].coin < MP1_BOO_COINS ? GwPlayer[p].coin : MP1_BOO_COINS;
+    combined_board_trace(34, cur, p, take);
+    mp1_coins(p, -take);
+    mp1_coins(cur, take);
+}
+
 void mp1_event_block_land(s16 space) {
     GuestBoard* g = guest_board();
     s32 cur = GwSystem.current_player_index;
@@ -1588,12 +1617,7 @@ void mp1_event_block_land(s16 space) {
             mp1_say(CHAR_RED_KOOPA, MP1_KOOPA_AFTER);
             break;
         case 1:
-            // MP3's Boo, as its Boo Bell calls it (F5E80.c's MBItemTereBellExec), on the player's space.
-            MBStatusShrink(-1);
-            MBStatusItemDispSetAll(0);
-            MBStatusGrow(-1);
-            MB1Ev_Teresa();
-            MBStatusItemIconSprReinit(-1);
+            mp1_event_boo(cur);
             break;
         default:
             if (me->coin == 0) {

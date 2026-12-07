@@ -130,7 +130,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   do, from MP1's own code:
   - The **Event Block** (`mp1_event_block_land`) is hidden on a blue or red space at random, and found when a player
     lands there, after the space's own event. It is MP3's hidden block, hit as Western Land's direction block is, with
-    MP1's text. Koopa gives 20 coins; Boo steals coins or a Star (MP3's Boo, `MB1Ev_Teresa`, till MP1's); Bowser
+    MP1's text. Koopa gives 20 coins; Boo steals coins or a Star (till MP1's Boo, a stand-in: up to 10 coins from a rival at random, no Star; MP3's
+    Boo event moves the board's Boo, which an MP1 board doesn't have); Bowser
     takes 20 coins, all of them where fewer, and nothing at none. Each is a 1 in 3, and the block then hides again on
     another space.
   - **Dice blocks.** A plain roll is one of the blocks the party has, a 1 in 32 chance each, as in MP1, where they are
@@ -250,7 +251,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus`, `nokoopa` and `noboo`, separated by spaces (`-event` turns the Event Block off). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing on an MP1 board, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_MP1_BLOCK=plus` | Every plain roll on an MP1 board that block, where the options have it: `plus`, `minus`, `speed`, `slow` or `warp`. |
-| `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr (30 the Event Block hidden, 31 found, 32 a dice block rolled, 33 done). |
+| `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr (30 the Event Block hidden, 31 found, 32 a dice block rolled, 33 done, 34 the Event Block's Boo: player, rival, coins). |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
@@ -266,6 +267,6 @@ DK's Jungle Adventure, `COMBINED_BOARD_START=116` with `COMBINED_BOARD_COINS=1` 
 - An MP1 board's Chance Time, Bowser, Boo and Koopa: MP1's own, played in MP1, where its spaces and places are left
   as hooks. An MP1 board's windows show no portrait.
 - MP1's party options have no row on the party's setup yet (a test's `COMBINED_MP1_OPTIONS` sets them). The Event
-  Block and the dice blocks look like MP3's blocks, not MP1's, and the Event Block's Boo is MP3's.
+  Block and the dice blocks look like MP3's blocks, not MP1's, and the Event Block's Boo is a stand-in that takes coins only.
 - MP2's other boards and MP1's other seven each need their `BoardEntry`, their own events and their slot. MP1's boards
   have no board select slot yet: `COMBINED_BOARD` plays one.
