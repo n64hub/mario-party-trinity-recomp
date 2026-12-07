@@ -88,7 +88,8 @@ typedef struct GuestBoard {
                                // 0x0800 the first player a Bowser Bomb (mp3-patches/bowser_bomb.c's item 20)
     /* 0x4C */ GuestEvent event[GUEST_EVENTS];
     /* 0x64C */ s16 game;      // its game: GAME_MP2 or GAME_MP1
-    /* 0x64E */ s16 pad;
+    /* 0x64E */ s16 options;   // an MP1 board's party options (MP1_EVENT_BLOCK and the rest, below), a test's Event
+                               // Block and dice blocks (MP1_TEST_*), and a test's Bonus (TEST_BONUS, any guest board)
     /* 0x650 */ u32 rom;       // its game's ROM's place in MP3's cartridge space
     /* 0x654 */ u32 models;    // its game's board models' table: {data number, its shadow's, scale, shadow's}
 } GuestBoard;
@@ -1216,13 +1217,66 @@ static void guest_events_add(GuestBoard* g) {
     MBMasuEventTblAdd(guest_table);
 }
 
-// Hidden blocks: on any of the guest's blue spaces. MBMasuBlockTblSet's table is the spaces MP3 keeps them off
-// (MBMasuBlockGet counts the blue spaces less those, and picks one of the rest), and a guest board keeps them off none:
-// with its blue spaces listed there, a board of 31 or fewer would have nowhere left to hide one.
+// Hidden blocks are the board's own game's. An MP2 board's are MP2's two, 20 coins and a Star, each on a blue space
+// while Bonus is on: MP3's coin and Star blocks, which MP3 hides only then (10C230.c's MBBlockMasuUpdate, under board
+// flag 0xF, Bonus), and not its Item block, MP3's own. An MP1 board's is MP1's Event Block (mp1_event_block_land),
+// not MP3's. MBBlockMasuUpdate places a block where its space is -1 (none yet) or another block's, and MBMain finds one
+// where a player lands on its space: a block the board hasn't is given a space no board has, each its own, so it is
+// never placed and never found.
+//
+// The blocks MP3 places go on any of the guest's blue spaces. MBMasuBlockTblSet's table is the spaces MP3 keeps them
+// off (MBMasuBlockGet counts the blue spaces less those, and picks one of the rest), and a guest board keeps them off
+// none: with its blue spaces listed there, a board of 31 or fewer would have nowhere left to hide one.
+#define NO_COIN_BLOCK 0x7FFD
+#define NO_STAR_BLOCK 0x7FFE
+#define NO_ITEM_BLOCK 0x7FFF
 static s16 guest_blocks[1] = { -1 };
 
-static void guest_blocks_set(void) {
+#define TEST_BONUS 0x4000 // GuestBoard's options: a test's Bonus on (COMBINED_BOARD_BONUS): the hidden blocks there
+
+static void guest_blocks_set(GuestBoard* g) {
     MBMasuBlockTblSet(guest_blocks);
+    kakusiMasuItem = NO_ITEM_BLOCK;
+    if (g->game == GAME_MP1) {
+        kakusiMasuCoin = NO_COIN_BLOCK;
+        kakusiMasuStar = NO_STAR_BLOCK;
+    }
+}
+
+// The items (a bit for each) the board played can't use (mp3-patches/items.c): MP3's own boards all but the Bomb; a
+// guest board the Koopa Kard without a bank, the Cellular Shopper without a shop, the Skeleton Key without a gate a key
+// opens, the Lamps where its Star doesn't move, and the Bomb off MP2's boards.
+#define ITEM_BIT(i) (1u << (i))
+#define BOMB_ITEM 20 // mp3-patches/bowser_bomb.c's
+
+void combined_items_setup(void); // mp3-patches/items.c's
+
+u32 combined_item_mask(void) {
+    GuestBoard* g = guest_board();
+    u32 mask = 0;
+    s32 i;
+
+    if (g == NULL) {
+        return ITEM_BIT(BOMB_ITEM);
+    }
+    if (g->banks == 0) {
+        mask |= ITEM_BIT(ITEM_KOOPA_KARD);
+    }
+    if (g->shops == 0) {
+        mask |= ITEM_BIT(ITEM_CELLULAR_SHOPPER);
+    }
+    for (i = 0; i < g->events && g->event[i].kind != GATE; i++) {
+    }
+    if (i == g->events) {
+        mask |= ITEM_BIT(ITEM_SKELETON_KEY);
+    }
+    if (g->stars <= 1) {
+        mask |= ITEM_BIT(ITEM_LUCKY_LAMP) | ITEM_BIT(ITEM_MAGIC_LAMP);
+    }
+    if (g->game != GAME_MP2) {
+        mask |= ITEM_BIT(BOMB_ITEM);
+    }
+    return mask;
 }
 
 // ---- Western Land's own (MP2's overlay 0x3E, its board's): the train, at one of its three stations, and its events,
@@ -1573,20 +1627,19 @@ static void guest_sound(s32 fx) {
     }
 }
 
-// EE660.c's func_800DC718_shared_board for a guest's model (MP3's DataRead reads MP3's files only), with no motions.
-static void guest_block_create(s32 p, s32 model) {
+// EE660.c's func_800DC718_shared_board for a model's data (MP3's DataRead reads MP3's files only), with no motions.
+static void block_create(s32 p, void* data) {
     UnkDiceRelated* entry = &D_800CDBD0_main[p];
-    GuestBoard* g = guest_board();
     omObjData* dice;
     s32 i;
 
-    if (entry->unk_16 != -1 || g == NULL) {
+    if (entry->unk_16 != -1 || data == NULL) {
         return;
     }
     D_80105708_shared_board = 25.0f;
     func_800DBEC0_shared_board(p);
     entry->unk_0A = 0;
-    entry->unk_16 = Hu3DModelCreate(guest_file(g->fs, (model >> 16) & 0x3FFF, model & 0xFFFF), 0x6A9);
+    entry->unk_16 = Hu3DModelCreate(data, 0x6A9);
     func_8001C8A8_main(entry->unk_16, 1);
     Hu3DModelScaleSet(entry->unk_16, 0.0f, 0.0f, 0.0f);
     func_8001C2FC_main(entry->unk_16, 0x20000, 0x20000);
@@ -1615,6 +1668,15 @@ static void guest_block_create(s32 p, s32 model) {
     entry->unk44 = 1.0f;
     HuAudFXPlay(0x10E);
     D_8010570F_shared_board = 2; // a block of no number, as the star block (func_800DC9F8_shared_board)
+}
+
+// A block of the guest's model over player p's head.
+static void guest_block_create(s32 p, s32 model) {
+    GuestBoard* g = guest_board();
+
+    if (g != NULL && D_800CDBD0_main[p].unk_16 == -1) {
+        block_create(p, guest_file(g->fs, (model >> 16) & 0x3FFF, model & 0xFFFF));
+    }
 }
 
 // The way shown over player p's head (MP2's sign for it), or taken down with -1.
@@ -1674,6 +1736,306 @@ static s32 wl_direction_block(s32 p) {
     HuPrcSleep(30);
     combined_board_trace(20, p, forward, combined_board_sound(forward ? WL_FORWARD_SOUND : WL_BACK_SOUND));
     return forward;
+}
+
+// ---- MP1's Event Block, an MP1 board's hidden block (decision 36) when the party has it (MP1_EVENT_BLOCK): hidden on
+// one of the board's blue or red spaces, hidden again elsewhere once found, and found where a player lands on its
+// space, after the space's own events (MBMasuEventCall, bowser_bomb.c's, calls mp1_event_block_land at a landing), as
+// MP1's. Its die, a third each, as MP1's: Koopa gives the player 20 coins; Boo steals for the player (MP3's Boo, the
+// Boo Bell's, until MP1's own); Bowser takes 20 coins, all of them where the player has fewer, and nothing where none
+// (MP1's own code, which takes nothing at 0). Its words are MP1's own, and the block MP3's hidden block.
+//
+// The party's MP1 options (the GuestBoard's options, kept with the party at MB1_SaveInit) are saved with it in
+// boardData's byte 8, and the Event Block's space, plus one (0 none yet), in its half word 3.
+#define MP1_OPTIONS ((u8)GwSystem.boardData.bytes[8])
+#define MP1_EVENT_SPACE (GwSystem.boardData.halfWordBytes[3])
+#define MP1_EVENT_BLOCK 0x01
+#define MP1_SPEED_BLOCK 0x02
+#define MP1_SLOW_BLOCK 0x04
+#define MP1_WARP_BLOCK 0x08
+#define MP1_PLUS_BLOCK 0x10
+#define MP1_MINUS_BLOCK 0x20
+#define MP1_NO_KOOPA 0x40 // kept for MP1's Koopa and Boo, which aren't here yet
+#define MP1_NO_BOO 0x80
+#define MP1_TEST_ANY 0x100 // a test's (COMBINED_EVENT_BLOCK): the Event Block found at every landing, with this outcome
+#define MP1_TEST_OUTCOME(o) (((o) >> 9) & 3) // 1 Koopa, 2 Boo, 3 Bowser; 0 the die's
+#define MP3_HIDDEN_BLOCK 0x1301FB // MP3's hidden block's model (EE660.c's func_800DC9F8_shared_board)
+#define MP1_EVENT_FOUND 0x180 // MP1's messages: the block found; Koopa's 20 coins and after; Bowser's
+#define MP1_KOOPA 0x382
+#define MP1_KOOPA_AFTER 0x383
+#define MP1_BOWSER_20 0x182
+#define MP1_BOWSER_ALL 0x184
+#define MP1_BOWSER_NONE 0x185
+
+// MP1's message in a board window, with MP3's speaker's portrait (CHARACTER_IMAGES, -1 none).
+static void mp1_say(s32 speaker, s32 id) {
+    combined_board_message(id, wl_text);
+    MBDlgWinInsertCreate(speaker, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0, 0, 0, 0);
+    func_800EC9DC_shared_board();
+    MBDlgWinClose();
+    MBDlgWinKill();
+}
+
+static s32 mp1_event_space(s32 space) {
+    s32 type = MBMasuGet(space)->space_type;
+
+    return type == 1 || type == 2; // blue, red
+}
+
+// The Event Block hidden on another of the board's blue or red spaces than not (-1 any).
+static void mp1_event_block_place(s32 not) {
+    s32 n = 0;
+    s32 j;
+    s32 k;
+
+    for (j = 0; j < gTotalSpaces; j++) {
+        n += j != not && mp1_event_space(j);
+    }
+    MP1_EVENT_SPACE = 0;
+    if (n == 0) {
+        return;
+    }
+    k = MBRand((f32)n);
+    for (j = 0; j < gTotalSpaces; j++) {
+        if (j != not && mp1_event_space(j) && k-- == 0) {
+            MP1_EVENT_SPACE = j + 1;
+            break;
+        }
+    }
+    combined_board_trace(30, MP1_EVENT_SPACE - 1, n, not);
+}
+
+static void mp1_coins(s32 p, s32 n) {
+    MBCoinChangeCreate(p, n);
+    MBCoinTakeCreate(p, n);
+    HuPrcSleep(30);
+}
+
+// The Event Block's Boo, a stand-in until MP1's own Boo is here: Boo takes up to 10 coins from a rival with coins,
+// picked at random, for the player, free. MP3's Boo event (MB1Ev_Teresa) can't stand in: it moves the board's Boo, a
+// model only MP3's and MP2's boards make (guest_mp3_boo), and crashes on MP1's without it.
+#define MP1_BOO_COINS 10
+static void mp1_event_boo(s32 cur) {
+    s32 n = 0;
+    s32 k;
+    s32 p;
+    s32 take;
+
+    for (p = 0; p < 4; p++) {
+        n += p != cur && GwPlayer[p].coin > 0;
+    }
+    if (n == 0) {
+        combined_board_trace(34, cur, -1, 0);
+        return;
+    }
+    k = MBRand((f32)n);
+    for (p = 0; p < 4; p++) {
+        if (p != cur && GwPlayer[p].coin > 0 && k-- == 0) {
+            break;
+        }
+    }
+    take = GwPlayer[p].coin < MP1_BOO_COINS ? GwPlayer[p].coin : MP1_BOO_COINS;
+    combined_board_trace(34, cur, p, take);
+    mp1_coins(p, -take);
+    mp1_coins(cur, take);
+}
+
+void mp1_event_block_land(s16 space) {
+    GuestBoard* g = guest_board();
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    Process* proc = HuPrcCurrentGet();
+    s32 what;
+    s32 i;
+
+    if (g == NULL || g->game != GAME_MP1 || cur >= 4 || !(MP1_OPTIONS & MP1_EVENT_BLOCK)) {
+        return;
+    }
+    if (!(g->options & MP1_TEST_ANY) && MP1_EVENT_SPACE != space + 1) {
+        return;
+    }
+    what = MP1_TEST_OUTCOME(g->options) != 0 ? MP1_TEST_OUTCOME(g->options) - 1 : MBRand(3.0f);
+    combined_board_trace(31, cur, space, what);
+
+    // Found, as MP3's hidden blocks are (10C230.c's MBMain): the block over the player, who jumps and hits it.
+    MBPlayerVibrate(-1, 5);
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.6f));
+    HuPrcChildWait();
+    block_create(cur, DataRead(MP3_HIDDEN_BLOCK));
+    HuPrcSleep(20);
+    MBPlayerMotionSet(cur, 2, 0);
+    func_800EE688_shared_board(me->player_obj, 2.0f, -0.3f);
+    HuPrcSleep(5);
+    func_800DCBCC_shared_board(cur);
+    func_800F2388_shared_board(cur, -1, 0, 10, 2);
+    for (i = 0; i < 60 && D_800CDBD0_main[cur].unk_16 != -1; i++) {
+        HuPrcVSleep();
+    }
+    D_8010570F_shared_board = 0;
+    MBPlayerMotionSet(cur, -1, 2);
+    mp1_say(-1, MP1_EVENT_FOUND);
+
+    switch (what) {
+        case 0:
+            mp1_say(CHAR_RED_KOOPA, MP1_KOOPA);
+            mp1_coins(cur, 20);
+            mp1_say(CHAR_RED_KOOPA, MP1_KOOPA_AFTER);
+            break;
+        case 1:
+            mp1_event_boo(cur);
+            break;
+        default:
+            if (me->coin == 0) {
+                mp1_say(CHAR_BOWSER, MP1_BOWSER_NONE);
+            } else if (me->coin < 20) {
+                mp1_say(CHAR_BOWSER, MP1_BOWSER_ALL);
+                mp1_coins(cur, -me->coin);
+            } else {
+                mp1_say(CHAR_BOWSER, MP1_BOWSER_20);
+                mp1_coins(cur, -20);
+            }
+            break;
+    }
+    mp1_event_block_place(space);
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.3f));
+    HuPrcChildWait();
+}
+
+// ---- MP1's dice blocks, when the party has them: a roll is one of them, a 1 in 32 chance each (of those the party has,
+// none if they are off), as MP1's own roll (decision 37; MP1's code, where they are blocks that come at random, not
+// dice a player picks). Speed rolls 8 to 10, Slow 1 to 3; Plus gives the player as many coins as the roll, and Minus
+// takes as many (all where fewer); Warp swaps the player with another at random on another space (MP3's Warp Block's
+// swap, until MP1's own), and the player doesn't move after it. MP1's Warp refuses where there is nobody on another
+// space, and is a die's roll then. The roll is the die's (EE660.c's func_800DBC2C_shared_board, patched below), and
+// what it does after is done after the roll, before the walk (MBMain's MBMasuEventCall(space, 9), mp1_block_after).
+enum { MP1_PLUS, MP1_MINUS, MP1_SPEED, MP1_SLOW, MP1_WARP };
+#define MP1_TEST_BLOCK(o) (((o) >> 11) & 7) // a test's (COMBINED_MP1_BLOCK): every roll that block (1 Plus to 5 Warp)
+static const u8 mp1_block_bits[] = { MP1_PLUS_BLOCK, MP1_MINUS_BLOCK, MP1_SPEED_BLOCK, MP1_SLOW_BLOCK, MP1_WARP_BLOCK };
+static s32 mp1_block = -1; // this turn's roll's block, -1 a die's
+static s32 mp1_warp_to = -1; // the Warp's: who the player swaps with
+
+static s16 mp1_player_space(s32 p) {
+    return MBMasuLinkMasuIdGet(GwPlayer[p].clink, GwPlayer[p].cidx);
+}
+
+// Who a Warp swaps the player with: one of the others at random, on another space; -1 none (MP1's Warp is a die's
+// roll then).
+static s32 mp1_warp_target(s32 p) {
+    s32 start = rand8() & 3;
+    s32 i;
+    s32 o;
+
+    for (i = 0; i < 4; i++) {
+        o = (start + i) & 3;
+        if (o != p && mp1_player_space(o) != mp1_player_space(p)) {
+            return o;
+        }
+    }
+    return -1;
+}
+
+static void mp1_block_roll(s32 p, UnkDiceRelated* entry) {
+    GuestBoard* g = guest_board();
+    s8* roll = &entry->rollValue[entry->rollValueIdx];
+    s32 kind;
+
+    mp1_block = -1;
+    if (g == NULL || g->game != GAME_MP1 || p >= 4) {
+        return;
+    }
+    kind = MP1_TEST_BLOCK(g->options) != 0 ? MP1_TEST_BLOCK(g->options) - 1 : rand8() & 0x1F;
+    if (kind > MP1_WARP || !(MP1_OPTIONS & mp1_block_bits[kind])) {
+        return;
+    }
+    if (kind == MP1_WARP && (mp1_warp_to = mp1_warp_target(p)) < 0) {
+        return;
+    }
+    mp1_block = kind;
+    if (kind == MP1_SPEED) {
+        *roll = rand8() % 3 + 8;
+    } else if (kind == MP1_SLOW) {
+        *roll = rand8() % 3 + 1;
+    } else if (kind == MP1_WARP) {
+        *roll = 0;
+    }
+    combined_board_trace(32, p, kind, *roll);
+}
+
+RECOMP_PATCH void func_800DBC2C_shared_board_000EF84C(s32 arg0) {
+    UnkDiceRelated* entry = &D_800CDBD0_main[arg0];
+    s8 forcedRoll;
+    s32 i;
+
+    if (entry->unk_0B == 0 && entry->rollValueIdx == 0) {
+        func_800DBEC0_shared_board(arg0);
+    }
+    entry->unk_0B = 0;
+    if (D_8010570F_shared_board == 1) {
+        do {
+            if (entry->predecidedRollValue[entry->rollValueIdx] != 0) {
+                entry->rollValue[entry->rollValueIdx] = entry->predecidedRollValue[entry->rollValueIdx];
+                entry->predecidedRollValue[entry->rollValueIdx] = 0;
+            } else {
+                entry->rollValue[entry->rollValueIdx] = (rand8() % 10) + 1;
+            }
+            for (i = 0; i < 5; i++) {
+                if (i == arg0) {
+                    continue;
+                }
+                if (D_800CDBD0_main[i].rollValue[D_800CDBD0_main[i].rollValueIdx] ==
+                    entry->rollValue[entry->rollValueIdx]) {
+                    break;
+                }
+            }
+        } while (i != 5);
+    } else {
+        switch (entry->unk_0A) {
+            case 0:
+            case 1:
+            case 2:
+            case 4:
+                forcedRoll = entry->predecidedRollValue[entry->rollValueIdx];
+                if (forcedRoll != 0) {
+                    entry->rollValue[entry->rollValueIdx] = forcedRoll;
+                    entry->predecidedRollValue[entry->rollValueIdx] = 0;
+                } else {
+                    entry->rollValue[entry->rollValueIdx] = (rand8() % 10) + 1;
+                    if (entry->unk_0A == 0) {
+                        mp1_block_roll(arg0, entry); // a plain die's roll, not a Mushroom's, a Slow's or a forced one
+                    }
+                }
+                break;
+            case 3:
+                entry->rollValue[entry->rollValueIdx] = (rand8() % 3) + 1;
+                break;
+            case 5:
+                entry->rollValue[entry->rollValueIdx] = 0;
+                break;
+        }
+    }
+    func_800DB884_shared_board(arg0);
+}
+
+void mp1_block_after(void) {
+    s32 cur = GwSystem.current_player_index;
+    s32 kind = mp1_block;
+
+    mp1_block = -1;
+    if (kind < 0 || cur >= 4 || guest_board() == NULL) {
+        return;
+    }
+    combined_board_trace(33, cur, kind, mbWalkNum);
+    if (kind == MP1_PLUS) {
+        mp1_coins(cur, mbWalkNum);
+    } else if (kind == MP1_MINUS && GwPlayer[cur].coin > 0) {
+        mp1_coins(cur, -(mbWalkNum < GwPlayer[cur].coin ? mbWalkNum : GwPlayer[cur].coin));
+    } else if (kind == MP1_WARP && mp1_warp_to >= 0) {
+        mbWalkNum = 0; // MP1's: the player doesn't move after the Warp
+        MBItemWarpBlockSwapInit(); // MP3's Warp Block's swap (F5E80.c), as its item's (MB1Ev_ItemWarpBlock)
+        MBItemWarpBlockSwapPlayerSet(mp1_warp_to);
+        MBItemWarpBlockSwapCreate();
+        mp1_warp_to = -1;
+    }
 }
 
 // A station (spaces 174, 176, 178), passed with the train there: 5 coins to ride one leg, forward or back, off at the
@@ -3033,6 +3395,8 @@ RECOMP_PATCH void MB1_SaveInit(void) {
     GwSystem.slow_dice_flags = 0;
     GwSystem.forceShopHost = 0;
     GwSystem.boardData.halfWordBytes[1] = 0;
+    GwSystem.boardData.bytes[8] = guest_board() != NULL ? (u8)guest_board()->options : 0; // MP1_OPTIONS
+    MP1_EVENT_SPACE = 0;
     omOvlReturnEx(1);
 }
 
@@ -3086,7 +3450,15 @@ static void guest_object_setup(GuestBoard* g) {
     HmfLightColorSet(2, 0xC8, 0xC8, 0xC8);
     MBObjectSetup(HOST_BG, 0x23A, 5, 0);
     guest_clip_set();
-    guest_blocks_set();
+    guest_blocks_set(g);
+    if (g->options & TEST_BONUS) {
+        _SetFlag(0x1B); // MP3's Bonus, which the party's start reads into the board's flag 0xF
+        GWBoardFlagSet(0xF);
+    }
+    if (g->game == GAME_MP1 && (MP1_OPTIONS & MP1_EVENT_BLOCK) && MP1_EVENT_SPACE <= 0) {
+        mp1_event_block_place(-1);
+    }
+    combined_items_setup();
     item_hooks_set();
     if (!guest_mp3_boo(g)) {
         MBItemHookSet(0, (void (*)())MBItemNullExec); // the Boo Bell: no MP3 Boo here (guest_mp3_boo)

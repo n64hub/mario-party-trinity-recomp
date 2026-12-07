@@ -87,3 +87,14 @@ src/logos.cpp's picture of the logo, made a sprite in front of the window (its n
 
 What MP3's is made of: msetup 0x78, func_80113ED4 is C in the decomp; 5 or 6 boards, D_8011AA45 the pick, the commit
 at 0x80108274 writes 0x800CD059 and goes to 0x47; D_80101B40_shared_board maps board to overlay.
+
+## Party setup: a board's own game's options
+
+On an MP1 board the party has MP1's options (decision 37): the Event Block, on by default, and the Speed and Slow
+blocks, the Warp, Plus and Minus blocks, No Koopa and No Boo, off. They are kept in the party's `boardData`
+(`mp3-patches/boards.c`'s `MP1_OPTIONS`, from `GuestBoard`'s `options`, which `src/boards.cpp`'s `mp1_options`
+fills) and played as docs/boards.md's "MP1's party options" says.
+
+There are no rows for them on the party's setup yet: MP3's rules screen (msetup, overlay 0x78, past its board pick)
+is asm in the decomp, so rows of its own on it are a sizeable job. Until then a test sets them with
+`COMBINED_MP1_OPTIONS` (docs/boards.md's Testing a board), and a party on an MP1 board has MP1's defaults.

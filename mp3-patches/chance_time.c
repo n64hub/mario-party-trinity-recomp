@@ -1,11 +1,10 @@
-// The combined program's: MP2's Chance Time scene (MP2's overlay 0x34), played from an MP3 party. Its ! space's on an
-// MP2 board (mp3-patches/boards.c), and Bowser's, with Bowser hosting as his Bowser space sends it there: from his space
-// on an MP2 board, and for the Bowser Bomb on a board with no Baby Bowser for Bowser to appear from
-// (mp3-patches/bowser_bomb.c). And MP2's Bowser space scene (its overlay 0x53), an MP2 board's Bowser space's, the same
-// way (mp2_scene). tools/build.sh adds this file to MP3's patches for the combined program only.
+// The combined program's: MP2's Chance Time scene (MP2's overlay 0x34), played from an MP3 party: an MP2 board's !
+// space's (mp3-patches/boards.c), and Bowser's, with Bowser hosting, as his Bowser space sends it there. And MP2's
+// Bowser space scene (its overlay 0x53), an MP2 board's Bowser space's, the same way (mp2_scene). tools/build.sh adds
+// this file to MP3's patches for the combined program only.
 //
 // MP3's screen fades out, src/combined.cpp plays the scene in MP2 as it plays MP2's minigames (MP3's players, coins and
-// Stars in, the one who landed, or the bomb's holder, as the one on the space), and what it moved comes back as each player's change of coins
+// Stars in, the one who landed as the one on the space), and what it moved comes back as each player's change of coins
 // and Stars, given or taken here by MP3's own rules: coins by MBPlayerCoinAdd (0 to 999, the coin record), Stars 0 to
 // 99. The status boxes read both from GwPlayer each frame.
 
@@ -62,7 +61,3 @@ s32 combined_mp2_bowser_space(s32 player) {
     return mp2_scene(1, player, 1);
 }
 
-// Bowser's, for the Bowser Bomb.
-s32 combined_bowser_chance_time(s32 holder) {
-    return combined_mp2_chance_time(holder, 1);
-}

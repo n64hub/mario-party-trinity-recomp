@@ -29,6 +29,8 @@
 //                         start space's type where it is a ! or Bowser space)
 //   COMBINED_BOARD_BOMB   and the first player with a Bowser Bomb (Bowser walks from Baby Bowser's space at the round's
 //                         end)
+//   COMBINED_BOARD_BONUS  and MP3's Bonus on, so the board's hidden blocks are there
+//   COMBINED_MP1_OPTIONS, COMBINED_EVENT_BLOCK, COMBINED_MP1_BLOCK  an MP1 board's party options (mp1_options)
 
 #include <algorithm>
 #include <cinttypes>
@@ -1021,6 +1023,29 @@ void combined_boards_map_roms() {
 #endif
 }
 
+// The items (MP3's, a bit for each) the board MP3 plays now can't use, as mp3-patches/boards.c's combined_item_mask
+// has them, read as its guest_board() does (GwSystem's current_board_index, the host's, and boardData's
+// GUEST_SAVE_BYTE, 0x80 with the guest's number, else board select's pick): the Koopa Kard (15) with no bank, the
+// Cellular Shopper (4) with no shop, the Skeleton Key (1) with no gate, the Lamps (9, 14) with one Star space, the
+// Bowser Bomb (20) off MP2's boards, MP3's own included.
+uint32_t combined_boards_item_mask(uint8_t* rdram) {
+    constexpr gpr CURRENT_BOARD = (gpr)(int32_t)0x800CD059; // s8, GwSystem's current_board_index
+    constexpr gpr GUEST_SAVE = (gpr)(int32_t)0x800CD0A7;    // GwSystem's boardData.bytes[17]
+    constexpr uint32_t BOMB = 1u << 20;
+    if (MEM_B(0, CURRENT_BOARD) != 0) return BOMB;
+    const uint8_t saved = (uint8_t)MEM_B(0, GUEST_SAVE);
+    const int id = (saved & 0x80) ? (saved & 0x7F) : (playable(chosen) ? chosen : 0);
+    if (id < 1 || id > board_count) return BOMB;
+    const BoardEntry& b = boards[id - 1];
+    uint32_t mask = 0;
+    if (b.bank_count == 0) mask |= 1u << 15;
+    if (b.shop_count == 0) mask |= 1u << 4;
+    if (b.gate_fns[0] == 0) mask |= 1u << 1;
+    if (b.star_count <= 1) mask |= (1u << 9) | (1u << 14);
+    if (b.game != G_MP2) mask |= BOMB;
+    return mask;
+}
+
 // combined_board_trace(what, a, b, c): one line of the guest board's events on stderr, with COMBINED_BOARD_TRACE.
 extern "C" void combined_board_trace(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
@@ -1163,6 +1188,48 @@ extern "C" void combined_board_pick(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
+// An MP1 board's party options, as mp3-patches/boards.c's GuestBoard options: MP1's Event Block (0x01, on unless a
+// test turns it off), its Speed (0x02) and Slow (0x04) blocks, Warp (0x08), Plus (0x10) and Minus (0x20) blocks, and
+// No Koopa (0x40) and No Boo (0x80), off. A test's (COMBINED_MP1_OPTIONS, names among event, speed, slow, warp, plus,
+// minus, nokoopa and noboo, each with a - before it to turn it off) changes them, and COMBINED_EVENT_BLOCK (koopa,
+// boo or bowser) has the Event Block found at every landing, with that outcome (0x100, and the outcome's number, 1 to
+// 3, at 0x200), and COMBINED_MP1_BLOCK (plus, minus, speed, slow or warp) makes every roll that block, where the
+// options have it (its number, 1 to 5, at 0x800).
+static int mp1_options(bool mp1) {
+    static const char* const names[] = { "event", "speed", "slow", "warp", "plus", "minus", "nokoopa", "noboo" };
+    if (!mp1) return 0;
+    int options = 0x01;
+    if (const char* test = std::getenv("COMBINED_MP1_OPTIONS")) {
+        std::string list(test);
+        size_t at = 0;
+        while (at < list.size()) {
+            size_t end = list.find_first_of(", ", at);
+            if (end == std::string::npos) end = list.size();
+            std::string name = list.substr(at, end - at);
+            const bool off = !name.empty() && name[0] == '-';
+            if (off) name.erase(0, 1);
+            for (int i = 0; i < 8; i++) {
+                if (name == names[i]) options = off ? options & ~(1 << i) : options | (1 << i);
+            }
+            at = end + 1;
+        }
+    }
+    if (const char* test = std::getenv("COMBINED_EVENT_BLOCK")) {
+        static const char* const outcomes[] = { "koopa", "boo", "bowser" };
+        for (int i = 0; i < 3; i++) {
+            if (std::string(test) == outcomes[i]) options |= 0x100 | ((i + 1) << 9);
+        }
+    }
+    if (const char* test = std::getenv("COMBINED_MP1_BLOCK")) {
+        static const char* const blocks[] = { "plus", "minus", "speed", "slow", "warp" };
+        for (int i = 0; i < 5; i++) {
+            if (std::string(test) == blocks[i]) options |= (i + 1) << 11;
+        }
+    }
+    fprintf(stderr, "[combined] boards: MP1's options 0x%X\n", options);
+    return options;
+}
+
 // combined_board_info(GuestBoard* out, guest): guest board guest's data (1-based, the one the party saved), in
 // mp3-patches/boards.c's GuestBoard; 0, with no MP2 ROM or no such board.
 extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
@@ -1220,6 +1287,8 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
         counts[e.kind]++;
     }
     h(0x64C, g.game == combined_roms::MP1 ? 2 : 1);
+    h(0x64E, (int16_t)(mp1_options(g.game == combined_roms::MP1) |
+        (std::getenv("COMBINED_BOARD_BONUS") != nullptr ? 0x4000 : 0))); // a test's: MP3's Bonus on
     MEM_W(0x650, out) = g.base;
     MEM_W(0x654, out) = g.base + g.models;
     fprintf(stderr, "[combined] boards: %s: %zu events (%d joins, %d forks, %d stars, %d Boos, %d banks, %d shops, %d gates, %d its own)\n",

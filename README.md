@@ -122,9 +122,8 @@ Cross-built on Linux with clang-cl and lld-link, in the Windows image the games'
   program only (`tools/mp3_patches.sh`).
 - `mp3-patches/bowser_bomb.c`: the Bowser Bomb, MP3's item 20: the item menu, the status boxes' icons, the computer
   players' choice, and Bowser's walk at the round's end. Added to MP3's patches the same way.
-- `mp3-patches/chance_time.c`: Bowser's Chance Time for the Bomb on a board with no Baby Bowser: MP3's screen fades
-  out, `src/combined.cpp` plays the scene in MP2, and the coins and Stars it moved are given or taken by MP3's rules.
-  An MP2 board's Chance Time and Bowser space play the same way.
+- `mp3-patches/chance_time.c`: an MP2 board's Chance Time and Bowser space: MP3's screen fades out, `src/combined.cpp`
+  plays the scene in MP2, and the coins and Stars it moved are given or taken by MP3's rules.
 - `mp3-patches/boards.c` and `src/boards.cpp`: another game's board played in MP3, on Chilly Waters' overlay with its
   setup replaced. The program maps MP2's ROM into MP3's cartridge space and reads the board's data from its overlay;
   the patch builds the board from it and runs the board's own events, rebuilt as MP3 code (`docs/boards.md`).

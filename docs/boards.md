@@ -115,11 +115,39 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   `guest_boo2_create`. An MP1 board's Boos are MP1's own, which aren't here yet: MP3's Boo isn't put at its Boo places
   (`guest_mp3_boo`), which are left as they are, and the Boo Bell does nothing there (`MBItemNullExec`).
 - **Baby Bowser.** The Bowser Bomb's Bowser (`mp3-patches/bowser_bomb.c`) walks from Baby Bowser's space, which
-  `combined_baby_bowser_space()` gives for every MP2 board alike (an MP1 board's Bomb is Bowser's Chance Time, as on
-  MP3's own). MP2 keeps Baby Bowser at one of Toad's places and moves him to Toad's last place each time a Star is
+  `combined_baby_bowser_space()` gives for every MP2 board alike. The Bomb is on MP2's boards only: no other board
+  hands it out (below), and off MP2's boards it does nothing. MP2 keeps Baby Bowser at one of Toad's places and moves him to Toad's last place each time a Star is
   bought, so his space is the Star space of the Star before the current one in the party's order (the order's last at
   the party's first Star). He isn't drawn on the board yet.
 - **Gates.** `GuestGate` opens with a Skeleton Key.
+- **Items a board can't use** are left out of its prizes (`mp3-patches/items.c`, from the mask
+  `combined_item_mask` gives): the Koopa Kard where it has no bank, the Cellular Shopper where it has no shop, the
+  Skeleton Key where it has no gate a key opens, the Lamps where its Star doesn't move, and the Bowser Bomb off MP2's
+  boards. At each setup the board overlay's tables are changed: the Item space's boxes (Toad's, Baby Bowser's), the
+  computer's skipped Item minigame, the hidden Item Block and the shops; an item left out takes the place of the next
+  one the board can use. MP2's Item minigames' prize sets are changed the same way before one plays
+  (`src/combined.cpp`'s `item_sets`, from `combined_boards_item_mask`), and a prize the board can't use, should one
+  come, is a Mushroom. MP3's own boards hand out all of MP3's items, and never the Bomb.
+- **Hidden blocks** are the board's own game's (`guest_blocks_set`). An MP2 board has MP3's coin and Star blocks, which
+  are MP2's two (20 coins, a Star), hidden only while Bonus is on, as MP3 hides them; not MP3's Item block. An MP1
+  board has none of MP3's: it has MP1's Event Block (below).
+- **MP1's party options.** An MP1 board's party has MP1's options (`GuestBoard`'s `options`, kept in the party's
+  `boardData` as `MP1_OPTIONS`): the Event Block, on, and the Speed, Slow, Warp, Plus and Minus blocks, No Koopa and No
+  Boo, off. There is no row for them on the party's setup yet: `COMBINED_MP1_OPTIONS` sets them for a test. What they
+  do, from MP1's own code:
+  - The **Event Block** (`mp1_event_block_land`) is hidden on a blue or red space at random, and found when a player
+    lands there, after the space's own event. It is MP3's hidden block, hit as Western Land's direction block is, with
+    MP1's text. Koopa gives 20 coins; Boo steals coins or a Star (till MP1's Boo, a stand-in: up to 10 coins from a rival at random, no Star; MP3's
+    Boo event moves the board's Boo, which an MP1 board doesn't have); Bowser
+    takes 20 coins, all of them where fewer, and nothing at none. Each is a 1 in 3, and the block then hides again on
+    another space.
+  - **Dice blocks.** A plain roll is one of the blocks the party has, a 1 in 32 chance each, as in MP1, where they are
+    blocks that come at random, not dice a player picks. The roll is patched in (`func_800DBC2C_shared_board`, EE660.c),
+    and what the block does is done after the roll and before the walk (`MBMasuEventCall`'s activation 9,
+    `mp1_block_after`). Speed rolls 8 to 10 and Slow 1 to 3; Plus gives as many coins as the roll and Minus takes as
+    many; Warp swaps the player with another at random on another space (MP3's Warp Block's swap), and the player
+    doesn't move after it. With nobody on another space a Warp is a plain roll.
+  - No Koopa and No Boo are kept for MP1's own Koopa and Boo, which aren't here yet.
 - **Models.** The guest's own models load by its game's data number. `func_8000B108_main` is patched so that a number
   with `GUEST_DATA` (0x40000000) set is read from the guest's file system. `guest_model(index)` reads the game's board
   model table (MP2's `func_80043510`'s, MP1's `MBModelCreate`'s) for a board piece.
@@ -181,7 +209,8 @@ State a board keeps across turns goes in `GwSystem.boardData`. It is saved with 
 Chilly uses bytes 0 to 3. A guest board's own take the bytes below byte 17, and one board plays at a time, so they can
 share: Western Land keeps its train's station in byte 16, DK's Jungle Adventure its Whomps' sides, Peach's Birthday
 Cake its Flower Lottery, and its plants' owners in bytes 10 to 15 (3 bits each), Yoshi's Tropical Island its two
-tolls in bytes 12 and 13 and its star's island in byte 14. Byte 17, the last, is which board the party plays
+tolls in bytes 12 and 13 and its star's island in byte 14. An MP1 board keeps its Event Block's space (plus one) in
+bytes 6 and 7 and the party's MP1 options in byte 8. Byte 17, the last, is which board the party plays
 (`GUEST_SAVE_BYTE`): `MB1_SaveInit` writes it at a new party's start (0x80 with the guest's number, 0x80 alone for
 Chilly itself), and `guest_board()` plays the board it names, so a party resumed after the program restarts is on its
 own board whatever board select or `COMBINED_BOARD` says. A 0 there (a party saved before it was kept) plays board
@@ -280,7 +309,11 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |
 | `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces, all but one in eight, or more where that would leave fewer than 13 blue (MP3's three hidden blocks each need a blue space other than the others' and its own last ten). Their look stays blue. On an MP1 board, when the start space is a Mushroom, Chance Time or Bowser space, they become that kind: `COMBINED_BOARD_START=45` on DK's Jungle Adventure makes them Mushroom spaces. On an MP2 board, when it is a ! or Bowser space, they become that: `COMBINED_BOARD_START=44` on Western Land makes them ! spaces, `COMBINED_BOARD_START=39` Bowser spaces. |
 | `COMBINED_BOARD_BOMB=1` | The first player starts holding a Bowser Bomb, which goes off at the first round's end. |
-| `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr. |
+| `COMBINED_BOARD_BONUS=1` | MP3's Bonus on, so an MP2 board's hidden blocks are there. |
+| `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus`, `nokoopa` and `noboo`, separated by spaces (`-event` turns the Event Block off). |
+| `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing on an MP1 board, with that outcome: `koopa`, `boo` or `bowser`. |
+| `COMBINED_MP1_BLOCK=plus` | Every plain roll on an MP1 board that block, where the options have it: `plus`, `minus`, `speed`, `slow` or `warp`. |
+| `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr (30 the Event Block hidden, 31 found, 32 a dice block rolled, 33 done, 34 the Event Block's Boo: player, rival, coins). |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
@@ -303,6 +336,8 @@ keys must walk both ways (the keyboard's stick is WASD): A alone stops the first
 - Baby Bowser isn't drawn on an MP2 board (Bowser appears on his space when a Bomb goes off).
 - An MP1 board's Chance Time, Bowser, Boo and Koopa: MP1's own, played in MP1, where its spaces and places are left
   as hooks. An MP1 board's windows show no portrait.
+- MP1's party options have no row on the party's setup yet (a test's `COMBINED_MP1_OPTIONS` sets them). The Event
+  Block and the dice blocks look like MP3's blocks, not MP1's, and the Event Block's Boo is a stand-in that takes coins only.
 - MP2's other boards and MP1's other six each need their `BoardEntry` and their own events; a board's slot is dimmed
   until then.
 - Peach's Birthday Cake's plants are MP1's model with no growing or biting motion of its own: the plant is scaled up
