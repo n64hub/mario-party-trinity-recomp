@@ -883,7 +883,8 @@ namespace {
     // through DataDirTbl, a table in RAM of each dir's offset from the file system's start. So each of the two has a dir
     // of their own, appended to MP2's ROM as it is loaded: a copy of Peach's dir (Daisy, who has Peach's skeleton, as
     // MP3 plays her) or Luigi's (Waluigi, the male one), every motion of it theirs, with its models and pictures MP3's
-    // Daisy's or Waluigi's, as MP3's ROM holds them (MP2 reads the same FORM models, pictures and compressions). A
+    // Daisy's or Waluigi's, as MP3's ROM holds them (MP2 reads the same FORM models and pictures, and the same
+    // compressions under other numbers: as_mp2_compression). A
     // Daisy or Waluigi player still plays as an MP2 character no other player has (the stand-in, so every six-row table
     // stays valid), and for the minigame the stand-in's DataDirTbl entry is that dir and its row's scale MP3's, 1.0.
     // Both are put back when the minigame leaves.
@@ -969,6 +970,16 @@ namespace {
             }
             return std::vector<uint8_t>(rom.begin() + start, rom.begin() + end);
         }
+        // An MP3 file's compression as MP2's DecodeData numbers it. MP3's has six kinds, fslide twice (3 and 4) and RLE
+        // 5; MP2's five, fslide 3 and RLE 4 (its jump table, 0x800D1EB0), so an MP3 file of kind 4 (most of its
+        // models) would be decoded as RLE there: garbage, written past the end of its buffer into MP2's heap (the
+        // synthesizer's player list, a crash in __nextSampleTime). The data is the same; only the number changes.
+        void as_mp2_compression(std::vector<uint8_t>& file) {
+            static constexpr uint8_t MP2_KIND[6] = { 0, 1, 2, 3, 3, 4 };
+            if (file.size() >= 8 && file[4] == 0 && file[5] == 0 && file[6] == 0 && file[7] <= 5) {
+                file[7] = MP2_KIND[file[7]];
+            }
+        }
 
         // On MP3's thread, MP3's ROM in place: their files.
         void take_mp3_files() {
@@ -977,6 +988,7 @@ namespace {
                 g.bytes.clear();
                 for (const File& f : g.files) {
                     g.bytes.push_back(file_bytes(rom, MP3_FS, g.mp3_dir, f.mp3));
+                    as_mp2_compression(g.bytes.back());
                 }
             }
         }

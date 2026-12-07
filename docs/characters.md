@@ -52,7 +52,10 @@ MP2 reads everything of a character's (models, motions, face pictures: the table
 at 0x800D81C8), each dir's offset from the file system's start. So src/combined.cpp (guest_dirs) gives Daisy and
 Waluigi a dir each, appended to MP2's ROM as it is loaded: a copy of Peach's dir 7 (Daisy) or Luigi's dir 3 (Waluigi),
 all 236 entries, so every motion is MP2's own, with these entries pointed at MP3's files, taken as they are from MP3's
-ROM (MP2's DecodeData reads MP3's compressions):
+ROM but for the number of their compression. The kinds are the same, numbered otherwise: MP3's DecodeData has fslide
+as 3 and 4 and RLE as 5, MP2's (its jump table at 0x800D1EB0) fslide as 3 and RLE as 4, and MP2 uses no 4 of its own.
+Most of MP3's models are 4, which MP2 would decode as RLE, writing garbage past the end of the model's buffer into the
+heap (a crash in the synthesizer's player list, `__nextSampleTime`, a frame into the minigame), so they go in as 3:
 
 | MP2's entry | Daisy (MP3 dir 9) | Waluigi (MP3 dir 8) |
 |---|---|---|
@@ -63,7 +66,8 @@ ROM (MP2's DecodeData reads MP3's compressions):
 Waluigi's nine match MP2's Luigi's 0xDE-0xE2, 0xE6 and 0xE9-0xEB byte for byte (0xE9 and 0xEA one picture); 0xE3-0xE4
 are 0xA7's, 0xE5 0xA8's and 0xE7-0xE8 0xA9's (the one of MP3's nine no MP2 picture matches). While a minigame
 plays, the stand-in's DataDirTbl entry is that dir and its row's scale (+0x10) is 1.0, MP3's for both; DataDirInit's
-kept file table (0x800D81CC) is dropped so the next read is the new dir's. Both are put back as the minigame ends.
+kept file table (DataFileRomAddr, 0x800D81CC, and its offsets) is made the new dir's if it holds the old one's, as
+DataInfoRead reads a cached file by that table alone. All of it is put back as the minigame ends.
 
 ## MP2's names in a minigame
 
