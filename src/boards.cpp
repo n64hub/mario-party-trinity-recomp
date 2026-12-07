@@ -18,8 +18,8 @@
 // event MP3's number for MP2's effect).
 //
 //   COMBINED_BOARD   a guest board for every new party, for a test: its name (mp2-western-land,
-//                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island) or its number
-//                    (1, 2, 3, 4); a party resumed from a save plays the board it saved (mp3-patches/boards.c's
+//                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island,
+//                    mp1-warios-battle-canyon) or its number (1 to 5); a party resumed from a save plays the board it saved (mp3-patches/boards.c's
 //                    GUEST_SAVE_BYTE)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
@@ -134,6 +134,14 @@ namespace {
           0, 0x1A78, 2, 0x0C1A, 1, 0, 0, 0, 0, 0,
           0, 0x800F7EF4, 0, 0, 0xFFFF,
           { 0, 0 }, { 0, 0 }, { 0, 0 }, { 74, 76 } },
+        // MP1's overlay 0x39. Its event tables: its spaces' and its Boo's (its Koopa's, a coin bonus, stays out, as
+        // DK's). Its star's seven places (D_800F9820) and their Toads (D_800F9830) are listed; its Boo stands at
+        // D_800F9870.
+        { "mp1-warios-battle-canyon", G_MP1, 0x248F00, 0x800F65E0, 72, 27,
+          { { 0x0BE4, 0x0BEC }, { 0x0C1C, 0x0C24 }, { 0, 0 }, { 0, 0 } },
+          0x3240, 0x3250, 7, 0x3290, 1, 0, 0, 0, 0, 0,
+          0x800F9664, 0x800F93C8, 0, 0, 0xFFFF,
+          { 0, 0 }, { 0, 0 }, { 0, 0 } },
     };
     constexpr int board_count = sizeof(boards) / sizeof(boards[0]);
 
@@ -333,13 +341,21 @@ namespace {
     };
 
     // A path's end joining another (MP2's and MP1's, 9 words): li a0,-1; li a1,path; jal (next space); li a2,index |
-    // move a2,zero.
+    // move a2,zero. MP1 has it with the current player's index in a0 too (jal, nop, sll, sra for li a0,-1: Wario's
+    // Battle Canyon's), three words longer.
     bool is_merge(const Guest& g, uint32_t at, int16_t& path, int16_t& index) {
         auto word = [&](uint32_t a) { return ::word(g, a); };
-        const uint32_t a1 = word(at + 0x0C), a2 = word(at + 0x14);
-        if (word(at) != 0x27BDFFE8 || word(at + 0x04) != 0xAFBF0010 || word(at + 0x08) != 0x2404FFFF ||
-            (word(at + 0x10) >> 26) != 3 || word(at + 0x18) != 0x8FBF0010 || word(at + 0x1C) != 0x03E00008 ||
-            word(at + 0x20) != 0x27BD0018) {
+        if (word(at) != 0x27BDFFE8 || word(at + 0x04) != 0xAFBF0010) return false;
+        uint32_t rest = at; // the words after a0's, less 0x0C
+        if ((word(at + 0x08) >> 26) == 3 && word(at + 0x0C) == 0 && word(at + 0x10) == 0x00021400 &&
+            word(at + 0x14) == 0x00022403) {
+            rest = at + 0x0C;
+        } else if (word(at + 0x08) != 0x2404FFFF) {
+            return false;
+        }
+        const uint32_t a1 = word(rest + 0x0C), a2 = word(rest + 0x14);
+        if ((word(rest + 0x10) >> 26) != 3 || word(rest + 0x18) != 0x8FBF0010 || word(rest + 0x1C) != 0x03E00008 ||
+            word(rest + 0x20) != 0x27BD0018) {
             return false;
         }
         if ((a1 >> 16) == 0x2405) path = (int16_t)(a1 & 0xFFFF);
