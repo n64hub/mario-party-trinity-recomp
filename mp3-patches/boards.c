@@ -769,12 +769,20 @@ static void host_event(s16 host_masu, s16 host_stand, s16 stand, void (*fn)(void
     masu_swap(host_masu, cur);
 }
 
+// Which of Chilly's events plays on a guest board, so that on an MP2 board it says MP2's lines (guest_line, below).
+static s32 boo_lines_on;
+static s32 star_lines_on;
+static s32 bank_lines_on;
+static s32 shop_lines_on;
+
 static void GuestBank(void) {
     GuestBoard* g = guest_board();
     s32 i = nearest(MBMasuCurGet(), g->bankMasu, g->banks);
 
     // Chilly's banks: space 0x37 with its bank at 0x71, 0x17 with 0x6F; their coins at D_8011D3A0's, the guest's.
+    bank_lines_on = 1;
     host_event(i == 0 ? 0x37 : 0x17, i == 0 ? 0x71 : 0x6F, g->bankMasu[i], MB1Ev_BankMasu);
+    bank_lines_on = 0;
 }
 
 static void GuestShop(void) {
@@ -782,10 +790,17 @@ static void GuestShop(void) {
     s32 i = nearest(MBMasuCurGet(), g->shopMasu, g->shops);
 
     // Chilly's shops: space 0x77 with its shopkeeper at 0x73, 0x7C with 0x6E.
+    shop_lines_on = 1;
     host_event(i == 0 ? 0x77 : 0x7C, i == 0 ? 0x73 : 0x6E, g->shopMasu[i], MB1Ev_ShopMasu);
+    shop_lines_on = 0;
 }
 
-static s32 boo_lines_on; // Chilly's Boo is on a guest board: on an MP2 board, it says MP2's Boo's lines (below)
+// The Star's Toad: Chilly's (MB1Ev_StarMasu), at the guest's Toad.
+static void GuestStar(void) {
+    star_lines_on = 1;
+    MB1Ev_StarMasu();
+    star_lines_on = 0;
+}
 
 static void GuestBoo(void) {
     GuestBoard* g = guest_board();
@@ -837,6 +852,26 @@ static const u16 duel_lines[][2] = {
     { 0x4002, 0x211 }, // the others have none
     { 0x4004, 0x214 }, // here we go
 };
+// The Star's Toad: MP3's rules are MP2's (a Star for 20 coins). MP3's 0x4805 (an item used this turn) stays: MP2 has
+// none. The offer's choices are MP2's in MP3's order (yes, no, the map).
+static const u16 star_lines[][2] = {
+    { 0x4800, 0x227 }, // a Star for 20 coins?
+    { 0x4801, 0x228 }, // not enough coins
+    { 0x4802, 0x229 }, // here's your Star
+    { 0x4803, 0x22A }, // declined
+    { 0x4804, 0x22B }, // no room for another Star
+};
+// Koopa Bank: MP3's rules are MP2's (5 coins in passing, all of them for landing), its inserts the same (the coins
+// put in, the bank's total). MP3's Koopa Kard lines stay: MP2 has no Koopa Kard.
+static const u16 bank_lines[][2] = {
+    { 0x1200, 0x16 }, // passing: 5 coins in, the bank's total
+    { 0x1201, 0x17 }, // passing with fewer: all the player's, the total
+    { 0x1202, 0x18 }, // passing with none
+    { 0x1203, 0x19 }, // landing: all the bank's coins
+    { 0x1204, 0x1A }, // landing on an empty bank
+};
+#define MP3_TOAD_SPEAKER 0x16 // the Star's Toad: MP3's speaker 0x16, MP2's 3
+#define MP2_TOAD_SPEAKER 3
 static char line_text[256] __attribute__((aligned(8)));
 static s32 line_swapped; // the window being made says MP2's line (its speaker gets MP2's portrait)
 
@@ -861,17 +896,30 @@ static s32 guest_line(s32 msg) {
     if (g == NULL || g->game != GAME_MP2) {
         return msg;
     }
+    if (shop_lines_on) {
+        combined_board_trace(40, msg, 0, 0);
+    }
     if (boo_lines_on) {
         msg = table_line(boo_lines, ARRAY_COUNT(boo_lines), msg);
+    } else if (star_lines_on) {
+        msg = table_line(star_lines, ARRAY_COUNT(star_lines), msg);
+    } else if (bank_lines_on) {
+        msg = table_line(bank_lines, ARRAY_COUNT(bank_lines), msg);
     }
     return line_swapped ? msg : table_line(duel_lines, ARRAY_COUNT(duel_lines), msg);
 }
 
-// The speaker's MP2 portrait for a window guest_line swapped, and for all of Boo's (one face throughout); -1, MP3's.
+// The speaker's MP2 portrait for a window guest_line swapped, and for all of Boo's and Toad's (one face throughout);
+// -1, MP3's.
 static s32 line_portrait(s16 speaker) {
     GuestBoard* g = guest_board();
 
-    if (g == NULL || speaker < 0 || !(line_swapped || (boo_lines_on && speaker == BOO_SPEAKER))) {
+    if (star_lines_on && speaker == MP3_TOAD_SPEAKER) {
+        speaker = MP2_TOAD_SPEAKER;
+    } else if (g == NULL || speaker < 0 || !(line_swapped || (boo_lines_on && speaker == BOO_SPEAKER))) {
+        return -1;
+    }
+    if (g == NULL || g->game != GAME_MP2) {
         return -1;
     }
     return (s32)rom_word(g->rom + MP2_PORTRAITS + speaker * 4);
@@ -1175,7 +1223,7 @@ static void guest_events_add(GuestBoard* g) {
                 case STAR:
                     list->activation_type = 1;
                     list->execution_type = 1;
-                    list->event_fn = MB1Ev_StarMasu;
+                    list->event_fn = GuestStar;
                     break;
                 case BOO:
                     if (!guest_mp3_boo(g)) {
