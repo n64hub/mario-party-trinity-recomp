@@ -18,8 +18,9 @@
 // event MP3's number for MP2's effect).
 //
 //   COMBINED_BOARD   a guest board for every new party, for a test: its name (mp2-western-land,
-//                    mp1-dk-jungle-adventure) or its number (1, 2); a party resumed from a save plays the board it saved
-//                    (mp3-patches/boards.c's GUEST_SAVE_BYTE)
+//                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island) or its number
+//                    (1, 2, 3, 4); a party resumed from a save plays the board it saved (mp3-patches/boards.c's
+//                    GUEST_SAVE_BYTE)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
 //   COMBINED_BOARD_COINS  and with 40 coins
@@ -100,6 +101,8 @@ namespace {
         // routine's own MBMoveNextMasuSet calls).
         uint32_t gate_fns[2];
         int16_t gate_shut[2], gate_open[2];
+        // Its stars' spaces and their Toads', where its overlay keeps no list of them (stars_at, toads_at 0); none, {}.
+        int16_t star_places[8], toad_places[8];
     };
 
     const BoardEntry boards[] = {
@@ -115,6 +118,21 @@ namespace {
           0x3320, 0x3330, 7, 0x33AC, 2, 0, 0, 0, 0, 0,
           0x800F96A8, 0x800F9798, 0, 0, 0xFFFF,
           { 0, 0 }, { 0, 0 }, { 0, 0 } },
+        // MP1's overlay after DK's. Its event tables: its spaces', its Koopa's and its Bowser's (its detour's). Its one star
+        // is bought passing space 80, from Toad at 68 (where its routine turns the camera). It has no Boo, bank or shop.
+        { "mp1-peachs-birthday-cake", G_MP1, 0x2455C0, 0x800F65E0, 70, 7,
+          { { 0x06F4, 0x06FC }, { 0x0710, 0x0718 }, { 0x072C, 0x0734 }, { 0, 0 } },
+          0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+          0x800F76FC, 0, 0, 0, 0xFFFF,
+          { 0, 0 }, { 0, 0 }, { 0, 0 }, { 80 }, { 68 } },
+        // MP1's overlay 0x38. Its event tables: its spaces' and its Boo's (its Koopa's, a coin bonus, stays out, as
+        // DK's). Its star has two places, one on each island (its overlay sets their types itself; none in a list), each
+        // with Toad's or Bowser's stand beside it (D_800F8058). Its Boo stands where its overlay draws it (an immediate).
+        { "mp1-yoshis-tropical-island", G_MP1, 0x246DF0, 0x800F65E0, 71, 18,
+          { { 0x078C, 0x0794 }, { 0x07C4, 0x07CC }, { 0, 0 }, { 0, 0 } },
+          0, 0x1A78, 2, 0x0C1A, 1, 0, 0, 0, 0, 0,
+          0, 0x800F7EF4, 0, 0, 0xFFFF,
+          { 0, 0 }, { 0, 0 }, { 0, 0 }, { 74, 76 } },
     };
     constexpr int board_count = sizeof(boards) / sizeof(boards[0]);
 
@@ -153,8 +171,9 @@ namespace {
     // A guest's message id as MP3's window draws it (0x0B to 0x00). MP2's and MP3's window codes and fonts are one but
     // for a few bytes: MP2's icon code 0x18 and its argument, which MP3 hasn't; two colours MP3 hasn't or has as others;
     // and two glyphs MP3 has others at (MP2's blank 0xE4, and its 0xD4, a c). MP1's are MP2's but for its 0x11, which
-    // is not MP3's insert (MP1 has it in a choice): left out.
-    std::string guest_message(const Guest& g, int id) {
+    // is not MP3's insert (MP1 has it in a choice): left out, but where the caller asks for it (insert), where MP1's
+    // own code puts a number there (sprintf, its window's insert), which is MP3's insert 0 then.
+    std::string guest_message(const Guest& g, int id, bool insert = false) {
         std::string out;
         const uint32_t count = word(g, g.messages);
         if (id >= 0 && (uint32_t)id < count && count < 0x10000) {
@@ -170,7 +189,7 @@ namespace {
                     case 0xD4: c = 'c'; break;
                     case 0xE4: continue;
                     case 0x11:
-                        if (g.game == combined_roms::MP1) continue;
+                        if (g.game == combined_roms::MP1 && !insert) continue;
                         break;
                     default: break;
                 }
@@ -1126,16 +1145,18 @@ extern "C" void combined_board_picture(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // combined_board_message(id, char text[256]): the guest board's game's message id as MP3's window draws it, for its own
-// events (a 0x11 in it is MP3's insert 0: the caller gives the player's name). 0, with no guest board.
+// events (a 0x11 in it is MP3's insert 0: the caller gives the player's name). 0, with no guest board. With 0x10000 in
+// id, an MP1 message's 0x11 is kept, MP3's insert 0 too (the caller gives the number MP1's code puts there).
 extern "C" void combined_board_message(uint8_t* rdram, recomp_context* ctx) {
-    const int id = (int)(int32_t)ctx->r4;
+    const int id = (int)(int32_t)ctx->r4 & 0xFFFF;
+    const bool insert = ((int32_t)ctx->r4 & 0x10000) != 0;
     const gpr text = ctx->r5;
     if (!playable(chosen)) {
         MEM_B(0, text) = 0;
         ctx->r2 = 0;
         return;
     }
-    std::string s = guest_message(game_of(boards[chosen - 1]), id);
+    std::string s = guest_message(game_of(boards[chosen - 1]), id, insert);
     if (s.size() > 255) s.resize(255);
     for (size_t i = 0; i < s.size(); i++) MEM_B(i, text) = (int8_t)s[i];
     MEM_B(s.size(), text) = 0;
@@ -1228,8 +1249,8 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     h(0x0C, b.board_file);
     h(0x0E, b.star_count);
     for (uint32_t i = 0; i < 8; i++) {
-        h(0x10 + i * 2, i < b.star_count ? half(b.overlay_rom + b.stars_at + i * 2) : -1);
-        h(0x20 + i * 2, i < b.star_count ? half(b.overlay_rom + b.toads_at + i * 2) : -1);
+        h(0x10 + i * 2, i >= b.star_count ? -1 : b.stars_at != 0 ? half(b.overlay_rom + b.stars_at + i * 2) : b.star_places[i]);
+        h(0x20 + i * 2, i >= b.star_count ? -1 : b.toads_at != 0 ? half(b.overlay_rom + b.toads_at + i * 2) : b.toad_places[i]);
     }
     h(0x30, b.boo_count);
     h(0x36, b.bank_count);
