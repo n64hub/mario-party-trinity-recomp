@@ -103,6 +103,11 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 - **Camera clip.** MP2's backgrounds look from about five times as far as MP3's. At that distance a term of the board
   camera's projection overflows a matrix's 16.16, and every model in that camera draws nowhere. `guest_clip_set`
   halves the near distance.
+- **Board scale.** MP3 draws its board models at the background's scale (`MBBackMdlScaleGet`): 0.1 on MP3's and
+  MP2's boards, 1.0 on MP1's, whose world is ten times as big. That is right for models on the board, but MP3's guide
+  Toad (`MBGuideCreate`: the party's opening, the Star's map) is a board model in a camera of its own, made for 0.1. On
+  a guest board its camera (`MBGuideCameraCreate`) stands back by the board's scale over 0.1. A model of MP3's put in a
+  camera other than the board's needs the same.
 - **Paths.** `MERGE` and `SPLIT` become MP3 events (`GuestMerge`, `GuestFork`). A computer player's fork choice takes
   the shorter way to the star.
 - **Stars, Toads, Boos, bank, shop.** These use Chilly's routines at the guest's spaces. Its second Boo is made by

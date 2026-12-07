@@ -222,6 +222,35 @@ RECOMP_PATCH u16 func_8000B108_main(s32 arg0, s32 arg1) {
     return Hu3DModelCreate(DataRead(arg0), arg1);
 }
 
+// MP3's guide Toad (MBGuideCreate's: the party's opening, the Star's map) stands at the origin of a camera of its own,
+// 120 in front of it, but it is a board model, drawn at the board's scale (MBBackMdlScaleGet): 0.1 on MP3's and MP2's
+// boards, 1.0 on MP1's, whose world is ten times as big. On an MP1 board the guide came out ten times its size, the
+// camera inside it, and its insides filled the opening as big flat red blocks. On a guest board the guide's camera
+// stands back by the board's scale over MP3's, which draws MP3's picture; MP3's own boards are as they were.
+#define MP3_BACK_SCALE 0.1f
+extern Vec D_80102D60_shared_board; // the guide camera's eye, where it looks, its up, its viewport
+extern Vec D_80102D6C_shared_board;
+extern Vec D_80102D78_shared_board;
+extern Vec D_80102D84_shared_board;
+extern Vec D_80102D90_shared_board;
+
+// (A static of F5E80.c's, whose name the symbols give with its ROM address.)
+RECOMP_PATCH void MBGuideCameraCreate_000F9960(void) {
+    f32 k = guest_board() != NULL ? MBBackMdlScaleGet() / MP3_BACK_SCALE : 1.0f;
+    Vec eye, at;
+
+    eye.x = D_80102D60_shared_board.x * k;
+    eye.y = D_80102D60_shared_board.y * k;
+    eye.z = D_80102D60_shared_board.z * k;
+    at.x = D_80102D6C_shared_board.x * k;
+    at.y = D_80102D6C_shared_board.y * k;
+    at.z = D_80102D6C_shared_board.z * k;
+    Hu3DCamSetPerspective(1, 40.0f, 80.0f * k, 8000.0f * k);
+    Hu3DCamSetPositionOrientation(1, &eye, &at, &D_80102D78_shared_board);
+    Hu3DCamUpdateMtx(1);
+    CameraViewportSet(1, &D_80102D84_shared_board, &D_80102D90_shared_board);
+}
+
 // The guest's board model number index (MP2's func_80043510's, MP1's MBModelCreate's), with no shadow.
 static Object* guest_model(s32 index) {
     u32 e[4] __attribute__((aligned(8)));
