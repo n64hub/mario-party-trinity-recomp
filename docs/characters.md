@@ -160,6 +160,11 @@ minigame. So the copy keeps Peach's or Luigi's there, and no minigame reads them
 stand-in's DataDirTbl entry is that dir, its row's scale 1.0, and the kept file table the new dir's if it held the
 old one's, as in MP2. All of it is put back as the minigame ends.
 
+A minigame with character files or tables of its own keeps the stand-in's there, as MP2's do. Tug o' War's Bowser
+suit has the slot character's head on it (Mario's for a Waluigi in Mario's slot). Face Lift draws no character, only
+a glove each in the slot character's colour from its own table (0x800FC77C), so a Waluigi in Luigi's slot has
+Luigi's green one.
+
 ## MP1's names in a minigame
 
 MP1's names are 8 bytes each (DK's 4), the NUL among them, so "WALUIGI" just fits. MP1's main data has three tables
