@@ -11,9 +11,14 @@
 //        mp2_* (on Windows every MP2 name is mp2_*), run on a memory of their own: MP2's main code and data copied
 //        in, the picture beside.
 //
+// Game 0 is the combined game's title logo, made from MP3's (title_logo below, for mp3-patches/title.c): its MARIO
+// PARTY lettering without the 3, a 1 2 3 in the three games' colours and a TRINITY ribbon, the lettering drawn from
+// strokes in this file, no font.
+//
 // Each is read once, at its first use, then kept. The guests' ROMs are read where their boots read them
 // (src/roms.h's read_guest: the stored copies the launcher keeps); MP3's is the running one.
-// COMBINED_LOGO_DUMP=<dir> writes each logo read there as a .tga, and MP2's whole title picture, to check them by.
+// COMBINED_LOGO_DUMP=<dir> writes each logo read there as a .tga (title_logo.tga game 0's), and MP2's whole title
+// picture, to check them by.
 
 #include <algorithm>
 #include <cmath>
@@ -384,21 +389,229 @@ namespace {
         return out;
     }
 
+    // The title's lettering and ribbon are drawn here from strokes, rounded at their ends and joints, so that no font
+    // is needed: each glyph is polylines in a box 1 high (y down), with its advance.
+    struct Glyph {
+        char c;
+        float advance;
+        std::vector<std::vector<std::pair<float, float>>> lines;
+    };
+
+    const Glyph* glyph(char c) {
+        static const std::vector<Glyph> glyphs = {
+            { '1', 0.46f, { { { 0.08f, 0.2f }, { 0.3f, 0.0f }, { 0.3f, 1.0f } } } },
+            { '2', 0.62f, { { { 0.04f, 0.24f }, { 0.13f, 0.07f }, { 0.3f, 0.0f }, { 0.47f, 0.07f }, { 0.55f, 0.24f },
+                              { 0.5f, 0.42f }, { 0.04f, 1.0f }, { 0.58f, 1.0f } } } },
+            { '3', 0.62f, { { { 0.04f, 0.12f }, { 0.2f, 0.0f }, { 0.4f, 0.0f }, { 0.54f, 0.12f }, { 0.54f, 0.32f },
+                              { 0.4f, 0.46f }, { 0.24f, 0.46f } },
+                            { { 0.4f, 0.46f }, { 0.57f, 0.6f }, { 0.57f, 0.84f }, { 0.42f, 1.0f }, { 0.2f, 1.0f },
+                              { 0.03f, 0.88f } } } },
+            { 'T', 0.62f, { { { 0.0f, 0.0f }, { 0.6f, 0.0f } }, { { 0.3f, 0.0f }, { 0.3f, 1.0f } } } },
+            { 'R', 0.62f, { { { 0.0f, 1.0f }, { 0.0f, 0.0f }, { 0.38f, 0.0f }, { 0.54f, 0.12f }, { 0.54f, 0.36f },
+                              { 0.38f, 0.5f }, { 0.0f, 0.5f } },
+                            { { 0.3f, 0.5f }, { 0.58f, 1.0f } } } },
+            { 'I', 0.3f, { { { 0.08f, 0.0f }, { 0.08f, 1.0f } } } },
+            { 'N', 0.62f, { { { 0.0f, 1.0f }, { 0.0f, 0.0f }, { 0.56f, 1.0f }, { 0.56f, 0.0f } } } },
+            { 'Y', 0.64f, { { { 0.0f, 0.0f }, { 0.3f, 0.5f }, { 0.6f, 0.0f } }, { { 0.3f, 0.5f }, { 0.3f, 1.0f } } } },
+        };
+        for (const Glyph& g : glyphs) {
+            if (g.c == c) {
+                return &g;
+            }
+        }
+        return nullptr;
+    }
+
+    struct Segment { float x0, y0, x1, y1; };
+
+    float distance(const Segment& s, float x, float y) {
+        const float dx = s.x1 - s.x0, dy = s.y1 - s.y0, len = dx * dx + dy * dy;
+        const float t = len > 0 ? std::clamp(((x - s.x0) * dx + (y - s.y0) * dy) / len, 0.0f, 1.0f) : 0.0f;
+        return std::hypot(x - (s.x0 + t * dx), y - (s.y0 + t * dy));
+    }
+
+    // Paints colour over `image` where `outside(x, y)` (its distance past the shape's edge, in pixels: 0 or less is
+    // inside) says, with half a pixel of antialiasing, straight alpha over straight alpha.
+    void paint(Image& image, const std::function<float(float, float)>& outside, const uint8_t colour[4]) {
+        for (int y = 0; y < image.h; y++) {
+            for (int x = 0; x < image.w; x++) {
+                const float cover = std::clamp(0.5f - outside(x + 0.5f, y + 0.5f), 0.0f, 1.0f);
+                if (cover <= 0) {
+                    continue;
+                }
+                uint8_t* p = &image.rgba[((size_t)y * image.w + x) * 4];
+                const float a = cover * colour[3] / 255.0f, under = p[3] / 255.0f * (1 - a), out = a + under;
+                for (int c = 0; c < 3; c++) {
+                    p[c] = (uint8_t)std::lround((colour[c] * a + p[c] * under) / out);
+                }
+                p[3] = (uint8_t)std::lround(out * 255);
+            }
+        }
+    }
+
+    // Text's strokes, `height` pixels high, from (x, y) its top left, turned by `turn` radians about (cx, cy).
+    std::vector<Segment> text_strokes(const char* text, float x, float y, float height, float gap, float turn = 0,
+                                      float cx = 0, float cy = 0) {
+        std::vector<Segment> out;
+        const float c = std::cos(turn), s = std::sin(turn);
+        auto at = [&](float px, float py) {
+            return std::pair<float, float>{ cx + (px - cx) * c - (py - cy) * s, cy + (px - cx) * s + (py - cy) * c };
+        };
+        for (const char* p = text; *p; p++) {
+            const Glyph* g = glyph(*p);
+            if (g == nullptr) {
+                x += height * 0.4f;
+                continue;
+            }
+            for (const auto& line : g->lines) {
+                for (size_t i = 0; i + 1 < line.size(); i++) {
+                    const auto a = at(x + line[i].first * height, y + line[i].second * height);
+                    const auto b = at(x + line[i + 1].first * height, y + line[i + 1].second * height);
+                    out.push_back({ a.first, a.second, b.first, b.second });
+                }
+            }
+            x += g->advance * height + gap;
+        }
+        return out;
+    }
+
+    float text_width(const char* text, float height, float gap) {
+        float w = 0;
+        for (const char* p = text; *p; p++) {
+            const Glyph* g = glyph(*p);
+            w += (g ? g->advance * height : height * 0.4f) + (p[1] ? gap : 0);
+        }
+        return w;
+    }
+
+    float nearest(const std::vector<Segment>& strokes, float x, float y) {
+        float d = 1e9f;
+        for (const Segment& s : strokes) {
+            d = std::min(d, distance(s, x, y));
+        }
+        return d;
+    }
+
+    // A rounded box's distance outside its edge, centred on (cx, cy), half w by half h, its corners of radius r.
+    float box_outside(float x, float y, float cx, float cy, float hw, float hh, float r) {
+        const float qx = std::abs(x - cx) - hw + r, qy = std::abs(y - cy) - hh + r;
+        return std::hypot(std::max(qx, 0.0f), std::max(qy, 0.0f)) + std::min(std::max(qx, qy), 0.0f) - r;
+    }
+
+    // The combined game's title logo, made from MP3's: its MARIO PARTY lettering without the 3, a 1 2 3 in red, green
+    // and blue (the three games, in their order) at its right, tilted, and a red ribbon with TRINITY under it, all on
+    // a soft shadow. In MP3's logo's pixels, which the title draws as it drew MP3's.
+    Image title_logo(const Image& mp3) {
+        if (mp3.empty()) {
+            return {};
+        }
+        const int keep = (int)std::lround(mp3.w * 0.83); // MARIO PARTY and its TM: the 3 is to their right
+        const int W = mp3.w + 96, H = mp3.h + 36, ox = 4, oy = 4;
+        Image out{ W, H, std::vector<uint8_t>((size_t)W * H * 4) };
+        for (int y = 0; y < mp3.h; y++) {
+            for (int x = 0; x < keep; x++) {
+                std::memcpy(&out.rgba[((size_t)(y + oy) * W + x + ox) * 4], &mp3.rgba[((size_t)y * mp3.w + x) * 4], 4);
+            }
+        }
+        // 1 2 3, tilted 8 degrees up to the right, over the lettering's end.
+        const float dh = 40, dgap = 7, turn = -10 * 3.14159265f / 180;
+        const float bx = ox + keep + 50, by = oy + 42;
+        const float bw = text_width("123", dh, dgap);
+        const uint8_t white[4] = { 255, 255, 255, 255 }, edge[4] = { 70, 20, 10, 255 };
+        const uint8_t digit[3][4] = { { 230, 50, 40, 255 }, { 40, 160, 60, 255 }, { 40, 90, 220, 255 } };
+        std::vector<Segment> digits[3];
+        std::vector<Segment> all_digits;
+        {
+            float x = bx - bw / 2;
+            const char* names[3] = { "1", "2", "3" };
+            for (int i = 0; i < 3; i++) {
+                digits[i] = text_strokes(names[i], x, by - dh / 2, dh, 0, turn, bx, by);
+                all_digits.insert(all_digits.end(), digits[i].begin(), digits[i].end());
+                x += glyph(names[i][0])->advance * dh + dgap;
+            }
+        }
+        const float dr = dh * 0.14f; // the digits' strokes' half width
+        paint(out, [&](float x, float y) { return nearest(all_digits, x, y) - dr - 3.2f; }, edge);
+        paint(out, [&](float x, float y) { return nearest(all_digits, x, y) - dr - 2.2f; }, white);
+        for (int i = 0; i < 3; i++) {
+            paint(out, [&](float x, float y) { return nearest(digits[i], x, y) - dr; }, digit[i]);
+        }
+        // The ribbon: a red band with a gold edge, its tails' notched ends behind it, and TRINITY in gold on it.
+        const float rh = 17, rgap = 4, rw = text_width("TRINITY", rh, rgap);
+        const float rcx = ox + keep / 2.0f + 18, rcy = oy + mp3.h + 7, hw = rw / 2 + 14, hh = rh / 2 + 7;
+        const uint8_t tail[4] = { 130, 12, 24, 255 }, band[4] = { 205, 32, 42, 255 }, gold[4] = { 255, 222, 110, 255 };
+        const uint8_t ink[4] = { 255, 240, 130, 255 }, dark[4] = { 90, 20, 0, 255 };
+        for (int side = -1; side <= 1; side += 2) {
+            const float tx = rcx + side * (hw + 4);
+            paint(out, [&](float x, float y) {
+                const float th = hh - 2, body = box_outside(x, y, tx, rcy + 4, 12, th, 1);
+                // a V cut 8 deep into the tail's far end, at its middle
+                const float far = side * (x - tx), cut = 12 - 8 * (1 - std::min(std::abs(y - (rcy + 4)) / th, 1.0f));
+                return std::max(body, far - cut);
+            }, tail);
+        }
+        paint(out, [&](float x, float y) { return box_outside(x, y, rcx, rcy, hw, hh, 5); }, gold);
+        paint(out, [&](float x, float y) { return box_outside(x, y, rcx, rcy, hw - 2, hh - 2, 4); }, band);
+        const std::vector<Segment> letters = text_strokes("TRINITY", rcx - rw / 2, rcy - rh / 2, rh, rgap);
+        const float lr = rh * 0.15f;
+        paint(out, [&](float x, float y) { return nearest(letters, x, y) - lr - 1.4f; }, dark);
+        paint(out, [&](float x, float y) { return nearest(letters, x, y) - lr; }, ink);
+        // The shadow: the whole picture's alpha, blurred and moved down, under it.
+        std::vector<float> a((size_t)W * H), b((size_t)W * H);
+        for (size_t i = 0; i < a.size(); i++) {
+            a[i] = out.rgba[i * 4 + 3] / 255.0f;
+        }
+        for (int pass = 0; pass < 3; pass++) { // three box blurs of radius 1: near a gaussian
+            for (int y = 0; y < H; y++) {
+                for (int x = 0; x < W; x++) {
+                    float sum = 0;
+                    for (int k = -1; k <= 1; k++) {
+                        sum += a[(size_t)y * W + std::clamp(x + k, 0, W - 1)];
+                    }
+                    b[(size_t)y * W + x] = sum / 3;
+                }
+            }
+            for (int y = 0; y < H; y++) {
+                for (int x = 0; x < W; x++) {
+                    float sum = 0;
+                    for (int k = -1; k <= 1; k++) {
+                        sum += b[(size_t)std::clamp(y + k, 0, H - 1) * W + x];
+                    }
+                    a[(size_t)y * W + x] = sum / 3;
+                }
+            }
+        }
+        Image shadowed{ W, H, std::vector<uint8_t>((size_t)W * H * 4) };
+        for (int y = 0; y < H; y++) {
+            for (int x = 0; x < W; x++) {
+                const float sa = y >= 2 ? a[(size_t)(y - 2) * W + x] * 0.6f : 0;
+                const uint8_t* p = &out.rgba[((size_t)y * W + x) * 4];
+                uint8_t* q = &shadowed.rgba[((size_t)y * W + x) * 4];
+                const float fa = p[3] / 255.0f, under = sa * (1 - fa), all = fa + under;
+                for (int c = 0; c < 3; c++) {
+                    q[c] = all > 0 ? (uint8_t)std::lround(p[c] * fa / all) : 0;
+                }
+                q[3] = (uint8_t)std::lround(all * 255);
+            }
+        }
+        return shadowed;
+    }
+
     // Each game's logo, whole, read at its first use (1 MP1, 2 MP2, 3 MP3).
     const Image& logo(int game) {
         static Image logos[4];
         static bool read[4];
-        if (game < 1 || game > 3) {
+        if (game < 0 || game > 3) {
             static const Image none;
             return none;
         }
         if (!read[game]) {
             read[game] = true;
-            logos[game] = game == 1 ? mp1_logo() : game == 2 ? mp2_logo() : mp3_logo();
+            logos[game] = game == 0 ? title_logo(logo(3)) : game == 1 ? mp1_logo() : game == 2 ? mp2_logo() : mp3_logo();
             if (logos[game].empty()) {
-                fprintf(stderr, "[combined] MP%d's logo could not be read from its ROM: none drawn\n", game);
+                fprintf(stderr, "[combined] MP%d's logo could not be read from its ROM: none drawn\n", game == 0 ? 3 : game);
             }
-            const char* names[] = { "", "mp1_logo", "mp2_logo", "mp3_logo" };
+            const char* names[] = { "title_logo", "mp1_logo", "mp2_logo", "mp3_logo" };
             dump(logos[game], names[game]);
         }
         return logos[game];
@@ -406,7 +619,7 @@ namespace {
 }
 
 // combined_logo(game, dst, max_w, max_h), a native at 0x8F000F14 (mp3-patches/roulette.c declares it): game's logo (1
-// MP1, 2 MP2, 3 MP3) cropped to its opaque part and fit in max_w x max_h pixels, written at dst as an MP3 sprite file
+// MP1, 2 MP2, 3 MP3, 0 the combined title's) cropped to its opaque part and fit in max_w x max_h pixels, written at dst as an MP3 sprite file
 // of one 32-bit image (as its own logo's file, 0x10/2), which func_80055810_main makes a sprite of; its size in bytes,
 // 0 if the logo can't be read. dst 0: the size alone, to allocate. The image's width and height are the file's u16s
 // at +0x14 and +0x16, its centre the image's middle.
