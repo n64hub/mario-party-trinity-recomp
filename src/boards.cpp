@@ -18,9 +18,9 @@
 // event MP3's number for MP2's effect).
 //
 //   COMBINED_BOARD   a guest board for every new party, for a test: its name (mp2-western-land,
-//                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island) or its number
-//                    (1, 2, 3, 4); a party resumed from a save plays the board it saved (mp3-patches/boards.c's
-//                    GUEST_SAVE_BYTE)
+//                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island,
+//                    mp2-pirate-land) or its number (1 to 5); a party resumed from a save plays the board it
+//                    saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
 //   COMBINED_BOARD_COINS  and with 40 coins
@@ -134,6 +134,12 @@ namespace {
           0, 0x1A78, 2, 0x0C1A, 1, 0, 0, 0, 0, 0,
           0, 0x800F7EF4, 0, 0, 0xFFFF,
           { 0, 0 }, { 0, 0 }, { 0, 0 }, { 74, 76 } },
+        // MP2's overlay 0x41. Its event tables: its spaces', its own events' and its Boo's. Its gates, as Western Land's.
+        { "mp2-pirate-land", G_MP2, 0x2B10C0, 0x80102800, 65, 10,
+          { { 0x3438, 0x3440 }, { 0x3444, 0x344C }, { 0x3450, 0x3458 }, { 0, 0 } },
+          0xE294, 0xE2A4, 7, 0xE364, 1, 0xE484, 0xE368, 2, 0xE488, 1,
+          0x80107574, 0x8010A1B0, 0x80107DB4, 0x80108298, 9,
+          { 0x80106C40, 0x80106F38 }, { 0x02, 0x04 }, { 0x0C, 0x08 } },
     };
     constexpr int board_count = sizeof(boards) / sizeof(boards[0]);
 
@@ -607,6 +613,7 @@ namespace {
     constexpr uint32_t SFX_ROOM = 0x2000; // what the sections may grow by: the heap's room, less a margin
     constexpr uint16_t guest_sounds[] = {
         0x0C, 0x0D, // Western Land: the direction block's forward and back
+        0x36D, 0x36E, 0x3AA, 0x3AB, 0x3AD, // Pirate Land: a Thwomp comes and goes, a cannon fires and hits, Sushi's splash
     };
     constexpr int guest_sound_count = sizeof(guest_sounds) / sizeof(guest_sounds[0]);
     int sfx_base = -1; // MP3's effect of guest_sounds[0], -1 without
