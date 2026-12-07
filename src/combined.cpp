@@ -2234,7 +2234,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
 // MP3's players, coins and Stars in, the scene's set up by mp2_goto_hook; or one of MP1's (scene.game 1, mp1_goto_hook). It leaves what the scene moved in changes,
 // s16[8]: each player's coins, then each one's Stars, for MP3's board to give or take by its own rules. False if MP2 is
 // not there to play it, and nothing changed.
-static bool play_mp2_scene(uint8_t* rdram, Minigame scene, gpr changes, const char* name) {
+static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const char* name) {
     const int holder = scene.player;
     const bool mp1 = scene.game == 1;
     if ((mp1 ? mp1_state : mp2_state) != Guest::Parked || holder < 0 || holder > 3) {
@@ -2268,20 +2268,20 @@ static bool play_mp2_scene(uint8_t* rdram, Minigame scene, gpr changes, const ch
 }
 
 // mp3-patches/chance_time.c's native: an MP2 board's ! space's. combined_chance_time(player, changes, bowser): MP2's Chance Time, Bowser's (bowser 1,
-// Bowser hosting) or its ! space's, player as the one on the space (play_mp2_scene). 0 if it was not played.
+// Bowser hosting) or its ! space's, player as the one on the space (play_guest_scene). 0 if it was not played.
 extern "C" void combined_chance_time(uint8_t* rdram, recomp_context* ctx) {
     const bool bowser = (int32_t)ctx->r6 != 0;
     const Minigame scene{ .kind = Kind::ChanceTime, .player = (int32_t)ctx->r4, .bowser = bowser };
-    ctx->r2 = play_mp2_scene(rdram, scene, (gpr)(int32_t)ctx->r5, bowser ? "Bowser's Chance Time" : "Chance Time");
+    ctx->r2 = play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r5, bowser ? "Bowser's Chance Time" : "Chance Time");
 }
 
 // mp3-patches/chance_time.c's native: an MP2 board's Bowser space. combined_bowser_space(player, changes): MP2's own
 // scene of it (overlay 0x53), Bowser's welcome and roulette, and his Chance Time after it where it lands there, player
-// as the one on the space (play_mp2_scene). It returns 0 if it was not played, else 0x100 with the roulette's outcome
+// as the one on the space (play_guest_scene). It returns 0 if it was not played, else 0x100 with the roulette's outcome
 // (mp2::BOWSER_OUTCOME, 0xFF none) in the low byte, and 0x200 for the Appearing Act's Bowser at the turn's end.
 extern "C" void combined_bowser_space(uint8_t* rdram, recomp_context* ctx) {
     const Minigame scene{ .kind = Kind::BowserSpace, .player = (int32_t)ctx->r4 };
-    if (!play_mp2_scene(rdram, scene, (gpr)(int32_t)ctx->r5, "Bowser space")) {
+    if (!play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r5, "Bowser space")) {
         ctx->r2 = 0;
         return;
     }
@@ -2290,7 +2290,7 @@ extern "C" void combined_bowser_space(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = (gpr)(0x100 | (minigame.outcome & 0xFF) | (minigame.appearing_act ? 0x200 : 0));
 }
 
-// mp3-patches/chance_time.c's native: one of an MP1 board's own scenes, played in MP1 (play_mp2_scene, mp1_goto_hook).
+// mp3-patches/chance_time.c's native: one of an MP1 board's own scenes, played in MP1 (play_guest_scene, mp1_goto_hook).
 // combined_mp1_scene(scene, player, changes, turns): scene MP1's overlay (mp1::CHANCE_TIME, BOWSER_SPACE, BOO, KOOPA,
 // BOWSER), player the one on the space, turns the turn << 8 | the party's turns. 0 if it was not played (no MP1, or not
 // on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance Time and 0x400 with the minigame's
@@ -2310,7 +2310,7 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
         .stake = (int32_t)ctx->r7 & 0xFFFF, .outcome = 0 };
     const char* name = overlay == mp1::CHANCE_TIME ? "MP1's Chance Time" : overlay == mp1::BOWSER_SPACE ?
         "MP1's Bowser space" : overlay == mp1::BOO ? "MP1's Boo" : overlay == mp1::KOOPA ? "MP1's Koopa" : "MP1's Bowser";
-    if (play_mp2_scene(rdram, scene, (gpr)(int32_t)ctx->r6, name)) {
+    if (play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r6, name)) {
         ctx->r2 = (gpr)(0x100 | minigame.outcome);
     }
 #else

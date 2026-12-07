@@ -1,7 +1,8 @@
 // The combined program's: MP2's Chance Time scene (MP2's overlay 0x34), played from an MP3 party: an MP2 board's !
 // space's (mp3-patches/boards.c), and Bowser's, with Bowser hosting, as his Bowser space sends it there. And MP2's
-// Bowser space scene (its overlay 0x53), an MP2 board's Bowser space's, the same way (mp2_scene). tools/build.sh adds
-// this file to MP3's patches for the combined program only.
+// Bowser space scene (its overlay 0x53), an MP2 board's Bowser space's, the same way (guest_scene_play). tools/build.sh adds
+// this file to MP3's patches for the combined program only. MP1's own scenes, an MP1 board's Chance Time, Bowser space,
+// Boo and the Event Block's Koopa and Bowser, are played in MP1 the same way (combined_mp1_play).
 //
 // MP3's screen fades out, src/combined.cpp plays the scene in MP2 as it plays MP2's minigames (MP3's players, coins and
 // Stars in, the one who landed as the one on the space), and what it moved comes back as each player's change of coins
@@ -28,16 +29,31 @@ __asm__(".globl combined_chance_time\n combined_chance_time = 0x8F000F0C\n");
 s32 combined_bowser_space(s32 player, s16* changes);
 __asm__(".globl combined_bowser_space\n combined_bowser_space = 0x8F000F60\n");
 
-// MP2's Chance Time (scene 0) or Bowser space (1) for player holder, Bowser's Chance Time if bowser, from a board
-// process: what the native returned, 0 if it was not played, and nothing changed.
-static s32 mp2_scene(s32 scene, s32 holder, s32 bowser) {
+// And MP1's: its scene overlay (0x01 Chance Time, 0x46 the Bowser space, 0x65 Boo, 0x60 the Event Block's Koopa,
+// 0x45 its Bowser) played on the party's MP1 board, player as the one on the space, turns the party's (current turn <<
+// 8 | its turns). 0 if it was not played (MP1 not there, or not an MP1 board), else 0x100, with 0x200 if the Bowser space
+// went on to Bowser's Chance Time, and 0x400 with MP1's minigame number in the low byte if to his minigame. Coins and
+// Stars as Chance Time's.
+s32 combined_mp1_scene(s32 scene, s32 player, s16* changes, s32 turns);
+__asm__(".globl combined_mp1_scene
+ combined_mp1_scene = 0x8F000F64
+");
+
+// MP2's Chance Time (scene 0) or Bowser space (1), or MP1's scene overlay (scene 0x100 | it), for player holder,
+// Bowser's Chance Time if bowser, from a board process: what the native returned, 0 if it was not played, and nothing
+// changed.
+static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
     s16 changes[8];
     s32 played;
     s32 i, stars;
 
     WipeCreateOut(0, 0x10);
     HuPrcSleep(0x11);
-    played = scene ? combined_bowser_space(holder, changes) : combined_chance_time(holder, changes, bowser);
+    if (scene & 0x100) {
+        played = combined_mp1_scene(scene & 0xFF, holder, changes, (GwSystem.current_turn << 8) | GwSystem.total_turns);
+    } else {
+        played = scene ? combined_bowser_space(holder, changes) : combined_chance_time(holder, changes, bowser);
+    }
     if (played) {
         for (i = 0; i < 4; i++) {
             MBPlayerCoinAdd(i, changes[i]);
@@ -53,11 +69,16 @@ static s32 mp2_scene(s32 scene, s32 holder, s32 bowser) {
 // MP2's Chance Time for player holder, Bowser's if bowser, from a board process. 0 if it was not played, and nothing
 // changed.
 s32 combined_mp2_chance_time(s32 holder, s32 bowser) {
-    return mp2_scene(0, holder, bowser);
+    return guest_scene_play(0, holder, bowser);
 }
 
 // MP2's Bowser space for player, from a board process: combined_bowser_space's value.
 s32 combined_mp2_bowser_space(s32 player) {
-    return mp2_scene(1, player, 1);
+    return guest_scene_play(1, player, 1);
+}
+
+// MP1's scene overlay for player, from a board process on an MP1 board: combined_mp1_scene's value.
+s32 combined_mp1_play(s32 overlay, s32 player) {
+    return guest_scene_play(0x100 | overlay, player, 0);
 }
 

@@ -678,16 +678,27 @@ static void guest_mushroom(void) {
     func_800F76A4_shared_board(1);
 }
 
-// An MP1 Chance Time or Bowser space: MP1's own Chance Time (played in MP1, as its minigames are) or MP1's Bowser,
-// neither here yet, and not MP3's. Its hook: the landing is traced (27: the space, the player, its MP1 kind) and
-// nothing else happens. MP3 counted it for the ? space star, as a ? space; it is not one, so the count is taken back.
+// An MP1 Chance Time or Bowser space: MP1's own Chance Time or Bowser space scene (its overlay 0x01 or 0x46), played
+// in MP1 as its minigames are (mp3-patches/chance_time.c), not MP3's. MP1's Bowser space is all of MP1's: his
+// roulette of coins, a Star, Bowser's Chance Time, and his minigame, whose losers pay him. Traced (27: the space, the
+// player, its MP1 kind << 12 | what the scene returned, 0 if MP1 was not there and nothing happened). MP3 counted it
+// for the ? space star, as a ? space; it is not one, so the count is taken back.
+s32 combined_mp1_play(s32 overlay, s32 player);
+#define MP1_SCENE_CHANCE_TIME 0x01
+#define MP1_SCENE_BOWSER_SPACE 0x46
+#define MP1_SCENE_BOO 0x65
+#define MP1_SCENE_KOOPA 0x60
+#define MP1_SCENE_BOWSER 0x45
+
 static void guest_mp1_space(s32 kind) {
     s32 p = GwSystem.current_player_index;
+    s32 played;
 
     if (GwPlayer[p].stats.prize.hatenaPrize > 0) {
         GwPlayer[p].stats.prize.hatenaPrize--;
     }
-    combined_board_trace(27, MBMasuCurGet(), p, kind);
+    played = combined_mp1_play(kind == MP1_CHANCE ? MP1_SCENE_CHANCE_TIME : MP1_SCENE_BOWSER_SPACE, p);
+    combined_board_trace(27, MBMasuCurGet(), p, (kind << 12) | played);
 }
 
 // A ? space: the guest's own happening where it is ported (its setup sets it), else nothing. An MP1 Mushroom, Chance
@@ -3300,8 +3311,8 @@ static void test_start(GuestBoard* g) {
 // the board comes back (the space's activation 5 events, its label2444). On a guest board whose game has its own scene,
 // that game's plays here instead, in place, in the guest game's own code (mp3-patches/chance_time.c), and the lander
 // is woken after its sleep to go on as after MP3's. MP2's boards: its Chance Time, and its Bowser space's roulette. An
-// MP1 board's go here too once its ! and Bowser spaces are MP3's (they are ? spaces of its own today, guest_mp1_space):
-// its case in guest_scene. Traced (40, clear of the boards' own events' numbers: the scene, the player, what the
+// MP1 board's ! and Bowser spaces are ? spaces of its own, whose happening plays MP1's (guest_mp1_space), so none
+// comes here. Traced (40, clear of the boards' own events' numbers: the scene, the player, what the
 // scene returned).
 #define SCENE_CHANCE_TIME 0x6A
 #define SCENE_BOWSER 0x50
@@ -3344,7 +3355,7 @@ static s32 guest_scene(GuestBoard* g, s32 scene) {
                 }
             }
             break;
-        default: // MP1's: its Chance Time and Bowser, to come
+        default: // MP1's: its ! and Bowser spaces play theirs as ? spaces (guest_mp1_space)
             break;
     }
     combined_board_trace(40, scene, cur, played);
