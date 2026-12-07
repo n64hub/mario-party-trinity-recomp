@@ -3301,6 +3301,21 @@ static void test_happen(GuestBoard* g) {
     }
 }
 
+// A test's start at a Star's space: the party's first Star there, so the first move meets its Toad.
+static void test_star(GuestBoard* g) {
+    s32 i;
+
+    if (!test_start_pending || g->testStart < 0) {
+        return;
+    }
+    for (i = 0; i < STAR_POSITIONS_TOTAL; i++) {
+        if (mb1ev_StarMasu[GwSystem.star_spawn_indices[i]] == (g->testStart & 0x7FF)) {
+            GwSystem.current_star_spawn = i;
+            return;
+        }
+    }
+}
+
 static void test_start(GuestBoard* g) {
     s32 link;
     s32 i;
@@ -3538,6 +3553,7 @@ static void guest_object_setup(GuestBoard* g) {
     if (guest_read == YOSHI_ISLAND) {
         yti_star_set(); // its star at its island's place, not where MP3's shuffle put it
     }
+    test_star(g);
     MB1Ev_StarMasuInit();
     MB1_StarGuideCreateAll();
     if (guest_mp3_boo(g)) {
