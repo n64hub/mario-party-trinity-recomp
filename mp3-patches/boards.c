@@ -3295,7 +3295,11 @@ static void wbc_fly(s32 plateau, Object* carrier) {
     }
     combined_board_trace(28, plateau, MBMasuLinkMasuIdGet(path, i), cur);
     MBMoveMasuSet(cur, path, i);
+    // The camera back on the player under a fade, as the other boards' events cut it: a bare cut draws one frame
+    // with the board's background already moved and its spaces not yet.
+    wl_fade_out();
     wl_camera_back();
+    wl_fade_in();
 }
 
 // A cannon (its path's end, or space 101, passed): the player climbs in and is fired to its plateau, where they set
