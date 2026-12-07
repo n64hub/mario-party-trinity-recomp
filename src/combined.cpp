@@ -1097,6 +1097,243 @@ namespace {
         }
     }
 
+#if COMBINED_WITH_MP1
+    // MP1's ROM as the runtime has it, as mp2_rom.
+    uint8_t* mp1_rom = nullptr;
+    size_t mp1_rom_size = 0;
+
+    // Daisy and Waluigi in MP1's minigames, as in MP2's (guest_dirs): a dir each, appended to MP1's ROM as it is
+    // loaded, a copy of Peach's (dir 6) or Luigi's (dir 2), with its two models MP3's Daisy's or Waluigi's, and the
+    // stand-in's DataDirTbl entry and its row's scale theirs while the minigame plays. A character's dir in MP1 is 163
+    // files, the same numbers in each: motions 0-0x9D, the high model 0x9E, the low 0x9F, and 0xA0-0xA2 face pictures
+    // that only the model maker's face path (0x80008DE0, turned on by 0x8000960C from overlay 0x70, none of the
+    // minigames) puts on a model, by a texture's name ("luigi_lod_DEF"): the copy keeps Peach's or Luigi's there, which
+    // nothing in a minigame reads. Every motion a minigame asks for of the stand-in is so Peach's or Luigi's own.
+    // MP1's DecodeFile knows only two compressions, none (0) and LZSS (1), and does nothing for any other: MP3's models
+    // (its slide, 4) are decoded here and stored as none.
+    namespace mp1_guest_dirs {
+        using guest_dirs::be32;
+        constexpr uint32_t MP1_FS = 0x31C7E0, MP3_FS = guest_dirs::MP3_FS;
+        // lib/marioparty's src/engine/data.c: D_800D12F0 the file system's ROM address, D_800D12F8 the dir table
+        // (offsets from it), D_800D12FC the kept dir's ROM address, D_800D1300 its file count, D_800D1304 its table.
+        constexpr gpr FS_BASE = addr(0x800D12F0), FS_DIRS = addr(0x800D12F8), KEPT_DIR = addr(0x800D12FC);
+        constexpr gpr KEPT_COUNT = addr(0x800D1300), KEPT_FILES = addr(0x800D1304);
+        constexpr gpr CHARACTER_TABLE = addr(0x800C59A8); // 0x14 a row: character, dir << 16, models, scale (+0x10)
+        constexpr int ROW_SIZE = 0x14, DIR = 0x04, SCALE = 0x10;
+        constexpr uint32_t DIR_FILES = 163;
+        constexpr uint16_t HIGH = 0x9E, LOW = 0x9F;
+
+        struct Guest {
+            const char* name;
+            int mp3_character;   // Waluigi 6, Daisy 7
+            int source_dir;      // MP1's dir of the motions: Peach's 6, Luigi's 2
+            int mp3_dir;
+            uint16_t high, low;  // MP3's files for MP1's 0x9E and 0x9F
+            std::vector<uint8_t> high_bytes, low_bytes;
+            uint32_t dir = 0;    // the made-up dir, from MP1's file system's start; 0 none
+        };
+        // MP3's models: Waluigi's 0xA0 high, 0xA2 low; Daisy's 0 high, 3 low (her 1 and 2 are medium ones).
+        Guest guests[] = {
+            { "Waluigi", 6, 2, 8, 0xA0, 0xA2 },
+            { "Daisy", 7, 6, 9, 0x00, 0x03 },
+        };
+
+        // An MP3 file (decoded size, compression, data) as one MP1 reads: its data decoded, compression 0. tools/mainfs.py
+        // has the same decoders. Empty if it does not decode.
+        std::vector<uint8_t> uncompressed(const std::vector<uint8_t>& file) {
+            if (file.size() < 8) {
+                return {};
+            }
+            const uint32_t size = be32(file, 0), kind = be32(file, 4);
+            const std::span<const uint8_t> src(file.data() + 8, file.size() - 8);
+            std::vector<uint8_t> out;
+            out.reserve(size);
+            size_t i = 0;
+            auto byte = [&](bool& ok) -> uint8_t {
+                if (i >= src.size()) {
+                    ok = false;
+                    return 0;
+                }
+                return src[i++];
+            };
+            bool ok = size < 0x100000;
+            if (kind == 0) {
+                ok = ok && size <= src.size();
+                if (ok) {
+                    out.assign(src.begin(), src.begin() + size);
+                }
+            }
+            else if (kind == 1) { // LZSS: 1 KiB window from 0x3BE, flag bytes, a set bit a literal
+                uint8_t window[1024]{};
+                uint32_t at = 0x3BE;
+                while (ok && out.size() < size) {
+                    const uint8_t flags = byte(ok);
+                    for (int bit = 0; bit < 8 && ok && out.size() < size; bit++) {
+                        if (flags & (1 << bit)) {
+                            const uint8_t c = byte(ok);
+                            out.push_back(c);
+                            window[at] = c;
+                            at = (at + 1) & 0x3FF;
+                            continue;
+                        }
+                        const uint8_t b1 = byte(ok), b2 = byte(ok);
+                        const uint32_t from = b1 | (b2 & 0xC0) << 2;
+                        for (uint32_t k = 0; k < (uint32_t)(b2 & 0x3F) + 3u; k++) {
+                            const uint8_t c = window[(from + k) & 0x3FF];
+                            out.push_back(c);
+                            window[at] = c;
+                            at = (at + 1) & 0x3FF;
+                        }
+                    }
+                }
+            }
+            else if (kind >= 2 && kind <= 4) { // slide: 4 bytes skipped, 32-bit flag words, a set bit a literal
+                i = 4;
+                uint32_t code = 0;
+                int bits = 0;
+                while (ok && out.size() < size) {
+                    if (bits == 0) {
+                        code = (uint32_t)byte(ok) << 24;
+                        code |= (uint32_t)byte(ok) << 16;
+                        code |= (uint32_t)byte(ok) << 8;
+                        code |= byte(ok);
+                        bits = 32;
+                    }
+                    if (code & 0x80000000u) {
+                        out.push_back(byte(ok));
+                    }
+                    else {
+                        const uint32_t hi = byte(ok), lo = byte(ok); // in this order: not one expression's operands
+                        const uint32_t v = hi << 8 | lo;
+                        uint32_t n = v >> 12;
+                        const size_t back = (v & 0xFFF) + 1;
+                        n = n == 0 ? (uint32_t)byte(ok) + 18 : n + 2;
+                        for (uint32_t k = 0; k < n; k++) {
+                            out.push_back(out.size() >= back ? out[out.size() - back] : 0);
+                        }
+                    }
+                    code <<= 1;
+                    bits--;
+                }
+            }
+            else if (kind == 5) { // RLE: a set top bit a run of literals, else the next byte repeated
+                while (ok && out.size() < size) {
+                    const uint8_t c = byte(ok);
+                    if (c & 0x80) {
+                        for (int k = 0; k < (c & 0x7F); k++) {
+                            out.push_back(byte(ok));
+                        }
+                    }
+                    else {
+                        const uint8_t b = byte(ok);
+                        out.insert(out.end(), c, b);
+                    }
+                }
+            }
+            else {
+                ok = false;
+            }
+            if (!ok || out.size() < size) {
+                return {};
+            }
+            out.resize(size);
+            std::vector<uint8_t> result(8);
+            guest_dirs::put_be32(result, 0, size);
+            result.insert(result.end(), out.begin(), out.end());
+            return result;
+        }
+
+        // On MP3's thread, MP3's ROM in place: their models, decoded.
+        void take_mp3_files() {
+            const std::span<const uint8_t> rom = recomp::get_rom();
+            for (Guest& g : guests) {
+                g.high_bytes = uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.high));
+                g.low_bytes = uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.low));
+            }
+        }
+
+        // MP1's ROM as it is loaded: their dirs after it. COMBINED_GUEST_DIRS as MP2's: 0 none, else the models.
+        void append_dirs(std::vector<uint8_t>& rom) {
+            const int what = (int)env_or("COMBINED_GUEST_DIRS", 3);
+            for (Guest& g : guests) {
+                g.dir = 0;
+                if ((what & 2) == 0) {
+                    continue;
+                }
+                const auto [source, source_end] = guest_dirs::dir_range(rom, MP1_FS, g.source_dir);
+                if (source_end == 0 || be32(rom, source) != DIR_FILES || g.high_bytes.empty() || g.low_bytes.empty()) {
+                    fprintf(stderr, "[combined] MP1: no dir for %s (a ROM not the US one?): the stand-in plays as itself\n",
+                        g.name);
+                    continue;
+                }
+                const std::vector<uint8_t> copy(rom.begin() + source, rom.begin() + source_end);
+                rom.resize((rom.size() + 15) & ~(size_t)15);
+                const size_t at = rom.size();
+                rom.insert(rom.end(), copy.begin(), copy.end());
+                for (const auto& [file, bytes] : { std::pair{ HIGH, &g.high_bytes }, std::pair{ LOW, &g.low_bytes } }) {
+                    rom.resize((rom.size() + 15) & ~(size_t)15);
+                    guest_dirs::put_be32(rom, at + 4 + 4 * file, (uint32_t)(rom.size() - at));
+                    rom.insert(rom.end(), bytes->begin(), bytes->end());
+                }
+                rom.resize((rom.size() + 15) & ~(size_t)15);
+                g.dir = (uint32_t)(at - MP1_FS);
+                g.high_bytes.clear();
+                g.low_bytes.clear();
+                fprintf(stderr, "[combined] MP1: %s's dir at ROM 0x%zX, 0x%zX bytes\n", g.name, at, rom.size() - at);
+            }
+        }
+
+        // As guest_dirs::move_file_table: MP1's DataInfoRead reads a file of the kept dir by its table alone.
+        void move_file_table(uint8_t* rdram, uint32_t from, uint32_t to) {
+            const uint32_t base = (uint32_t)MEM_W(0, FS_BASE);
+            if ((uint32_t)MEM_W(0, KEPT_DIR) != base + from || mp1_rom == nullptr) {
+                return;
+            }
+            const std::span<const uint8_t> rom(mp1_rom, mp1_rom_size);
+            const uint32_t count = (uint32_t)MEM_W(0, KEPT_COUNT);
+            const gpr files = (gpr)(int32_t)MEM_W(0, KEPT_FILES);
+            if (count != be32(rom, MP1_FS + to)) {
+                return;
+            }
+            for (uint32_t i = 0; i < count; i++) {
+                MEM_W(4 * i, files) = (int32_t)be32(rom, MP1_FS + to + 4 + 4 * i);
+            }
+            MEM_W(0, KEPT_DIR) = (int32_t)(base + to);
+        }
+
+        struct Dressed { int dir; uint32_t entry; uint32_t guest; uint32_t scale; gpr row; };
+        std::vector<Dressed> dressed;
+
+        // MP1's character `stand_in` played by MP3's `character`.
+        void dress(uint8_t* rdram, int stand_in, int character) {
+            for (const Guest& g : guests) {
+                if (g.mp3_character != character || g.dir == 0) {
+                    continue;
+                }
+                const gpr row = CHARACTER_TABLE + stand_in * ROW_SIZE;
+                const int dir = (int)((uint32_t)MEM_W(DIR, row) >> 16);
+                const gpr table = (gpr)(int32_t)MEM_W(0, FS_DIRS);
+                const uint32_t entry = (uint32_t)MEM_W(dir * 4, table);
+                dressed.push_back({ dir, entry, g.dir, (uint32_t)MEM_W(SCALE, row), row });
+                MEM_W(dir * 4, table) = g.dir;
+                MEM_W(SCALE, row) = guest_dirs::ONE;
+                move_file_table(rdram, entry, g.dir);
+                fprintf(stderr, "[combined] MP1's character %d (dir %d) is %s for this minigame\n", stand_in, dir, g.name);
+            }
+        }
+
+        void undress(uint8_t* rdram) {
+            const gpr table = (gpr)(int32_t)MEM_W(0, FS_DIRS);
+            for (auto d = dressed.rbegin(); d != dressed.rend(); ++d) {
+                MEM_W(d->dir * 4, table) = d->entry;
+                MEM_W(SCALE, d->row) = d->scale;
+                move_file_table(rdram, d->guest, d->entry);
+            }
+            dressed.clear();
+        }
+    }
+#endif
+
     // Slot 1's game, registered on its first switch, on its own start thread, with slot 1's tables in place.
     void register_mp2(uint8_t* rdram) {
         (void)rdram;
@@ -1130,7 +1367,11 @@ namespace {
         mp1_register_patches();
         recomp::rsp::set_callbacks({ .get_rsp_microcode = mp1_get_rsp_microcode });
 
-        recomp::set_rom_contents(combined_roms::read_guest_or_quit(combined_roms::MP1));
+        std::vector<uint8_t> rom = combined_roms::read_guest_or_quit(combined_roms::MP1);
+        mp1_guest_dirs::append_dirs(rom);
+        mp1_rom = rom.data();
+        mp1_rom_size = rom.size();
+        recomp::set_rom_contents(std::move(rom));
     }
 
 #endif
@@ -1399,6 +1640,7 @@ namespace {
             .entrypoint = mp1_recomp_entrypoint,
         };
         recomp::register_game(entry);
+        mp1_guest_dirs::take_mp3_files(); // on MP3's thread (frame_hook's slot 0), its ROM in place
         recomp::slots::set_slot_game(mp1::SLOT, mp1_game_id, register_mp1);
         ultramodern::slots::set_frames_remaining(mp1::SLOT, mp2_frames_remaining);
         mp1_state = Guest::Booting;
@@ -1926,6 +2168,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             " 0x%02X: coins %d %d %d %d\n", seconds(), kind_names[(int)minigame.kind], minigame.id, from,
             ms_since(mark) / 1000, frames[mp1::SLOT] - mark_frame, to, minigame.players[0].won, minigame.players[1].won,
             minigame.players[2].won, minigame.players[3].won);
+        mp1_guest_dirs::undress(rdram);
         records::take_out(rdram, 1);
     }
     else {
@@ -1949,6 +2192,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_B(mp1::CPU_DIFFICULTY, player) = p.difficulty;
         MEM_B(mp1::CPU_DIFFICULTY_COPY, player) = p.difficulty;
         MEM_B(mp1::PORT, player) = p.port;
+        if (characters[i] != p.character && characters[i] < mp1::CHARACTERS) {
+            mp1_guest_dirs::dress(rdram, characters[i], p.character);
+        }
         MEM_B(mp1::CHARACTER, player) = characters[i];
         MEM_H(mp1::FLAGS, player) = (MEM_H(mp1::FLAGS, player) & ~1) | (p.computer ? 1 : 0);
         MEM_H(mp1::COINS, player) = (int16_t)p.coins;
