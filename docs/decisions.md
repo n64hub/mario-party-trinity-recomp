@@ -52,7 +52,7 @@ group.
 34. A board's own characters are its own game's: on an MP1 board, MP1's Bowser, Boo and Chance Time at their own spaces and places; on an MP2 board, MP2's. Not MP3's. ⚠ Built in part: an MP2 board has MP2's Chance Time and Bowser space, played in MP2, and Boo with MP2's lines on MP3's model (Bowser's Multiplying Toads does nothing yet); its Toad, bank and shop are still MP3's; MP1's to come.
 35. Items a board can't use are left out of its prizes: Koopa Kard with no bank, Cellular Shopper with no shop, Skeleton Key with few gates, the Lamps where the Star doesn't move. The Bowser Bomb is only on MP2's boards.
 36. Hidden blocks are each board's own game's. MP1's boards: MP1's Event Block, hidden on a blue or red space (Koopa gives 20 coins, Boo steals coins or a Star, Bowser takes 20 coins, all where fewer, none at none: MP1's code). MP2's boards: MP2's two (20 coins, a Star) when Bonus is on. Until MP1's own Koopa, Boo and Bowser are in, the Event Block's look is MP3's, and its Boo a stand-in that steals up to 10 coins (no Star).
-37. Party setup, beside the number of rounds and Bonus, has a board's own game's extras. On MP1's boards: the Event Block, on by default; the Speed and Slow blocks, the Warp, Plus and Minus blocks, and No Koopa and No Boo, off by default. MP1 sold these at its village shop; MP3 has no shop outside a party, so here they are options. As in MP1's code, each block the party has comes at random, 1 roll in 32, rather than being a die a player picks. ⚠ Played, but not on the setup screen yet: a test's switch sets them (`docs/menus.md`).
+37. Party setup, beside the number of rounds and Bonus, has a board's own game's extras. On MP1's boards: the Event Block, on by default; the Speed and Slow blocks, the Warp, Plus and Minus blocks, and No Koopa and No Boo, off by default. MP1 sold these at its village shop; MP3 has no shop outside a party, so here they are options. As in MP1's code, each block the party has comes at random, 1 roll in 32, rather than being a die a player picks. They are rows on the setup after Bonus, on an MP1 board only (`docs/menus.md`).
 38. Every board is open from the start: none of MP1's or MP2's unlocks (100 Stars, 980 coins, play every other board first).
 
 ## Menus
@@ -65,7 +65,7 @@ group.
 
 ## Characters
 
-44. Daisy and Waluigi play guest minigames in the place of a character nobody is playing (never DK), with MP3's model, Peach's or Luigi's motions, and their own face, voice and name (`docs/characters.md`). ⚠ Names and voices built in MP2; models in progress; MP1 after.
+44. Daisy and Waluigi play guest minigames in the place of a character nobody is playing (never DK), with MP3's model, Peach's or Luigi's motions, and their own face, voice and name (`docs/characters.md`). Built in both guests: a dir each with MP3's models (MP2's and MP1's), the names in each game's tables, and MP3's voice lines in each game's sounds. A minigame's own character files (Tug o' War's suit, Face Lift's faces in MP2) stay the stand-in's.
 
 ## Later
 
