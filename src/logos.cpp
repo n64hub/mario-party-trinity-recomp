@@ -643,3 +643,141 @@ extern "C" void combined_logo(uint8_t* rdram, recomp_context* ctx) {
         MEM_B(i, dst) = (int8_t)file[i];
     }
 }
+
+// The menus' backdrops in each game's colour (Alek's look D: MP1's pages orange, MP2's green, MP3's as they are).
+// Board select's backdrop is a model, MP3's file 0x14/4: a 64x64 4-bit texture whose 16 colours are its FORM's PAL1, a
+// u16 number, u16 count and RGBA32 colours. The model loader (asm in the decomp) makes them the N64's RGBA16 colours
+// somewhere of its own, which is what is drawn; that copy is found by its colours once the model is made, and a page
+// turned writes it in that page's game's hues. A copy written is checked to still hold what was written last before it
+// is written again, so a screen gone (its memory freed and used again) is never written to.
+namespace {
+    struct BackdropPalette {
+        std::vector<uint32_t> rgba32;     // the file's colours, as made
+        std::vector<gpr> copies;          // where the loader's RGBA16 copies are
+        std::vector<uint16_t> written;    // what they hold now
+    };
+    std::vector<BackdropPalette> backdrop_palettes;
+
+    uint16_t rgba16(uint32_t c) {
+        return (uint16_t)(((c >> 27) & 0x1F) << 11 | ((c >> 19) & 0x1F) << 6 | ((c >> 11) & 0x1F) << 1 | ((c & 0xFF) >= 0x80));
+    }
+
+    // A colour of the backdrop's blue-purple band (hues 200 to 300, saturation 0.25 up) turned to the game's hue, its
+    // place in the band kept, closer together (the mock-ups'); one outside the band (its white glints) as it is.
+    uint32_t game_hue(uint32_t c, int game) {
+        static const float hue[] = { -1, 20, 140, -1 };
+        if (game < 0 || game > 3 || hue[game] < 0) {
+            return c;
+        }
+        const float r = (c >> 24) / 255.0f, g = ((c >> 16) & 0xFF) / 255.0f, b = ((c >> 8) & 0xFF) / 255.0f;
+        const float mx = std::max({ r, g, b }), mn = std::min({ r, g, b }), d = mx - mn;
+        if (mx <= 0 || d / mx < 0.25f) {
+            return c;
+        }
+        float h = mx == r ? std::fmod((g - b) / d + 6.0f, 6.0f) : mx == g ? (b - r) / d + 2.0f : (r - g) / d + 4.0f;
+        h *= 60.0f;
+        if (h < 200.0f || h > 300.0f) {
+            return c;
+        }
+        h = std::fmod(hue[game] + (h - 237.5f) * 0.6f + 360.0f, 360.0f) / 60.0f;
+        const float s = d / mx, v = mx, f = h - std::floor(h);
+        const float p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f));
+        float o[3];
+        switch ((int)h % 6) {
+            case 0: o[0] = v; o[1] = t; o[2] = p; break;
+            case 1: o[0] = q; o[1] = v; o[2] = p; break;
+            case 2: o[0] = p; o[1] = v; o[2] = t; break;
+            case 3: o[0] = p; o[1] = q; o[2] = v; break;
+            case 4: o[0] = t; o[1] = p; o[2] = v; break;
+            default: o[0] = v; o[1] = p; o[2] = q; break;
+        }
+        auto byte = [](float x) { return (uint32_t)std::lround(std::clamp(x, 0.0f, 1.0f) * 255.0f); };
+        return byte(o[0]) << 24 | byte(o[1]) << 16 | byte(o[2]) << 8 | (c & 0xFF);
+    }
+
+    uint32_t rdram_u8(uint8_t* rdram, gpr at) { return (uint8_t)MEM_B(0, at); }
+    uint32_t rdram_be32(uint8_t* rdram, gpr at) {
+        return rdram_u8(rdram, at) << 24 | rdram_u8(rdram, at + 1) << 16 | rdram_u8(rdram, at + 2) << 8 | rdram_u8(rdram, at + 3);
+    }
+
+    constexpr gpr RDRAM_START = (gpr)(int32_t)0x80000000;
+    constexpr uint32_t RDRAM_SIZE = 0x800000;
+
+    // The model file at `form` made a model: its palettes, and where the loader put each one's RGBA16 colours.
+    void backdrop_found(uint8_t* rdram, gpr form) {
+        backdrop_palettes.clear();
+        if (rdram_be32(rdram, form) != 0x464F524D) { // "FORM"
+            return;
+        }
+        const uint32_t size = rdram_be32(rdram, form + 4);
+        for (uint32_t at = 12; size < 0x100000 && at + 8 <= size + 8;) {
+            const uint32_t type = rdram_be32(rdram, form + at), n = rdram_be32(rdram, form + at + 4);
+            if (type == 0x50414C31 && n >= 4) { // "PAL1"
+                BackdropPalette p;
+                const uint32_t count = rdram_be32(rdram, form + at + 8) & 0xFFFF;
+                for (uint32_t i = 0; i < count && 4 + 4 * i + 4 <= n; i++) {
+                    p.rgba32.push_back(rdram_be32(rdram, form + at + 12 + 4 * i));
+                }
+                if (!p.rgba32.empty() && p.rgba32.size() <= 256) {
+                    backdrop_palettes.push_back(std::move(p));
+                }
+            }
+            at += 8 + n + (n & 1);
+        }
+        for (BackdropPalette& p : backdrop_palettes) {
+            std::vector<uint16_t> want(p.rgba32.size());
+            std::transform(p.rgba32.begin(), p.rgba32.end(), want.begin(), rgba16);
+            const uint32_t len = (uint32_t)want.size() * 2;
+            for (uint32_t off = 0; off + len <= RDRAM_SIZE; off += 2) {
+                if ((uint16_t)MEM_H(0, RDRAM_START + off) != want[0]) {
+                    continue;
+                }
+                uint32_t i = 1;
+                while (i < want.size() && (uint16_t)MEM_H(2 * i, RDRAM_START + off) == want[i]) {
+                    i++;
+                }
+                if (i == want.size()) {
+                    p.copies.push_back(RDRAM_START + off);
+                }
+            }
+            p.written = want;
+            fprintf(stderr, "[combined] menu backdrop: a palette of %zu colours, %zu copies of it drawn from\n",
+                p.rgba32.size(), p.copies.size());
+        }
+    }
+
+    void backdrop_colour(uint8_t* rdram, int game) {
+        for (BackdropPalette& p : backdrop_palettes) {
+            std::vector<uint16_t> now(p.rgba32.size());
+            for (size_t i = 0; i < now.size(); i++) {
+                now[i] = rgba16(game_hue(p.rgba32[i], game));
+            }
+            std::erase_if(p.copies, [&](gpr at) {
+                for (size_t i = 0; i < p.written.size(); i++) {
+                    if ((uint16_t)MEM_H(2 * i, at) != p.written[i]) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+            for (gpr at : p.copies) {
+                for (size_t i = 0; i < now.size(); i++) {
+                    MEM_H(2 * i, at) = (int16_t)now[i];
+                }
+            }
+            p.written = now;
+        }
+    }
+}
+
+// combined_menu_colour(game, form), a native at 0x8F000F64 (mp3-patches/logo_title.c declares it): form not 0, a menu
+// backdrop's model file just made a model (mp3-patches/boards.c's func_8000B108_main), its palettes found; then the
+// backdrop in game's colour (1 MP1, 2 MP2, 3 MP3; 0 MP3's too).
+extern "C" void combined_menu_colour(uint8_t* rdram, recomp_context* ctx) {
+    const int game = (int32_t)ctx->r4;
+    const gpr form = ctx->r5;
+    if ((uint32_t)form != 0) {
+        backdrop_found(rdram, form);
+    }
+    backdrop_colour(rdram, game);
+}

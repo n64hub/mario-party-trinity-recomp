@@ -66,6 +66,7 @@ void HuMemMemoryFreeTemp(void* ptr);
 // mp3-patches/logo_title.c's: a game's logo in front of the window, and away.
 s32 logo_title_show(s32 game, s32 x, s32 y, s32 max_w, s32 max_h);
 void logo_title_hide(void);
+void combined_menu_colour(s32 game, void* form);
 
 #define MODE_PARTY 0
 #define MODE_DUEL 1
@@ -224,6 +225,7 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
         guest_count = guest_page_read(game);
         curBoardIndex = page_board[game] < guest_count ? page_board[game] : 0;
     }
+    combined_menu_colour(game, NULL);
     // A guest's picture is scaled to MP3's (its first board's) size.
     {
         u8* host = DataReadTemp(mainFSArray[0]);
@@ -279,6 +281,7 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
         }
         if (pad & B_BUTTON) {
             HuAudFXPlay(4);
+            combined_menu_colour(GAME_MP3, NULL); // back to the steps before, MP3's
             curBoardIndex = -1;
             break;
         }
@@ -295,6 +298,7 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
             }
             curBoardIndex = page_board[game] < count ? page_board[game] : 0;
             title_set(title, game);
+            combined_menu_colour(game, NULL);
             prevBoardIndex = -1;
             HuAudFXPlay(1);
             temp_s5->work[0] = (pad & R_TRIG) ? 4 : 3;

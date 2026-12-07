@@ -214,13 +214,25 @@ RECOMP_PATCH s16 func_8005B7B8_main(s16 win_id, u32 spriteMainFsPair, s16 arg2, 
     return i;
 }
 
+// The setup screens' backdrop (msetup's), a model whose colours each game's page of board select turns to its own.
+#define MENU_BACKDROP 0x140004
+void combined_menu_colour(s32 game, void* form);
+
 RECOMP_PATCH u16 func_8000B108_main(s32 arg0, s32 arg1) {
     GuestBoard* g;
+    u8* data;
+    u16 model;
 
     if ((arg0 & GUEST_DATA) && (g = guest_board()) != NULL) {
         return Hu3DModelCreate(guest_file(g->fs, (arg0 >> 16) & 0x3FFF, arg0 & 0xFFFF), arg1);
     }
-    { u16 m = Hu3DModelCreate(DataRead(arg0), arg1); combined_board_trace(98, arg0, *(s32*)0x800CE200, (m << 16) | (arg1 & 0xFFFF)); return m; } // TEMP DEBUG
+    data = DataRead(arg0);
+    model = Hu3DModelCreate(data, arg1);
+    combined_board_trace(98, arg0, *(s32*)0x800CE200, (model << 16) | (arg1 & 0xFFFF)); // TEMP DEBUG
+    if (arg0 == MENU_BACKDROP) {
+        combined_menu_colour(GAME_MP3, data);
+    }
+    return model;
 }
 
 // MP3's guide Toad (MBGuideCreate's: the party's opening, the Star's map) stands at the origin of a camera of its own,

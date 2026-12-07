@@ -6,6 +6,12 @@
 #include "patches.h"
 
 s32 combined_logo(s32 game, void* dst, s32 max_w, s32 max_h);
+// src/logos.cpp's: the setup screens' backdrop in a game's colour (Alek's look D), boards.c's func_8000B108_main telling
+// it of the backdrop's model file once it is made.
+void combined_menu_colour(s32 game, void* form);
+__asm__(".globl combined_menu_colour
+ combined_menu_colour = 0x8F000F64
+");
 void* HuMemMemoryAllocTemp(u32 size);
 void HuMemMemoryFreeTemp(void* ptr);
 s16 func_80055810_main(void*);
