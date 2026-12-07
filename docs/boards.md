@@ -217,7 +217,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_START=<space>` | Every player starts one space before that space. |
 | `COMBINED_BOARD_KEY=1` | Everyone starts holding a Skeleton Key. |
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |
-| `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces, all but one in eight (MP3's hidden blocks need a blue space). Their look stays blue. On an MP1 board, when the start space is a Mushroom, Chance Time or Bowser space, they become that kind: `COMBINED_BOARD_START=45` on DK's Jungle Adventure makes them Mushroom spaces. |
+| `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces, all but one in eight (MP3's hidden blocks need a blue space). Their look stays blue. On an MP1 board, when the start space is a Mushroom, Chance Time or Bowser space, they become that kind: `COMBINED_BOARD_START=45` on DK's Jungle Adventure makes them Mushroom spaces. On an MP2 board, when it is a ! or Bowser space, they become that: `COMBINED_BOARD_START=44` on Western Land makes them ! spaces, `COMBINED_BOARD_START=39` Bowser spaces. |
 | `COMBINED_BOARD_BOMB=1` | The first player starts holding a Bowser Bomb, which goes off at the first round's end. |
 | `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr. |
 

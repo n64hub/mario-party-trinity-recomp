@@ -2221,18 +2221,24 @@ s16 combined_baby_bowser_space(void) {
 }
 
 // A test's ? spaces (COMBINED_BOARD_HAPPEN): the blue spaces ? ones, and of the start space's MP1 kind where it is a
-// Mushroom, Chance Time or Bowser one. At every setup, as each reads the board's spaces again.
+// Mushroom, Chance Time or Bowser one. On an MP2 board, where the start space is a ! or Bowser space, they become that
+// instead. At every setup, as each reads the board's spaces again.
 static void test_happen(GuestBoard* g) {
     s32 mark;
+    s32 type = 4;
     s32 j;
 
     if (g->testStart < 0 || !(g->testStart & 0x1000)) {
         return;
     }
     mark = guest_mark(g->testStart & 0xFFF);
+    if (g->game == GAME_MP2 && (MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_CHANCE_TIME ||
+                                MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_BOWSER)) {
+        type = MBMasuGet(g->testStart & 0xFFF)->space_type;
+    }
     for (j = 0; j < gTotalSpaces; j++) {
         if (MBMasuGet(j)->space_type == 1 && j % 8 != 0) { // one in eight stays blue: the hidden blocks need one
-            MBMasuGet(j)->space_type = 4;
+            MBMasuGet(j)->space_type = type;
             if (j < 512) {
                 guest_marks[j] = mark;
             }

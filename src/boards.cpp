@@ -24,7 +24,8 @@
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
 //   COMBINED_BOARD_COINS  and with 40 coins
 //   COMBINED_BOARD_HAPPEN and its blue spaces ? ones (the board's happening on each; on an MP1 board, of the start
-//                         space's kind where it is a Mushroom, Chance Time or Bowser one)
+//                         space's kind where it is a Mushroom, Chance Time or Bowser one; on an MP2 board, of the
+//                         start space's type where it is a ! or Bowser space)
 //   COMBINED_BOARD_BOMB   and the first player with a Bowser Bomb (Bowser walks from Baby Bowser's space at the round's
 //                         end)
 
