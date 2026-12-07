@@ -290,6 +290,8 @@ On Peach's Birthday Cake, `COMBINED_BOARD_START=12` with `COMBINED_BOARD_COINS=1
 with the coins to plant, `COMBINED_BOARD_START=81` to the lottery and `COMBINED_BOARD_START=80` to the star. On Yoshi's Tropical Island,
 `COMBINED_BOARD_START=72` brings them to the first Thwomp. The board's load names its Boos', banks' and shops' spaces on
 stderr: `COMBINED_BOARD_START=175` with `COMBINED_BOARD_COINS=1` brings Western Land's players to its first Boo.
+In MP2's Chance Time a human player walks under the blocks with the stick and hits them in any order, so a test's
+keys must walk both ways (the keyboard's stick is WASD): A alone stops the first block and leaves the others spinning.
 
 ## Not done yet
 
