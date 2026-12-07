@@ -54,6 +54,8 @@
 // minigame plays the stand-in's voice entries point at them (guest_voices).
 // Their models and face pictures are MP3's there too, with Peach's or Luigi's motions: a dir of their own appended to
 // MP2's ROM, the stand-in's dir while the minigame plays (guest_dirs, docs/characters.md).
+// MP1's minigames do the same, with dirs of their own in MP1's ROM (mp1_guest_dirs) and their names in MP1's name
+// tables (mp1_names).
 //
 //   COMBINED_MP2            the roulette's pools: 0 MP3's minigames alone, 1 MP3's and MP2's (1), 2 MP2's alone (for
 //                           a test, an MP2 one every time)

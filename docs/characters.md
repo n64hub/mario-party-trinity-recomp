@@ -138,6 +138,47 @@ line's Waluigi and Daisy that plays it, after MP2's own sounds (none of MP2's nu
 anew each time it leaves its title and menus (func_80079DB4), so the sounds a stand-in's lines play are pointed at
 those while one plays, at each of MP2's frames, and put back as the minigame ends.
 
+## MP1's models, motions and faces
+
+MP1 reads a character's files as MP2 does, `dir << 16 | file` from its character table (0x800C59A8, the dir at +4,
+the high and low model's numbers at +8 and +0xC, the scale at +0x10). Its DataDirTbl pointer is at 0x800D12F8, and
+the kept file table at 0x800D12FC (its dir's ROM address) and 0x800D1304 (its offsets). A character's dir has 163
+files, numbered the same in each: motions 0-0x9D, the high model 0x9E, the low 0x9F, and faces 0xA0-0xA2. So
+src/combined.cpp (mp1_guest_dirs) gives Daisy and Waluigi a dir each, appended to MP1's ROM as it is loaded: a copy of
+Peach's dir 6 (Daisy) or Luigi's dir 2 (Waluigi), every motion MP1's own, with its two models MP3's:
+
+| MP1's entry | Daisy (MP3 dir 9) | Waluigi (MP3 dir 8) |
+|---|---|---|
+| 0x9E high, 0x9F low | 0, 3 | 0xA0, 0xA2 |
+
+MP1's DecodeFile knows two compressions, none (0) and LZSS (1), and leaves a buffer as it was for any other. Most of
+MP3's models are its slide (4), so they are decoded as MP1's ROM is loaded and stored as none.
+
+The faces 0xA0-0xA2 are pictures the model maker puts on a model by a texture's name ("luigi_lod_DEF",
+"pe_lod1a_DEF"), on a path (0x80008DE0) only overlay 0x70 turns on (0x8000960C sets 0x800B895A), which is not a
+minigame. So the copy keeps Peach's or Luigi's there, and no minigame reads them. While a minigame plays, the
+stand-in's DataDirTbl entry is that dir, its row's scale 1.0, and the kept file table the new dir's if it held the
+old one's, as in MP2. All of it is put back as the minigame ends.
+
+## MP1's names in a minigame
+
+MP1's names are 8 bytes each (DK's 4), the NUL among them, so "WALUIGI" just fits. MP1's main data has three tables
+of them, a pointer a character, Mario to DK:
+
+| table | names | read by |
+|---|---|---|
+| 0x800C624C | "MARIO" ... "DK", beside "ALL", "WINS", "LOSES" (0x800CBA40-0x800CBA98) | the "MARIO WINS" banners (0x80077838, 0x80077FC4, 0x8007A0FC, 0x8007A978) |
+| 0x800C5218 | "Mario" ... "DK" | many minigames' overlays |
+| 0x800C5230 | "Mario " ... "DK    ", spaced to 6 letters | the same |
+
+Two minigames have their own names in their overlay's data, DK's first and then Wario's to Mario's: Crazy Cutter's
+uppercase names at ROM 0x131F00, and Memory Match's mixed-case ones at ROM 0xE0230. (Another set, "DONKEY" and "YOSI",
+is in the overlay at 0x31BF04, which the combined program never plays.) The message bank's names (ROM 0xFCB860,
+messages 0x2C + character and 0x32 + character) are read only by the board's code. src/combined.cpp (mp1_names) writes
+the stand-in's MP3 name over its slot's name in the three tables as the minigame starts. It also writes it into the
+two overlays' names in the ROM, which an overlay is loaded from after the handover. As the minigame ends it puts MP1's
+own names back.
+
 ## MP2 minigames with their own character files
 
 Six files a character, or a row of motions a character, of the minigame's own:
