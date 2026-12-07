@@ -87,3 +87,20 @@ src/logos.cpp's picture of the logo, made a sprite in front of the window (its n
 
 What MP3's is made of: msetup 0x78, func_80113ED4 is C in the decomp; 5 or 6 boards, D_8011AA45 the pick, the commit
 at 0x80108274 writes 0x800CD059 and goes to 0x47; D_80101B40_shared_board maps board to overlay.
+
+## Party setup: a board's own game's options
+
+On an MP1 board the party has MP1's options (decision 37): the Event Block, on by default, and the Speed and Slow
+blocks, the Warp, Plus and Minus blocks, No Koopa and No Boo, off. They are kept in the party's `boardData`
+(`mp3-patches/boards.c`'s `MP1_OPTIONS`, from `GuestBoard`'s `options`, which `src/boards.cpp`'s `mp1_options`
+fills) and played as docs/boards.md's "MP1's party options" says.
+
+They are rows on the party's setup, after Bonus, only where the board picked is an MP1 board. MP3 asks its rules one
+at a time (msetup, overlay 0x78: the number of turns, the Mini-Game option, Bonus, each a step of
+`func_80107FB4_msetup`'s table), so `mp3-patches/mp1_options.c` patches Bonus's step (`func_80107E48_msetup`) to ask
+them after it: Tumble says "Choose this board's Mario Party options.", and an MP3 window beside him lists the eight,
+each with On or Off, and OK. A on a row turns it on or off, OK goes on to MP3's "Are these settings OK?", B goes back
+to Bonus. On MP2's and MP3's boards there are no rows: Bonus goes straight to "Are these settings OK?". The rows keep
+their choice in `src/boards.cpp` (`combined_mp1_options`, 0x8F000F78), which `mp1_options` starts from, and the
+board's `MB1_SaveInit` reads the board's data again (board select read it before the rows), so the party's
+`boardData` has it. A test's `COMBINED_MP1_OPTIONS` still applies over it (docs/boards.md's Testing a board).

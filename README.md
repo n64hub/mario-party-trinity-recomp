@@ -5,8 +5,8 @@
 Every board and every minigame of Mario Party 1, 2 and 3, played as one game: a party starts in Mario Party 3 and
 never looks like it leaves it. MP3 is the host: it runs the party, its characters and its rules. MP1 and MP2 come in
 as guests in the same program and play their own minigames with their own code, so each one plays exactly as it did,
-and the coins, places, items and winners go back to the MP3 board. Other games' boards are rebuilt in MP3, as MP3
-boards on MP3's rules.
+and the coins, places, items and winners go back to the MP3 board. Other games' boards are rebuilt in MP3: MP2's as
+MP3 boards on MP3's rules, MP1's as they played in MP1, with MP3's items added.
 
 Repository: [n64hub/mario-party-trinity-recomp](https://github.com/n64hub/mario-party-trinity-recomp). It is built
 from the three games' own recomps, each at its own pin.
@@ -48,14 +48,19 @@ from the three games' own recomps, each at its own pin.
   Daisy can play a guest minigame with Peach's motions and Waluigi with Luigi's (`docs/characters.md`).
 - **MP2's Western Land as an MP3 board**, picked from board select's MP2 page. Western Land plays on MP3's rules with its own map, spaces, paths, look and music, all read from MP2's ROM.
   Its train is rebuilt as MP3 code: the stations' rides, the happening's run and the Hootenanny, with MP2's own text
-  (`docs/boards.md`).
+  (`docs/boards.md`). Its ! space plays MP2's Chance Time and its Bowser space MP2's Bowser, each in MP2's own code,
+  and its Boo and duels speak MP2's lines.
+- **MP1's DK's Jungle Adventure as an MP3 board**, picked from board select's MP1 page. It plays as in MP1, on its own map, spaces, paths and background, read from MP1's ROM, with its
+  Whomps, coin gates and boulder rebuilt as MP3 code with MP1's text. Its Mushroom spaces give MP3's Mushroom or Poison
+  Mushroom item and its Mini-Game spaces play MP3's Item roulette. Its music, its spaces' own look, and MP1's own Boo,
+  Bowser and Chance Time are to come.
 
 ## Coming
 
 In no set order, and without dates:
 
 - Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, and MP1's voices and names.
-- MP2's other boards and MP1's, rebuilt in MP3 as Western Land is.
+- MP2's other boards and MP1's, rebuilt in MP3 as Western Land and DK's Jungle Adventure are.
 - The guests' minigames in MP3's other minigame modes.
 - The game's own look, once the rest is in.
 - Online play across the games.
@@ -117,8 +122,8 @@ Cross-built on Linux with clang-cl and lld-link, in the Windows image the games'
   program only (`tools/mp3_patches.sh`).
 - `mp3-patches/bowser_bomb.c`: the Bowser Bomb, MP3's item 20: the item menu, the status boxes' icons, the computer
   players' choice, and Bowser's walk at the round's end. Added to MP3's patches the same way.
-- `mp3-patches/chance_time.c`: Bowser's Chance Time for the Bomb on a board with no Baby Bowser: MP3's screen fades
-  out, `src/combined.cpp` plays the scene in MP2, and the coins and Stars it moved are given or taken by MP3's rules.
+- `mp3-patches/chance_time.c`: an MP2 board's Chance Time and Bowser space: MP3's screen fades out, `src/combined.cpp`
+  plays the scene in MP2, and the coins and Stars it moved are given or taken by MP3's rules.
 - `mp3-patches/boards.c` and `src/boards.cpp`: another game's board played in MP3, on Chilly Waters' overlay with its
   setup replaced. The program maps MP2's ROM into MP3's cartridge space and reads the board's data from its overlay;
   the patch builds the board from it and runs the board's own events, rebuilt as MP3 code (`docs/boards.md`).
