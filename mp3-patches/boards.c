@@ -3125,9 +3125,9 @@ static void peach_setup(GuestBoard* g) {
 }
 
 // ---- Pirate Land's own (MP2's overlay 0x41, its board's): two Thwomps, each at a fork it guards, which a player passes
-// paying more than its toll (the toll then what was paid); and its ? spaces' two happenings, by the space: Sushi the
-// shark's ride from one of three ? spaces to the next, and the pirates' cannons, firing at whoever stands along the
-// shore below them, knocked back to the start. MP2's as MP3 code on MP3's rules, their text MP2's own. Its gates are
+// paying more than its toll (the toll then what was paid); Sushi the shark's ride, landing on one of three spaces, to
+// the next; and its ? spaces' happening, by the space: the pirates' cannons, firing at whoever stands along the shore
+// below them, knocked back to the start. MP2's as MP3 code on MP3's rules, their text MP2's own. Its gates are
 // BoardEntry's (src/boards.cpp), as Western Land's.
 #define PIRATE_LAND 5 // its boards[] number (src/boards.cpp)
 #define PL_UNIT 5.0f
@@ -3140,9 +3140,10 @@ static const s16 pl_thwomp_fork[2] = { 120, 122 };          // its fork, passed 
 static const s16 pl_thwomp_at[2] = { 111, 112 };            // where it stands (80110C8C)
 static const s8 pl_thwomp_paths[2][2] = { { 3, 0xA }, { 5, 6 } }; // the way round, the way it guards
 static const s16 pl_thwomp_gone_at[2] = { 16, 23 };         // passed on the way round: the Thwomp goes
-// The ride: from each of its ? spaces (the one before the next's in pl_ride_to) the player steps to the shore, Sushi
-// surfaces at the sea's first space, swims to its second, and the player steps off at the far shore and on to the next
-// ? space (MP2's 801112D4, 801112E0, 801112EC).
+// The ride: from each of its spaces (pl_ride_from, MP2's 8010F448's) the player steps to the shore, Sushi surfaces at
+// the sea's first space, swims to its second, and the player steps off at the far shore and on to the next of them
+// (MP2's 801112D4, 801112E0, 801112EC).
+static const s16 pl_ride_from[3] = { 3, 20, 29 };
 static const s16 pl_ride_shore[3][2] = { { 118, 116 }, { 116, 117 }, { 117, 118 } };
 static const s16 pl_ride_sea[3][2] = { { 98, 99 }, { 99, 100 }, { 100, 98 } };
 static const s16 pl_ride_to[3] = { 20, 29, 3 };
@@ -3328,7 +3329,7 @@ static void pl_sushi_rise(s32 up) {
     }
 }
 
-// Sushi's ride (ride, the ? space before pl_ride_to[ride]): 5 coins, or all the player has (none, free), and Sushi
+// Sushi's ride (ride, from pl_ride_from[ride]): 5 coins, or all the player has (none, free), and Sushi
 // carries the player over the sea, on to the next ? space, where the player's walk ends.
 static void pl_ride(s32 ride) {
     s32 cur = GwSystem.current_player_index;
@@ -3477,8 +3478,20 @@ static void pl_cannon(s32 c) {
     }
 }
 
-// Its ? spaces, by the space: the ride's three, and each cannon's along its shore. A test's (COMBINED_BOARD_HAPPEN, a
-// blue space made one) is the nearest of its own.
+// Landing on one of the ride's spaces (MP2's 8010F448).
+static void PlRide(void) {
+    s16 space = MBMasuCurGet();
+    s32 i;
+
+    for (i = 0; i < 3; i++) {
+        if (pl_ride_from[i] == space) {
+            pl_ride(i);
+        }
+    }
+}
+
+// Its ? spaces, by the space: each cannon's along its shore. A test's (COMBINED_BOARD_HAPPEN, a blue space made one)
+// plays the nearest of its own, the ride's spaces among them.
 static const s16 pl_happenings[10] = { 3, 20, 29, 9, 12, 15, 60, 63, 25, 47 };
 
 static void pl_happening(void) {
@@ -3495,7 +3508,7 @@ static void pl_happening(void) {
     }
     combined_board_trace(44, MBMasuCurGet(), own, GwSystem.current_player_index);
     for (i = 0; i < 3; i++) {
-        if (pl_ride_to[(i + 2) % 3] == own) {
+        if (pl_ride_from[i] == own) {
             pl_ride(i);
             return;
         }
@@ -3533,11 +3546,6 @@ static void pirate_land_setup(GuestBoard* g) {
         MBModelDispOff(pl_ball);
     }
     guest_happening = pl_happening;
-    for (t = 0; t < gTotalSpaces; t++) { // PL-DEBUG
-        if (MBMasuGet(t)->space_type == SPACE_HAPPENING) {
-            combined_board_trace(45, t, MBMasuGet(t)->space_type, 0);
-        }
-    }
     combined_board_trace(13, PL_TOLL(0) | PL_TOLL(1) << 8, pl_thwomp[0] != NULL && pl_thwomp[1] != NULL,
                          pl_sushi != NULL && pl_splash != NULL && pl_ball != NULL);
 }
@@ -3585,6 +3593,8 @@ static void (*guest_own_event(u32 fn))(void) {
             case 0x8010F33C:
             case 0x8010F39C:
                 return PlThwompGone;
+            case 0x8010F448:
+                return PlRide;
         }
     }
     if (guest_read == PEACH_CAKE) {
