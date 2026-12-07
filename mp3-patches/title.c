@@ -41,3 +41,4 @@ RECOMP_PATCH s16 func_8000B838_main(s32 arg0) {
     HuMemMemoryFreePerm(data);
     return sprite;
 }
+

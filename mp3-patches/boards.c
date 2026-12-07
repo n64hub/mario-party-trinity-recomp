@@ -168,7 +168,7 @@ RECOMP_PATCH u16 func_8000B108_main(s32 arg0, s32 arg1) {
     if ((arg0 & GUEST_DATA) && (g = guest_board()) != NULL) {
         return Hu3DModelCreate(guest_file(g->fs, (arg0 >> 16) & 0x3FFF, arg0 & 0xFFFF), arg1);
     }
-    return Hu3DModelCreate(DataRead(arg0), arg1);
+    { u16 m = Hu3DModelCreate(DataRead(arg0), arg1); combined_board_trace(98, arg0, *(s32*)0x800CE200, (m << 16) | (arg1 & 0xFFFF)); return m; } // TEMP DEBUG
 }
 
 // The guest's board model number index (MP2's func_80043510's), with no shadow.
