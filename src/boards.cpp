@@ -146,7 +146,7 @@ namespace {
           { { 0x34D4, 0x34DC }, { 0x34E0, 0x34E8 }, { 0x34EC, 0x34F4 }, { 0, 0 } },
           0xE534, 0xE544, 7, 0xE618, 2, 0xE738, 0xE61C, 2, 0xE73C, 1,
           0x80107AE0, 0x8010A724, 0x80108320, 0x8010880C, 0xA,
-          { 0, 0 }, { 0, 0 }, { 0, 0 } },
+          { 0x80106EC8, 0x801072D8 }, { 0x05, 0x13 }, { 0x0B, 0x10 } },
     };
     constexpr int board_count = sizeof(boards) / sizeof(boards[0]);
 
@@ -621,6 +621,9 @@ namespace {
     constexpr uint16_t guest_sounds[] = {
         0x0C, 0x0D, // Western Land: the direction block's forward and back
         0x36D, 0x36E, 0x3AA, 0x3AB, 0x3AD, // Pirate Land: a Thwomp comes and goes, a cannon fires and hits, Sushi's splash
+        // Space Land: the countdown ticks and runs out; Bowser holds his fire, fires, laughs; the beam charges and
+        // fires; the police car's siren, the Snifit's chase
+        0x3BF, 0x3CB, 0x125, 0x123, 0x122, 0x3C0, 0x3C1, 0x3BA, 0x3B9,
     };
     constexpr int guest_sound_count = sizeof(guest_sounds) / sizeof(guest_sounds[0]);
     int sfx_base = -1; // MP3's effect of guest_sounds[0], -1 without

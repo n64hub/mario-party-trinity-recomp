@@ -3235,8 +3235,8 @@ static void pl_window(s32 speaker, s32 id, s32 n) {
 
     combined_board_message(id, wl_text);
     sprintf(yti_number, "%d", (int)n);
-    guest_portrait = g != NULL ? (s32)rom_word(g->rom + MP2_PORTRAITS + speaker * 4) : -1;
-    MBDlgWinInsertCreate(0, (s32)wl_text, (s32)yti_number, 0, 0, 0, 0);
+    guest_portrait = g != NULL && speaker >= 0 ? (s32)rom_word(g->rom + MP2_PORTRAITS + speaker * 4) : -1;
+    MBDlgWinInsertCreate(speaker >= 0 ? 0 : -1, (s32)wl_text, (s32)yti_number, 0, 0, 0, 0);
     guest_portrait = -1;
 }
 
@@ -3560,6 +3560,442 @@ static void pirate_land_setup(GuestBoard* g) {
                          pl_sushi != NULL && pl_ball != NULL);
 }
 
+// ---- Space Land's own (MP2's overlay 0x45, its board's): Bowser's space station and its Bowser Coin Beam, which a
+// countdown fires each fifth time a player passes one of its four spaces, taking every coin of whoever stands along
+// its path; the Snifit Patrol, which sets a speed trap on either of the two roads for 5 coins; the space police car,
+// which a landing on one of the roads' ? spaces sends down its road, carrying everyone on it to the road's end (and on,
+// past the speed trap's Snifit, to further, where a trap is set); and its four-way fork at the station's hub. MP2's as
+// MP3 code on MP3's rules, their text MP2's own. Its gates are BoardEntry's (src/boards.cpp), as Pirate Land's.
+#define SPACE_LAND 6 // its boards[] number (src/boards.cpp)
+#define SL_PASSES ((u8)GwSystem.boardData.bytes[14] % 5) // the beam's countdown, as passes so far: MP2's 800F8CE4 is
+                                                        // 5 less this, 0 at the party's start (boardData cleared)
+#define SL_TRAP(t) (GwSystem.boardData.bytes[12 + (t)] & 1) // a speed trap set on road t, MP2's 800F8CE6[t]
+#define SL_BOWSER_SPEAKER 0x1E
+#define SL_SNIFIT_SPEAKER 0x19
+#define SL_HUB 120     // the station's hub: the four-way fork, and the countdown over it
+#define SL_STATION 112 // Bowser's station, where the beam fires from
+
+// The beam's path (MP2's 801118F4), its countdown's spaces (passed) and the hub's four ways (8010E828's arrows,
+// 801118D8, and the path each takes).
+static const s16 sl_beam_path[] = { 44, 42, 8, 61, 62, 63, 64, 66, 67, 68, 141, 120, 143, 60, 59, 58, 57, 56, 55, 0, 16,
+                                    17 };
+static s16 sl_hub_arrows[5] = { 139, 138, 137, 140, -1 };
+static const s8 sl_hub_paths[4] = { 8, 0xA, 0xC, 0xF };
+// The Patrol: its desk on each road (camera), its Snifit's post, and its trap (MP2's 80111A6C).
+static const s16 sl_patrol_desk[2] = { 0x6D, 0x6E };
+static const s16 sl_snifit_post[2] = { 114, 118 };
+static const s16 sl_snifit_trap[2] = { 133, 136 };
+// The car's roads, by road and its trap (MP2's 80111A78's lists): without the trap it stops at the road's end; with it,
+// it speeds past the Snifit to further. Where its riders are let off (80111AAC), and where on the road the Snifit
+// gives chase (80111A9C).
+static const s16 sl_road0[] = { 113, 14, 13, 12, 11, 98, 87, 76, 65, 54, 43, 32, 21, 10, 114, -1 };
+static const s16 sl_road1[] = { 113, 14, 13, 12, 11, 98, 87, 76, 65, 54, 43, 32, 21, 10,
+                                7, 53, 6, 52, 51, 50, 49, 5, 48, 47, 46, 115, -1 };
+static const s16 sl_road2[] = { 117, 41, 40, 39, 38, 37, 36, 35, 34, 33, 4, 31, 30, 29, 118, -1 };
+static const s16 sl_road3[] = { 117, 41, 40, 39, 38, 37, 36, 35, 34, 33, 4, 31, 30, 29,
+                                3, 28, 27, 26, 2, 25, 24, 23, 22, 20, 19, 119, -1 };
+static const s16* const sl_roads[4] = { sl_road0, sl_road1, sl_road2, sl_road3 };
+static const s16 sl_let_off[4] = { 53, 61, 28, 55 };
+static const s16 sl_police_from[5] = { 10, 87, 30, 37, 40 }; // its ? spaces (landed on: 80110658's road 0, 80110674's 1)
+#define SL_CHASE_STEP 13
+static const s8 sl_ride_x[4] = { -5, 5, -10, 10 }; // each rider's place on the car (80111AB4), x and z alike
+
+static Object* sl_snifit[2];
+static Object* sl_car[2]; // the car, and the car with its siren on, chased (MP2's 0x85, 0x86)
+static Object* sl_count;  // the countdown over the hub (0x87)
+static Object* sl_beam;   // the beam (0x88)
+
+// The camera on a space, faded to.
+static void sl_look(s16 space) {
+    Vec* at = wl_space(space);
+
+    wl_fade_out();
+    MBCameraFocusModeSet(2);
+    MBCameraFocusStaticPosSet(at);
+    MBCameraPos3DSet(at);
+    HuPrcSleep(5);
+    wl_fade_in();
+}
+
+// A model's walk from where it stands to a space, over some frames, facing its way.
+static void sl_walk(Object* o, Vec* to, s32 frames) {
+    Vec from;
+    s32 k;
+
+    HuVecCopy3F(&from, &o->coords);
+    MBVecDirGet(to, &from, &o->rot);
+    for (k = 1; k <= frames; k++) {
+        f32 t = (f32)k / frames;
+
+        o->coords.x = from.x + (to->x - from.x) * t;
+        o->coords.y = from.y + (to->y - from.y) * t;
+        o->coords.z = from.z + (to->z - from.z) * t;
+        HuPrcVSleep();
+    }
+}
+
+static void sl_snifit_place(s32 t) {
+    Object* o = sl_snifit[t];
+
+    if (o == NULL) {
+        return;
+    }
+    if (SL_TRAP(t)) {
+        HuVecCopy3F(&o->coords, wl_space(sl_snifit_trap[t]));
+        MBVecDirGet(wl_space(sl_snifit_post[t]), &o->coords, &o->rot);
+    } else {
+        HuVecCopy3F(&o->coords, wl_space(sl_snifit_post[t]));
+        MBVecDirGet(wl_space(sl_snifit_trap[t]), &o->coords, &o->rot);
+    }
+    MBModelDispOn(o);
+}
+
+static s16 sl_at(s32 p) {
+    return MBMasuLinkMasuIdGet(GwPlayer[p].clink, GwPlayer[p].cidx);
+}
+
+// The beam fires (the countdown at 0): at every player on its path with coins, who loses them all to Bowser. With
+// nobody there, or nobody there with coins, Bowser holds his fire.
+static void sl_beam_fire(void) {
+    s32 n = ARRAY_COUNT(sl_beam_path);
+    u32 hit = 0;
+    u32 broke = 0;
+    s32 p;
+    s32 j;
+    s32 k;
+
+    for (j = 0; j < n; j++) {
+        for (p = 0; p < 4; p++) {
+            if (sl_at(p) == sl_beam_path[j]) {
+                if (GwPlayer[p].coin > 0) {
+                    hit |= 1 << p;
+                } else {
+                    broke |= 1 << p;
+                }
+            }
+        }
+    }
+    combined_board_trace(46, hit, broke, 0);
+    guest_sound(0x3CB);
+    sl_look(SL_STATION);
+    if (hit == 0) {
+        guest_sound(0x125);
+        pl_say(SL_BOWSER_SPEAKER, broke != 0 ? 0x257 : 0x256, 0);
+        return;
+    }
+    guest_sound(0x123);
+    pl_say(SL_BOWSER_SPEAKER, 0x253, 0);
+    guest_sound(0x3C0);
+    HuPrcSleep(40);
+    // The beam sweeps its path from the station, each player on it hit as it passes.
+    guest_sound(0x3C1);
+    wl_fade_out();
+    MBCameraFocusModeSet(2);
+    MBCameraFocusStaticPosSet(wl_space(sl_beam_path[n / 2]));
+    MBCameraPos3DSet(wl_space(sl_beam_path[n / 2]));
+    HuPrcSleep(5);
+    if (sl_beam != NULL) {
+        HuVecCopy3F(&sl_beam->coords, wl_space(SL_STATION));
+        MBModelDispOn(sl_beam);
+    }
+    wl_fade_in();
+    for (j = 0; j < n; j++) {
+        if (sl_beam != NULL) {
+            sl_walk(sl_beam, wl_space(sl_beam_path[j]), 6);
+        }
+        for (p = 0; p < 4; p++) {
+            if ((hit & (1 << p)) && sl_at(p) == sl_beam_path[j]) {
+                MBPlayerVibrate(p, 3);
+            }
+        }
+    }
+    for (k = 0; k < 20; k++) {
+        HuPrcVSleep();
+    }
+    if (sl_beam != NULL) {
+        MBModelDispOff(sl_beam);
+    }
+    sl_look(SL_STATION);
+    guest_sound(0x122);
+    pl_say(SL_BOWSER_SPEAKER, 0x254, 0);
+    for (p = 0; p < 4; p++) {
+        if (hit & (1 << p)) {
+            s32 coins = GwPlayer[p].coin;
+
+            MBCoinChangeCreate(p, -coins);
+            MBCoinTakeCreate(p, -coins);
+        }
+    }
+    HuPrcSleep(30);
+    combined_board_trace(46, hit, GwPlayer[0].coin | GwPlayer[1].coin << 8, GwPlayer[2].coin | GwPlayer[3].coin << 8);
+}
+
+// One of the countdown's spaces (passed, MP2's 8010EA40): the countdown goes down one, shown at the hub, and at 0 the
+// beam fires and it starts again at 5.
+static void SlLaser(void) {
+    s32 passes = SL_PASSES + 1;
+
+    combined_board_trace(45, MBMasuCurGet(), 5 - passes, GwSystem.current_player_index);
+    sl_look(SL_HUB);
+    guest_sound(0x3BF);
+    HuPrcSleep(30);
+    if (passes >= 5) {
+        GwSystem.boardData.bytes[14] = 0;
+        sl_beam_fire();
+        sl_look(SL_HUB);
+        guest_sound(0x3BF);
+        HuPrcSleep(20);
+    } else {
+        GwSystem.boardData.bytes[14] = passes;
+    }
+    wl_fade_out();
+    wl_camera_back();
+    wl_fade_in();
+}
+
+// The Snifit Patrol's desk on a road (passed, MP2's 8010F8E0): for 5 coins its Snifit sets a speed trap on the road,
+// walking out to it. A computer sets one with 20 coins or more.
+static void SlPatrol(void) {
+    s32 cur = GwSystem.current_player_index;
+    s16 space = MBMasuCurGet();
+    s32 t = space == 3;
+    s32 ret = -1;
+
+    if ((!t && space != 7) || cur >= 4) {
+        return;
+    }
+    combined_board_trace(47, space, SL_TRAP(t), GwPlayer[cur].coin);
+    sl_look(sl_patrol_desk[t]);
+    if (SL_TRAP(t)) {
+        pl_say(-1, 0x42A, 0);
+    } else if (GwPlayer[cur].coin < 5) {
+        pl_say(SL_SNIFIT_SPEAKER, 0x429, 0);
+    } else {
+        ret = pl_ask(SL_SNIFIT_SPEAKER, 0x428, 5, GwPlayer[cur].coin < 20);
+        if (ret == 0) {
+            MBCoinChangeCreate(cur, -5);
+            MBCoinTakeCreate(cur, -5);
+            HuPrcSleep(30);
+            pl_say(SL_SNIFIT_SPEAKER, 0x42C, 0);
+            if (sl_snifit[t] != NULL) {
+                sl_walk(sl_snifit[t], wl_space(sl_snifit_trap[t]), 20);
+            }
+            GwSystem.boardData.bytes[12 + t] = 1;
+            sl_snifit_place(t);
+            pl_say(SL_SNIFIT_SPEAKER, 0x42D, 0);
+        } else {
+            pl_say(SL_SNIFIT_SPEAKER, 0x42B, 0);
+        }
+    }
+    combined_board_trace(47, space, SL_TRAP(t), ret);
+    wl_fade_out();
+    wl_camera_back();
+    wl_fade_in();
+}
+
+// The police car down road t (MP2's 8011012C): from the road's start to its end, each player standing on the road
+// riding it from where it passes them; let off at the end, MP2's place for it. With the road's trap set, it runs on
+// past the Snifit, who gives chase, and the trap is taken up.
+static void sl_police(s32 t) {
+    s32 r = t * 2 + SL_TRAP(t);
+    const s16* road = sl_roads[r];
+    Object* car = sl_car[SL_TRAP(t)];
+    Object* chaser = SL_TRAP(t) ? sl_snifit[t] : NULL;
+    f32 speed = (SL_TRAP(t) ? 3.0f : 2.5f) * PL_UNIT;
+    s8 seat[4] = { -1, -1, -1, -1 };
+    s32 riders = 0;
+    u32 mask = 0;
+    s32 n;
+    s32 j;
+    s32 p;
+    s32 link = -1;
+    s32 at = -1;
+
+    for (n = 0; road[n] >= 0; n++) {
+    }
+    combined_board_trace(48, MBMasuCurGet(), r, GwSystem.current_player_index);
+    if (car == NULL) {
+        return;
+    }
+    wl_fade_out();
+    HuVecCopy3F(&car->coords, wl_space(road[0]));
+    MBVecDirGet(wl_space(road[1]), &car->coords, &car->rot);
+    MBModelDispOn(car);
+    MBCameraFocusModeSet(4);
+    MBCameraFocusVecSet(&car->coords);
+    MBCameraPos3DSet(&car->coords);
+    HuPrcSleep(5);
+    wl_fade_in();
+    guest_sound(0x3BA);
+    for (j = 1; j < n; j++) {
+        Vec* to = wl_space(road[j]);
+        f32 d;
+
+        MBVecDirGet(to, &car->coords, &car->rot);
+        while ((d = HuVecDistance(to, &car->coords)) > 0.5f) {
+            f32 step = speed < d ? speed : d;
+
+            car->coords.x += (to->x - car->coords.x) * step / d;
+            car->coords.y += (to->y - car->coords.y) * step / d;
+            car->coords.z += (to->z - car->coords.z) * step / d;
+            for (p = 0; p < 4; p++) {
+                Object* o = GwPlayer[p].player_obj;
+
+                if (seat[p] < 0) {
+                    continue;
+                }
+                o->coords.x = car->coords.x + sl_ride_x[seat[p]] * PL_UNIT;
+                o->coords.y = car->coords.y + 10.0f * PL_UNIT;
+                o->coords.z = car->coords.z + sl_ride_x[seat[p]] * PL_UNIT;
+                HuVecCopy3F(&o->rot, &car->rot);
+            }
+            if (chaser != NULL && j > SL_CHASE_STEP) {
+                Vec* lead = wl_space(road[j - 1]);
+                f32 c = HuVecDistance(lead, &chaser->coords);
+
+                if (c > 0.5f) {
+                    f32 cs = speed < c ? speed : c;
+
+                    MBVecDirGet(lead, &chaser->coords, &chaser->rot);
+                    chaser->coords.x += (lead->x - chaser->coords.x) * cs / c;
+                    chaser->coords.y += (lead->y - chaser->coords.y) * cs / c;
+                    chaser->coords.z += (lead->z - chaser->coords.z) * cs / c;
+                }
+            }
+            HuPrcVSleep();
+        }
+        for (p = 0; p < 4; p++) {
+            if (seat[p] < 0 && sl_at(p) == road[j]) {
+                seat[p] = riders++;
+                mask |= 1 << p;
+                MBPlayerVibrate(p, 2);
+                combined_board_trace(49, p, road[j], j);
+            }
+        }
+        if (chaser != NULL && j == SL_CHASE_STEP) {
+            guest_sound(0x3B9);
+        }
+    }
+    MBModelDispOff(car);
+    if (chaser != NULL) {
+        GwSystem.boardData.bytes[12 + t] = 0;
+        sl_snifit_place(t);
+    }
+    for (p = 0; p < 4; p++) {
+        if (seat[p] >= 0 && space_place(sl_let_off[r], &link, &at)) {
+            MBMoveMasuSet(p, link, at);
+        }
+    }
+    combined_board_trace(48, sl_let_off[r], mask, SL_TRAP(t));
+    if (mask != 0) {
+        guest_show_hits(mask, sl_let_off[r]);
+    } else {
+        wl_fade_out();
+        wl_camera_back();
+        wl_fade_in();
+    }
+}
+
+// Landing on one of the roads' ? spaces (MP2's 80110658 for road 0, 80110674 for road 1).
+static void SlPolice(void) {
+    s16 space = MBMasuCurGet();
+    s32 i;
+
+    for (i = 0; i < 5; i++) {
+        if (sl_police_from[i] == space) {
+            sl_police(i >= 2);
+        }
+    }
+}
+
+// Its ? spaces are the roads' (SlPolice). A test's (COMBINED_BOARD_HAPPEN, a blue space made one) sends the car down
+// the nearer road.
+static void sl_happening(void) {
+    Vec* here = wl_space(MBMasuCurGet());
+    s32 own = 0;
+    s32 i;
+
+    for (i = 0; i < 5; i++) {
+        if (sl_police_from[i] == MBMasuCurGet()) {
+            return;
+        }
+    }
+    for (i = 1; i < 5; i++) {
+        if (HuVecDistance(wl_space(sl_police_from[i]), here) < HuVecDistance(wl_space(sl_police_from[own]), here)) {
+            own = i;
+        }
+    }
+    combined_board_trace(44, MBMasuCurGet(), sl_police_from[own], GwSystem.current_player_index);
+    sl_police(own >= 2);
+}
+
+// The hub's four-way fork (passed, MP2's 8010E828): MP3's arrows, any number of ways (Chilly Waters' MB1Ev_Branch4's
+// window), one toward each way. A computer takes the way that is the shortest to the star.
+void MB1_BranchHelpStart(void);
+
+static void SlFork4(void) {
+    s32 cur = GwSystem.current_player_index;
+    s16 star = mb1ev_StarMasu[GwSystem.star_spawn_indices[GwSystem.current_star_spawn]];
+    UnkEA790Struct* win;
+    s32 best = 0;
+    s32 sel;
+    s32 i;
+
+    for (i = 1; i < 4; i++) {
+        if (distance(MBMasuLinkMasuIdGet(sl_hub_paths[i], 0), star) <
+            distance(MBMasuLinkMasuIdGet(sl_hub_paths[best], 0), star)) {
+            best = i;
+        }
+    }
+    MBPlayerMotionSet(-1, -1, 2);
+    HuPrcVSleep();
+    MB1_BranchHelpStart();
+    win = func_800D76A0_shared_board(cur, sl_hub_arrows);
+    func_800D742C_shared_board(win, cur, 0);
+    if (MBPlayerComCheck(-1) != 0) {
+        for (i = 0; i < best; i++) {
+            func_800D7250_shared_board(win, -2);
+        }
+        func_800D7250_shared_board(win, -4);
+    }
+    sel = func_800D7518_shared_board(win);
+    func_800D6CA0_shared_board(win);
+    MB1_BranchHelpEnd();
+    sel = sel < 0 || sel > 3 ? 0 : sel;
+    combined_board_trace(50, MBMasuCurGet(), sel, best);
+    MBMoveNextMasuSet(-1, sl_hub_paths[sel], 0);
+}
+
+static s32 test_start_pending;
+
+static void space_land_setup(GuestBoard* g) {
+    s32 t;
+
+    for (t = 0; t < 2; t++) {
+        sl_snifit[t] = guest_model(0x84);
+        sl_snifit_place(t);
+        if ((sl_car[t] = guest_model(0x85 + t)) != NULL) {
+            MBModelDispOff(sl_car[t]);
+        }
+    }
+    if ((sl_count = guest_model(0x87)) != NULL) {
+        HuVecCopy3F(&sl_count->coords, wl_space(SL_HUB));
+        sl_count->scale.x *= 0.6f;
+        sl_count->scale.y *= 0.6f;
+        sl_count->scale.z *= 0.6f;
+    }
+    if ((sl_beam = guest_model(0x88)) != NULL) {
+        MBModelDispOff(sl_beam);
+    }
+    if (test_start_pending && g->testStart >= 0 && (g->testStart & 0x7FF) == 69) {
+        GwSystem.boardData.bytes[14] = 4; // a test's start at the countdown's first space: one pass to fire
+    }
+    guest_happening = sl_happening;
+    combined_board_trace(13, SL_PASSES | SL_TRAP(0) << 8 | SL_TRAP(1) << 9,
+                         sl_snifit[0] != NULL && sl_snifit[1] != NULL && sl_car[0] != NULL && sl_car[1] != NULL,
+                         sl_count != NULL && sl_beam != NULL);
+}
+
 // The guest's own events that are ported, by the guest's routine's address: MP3's in their place.
 static void (*guest_own_event(u32 fn))(void) {
     if (guest_read == WESTERN_LAND) {
@@ -3605,6 +4041,20 @@ static void (*guest_own_event(u32 fn))(void) {
                 return PlThwompGone;
             case 0x8010F448:
                 return PlRide;
+        }
+    }
+    if (guest_read == SPACE_LAND) {
+        // Its gates are BoardEntry's (GATE events), its three two-way forks MP3's (SPLIT).
+        switch (fn) {
+            case 0x8010E828:
+                return SlFork4;
+            case 0x8010EA40:
+                return SlLaser;
+            case 0x8010F8E0:
+                return SlPatrol;
+            case 0x80110658:
+            case 0x80110674:
+                return SlPolice;
         }
     }
     if (guest_read == PEACH_CAKE) {
@@ -3968,6 +4418,9 @@ static void guest_object_setup(GuestBoard* g) {
     }
     if (guest_read == PIRATE_LAND) {
         pirate_land_setup(g);
+    }
+    if (guest_read == SPACE_LAND) {
+        space_land_setup(g);
     }
     test_happen(g);
     test_start(g);
