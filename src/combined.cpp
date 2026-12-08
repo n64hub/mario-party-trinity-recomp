@@ -1742,8 +1742,7 @@ namespace {
                     }
                     if (!all) {
                         fprintf(stderr, "[combined] MP2: no file of %s's for %s (a ROM not the US one?): the "
-                            "stand-in's plays
-", NAMES[6 + g], s.minigames);
+                            "stand-in's plays\n", NAMES[6 + g], s.minigames);
                     }
                 }
                 s.mp3[0].clear();
