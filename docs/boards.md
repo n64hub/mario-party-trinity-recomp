@@ -398,7 +398,11 @@ keys must walk both ways (the keyboard's stick is WASD): A alone stops the first
 MP1's scenes on an MP1 board are tested the same way: `COMBINED_BOARD_START=52` with `COMBINED_BOARD_HAPPEN=1` on
 DK's Jungle Adventure for its Bowser space, `COMBINED_BOARD_START=31` with `COMBINED_BOARD_HAPPEN=1` on Peach's Birthday
 Cake for its Chance Time (its ! spaces are 31 and 51; Yoshi's Tropical Island's 14 and 45; DK's has none),
-`COMBINED_BOARD_START=10` on DK's for its Boo, and `COMBINED_EVENT_BLOCK` for the Event Block's three. A plan waits for
+`COMBINED_BOARD_START=10` on DK's for its Boo, and `COMBINED_EVENT_BLOCK` for the Event Block's three. Koopa at the
+start is passed from `COMBINED_BOARD_START=121` on DK's, `COMBINED_BOARD_START=84` on Peach's and `COMBINED_BOARD_START=71`
+on Yoshi's, and Bowser's visit from `COMBINED_BOARD_START=130` on DK's. A test gives the CPU players a Boo Bell by
+writing 11 (MP3's Boo Bell) into their first item slot once the board is up (`GwPlayer[i]` at 0x800D1108 + i * 0x38,
+its items at 0x18). A plan waits for
 MP1's scene by its overlay at 0x800F09F4 (0x01 Chance Time, 0x46 the Bowser space, 0x65 Boo, 0x60 Koopa, 0x45 Bowser,
 0x5F Koopa at the start, 0x48, 0x49 and 0x4F Bowser's visits on DK's, Peach's and Yoshi's boards);
 Bowser's minigame stops at its explanation (0x6F) for Start twice, and MP1's Chance Time blocks, as MP2's, are hit by
