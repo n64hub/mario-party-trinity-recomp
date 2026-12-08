@@ -67,7 +67,9 @@ Waluigi's nine match MP2's Luigi's 0xDE-0xE2, 0xE6 and 0xE9-0xEB byte for byte (
 are 0xA7's, 0xE5 0xA8's and 0xE7-0xE8 0xA9's (the one of MP3's nine no MP2 picture matches). While a minigame
 plays, the stand-in's DataDirTbl entry is that dir and its row's scale (+0x10) is 1.0, MP3's for both; DataDirInit's
 kept file table (DataFileRomAddr, 0x800D81CC, and its offsets) is made the new dir's if it holds the old one's, as
-DataInfoRead reads a cached file by that table alone. All of it is put back as the minigame ends.
+DataInfoRead reads a cached file by that table alone. While MP2 has opened no dir since its boot (parked from it, the
+first MP2 minigame of a run), the kept table is DataInit's: DataDirTbl itself, so the ROM's offsets are never copied
+over it then (stand_in_rom), or the stand-ins would play as themselves. All of it is put back as the minigame ends.
 
 ## MP2's names in a minigame
 
@@ -236,6 +238,7 @@ The minigame's end puts the entry back.
 | 0x1B 0x0B-0x10 | Day at the Races | a 32x32 head in a coloured bubble | made at the ROM's load: Peach's bubble with MP3's Daisy head, Luigi's with MP3's Waluigi head |
 | 0x31 0x36-0x3B | Face Lift | each character's glove (Luigi's white, Peach's long) | Peach's glove for Daisy, Luigi's for Waluigi |
 | 0x32 0x05-0x0A | Shell Shocked | each character's tank, the driver's face and clothes in its textures | made at the ROM's load: Peach's tank with MP3's Daisy face (9 0x00's texture 0), its pinks turned orange and its blues turquoise; Luigi's with MP3's Waluigi face and overalls (8 0xA0's textures 0 and 1), its blue bricks violet |
+| 0x1E 0x12-0x17 | Bowl Over | each character's pin, low-poly: one 16x64 texture of stripes shared by all six, each pin's UVs on its own character's stripe, and model colours | made at the ROM's load: Luigi's pin, its greens (stripe and model) turned violet, for Waluigi; Peach's, its pinks orange-yellow and its yellow hair auburn, for Daisy |
 | 0x32 0x0C-0x11 | Shell Shocked | each character's shell, one colour ramp | made at the ROM's load: Mario's red shell turned orange-yellow for Daisy, violet (bluer than Wario's purple) for Waluigi |
 
 Day at the Races' bubbles (`bubble_with`): a bubble's own colours are those of its top and bottom four rows. Its ring
@@ -261,12 +264,20 @@ Testing them (a frame dump with `COMBINED_CHARACTERS=6767,COMBINED_MP2=2`; stder
   the low byte at 0x800CD064, is 3). Keep the next byte (uiVisible) 0: a 1 there holds the round's end, and no
   minigame comes. Poking `GwPlayer[i].color` does nothing, as a landing has already copied it.
 - Shell Shocked (4-player): `COMBINED_MP2_MINIGAME=0x27`, the same pokes with all four words 0x01000000.
+- Bowl Over (1 vs 3): `COMBINED_MP2_MINIGAME=0x0F`, the same pokes with 0x01000000 for the first word and 0x02000000
+  for the other three: the three pins are the stand-ins of players 1-3.
 - Day at the Races and Face Lift (Battle): `COMBINED_BOARD=mp2-western-land,COMBINED_BOARD_START=42,
   COMBINED_BOARD_HAPPEN=1` (a Battle space) and `COMBINED_ROULETTE=2:0x0B/2:0x0B/...` (or 0x0C), one per roulette slot, eight.
 
-Not done yet, each its own work: Speed Hockey's cars (0x2D 0x1B-0x20, low-poly character models) and Bowl Over's pins
-(0x1E 0x12-0x17, low-poly models with one shared colour strip; its table reorders them 12, 13, 15, 16, 17, 14). Those
-need MP3-made models of Daisy and Waluigi in the minigame's style, so they play the stand-in's.
+A Bowl Over pin wears its player's head: the head of the character's own low model (its dir's 0xD3, so MP3's for a
+guest), joined to the pin's skeleton (0x1E 0x0B-0x10) by two names from a table in its overlay (ROM 0x143FC0, 72
+bytes a dir, Mario's 2 to Peach's 7: the dir, the skeleton's file, the head bone's name, the pin's face dummy's), found
+by the row's dir. MP3's Daisy and Waluigi have Peach's and Luigi's bones' names, so while Bowl Over plays a stand-in's
+entry takes Peach's or Luigi's name (`bowl_over_heads`), and the ROM's back after. Its pins' own table (ROM 0x144170)
+is in dir order too, 0x12, 0x13, 0x15, 0x16, 0x17, 0x14: by character number, the pins are 0x12-0x17 in order.
+
+Not done yet, its own work: Speed Hockey's cars (0x2D 0x1B-0x20, low-poly character models). Those need an MP3-made
+model of Daisy and Waluigi in the minigame's style, so they play the stand-in's.
 
 Not a character's: Coffin Congestion's 0x13 0x05-0x0A, dirs 0x14, 0x21 and 0x28, and Face Lift's models
 (0x31 0x1F-0x26). The results screen's portraits are MP3's own. Bumper Balloon Cars, Look Away, Filet Relay, Sky
