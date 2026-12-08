@@ -236,7 +236,7 @@ The minigame's end puts the entry back.
 | 0x1B 0x0B-0x10 | Day at the Races | a 32x32 head in a coloured bubble | made at the ROM's load: Peach's bubble with MP3's Daisy head, Luigi's with MP3's Waluigi head |
 | 0x31 0x36-0x3B | Face Lift | each character's glove (Luigi's white, Peach's long) | Peach's glove for Daisy, Luigi's for Waluigi |
 | 0x32 0x05-0x0A | Shell Shocked | each character's tank, the driver's face and clothes in its textures | made at the ROM's load: Peach's tank with MP3's Daisy face (9 0x00's texture 0), its pinks turned orange and its blues turquoise; Luigi's with MP3's Waluigi face and overalls (8 0xA0's textures 0 and 1), its blue bricks violet |
-| 0x32 0x0C-0x11 | Shell Shocked | each character's shell, one colour ramp | made at the ROM's load: Mario's red shell turned orange-yellow for Daisy, violet (bluer than Wario's purple) for Waluigi |
+| 0x32 0x0C-0x11 | Shell Shocked | each character's shell, one colour ramp | made at the ROM's load for each slot: the slot's own shell with Mario's red ramp turned orange-yellow for Daisy, violet (bluer than Wario's purple) for Waluigi |
 
 Day at the Races' bubbles (`bubble_with`): a bubble's own colours are those of its top and bottom four rows. Its ring
 is what a flood from the clear border reaches through those colours; everything else, the old head, becomes the
@@ -250,7 +250,10 @@ its models are slide-compressed) in place of one of the same size and depth: its
 merged pairwise, the closest first, until they fit the target's palette. Its hues then turn a hue range in a
 texture's palette, or in COL1 (texture -1), to another hue, scaling saturation and brightness; greys are left alone.
 The file is written uncompressed. The tank's UVs are the stand-in's, so a swapped face must share its layout: MP3's
-face textures are 64x64 like the tanks', and Waluigi's overalls texture has Luigi's layout.
+face textures are 64x64 like the tanks', and Waluigi's overalls texture has Luigi's layout. The shells are
+`Recoloured`, one file a guest for each slot: the minigame finds a shell's parts by names that are the slot's
+(STRG's "ball1" in Mario's, "ball2" in Luigi's, and their groups'), and Mario's shell in Luigi's slot crashes as the
+minigame loads. So each slot keeps its own file, Mario's ramp texture (1) copied in and turned.
 
 Testing them (a frame dump with `COMBINED_CHARACTERS=6767,COMBINED_MP2=2`; stderr names each file it swaps,
 "MP2's Mario's file 0x2A000B is Waluigi's"):

@@ -1246,17 +1246,20 @@ namespace {
             Character, // the file of the six of another character (MP2's numbering)
             Bubble,    // Day at the Races' bubble of another character, its head MP3's head picture
             Made,      // another character's model, textures of it MP3's (swaps) and colours of it turned (hues)
+            Recoloured, // each slot's own file, textures of it another character's (swaps) and turned (hues): a file
+                        // the minigame finds its parts in by names that differ by slot (Shell Shocked's shells)
         };
-        // Made: the model's `texture`th texture (BMP1, in the file's order) is MP3's model's `mp3_texture`th, pixels
-        // and colours (the two of one size and bits a pixel).
-        struct Swap { int texture, mp3_texture; };
-        // Made: the colours of the `texture`th texture's palette (-1: the model's own, COL1) of a hue from `from` to
+        // Made, Recoloured: the model's `texture`th texture (BMP1, in the file's order) is the `from_texture`th of
+        // MP3's model (Made) or of `character`'s file (Recoloured), pixels and colours (the two of one size and bits
+        // a pixel).
+        struct Swap { int texture, from_texture; };
+        // Made, Recoloured: the colours of the `texture`th texture's palette (-1: the model's own, COL1) of a hue from `from` to
         // `to` degrees (`from` below 0 for a span over red) are made hue `hue`, their saturation and value times
         // these. Greys (saturation under 0.2) stay.
         struct Hue { int texture, from, to, hue; float saturation, value; };
         struct Source {
             From from;
-            int character;              // Character, Bubble, Made: whose of the six
+            int character;              // Character, Bubble, Made, Recoloured: whose of the six
             uint16_t mp3_dir, mp3_file; // Mp3, Bubble: MP3's file; Made: MP3's model of the swaps
             std::span<const Swap> swaps{};
             std::span<const Hue> hues{};
@@ -1267,7 +1270,7 @@ namespace {
             uint16_t files[mp2::CHARACTERS]; // Mario's to DK's
             Source guest[2];                 // Waluigi's, Daisy's (MP3's 6, 7)
             std::vector<uint8_t> mp3[2]{};   // MP3's files, taken while MP3 runs (boot_mp2)
-            uint32_t entry[2]{};             // each guest's file, its offset from the dir's start; 0 none
+            uint32_t entry[2][mp2::CHARACTERS]{}; // each guest's file by slot, its offset from the dir's start; 0 none
         };
         // MP3's head pictures (dir 0x21, 0x08-0x0F by MP3's character, 18x18) are the layout of MP2's (dir 0x2A,
         // 16x16): Waluigi's 0x0E, Daisy's 0x0F.
@@ -1284,12 +1287,14 @@ namespace {
             { 0, 290, 350, 33, 1.15f, 1.35f },
             { 3, 290, 355, 33, 1.15f, 1.3f },
             { 3, 200, 235, 174, 1.0f, 1.0f },
-            { -1, 50, 70, 24, 0.9f, 0.95f },
+            { -1, 50, 70, 22, 0.95f, 0.8f },
             { -1, 200, 240, 174, 0.9f, 1.0f },
         };
         // Its shells: a ball each, one texture (1) of a ramp of the player's colour, Mario's red the one turned.
         // Wario's is purple (275-288) and DK's brown (17-33), so Waluigi's is a bluer violet and Daisy's a brighter
-        // orange than either.
+        // orange than either. The minigame finds a shell's parts by names that are the slot's ("ball2" in Luigi's),
+        // so each slot's file stays its own, Mario's texture in it (with another's names it crashes as it loads).
+        constexpr Swap SHELL_SWAPS[] = { { 1, 1 } };
         constexpr Hue WALUIGI_SHELL_HUES[] = { { 1, -20, 20, 262, 1.0f, 0.95f } };
         constexpr Hue DAISY_SHELL_HUES[] = { { 1, -20, 20, 35, 1.15f, 1.3f } };
         Set sets[] = {
@@ -1305,7 +1310,8 @@ namespace {
                 { { From::Made, 1, 0x08, 0xA0, WALUIGI_TANK_SWAPS, WALUIGI_TANK_HUES },
                   { From::Made, 2, 0x09, 0x00, DAISY_TANK_SWAPS, DAISY_TANK_HUES } } },
             { "Shell Shocked (shells)", 0x32, { 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11 },
-                { { From::Made, 0, 0, 0, {}, WALUIGI_SHELL_HUES }, { From::Made, 0, 0, 0, {}, DAISY_SHELL_HUES } } },
+                { { From::Recoloured, 0, 0, 0, SHELL_SWAPS, WALUIGI_SHELL_HUES },
+                  { From::Recoloured, 0, 0, 0, SHELL_SWAPS, DAISY_SHELL_HUES } } },
         };
 
         // On MP3's thread, MP3's ROM in place: MP3's files of theirs.
@@ -1314,7 +1320,8 @@ namespace {
             for (Set& s : sets) {
                 for (int g = 0; g < 2; g++) {
                     const Source& from = s.guest[g];
-                    const bool none = from.from == From::Character || (from.from == From::Made && from.swaps.empty());
+                    const bool none = from.from == From::Character || from.from == From::Recoloured
+                        || (from.from == From::Made && from.swaps.empty());
                     s.mp3[g] = none ? std::vector<uint8_t>{}
                         : guest_dirs::file_bytes(rom, guest_dirs::MP3_FS, from.mp3_dir, from.mp3_file);
                 }
@@ -1651,18 +1658,17 @@ namespace {
             c[2] = (uint8_t)std::lround(channel(1) * 255);
         }
 
-        // A Made file: `form` (another character's, decoded) with `from`'s swaps from MP3's model (`mp3`, as its file
-        // system holds it) and its hues, as a file of no compression; empty if a texture is not as expected.
-        std::vector<uint8_t> made(std::vector<uint8_t> form, const Source& from, const std::vector<uint8_t>& mp3) {
+        // A Made or Recoloured file: `form` (an MP2 character's, decoded) with `from`'s swaps from `model` (decoded:
+        // MP3's model, or another MP2 character's) and its hues, as a file of no compression; empty if a texture is
+        // not as expected.
+        std::vector<uint8_t> made(std::vector<uint8_t> form, const Source& from, const std::vector<uint8_t>& model) {
             size_t colour_chunk = 0;
             const std::vector<Texture> textures = form_textures(form, &colour_chunk);
             if (!from.swaps.empty()) {
-                std::vector<uint8_t> model = guest_dirs::uncompressed(mp3);
-                model.erase(model.begin(), model.begin() + std::min<size_t>(8, model.size()));
                 const std::vector<Texture> theirs = form_textures(model);
                 for (const Swap& s : from.swaps) {
-                    if ((size_t)s.texture >= textures.size() || (size_t)s.mp3_texture >= theirs.size()
-                        || !swap_texture(form, textures[s.texture], model, theirs[s.mp3_texture])) {
+                    if ((size_t)s.texture >= textures.size() || (size_t)s.from_texture >= theirs.size()
+                        || !swap_texture(form, textures[s.texture], model, theirs[s.from_texture])) {
                         return {};
                     }
                 }
@@ -1695,34 +1701,49 @@ namespace {
                     ours = ours && f < be32(rom, dir);
                 }
                 for (int g = 0; g < 2; g++) {
-                    s.entry[g] = 0;
                     const Source& from = s.guest[g];
-                    std::vector<uint8_t> file;
+                    // A file after the ROM, its offset from the dir's start; 0 if none.
+                    auto put = [&](const std::vector<uint8_t>& file) -> uint32_t {
+                        if (file.empty()) {
+                            return 0;
+                        }
+                        rom.resize((rom.size() + 15) & ~(size_t)15);
+                        const uint32_t entry = (uint32_t)(rom.size() - dir);
+                        rom.insert(rom.end(), file.begin(), file.end());
+                        return entry;
+                    };
+                    uint32_t entry = 0; // the guest's one file, for every slot
                     if (ours && from.from == From::Character) {
-                        s.entry[g] = be32(rom, dir + 4 + 4 * s.files[from.character]);
+                        entry = be32(rom, dir + 4 + 4 * s.files[from.character]);
                     }
                     else if (ours && from.from == From::Mp3) {
-                        file = s.mp3[g];
+                        std::vector<uint8_t> file = s.mp3[g];
                         guest_dirs::as_mp2_compression(file);
+                        entry = put(file);
                     }
                     else if (ours && from.from == From::Bubble) {
-                        file = bubble_with(mp2_file(rom, s.dir, s.files[from.character]), decoded(s.mp3[g]));
+                        entry = put(bubble_with(mp2_file(rom, s.dir, s.files[from.character]), decoded(s.mp3[g])));
                     }
-                    else if (ours && [&] { // DEBUG: remove
-                        const char* only = getenv("COMBINED_DEBUG_MADE");
-                        const char key = (strstr(s.minigames, "tanks") ? 'T' : 'S') + (g ? 32 : 0);
-                        return only == nullptr || strchr(only, key) != nullptr;
-                    }()) {
-                        file = made(mp2_file(rom, s.dir, s.files[from.character]), from, s.mp3[g]);
+                    else if (ours && from.from == From::Made) {
+                        std::vector<uint8_t> model;
+                        if (!from.swaps.empty()) {
+                            model = guest_dirs::uncompressed(s.mp3[g]);
+                            model.erase(model.begin(), model.begin() + std::min<size_t>(8, model.size()));
+                        }
+                        entry = put(made(mp2_file(rom, s.dir, s.files[from.character]), from, model));
                     }
-                    if (!file.empty()) {
-                        rom.resize((rom.size() + 15) & ~(size_t)15);
-                        s.entry[g] = (uint32_t)(rom.size() - dir);
-                        rom.insert(rom.end(), file.begin(), file.end());
+                    bool all = true;
+                    for (int c = 0; c < mp2::CHARACTERS; c++) {
+                        s.entry[g][c] = ours && from.from == From::Recoloured
+                            ? put(made(mp2_file(rom, s.dir, s.files[c]), from,
+                                  mp2_file(rom, s.dir, s.files[from.character])))
+                            : entry;
+                        all = all && s.entry[g][c] != 0;
                     }
-                    if (s.entry[g] == 0) {
+                    if (!all) {
                         fprintf(stderr, "[combined] MP2: no file of %s's for %s (a ROM not the US one?): the "
-                            "stand-in's plays\n", NAMES[6 + g], s.minigames);
+                            "stand-in's plays
+", NAMES[6 + g], s.minigames);
                     }
                 }
                 s.mp3[0].clear();
@@ -1737,11 +1758,11 @@ namespace {
                 const uint32_t dir = mp2::FS + be32(rom, mp2::FS + 4 + 4 * s.dir);
                 for (int c = 0; c < mp2::CHARACTERS; c++) {
                     const int g = stand_in[c] - 6;
-                    if (g < 0 || g > 1 || s.entry[g] == 0) {
+                    if (g < 0 || g > 1 || s.entry[g][c] == 0) {
                         continue;
                     }
                     for (int i = 0; i < 4; i++) {
-                        write(dir + 4 + 4 * s.files[c] + i, (uint8_t)(s.entry[g] >> (24 - 8 * i)));
+                        write(dir + 4 + 4 * s.files[c] + i, (uint8_t)(s.entry[g][c] >> (24 - 8 * i)));
                     }
                     fprintf(stderr, "[combined] MP2's %s's file 0x%02X%04X is %s's (%s)\n", NAMES[c], s.dir,
                         s.files[c], NAMES[6 + g], s.minigames);
