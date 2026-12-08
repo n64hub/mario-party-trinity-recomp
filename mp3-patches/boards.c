@@ -4549,7 +4549,8 @@ static const s16* const sl_roads[4] = { sl_road0, sl_road1, sl_road2, sl_road3 }
 static const s16 sl_let_off[4] = { 53, 61, 28, 55 };
 static const s16 sl_police_from[5] = { 10, 87, 30, 37, 40 }; // its ? spaces (landed on: 80110658's road 0, 80110674's 1)
 #define SL_CHASE_STEP 13
-static const s8 sl_ride_x[4] = { -5, 5, -10, 10 }; // each rider's place on the car (80111AB4), x and z alike
+static const s8 sl_ride_x[4] = { -5, 5, -10, 10 }; // each rider's place by the car (80111AB4), x and z alike: MP2 runs
+                                                    // them on the road there (8010FE08), not lifted, and not turned
 
 static Object* sl_snifit[2];
 static Object* sl_car[2]; // the car, and the car with its siren on, chased (MP2's 0x85, 0x86)
@@ -4796,7 +4797,7 @@ static void sl_police(s32 t) {
                     continue;
                 }
                 o->coords.x = car->coords.x + sl_ride_x[seat[p]] * PL_UNIT;
-                o->coords.y = car->coords.y + 10.0f * PL_UNIT;
+                o->coords.y = car->coords.y;
                 o->coords.z = car->coords.z + sl_ride_x[seat[p]] * PL_UNIT;
                 HuVecCopy3F(&o->rot, &car->rot);
             }
@@ -4820,6 +4821,7 @@ static void sl_police(s32 t) {
                 seat[p] = riders++;
                 mask |= 1 << p;
                 MBPlayerVibrate(p, 2);
+                MBPlayerMotionSet(p, 1, 2); // running with it, as MP2 sets its motion 1
                 combined_board_trace(55, p, road[j], j);
             }
         }
@@ -4833,6 +4835,9 @@ static void sl_police(s32 t) {
         sl_snifit_place(t);
     }
     for (p = 0; p < 4; p++) {
+        if (seat[p] >= 0) {
+            MBPlayerMotionSet(p, -1, 2);
+        }
         if (seat[p] >= 0 && space_place(sl_let_off[r], &link, &at)) {
             MBMoveMasuSet(p, link, at);
         }

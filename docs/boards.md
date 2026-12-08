@@ -383,7 +383,8 @@ two-way forks are MP3's.
   computer player sets one with 20 coins or more. The traps are bytes 12 and 13.
 - **The police car** (`SlPolice`): landing on one of the roads' ? spaces (10 and 87 on the first road, 30, 37 and 40
   on the second; MP2's own landing event there), the car runs down the road, and each player standing on it rides from
-  where it passes them to the road's end (space 53 or 28). With the road's trap set, the car runs on past the Snifit,
+  where it passes them to the road's end (space 53 or 28), running with it at MP2's places by the car (80111AB4:
+  on the road, not lifted onto it). With the road's trap set, the car runs on past the Snifit,
   who gives chase, to further (space 61 or 55), and the trap is taken up.
 - **The hub's fork** (`SlFork4`): at space 120 the player picks one of four ways with MP3's arrows (Chilly Waters'
   four-way window). A computer takes the way that is the shortest to the star.
