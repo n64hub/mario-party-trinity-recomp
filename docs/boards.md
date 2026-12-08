@@ -323,7 +323,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 
 | Variable | Effect |
 |---|---|
-| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it): `mp2-western-land` (1), `mp1-dk-jungle-adventure` (2), `mp1-peachs-birthday-cake` (3), `mp1-yoshis-tropical-island` (4) or `mp2-pirate-land` (5). |
+| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it): `mp2-western-land` (1), `mp1-dk-jungle-adventure` (2), `mp1-peachs-birthday-cake` (3), `mp1-yoshis-tropical-island` (4), `mp2-pirate-land` (5) or `mp2-space-land` (6). |
 | `COMBINED_BOARD_START=<space>` | Every player starts one space before that space. |
 | `COMBINED_BOARD_KEY=1` | Everyone starts holding a Skeleton Key. |
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |

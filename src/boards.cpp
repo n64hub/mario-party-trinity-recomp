@@ -19,7 +19,7 @@
 //
 //   COMBINED_BOARD   a guest board for every new party, for a test: its name (mp2-western-land,
 //                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island,
-//                    mp2-pirate-land) or its number (1 to 5); a party resumed from a save plays the board it
+//                    mp2-pirate-land, mp2-space-land) or its number (1 to 6); a party resumed from a save plays the board it
 //                    saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
@@ -140,6 +140,13 @@ namespace {
           0xE294, 0xE2A4, 7, 0xE364, 1, 0xE484, 0xE368, 2, 0xE488, 1,
           0x80107574, 0x8010A1B0, 0x80107DB4, 0x80108298, 9,
           { 0x80106C40, 0x80106F38 }, { 0x02, 0x04 }, { 0x0C, 0x08 } },
+        // MP2's overlay 0x45. Its event tables: its spaces', its own events' and its Boos'. Its Boos, banks and shop
+        // stand at the places its overlay draws them (D_80110E18, D_80110F38, D_80110F3C).
+        { "mp2-space-land", G_MP2, 0x2E0F30, 0x80102800, 67, 24,
+          { { 0x34D4, 0x34DC }, { 0x34E0, 0x34E8 }, { 0x34EC, 0x34F4 }, { 0, 0 } },
+          0xE534, 0xE544, 7, 0xE618, 2, 0xE738, 0xE61C, 2, 0xE73C, 1,
+          0x80107AE0, 0x8010A724, 0x80108320, 0x8010880C, 0xA,
+          { 0, 0 }, { 0, 0 }, { 0, 0 } },
     };
     constexpr int board_count = sizeof(boards) / sizeof(boards[0]);
 
