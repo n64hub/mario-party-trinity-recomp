@@ -30,6 +30,8 @@
 //   COMBINED_BOARD_BOMB   and the first player with a Bowser Bomb (Bowser walks from Baby Bowser's space at the round's
 //                         end)
 //   COMBINED_BOARD_BONUS  and MP3's Bonus on, so the board's hidden blocks are there
+//   COMBINED_BOARD_TOADS  and on an MP2 board, Bowser's Multiplying Toads' fake Toad at the start's Star place (with
+//                         COMBINED_BOARD_START there), the Star at the next place in the order
 //   COMBINED_MP1_OPTIONS, COMBINED_EVENT_BLOCK, COMBINED_MP1_BLOCK  an MP1 board's party options (mp1_options)
 
 #include <algorithm>
@@ -613,6 +615,8 @@ namespace {
     constexpr uint32_t SFX_ROOM = 0x2000; // what the sections may grow by: the heap's room, less a margin
     constexpr uint16_t guest_sounds[] = {
         0x0C, 0x0D, // Western Land: the direction block's forward and back
+        0x120, 0xE6, 0xEB, // an MP2 board's voices: Toad's, the Koopa bank's and shop's, Boo's (boards.c's guest_voices)
+        0x11E, 0x332, 0x36C, // Multiplying Toads: the fake Toad's offer, Bowser's word on it, the fake's smoke
         0x36D, 0x36E, 0x3AA, 0x3AB, 0x3AD, // Pirate Land: a Thwomp comes and goes, a cannon fires and hits, Sushi's splash
     };
     constexpr int guest_sound_count = sizeof(guest_sounds) / sizeof(guest_sounds[0]);
@@ -1334,17 +1338,19 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     }
     h(0x64C, g.game == combined_roms::MP1 ? 2 : 1);
     h(0x64E, (int16_t)(mp1_options(g.game == combined_roms::MP1) |
-        (std::getenv("COMBINED_BOARD_BONUS") != nullptr ? 0x4000 : 0))); // a test's: MP3's Bonus on
+        (std::getenv("COMBINED_BOARD_BONUS") != nullptr ? 0x4000 : 0) | // a test's: MP3's Bonus on
+        (std::getenv("COMBINED_BOARD_TOADS") != nullptr ? 0x8000 : 0))); // and MP2's fake Toad
     MEM_W(0x650, out) = g.base;
     MEM_W(0x654, out) = g.base + g.models;
     fprintf(stderr, "[combined] boards: %s: %zu events (%d joins, %d forks, %d stars, %d Boos, %d banks, %d shops, %d gates, %d its own)\n",
         b.name, events.size(), counts[MERGE], counts[SPLIT], counts[STAR], counts[BOO], counts[BANK], counts[SHOP],
         counts[GATE], counts[OWN]);
-    // The spaces of its Boos, banks and shops, where a test starts the players (COMBINED_BOARD_START)
+    // The spaces of its Boos, banks, shops and Stars, where a test starts the players (COMBINED_BOARD_START)
     std::string places;
     for (const Event& e : events) {
-        if (e.kind == BOO || e.kind == BANK || e.kind == SHOP) {
-            places += std::string(places.empty() ? "" : ", ") + (e.kind == BOO ? "Boo " : e.kind == BANK ? "bank " : "shop ") +
+        if (e.kind == BOO || e.kind == BANK || e.kind == SHOP || e.kind == STAR) {
+            places += std::string(places.empty() ? "" : ", ") +
+                (e.kind == BOO ? "Boo " : e.kind == BANK ? "bank " : e.kind == SHOP ? "shop " : "Star ") +
                 std::to_string(e.space);
         }
     }
