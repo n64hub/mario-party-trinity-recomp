@@ -35,14 +35,17 @@ from the three games' own recomps, each at its own pin.
   Bowser, so there Bowser hosts his own Chance Time instead: MP2's scene, played in MP2 as its minigames are, the
   Bomb's holder on the space, and the coins and Stars his blocks move go back to the board.
 - **MP2's and MP1's minigames in MP3's Mini-Game Room.** Each of Toad's shelves pages with L and R, from MP3's books
-  to MP2's and MP1's minigames of its kind, each page titled with its game's logo; Toad's counts include them. A guest's
+  to MP2's and MP1's minigames of its kind, a strip of the games' logo tabs naming the page (its game's lit, the pages
+  either side dim, a dot for each of a game's pages); Toad's counts include them. A guest's
   minigame opens there once it has come up in a party, and plays in its own game with the room's players and teams,
   its rules shown or skipped as picked, then back to the shelf. The guests' minigames that keep a record in their own
   game (a best time or distance) keep it here too, from a party or the room, and show it in their books.
 - **Board select with every board.** L and R flip between a page for each game: MP1's eight boards, MP2's six and
-  MP3's own, each page titled with its game's logo, each board with its own game's picture, name, difficulty and story read
-  from that game's ROM, in MP3's colours. A board not rebuilt in MP3 yet is dimmed and can't be picked. Duel's board
+  MP3's own, named by the same strip of logo tabs and coloured as its game (MP1's orange, MP2's green, MP3's blue), each
+  board with its own game's picture, name, difficulty and story read from that game's ROM. A board not rebuilt in MP3 yet is dimmed and can't be picked. Duel's board
   select stays MP3's.
+- **The combined game's own title**: MP3's title screen with MP3's MARIO PARTY lettering, a red, green and blue
+  1 2 3 in place of its 3 and a TRINITY ribbon, made from MP3's own logo as the program runs.
 - **Windows and Linux builds** of the one program, with all three games in each (below).
 - **Daisy and Waluigi in the guests, worked out**: MP1, MP2 and MP3 share their model and motion formats, so MP3's
   Daisy can play a guest minigame with Peach's motions and Waluigi with Luigi's (`docs/characters.md`).
@@ -50,6 +53,9 @@ from the three games' own recomps, each at its own pin.
   Its train is rebuilt as MP3 code: the stations' rides, the happening's run and the Hootenanny, with MP2's own text
   (`docs/boards.md`). Its ! space plays MP2's Chance Time and its Bowser space MP2's Bowser, each in MP2's own code,
   and its Boo and duels speak MP2's lines.
+- **MP2's Pirate Land as an MP3 board**, picked from board select's MP2 page, read from MP2's ROM as Western Land is.
+  Its Thwomps and their tolls, Sushi's ride across the sea and the pirates' cannons are rebuilt as MP3 code with MP2's
+  own text, portraits and sounds.
 - **MP1's DK's Jungle Adventure as an MP3 board**, picked from board select's MP1 page. It plays as in MP1, on its own map, spaces, paths and background, read from MP1's ROM, with its
   Whomps, coin gates and boulder rebuilt as MP3 code with MP1's text. Its Mushroom spaces give MP3's Mushroom or Poison
   Mushroom item and its Mini-Game spaces play MP3's Item roulette. Its music, its spaces' own look, and MP1's own Boo,
@@ -60,7 +66,7 @@ from the three games' own recomps, each at its own pin.
 In no set order, and without dates:
 
 - Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, and MP1's voices and names.
-- MP2's other boards and MP1's, rebuilt in MP3 as Western Land and DK's Jungle Adventure are.
+- MP2's other boards and MP1's, rebuilt in MP3 as Western Land, Pirate Land and DK's Jungle Adventure are.
 - The guests' minigames in MP3's other minigame modes.
 - The game's own look, once the rest is in.
 - Online play across the games.

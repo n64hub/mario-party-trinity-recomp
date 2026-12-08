@@ -58,8 +58,8 @@ group.
 ## Menus
 
 39. The menus grow out of MP3's own rather than separate screens, so it reads as one game (`docs/menus.md`).
-40. Board select: a page per game, each board with its own picture, name, difficulty and story, each page titled with its game's logo. Boards not rebuilt yet are dimmed. Party mode only; Duel keeps MP3's boards. ⚠ Flipping pages with L and R is a stand-in: how you move between games still needs a good design.
-41. Mini-Game Room: each of Toad's shelves also holds MP2's and MP1's minigames of its kind, on pages titled with each game's logo (L and R for now, as in 40). A guest minigame opens there once it has come up in a party.
+40. Board select: a page per game, each board with its own picture, name, difficulty and story, each page titled with its game's logo. Boards not rebuilt yet are dimmed. Party mode only; Duel keeps MP3's boards. L and R flip the pages, shown as a strip of the games' logo tabs (45).
+41. Mini-Game Room: each of Toad's shelves also holds MP2's and MP1's minigames of its kind, on pages titled with each game's logo, flipped with L and R as in 40. A guest minigame opens there once it has come up in a party.
 42. Guest minigames keep their own records in the room.
 43. The room pays nothing out, and Skip Rules skips a guest's explanation too.
 
@@ -69,12 +69,11 @@ group.
 
 ## Later
 
-45. The game's own look, beyond MP3's, comes last, shown with pictures first.
+45. The game's own look, beyond MP3's, chosen from pictures: the title is one MARIO PARTY name with a red, green and blue 1 2 3 badge and a TRINITY ribbon (title B). In the menus, the pages' games are a strip of logo tabs in place of the "L logo R" window: the page's game's tab big and lit in the middle, the pages before and after small and dim either side, L and R badges at the ends; and each game's pages take their own colour, MP1's orange, MP2's green, MP3's blue as MP3 has it (menus D). MP2's explanation and results screens keep MP2's look for now (19).
 46. Online play: every player switches to the same guest game on the same frame. ⚠ Waits on online play working in each game.
 47. Guest minigames in MP3's other minigame modes, beyond the Mini-Game Room: wanted, low priority, maybe after launch.
 
 ## Open questions
 
-- How you move between the games' pages in board select and the Mini-Game Room, in place of L and R (40, 41).
 - What MP2's explanation and results screens should look like in the end (19).
 - Whether the Bowser Bomb, and other items off their own game's boards, get a new effect there (29); if one does, more should.
