@@ -19,8 +19,8 @@
 //
 //   COMBINED_BOARD   a guest board for every new party, for a test: its name (mp2-western-land,
 //                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island,
-//                    mp2-pirate-land, mp1-warios-battle-canyon) or its number (1 to 6); a party resumed from a
-//                    save plays the board it saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
+//                    mp2-pirate-land, mp1-warios-battle-canyon, mp2-space-land) or its number (1 to 7); a party
+//                    resumed from a save plays the board it saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
 //   COMBINED_BOARD_COINS  and with 40 coins
@@ -149,6 +149,13 @@ namespace {
           0x3240, 0x3250, 7, 0x3290, 1, 0, 0, 0, 0, 0,
           0x800F9664, 0x800F93C8, 0, 0, 0xFFFF,
           { 0, 0 }, { 0, 0 }, { 0, 0 } },
+        // MP2's overlay 0x45. Its event tables: its spaces', its own events' and its Boos'. Its Boos, banks and shop
+        // stand at the places its overlay draws them (D_80110E18, D_80110F38, D_80110F3C).
+        { "mp2-space-land", G_MP2, 0x2E0F30, 0x80102800, 67, 24,
+          { { 0x34D4, 0x34DC }, { 0x34E0, 0x34E8 }, { 0x34EC, 0x34F4 }, { 0, 0 } },
+          0xE534, 0xE544, 7, 0xE618, 2, 0xE738, 0xE61C, 2, 0xE73C, 1,
+          0x80107AE0, 0x8010A724, 0x80108320, 0x8010880C, 0xA,
+          { 0x80106EC8, 0x801072D8 }, { 0x05, 0x13 }, { 0x0B, 0x10 } },
     };
     constexpr int board_count = sizeof(boards) / sizeof(boards[0]);
 
@@ -633,6 +640,9 @@ namespace {
         0x120, 0xE6, 0xEB, // an MP2 board's voices: Toad's, the Koopa bank's and shop's, Boo's (boards.c's guest_voices)
         0x11E, 0x332, 0x36C, // Multiplying Toads: the fake Toad's offer, Bowser's word on it, the fake's smoke
         0x36D, 0x36E, 0x3AA, 0x3AB, 0x3AD, // Pirate Land: a Thwomp comes and goes, a cannon fires and hits, Sushi's splash
+        // Space Land: the countdown ticks and runs out; Bowser holds his fire, fires, laughs; the beam charges and
+        // fires; the police car's siren, the Snifit's chase
+        0x3BF, 0x3CB, 0x125, 0x123, 0x122, 0x3C0, 0x3C1, 0x3BA, 0x3B9,
     };
     constexpr int guest_sound_count = sizeof(guest_sounds) / sizeof(guest_sounds[0]);
     int sfx_base = -1; // MP3's effect of guest_sounds[0], -1 without
