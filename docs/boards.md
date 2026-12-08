@@ -400,7 +400,8 @@ DK's Jungle Adventure for its Bowser space, `COMBINED_BOARD_START=31` with `COMB
 Cake for its Chance Time (its ! spaces are 31 and 51; Yoshi's Tropical Island's 14 and 45; DK's has none),
 `COMBINED_BOARD_START=10` on DK's for its Boo, and `COMBINED_EVENT_BLOCK` for the Event Block's three. Koopa at the
 start is passed from `COMBINED_BOARD_START=121` on DK's, `COMBINED_BOARD_START=84` on Peach's and `COMBINED_BOARD_START=71`
-on Yoshi's, and Bowser's visit from `COMBINED_BOARD_START=130` on DK's. A test gives the CPU players a Boo Bell by
+on Yoshi's, and Bowser's visit from `COMBINED_BOARD_START=130` on DK's, `COMBINED_BOARD_START=85` on Peach's (the
+lottery's detour) and `COMBINED_BOARD_START=74` on Yoshi's (the island the star isn't on at the start). A test gives the CPU players a Boo Bell by
 writing 11 (MP3's Boo Bell) into their first item slot once the board is up (`GwPlayer[i]` at 0x800D1108 + i * 0x38,
 its items at 0x18). A plan waits for
 MP1's scene by its overlay at 0x800F09F4 (0x01 Chance Time, 0x46 the Bowser space, 0x65 Boo, 0x60 Koopa, 0x45 Bowser,
