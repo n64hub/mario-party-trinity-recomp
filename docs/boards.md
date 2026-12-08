@@ -186,9 +186,10 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   changes and are given or taken by MP3's rules. MP1's scenes: Chance Time (overlay 0x01, the lander hitting the
   blocks); the Bowser space (0x46), all of MP1's Bowser: his coins, his Star, his Chance Time (Bowser hosting, the
   same trip on to 0x01) and his minigame, played in MP1 too (0x6F, its explanation, and the minigame), whose losers
-  pay him 10 to 50 coins, and where nobody loses he takes from the lander or everyone, as MP1's code does; Boo
+  pay him 10 to 50 coins, and where nobody loses he takes from the lander or everyone, as MP1's code does (a lander
+  with no coins he gives some); Boo
   (0x65), passed at a Boo place: his offer to steal coins from a rival or, for 50 coins, a Star; and the Event Block's
-  Koopa (0x60) and Bowser (0x45). It returns 0 where it wasn't played (MP1 not there), else 0x100, with 0x200 where the
+  Koopa (0x60), Boo (0x65 too) and Bowser (0x45). It returns 0 where it wasn't played (MP1 not there), else 0x100, with 0x200 where the
   Bowser space went on to Chance Time, and 0x400 with MP1's minigame number where it went to his minigame. Traced:
   27 a ! or Bowser space (the space, the player, its MP1 kind << 12 and what it returned), 41 a Boo place (the space,
   the player, what it returned, -1 under No Boo).
@@ -330,7 +331,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus`, `nokoopa` and `noboo`, separated by spaces (`-event` turns the Event Block off). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing on an MP1 board, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_MP1_BLOCK=plus` | Every plain roll on an MP1 board that block, where the options have it: `plus`, `minus`, `speed`, `slow` or `warp`. |
-| `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr (27 an MP1 ! or Bowser space, 30 the Event Block hidden, 31 found, 32 a dice block rolled, 33 done, 34 the Event Block's stand-in Boo: player, rival, coins; 40 a scene in `guest_scene`, 41 an MP1 Boo place). |
+| `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr (27 an MP1 ! or Bowser space, 30 the Event Block hidden, 31 found, 32 a dice block rolled, 33 done, 34 the Event Block's Boo where MP1's own can't play, MP3's stand-in: player, rival, coins; 40 a scene in `guest_scene`, 41 an MP1 Boo place). |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
@@ -342,6 +343,14 @@ with the coins to plant, `COMBINED_BOARD_START=81` to the lottery and `COMBINED_
 stderr: `COMBINED_BOARD_START=175` with `COMBINED_BOARD_COINS=1` brings Western Land's players to its first Boo.
 In MP2's Chance Time a human player walks under the blocks with the stick and hits them in any order, so a test's
 keys must walk both ways (the keyboard's stick is WASD): A alone stops the first block and leaves the others spinning.
+MP1's scenes on an MP1 board are tested the same way: `COMBINED_BOARD_START=52` with `COMBINED_BOARD_HAPPEN=1` on
+DK's Jungle Adventure for its Bowser space, `COMBINED_BOARD_START=31` with `COMBINED_BOARD_HAPPEN=1` on Peach's Birthday
+Cake for its Chance Time (its ! spaces are 31 and 51; Yoshi's Tropical Island's 14 and 45; DK's has none),
+`COMBINED_BOARD_START=10` on DK's for its Boo, and `COMBINED_EVENT_BLOCK` for the Event Block's three. A plan waits for
+MP1's scene by its overlay at 0x800F09F4 (0x01 Chance Time, 0x46 the Bowser space, 0x65 Boo, 0x60 Koopa, 0x45 Bowser);
+Bowser's minigame stops at its explanation (0x6F) for Start twice, and MP1's Chance Time blocks, as MP2's, are hit by
+walking under them. On an MP1 board the party's setup asks MP1's options after Bonus: the plan steps down to OK and
+presses A (`docs/menus.md`).
 
 ## Not done yet
 
