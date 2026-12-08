@@ -3578,6 +3578,445 @@ static void peach_setup(GuestBoard* g) {
     combined_board_trace(13, PEACH_LOTTERY, peach_owner(0), peach_goomba != NULL);
 }
 
+// ---- Wario's Battle Canyon's own (MP1's overlay at 0x248F00, its board's): five plateaus, four with a cannon at a
+// path's end that fires whoever passes it to another plateau, where the player sets the target, a space there, and
+// walks on from it; Bowser's plateau, whose cannon at its path's end fires to one of the four at random; the Fly Guy,
+// who for 10 coins carries the player to Bowser's plateau or brings another player here; and the swap (its ? spaces),
+// every cannon turning to another plateau. MP1's as MP3 code on MP3's rules, their text MP1's own. Its Koopa (a coin
+// bonus at the start) stays out, as DK's does; its Boo, Bowser's visit (his fare at his cannon) and its Chance Time and
+// Bowser spaces are MP1's own, not here yet: their hooks are traced (Bowser's visit is trace 30).
+#define WARIO_CANYON 6 // its boards[] number (src/boards.cpp)
+#define WBC_UNIT 5.0f
+// bit 0, the cannons' targets (MP1's GwCommon 0x72: 0 as at the start, 1 swapped); bit 1, a cannon fired this party
+// (MP1's flag 0x4F, its first firing's longer order). Cleared at the party's start with the rest of boardData.
+#define WBC_STATE ((u8)GwSystem.boardData.bytes[16])
+#define WBC_SET (WBC_STATE & 1)
+#define WBC_FIRED 2
+#define WBC_BOWSER_PLATEAU 4
+#define WBC_BOWSER_STAND 0x43 // Bowser's place, beside his cannon (space 94)
+#define WBC_FLY_GUY_STAND 0x3E
+#define WBC_FLY_GUY_FEE 10
+#define WBC_SHOT_SOUND 0x143
+#define WBC_JUMP_SOUND 0xB2
+#define WBC_LAND_SOUND 0xAC
+
+extern u16 D_800C9520_main[]; // each pad's buttons pressed this frame
+
+static const s16 wbc_cannon_at[4] = { 101, 90, 107, 103 };        // passing it fires that cannon
+static const s16 wbc_cannon_stand[4] = { 0x50, 0x3F, 0x56, 0x52 }; // its body (model 0xF, 0xE), D_800F9884
+static const s16 wbc_load[4] = { 0x4E, 0x4F, 0x4D, 0x4C };         // where a player climbs in, D_800F987C
+static const s16 wbc_barrel_at[4] = { 0x47, 0x49, 0x45, 0x46 };    // its barrel (model 0x43), D_800F988C
+static const s8 wbc_targets[2][4] = { { 1, 2, 3, 0 }, { 3, 0, 1, 2 } }; // the plateau each fires to
+static const s8 wbc_plateau_path[5] = { 2, 3, 8, 1, 0 };           // D_800F98A8, D_800F98B0
+static const s8 wbc_plateau_not[5] = { 4, 5, 6, 7, -1 };           // a path whose spaces it never lands on, D_800F98B4
+static const s16 wbc_plateau_mid[5] = { 97, 98, 95, 96, 100 };     // what the barrels aim at, D_800F98BC
+
+static Object* wbc_barrel[4];
+static Object* wbc_fly_guy;
+static Vec wbc_fly_guy_home;
+static Vec wbc_from;
+
+static s32 wbc_on_path(s16 space, s32 path) {
+    s32 i;
+
+    if (path < 0) {
+        return 0;
+    }
+    for (i = 0; i < D_80105218_shared_board[path].chainIndicies; i++) {
+        if (MBMasuLinkMasuIdGet(path, i) == space) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// A space a shot lands on: a blue, red or ? space of the plateau's path (MP1's types 1 to 3), off the path it avoids.
+static s32 wbc_landing(s32 plateau, s32 i) {
+    s16 space = MBMasuLinkMasuIdGet(wbc_plateau_path[plateau], i);
+    s32 type = MBMasuGet(space)->space_type;
+
+    return (type == 1 || type == 2 || type == 6) && !wbc_on_path(space, wbc_plateau_not[plateau]);
+}
+
+// The target (MP1's 0x7DCC): a marker hops among the plateau's landing spaces until the player presses A (a computer
+// player, after half a second), then flashes where it stopped. Returns that space's place on the plateau's path.
+static s32 wbc_target(s32 plateau) {
+    s32 cur = GwSystem.current_player_index;
+    s32 path = wbc_plateau_path[plateau];
+    s32 n = D_80105218_shared_board[path].chainIndicies;
+    s32 com = MBPlayerComCheck(cur);
+    s8 ok[64];
+    s32 count = 0;
+    s32 at;
+    s32 next;
+    s32 k;
+    Object* marker;
+    Vec scale;
+
+    for (k = 0; k < n && count < 64; k++) {
+        if (wbc_landing(plateau, k)) {
+            ok[count++] = k;
+        }
+    }
+    if (count == 0) {
+        return 0;
+    }
+    marker = guest_model(0x4B);
+    at = MBRand((f32)count);
+    wl_window(-1, 0x1CD);
+    for (k = 0;; k++) {
+        if (k % 3 == 0 && count > 1) {
+            next = MBRand((f32)(count - 1));
+            at = next >= at ? next + 1 : next;
+        }
+        if (marker != NULL) {
+            HuVecCopy3F(&marker->coords, wl_space(MBMasuLinkMasuIdGet(path, ok[at])));
+        }
+        if (k > 10 && (com ? k >= 30 : (D_800C9520_main[GwPlayer[cur].pad] & 0x8000) != 0)) {
+            break;
+        }
+        HuPrcVSleep();
+    }
+    MBDlgWinClose();
+    MBDlgWinKill();
+    HuAudFXPlay(WBC_JUMP_SOUND);
+    if (marker != NULL) {
+        HuVecCopy3F(&scale, &marker->scale);
+        for (k = 0; k < 40; k++) {
+            f32 s = (k & 4) ? 1.3f : 1.0f;
+
+            marker->scale.x = scale.x * s;
+            marker->scale.y = scale.y * s;
+            marker->scale.z = scale.z * s;
+            HuPrcVSleep();
+        }
+        MBModelKill(marker);
+    }
+    return ok[at];
+}
+
+// The current player's flight to a plateau: up from where they are (a barrel, or Bowser's cannon) with carrier (the
+// Fly Guy, or NULL) above them, the target set there, and down onto it; their walk goes on from there.
+static void wbc_fly(s32 plateau, Object* carrier) {
+    s32 cur = GwSystem.current_player_index;
+    Object* o = GwPlayer[cur].player_obj;
+    s32 path = wbc_plateau_path[plateau];
+    Vec* to;
+    s32 i;
+    s32 k;
+
+    HuVecCopy3F(&wbc_from, &o->coords);
+    wl_player_shown(cur, 1);
+    for (k = 1; k <= 20; k++) {
+        o->coords.y = wbc_from.y + k * (carrier != NULL ? 4.0f : 12.0f) * WBC_UNIT;
+        if (carrier != NULL) {
+            HuVecCopy3F(&carrier->coords, &o->coords);
+            carrier->coords.y += 25.0f * WBC_UNIT;
+        }
+        HuPrcVSleep();
+    }
+    wl_fade_out();
+    wl_player_shown(cur, 0);
+    if (carrier != NULL) {
+        MBModelDispOff(carrier);
+    }
+    MBCameraFocusModeSet(4);
+    MBCameraFocusVecSet(wl_space(wbc_plateau_mid[plateau]));
+    MBCameraPos3DSet(wl_space(wbc_plateau_mid[plateau]));
+    HuPrcSleep(5);
+    wl_fade_in();
+    i = wbc_target(plateau);
+    to = wl_space(MBMasuLinkMasuIdGet(path, i));
+    wl_player_shown(cur, 1);
+    if (carrier != NULL) {
+        MBModelDispOn(carrier);
+    }
+    for (k = 0; k <= 25; k++) {
+        f32 t = k / 25.0f;
+
+        o->coords.x = to->x;
+        o->coords.y = to->y + (1.0f - t * t) * 150.0f * WBC_UNIT;
+        o->coords.z = to->z;
+        if (carrier != NULL) {
+            HuVecCopy3F(&carrier->coords, &o->coords);
+            carrier->coords.y += 25.0f * WBC_UNIT;
+        }
+        HuPrcVSleep();
+    }
+    HuAudFXPlay(WBC_LAND_SOUND);
+    MBPlayerVibrate(cur, 3);
+    if (carrier != NULL) {
+        for (k = 1; k <= 20; k++) {
+            carrier->coords.y += 8.0f * WBC_UNIT;
+            HuPrcVSleep();
+        }
+        HuVecCopy3F(&carrier->coords, &wbc_fly_guy_home);
+    }
+    combined_board_trace(28, plateau, MBMasuLinkMasuIdGet(path, i), cur);
+    MBMoveMasuSet(cur, path, i);
+    // The camera back on the player under a fade, as the other boards' events cut it: a bare cut draws one frame
+    // with the board's background already moved and its spaces not yet.
+    wl_fade_out();
+    wl_camera_back();
+    wl_fade_in();
+}
+
+// A cannon (its path's end, or space 101, passed): the player climbs in and is fired to its plateau, where they set
+// the target. The party's first firing has MP1's longer order (its 0x1CC, which MP1's first firing shows).
+static void WbcCannon(void) {
+    s32 cur = GwSystem.current_player_index;
+    Object* o = GwPlayer[cur].player_obj;
+    s16 space = MBMasuCurGet();
+    s32 c;
+    Vec in;
+
+    for (c = 0; c < 4 && wbc_cannon_at[c] != space; c++) {
+    }
+    if (c == 4 || cur >= 4) {
+        return;
+    }
+    dk_turn_to(wbc_cannon_stand[c]);
+    wl_say(-1, (WBC_STATE & WBC_FIRED) ? 0x1CE : 0x1CC);
+    GwSystem.boardData.bytes[16] = WBC_STATE | WBC_FIRED;
+    HuAudFXPlay(WBC_JUMP_SOUND);
+    wl_jump(o, wl_space(wbc_load[c]), 15, 10.0f * WBC_UNIT);
+    HuVecCopy3F(&in, wbc_barrel[c] != NULL ? &wbc_barrel[c]->coords : wl_space(wbc_barrel_at[c]));
+    wl_jump(o, &in, 15, 15.0f * WBC_UNIT);
+    wl_player_shown(cur, 0);
+    HuPrcSleep(20);
+    HuAudFXPlay(WBC_SHOT_SOUND);
+    MBPlayerVibrate(cur, 3);
+    wbc_fly(wbc_targets[WBC_SET][c], NULL);
+    dk_turn_back();
+}
+
+// Bowser's cannon (space 94, passed): MP1's Bowser takes his fare there first (its overlay 0x53, a hook), then fires
+// the player to one of the other four plateaus, at random.
+static void WbcBowser(void) {
+    s32 cur = GwSystem.current_player_index;
+
+    if (cur >= 4) {
+        return;
+    }
+    combined_board_trace(30, MBMasuCurGet(), cur, GwPlayer[cur].coin);
+    dk_turn_to(WBC_BOWSER_STAND);
+    mp1_say(CHAR_BOWSER, 0x1D4);
+    HuAudFXPlay(WBC_SHOT_SOUND);
+    MBPlayerVibrate(cur, 3);
+    wbc_fly(rand8() & 3, NULL);
+    dk_turn_back();
+}
+
+// MP1's message with its choices (each after 0x0A 0x0E 0x0C), those not in keep left out, and MP1's 0x11 to 0x15 in
+// them (its choices' own marks, by which it greys one out) too.
+static void wbc_choices_text(s32 id, u32 keep) {
+    char* in;
+    char* out;
+    s32 choice = -1;
+    s32 skip = 0;
+
+    combined_board_message(id, wl_text);
+    for (in = out = wl_text; *in != 0; in++) {
+        u8 c = *in;
+
+        if (c == 0x0A && in[1] == 0x0E && in[2] == 0x0C) {
+            choice++;
+            skip = !((keep >> choice) & 1);
+        }
+        if (c >= 0x11 && c <= 0x15) {
+            continue;
+        }
+        if (!skip) {
+            *out++ = c;
+        }
+    }
+    *out = 0;
+}
+
+static s32 wbc_ask(s32 cpu, s32 ins0, s32 ins1, s32 ins2) {
+    s32 ret;
+
+    MBDlgWinInsertCreate(-1, (s32)wl_text, ins0, ins1, ins2, 0, 0);
+    ret = MB1Ev_YesNoChoiceGet((DecisionTreeNonLeafNode*)2, cpu);
+    MBDlgWinClose();
+    MBDlgWinKill();
+    return ret;
+}
+
+// The Fly Guy (space 89, passed): for 10 coins, a ride to Bowser's plateau, set down where the player sets the target,
+// or another player brought to the space before this one. MP3's window can't grey a choice out, so without 10 coins
+// the paid ones are left out of the list. A computer player takes nothing, as MP1's does.
+static void WbcFlyGuy(void) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    s32 paid = me->coin >= WBC_FLY_GUY_FEE;
+    s32 nothing = paid ? 2 : 0;
+    s32 others[3];
+    s32 n = 0;
+    s32 ret;
+    s32 who;
+    s32 p;
+
+    if (cur >= 4) {
+        return;
+    }
+    dk_turn_to(WBC_FLY_GUY_STAND);
+    while (1) {
+        wbc_choices_text(0x1C7, paid ? 0xF : 0xC);
+        ret = wbc_ask(nothing, me->chr + 0x1C00, 0, 0);
+        if (ret != nothing + 1) {
+            break;
+        }
+        MB1_MapScroll();
+    }
+    combined_board_trace(35, MBMasuCurGet(), paid ? ret : ret + 2, me->coin);
+    if (ret == nothing || ret < 0 || ret > nothing) {
+        wl_say(-1, 0x1CB);
+        dk_turn_back();
+        return;
+    }
+    if (ret == 0) {
+        mp1_coins(cur, -WBC_FLY_GUY_FEE);
+        wl_say(-1, 0x1C8);
+        if (wbc_fly_guy != NULL) {
+            Vec above;
+
+            HuVecCopy3F(&above, &me->player_obj->coords);
+            above.y += 25.0f * WBC_UNIT;
+            wl_jump(wbc_fly_guy, &above, 20, 10.0f * WBC_UNIT);
+        }
+        wbc_fly(WBC_BOWSER_PLATEAU, wbc_fly_guy);
+        dk_turn_back();
+        return;
+    }
+    for (p = 0; p < 4; p++) {
+        if (p != cur) {
+            others[n++] = p;
+        }
+    }
+    while (1) {
+        combined_board_message(0x1C9 | 0x10000, wl_text);
+        who = wbc_ask(rand8() % 3, GwPlayer[others[0]].chr + 0x1C00, GwPlayer[others[1]].chr + 0x1C00,
+                      GwPlayer[others[2]].chr + 0x1C00);
+        if (who != 3) {
+            break;
+        }
+        MB1_MapScroll();
+    }
+    if (who < 0 || who > 2) {
+        who = 0;
+    }
+    who = others[who];
+    mp1_coins(cur, -WBC_FLY_GUY_FEE);
+    wl_say(-1, 0x1CA);
+    if (wbc_fly_guy != NULL) {
+        for (p = 1; p <= 20; p++) {
+            wbc_fly_guy->coords.y += 8.0f * WBC_UNIT;
+            HuPrcVSleep();
+        }
+    }
+    wl_fade_out();
+    MBMoveMasuSet(who, me->clink, me->cidx > 0 ? me->cidx - 1 : 0);
+    MBPlayerPosFixSet(who, 0);
+    if (wbc_fly_guy != NULL) {
+        HuVecCopy3F(&wbc_fly_guy->coords, &wbc_fly_guy_home);
+    }
+    HuPrcSleep(10);
+    wl_fade_in();
+    combined_board_trace(35, who, me->clink, me->cidx);
+    HuPrcSleep(20);
+    dk_turn_back();
+}
+
+// The swap (its ? spaces): the cannons turn to their other targets.
+static void wbc_happening(void) {
+    Vec view;
+    Vec aim[4];
+    f32 turn[4];
+    s32 c;
+    s32 k;
+
+    GwSystem.boardData.bytes[16] = WBC_STATE ^ 1;
+    combined_board_trace(29, MBMasuCurGet(), WBC_SET, 0);
+    wl_fade_out();
+    view.x = view.y = view.z = 0.0f;
+    for (c = 0; c < 4; c++) {
+        Vec* at = wl_space(wbc_barrel_at[c]);
+
+        view.x += at->x * 0.25f;
+        view.y += at->y * 0.25f;
+        view.z += at->z * 0.25f;
+    }
+    MBCameraFocusModeSet(4);
+    MBCameraFocusVecSet(&view);
+    MBCameraPos3DSet(&view);
+    HuPrcSleep(5);
+    wl_fade_in();
+    HuPrcSleep(20);
+    for (c = 0; c < 4; c++) {
+        turn[c] = 0.0f;
+        if (wbc_barrel[c] == NULL) {
+            continue;
+        }
+        HuVecCopy3F(&aim[c], &wbc_barrel[c]->rot);
+        MBVecDirGet(wl_space(wbc_plateau_mid[wbc_targets[WBC_SET][c]]), &wbc_barrel[c]->coords, &aim[c]);
+        turn[c] = aim[c].y - wbc_barrel[c]->rot.y;
+        while (turn[c] > 180.0f) {
+            turn[c] -= 360.0f;
+        }
+        while (turn[c] < -180.0f) {
+            turn[c] += 360.0f;
+        }
+    }
+    HuAudFXPlay(WBC_JUMP_SOUND);
+    for (k = 0; k < 30; k++) {
+        for (c = 0; c < 4; c++) {
+            if (wbc_barrel[c] != NULL) {
+                wbc_barrel[c]->rot.y += turn[c] / 30.0f;
+            }
+        }
+        HuPrcVSleep();
+    }
+    for (c = 0; c < 4; c++) {
+        if (wbc_barrel[c] != NULL) {
+            HuVecCopy3F(&wbc_barrel[c]->rot, &aim[c]);
+        }
+    }
+    wl_say(-1, 0x1C6);
+    wl_fade_out();
+    wl_camera_back();
+    wl_fade_in();
+}
+
+static void wario_setup(GuestBoard* g) {
+    Object* o;
+    s32 c;
+
+    for (c = 0; c < 4; c++) {
+        o = guest_model((c & 1) ? 0xE : 0xF);
+        if (o != NULL) {
+            HuVecCopy3F(&o->coords, wl_space(wbc_cannon_stand[c]));
+        }
+        wbc_barrel[c] = dk_model(0x43, 0.8f);
+        if (wbc_barrel[c] != NULL) {
+            HuVecCopy3F(&wbc_barrel[c]->coords, wl_space(wbc_barrel_at[c]));
+            MBVecDirGet(wl_space(wbc_plateau_mid[wbc_targets[WBC_SET][c]]), &wbc_barrel[c]->coords,
+                        &wbc_barrel[c]->rot);
+        }
+    }
+    o = guest_model(0x3B);
+    if (o != NULL) {
+        HuVecCopy3F(&o->coords, wl_space(WBC_BOWSER_STAND));
+    }
+    HuVecCopy3F(&wbc_fly_guy_home, wl_space(WBC_FLY_GUY_STAND));
+    wbc_fly_guy = guest_model(0x10);
+    if (wbc_fly_guy != NULL) {
+        HuVecCopy3F(&wbc_fly_guy->coords, &wbc_fly_guy_home);
+    }
+    guest_happening = wbc_happening;
+    combined_board_trace(13, WBC_STATE, wbc_barrel[0] != NULL, wbc_fly_guy != NULL);
+}
+
 // ---- Pirate Land's own (MP2's overlay 0x41, its board's): two Thwomps, each at a fork it guards, which a player passes
 // paying more than its toll (the toll then what was paid); Sushi the shark's ride, landing on one of three spaces, to
 // the next; and its ? spaces' happening, by the space: the pirates' cannons, firing at whoever stands along the shore
@@ -4055,6 +4494,21 @@ static void (*guest_own_event(u32 fn))(void) {
                 return PeachLottery;
         }
     }
+    if (guest_read == WARIO_CANYON) {
+        // The routines MP1 runs after an overlay (space 101's second, Bowser's cannon's, the Fly Guy's) are left
+        // out: these do the whole event. Its ? spaces' are its happening (wbc_happening).
+        switch (fn) {
+            case 0x800F8B54:
+            case 0x800F8C08:
+            case 0x800F8C48:
+            case 0x800F8C88:
+                return WbcCannon;
+            case 0x800F8CC8:
+                return WbcBowser;
+            case 0x800F8D48:
+                return WbcFlyGuy;
+        }
+    }
     return NULL;
 }
 
@@ -4428,6 +4882,9 @@ static void guest_object_setup(GuestBoard* g) {
     }
     if (guest_read == PEACH_CAKE) {
         peach_setup(g);
+    }
+    if (guest_read == WARIO_CANYON) {
+        wario_setup(g);
     }
     if (guest_read == PIRATE_LAND) {
         pirate_land_setup(g);

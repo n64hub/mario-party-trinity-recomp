@@ -3,7 +3,8 @@
 The combined program plays MP2's and MP1's boards as MP3 boards: MP3's party, items, characters and rules, on the
 other game's map, spaces, paths, look and music, with the board's own events rebuilt as MP3 code. An MP1 board plays
 as it did in MP1, with its own events and spaces, items being the one thing added: no shop or bank is, and MP3's Boo,
-Bowser and Chance Time stay off it: its own play, in MP1. Western Land (MP2) and DK's Jungle Adventure (MP1) are done;
+Bowser and Chance Time stay off it: its own play, in MP1. Western Land and Pirate Land (MP2), and DK's Jungle Adventure,
+Peach's Birthday Cake, Yoshi's Tropical Island and Wario's Battle Canyon (MP1) are done;
 this is how they are put together, for the boards after them.
 
 Nothing of a ROM is in the repo. Everything of the guest board (its map, its models, its background, its music, its
@@ -245,7 +246,8 @@ State a board keeps across turns goes in `GwSystem.boardData`. It is saved with 
 Chilly uses bytes 0 to 3. A guest board's own take the bytes below byte 17, and one board plays at a time, so they can
 share: Western Land keeps its train's station in byte 16, DK's Jungle Adventure its Whomps' sides, Peach's Birthday
 Cake its Flower Lottery, and its plants' owners in bytes 10 to 15 (3 bits each), Yoshi's Tropical Island its two
-tolls in bytes 12 and 13 and its star's island in byte 14, Pirate Land its Thwomps' tolls in bytes 12 and 13. An MP1 board keeps its Event Block's space (plus one) in
+tolls in bytes 12 and 13 and its star's island in byte 14, Pirate Land its Thwomps' tolls in bytes 12 and 13,
+Wario's Battle Canyon its cannons' targets in byte 16. An MP1 board keeps its Event Block's space (plus one) in
 bytes 6 and 7 and the party's MP1 options in byte 8. Byte 17, the last, is which board the party plays
 (`GUEST_SAVE_BYTE`): `MB1_SaveInit` writes it at a new party's start (0x80 with the guest's number, 0x80 alone for
 Chilly itself), and `guest_board()` plays the board it names, so a party resumed after the program restarts is on its
@@ -330,6 +332,24 @@ as on Western Land.
   63, or 25 and 47), that cannon fires at each of its shore's spaces a player stands on, and every player there is
   knocked back to the start.
 
+### Wario's Battle Canyon
+
+Its own events, as in MP1, with MP1's text. Five plateaus, four with a cannon between them and the next, and Bowser's
+in the middle. Its Chance Time and Bowser spaces and its Boo are MP1's own, played in MP1 (above). Its Koopa and the
+fare Bowser takes at his plateau aren't here yet: they are left as hooks (Bowser's fare is trace 30).
+
+- **Cannons** (`WbcCannon`): four, at spaces 101, 90, 107 and 103. Passing one, the player jumps in and is fired to
+  another plateau: the cannon's target, one of two sets the ? spaces swap between. The player picks the landing space
+  on that plateau with A as a marker hops over its spaces (`wbc_target`; a computer player after half a second), from
+  its blue, red and ? spaces off the paths back to the cannons, as MP1 picks them (trace 28: the plateau, the space).
+  The first firing of a party says MP1's first orders, the later ones its short ones.
+- **Bowser's cannon** (`WbcBowser`): at 94, on Bowser's plateau, it fires the player to any of the four (trace 30 before).
+- **The Fly Guy** (`WbcFlyGuy`): passing 89, a player with 10 coins can pay him to fly them to Bowser's plateau, or to
+  bring another player to their space (trace 35: the player, the choice). MP3's window can't grey a choice out, so
+  without 10 coins the paid ones are left out of the list. A computer player says no.
+- **The target swap** (`wbc_happening`): on a ? space, the four cannons turn to their other targets (trace 29).
+  Byte 16 keeps which set they aim at (bit 0) and whether a cannon has fired yet (bit 1).
+
 ## Board select
 
 Board select has a page for each game, MP1's first, flipped with L and R, and a window over the picture naming the
@@ -357,7 +377,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 
 | Variable | Effect |
 |---|---|
-| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it): `mp2-western-land` (1), `mp1-dk-jungle-adventure` (2), `mp1-peachs-birthday-cake` (3), `mp1-yoshis-tropical-island` (4) or `mp2-pirate-land` (5). |
+| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it): `mp2-western-land` (1), `mp1-dk-jungle-adventure` (2), `mp1-peachs-birthday-cake` (3), `mp1-yoshis-tropical-island` (4), `mp2-pirate-land` (5) or `mp1-warios-battle-canyon` (6). |
 | `COMBINED_BOARD_START=<space>` | Every player starts one space before that space. |
 | `COMBINED_BOARD_KEY=1` | Everyone starts holding a Skeleton Key. |
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |
@@ -376,7 +396,7 @@ waiting players on space 53, on the track of Western Land's first station, for t
 DK's Jungle Adventure, `COMBINED_BOARD_START=116` with `COMBINED_BOARD_COINS=1` brings the players to the first Whomp.
 On Peach's Birthday Cake, `COMBINED_BOARD_START=12` with `COMBINED_BOARD_COINS=1` brings them among the plants' spaces
 with the coins to plant, `COMBINED_BOARD_START=81` to the lottery and `COMBINED_BOARD_START=80` to the star. On Yoshi's Tropical Island,
-`COMBINED_BOARD_START=72` brings them to the first Thwomp. On Pirate Land, `COMBINED_BOARD_START=120` with `COMBINED_BOARD_COINS=1` brings them to its first Thwomp, and with `COMBINED_BOARD_HAPPEN=1` a test's ? space plays the nearest of the board's own: `COMBINED_BOARD_START=1` Sushi's ride from space 3 and then the first cannon, `COMBINED_BOARD_START=29` the ride from 29, `COMBINED_BOARD_START=25` the second cannon. The board's load names its Boos', banks' and shops' spaces on
+`COMBINED_BOARD_START=72` brings them to the first Thwomp. On Pirate Land, `COMBINED_BOARD_START=120` with `COMBINED_BOARD_COINS=1` brings them to its first Thwomp, and with `COMBINED_BOARD_HAPPEN=1` a test's ? space plays the nearest of the board's own: `COMBINED_BOARD_START=1` Sushi's ride from space 3 and then the first cannon, `COMBINED_BOARD_START=29` the ride from 29, `COMBINED_BOARD_START=25` the second cannon. On Wario's Battle Canyon, `COMBINED_BOARD_START=101` brings them to the first cannon (with `COMBINED_BOARD_HAPPEN=1`, the ? space at 41 past its landing swaps the targets), `94` to Bowser's, and `89` with `COMBINED_BOARD_COINS=1` to the Fly Guy. The board's load names its Boos', banks' and shops' spaces on
 stderr: `COMBINED_BOARD_START=175` with `COMBINED_BOARD_COINS=1` brings Western Land's players to its first Boo.
 In MP2's Chance Time a human player walks under the blocks with the stick and hits them in any order, so a test's
 keys must walk both ways (the keyboard's stick is WASD): A alone stops the first block and leaves the others spinning.
@@ -398,11 +418,11 @@ presses A (`docs/menus.md`).
   still, and MP2's Boo floats in and fades as MP3's does.
 - Baby Bowser isn't drawn on an MP2 board (Bowser appears on his space when a Bomb goes off); the fake Toad's Baby
   Bowser is gone after his line, where MP2 leaves him standing at his place.
-- An MP1 board's Koopa and Bowser's visit (DK's, Peach's detour, Yoshi's Bowser place): MP1's own, left as hooks. MP3's
+- An MP1 board's Koopa and Bowser's visit (DK's, Peach's detour, Yoshi's Bowser place, Wario's Bowser fare): MP1's own, left as hooks. MP3's
   Boo Bell does nothing on an MP1 board. An MP1 board's windows show no portrait.
 - MP1's party options' rows are MP3's choice window, not MP1's options screen. The Event
   Block and the dice blocks look like MP3's blocks, not MP1's.
-- MP2's other boards and MP1's other six each need their `BoardEntry` and their own events; a board's slot is dimmed
+- MP2's other boards and MP1's other four each need their `BoardEntry` and their own events; a board's slot is dimmed
   until then.
 - Peach's Birthday Cake's plants are MP1's model with no growing or biting motion of its own: the plant is scaled up
   as it grows and jumps at the player it robs.
