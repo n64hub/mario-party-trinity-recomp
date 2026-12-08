@@ -128,11 +128,11 @@ namespace {
           0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
           0x800F76FC, 0, 0, 0, 0xFFFF,
           { 0, 0 }, { 0, 0 }, { 0, 0 }, { 80 }, { 68 } },
-        // MP1's overlay 0x38. Its event tables: its spaces' and its Boo's (its Koopa's, a coin bonus, stays out, as
-        // DK's). Its star has two places, one on each island (its overlay sets their types itself; none in a list), each
+        // MP1's overlay 0x38. Its event tables: its spaces', its Koopa's and its Boo's (Bowser's is at its islands'
+        // places, its spaces'). Its star has two places, one on each island (its overlay sets their types itself; none in a list), each
         // with Toad's or Bowser's stand beside it (D_800F8058). Its Boo stands where its overlay draws it (an immediate).
         { "mp1-yoshis-tropical-island", G_MP1, 0x246DF0, 0x800F65E0, 71, 18,
-          { { 0x078C, 0x0794 }, { 0x07C4, 0x07CC }, { 0, 0 }, { 0, 0 } },
+          { { 0x078C, 0x0794 }, { 0x07A8, 0x07B0 }, { 0x07C4, 0x07CC }, { 0, 0 } },
           0, 0x1A78, 2, 0x0C1A, 1, 0, 0, 0, 0, 0,
           0, 0x800F7EF4, 0, 0, 0xFFFF,
           { 0, 0 }, { 0, 0 }, { 0, 0 }, { 74, 76 } },
@@ -142,8 +142,8 @@ namespace {
           0xE294, 0xE2A4, 7, 0xE364, 1, 0xE484, 0xE368, 2, 0xE488, 1,
           0x80107574, 0x8010A1B0, 0x80107DB4, 0x80108298, 9,
           { 0x80106C40, 0x80106F38 }, { 0x02, 0x04 }, { 0x0C, 0x08 } },
-        // MP1's overlay 0x39. Its event tables: its spaces' and its Boo's (its Koopa's, a coin bonus, stays out, as
-        // DK's). Its star's seven places (D_800F9820) and their Toads (D_800F9830) are listed; its Boo stands at
+        // MP1's overlay 0x39. Its event tables: its spaces' and its Boo's (its Koopa's, a coin bonus, not read yet;
+        // DK's, Peach's and Yoshi's are MP1's scene). Its star's seven places (D_800F9820) and their Toads (D_800F9830) are listed; its Boo stands at
         // D_800F9870.
         { "mp1-warios-battle-canyon", G_MP1, 0x248F00, 0x800F65E0, 72, 27,
           { { 0x0BE4, 0x0BEC }, { 0x0C1C, 0x0C24 }, { 0, 0 }, { 0, 0 } },
