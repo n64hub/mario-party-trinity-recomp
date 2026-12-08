@@ -235,6 +235,7 @@ The minigame's end puts the entry back.
 | 0x2A 0x0B-0x10 | Move to the Music, Toad Bandstand, Handcar Havoc (their tables at ROM 0x160388, 0x1A3EB4, 0x190DE8) | 16x16 4-bit heads, no outline | MP3's 0x21 0x0F and 0x0E as they are: 18x18, the same format and layout, with MP3's dark outline (their content fills all 18 rows, so they are not cut down) |
 | 0x1B 0x0B-0x10 | Day at the Races | a 32x32 head in a coloured bubble | made at the ROM's load: Peach's bubble with MP3's Daisy head, Luigi's with MP3's Waluigi head |
 | 0x31 0x36-0x3B | Face Lift | each character's glove (Luigi's white, Peach's long) | Peach's glove for Daisy, Luigi's for Waluigi |
+| 0x2D 0x1B-0x20 | Speed Hockey | each character's car: a small posed body (head, torso, gloves, shoes) in their low model's textures | made at the ROM's load: Peach's car with MP3's Daisy's textures, Wario's with Waluigi's face, colours and cap |
 
 Day at the Races' bubbles (`bubble_with`): a bubble's own colours are those of its top and bottom four rows. Its ring
 is what a flood from the clear border reaches through those colours; everything else, the old head, becomes the
@@ -242,9 +243,23 @@ bubble's inside colour (its pixel at 3, h/2), keeping the head's bounding box. M
 centred on that box, in the palette slots the bubble does not use, its colours merged pairwise, the closest first,
 until they fit (Luigi's bubble is 4-bit, 16 colours; Peach's 8-bit). The file is written uncompressed.
 
+Speed Hockey's cars (`daisy_car`, `waluigi_car`) are each character's MP2 low model's textures on a body of the car's
+own, so a guest's is the car of the one who looks the most like them, rebuilt chunk by chunk (FORM's layout is in the
+code) and written uncompressed:
+- Daisy: Peach's car (0x1D). Each texture becomes MP3's Daisy low model's (dir 9 file 3, which has Peach's layout) of
+  the same size: face, crown, dress. The 4x32 strip, the gloves' and dress's, stays Peach's with her pink made Daisy's
+  yellow, as Daisy's strip has skin where the car has gloves. The hair's three COL1 yellows become her auburn, and what
+  of the hair hangs below the face is pressed up to 15%, a bob.
+- Waluigi: Wario's car (0x1F). Its face becomes MP3's Waluigi low model's (dir 8 file 0xA2, texture 0x1F), its rows
+  stretched so his eyes and teeth sit where Wario's do. Its body texture's yellows and purples become his purples, the
+  shoes orange and the gloves' marks white, and the cap's W his Γ. Both halves of the cap's front sample the same
+  pixels, the W's right half mirrored, so those rows are copied into the texture's unused top rows and the front's
+  right-half faces made to sample the copy; each half then gets its half of his emblem (from his body texture 0x1D).
+
 Testing them (a frame dump with `COMBINED_CHARACTERS=6767,COMBINED_MP2=2`; stderr names each file it swaps,
 "MP2's Mario's file 0x2A000B is Waluigi's"):
-- Move to the Music (1 vs 3), Toad Bandstand and Handcar Havoc (2 vs 2): `COMBINED_MP2_MINIGAME=` the one's ID. MP3
+- Move to the Music (1 vs 3), Toad Bandstand, Handcar Havoc and Speed Hockey (2 vs 2): `COMBINED_MP2_MINIGAME=` the
+  one's ID (Speed Hockey 0x20: its explanation is 0x800FA63C = 0x60, as for every ID from 30 up). MP3
   picks the kind from the status boxes' colours (`mbStatusData[i].spaceType`, 0x801057E0 + i * 0x6C + 4, the
   colour a landing copies from `GwPlayer[i].color`), so a plan forces a 2 vs 2 by poking those words to 0x01000000,
   0x01000000, 0x02000000, 0x02000000 every 0.5 s through the last player's turn (`GwSystem.current_player_index`,
@@ -254,9 +269,9 @@ Testing them (a frame dump with `COMBINED_CHARACTERS=6767,COMBINED_MP2=2`; stder
   COMBINED_BOARD_HAPPEN=1` (a Battle space) and `COMBINED_ROULETTE=2:0x0B/2:0x0B/...` (or 0x0C), one per roulette slot, eight.
 
 Not done yet, each its own work: Shell Shocked's tanks (0x32 0x05-0x0A, the faces in their textures) and coloured
-shells (0x32 0x0C-0x11), Speed Hockey's cars (0x2D 0x1B-0x20, low-poly character models) and Bowl Over's pins
-(0x1E 0x12-0x17, low-poly models with one shared colour strip; its table reorders them 12, 13, 15, 16, 17, 14). Those
-need MP3-made models of Daisy and Waluigi in the minigame's style, so they play the stand-in's.
+shells (0x32 0x0C-0x11), and Bowl Over's pins (0x1E 0x12-0x17, low-poly models with one shared colour strip; its table
+reorders them 12, 13, 15, 16, 17, 14). Those need models of Daisy and Waluigi in the minigame's style (Speed Hockey's
+way may do: the nearest character's, retextured), so they play the stand-in's.
 
 Not a character's: Coffin Congestion's 0x13 0x05-0x0A, dirs 0x14, 0x21 and 0x28, and Face Lift's models
 (0x31 0x1F-0x26). The results screen's portraits are MP3's own. Bumper Balloon Cars, Look Away, Filet Relay, Sky
