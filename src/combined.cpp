@@ -1708,7 +1708,11 @@ namespace {
                     else if (ours && from.from == From::Bubble) {
                         file = bubble_with(mp2_file(rom, s.dir, s.files[from.character]), decoded(s.mp3[g]));
                     }
-                    else if (ours) {
+                    else if (ours && [&] { // DEBUG: remove
+                        const char* only = getenv("COMBINED_DEBUG_MADE");
+                        const char key = (strstr(s.minigames, "tanks") ? 'T' : 'S') + (g ? 32 : 0);
+                        return only == nullptr || strchr(only, key) != nullptr;
+                    }()) {
                         file = made(mp2_file(rom, s.dir, s.files[from.character]), from, s.mp3[g]);
                     }
                     if (!file.empty()) {
