@@ -896,16 +896,27 @@ static void guest_mushroom(void) {
     func_800F76A4_shared_board(1);
 }
 
-// An MP1 Chance Time or Bowser space: MP1's own Chance Time (played in MP1, as its minigames are) or MP1's Bowser,
-// neither here yet, and not MP3's. Its hook: the landing is traced (27: the space, the player, its MP1 kind) and
-// nothing else happens. MP3 counted it for the ? space star, as a ? space; it is not one, so the count is taken back.
+// An MP1 Chance Time or Bowser space: MP1's own Chance Time or Bowser space scene (its overlay 0x01 or 0x46), played
+// in MP1 as its minigames are (mp3-patches/chance_time.c), not MP3's. MP1's Bowser space is all of MP1's: his
+// roulette of coins, a Star, Bowser's Chance Time, and his minigame, whose losers pay him. Traced (27: the space, the
+// player, its MP1 kind << 12 | what the scene returned, 0 if MP1 was not there and nothing happened). MP3 counted it
+// for the ? space star, as a ? space; it is not one, so the count is taken back.
+s32 combined_mp1_play(s32 overlay, s32 player);
+#define MP1_SCENE_CHANCE_TIME 0x01
+#define MP1_SCENE_BOWSER_SPACE 0x46
+#define MP1_SCENE_BOO 0x65
+#define MP1_SCENE_KOOPA 0x60
+#define MP1_SCENE_BOWSER 0x45
+
 static void guest_mp1_space(s32 kind) {
     s32 p = GwSystem.current_player_index;
+    s32 played;
 
     if (GwPlayer[p].stats.prize.hatenaPrize > 0) {
         GwPlayer[p].stats.prize.hatenaPrize--;
     }
-    combined_board_trace(27, MBMasuCurGet(), p, kind);
+    played = combined_mp1_play(kind == MP1_CHANCE ? MP1_SCENE_CHANCE_TIME : MP1_SCENE_BOWSER_SPACE, p);
+    combined_board_trace(27, MBMasuCurGet(), p, (kind << 12) | played);
 }
 
 // A ? space: the guest's own happening where it is ported (its setup sets it), else nothing. An MP1 Mushroom, Chance
@@ -1047,6 +1058,18 @@ static void GuestBoo(void) {
     boo_lines_on = 0;
     D_8011D39C_ChillyWaters[0] = g->booMasu[0];
     D_8011FB0C_ChillyWaters[0] = first;
+}
+
+// MP1's Boo, at an MP1 board's Boo place, as a player passes: MP1's own Boo scene (its overlay 0x65, which its boards'
+// Boo events go to), played in MP1 (mp3-patches/chance_time.c): Boo's own offer, to steal coins from a rival or, for 50
+// coins, a Star, MP1's way. Not where the party has No Boo (mp1_no_boo). Traced (41: the space, the player, what the
+// scene returned, 0 if MP1 was not there and nothing happened, -1 for No Boo).
+static s32 mp1_no_boo(void);
+
+static void GuestMp1Boo(void) {
+    s32 p = GwSystem.current_player_index;
+
+    combined_board_trace(46, MBMasuCurGet(), p, mp1_no_boo() ? -1 : combined_mp1_play(MP1_SCENE_BOO, p));
 }
 
 // ---- MP2's lines on an MP2 board, for what MP3's code plays there with MP2's rules: Boo and the duel.
@@ -1406,8 +1429,8 @@ static void GuestGate(void) {
 
 static void (*guest_own_event(u32 fn))(void);
 
-// Whether the guest board has MP3's Boo at its own: an MP2 board's Boos are MP3's, an MP1 board's MP1's own, which
-// aren't here yet (their spaces are left as they are, a hook; the Boo Bell does nothing there, MBItemNullExec).
+// Whether the guest board has MP3's Boo at its own: an MP2 board's Boos are MP3's, an MP1 board's MP1's own
+// (GuestMp1Boo; MP3's Boo Bell does nothing there, MBItemNullExec).
 s32 MBItemNullExec(void);
 
 static s32 guest_mp3_boo(GuestBoard* g) {
@@ -1468,8 +1491,15 @@ static void guest_events_add(GuestBoard* g) {
                     list->event_fn = GuestStar;
                     break;
                 case BOO:
+                    if (g->game == GAME_MP1) {
+                        // MP1's own Boo, as a player passes it, as MP3's.
+                        list->activation_type = 1;
+                        list->execution_type = 1;
+                        list->event_fn = GuestMp1Boo;
+                        break;
+                    }
                     if (!guest_mp3_boo(g)) {
-                        continue; // MP1's Boo, not MP3's: its hook (to come)
+                        continue;
                     }
                     // fallthrough
                 case BANK:
@@ -2159,9 +2189,11 @@ static s32 wl_direction_block(s32 p) {
 // ---- MP1's Event Block, an MP1 board's hidden block (decision 36) when the party has it (MP1_EVENT_BLOCK): hidden on
 // one of the board's blue or red spaces, hidden again elsewhere once found, and found where a player lands on its
 // space, after the space's own events (MBMasuEventCall, bowser_bomb.c's, calls mp1_event_block_land at a landing), as
-// MP1's. Its die, a third each, as MP1's: Koopa gives the player 20 coins; Boo steals for the player (MP3's Boo, the
-// Boo Bell's, until MP1's own); Bowser takes 20 coins, all of them where the player has fewer, and nothing where none
-// (MP1's own code, which takes nothing at 0). Its words are MP1's own, and the block MP3's hidden block.
+// MP1's. Its die, a third each, as MP1's, each MP1's own scene played in MP1 (combined_mp1_play): Koopa gives the
+// player 20 coins (its overlay 0x60), Boo steals coins or a Star for the player (0x65, as at its places), Bowser takes
+// 20 coins, all of them where the player has fewer, and nothing where none (0x45). Where MP1 isn't there to play one,
+// it is played here with MP1's words: Koopa's and Bowser's the same, Boo a stand-in that steals up to 10 coins. The
+// block is MP3's hidden block.
 //
 // The party's MP1 options (the GuestBoard's options, kept with the party at MB1_SaveInit) are saved with it in
 // boardData's byte 8, and the Event Block's space, plus one (0 none yet), in its half word 3.
@@ -2173,8 +2205,8 @@ static s32 wl_direction_block(s32 p) {
 #define MP1_WARP_BLOCK 0x08
 #define MP1_PLUS_BLOCK 0x10
 #define MP1_MINUS_BLOCK 0x20
-#define MP1_NO_KOOPA 0x40 // kept for MP1's Koopa and Boo, which aren't here yet
-#define MP1_NO_BOO 0x80
+#define MP1_NO_KOOPA 0x40 // kept for MP1's Koopa on the board, which isn't here yet
+#define MP1_NO_BOO 0x80 // MP1's Boo is not at its places (GuestMp1Boo)
 #define MP1_TEST_ANY 0x100 // a test's (COMBINED_EVENT_BLOCK): the Event Block found at every landing, with this outcome
 #define MP1_TEST_OUTCOME(o) (((o) >> 9) & 3) // 1 Koopa, 2 Boo, 3 Bowser; 0 the die's
 #define MP3_HIDDEN_BLOCK 0x1301FB // MP3's hidden block's model (EE660.c's func_800DC9F8_shared_board)
@@ -2184,6 +2216,10 @@ static s32 wl_direction_block(s32 p) {
 #define MP1_BOWSER_20 0x182
 #define MP1_BOWSER_ALL 0x184
 #define MP1_BOWSER_NONE 0x185
+
+static s32 mp1_no_boo(void) {
+    return (MP1_OPTIONS & MP1_NO_BOO) != 0;
+}
 
 // MP1's message in a board window, with MP3's speaker's portrait (CHARACTER_IMAGES, -1 none).
 static void mp1_say(s32 speaker, s32 id) {
@@ -2229,7 +2265,7 @@ static void mp1_coins(s32 p, s32 n) {
     HuPrcSleep(30);
 }
 
-// The Event Block's Boo, a stand-in until MP1's own Boo is here: Boo takes up to 10 coins from a rival with coins,
+// The Event Block's Boo where MP1's own can't play (MP1 not there): Boo takes up to 10 coins from a rival with coins,
 // picked at random, for the player, free. MP3's Boo event (MB1Ev_Teresa) can't stand in: it moves the board's Boo, a
 // model only MP3's and MP2's boards make (guest_mp3_boo), and crashes on MP1's without it.
 #define MP1_BOO_COINS 10
@@ -2293,7 +2329,12 @@ void mp1_event_block_land(s16 space) {
     MBPlayerMotionSet(cur, -1, 2);
     mp1_say(-1, MP1_EVENT_FOUND);
 
+    if (combined_mp1_play(what == 0 ? MP1_SCENE_KOOPA : what == 1 ? MP1_SCENE_BOO : MP1_SCENE_BOWSER, cur)) {
+        what = -1; // played in MP1
+    }
     switch (what) {
+        case -1:
+            break;
         case 0:
             mp1_say(CHAR_RED_KOOPA, MP1_KOOPA);
             mp1_coins(cur, 20);
@@ -4624,8 +4665,8 @@ static void test_start(GuestBoard* g) {
 // the board comes back (the space's activation 5 events, its label2444). On a guest board whose game has its own scene,
 // that game's plays here instead, in place, in the guest game's own code (mp3-patches/chance_time.c), and the lander
 // is woken after its sleep to go on as after MP3's. MP2's boards: its Chance Time, and its Bowser space's roulette. An
-// MP1 board's go here too once its ! and Bowser spaces are MP3's (they are ? spaces of its own today, guest_mp1_space):
-// its case in guest_scene. Traced (40, clear of the boards' own events' numbers: the scene, the player, what the
+// MP1 board's ! and Bowser spaces are ? spaces of its own, whose happening plays MP1's (guest_mp1_space), so none
+// comes here. Traced (40, clear of the boards' own events' numbers: the scene, the player, what the
 // scene returned).
 #define SCENE_CHANCE_TIME 0x6A
 #define SCENE_BOWSER 0x50
@@ -4671,7 +4712,7 @@ static s32 guest_scene(GuestBoard* g, s32 scene) {
                 }
             }
             break;
-        default: // MP1's: its Chance Time and Bowser, to come
+        default: // MP1's: its ! and Bowser spaces play theirs as ? spaces (guest_mp1_space)
             break;
     }
     combined_board_trace(40, scene, cur, played);

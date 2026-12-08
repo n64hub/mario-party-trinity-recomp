@@ -1050,19 +1050,26 @@ void combined_boards_map_roms() {
 #endif
 }
 
-// The items (MP3's, a bit for each) the board MP3 plays now can't use, as mp3-patches/boards.c's combined_item_mask
-// has them, read as its guest_board() does (GwSystem's current_board_index, the host's, and boardData's
-// GUEST_SAVE_BYTE, 0x80 with the guest's number, else board select's pick): the Koopa Kard (15) with no bank, the
+// The guest board MP3 plays now, 1-based, read as mp3-patches/boards.c's guest_board() does (GwSystem's
+// current_board_index, the host's, and boardData's GUEST_SAVE_BYTE, 0x80 with the guest's number, else board select's
+// pick); 0 none, MP3's own board.
+static int party_board(uint8_t* rdram) {
+    constexpr gpr CURRENT_BOARD = (gpr)(int32_t)0x800CD059; // s8, GwSystem's current_board_index
+    constexpr gpr GUEST_SAVE = (gpr)(int32_t)0x800CD0A7;    // GwSystem's boardData.bytes[17]
+    if (MEM_B(0, CURRENT_BOARD) != 0) return 0;
+    const uint8_t saved = (uint8_t)MEM_B(0, GUEST_SAVE);
+    const int id = (saved & 0x80) ? (saved & 0x7F) : (playable(chosen) ? chosen : 0);
+    return id < 1 || id > board_count ? 0 : id;
+}
+
+// The items (MP3's, a bit for each) the board MP3 plays now (party_board) can't use, as mp3-patches/boards.c's
+// combined_item_mask has them: the Koopa Kard (15) with no bank, the
 // Cellular Shopper (4) with no shop, the Skeleton Key (1) with no gate, the Lamps (9, 14) with one Star space, the
 // Bowser Bomb (20) off MP2's boards, MP3's own included.
 uint32_t combined_boards_item_mask(uint8_t* rdram) {
-    constexpr gpr CURRENT_BOARD = (gpr)(int32_t)0x800CD059; // s8, GwSystem's current_board_index
-    constexpr gpr GUEST_SAVE = (gpr)(int32_t)0x800CD0A7;    // GwSystem's boardData.bytes[17]
     constexpr uint32_t BOMB = 1u << 20;
-    if (MEM_B(0, CURRENT_BOARD) != 0) return BOMB;
-    const uint8_t saved = (uint8_t)MEM_B(0, GUEST_SAVE);
-    const int id = (saved & 0x80) ? (saved & 0x7F) : (playable(chosen) ? chosen : 0);
-    if (id < 1 || id > board_count) return BOMB;
+    const int id = party_board(rdram);
+    if (id == 0) return BOMB;
     const BoardEntry& b = boards[id - 1];
     uint32_t mask = 0;
     if (b.bank_count == 0) mask |= 1u << 15;
@@ -1071,6 +1078,17 @@ uint32_t combined_boards_item_mask(uint8_t* rdram) {
     if (b.star_count <= 1) mask |= (1u << 9) | (1u << 14);
     if (b.game != G_MP2) mask |= BOMB;
     return mask;
+}
+
+// The MP1 board MP3 plays now (party_board), in MP1's numbering (its GwSystem's curBoardIndex: 0 DK's Jungle Adventure
+// to 7 Eternal Star), -1 none.
+int combined_boards_mp1_board(uint8_t* rdram) {
+    const int id = party_board(rdram);
+    if (id == 0 || boards[id - 1].game != G_MP1) return -1;
+    for (int i = 0; i < MP1_BOARDS; i++) {
+        if (std::strcmp(boards[id - 1].name, mp1_names[i]) == 0) return i;
+    }
+    return -1;
 }
 
 // combined_board_trace(what, a, b, c): one line of the guest board's events on stderr, with COMBINED_BOARD_TRACE.
