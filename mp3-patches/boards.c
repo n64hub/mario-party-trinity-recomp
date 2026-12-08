@@ -4196,6 +4196,13 @@ static void test_start(GuestBoard* g) {
     for (p = 0; p < 4; p++) {
         MBMoveMasuSet(p, link, i);
     }
+    // Space Land's beam, a test's start at its countdown's first space (one pass to fire, space_land_setup): the others
+    // stand on the beam's path (space 68), so the first player's pass fires it at them.
+    if (guest_read == SPACE_LAND && (g->testStart & 0x7FF) == 69 && space_place(68, &link, &i)) {
+        for (p = 1; p < 4; p++) {
+            MBMoveMasuSet(p, link, i);
+        }
+    }
 }
 
 // A board's own scenes: MP3's landing on a ! or Bowser space (10C230.c) sets its scene's overlay going (Chance Time's
