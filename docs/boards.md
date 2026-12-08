@@ -284,7 +284,7 @@ Its train stands at one of three stations. Each station's track is a path, the e
 ### DK's Jungle Adventure
 
 Its own events, as in MP1, with MP1's text. Its Chance Time and Bowser spaces and its Boo (spaces 10 and 129) are
-MP1's own, played in MP1 (above), and so are its Koopa at the start and Bowser's visit (space 112).
+MP1's own, played in MP1 (above), and so are its Koopa at the start (passing space 121) and Bowser's visit (passing 130).
 
 - **Whomps** (`DkWhomp`): three, each standing on one of a fork's two paths (spaces 116, 126 and 133). With 10 coins
   the player picks a path (`guest_choose`); on the Whomp's, the Whomp asks for 10 coins to step aside, and without

@@ -1080,7 +1080,7 @@ static void GuestMp1BooBell(void) {
     combined_board_trace(49, MBMasuCurGet(), p, combined_mp1_play(MP1_SCENE_BOO, p));
 }
 
-// MP1's Bowser's visits, as a player passes his place (DK's, its space 112; Peach's, on the lottery's detour; Yoshi's,
+// MP1's Bowser's visits, as a player passes his place (DK's, its space 130; Peach's, 85 on the lottery's detour; Yoshi's,
 // the island's place the star isn't at, YtiPlace): MP1's own scene of each (its overlay 0x48, 0x49 or 0x4F), played
 // in MP1 (mp3-patches/chance_time.c), MP1's way: he takes 10 coins (DK's), 20 (Peach's) or 30 (Yoshi's), all of them
 // where the player has fewer, none where none. Nothing where MP1 isn't there. Traced (48: the space, the player, the
@@ -4092,7 +4092,7 @@ static void (*guest_own_event(u32 fn))(void) {
             case 0x800F8FC4:
             case 0x800F91B4:
                 return DkGate;
-            case 0x800F95A4:
+            case 0x800F9674: // Koopa at the start (space 121; MP1's camera, then its 0x800F95A4)
                 return GuestMp1Koopa;
             case 0x800F9804:
                 return GuestMp1BowserDk;
@@ -4108,7 +4108,7 @@ static void (*guest_own_event(u32 fn))(void) {
             case 0x800F7E24:
             case 0x800F7E8C:
                 return YtiPlace;
-            case 0x800F7D20:
+            case 0x800F7DF0: // Koopa at the start (space 71; 0x800F7D20 after the camera)
                 return GuestMp1Koopa;
         }
     }
@@ -4130,7 +4130,7 @@ static void (*guest_own_event(u32 fn))(void) {
         switch (fn) {
             case 0x800F73F4:
                 return PeachLottery;
-            case 0x800F75F8:
+            case 0x800F76C8: // Koopa at the start (space 84; 0x800F75F8 after the camera)
                 return GuestMp1Koopa;
             case 0x800F7468:
                 return GuestMp1BowserPeach;
