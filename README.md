@@ -56,6 +56,9 @@ from the three games' own recomps, each at its own pin.
 - **MP2's Pirate Land as an MP3 board**, picked from board select's MP2 page, read from MP2's ROM as Western Land is.
   Its Thwomps and their tolls, Sushi's ride across the sea and the pirates' cannons are rebuilt as MP3 code with MP2's
   own text, portraits and sounds.
+- **MP2's Space Land as an MP3 board**, picked from board select's MP2 page, read from MP2's ROM as Western Land is.
+  Its Bowser Coin Beam and its countdown, the Snifit Patrol's speed traps, the police car's rides and the hub's
+  four-way fork are rebuilt as MP3 code with MP2's own text, portraits and sounds.
 - **MP1's DK's Jungle Adventure as an MP3 board**, picked from board select's MP1 page. It plays as in MP1, on its own map, spaces, paths and background, read from MP1's ROM, with its
   Whomps, coin gates and boulder rebuilt as MP3 code with MP1's text. Its Mushroom spaces give MP3's Mushroom or Poison
   Mushroom item and its Mini-Game spaces play MP3's Item roulette. Its music, its spaces' own look, and MP1's own Boo,
@@ -66,7 +69,7 @@ from the three games' own recomps, each at its own pin.
 In no set order, and without dates:
 
 - Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, and MP1's voices and names.
-- MP2's other boards and MP1's, rebuilt in MP3 as Western Land, Pirate Land and DK's Jungle Adventure are.
+- MP2's other boards and MP1's, rebuilt in MP3 as Western Land, Pirate Land, Space Land and DK's Jungle Adventure are.
 - The guests' minigames in MP3's other minigame modes.
 - The game's own look, once the rest is in.
 - Online play across the games.
