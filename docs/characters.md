@@ -235,12 +235,22 @@ The minigame's end puts the entry back.
 | 0x2A 0x0B-0x10 | Move to the Music, Toad Bandstand, Handcar Havoc (their tables at ROM 0x160388, 0x1A3EB4, 0x190DE8) | 16x16 4-bit heads, no outline | MP3's 0x21 0x0F and 0x0E as they are: 18x18, the same format and layout, with MP3's dark outline (their content fills all 18 rows, so they are not cut down) |
 | 0x1B 0x0B-0x10 | Day at the Races | a 32x32 head in a coloured bubble | made at the ROM's load: Peach's bubble with MP3's Daisy head, Luigi's with MP3's Waluigi head |
 | 0x31 0x36-0x3B | Face Lift | each character's glove (Luigi's white, Peach's long) | Peach's glove for Daisy, Luigi's for Waluigi |
+| 0x32 0x05-0x0A | Shell Shocked | each character's tank, the driver's face and clothes in its textures | made at the ROM's load: Peach's tank with MP3's Daisy face (9 0x00's texture 0), its pinks turned orange and its blues turquoise; Luigi's with MP3's Waluigi face and overalls (8 0xA0's textures 0 and 1), its blue bricks violet |
+| 0x32 0x0C-0x11 | Shell Shocked | each character's shell, one colour ramp | made at the ROM's load: Mario's red shell turned orange-yellow for Daisy, violet (bluer than Wario's purple) for Waluigi |
 
 Day at the Races' bubbles (`bubble_with`): a bubble's own colours are those of its top and bottom four rows. Its ring
 is what a flood from the clear border reaches through those colours; everything else, the old head, becomes the
 bubble's inside colour (its pixel at 3, h/2), keeping the head's bounding box. MP3's head (0x21 0x0F or 0x0E) goes in
 centred on that box, in the palette slots the bubble does not use, its colours merged pairwise, the closest first,
 until they fit (Luigi's bubble is 4-bit, 16 colours; Peach's 8-bit). The file is written uncompressed.
+
+Shell Shocked's files are made (`made`) from the stand-in's MP2 model, a FORM file (chunks from offset 12: BMP1
+textures, PAL1 palettes, COL1 material colours). A Source's swaps put an MP3 model's texture (MP3's file uncompressed:
+its models are slide-compressed) in place of one of the same size and depth: its pixels as they are, its colours
+merged pairwise, the closest first, until they fit the target's palette. Its hues then turn a hue range in a
+texture's palette, or in COL1 (texture -1), to another hue, scaling saturation and brightness; greys are left alone.
+The file is written uncompressed. The tank's UVs are the stand-in's, so a swapped face must share its layout: MP3's
+face textures are 64x64 like the tanks', and Waluigi's overalls texture has Luigi's layout.
 
 Testing them (a frame dump with `COMBINED_CHARACTERS=6767,COMBINED_MP2=2`; stderr names each file it swaps,
 "MP2's Mario's file 0x2A000B is Waluigi's"):
@@ -250,11 +260,11 @@ Testing them (a frame dump with `COMBINED_CHARACTERS=6767,COMBINED_MP2=2`; stder
   0x01000000, 0x02000000, 0x02000000 every 0.5 s through the last player's turn (`GwSystem.current_player_index`,
   the low byte at 0x800CD064, is 3). Keep the next byte (uiVisible) 0: a 1 there holds the round's end, and no
   minigame comes. Poking `GwPlayer[i].color` does nothing, as a landing has already copied it.
+- Shell Shocked (4-player): `COMBINED_MP2_MINIGAME=0x27`, the same pokes with all four words 0x01000000.
 - Day at the Races and Face Lift (Battle): `COMBINED_BOARD=mp2-western-land,COMBINED_BOARD_START=42,
   COMBINED_BOARD_HAPPEN=1` (a Battle space) and `COMBINED_ROULETTE=2:0x0B/2:0x0B/...` (or 0x0C), one per roulette slot, eight.
 
-Not done yet, each its own work: Shell Shocked's tanks (0x32 0x05-0x0A, the faces in their textures) and coloured
-shells (0x32 0x0C-0x11), Speed Hockey's cars (0x2D 0x1B-0x20, low-poly character models) and Bowl Over's pins
+Not done yet, each its own work: Speed Hockey's cars (0x2D 0x1B-0x20, low-poly character models) and Bowl Over's pins
 (0x1E 0x12-0x17, low-poly models with one shared colour strip; its table reorders them 12, 13, 15, 16, 17, 14). Those
 need MP3-made models of Daisy and Waluigi in the minigame's style, so they play the stand-in's.
 
