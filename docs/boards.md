@@ -113,7 +113,10 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   the shorter way to the star.
 - **Stars, Toads, Boos, bank, shop.** These use Chilly's routines at the guest's spaces. Its second Boo is made by
   `guest_boo2_create`. An MP1 board's Boos are MP1's own, which aren't here yet: MP3's Boo isn't put at its Boo places
-  (`guest_mp3_boo`), which are left as they are, and the Boo Bell does nothing there (`MBItemNullExec`).
+  (`guest_mp3_boo`), which are left as they are, and the Boo Bell does nothing there (`MBItemNullExec`). On an MP2
+  board Toad and Boo are MP2's models: Toad (`MB1_StarGuideCreate`) is MP2's 0x17 at MP2's size, standing still as in
+  MP2 where MP3's bobs, and Boo (`MB1_TeresaGuideCreate`) is MP2's 0x8, one model where MP3's is two, which its fades
+  (`teresa_alpha`) allow for. The bank and the shop are the board's own buildings.
 - **Baby Bowser.** The Bowser Bomb's Bowser (`mp3-patches/bowser_bomb.c`) walks from Baby Bowser's space, which
   `combined_baby_bowser_space()` gives for every MP2 board alike. The Bomb is on MP2's boards only: no other board
   hands it out (below), and off MP2's boards it does nothing. MP2 keeps Baby Bowser at one of Toad's places and moves him to Toad's last place each time a Star is
@@ -159,7 +162,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   `SFX_ROOM` (0x2000) and leaves MP3's bank alone, with a line on stderr, if the list would take more. An event plays
   MP2's effect with `guest_sound(fx)`, MP2's own number; a number that isn't listed plays nothing and says so on
   stderr. Each board adds the effects its events play to `guest_sounds`. Western Land's are 0x0C and 0x0D (the
-  direction block's forward and back), which take 0x1EE bytes.
+  direction block's forward and back), and every MP2 board's the voices of its Toad, Koopas and Boo (0x120, 0xE6,
+  0xEB).
 - **Portraits.** A board window shows MP2's speaker's portrait: the event passes the speaker number MP2's code passes
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,
@@ -178,8 +182,12 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 - **The game's own lines in MP3's events.** Where a board's character is MP3's routine with the guest's words, MP3's
   window calls (`MBWinInsertOpen`, `MBDlgWinExecY`, `MBDlgWinCreate`, `MBDlgWinInsertCreateY`, patched copies of
   FFB10.c's) swap MP3's message for the guest's (`guest_line`, a table of MP3's id and the guest's) and show the guest
-  speaker's portrait. On an MP2 board: Boo's lines while Chilly's Boo routine plays (`boo_lines_on`), and the duel's
-  (MP3's Goomba's "time to duel", "no coins", "here we go"). A line MP3 has and MP2 hasn't stays MP3's, as do the
+  speaker's portrait. On an MP2 board: Toad's at the Star (`star_lines_on`), the Koopa bank's (`bank_lines_on`), the
+  Koopa shopkeeper's (`shop_lines_on`), Boo's while Chilly's Boo routine plays (`boo_lines_on`), and the duel's
+  (MP3's Goomba's "time to duel", "no coins", "here we go"). MP3's shop is Baby Bowser's Joint a third of the time,
+  which MP2 hasn't: that one stays MP3's, his lines, portrait and voice. Their voices are MP2's too: `HuAudFXPlay`
+  plays MP2's effect for MP3's as the character speaks (`guest_voices`: Toad's 0x120, the Koopas' 0xE6, Boo's 0xEB),
+  and the rest of the event's sounds (coins, the Star's fanfare) stay MP3's. A line MP3 has and MP2 hasn't stays MP3's, as do the
   ones MP3's routine draws itself (the duel's opponent, wager and winner).
 - **Forks.** `guest_choose(left, right)` is MP3's fork choice between two paths, returning the one taken, for a
   board's own events that end in one (DK's Whomps and gates).
@@ -331,8 +339,8 @@ keys must walk both ways (the keyboard's stick is WASD): A alone stops the first
 - MP1's sound effects in its boards' events, and MP1's music for its boards.
 - A guest board's spaces drawn as in its own game (they are drawn as MP3's of the type they play as).
 - Computer players' choices in the events are simpler than MP2's.
-- On an MP2 board, Boo is MP3's model and motions with MP2's lines; Toad, the bank and the shop are MP3's with MP3's
-  look and text. MP2's Bowser's Multiplying Toads lands but does nothing on the board.
+- On an MP2 board, Toad, Boo and the Koopas speak MP2's lines in MP3's events with MP3's motions: MP2's Toad stands
+  still, and MP2's Boo floats in and fades as MP3's does. MP2's Bowser's Multiplying Toads lands but does nothing on the board.
 - Baby Bowser isn't drawn on an MP2 board (Bowser appears on his space when a Bomb goes off).
 - An MP1 board's Chance Time, Bowser, Boo and Koopa: MP1's own, played in MP1, where its spaces and places are left
   as hooks. An MP1 board's windows show no portrait.
