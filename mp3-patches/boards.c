@@ -1062,7 +1062,7 @@ static void GuestBoo(void) {
 
 // MP1's Boo, at an MP1 board's Boo place, as a player passes: MP1's own Boo scene (its overlay 0x65, which its boards'
 // Boo events go to), played in MP1 (mp3-patches/chance_time.c): Boo's own offer, to steal coins from a rival or, for 50
-// coins, a Star, MP1's way. Not where the party has No Boo (mp1_no_boo). Traced (41: the space, the player, what the
+// coins, a Star, MP1's way. Not where the party has No Boo (mp1_no_boo). Traced (46: the space, the player, what the
 // scene returned, 0 if MP1 was not there and nothing happened, -1 for No Boo).
 static s32 mp1_no_boo(void);
 
@@ -1684,11 +1684,16 @@ static void wl_train_place(void) {
 // MP2's message in a board window, the current player's name its insert (MP2's 0x11), with MP2's speaker's portrait
 // (speaker as MP2's code passes it, -1 none), and the answer when it asks (0 yes, 1 no, 2 the map; cpu, a computer
 // player's). MP3's window is made for its speaker 0, which only sizes it for a portrait, and shows the guest's
-// (func_8005B7B8_main above).
+// (func_8005B7B8_main above). On an MP1 board, whose windows have no portraits of MP1's own, speaker is MP3's portrait
+// of the same character (CHARACTER_IMAGES: a Whomp's, a Thwomp's), shown as MP3's own.
 static void wl_window(s32 speaker, s32 id) {
     GuestBoard* g = guest_board();
 
     combined_board_message(id, wl_text);
+    if (g != NULL && g->game == GAME_MP1) {
+        MBDlgWinInsertCreate(speaker, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0, 0, 0, 0);
+        return;
+    }
     guest_portrait = speaker >= 0 && g != NULL ? (s32)rom_word(g->rom + MP2_PORTRAITS + speaker * 4) : -1;
     MBDlgWinInsertCreate(speaker >= 0 ? 0 : -1, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0,
                          0, 0, 0);
@@ -2836,7 +2841,7 @@ static void DkWhomp(void) {
     combined_board_trace(22, space, blocked, me->coin);
     if (me->coin < 10) {
         dk_turn_to(dk_whomp_place[w][(DK_WHOMPS >> w) & 1]);
-        wl_say(-1, 0x18B);
+        wl_say(CHAR_WHOMP, 0x18B);
         dk_turn_back();
         MBMoveNextMasuSet(-1, free, 0);
         return;
@@ -2846,16 +2851,16 @@ static void DkWhomp(void) {
         return;
     }
     dk_turn_to(dk_whomp_place[w][(DK_WHOMPS >> w) & 1]);
-    if (wl_ask(-1, 0x187, 0) == 0) {
+    if (wl_ask(CHAR_WHOMP, 0x187, 0) == 0) {
         MBCoinChangeCreate(cur, -10);
         MBCoinTakeCreate(cur, -10);
         HuPrcSleep(30);
-        wl_say(-1, 0x188);
+        wl_say(CHAR_WHOMP, 0x188);
         GwSystem.boardData.bytes[16] = DK_WHOMPS ^ (1 << w);
         dk_move_wait();
         MBMoveNextMasuSet(-1, blocked, 0);
     } else {
-        wl_say(-1, 0x189);
+        wl_say(CHAR_WHOMP, 0x189);
         MBMoveNextMasuSet(-1, free, 0);
     }
     dk_turn_back();
@@ -3138,7 +3143,7 @@ static char yti_number[16];
 static void yti_window(s32 id, s32 n) {
     combined_board_message(id | 0x10000, wl_text);
     sprintf(yti_number, "%d", (int)n);
-    MBDlgWinInsertCreate(-1, (s32)wl_text, (s32)yti_number, 0, 0, 0, 0);
+    MBDlgWinInsertCreate(CHAR_THWOMP, (s32)wl_text, (s32)yti_number, 0, 0, 0, 0);
 }
 
 // A Thwomp's fork (passed): its free path, or with more coins than its toll, its bridge, paid for. MP1 has the player
@@ -3185,13 +3190,13 @@ static void YtiThwomp(void) {
         MBCoinChangeCreate(cur, -pay);
         MBCoinTakeCreate(cur, -pay);
         HuPrcSleep(30);
-        wl_say(-1, 0x1B1);
+        wl_say(CHAR_THWOMP, 0x1B1);
         GwSystem.boardData.bytes[12 + t] = pay < YTI_TOLL_MAX ? pay : YTI_TOLL_MAX - 1;
         yti_thwomp_to[t] = 60.0f * YTI_UNIT;
         yti_move_wait(1);
         MBMoveNextMasuSet(-1, yti_paths[t][1], 0);
     } else {
-        wl_say(-1, 0x1B3);
+        wl_say(CHAR_THWOMP, 0x1B3);
         MBMoveNextMasuSet(-1, yti_paths[t][0], 0);
     }
     combined_board_trace(28, space, ret, YTI_TOLL(t));
@@ -3543,7 +3548,7 @@ static void peach_fee_text(s32 coins) {
 static s32 peach_window_ask(s32 cpu) {
     s32 ret;
 
-    MBDlgWinInsertCreate(-1, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0, 0, 0, 0);
+    MBDlgWinInsertCreate(CHAR_GOOMBA, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0, 0, 0, 0);
     ret = MB1Ev_YesNoChoiceGet((DecisionTreeNonLeafNode*)2, cpu);
     MBDlgWinClose();
     MBDlgWinKill();
@@ -3551,7 +3556,7 @@ static s32 peach_window_ask(s32 cpu) {
 }
 
 static void peach_window_say(void) {
-    MBDlgWinInsertCreate(-1, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0, 0, 0, 0);
+    MBDlgWinInsertCreate(CHAR_GOOMBA, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0, 0, 0, 0);
     func_800EC9DC_shared_board();
     MBDlgWinClose();
     MBDlgWinKill();
@@ -3587,7 +3592,7 @@ static void PeachLottery(void) {
     }
     dk_turn_to(PEACH_GOOMBA_AT);
     if (me->coin <= 0) {
-        wl_say(-1, 0x1AE);
+        wl_say(CHAR_GOOMBA, 0x1AE);
     } else if (me->coin < 10) {
         s32 fee = me->coin;
 
@@ -3597,7 +3602,7 @@ static void PeachLottery(void) {
         MBCoinTakeCreate(cur, -fee);
         HuPrcSleep(30);
     } else {
-        wl_say(-1, 0x1A7);
+        wl_say(CHAR_GOOMBA, 0x1A7);
         MBCoinChangeCreate(cur, -10);
         MBCoinTakeCreate(cur, -10);
         HuPrcSleep(30);
@@ -3612,14 +3617,14 @@ static void PeachLottery(void) {
     GwSystem.boardData.bytes[16] = state;
     won = seed == ((state >> 4) & 3);
     combined_board_trace(30, seed, won, state);
-    wl_say(-1, 0x1A9);
+    wl_say(CHAR_GOOMBA, 0x1A9);
     shown = guest_model(won ? 0x82 : 0x81);
     if (shown != NULL) {
         HuVecCopy3F(&shown->coords, peach_goomba != NULL ? &peach_goomba->coords : wl_space(PEACH_GOOMBA_AT));
         shown->coords.y += 60.0f * PEACH_UNIT;
     }
     HuPrcSleep(30);
-    wl_say(-1, won ? 0x1AB : 0x1AC);
+    wl_say(CHAR_GOOMBA, won ? 0x1AB : 0x1AC);
     if (shown != NULL) {
         MBModelKill(shown);
     }
