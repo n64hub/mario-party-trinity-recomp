@@ -523,6 +523,35 @@ RECOMP_PATCH void MB1_StarGuideCreate(s16 i) {
     func_800D771C_shared_board(0xB, o, D_8011D334_ChillyWaters[i][0], D_8011D334_ChillyWaters[i][1]);
 }
 
+// MP3's Boo is two models (omObj1 and omObj2) and its fades set both; MP2's Boo is one, so a
+// fade sets omObj2 only when there is one.
+static void teresa_alpha(Object* o, s32 a) {
+    func_8001F9E4_main(o->omObj1->model[0], a);
+    if (o->omObj2 != NULL) {
+        func_8001F9E4_main(o->omObj2->model[0], a);
+    }
+}
+
+RECOMP_PATCH void func_8010C914_ChillyWaters(Object* arg0) {
+    s32 i;
+
+    MBModelDispOn(arg0);
+    for (i = 0; i < 256; i += 12, HuPrcVSleep()) {
+        teresa_alpha(arg0, i);
+    }
+    teresa_alpha(arg0, 0xFF);
+}
+
+RECOMP_PATCH void func_8010C9B4_ChillyWaters(Object* arg0) {
+    s32 i;
+
+    for (i = 255; i >= 0; i -= 12, HuPrcVSleep()) {
+        teresa_alpha(arg0, i);
+    }
+    teresa_alpha(arg0, 0);
+    MBModelDispOff(arg0);
+}
+
 RECOMP_PATCH void MB1_TeresaGuideCreate(s16 i) {
     Object* teresa;
 
@@ -531,7 +560,9 @@ RECOMP_PATCH void MB1_TeresaGuideCreate(s16 i) {
     }
     if (D_8011FB08_ChillyWaters == NULL) {
         teresa = guest_mp2_board() ? guest_model(MP2_BOO_MODEL) : NULL;
-        if (teresa == NULL) {
+        if (teresa != NULL) {
+            func_8001FA68_main(teresa->omObj1->model[0]);
+        } else {
             teresa = MBModelCreate(0xA, NULL);
             func_8001FA68_main(teresa->omObj1->model[0]);
             func_8001FA68_main(teresa->omObj2->model[0]);
@@ -1765,6 +1796,46 @@ static void guest_sound(s32 fx) {
     if (id >= 0) {
         HuAudFXPlay(id);
     }
+}
+
+// The voices of Chilly's Toad, bank, shopkeeper and Boo, MP2's on an MP2 board: what MP3's character says as a
+// window opens, as MP2's says it (MP2's Western Land plays 0x120 in its Star's event, 0xE6 as its Koopa bank and its
+// Koopa shop greet, 0xEB in Boo's). Only the voice: the coins, the Star's fanfare and the rest stay MP3's.
+static const s16 guest_voices[][3] = { // the event, MP3's effect, MP2's
+    { 0, 0x159, 0x120 }, // the Star: MP3's star, MP2's Toad
+    { 1, 0x259, 0xE6 },  // the bank's Koopa
+    { 2, 0x298, 0xE6 },  // the shopkeeper
+    { 2, 0x29A, 0xE6 },
+    { 2, 0x2A0, 0xE6 },
+    { 3, 0x257, 0xEB },  // Boo
+};
+
+extern u16 D_800A1902_main;
+s32 func_80007064_main(s32);
+
+// audio.c's, with an MP2 board's event voices swapped (guest_voices).
+RECOMP_PATCH s16 HuAudFXPlay(s16 seId) {
+    s32 on[4] = { star_lines_on, bank_lines_on, shop_lines_on, boo_lines_on };
+    s32 id;
+    s32 i;
+
+    if (D_800A1902_main == 0) {
+        return 0;
+    }
+    if (seId == 0) {
+        return 0;
+    }
+    if ((on[0] | on[1] | on[2] | on[3]) && guest_mp2_board()) {
+        for (i = 0; i < ARRAY_COUNT(guest_voices); i++) {
+            if (on[guest_voices[i][0]] && seId == guest_voices[i][1]) {
+                if ((id = combined_board_sound(guest_voices[i][2])) >= 0) {
+                    seId = id;
+                }
+                break;
+            }
+        }
+    }
+    return func_80007064_main(seId);
 }
 
 // EE660.c's func_800DC718_shared_board for a model's data (MP3's DataRead reads MP3's files only), with no motions.
