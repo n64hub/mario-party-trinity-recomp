@@ -238,7 +238,8 @@ The minigame's end puts the entry back.
 | 0x1B 0x0B-0x10 | Day at the Races | a 32x32 head in a coloured bubble | made at the ROM's load: Peach's bubble with MP3's Daisy head, Luigi's with MP3's Waluigi head |
 | 0x31 0x36-0x3B | Face Lift | each character's glove (Luigi's white, Peach's long) | Peach's glove for Daisy, Luigi's for Waluigi |
 | 0x32 0x05-0x0A | Shell Shocked | each character's tank, the driver's face and clothes in its textures | made at the ROM's load: Peach's tank with MP3's Daisy face (9 0x00's texture 0), its pinks turned orange and its blues turquoise; Luigi's with MP3's Waluigi face and overalls (8 0xA0's textures 0 and 1), its blue bricks violet |
-| 0x1E 0x12-0x17 | Bowl Over | each character's pin, low-poly: one 16x64 texture of stripes shared by all six, each pin's UVs on its own character's stripe, and model colours | made at the ROM's load: Luigi's pin, its greens (stripe and model) turned violet, for Waluigi; Peach's, its pinks orange-yellow and its yellow hair auburn, for Daisy |
+| 0x1E 0x0B-0x10 | Bowl Over | the pin a player stands as, low-poly, in model colours alone, with the skeleton its head is put on | made at the ROM's load: Luigi's indigo pin, its green bands turned violet, for Waluigi; Peach's, its pinks orange-yellow, for Daisy |
+| 0x1E 0x12-0x17 | Bowl Over | a striped pin of each character's: one 16x64 texture of stripes shared by all six, each pin's UVs on its own character's stripe, and model colours | made the same way: Luigi's, its greens (stripe and model) violet, for Waluigi; Peach's, its pinks orange-yellow and its yellow hair auburn, for Daisy |
 | 0x32 0x0C-0x11 | Shell Shocked | each character's shell, one colour ramp | made at the ROM's load: Mario's red shell turned orange-yellow for Daisy, violet (bluer than Wario's purple) for Waluigi |
 
 Day at the Races' bubbles (`bubble_with`): a bubble's own colours are those of its top and bottom four rows. Its ring
@@ -270,8 +271,8 @@ Testing them (a frame dump with `COMBINED_CHARACTERS=6767,COMBINED_MP2=2`; stder
   COMBINED_BOARD_HAPPEN=1` (a Battle space) and `COMBINED_ROULETTE=2:0x0B/2:0x0B/...` (or 0x0C), one per roulette slot, eight.
 
 A Bowl Over pin wears its player's head: the head of the character's own low model (its dir's 0xD3, so MP3's for a
-guest), joined to the pin's skeleton (0x1E 0x0B-0x10) by two names from a table in its overlay (ROM 0x143FC0, 72
-bytes a dir, Mario's 2 to Peach's 7: the dir, the skeleton's file, the head bone's name, the pin's face dummy's), found
+guest), joined to its pin (0x1E 0x0B-0x10, the pin's skeleton in it) by two names from a table in its overlay (ROM 0x143FC0, 72
+bytes a dir, Mario's 2 to Peach's 7: the dir, the pin's file, the head bone's name, the pin's face dummy's), found
 by the row's dir. MP3's Daisy and Waluigi have Peach's and Luigi's bones' names, so while Bowl Over plays a stand-in's
 entry takes Peach's or Luigi's name (`bowl_over_heads`), and the ROM's back after. Its pins' own table (ROM 0x144170)
 is in dir order too, 0x12, 0x13, 0x15, 0x16, 0x17, 0x14: by character number, the pins are 0x12-0x17 in order.
