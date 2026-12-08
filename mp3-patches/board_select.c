@@ -66,6 +66,10 @@ void HuMemMemoryFreeTemp(void* ptr);
 // mp3-patches/logo_title.c's: a game's logo in front of the window, and away.
 s32 logo_title_show(s32 game, s32 x, s32 y, s32 max_w, s32 max_h);
 void logo_title_hide(void);
+// Its page tabs, which name the pages' games in place of the window when they can be drawn.
+s32 logo_tabs_show(s32 left, s32 game, s32 right, s32 pages, s32 page, s32 y);
+void logo_tabs_hide(void);
+void combined_menu_colour(s32 game, void* form);
 
 #define MODE_PARTY 0
 #define MODE_DUEL 1
@@ -81,6 +85,8 @@ void logo_title_hide(void);
 // The game's logo in it, between L and R, a little taller than the window.
 #define LOGO_W 0x70
 #define LOGO_H 0x1E
+// The tabs' middle, where the window's is (the lit tab a little taller).
+#define TABS_Y 0x12
 
 // The pages, by their game (1 MP1, 2 MP2, 3 MP3), MP1's first, as the games came.
 #define GAME_MP3 3
@@ -101,6 +107,23 @@ static s32 guest_page_read(s32 game) {
         n++;
     }
     return n;
+}
+
+// The pages' tabs, the page's game's lit in the middle, the page before at its left and the page after at its right
+// (with two pages, the other where it is in their order); 0 if they can't be drawn.
+static s32 tabs_set(s32 page) {
+    s32 left = 0;
+    s32 right = 0;
+
+    if (page_count > 2) {
+        left = page_games[(page + page_count - 1) % page_count];
+        right = page_games[(page + 1) % page_count];
+    } else if (page > 0) {
+        left = page_games[0];
+    } else {
+        right = page_games[1];
+    }
+    return logo_tabs_show(left, page_games[page], right, 1, 0, TABS_Y);
 }
 
 // The page's game in its window: its logo between L and R, or its name in text if its logo can't be read.
@@ -164,7 +187,8 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
     f32 tempFloat;
     s32 game;          // the page shown's game
     s32 page;          // its place in page_games
-    s16 title = -1;    // the window naming it, with more than one page
+    s16 title = -1;    // the window naming it, with more than one page, when its tabs can't be drawn
+    s32 tabs;          // the tabs name it
     s32 host_w = 0, host_h = 0;
 
     boardDescriptionId = NULL;
@@ -224,6 +248,7 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
         guest_count = guest_page_read(game);
         curBoardIndex = page_board[game] < guest_count ? page_board[game] : 0;
     }
+    combined_menu_colour(game, NULL);
     // A guest's picture is scaled to MP3's (its first board's) size.
     {
         u8* host = DataReadTemp(mainFSArray[0]);
@@ -258,7 +283,8 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
     }
 
     Hu3DModelScaleSet(temp, 2.5f, 2.5f, 2.5f);
-    if (page_count > 1) {
+    tabs = page_count > 1 && tabs_set(page);
+    if (page_count > 1 && !tabs) {
         title = func_80061188_main(-1, TITLE_X, TITLE_Y, TITLE_W, TITLE_H, 0);
         title_set(title, game);
         func_80061388_main(title);
@@ -294,7 +320,15 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
                 count = boardCountMaxCopy;
             }
             curBoardIndex = page_board[game] < count ? page_board[game] : 0;
-            title_set(title, game);
+            if (tabs && !tabs_set(page)) {
+                tabs = 0;
+                title = func_80061188_main(-1, TITLE_X, TITLE_Y, TITLE_W, TITLE_H, 0);
+                func_80061388_main(title);
+            }
+            if (!tabs) {
+                title_set(title, game);
+            }
+            combined_menu_colour(game, NULL);
             prevBoardIndex = -1;
             HuAudFXPlay(1);
             temp_s5->work[0] = (pad & R_TRIG) ? 4 : 3;
@@ -348,6 +382,10 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
         HuPrcVSleep();
     }
 
+    combined_menu_colour(GAME_MP3, NULL); // the steps before and after board select are MP3's own
+    if (tabs) {
+        logo_tabs_hide();
+    }
     if (title >= 0) {
         logo_title_hide();
         func_80061A5C_main(title, 0);
