@@ -1072,6 +1072,37 @@ static void GuestMp1Boo(void) {
     combined_board_trace(46, MBMasuCurGet(), p, mp1_no_boo() ? -1 : combined_mp1_play(MP1_SCENE_BOO, p));
 }
 
+// The Boo Bell on an MP1 board with a Boo (MBItemHookSet's item 0, guest_object_setup): MP1's own Boo scene, as at its
+// places, for the player who rang it. Traced (49: the space, the player, what the scene returned).
+static void GuestMp1BooBell(void) {
+    s32 p = GwSystem.current_player_index;
+
+    combined_board_trace(49, MBMasuCurGet(), p, combined_mp1_play(MP1_SCENE_BOO, p));
+}
+
+// MP1's Bowser's visits, as a player passes his place (DK's, its space 112; Peach's, on the lottery's detour; Yoshi's,
+// the island's place the star isn't at, YtiPlace): MP1's own scene of each (its overlay 0x48, 0x49 or 0x4F), played
+// in MP1 (mp3-patches/chance_time.c), MP1's way: he takes 10 coins (DK's), 20 (Peach's) or 30 (Yoshi's), all of them
+// where the player has fewer, none where none. Nothing where MP1 isn't there. Traced (48: the space, the player, the
+// scene << 12 | what it returned).
+#define MP1_SCENE_BOWSER_DK 0x48
+#define MP1_SCENE_BOWSER_PEACH 0x49
+#define MP1_SCENE_BOWSER_YOSHI 0x4F
+
+static void mp1_bowser_visit(s32 scene) {
+    s32 p = GwSystem.current_player_index;
+
+    combined_board_trace(48, MBMasuCurGet(), p, (scene << 12) | combined_mp1_play(scene, p));
+}
+
+static void GuestMp1BowserDk(void) {
+    mp1_bowser_visit(MP1_SCENE_BOWSER_DK);
+}
+
+static void GuestMp1BowserPeach(void) {
+    mp1_bowser_visit(MP1_SCENE_BOWSER_PEACH);
+}
+
 // ---- MP2's lines on an MP2 board, for what MP3's code plays there with MP2's rules: Boo and the duel.
 //
 // Boo: its rules are MP3's, which are MP2's (5 coins to steal coins from a rival, 50 to steal a Star, the rival
@@ -1430,7 +1461,7 @@ static void GuestGate(void) {
 static void (*guest_own_event(u32 fn))(void);
 
 // Whether the guest board has MP3's Boo at its own: an MP2 board's Boos are MP3's, an MP1 board's MP1's own
-// (GuestMp1Boo; MP3's Boo Bell does nothing there, MBItemNullExec).
+// (GuestMp1Boo, and the Boo Bell's GuestMp1BooBell).
 s32 MBItemNullExec(void);
 
 static s32 guest_mp3_boo(GuestBoard* g) {
@@ -2205,7 +2236,7 @@ static s32 wl_direction_block(s32 p) {
 #define MP1_WARP_BLOCK 0x08
 #define MP1_PLUS_BLOCK 0x10
 #define MP1_MINUS_BLOCK 0x20
-#define MP1_NO_KOOPA 0x40 // kept for MP1's Koopa on the board, which isn't here yet
+#define MP1_NO_KOOPA 0x40 // MP1's Koopa is not at the start (GuestMp1Koopa)
 #define MP1_NO_BOO 0x80 // MP1's Boo is not at its places (GuestMp1Boo)
 #define MP1_TEST_ANY 0x100 // a test's (COMBINED_EVENT_BLOCK): the Event Block found at every landing, with this outcome
 #define MP1_TEST_OUTCOME(o) (((o) >> 9) & 3) // 1 Koopa, 2 Boo, 3 Bowser; 0 the die's
@@ -2263,6 +2294,43 @@ static void mp1_coins(s32 p, s32 n) {
     MBCoinChangeCreate(p, n);
     MBCoinTakeCreate(p, n);
     HuPrcSleep(30);
+}
+
+// ---- MP1's Koopa at an MP1 board's start (its Koopa event, guest_own_event's), as MP1's: every pass counts (MP1's
+// boardWork[31], everyone's passes, kept in boardData's half word 2 with MP1_KOOPA_SHOWN once its scene was played),
+// and the first pass and every tenth go to MP1's own Koopa scene (its overlay 0x5F, played in MP1 with the count: 10
+// coins, or at a tenth pass 10 for every ten passes, at most 50). The others, and every pass in the last five turns,
+// are Koopa's on the board, with MP1's words: 10 coins, 20 in the last five turns. Where MP1 isn't there to play the
+// scene, it is the board's 10. Not where the party has No Koopa (MP1_NO_KOOPA). Traced (47: the passes, the player,
+// what the scene returned, 0 on the board, -1 for No Koopa).
+s32 combined_mp1_play_passes(s32 overlay, s32 player, s32 passes);
+#define MP1_KOOPA_PASSES (GwSystem.boardData.halfWordBytes[2])
+#define MP1_KOOPA_SHOWN 0x8000
+#define MP1_SCENE_KOOPA_START 0x5F
+#define MP1_KOOPA_10 0x239 // MP1's on-board Koopa's words: 10 coins; 20, in the last five turns
+#define MP1_KOOPA_LAST 0x23A
+
+static void GuestMp1Koopa(void) {
+    s32 p = GwSystem.current_player_index;
+    s32 last = GwSystem.total_turns - GwSystem.current_turn < 5;
+    u16 had = (u16)MP1_KOOPA_PASSES;
+    s32 passes = (had & 0x7FFF) + 1;
+    s32 played = 0;
+
+    if (MP1_OPTIONS & MP1_NO_KOOPA) {
+        combined_board_trace(47, had & 0x7FFF, p, -1);
+        return;
+    }
+    MP1_KOOPA_PASSES = (s16)((had & MP1_KOOPA_SHOWN) | (passes & 0x7FFF));
+    if (!last && (passes % 10 == 0 || !(had & MP1_KOOPA_SHOWN))) {
+        MP1_KOOPA_PASSES = (s16)((u16)MP1_KOOPA_PASSES | MP1_KOOPA_SHOWN);
+        played = combined_mp1_play_passes(MP1_SCENE_KOOPA_START, p, passes);
+    }
+    combined_board_trace(47, passes, p, played);
+    if (!played) {
+        mp1_say(CHAR_RED_KOOPA, last ? MP1_KOOPA_LAST : MP1_KOOPA_10);
+        mp1_coins(p, last ? 20 : 10);
+    }
 }
 
 // The Event Block's Boo where MP1's own can't play (MP1 not there): Boo takes up to 10 coins from a rival with coins,
@@ -2622,8 +2690,8 @@ static void WlHootenanny(void) {
 
 // ---- DK's Jungle Adventure's own (MP1's overlay at 0x2418A0, its board's): three Whomps, each blocking one of a fork's
 // two paths, which a player passes for 10 coins; two gates a player with 20 coins opens; and the boulder (its ? spaces),
-// which runs down whoever stands on its path. MP1's as MP3 code on MP3's rules, their text MP1's own. MP1's Koopa (a
-// coin bonus at the start) and Bowser's visit are its rules, not MP3's, so they stay out.
+// which runs down whoever stands on its path. MP1's as MP3 code on MP3's rules, their text MP1's own. Its Koopa (a
+// coin bonus at the start, GuestMp1Koopa) and Bowser's visit (GuestMp1BowserDk) are MP1's own.
 #define DK_JUNGLE 2
 #define DK_UNIT 5.0f
 #define DK_WHOMPS ((u8)GwSystem.boardData.bytes[16]) // each Whomp's place (bit w): 1 blocking its fork's right path
@@ -3002,8 +3070,7 @@ static void dk_setup(GuestBoard* g) {
 // beside it, and Bowser's on the other; two Thwomps, each at the bridge to the other island, which a player crosses
 // paying more than its toll (the toll then what was paid); and the swap (its ? spaces), Toad and Bowser trading islands,
 // which is the only way the star moves (MP1's: buying it leaves it where it is). MP1's as MP3 code on MP3's rules, their
-// text MP1's own. Its Koopa (a coin bonus at the start) stays out, as DK's does; its Boo and Bowser's place are MP1's
-// own, not here yet: their hooks are traced. (YOSHI_ISLAND, its guest_read, is defined at MB1Ev_StarNextPos.)
+// text MP1's own. Its Koopa (a coin bonus at the start, GuestMp1Koopa), its Boo and Bowser's place are MP1's own. (YOSHI_ISLAND, its guest_read, is defined at MB1Ev_StarNextPos.)
 #define YTI_UNIT 5.0f
 // The star's place (0: the left island's, space 74; 1: the right's, 76), MP1's island state, which starts at 1: kept
 // flipped in boardData (cleared at the party's start; Chilly uses [0] to [3], Western Land [16], DK [17]).
@@ -3144,8 +3211,7 @@ static void YtiThwompClose(void) {
     }
 }
 
-// An island's place (passed): the star's, MP3's star there; else Bowser's, MP1's own, not here yet (its hook: traced, 30:
-// the space, the player).
+// An island's place (passed): the star's, MP3's star there; else Bowser's visit, MP1's own (mp1_bowser_visit).
 static void YtiPlace(void) {
     s16 space = MBMasuCurGet();
 
@@ -3153,7 +3219,7 @@ static void YtiPlace(void) {
         MB1Ev_StarMasu();
         return;
     }
-    combined_board_trace(30, space, GwSystem.current_player_index, 0);
+    mp1_bowser_visit(MP1_SCENE_BOWSER_YOSHI);
 }
 
 // The star at its island's place, as Chilly Waters' star code reads it: the stars' order is the places', the current
@@ -3277,8 +3343,8 @@ static void yoshi_island_setup(GuestBoard* g) {
 // ---- Peach's Birthday Cake's own (MP1's overlay at 0x2455C0, its board's): its fourteen ? spaces, each a Piranha
 // Plant's spot, which a player landing on plants for 30 coins and which then takes a star from whoever else lands
 // there; and the Flower Lottery at its fork (space 81), a Goomba's four seeds, one a winner, which sends a player on to
-// Toad (a loser) or on the detour (the winner). MP1's as MP3 code on MP3's rules, their text MP1's own. MP1's Koopa (a
-// coin bonus at the start) and Bowser's visit on the detour are its rules, not MP3's, so they stay out.
+// Toad (a loser) or on the detour (the winner). MP1's as MP3 code on MP3's rules, their text MP1's own. Its Koopa (a
+// coin bonus at the start, GuestMp1Koopa) and Bowser's visit on the detour (GuestMp1BowserPeach) are MP1's own.
 //
 // What it keeps between turns is boardData's (saved with the party and cleared at its start): each spot's owner, 3 bits
 // (the player's index + 1, 0 none) from bit 3 * spot of bytes 10 to 15, and the lottery in byte 16. Chilly Waters' own
@@ -4021,6 +4087,10 @@ static void (*guest_own_event(u32 fn))(void) {
             case 0x800F8FC4:
             case 0x800F91B4:
                 return DkGate;
+            case 0x800F95A4:
+                return GuestMp1Koopa;
+            case 0x800F9804:
+                return GuestMp1BowserDk;
         }
     }
     if (guest_read == YOSHI_ISLAND) {
@@ -4033,6 +4103,8 @@ static void (*guest_own_event(u32 fn))(void) {
             case 0x800F7E24:
             case 0x800F7E8C:
                 return YtiPlace;
+            case 0x800F7D20:
+                return GuestMp1Koopa;
         }
     }
     if (guest_read == PIRATE_LAND) {
@@ -4053,6 +4125,10 @@ static void (*guest_own_event(u32 fn))(void) {
         switch (fn) {
             case 0x800F73F4:
                 return PeachLottery;
+            case 0x800F75F8:
+                return GuestMp1Koopa;
+            case 0x800F7468:
+                return GuestMp1BowserPeach;
         }
     }
     return NULL;
@@ -4376,8 +4452,10 @@ static void guest_object_setup(GuestBoard* g) {
     }
     combined_items_setup();
     item_hooks_set();
-    if (!guest_mp3_boo(g)) {
-        MBItemHookSet(0, (void (*)())MBItemNullExec); // the Boo Bell: no MP3 Boo here (guest_mp3_boo)
+    if (g->game == GAME_MP1 && g->boos > 0 && !mp1_no_boo()) {
+        MBItemHookSet(0, GuestMp1BooBell); // the Boo Bell: MP1's own Boo
+    } else if (!guest_mp3_boo(g)) {
+        MBItemHookSet(0, (void (*)())MBItemNullExec); // the Boo Bell: no Boo here
     }
 
     // The guest's stars and their Toads in Chilly Waters' tables, the places past its last its last's.
