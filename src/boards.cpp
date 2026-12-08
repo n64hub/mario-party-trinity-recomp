@@ -142,11 +142,10 @@ namespace {
           0xE294, 0xE2A4, 7, 0xE364, 1, 0xE484, 0xE368, 2, 0xE488, 1,
           0x80107574, 0x8010A1B0, 0x80107DB4, 0x80108298, 9,
           { 0x80106C40, 0x80106F38 }, { 0x02, 0x04 }, { 0x0C, 0x08 } },
-        // MP1's overlay 0x39. Its event tables: its spaces' and its Boo's (its Koopa's, a coin bonus, not read yet;
-        // DK's, Peach's and Yoshi's are MP1's scene). Its star's seven places (D_800F9820) and their Toads (D_800F9830) are listed; its Boo stands at
-        // D_800F9870.
+        // MP1's overlay 0x39. Its event tables: its spaces', its Koopa's and its Boo's. Its star's seven places
+        // (D_800F9820) and their Toads (D_800F9830) are listed; its Boo stands at D_800F9870.
         { "mp1-warios-battle-canyon", G_MP1, 0x248F00, 0x800F65E0, 72, 27,
-          { { 0x0BE4, 0x0BEC }, { 0x0C1C, 0x0C24 }, { 0, 0 }, { 0, 0 } },
+          { { 0x0BE4, 0x0BEC }, { 0x0C00, 0x0C08 }, { 0x0C1C, 0x0C24 }, { 0, 0 } },
           0x3240, 0x3250, 7, 0x3290, 1, 0, 0, 0, 0, 0,
           0x800F9664, 0x800F93C8, 0, 0, 0xFFFF,
           { 0, 0 }, { 0, 0 }, { 0, 0 } },

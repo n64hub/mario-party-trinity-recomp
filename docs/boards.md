@@ -210,7 +210,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   otherwise the first pass and every tenth plays his scene (overlay 0x5F, with the count as MP1's `boardWork[31]`, which
   pays 10 coins, and on a tenth pass 20, 10 more each tenth after, 50 at most) and the others give 10 coins on the board, with MP1's words and MP3's
   Koopa portrait. Without MP1 there to play the scene he gives 10 on the board. Bowser's visit is his scene of the board:
-  DK's (0x48, 10 coins), Peach's detour (0x49, 20) and Yoshi's island place (0x4F, 30), each taking all the player has
+  DK's (0x48, 10 coins), Peach's detour (0x49, 20), Yoshi's island place (0x4F, 30) and Wario's cannon (0x53, 20), each taking all the player has
   where that is fewer. Traced: 47 Koopa (the passes, the player, what the scene returned, 0 on the board, -1 under No
   Koopa), 48 a Bowser visit (the space, the player, the scene << 12 | what it returned).
 - **Bowser's Multiplying Toads** (the Bowser space roulette's outcome 5) does what it does in MP2, on the board as it
@@ -350,15 +350,16 @@ as on Western Land.
 ### Wario's Battle Canyon
 
 Its own events, as in MP1, with MP1's text. Five plateaus, four with a cannon between them and the next, and Bowser's
-in the middle. Its Chance Time and Bowser spaces and its Boo are MP1's own, played in MP1 (above). Its Koopa and the
-fare Bowser takes at his plateau aren't here yet: they are left as hooks (Bowser's fare is trace 30).
+in the middle. Its Chance Time and Bowser spaces, its Boo, its Koopa at the start (passing space 88) and the fare
+Bowser takes at his cannon are MP1's own, played in MP1 (above).
 
 - **Cannons** (`WbcCannon`): four, at spaces 101, 90, 107 and 103. Passing one, the player jumps in and is fired to
   another plateau: the cannon's target, one of two sets the ? spaces swap between. The player picks the landing space
   on that plateau with A as a marker hops over its spaces (`wbc_target`; a computer player after half a second), from
   its blue, red and ? spaces off the paths back to the cannons, as MP1 picks them (trace 28: the plateau, the space).
   The first firing of a party says MP1's first orders, the later ones its short ones.
-- **Bowser's cannon** (`WbcBowser`): at 94, on Bowser's plateau, it fires the player to any of the four (trace 30 before).
+- **Bowser's cannon** (`WbcBowser`): at 94, on Bowser's plateau, Bowser first takes his fare, his visit (MP1's scene 0x53:
+  20 coins, all the player has where that is fewer), then the cannon fires the player to any of the four.
 - **The Fly Guy** (`WbcFlyGuy`): passing 89, a player with 10 coins can pay him to fly them to Bowser's plateau, or to
   bring another player to their space (trace 35: the player, the choice). MP3's window can't grey a choice out, so
   without 10 coins the paid ones are left out of the list. A computer player says no.
@@ -420,12 +421,13 @@ DK's Jungle Adventure for its Bowser space, `COMBINED_BOARD_START=31` with `COMB
 Cake for its Chance Time (its ! spaces are 31 and 51; Yoshi's Tropical Island's 14 and 45; DK's has none),
 `COMBINED_BOARD_START=10` on DK's for its Boo, and `COMBINED_EVENT_BLOCK` for the Event Block's three. Koopa at the
 start is passed from `COMBINED_BOARD_START=121` on DK's, `COMBINED_BOARD_START=84` on Peach's and `COMBINED_BOARD_START=71`
-on Yoshi's, and Bowser's visit from `COMBINED_BOARD_START=130` on DK's, `COMBINED_BOARD_START=85` on Peach's (the
-lottery's detour) and `COMBINED_BOARD_START=74` on Yoshi's (the island the star isn't on at the start). A test gives the CPU players a Boo Bell by
+on Yoshi's and `COMBINED_BOARD_START=88` on Wario's, and Bowser's visit from `COMBINED_BOARD_START=130` on DK's,
+`COMBINED_BOARD_START=85` on Peach's (the lottery's detour), `COMBINED_BOARD_START=74` on Yoshi's (the island the star
+isn't on at the start) and `COMBINED_BOARD_START=94` on Wario's (Bowser's cannon). A test gives the CPU players a Boo Bell by
 writing 11 (MP3's Boo Bell) into their first item slot once the board is up (`GwPlayer[i]` at 0x800D1108 + i * 0x38,
 its items at 0x18). A plan waits for
 MP1's scene by its overlay at 0x800F09F4 (0x01 Chance Time, 0x46 the Bowser space, 0x65 Boo, 0x60 Koopa, 0x45 Bowser,
-0x5F Koopa at the start, 0x48, 0x49 and 0x4F Bowser's visits on DK's, Peach's and Yoshi's boards);
+0x5F Koopa at the start, 0x48, 0x49, 0x4F and 0x53 Bowser's visits on DK's, Peach's, Yoshi's and Wario's boards);
 Bowser's minigame stops at its explanation (0x6F) for Start twice, and MP1's Chance Time blocks, as MP2's, are hit by
 walking under them. On an MP1 board the party's setup asks MP1's options after Bonus: the plan steps down to OK and
 presses A (`docs/menus.md`).
@@ -439,7 +441,6 @@ presses A (`docs/menus.md`).
   still, and MP2's Boo floats in and fades as MP3's does.
 - Baby Bowser isn't drawn on an MP2 board (Bowser appears on his space when a Bomb goes off); the fake Toad's Baby
   Bowser is gone after his line, where MP2 leaves him standing at his place.
-- Wario's Battle Canyon's Koopa and its Bowser fare: MP1's own scenes, left as hooks.
 - MP1's party options' rows are MP3's choice window, not MP1's options screen. The Event
   Block and the dice blocks look like MP3's blocks, not MP1's.
 - MP2's other boards and MP1's other four each need their `BoardEntry` and their own events; a board's slot is dimmed

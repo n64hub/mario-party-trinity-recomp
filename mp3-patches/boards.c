@@ -1081,13 +1081,14 @@ static void GuestMp1BooBell(void) {
 }
 
 // MP1's Bowser's visits, as a player passes his place (DK's, its space 130; Peach's, 85 on the lottery's detour; Yoshi's,
-// the island's place the star isn't at, YtiPlace): MP1's own scene of each (its overlay 0x48, 0x49 or 0x4F), played
-// in MP1 (mp3-patches/chance_time.c), MP1's way: he takes 10 coins (DK's), 20 (Peach's) or 30 (Yoshi's), all of them
-// where the player has fewer, none where none. Nothing where MP1 isn't there. Traced (48: the space, the player, the
+// the island's place the star isn't at, YtiPlace; Wario's, his cannon at 94, WbcBowser): MP1's own scene of each (its
+// overlay 0x48, 0x49, 0x4F or 0x53), played in MP1 (mp3-patches/chance_time.c), MP1's way: he takes 10 coins (DK's),
+// 20 (Peach's and Wario's) or 30 (Yoshi's), all of them where the player has fewer, none where none. Nothing where MP1 isn't there. Traced (48: the space, the player, the
 // scene << 12 | what it returned).
 #define MP1_SCENE_BOWSER_DK 0x48
 #define MP1_SCENE_BOWSER_PEACH 0x49
 #define MP1_SCENE_BOWSER_YOSHI 0x4F
+#define MP1_SCENE_BOWSER_WARIO 0x53
 
 static void mp1_bowser_visit(s32 scene) {
     s32 p = GwSystem.current_player_index;
@@ -3861,15 +3862,15 @@ static void WbcCannon(void) {
     dk_turn_back();
 }
 
-// Bowser's cannon (space 94, passed): MP1's Bowser takes his fare there first (its overlay 0x53, a hook), then fires
-// the player to one of the other four plateaus, at random.
+// Bowser's cannon (space 94, passed): MP1's Bowser takes his fare there first, his visit (mp1_bowser_visit, MP1's
+// overlay 0x53: 20 coins), then fires the player to one of the other four plateaus, at random.
 static void WbcBowser(void) {
     s32 cur = GwSystem.current_player_index;
 
     if (cur >= 4) {
         return;
     }
-    combined_board_trace(30, MBMasuCurGet(), cur, GwPlayer[cur].coin);
+    mp1_bowser_visit(MP1_SCENE_BOWSER_WARIO);
     dk_turn_to(WBC_BOWSER_STAND);
     mp1_say(CHAR_BOWSER, 0x1D4);
     HuAudFXPlay(WBC_SHOT_SOUND);
@@ -4588,6 +4589,8 @@ static void (*guest_own_event(u32 fn))(void) {
                 return WbcBowser;
             case 0x800F8D48:
                 return WbcFlyGuy;
+            case 0x800F9630: // Koopa at the start (space 88; 0x800F9560 after the camera)
+                return GuestMp1Koopa;
         }
     }
     return NULL;
