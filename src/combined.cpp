@@ -328,8 +328,10 @@ namespace {
         // (omOvlGotoEx) or to a minigame's explanation (omOvlCallEx), which comes back to it (event 1) to pay out.
         constexpr int32_t CHANCE_TIME = 0x01, BOWSER_SPACE = 0x46, BOO = 0x65, KOOPA = 0x60, BOWSER = 0x45;
         // Koopa at the start (its first pass and every tenth: 10 coins, or 10 for every ten passes, at most 50, by
-        // START_PASSES), and Bowser's visits: DK's (10 coins), Peach's detour's (20), Yoshi's island's (30).
-        constexpr int32_t KOOPA_START = 0x5F, BOWSER_DK = 0x48, BOWSER_PEACH = 0x49, BOWSER_YOSHI = 0x4F;
+        // START_PASSES), and Bowser's visits: DK's (10 coins), Peach's detour's (20), Yoshi's island's (30), Wario's
+        // cannon's (20).
+        constexpr int32_t KOOPA_START = 0x5F, BOWSER_DK = 0x48, BOWSER_PEACH = 0x49, BOWSER_YOSHI = 0x4F,
+            BOWSER_WARIO = 0x53;
         constexpr gpr START_PASSES = addr(0x800ED192);   // s16, GwCommon's boardWork[31]: the start's passes, everyone's
         constexpr int FLAG_KOOPA_ALT = 0x2C;             // Koopa's other model and look, which MP1's boards clear
         constexpr int32_t BOARD_FIRST = 0x36;            // DK's Jungle Adventure's overlay, the others after it
@@ -3409,7 +3411,7 @@ extern "C" void combined_bowser_space(uint8_t* rdram, recomp_context* ctx) {
 
 // mp3-patches/chance_time.c's native: one of an MP1 board's own scenes, played in MP1 (play_guest_scene, mp1_goto_hook).
 // combined_mp1_scene(scene, player, changes, turns): scene MP1's overlay (mp1::CHANCE_TIME, BOWSER_SPACE, BOO, KOOPA,
-// BOWSER, KOOPA_START, BOWSER_DK, BOWSER_PEACH, BOWSER_YOSHI), player the one on the space, turns the turn << 8 | the
+// BOWSER, KOOPA_START, BOWSER_DK, BOWSER_PEACH, BOWSER_YOSHI, BOWSER_WARIO), player the one on the space, turns the turn << 8 | the
 // party's turns, with the start's passes << 16 (KOOPA_START's count). 0 if it was not played (no MP1, or not
 // on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance Time and 0x400 with the minigame's
 // MP1 ID in the low byte where it went on to a minigame.
@@ -3421,7 +3423,8 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
     const char* name = overlay == mp1::CHANCE_TIME ? "MP1's Chance Time" : overlay == mp1::BOWSER_SPACE ?
         "MP1's Bowser space" : overlay == mp1::BOO ? "MP1's Boo" : overlay == mp1::KOOPA ? "MP1's Koopa" :
         overlay == mp1::BOWSER ? "MP1's Bowser" : overlay == mp1::KOOPA_START ? "MP1's Koopa at the start" :
-        overlay == mp1::BOWSER_DK || overlay == mp1::BOWSER_PEACH || overlay == mp1::BOWSER_YOSHI ?
+        overlay == mp1::BOWSER_DK || overlay == mp1::BOWSER_PEACH || overlay == mp1::BOWSER_YOSHI ||
+        overlay == mp1::BOWSER_WARIO ?
         "MP1's Bowser's visit" : nullptr;
     if (board < 0 || name == nullptr) {
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X: not on an MP1 board (%d)\n", seconds(), overlay, board);
