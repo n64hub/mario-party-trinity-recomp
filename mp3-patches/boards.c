@@ -3666,6 +3666,11 @@ void combined_round_start(void) {
     if (guest_board() == NULL || guest_read != LUIGI_ENGINE || GwSystem.current_turn <= 1) {
         return;
     }
+    // The board fades in from the minigame (its load's WipeCreateIn) while MP3 calls this; shown under that wipe, the
+    // doors' own fades leave the board black, so its fade-in ends first.
+    while (WipeStatGet() != 0) {
+        HuPrcVSleep();
+    }
     luigi_doors_show(0);
 }
 
