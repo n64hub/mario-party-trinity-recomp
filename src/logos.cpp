@@ -11,9 +11,14 @@
 //        mp2_* (on Windows every MP2 name is mp2_*), run on a memory of their own: MP2's main code and data copied
 //        in, the picture beside.
 //
+// Game 0 is the combined game's title logo, made from MP3's (title_logo below, for mp3-patches/title.c): its MARIO
+// PARTY lettering without the 3, a 1 2 3 in the three games' colours and a TRINITY ribbon, the lettering drawn from
+// strokes in this file, no font.
+//
 // Each is read once, at its first use, then kept. The guests' ROMs are read where their boots read them
 // (src/roms.h's read_guest: the stored copies the launcher keeps); MP3's is the running one.
-// COMBINED_LOGO_DUMP=<dir> writes each logo read there as a .tga, and MP2's whole title picture, to check them by.
+// COMBINED_LOGO_DUMP=<dir> writes each logo read there as a .tga (title_logo.tga game 0's), and MP2's whole title
+// picture, to check them by.
 
 #include <algorithm>
 #include <cmath>
@@ -384,21 +389,230 @@ namespace {
         return out;
     }
 
+    // The title's lettering and ribbon are drawn here from strokes, rounded at their ends and joints, so that no font
+    // is needed: each glyph is polylines in a box 1 high (y down), with its advance.
+    struct Glyph {
+        char c;
+        float advance;
+        std::vector<std::vector<std::pair<float, float>>> lines;
+    };
+
+    const Glyph* glyph(char c) {
+        static const std::vector<Glyph> glyphs = {
+            { '1', 0.46f, { { { 0.08f, 0.2f }, { 0.3f, 0.0f }, { 0.3f, 1.0f } } } },
+            { '2', 0.62f, { { { 0.04f, 0.24f }, { 0.13f, 0.07f }, { 0.3f, 0.0f }, { 0.47f, 0.07f }, { 0.55f, 0.24f },
+                              { 0.5f, 0.42f }, { 0.04f, 1.0f }, { 0.58f, 1.0f } } } },
+            { '3', 0.62f, { { { 0.04f, 0.12f }, { 0.2f, 0.0f }, { 0.4f, 0.0f }, { 0.54f, 0.12f }, { 0.54f, 0.32f },
+                              { 0.4f, 0.46f }, { 0.24f, 0.46f } },
+                            { { 0.4f, 0.46f }, { 0.57f, 0.6f }, { 0.57f, 0.84f }, { 0.42f, 1.0f }, { 0.2f, 1.0f },
+                              { 0.03f, 0.88f } } } },
+            { 'T', 0.62f, { { { 0.0f, 0.0f }, { 0.6f, 0.0f } }, { { 0.3f, 0.0f }, { 0.3f, 1.0f } } } },
+            { 'R', 0.62f, { { { 0.0f, 1.0f }, { 0.0f, 0.0f }, { 0.38f, 0.0f }, { 0.54f, 0.12f }, { 0.54f, 0.36f },
+                              { 0.38f, 0.5f }, { 0.0f, 0.5f } },
+                            { { 0.3f, 0.5f }, { 0.58f, 1.0f } } } },
+            { 'I', 0.3f, { { { 0.08f, 0.0f }, { 0.08f, 1.0f } } } },
+            { 'L', 0.56f, { { { 0.04f, 0.0f }, { 0.04f, 1.0f }, { 0.52f, 1.0f } } } },
+            { 'N', 0.62f, { { { 0.0f, 1.0f }, { 0.0f, 0.0f }, { 0.56f, 1.0f }, { 0.56f, 0.0f } } } },
+            { 'Y', 0.64f, { { { 0.0f, 0.0f }, { 0.3f, 0.5f }, { 0.6f, 0.0f } }, { { 0.3f, 0.5f }, { 0.3f, 1.0f } } } },
+        };
+        for (const Glyph& g : glyphs) {
+            if (g.c == c) {
+                return &g;
+            }
+        }
+        return nullptr;
+    }
+
+    struct Segment { float x0, y0, x1, y1; };
+
+    float distance(const Segment& s, float x, float y) {
+        const float dx = s.x1 - s.x0, dy = s.y1 - s.y0, len = dx * dx + dy * dy;
+        const float t = len > 0 ? std::clamp(((x - s.x0) * dx + (y - s.y0) * dy) / len, 0.0f, 1.0f) : 0.0f;
+        return std::hypot(x - (s.x0 + t * dx), y - (s.y0 + t * dy));
+    }
+
+    // Paints colour over `image` where `outside(x, y)` (its distance past the shape's edge, in pixels: 0 or less is
+    // inside) says, with half a pixel of antialiasing, straight alpha over straight alpha.
+    void paint(Image& image, const std::function<float(float, float)>& outside, const uint8_t colour[4]) {
+        for (int y = 0; y < image.h; y++) {
+            for (int x = 0; x < image.w; x++) {
+                const float cover = std::clamp(0.5f - outside(x + 0.5f, y + 0.5f), 0.0f, 1.0f);
+                if (cover <= 0) {
+                    continue;
+                }
+                uint8_t* p = &image.rgba[((size_t)y * image.w + x) * 4];
+                const float a = cover * colour[3] / 255.0f, under = p[3] / 255.0f * (1 - a), out = a + under;
+                for (int c = 0; c < 3; c++) {
+                    p[c] = (uint8_t)std::lround((colour[c] * a + p[c] * under) / out);
+                }
+                p[3] = (uint8_t)std::lround(out * 255);
+            }
+        }
+    }
+
+    // Text's strokes, `height` pixels high, from (x, y) its top left, turned by `turn` radians about (cx, cy).
+    std::vector<Segment> text_strokes(const char* text, float x, float y, float height, float gap, float turn = 0,
+                                      float cx = 0, float cy = 0) {
+        std::vector<Segment> out;
+        const float c = std::cos(turn), s = std::sin(turn);
+        auto at = [&](float px, float py) {
+            return std::pair<float, float>{ cx + (px - cx) * c - (py - cy) * s, cy + (px - cx) * s + (py - cy) * c };
+        };
+        for (const char* p = text; *p; p++) {
+            const Glyph* g = glyph(*p);
+            if (g == nullptr) {
+                x += height * 0.4f;
+                continue;
+            }
+            for (const auto& line : g->lines) {
+                for (size_t i = 0; i + 1 < line.size(); i++) {
+                    const auto a = at(x + line[i].first * height, y + line[i].second * height);
+                    const auto b = at(x + line[i + 1].first * height, y + line[i + 1].second * height);
+                    out.push_back({ a.first, a.second, b.first, b.second });
+                }
+            }
+            x += g->advance * height + gap;
+        }
+        return out;
+    }
+
+    float text_width(const char* text, float height, float gap) {
+        float w = 0;
+        for (const char* p = text; *p; p++) {
+            const Glyph* g = glyph(*p);
+            w += (g ? g->advance * height : height * 0.4f) + (p[1] ? gap : 0);
+        }
+        return w;
+    }
+
+    float nearest(const std::vector<Segment>& strokes, float x, float y) {
+        float d = 1e9f;
+        for (const Segment& s : strokes) {
+            d = std::min(d, distance(s, x, y));
+        }
+        return d;
+    }
+
+    // A rounded box's distance outside its edge, centred on (cx, cy), half w by half h, its corners of radius r.
+    float box_outside(float x, float y, float cx, float cy, float hw, float hh, float r) {
+        const float qx = std::abs(x - cx) - hw + r, qy = std::abs(y - cy) - hh + r;
+        return std::hypot(std::max(qx, 0.0f), std::max(qy, 0.0f)) + std::min(std::max(qx, qy), 0.0f) - r;
+    }
+
+    // The combined game's title logo, made from MP3's: its MARIO PARTY lettering without the 3, a 1 2 3 in red, green
+    // and blue (the three games, in their order) at its right, tilted, and a red ribbon with TRINITY under it, all on
+    // a soft shadow. In MP3's logo's pixels, which the title draws as it drew MP3's.
+    Image title_logo(const Image& mp3) {
+        if (mp3.empty()) {
+            return {};
+        }
+        const int keep = (int)std::lround(mp3.w * 0.83); // MARIO PARTY and its TM: the 3 is to their right
+        const int W = mp3.w + 96, H = mp3.h + 36, ox = 4, oy = 4;
+        Image out{ W, H, std::vector<uint8_t>((size_t)W * H * 4) };
+        for (int y = 0; y < mp3.h; y++) {
+            for (int x = 0; x < keep; x++) {
+                std::memcpy(&out.rgba[((size_t)(y + oy) * W + x + ox) * 4], &mp3.rgba[((size_t)y * mp3.w + x) * 4], 4);
+            }
+        }
+        // 1 2 3, tilted 8 degrees up to the right, over the lettering's end.
+        const float dh = 40, dgap = 7, turn = -10 * 3.14159265f / 180;
+        const float bx = ox + keep + 50, by = oy + 42;
+        const float bw = text_width("123", dh, dgap);
+        const uint8_t white[4] = { 255, 255, 255, 255 }, edge[4] = { 70, 20, 10, 255 };
+        const uint8_t digit[3][4] = { { 230, 50, 40, 255 }, { 40, 160, 60, 255 }, { 40, 90, 220, 255 } };
+        std::vector<Segment> digits[3];
+        std::vector<Segment> all_digits;
+        {
+            float x = bx - bw / 2;
+            const char* names[3] = { "1", "2", "3" };
+            for (int i = 0; i < 3; i++) {
+                digits[i] = text_strokes(names[i], x, by - dh / 2, dh, 0, turn, bx, by);
+                all_digits.insert(all_digits.end(), digits[i].begin(), digits[i].end());
+                x += glyph(names[i][0])->advance * dh + dgap;
+            }
+        }
+        const float dr = dh * 0.14f; // the digits' strokes' half width
+        paint(out, [&](float x, float y) { return nearest(all_digits, x, y) - dr - 3.2f; }, edge);
+        paint(out, [&](float x, float y) { return nearest(all_digits, x, y) - dr - 2.2f; }, white);
+        for (int i = 0; i < 3; i++) {
+            paint(out, [&](float x, float y) { return nearest(digits[i], x, y) - dr; }, digit[i]);
+        }
+        // The ribbon: a red band with a gold edge, its tails' notched ends behind it, and TRINITY in gold on it.
+        const float rh = 17, rgap = 4, rw = text_width("TRINITY", rh, rgap);
+        const float rcx = ox + keep / 2.0f + 18, rcy = oy + mp3.h + 7, hw = rw / 2 + 14, hh = rh / 2 + 7;
+        const uint8_t tail[4] = { 130, 12, 24, 255 }, band[4] = { 205, 32, 42, 255 }, gold[4] = { 255, 222, 110, 255 };
+        const uint8_t ink[4] = { 255, 240, 130, 255 }, dark[4] = { 90, 20, 0, 255 };
+        for (int side = -1; side <= 1; side += 2) {
+            const float tx = rcx + side * (hw + 4);
+            paint(out, [&](float x, float y) {
+                const float th = hh - 2, body = box_outside(x, y, tx, rcy + 4, 12, th, 1);
+                // a V cut 8 deep into the tail's far end, at its middle
+                const float far = side * (x - tx), cut = 12 - 8 * (1 - std::min(std::abs(y - (rcy + 4)) / th, 1.0f));
+                return std::max(body, far - cut);
+            }, tail);
+        }
+        paint(out, [&](float x, float y) { return box_outside(x, y, rcx, rcy, hw, hh, 5); }, gold);
+        paint(out, [&](float x, float y) { return box_outside(x, y, rcx, rcy, hw - 2, hh - 2, 4); }, band);
+        const std::vector<Segment> letters = text_strokes("TRINITY", rcx - rw / 2, rcy - rh / 2, rh, rgap);
+        const float lr = rh * 0.15f;
+        paint(out, [&](float x, float y) { return nearest(letters, x, y) - lr - 1.4f; }, dark);
+        paint(out, [&](float x, float y) { return nearest(letters, x, y) - lr; }, ink);
+        // The shadow: the whole picture's alpha, blurred and moved down, under it.
+        std::vector<float> a((size_t)W * H), b((size_t)W * H);
+        for (size_t i = 0; i < a.size(); i++) {
+            a[i] = out.rgba[i * 4 + 3] / 255.0f;
+        }
+        for (int pass = 0; pass < 3; pass++) { // three box blurs of radius 1: near a gaussian
+            for (int y = 0; y < H; y++) {
+                for (int x = 0; x < W; x++) {
+                    float sum = 0;
+                    for (int k = -1; k <= 1; k++) {
+                        sum += a[(size_t)y * W + std::clamp(x + k, 0, W - 1)];
+                    }
+                    b[(size_t)y * W + x] = sum / 3;
+                }
+            }
+            for (int y = 0; y < H; y++) {
+                for (int x = 0; x < W; x++) {
+                    float sum = 0;
+                    for (int k = -1; k <= 1; k++) {
+                        sum += b[(size_t)std::clamp(y + k, 0, H - 1) * W + x];
+                    }
+                    a[(size_t)y * W + x] = sum / 3;
+                }
+            }
+        }
+        Image shadowed{ W, H, std::vector<uint8_t>((size_t)W * H * 4) };
+        for (int y = 0; y < H; y++) {
+            for (int x = 0; x < W; x++) {
+                const float sa = y >= 2 ? a[(size_t)(y - 2) * W + x] * 0.6f : 0;
+                const uint8_t* p = &out.rgba[((size_t)y * W + x) * 4];
+                uint8_t* q = &shadowed.rgba[((size_t)y * W + x) * 4];
+                const float fa = p[3] / 255.0f, under = sa * (1 - fa), all = fa + under;
+                for (int c = 0; c < 3; c++) {
+                    q[c] = all > 0 ? (uint8_t)std::lround(p[c] * fa / all) : 0;
+                }
+                q[3] = (uint8_t)std::lround(all * 255);
+            }
+        }
+        return shadowed;
+    }
+
     // Each game's logo, whole, read at its first use (1 MP1, 2 MP2, 3 MP3).
     const Image& logo(int game) {
         static Image logos[4];
         static bool read[4];
-        if (game < 1 || game > 3) {
+        if (game < 0 || game > 3) {
             static const Image none;
             return none;
         }
         if (!read[game]) {
             read[game] = true;
-            logos[game] = game == 1 ? mp1_logo() : game == 2 ? mp2_logo() : mp3_logo();
+            logos[game] = game == 0 ? title_logo(logo(3)) : game == 1 ? mp1_logo() : game == 2 ? mp2_logo() : mp3_logo();
             if (logos[game].empty()) {
-                fprintf(stderr, "[combined] MP%d's logo could not be read from its ROM: none drawn\n", game);
+                fprintf(stderr, "[combined] MP%d's logo could not be read from its ROM: none drawn\n", game == 0 ? 3 : game);
             }
-            const char* names[] = { "", "mp1_logo", "mp2_logo", "mp3_logo" };
+            const char* names[] = { "title_logo", "mp1_logo", "mp2_logo", "mp3_logo" };
             dump(logos[game], names[game]);
         }
         return logos[game];
@@ -406,7 +620,7 @@ namespace {
 }
 
 // combined_logo(game, dst, max_w, max_h), a native at 0x8F000F14 (mp3-patches/roulette.c declares it): game's logo (1
-// MP1, 2 MP2, 3 MP3) cropped to its opaque part and fit in max_w x max_h pixels, written at dst as an MP3 sprite file
+// MP1, 2 MP2, 3 MP3, 0 the combined title's) cropped to its opaque part and fit in max_w x max_h pixels, written at dst as an MP3 sprite file
 // of one 32-bit image (as its own logo's file, 0x10/2), which func_80055810_main makes a sprite of; its size in bytes,
 // 0 if the logo can't be read. dst 0: the size alone, to allocate. The image's width and height are the file's u16s
 // at +0x14 and +0x16, its centre the image's middle.
@@ -416,6 +630,277 @@ extern "C" void combined_logo(uint8_t* rdram, recomp_context* ctx) {
     const int max_w = (int32_t)ctx->r6, max_h = (int32_t)ctx->r7;
     const Image& whole = logo(game);
     const Image image = whole.empty() ? Image{} : fit(whole, std::min(max_w, 1024), std::min(max_h, 1024));
+    if (image.empty()) {
+        ctx->r2 = 0;
+        return;
+    }
+    const std::vector<uint8_t> file = mainfs::sprite_file(image.w, image.h, image.rgba);
+    const uint32_t size = (uint32_t)file.size();
+    ctx->r2 = (gpr)(int32_t)size;
+    if ((uint32_t)dst == 0) {
+        return;
+    }
+    for (uint32_t i = 0; i < size; i++) {
+        MEM_B(i, dst) = (int8_t)file[i];
+    }
+}
+
+// The menus' backdrops in each game's colour (the look chosen for them: MP1's pages orange, MP2's green, MP3's as they are).
+// Board select's backdrop is a model, MP3's file 0x14/4: a 64x64 4-bit texture whose 16 colours are its FORM's PAL1, a
+// u16 number, u16 count and RGBA32 colours. The model loader (asm in the decomp) makes them the N64's RGBA16 colours
+// somewhere of its own, which is what is drawn; that copy is found by its colours once the model is made, and a page
+// turned writes it in that page's game's hues. A copy written is checked to still hold what was written last before it
+// is written again, so a screen gone (its memory freed and used again) is never written to.
+namespace {
+    struct BackdropPalette {
+        std::vector<uint32_t> rgba32;     // the file's colours, as made
+        std::vector<gpr> copies;          // where the loader's RGBA16 copies are
+        std::vector<uint16_t> written;    // what they hold now
+        bool searched = false;            // the copies looked for, once the model is made
+    };
+    std::vector<BackdropPalette> backdrop_palettes;
+
+    uint16_t rgba16(uint32_t c) {
+        return (uint16_t)(((c >> 27) & 0x1F) << 11 | ((c >> 19) & 0x1F) << 6 | ((c >> 11) & 0x1F) << 1 | ((c & 0xFF) >= 0x80));
+    }
+
+    // A colour of the backdrop's blue-purple band (hues 200 to 300, saturation 0.25 up) turned to the game's hue, its
+    // place in the band kept, closer together (the mock-ups'); one outside the band (its white glints) as it is.
+    uint32_t game_hue(uint32_t c, int game) {
+        static const float hue[] = { -1, 20, 140, -1 };
+        if (game < 0 || game > 3 || hue[game] < 0) {
+            return c;
+        }
+        const float r = (c >> 24) / 255.0f, g = ((c >> 16) & 0xFF) / 255.0f, b = ((c >> 8) & 0xFF) / 255.0f;
+        const float mx = std::max({ r, g, b }), mn = std::min({ r, g, b }), d = mx - mn;
+        if (mx <= 0 || d / mx < 0.25f) {
+            return c;
+        }
+        float h = mx == r ? std::fmod((g - b) / d + 6.0f, 6.0f) : mx == g ? (b - r) / d + 2.0f : (r - g) / d + 4.0f;
+        h *= 60.0f;
+        if (h < 200.0f || h > 300.0f) {
+            return c;
+        }
+        h = std::fmod(hue[game] + (h - 237.5f) * 0.6f + 360.0f, 360.0f) / 60.0f;
+        const float s = d / mx, v = mx, f = h - std::floor(h);
+        const float p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f));
+        float o[3];
+        switch ((int)h % 6) {
+            case 0: o[0] = v; o[1] = t; o[2] = p; break;
+            case 1: o[0] = q; o[1] = v; o[2] = p; break;
+            case 2: o[0] = p; o[1] = v; o[2] = t; break;
+            case 3: o[0] = p; o[1] = q; o[2] = v; break;
+            case 4: o[0] = t; o[1] = p; o[2] = v; break;
+            default: o[0] = v; o[1] = p; o[2] = q; break;
+        }
+        auto byte = [](float x) { return (uint32_t)std::lround(std::clamp(x, 0.0f, 1.0f) * 255.0f); };
+        return byte(o[0]) << 24 | byte(o[1]) << 16 | byte(o[2]) << 8 | (c & 0xFF);
+    }
+
+    uint32_t rdram_u8(uint8_t* rdram, gpr at) { return (uint8_t)MEM_B(0, at); }
+    uint32_t rdram_be32(uint8_t* rdram, gpr at) {
+        return rdram_u8(rdram, at) << 24 | rdram_u8(rdram, at + 1) << 16 | rdram_u8(rdram, at + 2) << 8 | rdram_u8(rdram, at + 3);
+    }
+
+    constexpr gpr RDRAM_START = (gpr)(int32_t)0x80000000;
+    constexpr uint32_t RDRAM_SIZE = 0x800000;
+
+    // The file's palettes, read before the model is made (the loader may change the file as it makes it).
+    void backdrop_read(uint8_t* rdram, gpr form) {
+        backdrop_palettes.clear();
+        if (rdram_be32(rdram, form) != 0x464F524D) { // "FORM"
+            fprintf(stderr, "[combined] menu backdrop: its file isn't a FORM (%08X): left as it is\n",
+                rdram_be32(rdram, form));
+            return;
+        }
+        const uint32_t size = rdram_be32(rdram, form + 4);
+        for (uint32_t at = 12; size < 0x100000 && at + 8 <= size + 8;) {
+            const uint32_t type = rdram_be32(rdram, form + at), n = rdram_be32(rdram, form + at + 4);
+            if (type == 0x50414C31 && n >= 4) { // "PAL1"
+                BackdropPalette p;
+                const uint32_t count = rdram_be32(rdram, form + at + 8) & 0xFFFF;
+                for (uint32_t i = 0; i < count && 4 + 4 * i + 4 <= n; i++) {
+                    p.rgba32.push_back(rdram_be32(rdram, form + at + 12 + 4 * i));
+                }
+                if (!p.rgba32.empty() && p.rgba32.size() <= 256) {
+                    backdrop_palettes.push_back(std::move(p));
+                }
+            }
+            at += 8 + n + (n & 1);
+        }
+        if (backdrop_palettes.empty()) {
+            fprintf(stderr, "[combined] menu backdrop: no palette in its file: left as it is\n");
+        }
+    }
+
+    // The loader's RGBA16 copies of the palettes, looked for once the model is made.
+    void backdrop_search(uint8_t* rdram) {
+        for (BackdropPalette& p : backdrop_palettes) {
+            if (p.searched) {
+                continue;
+            }
+            p.searched = true;
+            std::vector<uint16_t> want(p.rgba32.size());
+            std::transform(p.rgba32.begin(), p.rgba32.end(), want.begin(), rgba16);
+            const uint32_t len = (uint32_t)want.size() * 2;
+            for (uint32_t off = 0; off + len <= RDRAM_SIZE; off += 2) {
+                if ((uint16_t)MEM_H(0, RDRAM_START + off) != want[0]) {
+                    continue;
+                }
+                uint32_t i = 1;
+                while (i < want.size() && (uint16_t)MEM_H(2 * i, RDRAM_START + off) == want[i]) {
+                    i++;
+                }
+                if (i == want.size()) {
+                    p.copies.push_back(RDRAM_START + off);
+                }
+            }
+            p.written = want;
+            fprintf(stderr, "[combined] menu backdrop: a palette of %zu colours, %zu copies of it drawn from\n",
+                p.rgba32.size(), p.copies.size());
+        }
+    }
+
+    void backdrop_colour(uint8_t* rdram, int game) {
+        backdrop_search(rdram);
+        for (BackdropPalette& p : backdrop_palettes) {
+            std::vector<uint16_t> now(p.rgba32.size());
+            for (size_t i = 0; i < now.size(); i++) {
+                now[i] = rgba16(game_hue(p.rgba32[i], game));
+            }
+            std::erase_if(p.copies, [&](gpr at) {
+                for (size_t i = 0; i < p.written.size(); i++) {
+                    if ((uint16_t)MEM_H(2 * i, at) != p.written[i]) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+            for (gpr at : p.copies) {
+                for (size_t i = 0; i < now.size(); i++) {
+                    MEM_H(2 * i, at) = (int16_t)now[i];
+                }
+            }
+            p.written = now;
+        }
+    }
+}
+
+// combined_menu_colour(game, form), a native at 0x8F000F68 (mp3-patches/logo_title.c declares it): form not 0, a menu
+// backdrop's model file about to make a model (mp3-patches/boards.c's func_8000B108_main), its palettes read; else the
+// backdrop in game's colour (1 MP1, 2 MP2, 3 MP3; 0 MP3's too), its palettes' copies looked for at the first call
+// after the model is made.
+extern "C" void combined_menu_colour(uint8_t* rdram, recomp_context* ctx) {
+    const int game = (int32_t)ctx->r4;
+    const gpr form = ctx->r5;
+    if ((uint32_t)form != 0) {
+        backdrop_read(rdram, form);
+        return;
+    }
+    backdrop_colour(rdram, game);
+}
+
+// The page tabs (the menus' chosen look): a strip of the games' logos in place of the page windows' "L logo R", the page's
+// game's tab big and lit in the middle, the previous and next pages' small and dim either side, and the L and R
+// buttons' badges at the strip's ends. Each a sprite of its own (one picture of the strip would not fit the temp heap).
+namespace {
+    // `src` laid over `dst` with its top left at (x, y), its colours times `bright` and its alpha times `alpha`.
+    void over(Image& dst, const Image& src, int x, int y, float bright = 1, float alpha = 1) {
+        for (int sy = 0; sy < src.h; sy++) {
+            for (int sx = 0; sx < src.w; sx++) {
+                const int dx = x + sx, dy = y + sy;
+                if (dx < 0 || dy < 0 || dx >= dst.w || dy >= dst.h) {
+                    continue;
+                }
+                const uint8_t* s = &src.rgba[((size_t)sy * src.w + sx) * 4];
+                uint8_t* d = &dst.rgba[((size_t)dy * dst.w + dx) * 4];
+                const float a = s[3] / 255.0f * alpha, under = d[3] / 255.0f * (1 - a), out = a + under;
+                if (out <= 0) {
+                    continue;
+                }
+                for (int c = 0; c < 3; c++) {
+                    d[c] = (uint8_t)std::lround(std::clamp((s[c] * bright * a + d[c] * under) / out, 0.0f, 255.0f));
+                }
+                d[3] = (uint8_t)std::lround(out * 255);
+            }
+        }
+    }
+
+    // A rounded box `w` x `h` game pixels (made `detail` times as fine) of `fill`, inside a `border` `line` wide.
+    Image tab_box(float w, float h, float r, float line, const uint8_t fill[4], const uint8_t border[4], int detail) {
+        const float d = (float)detail;
+        int iw = (int)std::lround(w * d);
+        iw += (4 - iw % 4) % 4;
+        const int ih = (int)std::lround(h * d);
+        Image image{ iw, ih, std::vector<uint8_t>((size_t)iw * ih * 4) };
+        const float cx = iw / 2.0f, cy = ih / 2.0f, hw = w * d / 2 - 0.5f, hh = h * d / 2 - 0.5f;
+        paint(image, [&](float x, float y) { return box_outside(x, y, cx, cy, hw, hh, r * d); }, border);
+        Image inside{ iw, ih, std::vector<uint8_t>((size_t)iw * ih * 4) };
+        paint(inside, [&](float x, float y) {
+            return box_outside(x, y, cx, cy, hw - line * d, hh - line * d, std::max(0.0f, (r - line) * d));
+        }, fill);
+        for (size_t i = 0; i < (size_t)iw * ih; i++) { // the fill in place of the border's colour there, not over it
+            const float a = inside.rgba[i * 4 + 3] / 255.0f;
+            for (int c = 0; c < 4; c++) {
+                image.rgba[i * 4 + c] = (uint8_t)std::lround(inside.rgba[i * 4 + c] * a + image.rgba[i * 4 + c] * (1 - a));
+            }
+        }
+        return image;
+    }
+
+    Image page_tab(int kind, bool lit, int count, int current, int detail) {
+        const float d = (float)detail;
+        if (kind == 4 || kind == 5) { // the L or R button's badge
+            static const uint8_t fill[4] = { 60, 60, 70, 255 }, border[4] = { 230, 230, 230, 255 };
+            static const uint8_t white[4] = { 255, 255, 255, 255 };
+            Image image = tab_box(16, 15, 4, 1, fill, border, detail);
+            const char* letter = kind == 4 ? "L" : "R";
+            const float height = 8 * d, x = (image.w - text_width(letter, height, 0)) / 2, y = (image.h - height) / 2;
+            const std::vector<Segment> strokes = text_strokes(letter, x, y, height, 0);
+            paint(image, [&](float px, float py) { return nearest(strokes, px, py) - 0.85f * d; }, white);
+            return image;
+        }
+        const Image& whole = logo(kind);
+        if (whole.empty()) {
+            return {};
+        }
+        if (lit) {
+            static const uint8_t fill[4] = { 255, 250, 232, 235 }, border[4] = { 255, 200, 40, 255 };
+            static const uint8_t on[4] = { 255, 170, 0, 255 }, off[4] = { 150, 140, 120, 200 };
+            Image image = tab_box(101, 31, 9, 2, fill, border, detail);
+            const bool dots = count > 1;
+            const Image mark = fit(whole, (int)(83 * d), (int)((dots ? 19 : 23) * d));
+            const int top = (int)std::lround((dots ? 3 * d : (image.h - mark.h) / 2.0f));
+            over(image, mark, (image.w - mark.w) / 2, top);
+            for (int i = 0; dots && i < count; i++) { // the game's pages, the one shown filled
+                const float cx = image.w / 2.0f + (i - (count - 1) / 2.0f) * 6 * d, cy = image.h - 4.5f * d;
+                paint(image, [&](float x, float y) { return std::hypot(x - cx, y - cy) - 1.6f * d; },
+                      i == current ? on : off);
+            }
+            return image;
+        }
+        static const uint8_t fill[4] = { 20, 20, 60, 140 }, border[4] = { 255, 255, 255, 90 };
+        Image image = tab_box(71, 23, 7, 1, fill, border, detail);
+        const Image mark = fit(whole, (int)(60 * d), (int)(18 * d));
+        over(image, mark, (image.w - mark.w) / 2, (image.h - mark.h) / 2, 0.92f, 235 / 255.0f);
+        return image;
+    }
+}
+
+// combined_logo_tab(kind, dst, look, detail), a native at 0x8F000F6C (mp3-patches/logo_title.c declares it): a page
+// tab's picture as an MP3 sprite file (as combined_logo's), `detail` times as fine as the game's pixels. kind 1 to 3 a
+// game's tab (look's bit 0 lit; when lit, look's bits 8-15 the game's page count and 16-23 the page shown, dots under
+// the logo when more than one), 4 the L button's badge, 5 the R's. Its size in bytes, 0 if it can't be made (the
+// game's logo unread); dst 0: the size alone, to allocate.
+extern "C" void combined_logo_tab(uint8_t* rdram, recomp_context* ctx) {
+    const int kind = (int32_t)ctx->r4;
+    const gpr dst = ctx->r5;
+    const uint32_t look = (uint32_t)ctx->r6;
+    const int detail = std::clamp((int)(int32_t)ctx->r7, 1, 4);
+    const Image image = kind < 1 || kind > 5 ? Image{}
+        : page_tab(kind, look & 1, (look >> 8) & 0xFF, (look >> 16) & 0xFF, detail);
+    dump(image, ("tab" + std::to_string(kind) + ((look & 1) ? "_lit" : "") + "_" + std::to_string((look >> 8) & 0xFF) +
+                 "_" + std::to_string((look >> 16) & 0xFF)).c_str());
     if (image.empty()) {
         ctx->r2 = 0;
         return;

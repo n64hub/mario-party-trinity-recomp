@@ -38,6 +38,9 @@ __asm__(".globl combined_room_unlocked\n combined_room_unlocked = 0x8F000F80\n"
 // mp3-patches/logo_title.c's: a game's logo in front of the window, and away.
 s32 logo_title_show(s32 game, s32 x, s32 y, s32 max_w, s32 max_h);
 void logo_title_hide(void);
+// Its page tabs, which name the pages' games in place of the window when they can be drawn.
+s32 logo_tabs_show(s32 left, s32 game, s32 right, s32 pages, s32 page, s32 y);
+void logo_tabs_hide(void);
 // The page's window, over the shelf's bottom edge, clear of its books, and its game's logo at its left.
 #define PAGE_X 0x48
 #define PAGE_Y 0xC0 // where MP3 draws it: it moves a window up to end inside the screen's safe area
@@ -45,6 +48,7 @@ void logo_title_hide(void);
 #define PAGE_H 0x20
 #define PAGE_LOGO_W 0x3C
 #define PAGE_LOGO_H 0x1A
+#define TABS_Y (PAGE_Y + PAGE_H / 2) // the tabs' middle, where the window's is
 
 void func_8000BC48_main(u16, s32);
 void func_8000BE5C_main(u16, f32, f32);
@@ -287,10 +291,33 @@ static const GuestMinigame* page_book(s32 page, s32 book) {
     return pages[page].game != 0 && at < page_pool_count ? &page_pool[at] : NULL;
 }
 
+// A page's game, as the logos number them (1 MP1, 2 MP2, 3 MP3).
+static s32 page_logo(s32 page) {
+    return pages[page].game == GAME_MP2 ? 2 : pages[page].game == GAME_MP1 ? 1 : 3;
+}
+
+// The pages' tabs: the page's game's lit in the middle with a dot for each of the game's pages, the page before at its
+// left and the page after at its right (with two pages, the other where it is in their order); 0 if they can't be
+// drawn.
+static s32 page_tabs(s32 page) {
+    s32 left = 0;
+    s32 right = 0;
+
+    if (page_count > 2) {
+        left = page_logo((page + page_count - 1) % page_count);
+        right = page_logo((page + 1) % page_count);
+    } else if (page > 0) {
+        left = page_logo(0);
+    } else {
+        right = page_logo(1);
+    }
+    return logo_tabs_show(left, page_logo(page), right, pages[page].of, pages[page].nth - 1, TABS_Y);
+}
+
 // The page's window: its game (its logo at the left, or its name in text if its logo can't be read), which of the
 // game's pages, and L and R for the others.
 static void page_window_text(s16 window, s32 page) {
-    s32 game = pages[page].game == GAME_MP2 ? 2 : pages[page].game == GAME_MP1 ? 1 : 3;
+    s32 game = page_logo(page);
     char* at;
     if (logo_title_show(game, PAGE_X + 6 + PAGE_LOGO_W / 2, PAGE_Y + PAGE_H / 2, PAGE_LOGO_W, PAGE_LOGO_H) > 0) {
         at = text_add(page_text, "\x0B                  ");
@@ -392,7 +419,8 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
     s16 count = D_8011B940_mgmode[kind];
     s16 window;
     s16 marker_slot;
-    s16 page_window = -1;
+    s16 page_window = -1; // the window naming the page, when its tabs can't be drawn
+    s32 tabs = 0;         // the tabs name it
     u16 picture;
     u16 marker;
     s32 page;
@@ -453,7 +481,8 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
     func_8011829C_mgmode(3);
     book_show(shelf, page, book, window, picture, marker, 1);
     func_80061388_main(window);
-    if (page_count > 1) {
+    tabs = page_count > 1 && page_tabs(page);
+    if (page_count > 1 && !tabs) {
         page_window = func_80061188_main(-1, PAGE_X, PAGE_Y, PAGE_W, PAGE_H, 0);
         page_window_text(page_window, page);
         func_80061388_main(page_window);
@@ -491,7 +520,14 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
             page_set(shelf, page, count);
             shelves_lower();
             book_show(shelf, page, book, window, picture, marker, 0);
-            page_window_text(page_window, page);
+            if (tabs && !page_tabs(page)) {
+                tabs = 0;
+                page_window = func_80061188_main(-1, PAGE_X, PAGE_Y, PAGE_W, PAGE_H, 0);
+                func_80061388_main(page_window);
+            }
+            if (!tabs) {
+                page_window_text(page_window, page);
+            }
             HuPrcSleep(3);
             continue;
         }
@@ -532,6 +568,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
             }
             func_801182B4_mgmode(0);
             logo_title_hide(); // before the room goes, its sprites with it
+            logo_tabs_hide();
             _SetFlag(0xD);
             func_80109DBC_mgmode(shelf, book);
             GwSystem.show_minigame_explanations = choice == 1;
@@ -570,6 +607,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
             func_80116D4C_mgmode();
             func_8000C184_main(marker);
             HuSprKill(marker_slot);
+            logo_tabs_hide();
             if (page_window >= 0) {
                 logo_title_hide();
                 func_80061A5C_main(page_window, 0);
