@@ -1292,6 +1292,12 @@ namespace {
         // orange than either.
         constexpr Hue WALUIGI_SHELL_HUES[] = { { 1, -20, 20, 262, 1.0f, 0.95f } };
         constexpr Hue DAISY_SHELL_HUES[] = { { 1, -20, 20, 35, 1.15f, 1.3f } };
+        // Bowl Over's pins: one striped texture (0) of every character's colours, of which each pin's UVs take its own
+        // character's stripe (Luigi's green and indigo, Peach's two pinks), and model colours (Luigi's greens, Peach's
+        // yellow hair). Waluigi's is Luigi's with violet for green, Daisy's Peach's with orange-yellow for pink and
+        // auburn hair; the other stripes are not drawn on a pin.
+        constexpr Hue WALUIGI_PIN_HUES[] = { { 0, 90, 150, 275, 1.0f, 0.9f }, { -1, 90, 150, 275, 1.0f, 0.9f } };
+        constexpr Hue DAISY_PIN_HUES[] = { { 0, -40, 5, 40, 1.3f, 1.0f }, { -1, 42, 70, 20, 1.1f, 0.9f } };
         Set sets[] = {
             { "Move to the Music, Toad Bandstand, Handcar Havoc (heads)", 0x2A, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
                 { WALUIGI_HEAD, DAISY_HEAD } },
@@ -1306,6 +1312,8 @@ namespace {
                   { From::Made, 2, 0x09, 0x00, DAISY_TANK_SWAPS, DAISY_TANK_HUES } } },
             { "Shell Shocked (shells)", 0x32, { 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11 },
                 { { From::Made, 0, 0, 0, {}, WALUIGI_SHELL_HUES }, { From::Made, 0, 0, 0, {}, DAISY_SHELL_HUES } } },
+            { "Bowl Over (pins)", 0x1E, { 0x12, 0x13, 0x14, 0x15, 0x16, 0x17 },
+                { { From::Made, 1, 0, 0, {}, WALUIGI_PIN_HUES }, { From::Made, 2, 0, 0, {}, DAISY_PIN_HUES } } },
         };
 
         // On MP3's thread, MP3's ROM in place: MP3's files of theirs.
