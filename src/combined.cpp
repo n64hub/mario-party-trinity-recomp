@@ -1026,6 +1026,111 @@ namespace {
             }
         }
 
+        // An MP3 file (decoded size, compression, data) as one MP1 reads, and as guest_files edits one: its data
+        // decoded, compression 0. tools/mainfs.py has the same decoders. Empty if it does not decode.
+        std::vector<uint8_t> uncompressed(const std::vector<uint8_t>& file) {
+            if (file.size() < 8) {
+                return {};
+            }
+            const uint32_t size = be32(file, 0), kind = be32(file, 4);
+            const std::span<const uint8_t> src(file.data() + 8, file.size() - 8);
+            std::vector<uint8_t> out;
+            out.reserve(size);
+            size_t i = 0;
+            auto byte = [&](bool& ok) -> uint8_t {
+                if (i >= src.size()) {
+                    ok = false;
+                    return 0;
+                }
+                return src[i++];
+            };
+            bool ok = size < 0x100000;
+            if (kind == 0) {
+                ok = ok && size <= src.size();
+                if (ok) {
+                    out.assign(src.begin(), src.begin() + size);
+                }
+            }
+            else if (kind == 1) { // LZSS: 1 KiB window from 0x3BE, flag bytes, a set bit a literal
+                uint8_t window[1024]{};
+                uint32_t at = 0x3BE;
+                while (ok && out.size() < size) {
+                    const uint8_t flags = byte(ok);
+                    for (int bit = 0; bit < 8 && ok && out.size() < size; bit++) {
+                        if (flags & (1 << bit)) {
+                            const uint8_t c = byte(ok);
+                            out.push_back(c);
+                            window[at] = c;
+                            at = (at + 1) & 0x3FF;
+                            continue;
+                        }
+                        const uint8_t b1 = byte(ok), b2 = byte(ok);
+                        const uint32_t from = b1 | (b2 & 0xC0) << 2;
+                        for (uint32_t k = 0; k < (uint32_t)(b2 & 0x3F) + 3u; k++) {
+                            const uint8_t c = window[(from + k) & 0x3FF];
+                            out.push_back(c);
+                            window[at] = c;
+                            at = (at + 1) & 0x3FF;
+                        }
+                    }
+                }
+            }
+            else if (kind >= 2 && kind <= 4) { // slide: 4 bytes skipped, 32-bit flag words, a set bit a literal
+                i = 4;
+                uint32_t code = 0;
+                int bits = 0;
+                while (ok && out.size() < size) {
+                    if (bits == 0) {
+                        code = (uint32_t)byte(ok) << 24;
+                        code |= (uint32_t)byte(ok) << 16;
+                        code |= (uint32_t)byte(ok) << 8;
+                        code |= byte(ok);
+                        bits = 32;
+                    }
+                    if (code & 0x80000000u) {
+                        out.push_back(byte(ok));
+                    }
+                    else {
+                        const uint32_t hi = byte(ok), lo = byte(ok); // in this order: not one expression's operands
+                        const uint32_t v = hi << 8 | lo;
+                        uint32_t n = v >> 12;
+                        const size_t back = (v & 0xFFF) + 1;
+                        n = n == 0 ? (uint32_t)byte(ok) + 18 : n + 2;
+                        for (uint32_t k = 0; k < n; k++) {
+                            out.push_back(out.size() >= back ? out[out.size() - back] : 0);
+                        }
+                    }
+                    code <<= 1;
+                    bits--;
+                }
+            }
+            else if (kind == 5) { // RLE: a set top bit a run of literals, else the next byte repeated
+                while (ok && out.size() < size) {
+                    const uint8_t c = byte(ok);
+                    if (c & 0x80) {
+                        for (int k = 0; k < (c & 0x7F); k++) {
+                            out.push_back(byte(ok));
+                        }
+                    }
+                    else {
+                        const uint8_t b = byte(ok);
+                        out.insert(out.end(), c, b);
+                    }
+                }
+            }
+            else {
+                ok = false;
+            }
+            if (!ok || out.size() < size) {
+                return {};
+            }
+            out.resize(size);
+            std::vector<uint8_t> result(8);
+            put_be32(result, 0, size);
+            result.insert(result.end(), out.begin(), out.end());
+            return result;
+        }
+
         // On MP3's thread, MP3's ROM in place: their files.
         void take_mp3_files() {
             const std::span<const uint8_t> rom = recomp::get_rom();
@@ -1483,117 +1588,12 @@ namespace {
             { "Daisy", 7, 6, 9, 0x00, 0x03 },
         };
 
-        // An MP3 file (decoded size, compression, data) as one MP1 reads: its data decoded, compression 0. tools/mainfs.py
-        // has the same decoders. Empty if it does not decode.
-        std::vector<uint8_t> uncompressed(const std::vector<uint8_t>& file) {
-            if (file.size() < 8) {
-                return {};
-            }
-            const uint32_t size = be32(file, 0), kind = be32(file, 4);
-            const std::span<const uint8_t> src(file.data() + 8, file.size() - 8);
-            std::vector<uint8_t> out;
-            out.reserve(size);
-            size_t i = 0;
-            auto byte = [&](bool& ok) -> uint8_t {
-                if (i >= src.size()) {
-                    ok = false;
-                    return 0;
-                }
-                return src[i++];
-            };
-            bool ok = size < 0x100000;
-            if (kind == 0) {
-                ok = ok && size <= src.size();
-                if (ok) {
-                    out.assign(src.begin(), src.begin() + size);
-                }
-            }
-            else if (kind == 1) { // LZSS: 1 KiB window from 0x3BE, flag bytes, a set bit a literal
-                uint8_t window[1024]{};
-                uint32_t at = 0x3BE;
-                while (ok && out.size() < size) {
-                    const uint8_t flags = byte(ok);
-                    for (int bit = 0; bit < 8 && ok && out.size() < size; bit++) {
-                        if (flags & (1 << bit)) {
-                            const uint8_t c = byte(ok);
-                            out.push_back(c);
-                            window[at] = c;
-                            at = (at + 1) & 0x3FF;
-                            continue;
-                        }
-                        const uint8_t b1 = byte(ok), b2 = byte(ok);
-                        const uint32_t from = b1 | (b2 & 0xC0) << 2;
-                        for (uint32_t k = 0; k < (uint32_t)(b2 & 0x3F) + 3u; k++) {
-                            const uint8_t c = window[(from + k) & 0x3FF];
-                            out.push_back(c);
-                            window[at] = c;
-                            at = (at + 1) & 0x3FF;
-                        }
-                    }
-                }
-            }
-            else if (kind >= 2 && kind <= 4) { // slide: 4 bytes skipped, 32-bit flag words, a set bit a literal
-                i = 4;
-                uint32_t code = 0;
-                int bits = 0;
-                while (ok && out.size() < size) {
-                    if (bits == 0) {
-                        code = (uint32_t)byte(ok) << 24;
-                        code |= (uint32_t)byte(ok) << 16;
-                        code |= (uint32_t)byte(ok) << 8;
-                        code |= byte(ok);
-                        bits = 32;
-                    }
-                    if (code & 0x80000000u) {
-                        out.push_back(byte(ok));
-                    }
-                    else {
-                        const uint32_t hi = byte(ok), lo = byte(ok); // in this order: not one expression's operands
-                        const uint32_t v = hi << 8 | lo;
-                        uint32_t n = v >> 12;
-                        const size_t back = (v & 0xFFF) + 1;
-                        n = n == 0 ? (uint32_t)byte(ok) + 18 : n + 2;
-                        for (uint32_t k = 0; k < n; k++) {
-                            out.push_back(out.size() >= back ? out[out.size() - back] : 0);
-                        }
-                    }
-                    code <<= 1;
-                    bits--;
-                }
-            }
-            else if (kind == 5) { // RLE: a set top bit a run of literals, else the next byte repeated
-                while (ok && out.size() < size) {
-                    const uint8_t c = byte(ok);
-                    if (c & 0x80) {
-                        for (int k = 0; k < (c & 0x7F); k++) {
-                            out.push_back(byte(ok));
-                        }
-                    }
-                    else {
-                        const uint8_t b = byte(ok);
-                        out.insert(out.end(), c, b);
-                    }
-                }
-            }
-            else {
-                ok = false;
-            }
-            if (!ok || out.size() < size) {
-                return {};
-            }
-            out.resize(size);
-            std::vector<uint8_t> result(8);
-            guest_dirs::put_be32(result, 0, size);
-            result.insert(result.end(), out.begin(), out.end());
-            return result;
-        }
-
         // On MP3's thread, MP3's ROM in place: their models, decoded.
         void take_mp3_files() {
             const std::span<const uint8_t> rom = recomp::get_rom();
             for (Guest& g : guests) {
-                g.high_bytes = uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.high));
-                g.low_bytes = uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.low));
+                g.high_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.high));
+                g.low_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.low));
             }
         }
 
