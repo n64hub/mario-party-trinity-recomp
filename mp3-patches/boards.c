@@ -1062,7 +1062,7 @@ static void GuestBoo(void) {
 
 // MP1's Boo, at an MP1 board's Boo place, as a player passes: MP1's own Boo scene (its overlay 0x65, which its boards'
 // Boo events go to), played in MP1 (mp3-patches/chance_time.c): Boo's own offer, to steal coins from a rival or, for 50
-// coins, a Star, MP1's way. Not where the party has No Boo (mp1_no_boo). Traced (41: the space, the player, what the
+// coins, a Star, MP1's way. Not where the party has No Boo (mp1_no_boo). Traced (46: the space, the player, what the
 // scene returned, 0 if MP1 was not there and nothing happened, -1 for No Boo).
 static s32 mp1_no_boo(void);
 
@@ -1070,6 +1070,38 @@ static void GuestMp1Boo(void) {
     s32 p = GwSystem.current_player_index;
 
     combined_board_trace(46, MBMasuCurGet(), p, mp1_no_boo() ? -1 : combined_mp1_play(MP1_SCENE_BOO, p));
+}
+
+// The Boo Bell on an MP1 board with a Boo (MBItemHookSet's item 0, guest_object_setup): MP1's own Boo scene, as at its
+// places, for the player who rang it. Traced (49: the space, the player, what the scene returned).
+static void GuestMp1BooBell(void) {
+    s32 p = GwSystem.current_player_index;
+
+    combined_board_trace(49, MBMasuCurGet(), p, combined_mp1_play(MP1_SCENE_BOO, p));
+}
+
+// MP1's Bowser's visits, as a player passes his place (DK's, its space 130; Peach's, 85 on the lottery's detour; Yoshi's,
+// the island's place the star isn't at, YtiPlace; Wario's, his cannon at 94, WbcBowser): MP1's own scene of each (its
+// overlay 0x48, 0x49, 0x4F or 0x53), played in MP1 (mp3-patches/chance_time.c), MP1's way: he takes 10 coins (DK's),
+// 20 (Peach's and Wario's) or 30 (Yoshi's), all of them where the player has fewer, none where none. Nothing where MP1 isn't there. Traced (48: the space, the player, the
+// scene << 12 | what it returned).
+#define MP1_SCENE_BOWSER_DK 0x48
+#define MP1_SCENE_BOWSER_PEACH 0x49
+#define MP1_SCENE_BOWSER_YOSHI 0x4F
+#define MP1_SCENE_BOWSER_WARIO 0x53
+
+static void mp1_bowser_visit(s32 scene) {
+    s32 p = GwSystem.current_player_index;
+
+    combined_board_trace(48, MBMasuCurGet(), p, (scene << 12) | combined_mp1_play(scene, p));
+}
+
+static void GuestMp1BowserDk(void) {
+    mp1_bowser_visit(MP1_SCENE_BOWSER_DK);
+}
+
+static void GuestMp1BowserPeach(void) {
+    mp1_bowser_visit(MP1_SCENE_BOWSER_PEACH);
 }
 
 // ---- MP2's lines on an MP2 board, for what MP3's code plays there with MP2's rules: Boo and the duel.
@@ -1430,7 +1462,7 @@ static void GuestGate(void) {
 static void (*guest_own_event(u32 fn))(void);
 
 // Whether the guest board has MP3's Boo at its own: an MP2 board's Boos are MP3's, an MP1 board's MP1's own
-// (GuestMp1Boo; MP3's Boo Bell does nothing there, MBItemNullExec).
+// (GuestMp1Boo, and the Boo Bell's GuestMp1BooBell).
 s32 MBItemNullExec(void);
 
 static s32 guest_mp3_boo(GuestBoard* g) {
@@ -1653,11 +1685,16 @@ static void wl_train_place(void) {
 // MP2's message in a board window, the current player's name its insert (MP2's 0x11), with MP2's speaker's portrait
 // (speaker as MP2's code passes it, -1 none), and the answer when it asks (0 yes, 1 no, 2 the map; cpu, a computer
 // player's). MP3's window is made for its speaker 0, which only sizes it for a portrait, and shows the guest's
-// (func_8005B7B8_main above).
+// (func_8005B7B8_main above). On an MP1 board, whose windows have no portraits of MP1's own, speaker is MP3's portrait
+// of the same character (CHARACTER_IMAGES: a Whomp's, a Thwomp's), shown as MP3's own.
 static void wl_window(s32 speaker, s32 id) {
     GuestBoard* g = guest_board();
 
     combined_board_message(id, wl_text);
+    if (g != NULL && g->game == GAME_MP1) {
+        MBDlgWinInsertCreate(speaker, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0, 0, 0, 0);
+        return;
+    }
     guest_portrait = speaker >= 0 && g != NULL ? (s32)rom_word(g->rom + MP2_PORTRAITS + speaker * 4) : -1;
     MBDlgWinInsertCreate(speaker >= 0 ? 0 : -1, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0,
                          0, 0, 0);
@@ -2205,7 +2242,7 @@ static s32 wl_direction_block(s32 p) {
 #define MP1_WARP_BLOCK 0x08
 #define MP1_PLUS_BLOCK 0x10
 #define MP1_MINUS_BLOCK 0x20
-#define MP1_NO_KOOPA 0x40 // kept for MP1's Koopa on the board, which isn't here yet
+#define MP1_NO_KOOPA 0x40 // MP1's Koopa is not at the start (GuestMp1Koopa)
 #define MP1_NO_BOO 0x80 // MP1's Boo is not at its places (GuestMp1Boo)
 #define MP1_TEST_ANY 0x100 // a test's (COMBINED_EVENT_BLOCK): the Event Block found at every landing, with this outcome
 #define MP1_TEST_OUTCOME(o) (((o) >> 9) & 3) // 1 Koopa, 2 Boo, 3 Bowser; 0 the die's
@@ -2263,6 +2300,43 @@ static void mp1_coins(s32 p, s32 n) {
     MBCoinChangeCreate(p, n);
     MBCoinTakeCreate(p, n);
     HuPrcSleep(30);
+}
+
+// ---- MP1's Koopa at an MP1 board's start (its Koopa event, guest_own_event's), as MP1's: every pass counts (MP1's
+// boardWork[31], everyone's passes, kept in boardData's half word 2 with MP1_KOOPA_SHOWN once its scene was played),
+// and the first pass and every tenth go to MP1's own Koopa scene (its overlay 0x5F, played in MP1 with the count: 10
+// coins, or at a tenth pass 10 for every ten passes, at most 50). The others, and every pass in the last five turns,
+// are Koopa's on the board, with MP1's words: 10 coins, 20 in the last five turns. Where MP1 isn't there to play the
+// scene, it is the board's 10. Not where the party has No Koopa (MP1_NO_KOOPA). Traced (47: the passes, the player,
+// what the scene returned, 0 on the board, -1 for No Koopa).
+s32 combined_mp1_play_passes(s32 overlay, s32 player, s32 passes);
+#define MP1_KOOPA_PASSES (GwSystem.boardData.halfWordBytes[2])
+#define MP1_KOOPA_SHOWN 0x8000
+#define MP1_SCENE_KOOPA_START 0x5F
+#define MP1_KOOPA_10 0x239 // MP1's on-board Koopa's words: 10 coins; 20, in the last five turns
+#define MP1_KOOPA_LAST 0x23A
+
+static void GuestMp1Koopa(void) {
+    s32 p = GwSystem.current_player_index;
+    s32 last = GwSystem.total_turns - GwSystem.current_turn < 5;
+    u16 had = (u16)MP1_KOOPA_PASSES;
+    s32 passes = (had & 0x7FFF) + 1;
+    s32 played = 0;
+
+    if (MP1_OPTIONS & MP1_NO_KOOPA) {
+        combined_board_trace(47, had & 0x7FFF, p, -1);
+        return;
+    }
+    MP1_KOOPA_PASSES = (s16)((had & MP1_KOOPA_SHOWN) | (passes & 0x7FFF));
+    if (!last && (passes % 10 == 0 || !(had & MP1_KOOPA_SHOWN))) {
+        MP1_KOOPA_PASSES = (s16)((u16)MP1_KOOPA_PASSES | MP1_KOOPA_SHOWN);
+        played = combined_mp1_play_passes(MP1_SCENE_KOOPA_START, p, passes);
+    }
+    combined_board_trace(47, passes, p, played);
+    if (!played) {
+        mp1_say(CHAR_RED_KOOPA, last ? MP1_KOOPA_LAST : MP1_KOOPA_10);
+        mp1_coins(p, last ? 20 : 10);
+    }
 }
 
 // The Event Block's Boo where MP1's own can't play (MP1 not there): Boo takes up to 10 coins from a rival with coins,
@@ -2622,8 +2696,8 @@ static void WlHootenanny(void) {
 
 // ---- DK's Jungle Adventure's own (MP1's overlay at 0x2418A0, its board's): three Whomps, each blocking one of a fork's
 // two paths, which a player passes for 10 coins; two gates a player with 20 coins opens; and the boulder (its ? spaces),
-// which runs down whoever stands on its path. MP1's as MP3 code on MP3's rules, their text MP1's own. MP1's Koopa (a
-// coin bonus at the start) and Bowser's visit are its rules, not MP3's, so they stay out.
+// which runs down whoever stands on its path. MP1's as MP3 code on MP3's rules, their text MP1's own. Its Koopa (a
+// coin bonus at the start, GuestMp1Koopa) and Bowser's visit (GuestMp1BowserDk) are MP1's own.
 #define DK_JUNGLE 2
 #define DK_UNIT 5.0f
 #define DK_WHOMPS ((u8)GwSystem.boardData.bytes[16]) // each Whomp's place (bit w): 1 blocking its fork's right path
@@ -2768,7 +2842,7 @@ static void DkWhomp(void) {
     combined_board_trace(22, space, blocked, me->coin);
     if (me->coin < 10) {
         dk_turn_to(dk_whomp_place[w][(DK_WHOMPS >> w) & 1]);
-        wl_say(-1, 0x18B);
+        wl_say(CHAR_WHOMP, 0x18B);
         dk_turn_back();
         MBMoveNextMasuSet(-1, free, 0);
         return;
@@ -2778,16 +2852,16 @@ static void DkWhomp(void) {
         return;
     }
     dk_turn_to(dk_whomp_place[w][(DK_WHOMPS >> w) & 1]);
-    if (wl_ask(-1, 0x187, 0) == 0) {
+    if (wl_ask(CHAR_WHOMP, 0x187, 0) == 0) {
         MBCoinChangeCreate(cur, -10);
         MBCoinTakeCreate(cur, -10);
         HuPrcSleep(30);
-        wl_say(-1, 0x188);
+        wl_say(CHAR_WHOMP, 0x188);
         GwSystem.boardData.bytes[16] = DK_WHOMPS ^ (1 << w);
         dk_move_wait();
         MBMoveNextMasuSet(-1, blocked, 0);
     } else {
-        wl_say(-1, 0x189);
+        wl_say(CHAR_WHOMP, 0x189);
         MBMoveNextMasuSet(-1, free, 0);
     }
     dk_turn_back();
@@ -3002,8 +3076,7 @@ static void dk_setup(GuestBoard* g) {
 // beside it, and Bowser's on the other; two Thwomps, each at the bridge to the other island, which a player crosses
 // paying more than its toll (the toll then what was paid); and the swap (its ? spaces), Toad and Bowser trading islands,
 // which is the only way the star moves (MP1's: buying it leaves it where it is). MP1's as MP3 code on MP3's rules, their
-// text MP1's own. Its Koopa (a coin bonus at the start) stays out, as DK's does; its Boo and Bowser's place are MP1's
-// own, not here yet: their hooks are traced. (YOSHI_ISLAND, its guest_read, is defined at MB1Ev_StarNextPos.)
+// text MP1's own. Its Koopa (a coin bonus at the start, GuestMp1Koopa), its Boo and Bowser's place are MP1's own. (YOSHI_ISLAND, its guest_read, is defined at MB1Ev_StarNextPos.)
 #define YTI_UNIT 5.0f
 // The star's place (0: the left island's, space 74; 1: the right's, 76), MP1's island state, which starts at 1: kept
 // flipped in boardData (cleared at the party's start; Chilly uses [0] to [3], Western Land [16], DK [17]).
@@ -3071,7 +3144,7 @@ static char yti_number[16];
 static void yti_window(s32 id, s32 n) {
     combined_board_message(id | 0x10000, wl_text);
     sprintf(yti_number, "%d", (int)n);
-    MBDlgWinInsertCreate(-1, (s32)wl_text, (s32)yti_number, 0, 0, 0, 0);
+    MBDlgWinInsertCreate(CHAR_THWOMP, (s32)wl_text, (s32)yti_number, 0, 0, 0, 0);
 }
 
 // A Thwomp's fork (passed): its free path, or with more coins than its toll, its bridge, paid for. MP1 has the player
@@ -3118,13 +3191,13 @@ static void YtiThwomp(void) {
         MBCoinChangeCreate(cur, -pay);
         MBCoinTakeCreate(cur, -pay);
         HuPrcSleep(30);
-        wl_say(-1, 0x1B1);
+        wl_say(CHAR_THWOMP, 0x1B1);
         GwSystem.boardData.bytes[12 + t] = pay < YTI_TOLL_MAX ? pay : YTI_TOLL_MAX - 1;
         yti_thwomp_to[t] = 60.0f * YTI_UNIT;
         yti_move_wait(1);
         MBMoveNextMasuSet(-1, yti_paths[t][1], 0);
     } else {
-        wl_say(-1, 0x1B3);
+        wl_say(CHAR_THWOMP, 0x1B3);
         MBMoveNextMasuSet(-1, yti_paths[t][0], 0);
     }
     combined_board_trace(28, space, ret, YTI_TOLL(t));
@@ -3144,8 +3217,7 @@ static void YtiThwompClose(void) {
     }
 }
 
-// An island's place (passed): the star's, MP3's star there; else Bowser's, MP1's own, not here yet (its hook: traced, 30:
-// the space, the player).
+// An island's place (passed): the star's, MP3's star there; else Bowser's visit, MP1's own (mp1_bowser_visit).
 static void YtiPlace(void) {
     s16 space = MBMasuCurGet();
 
@@ -3153,7 +3225,7 @@ static void YtiPlace(void) {
         MB1Ev_StarMasu();
         return;
     }
-    combined_board_trace(30, space, GwSystem.current_player_index, 0);
+    mp1_bowser_visit(MP1_SCENE_BOWSER_YOSHI);
 }
 
 // The star at its island's place, as Chilly Waters' star code reads it: the stars' order is the places', the current
@@ -3277,8 +3349,8 @@ static void yoshi_island_setup(GuestBoard* g) {
 // ---- Peach's Birthday Cake's own (MP1's overlay at 0x2455C0, its board's): its fourteen ? spaces, each a Piranha
 // Plant's spot, which a player landing on plants for 30 coins and which then takes a star from whoever else lands
 // there; and the Flower Lottery at its fork (space 81), a Goomba's four seeds, one a winner, which sends a player on to
-// Toad (a loser) or on the detour (the winner). MP1's as MP3 code on MP3's rules, their text MP1's own. MP1's Koopa (a
-// coin bonus at the start) and Bowser's visit on the detour are its rules, not MP3's, so they stay out.
+// Toad (a loser) or on the detour (the winner). MP1's as MP3 code on MP3's rules, their text MP1's own. Its Koopa (a
+// coin bonus at the start, GuestMp1Koopa) and Bowser's visit on the detour (GuestMp1BowserPeach) are MP1's own.
 //
 // What it keeps between turns is boardData's (saved with the party and cleared at its start): each spot's owner, 3 bits
 // (the player's index + 1, 0 none) from bit 3 * spot of bytes 10 to 15, and the lottery in byte 16. Chilly Waters' own
@@ -3477,7 +3549,7 @@ static void peach_fee_text(s32 coins) {
 static s32 peach_window_ask(s32 cpu) {
     s32 ret;
 
-    MBDlgWinInsertCreate(-1, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0, 0, 0, 0);
+    MBDlgWinInsertCreate(CHAR_GOOMBA, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0, 0, 0, 0);
     ret = MB1Ev_YesNoChoiceGet((DecisionTreeNonLeafNode*)2, cpu);
     MBDlgWinClose();
     MBDlgWinKill();
@@ -3485,7 +3557,7 @@ static s32 peach_window_ask(s32 cpu) {
 }
 
 static void peach_window_say(void) {
-    MBDlgWinInsertCreate(-1, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0, 0, 0, 0);
+    MBDlgWinInsertCreate(CHAR_GOOMBA, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0, 0, 0, 0);
     func_800EC9DC_shared_board();
     MBDlgWinClose();
     MBDlgWinKill();
@@ -3521,7 +3593,7 @@ static void PeachLottery(void) {
     }
     dk_turn_to(PEACH_GOOMBA_AT);
     if (me->coin <= 0) {
-        wl_say(-1, 0x1AE);
+        wl_say(CHAR_GOOMBA, 0x1AE);
     } else if (me->coin < 10) {
         s32 fee = me->coin;
 
@@ -3531,7 +3603,7 @@ static void PeachLottery(void) {
         MBCoinTakeCreate(cur, -fee);
         HuPrcSleep(30);
     } else {
-        wl_say(-1, 0x1A7);
+        wl_say(CHAR_GOOMBA, 0x1A7);
         MBCoinChangeCreate(cur, -10);
         MBCoinTakeCreate(cur, -10);
         HuPrcSleep(30);
@@ -3546,14 +3618,14 @@ static void PeachLottery(void) {
     GwSystem.boardData.bytes[16] = state;
     won = seed == ((state >> 4) & 3);
     combined_board_trace(30, seed, won, state);
-    wl_say(-1, 0x1A9);
+    wl_say(CHAR_GOOMBA, 0x1A9);
     shown = guest_model(won ? 0x82 : 0x81);
     if (shown != NULL) {
         HuVecCopy3F(&shown->coords, peach_goomba != NULL ? &peach_goomba->coords : wl_space(PEACH_GOOMBA_AT));
         shown->coords.y += 60.0f * PEACH_UNIT;
     }
     HuPrcSleep(30);
-    wl_say(-1, won ? 0x1AB : 0x1AC);
+    wl_say(CHAR_GOOMBA, won ? 0x1AB : 0x1AC);
     if (shown != NULL) {
         MBModelKill(shown);
     }
@@ -3576,6 +3648,445 @@ static void peach_setup(GuestBoard* g) {
     }
     guest_happening = peach_happening;
     combined_board_trace(13, PEACH_LOTTERY, peach_owner(0), peach_goomba != NULL);
+}
+
+// ---- Wario's Battle Canyon's own (MP1's overlay at 0x248F00, its board's): five plateaus, four with a cannon at a
+// path's end that fires whoever passes it to another plateau, where the player sets the target, a space there, and
+// walks on from it; Bowser's plateau, whose cannon at its path's end fires to one of the four at random; the Fly Guy,
+// who for 10 coins carries the player to Bowser's plateau or brings another player here; and the swap (its ? spaces),
+// every cannon turning to another plateau. MP1's as MP3 code on MP3's rules, their text MP1's own. Its Koopa (a coin
+// bonus at the start) and Bowser's visit (his fare at his cannon) are hooks, not yet MP1's scenes as DK's are; its Boo and
+// its Chance Time and Bowser spaces are MP1's own (Bowser's fare's hook is trace 30).
+#define WARIO_CANYON 6 // its boards[] number (src/boards.cpp)
+#define WBC_UNIT 5.0f
+// bit 0, the cannons' targets (MP1's GwCommon 0x72: 0 as at the start, 1 swapped); bit 1, a cannon fired this party
+// (MP1's flag 0x4F, its first firing's longer order). Cleared at the party's start with the rest of boardData.
+#define WBC_STATE ((u8)GwSystem.boardData.bytes[16])
+#define WBC_SET (WBC_STATE & 1)
+#define WBC_FIRED 2
+#define WBC_BOWSER_PLATEAU 4
+#define WBC_BOWSER_STAND 0x43 // Bowser's place, beside his cannon (space 94)
+#define WBC_FLY_GUY_STAND 0x3E
+#define WBC_FLY_GUY_FEE 10
+#define WBC_SHOT_SOUND 0x143
+#define WBC_JUMP_SOUND 0xB2
+#define WBC_LAND_SOUND 0xAC
+
+extern u16 D_800C9520_main[]; // each pad's buttons pressed this frame
+
+static const s16 wbc_cannon_at[4] = { 101, 90, 107, 103 };        // passing it fires that cannon
+static const s16 wbc_cannon_stand[4] = { 0x50, 0x3F, 0x56, 0x52 }; // its body (model 0xF, 0xE), D_800F9884
+static const s16 wbc_load[4] = { 0x4E, 0x4F, 0x4D, 0x4C };         // where a player climbs in, D_800F987C
+static const s16 wbc_barrel_at[4] = { 0x47, 0x49, 0x45, 0x46 };    // its barrel (model 0x43), D_800F988C
+static const s8 wbc_targets[2][4] = { { 1, 2, 3, 0 }, { 3, 0, 1, 2 } }; // the plateau each fires to
+static const s8 wbc_plateau_path[5] = { 2, 3, 8, 1, 0 };           // D_800F98A8, D_800F98B0
+static const s8 wbc_plateau_not[5] = { 4, 5, 6, 7, -1 };           // a path whose spaces it never lands on, D_800F98B4
+static const s16 wbc_plateau_mid[5] = { 97, 98, 95, 96, 100 };     // what the barrels aim at, D_800F98BC
+
+static Object* wbc_barrel[4];
+static Object* wbc_fly_guy;
+static Vec wbc_fly_guy_home;
+static Vec wbc_from;
+
+static s32 wbc_on_path(s16 space, s32 path) {
+    s32 i;
+
+    if (path < 0) {
+        return 0;
+    }
+    for (i = 0; i < D_80105218_shared_board[path].chainIndicies; i++) {
+        if (MBMasuLinkMasuIdGet(path, i) == space) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// A space a shot lands on: a blue, red or ? space of the plateau's path (MP1's types 1 to 3), off the path it avoids.
+static s32 wbc_landing(s32 plateau, s32 i) {
+    s16 space = MBMasuLinkMasuIdGet(wbc_plateau_path[plateau], i);
+    s32 type = MBMasuGet(space)->space_type;
+
+    return (type == 1 || type == 2 || type == 6) && !wbc_on_path(space, wbc_plateau_not[plateau]);
+}
+
+// The target (MP1's 0x7DCC): a marker hops among the plateau's landing spaces until the player presses A (a computer
+// player, after half a second), then flashes where it stopped. Returns that space's place on the plateau's path.
+static s32 wbc_target(s32 plateau) {
+    s32 cur = GwSystem.current_player_index;
+    s32 path = wbc_plateau_path[plateau];
+    s32 n = D_80105218_shared_board[path].chainIndicies;
+    s32 com = MBPlayerComCheck(cur);
+    s8 ok[64];
+    s32 count = 0;
+    s32 at;
+    s32 next;
+    s32 k;
+    Object* marker;
+    Vec scale;
+
+    for (k = 0; k < n && count < 64; k++) {
+        if (wbc_landing(plateau, k)) {
+            ok[count++] = k;
+        }
+    }
+    if (count == 0) {
+        return 0;
+    }
+    marker = guest_model(0x4B);
+    at = MBRand((f32)count);
+    wl_window(-1, 0x1CD);
+    for (k = 0;; k++) {
+        if (k % 3 == 0 && count > 1) {
+            next = MBRand((f32)(count - 1));
+            at = next >= at ? next + 1 : next;
+        }
+        if (marker != NULL) {
+            HuVecCopy3F(&marker->coords, wl_space(MBMasuLinkMasuIdGet(path, ok[at])));
+        }
+        if (k > 10 && (com ? k >= 30 : (D_800C9520_main[GwPlayer[cur].pad] & 0x8000) != 0)) {
+            break;
+        }
+        HuPrcVSleep();
+    }
+    MBDlgWinClose();
+    MBDlgWinKill();
+    HuAudFXPlay(WBC_JUMP_SOUND);
+    if (marker != NULL) {
+        HuVecCopy3F(&scale, &marker->scale);
+        for (k = 0; k < 40; k++) {
+            f32 s = (k & 4) ? 1.3f : 1.0f;
+
+            marker->scale.x = scale.x * s;
+            marker->scale.y = scale.y * s;
+            marker->scale.z = scale.z * s;
+            HuPrcVSleep();
+        }
+        MBModelKill(marker);
+    }
+    return ok[at];
+}
+
+// The current player's flight to a plateau: up from where they are (a barrel, or Bowser's cannon) with carrier (the
+// Fly Guy, or NULL) above them, the target set there, and down onto it; their walk goes on from there.
+static void wbc_fly(s32 plateau, Object* carrier) {
+    s32 cur = GwSystem.current_player_index;
+    Object* o = GwPlayer[cur].player_obj;
+    s32 path = wbc_plateau_path[plateau];
+    Vec* to;
+    s32 i;
+    s32 k;
+
+    HuVecCopy3F(&wbc_from, &o->coords);
+    wl_player_shown(cur, 1);
+    for (k = 1; k <= 20; k++) {
+        o->coords.y = wbc_from.y + k * (carrier != NULL ? 4.0f : 12.0f) * WBC_UNIT;
+        if (carrier != NULL) {
+            HuVecCopy3F(&carrier->coords, &o->coords);
+            carrier->coords.y += 25.0f * WBC_UNIT;
+        }
+        HuPrcVSleep();
+    }
+    wl_fade_out();
+    wl_player_shown(cur, 0);
+    if (carrier != NULL) {
+        MBModelDispOff(carrier);
+    }
+    MBCameraFocusModeSet(4);
+    MBCameraFocusVecSet(wl_space(wbc_plateau_mid[plateau]));
+    MBCameraPos3DSet(wl_space(wbc_plateau_mid[plateau]));
+    HuPrcSleep(5);
+    wl_fade_in();
+    i = wbc_target(plateau);
+    to = wl_space(MBMasuLinkMasuIdGet(path, i));
+    wl_player_shown(cur, 1);
+    if (carrier != NULL) {
+        MBModelDispOn(carrier);
+    }
+    for (k = 0; k <= 25; k++) {
+        f32 t = k / 25.0f;
+
+        o->coords.x = to->x;
+        o->coords.y = to->y + (1.0f - t * t) * 150.0f * WBC_UNIT;
+        o->coords.z = to->z;
+        if (carrier != NULL) {
+            HuVecCopy3F(&carrier->coords, &o->coords);
+            carrier->coords.y += 25.0f * WBC_UNIT;
+        }
+        HuPrcVSleep();
+    }
+    HuAudFXPlay(WBC_LAND_SOUND);
+    MBPlayerVibrate(cur, 3);
+    if (carrier != NULL) {
+        for (k = 1; k <= 20; k++) {
+            carrier->coords.y += 8.0f * WBC_UNIT;
+            HuPrcVSleep();
+        }
+        HuVecCopy3F(&carrier->coords, &wbc_fly_guy_home);
+    }
+    combined_board_trace(28, plateau, MBMasuLinkMasuIdGet(path, i), cur);
+    MBMoveMasuSet(cur, path, i);
+    // The camera back on the player under a fade, as the other boards' events cut it: a bare cut draws one frame
+    // with the board's background already moved and its spaces not yet.
+    wl_fade_out();
+    wl_camera_back();
+    wl_fade_in();
+}
+
+// A cannon (its path's end, or space 101, passed): the player climbs in and is fired to its plateau, where they set
+// the target. The party's first firing has MP1's longer order (its 0x1CC, which MP1's first firing shows).
+static void WbcCannon(void) {
+    s32 cur = GwSystem.current_player_index;
+    Object* o = GwPlayer[cur].player_obj;
+    s16 space = MBMasuCurGet();
+    s32 c;
+    Vec in;
+
+    for (c = 0; c < 4 && wbc_cannon_at[c] != space; c++) {
+    }
+    if (c == 4 || cur >= 4) {
+        return;
+    }
+    dk_turn_to(wbc_cannon_stand[c]);
+    wl_say(-1, (WBC_STATE & WBC_FIRED) ? 0x1CE : 0x1CC);
+    GwSystem.boardData.bytes[16] = WBC_STATE | WBC_FIRED;
+    HuAudFXPlay(WBC_JUMP_SOUND);
+    wl_jump(o, wl_space(wbc_load[c]), 15, 10.0f * WBC_UNIT);
+    HuVecCopy3F(&in, wbc_barrel[c] != NULL ? &wbc_barrel[c]->coords : wl_space(wbc_barrel_at[c]));
+    wl_jump(o, &in, 15, 15.0f * WBC_UNIT);
+    wl_player_shown(cur, 0);
+    HuPrcSleep(20);
+    HuAudFXPlay(WBC_SHOT_SOUND);
+    MBPlayerVibrate(cur, 3);
+    wbc_fly(wbc_targets[WBC_SET][c], NULL);
+    dk_turn_back();
+}
+
+// Bowser's cannon (space 94, passed): MP1's Bowser takes his fare there first, his visit (mp1_bowser_visit, MP1's
+// overlay 0x53: 20 coins), then fires the player to one of the other four plateaus, at random.
+static void WbcBowser(void) {
+    s32 cur = GwSystem.current_player_index;
+
+    if (cur >= 4) {
+        return;
+    }
+    mp1_bowser_visit(MP1_SCENE_BOWSER_WARIO);
+    dk_turn_to(WBC_BOWSER_STAND);
+    mp1_say(CHAR_BOWSER, 0x1D4);
+    HuAudFXPlay(WBC_SHOT_SOUND);
+    MBPlayerVibrate(cur, 3);
+    wbc_fly(rand8() & 3, NULL);
+    dk_turn_back();
+}
+
+// MP1's message with its choices (each after 0x0A 0x0E 0x0C), those not in keep left out, and MP1's 0x11 to 0x15 in
+// them (its choices' own marks, by which it greys one out) too.
+static void wbc_choices_text(s32 id, u32 keep) {
+    char* in;
+    char* out;
+    s32 choice = -1;
+    s32 skip = 0;
+
+    combined_board_message(id, wl_text);
+    for (in = out = wl_text; *in != 0; in++) {
+        u8 c = *in;
+
+        if (c == 0x0A && in[1] == 0x0E && in[2] == 0x0C) {
+            choice++;
+            skip = !((keep >> choice) & 1);
+        }
+        if (c >= 0x11 && c <= 0x15) {
+            continue;
+        }
+        if (!skip) {
+            *out++ = c;
+        }
+    }
+    *out = 0;
+}
+
+static s32 wbc_ask(s32 cpu, s32 ins0, s32 ins1, s32 ins2) {
+    s32 ret;
+
+    MBDlgWinInsertCreate(-1, (s32)wl_text, ins0, ins1, ins2, 0, 0);
+    ret = MB1Ev_YesNoChoiceGet((DecisionTreeNonLeafNode*)2, cpu);
+    MBDlgWinClose();
+    MBDlgWinKill();
+    return ret;
+}
+
+// The Fly Guy (space 89, passed): for 10 coins, a ride to Bowser's plateau, set down where the player sets the target,
+// or another player brought to the space before this one. MP3's window can't grey a choice out, so without 10 coins
+// the paid ones are left out of the list. A computer player takes nothing, as MP1's does.
+static void WbcFlyGuy(void) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    s32 paid = me->coin >= WBC_FLY_GUY_FEE;
+    s32 nothing = paid ? 2 : 0;
+    s32 others[3];
+    s32 n = 0;
+    s32 ret;
+    s32 who;
+    s32 p;
+
+    if (cur >= 4) {
+        return;
+    }
+    dk_turn_to(WBC_FLY_GUY_STAND);
+    while (1) {
+        wbc_choices_text(0x1C7, paid ? 0xF : 0xC);
+        ret = wbc_ask(nothing, me->chr + 0x1C00, 0, 0);
+        if (ret != nothing + 1) {
+            break;
+        }
+        MB1_MapScroll();
+    }
+    combined_board_trace(35, MBMasuCurGet(), paid ? ret : ret + 2, me->coin);
+    if (ret == nothing || ret < 0 || ret > nothing) {
+        wl_say(-1, 0x1CB);
+        dk_turn_back();
+        return;
+    }
+    if (ret == 0) {
+        mp1_coins(cur, -WBC_FLY_GUY_FEE);
+        wl_say(-1, 0x1C8);
+        if (wbc_fly_guy != NULL) {
+            Vec above;
+
+            HuVecCopy3F(&above, &me->player_obj->coords);
+            above.y += 25.0f * WBC_UNIT;
+            wl_jump(wbc_fly_guy, &above, 20, 10.0f * WBC_UNIT);
+        }
+        wbc_fly(WBC_BOWSER_PLATEAU, wbc_fly_guy);
+        dk_turn_back();
+        return;
+    }
+    for (p = 0; p < 4; p++) {
+        if (p != cur) {
+            others[n++] = p;
+        }
+    }
+    while (1) {
+        combined_board_message(0x1C9 | 0x10000, wl_text);
+        who = wbc_ask(rand8() % 3, GwPlayer[others[0]].chr + 0x1C00, GwPlayer[others[1]].chr + 0x1C00,
+                      GwPlayer[others[2]].chr + 0x1C00);
+        if (who != 3) {
+            break;
+        }
+        MB1_MapScroll();
+    }
+    if (who < 0 || who > 2) {
+        who = 0;
+    }
+    who = others[who];
+    mp1_coins(cur, -WBC_FLY_GUY_FEE);
+    wl_say(-1, 0x1CA);
+    if (wbc_fly_guy != NULL) {
+        for (p = 1; p <= 20; p++) {
+            wbc_fly_guy->coords.y += 8.0f * WBC_UNIT;
+            HuPrcVSleep();
+        }
+    }
+    wl_fade_out();
+    MBMoveMasuSet(who, me->clink, me->cidx > 0 ? me->cidx - 1 : 0);
+    MBPlayerPosFixSet(who, 0);
+    if (wbc_fly_guy != NULL) {
+        HuVecCopy3F(&wbc_fly_guy->coords, &wbc_fly_guy_home);
+    }
+    HuPrcSleep(10);
+    wl_fade_in();
+    combined_board_trace(35, who, me->clink, me->cidx);
+    HuPrcSleep(20);
+    dk_turn_back();
+}
+
+// The swap (its ? spaces): the cannons turn to their other targets.
+static void wbc_happening(void) {
+    Vec view;
+    Vec aim[4];
+    f32 turn[4];
+    s32 c;
+    s32 k;
+
+    GwSystem.boardData.bytes[16] = WBC_STATE ^ 1;
+    combined_board_trace(29, MBMasuCurGet(), WBC_SET, 0);
+    wl_fade_out();
+    view.x = view.y = view.z = 0.0f;
+    for (c = 0; c < 4; c++) {
+        Vec* at = wl_space(wbc_barrel_at[c]);
+
+        view.x += at->x * 0.25f;
+        view.y += at->y * 0.25f;
+        view.z += at->z * 0.25f;
+    }
+    MBCameraFocusModeSet(4);
+    MBCameraFocusVecSet(&view);
+    MBCameraPos3DSet(&view);
+    HuPrcSleep(5);
+    wl_fade_in();
+    HuPrcSleep(20);
+    for (c = 0; c < 4; c++) {
+        turn[c] = 0.0f;
+        if (wbc_barrel[c] == NULL) {
+            continue;
+        }
+        HuVecCopy3F(&aim[c], &wbc_barrel[c]->rot);
+        MBVecDirGet(wl_space(wbc_plateau_mid[wbc_targets[WBC_SET][c]]), &wbc_barrel[c]->coords, &aim[c]);
+        turn[c] = aim[c].y - wbc_barrel[c]->rot.y;
+        while (turn[c] > 180.0f) {
+            turn[c] -= 360.0f;
+        }
+        while (turn[c] < -180.0f) {
+            turn[c] += 360.0f;
+        }
+    }
+    HuAudFXPlay(WBC_JUMP_SOUND);
+    for (k = 0; k < 30; k++) {
+        for (c = 0; c < 4; c++) {
+            if (wbc_barrel[c] != NULL) {
+                wbc_barrel[c]->rot.y += turn[c] / 30.0f;
+            }
+        }
+        HuPrcVSleep();
+    }
+    for (c = 0; c < 4; c++) {
+        if (wbc_barrel[c] != NULL) {
+            HuVecCopy3F(&wbc_barrel[c]->rot, &aim[c]);
+        }
+    }
+    wl_say(-1, 0x1C6);
+    wl_fade_out();
+    wl_camera_back();
+    wl_fade_in();
+}
+
+static void wario_setup(GuestBoard* g) {
+    Object* o;
+    s32 c;
+
+    for (c = 0; c < 4; c++) {
+        o = guest_model((c & 1) ? 0xE : 0xF);
+        if (o != NULL) {
+            HuVecCopy3F(&o->coords, wl_space(wbc_cannon_stand[c]));
+        }
+        wbc_barrel[c] = dk_model(0x43, 0.8f);
+        if (wbc_barrel[c] != NULL) {
+            HuVecCopy3F(&wbc_barrel[c]->coords, wl_space(wbc_barrel_at[c]));
+            MBVecDirGet(wl_space(wbc_plateau_mid[wbc_targets[WBC_SET][c]]), &wbc_barrel[c]->coords,
+                        &wbc_barrel[c]->rot);
+        }
+    }
+    o = guest_model(0x3B);
+    if (o != NULL) {
+        HuVecCopy3F(&o->coords, wl_space(WBC_BOWSER_STAND));
+    }
+    HuVecCopy3F(&wbc_fly_guy_home, wl_space(WBC_FLY_GUY_STAND));
+    wbc_fly_guy = guest_model(0x10);
+    if (wbc_fly_guy != NULL) {
+        HuVecCopy3F(&wbc_fly_guy->coords, &wbc_fly_guy_home);
+    }
+    guest_happening = wbc_happening;
+    combined_board_trace(13, WBC_STATE, wbc_barrel[0] != NULL, wbc_fly_guy != NULL);
 }
 
 // ---- Pirate Land's own (MP2's overlay 0x41, its board's): two Thwomps, each at a fork it guards, which a player passes
@@ -4006,7 +4517,7 @@ static void pirate_land_setup(GuestBoard* g) {
 // which a landing on one of the roads' ? spaces sends down its road, carrying everyone on it to the road's end (and on,
 // past the speed trap's Snifit, to further, where a trap is set); and its four-way fork at the station's hub. MP2's as
 // MP3 code on MP3's rules, their text MP2's own. Its gates are BoardEntry's (src/boards.cpp), as Pirate Land's.
-#define SPACE_LAND 6 // its boards[] number (src/boards.cpp)
+#define SPACE_LAND 7 // its boards[] number (src/boards.cpp)
 #define SL_PASSES ((u8)GwSystem.boardData.bytes[14] % 5) // the beam's countdown, as passes so far: MP2's 800F8CE4 is
                                                         // 5 less this, 0 at the party's start (boardData cleared)
 #define SL_TRAP(t) (GwSystem.boardData.bytes[12 + (t)] & 1) // a speed trap set on road t, MP2's 800F8CE6[t]
@@ -4457,6 +4968,10 @@ static void (*guest_own_event(u32 fn))(void) {
             case 0x800F8FC4:
             case 0x800F91B4:
                 return DkGate;
+            case 0x800F9674: // Koopa at the start (space 121; MP1's camera, then its 0x800F95A4)
+                return GuestMp1Koopa;
+            case 0x800F9804:
+                return GuestMp1BowserDk;
         }
     }
     if (guest_read == YOSHI_ISLAND) {
@@ -4469,6 +4984,8 @@ static void (*guest_own_event(u32 fn))(void) {
             case 0x800F7E24:
             case 0x800F7E8C:
                 return YtiPlace;
+            case 0x800F7DF0: // Koopa at the start (space 71; 0x800F7D20 after the camera)
+                return GuestMp1Koopa;
         }
     }
     if (guest_read == PIRATE_LAND) {
@@ -4503,6 +5020,27 @@ static void (*guest_own_event(u32 fn))(void) {
         switch (fn) {
             case 0x800F73F4:
                 return PeachLottery;
+            case 0x800F76C8: // Koopa at the start (space 84; 0x800F75F8 after the camera)
+                return GuestMp1Koopa;
+            case 0x800F7468:
+                return GuestMp1BowserPeach;
+        }
+    }
+    if (guest_read == WARIO_CANYON) {
+        // The routines MP1 runs after an overlay (space 101's second, Bowser's cannon's, the Fly Guy's) are left
+        // out: these do the whole event. Its ? spaces' are its happening (wbc_happening).
+        switch (fn) {
+            case 0x800F8B54:
+            case 0x800F8C08:
+            case 0x800F8C48:
+            case 0x800F8C88:
+                return WbcCannon;
+            case 0x800F8CC8:
+                return WbcBowser;
+            case 0x800F8D48:
+                return WbcFlyGuy;
+            case 0x800F9630: // Koopa at the start (space 88; 0x800F9560 after the camera)
+                return GuestMp1Koopa;
         }
     }
     return NULL;
@@ -4833,8 +5371,10 @@ static void guest_object_setup(GuestBoard* g) {
     }
     combined_items_setup();
     item_hooks_set();
-    if (!guest_mp3_boo(g)) {
-        MBItemHookSet(0, (void (*)())MBItemNullExec); // the Boo Bell: no MP3 Boo here (guest_mp3_boo)
+    if (g->game == GAME_MP1 && g->boos > 0 && !mp1_no_boo()) {
+        MBItemHookSet(0, GuestMp1BooBell); // the Boo Bell: MP1's own Boo
+    } else if (!guest_mp3_boo(g)) {
+        MBItemHookSet(0, (void (*)())MBItemNullExec); // the Boo Bell: no Boo here
     }
 
     // The guest's stars and their Toads in Chilly Waters' tables, the places past its last its last's.
@@ -4885,6 +5425,9 @@ static void guest_object_setup(GuestBoard* g) {
     }
     if (guest_read == PEACH_CAKE) {
         peach_setup(g);
+    }
+    if (guest_read == WARIO_CANYON) {
+        wario_setup(g);
     }
     if (guest_read == PIRATE_LAND) {
         pirate_land_setup(g);

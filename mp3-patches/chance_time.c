@@ -2,7 +2,8 @@
 // space's (mp3-patches/boards.c), and Bowser's, with Bowser hosting, as his Bowser space sends it there. And MP2's
 // Bowser space scene (its overlay 0x53), an MP2 board's Bowser space's, the same way (guest_scene_play). tools/build.sh adds
 // this file to MP3's patches for the combined program only. MP1's own scenes, an MP1 board's Chance Time, Bowser space,
-// Boo and the Event Block's Koopa and Bowser, are played in MP1 the same way (combined_mp1_play).
+// Boo, the Event Block's Koopa and Bowser, Koopa at the start and Bowser's visits, are played in MP1 the same way
+// (combined_mp1_play).
 //
 // MP3's screen fades out, src/combined.cpp plays the scene in MP2 as it plays MP2's minigames (MP3's players, coins and
 // Stars in, the one who landed as the one on the space), and what it moved comes back as each player's change of coins
@@ -30,16 +31,17 @@ s32 combined_bowser_space(s32 player, s16* changes);
 __asm__(".globl combined_bowser_space\n combined_bowser_space = 0x8F000F60\n");
 
 // And MP1's: its scene overlay (0x01 Chance Time, 0x46 the Bowser space, 0x65 Boo, 0x60 the Event Block's Koopa,
-// 0x45 its Bowser) played on the party's MP1 board, player as the one on the space, turns the party's (current turn <<
-// 8 | its turns). 0 if it was not played (MP1 not there, or not an MP1 board), else 0x100, with 0x200 if the Bowser space
+// 0x45 its Bowser, 0x5F Koopa at the start, 0x48, 0x49, 0x4F and 0x53 Bowser's visits) played on the party's MP1 board,
+// player as the one on the space, turns the party's (current turn << 8 | its turns) with the times the start was
+// passed << 16 (what Koopa's scene counts). 0 if it was not played (MP1 not there, or not an MP1 board), else 0x100, with 0x200 if the Bowser space
 // went on to Bowser's Chance Time, and 0x400 with MP1's minigame number in the low byte if to his minigame. Coins and
 // Stars as Chance Time's.
 s32 combined_mp1_scene(s32 scene, s32 player, s16* changes, s32 turns);
 __asm__(".globl combined_mp1_scene\n combined_mp1_scene = 0x8F000F64\n");
 
 // MP2's Chance Time (scene 0) or Bowser space (1), or MP1's scene overlay (scene 0x100 | it), for player holder,
-// Bowser's Chance Time if bowser, from a board process: what the native returned, 0 if it was not played, and nothing
-// changed.
+// Bowser's Chance Time if bowser (for MP1's, the times the start was passed), from a board process: what the native
+// returned, 0 if it was not played, and nothing changed.
 static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
     s16 changes[8];
     s32 played;
@@ -48,7 +50,8 @@ static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
     WipeCreateOut(0, 0x10);
     HuPrcSleep(0x11);
     if (scene & 0x100) {
-        played = combined_mp1_scene(scene & 0xFF, holder, changes, (GwSystem.current_turn << 8) | GwSystem.total_turns);
+        played = combined_mp1_scene(scene & 0xFF, holder, changes,
+                                    (bowser << 16) | (GwSystem.current_turn << 8) | GwSystem.total_turns);
     } else {
         played = scene ? combined_bowser_space(holder, changes) : combined_chance_time(holder, changes, bowser);
     }
@@ -78,5 +81,10 @@ s32 combined_mp2_bowser_space(s32 player) {
 // MP1's scene overlay for player, from a board process on an MP1 board: combined_mp1_scene's value.
 s32 combined_mp1_play(s32 overlay, s32 player) {
     return guest_scene_play(0x100 | overlay, player, 0);
+}
+
+// The same, with the times the start was passed (MP1's boardWork[31], which Koopa's scene reads).
+s32 combined_mp1_play_passes(s32 overlay, s32 player, s32 passes) {
+    return guest_scene_play(0x100 | overlay, player, passes & 0x7FFF);
 }
 

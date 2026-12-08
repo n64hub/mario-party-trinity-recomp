@@ -19,8 +19,8 @@
 //
 //   COMBINED_BOARD   a guest board for every new party, for a test: its name (mp2-western-land,
 //                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island,
-//                    mp2-pirate-land, mp2-space-land) or its number (1 to 6); a party resumed from a save plays the board it
-//                    saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
+//                    mp2-pirate-land, mp1-warios-battle-canyon, mp2-space-land) or its number (1 to 7); a party
+//                    resumed from a save plays the board it saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
 //   COMBINED_BOARD_COINS  and with 40 coins
@@ -128,11 +128,11 @@ namespace {
           0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
           0x800F76FC, 0, 0, 0, 0xFFFF,
           { 0, 0 }, { 0, 0 }, { 0, 0 }, { 80 }, { 68 } },
-        // MP1's overlay 0x38. Its event tables: its spaces' and its Boo's (its Koopa's, a coin bonus, stays out, as
-        // DK's). Its star has two places, one on each island (its overlay sets their types itself; none in a list), each
+        // MP1's overlay 0x38. Its event tables: its spaces', its Koopa's and its Boo's (Bowser's is at its islands'
+        // places, its spaces'). Its star has two places, one on each island (its overlay sets their types itself; none in a list), each
         // with Toad's or Bowser's stand beside it (D_800F8058). Its Boo stands where its overlay draws it (an immediate).
         { "mp1-yoshis-tropical-island", G_MP1, 0x246DF0, 0x800F65E0, 71, 18,
-          { { 0x078C, 0x0794 }, { 0x07C4, 0x07CC }, { 0, 0 }, { 0, 0 } },
+          { { 0x078C, 0x0794 }, { 0x07A8, 0x07B0 }, { 0x07C4, 0x07CC }, { 0, 0 } },
           0, 0x1A78, 2, 0x0C1A, 1, 0, 0, 0, 0, 0,
           0, 0x800F7EF4, 0, 0, 0xFFFF,
           { 0, 0 }, { 0, 0 }, { 0, 0 }, { 74, 76 } },
@@ -142,6 +142,13 @@ namespace {
           0xE294, 0xE2A4, 7, 0xE364, 1, 0xE484, 0xE368, 2, 0xE488, 1,
           0x80107574, 0x8010A1B0, 0x80107DB4, 0x80108298, 9,
           { 0x80106C40, 0x80106F38 }, { 0x02, 0x04 }, { 0x0C, 0x08 } },
+        // MP1's overlay 0x39. Its event tables: its spaces', its Koopa's and its Boo's. Its star's seven places
+        // (D_800F9820) and their Toads (D_800F9830) are listed; its Boo stands at D_800F9870.
+        { "mp1-warios-battle-canyon", G_MP1, 0x248F00, 0x800F65E0, 72, 27,
+          { { 0x0BE4, 0x0BEC }, { 0x0C00, 0x0C08 }, { 0x0C1C, 0x0C24 }, { 0, 0 } },
+          0x3240, 0x3250, 7, 0x3290, 1, 0, 0, 0, 0, 0,
+          0x800F9664, 0x800F93C8, 0, 0, 0xFFFF,
+          { 0, 0 }, { 0, 0 }, { 0, 0 } },
         // MP2's overlay 0x45. Its event tables: its spaces', its own events' and its Boos'. Its Boos, banks and shop
         // stand at the places its overlay draws them (D_80110E18, D_80110F38, D_80110F3C).
         { "mp2-space-land", G_MP2, 0x2E0F30, 0x80102800, 67, 24,
@@ -348,13 +355,21 @@ namespace {
     };
 
     // A path's end joining another (MP2's and MP1's, 9 words): li a0,-1; li a1,path; jal (next space); li a2,index |
-    // move a2,zero.
+    // move a2,zero. MP1 has it with the current player's index in a0 too (jal, nop, sll, sra for li a0,-1: Wario's
+    // Battle Canyon's), three words longer.
     bool is_merge(const Guest& g, uint32_t at, int16_t& path, int16_t& index) {
         auto word = [&](uint32_t a) { return ::word(g, a); };
-        const uint32_t a1 = word(at + 0x0C), a2 = word(at + 0x14);
-        if (word(at) != 0x27BDFFE8 || word(at + 0x04) != 0xAFBF0010 || word(at + 0x08) != 0x2404FFFF ||
-            (word(at + 0x10) >> 26) != 3 || word(at + 0x18) != 0x8FBF0010 || word(at + 0x1C) != 0x03E00008 ||
-            word(at + 0x20) != 0x27BD0018) {
+        if (word(at) != 0x27BDFFE8 || word(at + 0x04) != 0xAFBF0010) return false;
+        uint32_t rest = at; // the words after a0's, less 0x0C
+        if ((word(at + 0x08) >> 26) == 3 && word(at + 0x0C) == 0 && word(at + 0x10) == 0x00021400 &&
+            word(at + 0x14) == 0x00022403) {
+            rest = at + 0x0C;
+        } else if (word(at + 0x08) != 0x2404FFFF) {
+            return false;
+        }
+        const uint32_t a1 = word(rest + 0x0C), a2 = word(rest + 0x14);
+        if ((word(rest + 0x10) >> 26) != 3 || word(rest + 0x18) != 0x8FBF0010 || word(rest + 0x1C) != 0x03E00008 ||
+            word(rest + 0x20) != 0x27BD0018) {
             return false;
         }
         if ((a1 >> 16) == 0x2405) path = (int16_t)(a1 & 0xFFFF);

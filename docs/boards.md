@@ -3,7 +3,8 @@
 The combined program plays MP2's and MP1's boards as MP3 boards: MP3's party, items, characters and rules, on the
 other game's map, spaces, paths, look and music, with the board's own events rebuilt as MP3 code. An MP1 board plays
 as it did in MP1, with its own events and spaces, items being the one thing added: no shop or bank is, and MP3's Boo,
-Bowser and Chance Time stay off it: its own play, in MP1. Western Land (MP2) and DK's Jungle Adventure (MP1) are done;
+Bowser and Chance Time stay off it: its own play, in MP1. Western Land and Pirate Land (MP2), and DK's Jungle Adventure,
+Peach's Birthday Cake, Yoshi's Tropical Island and Wario's Battle Canyon (MP1) are done;
 this is how they are put together, for the boards after them.
 
 Nothing of a ROM is in the repo. Everything of the guest board (its map, its models, its background, its music, its
@@ -115,7 +116,9 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   the shorter way to the star.
 - **Stars, Toads, Boos, bank, shop.** These use Chilly's routines at the guest's spaces. Its second Boo is made by
   `guest_boo2_create`. An MP1 board's Boos are MP1's own: passing its Boo place plays MP1's Boo (`GuestMp1Boo`, A board's
-  own scenes, below), not MP3's (`guest_mp3_boo`), and MP3's Boo Bell does nothing there (`MBItemNullExec`). On an MP2
+  own scenes, below), not MP3's (`guest_mp3_boo`), and MP3's Boo Bell rings MP1's Boo there (`GuestMp1BooBell`, the
+  item's hook: MP1's Boo scene for the player who rang it, trace 49), or nothing on a board with no Boo
+  (`MBItemNullExec`). On an MP2
   board Toad and Boo are MP2's models: Toad (`MB1_StarGuideCreate`) is MP2's 0x17 at MP2's size, standing still as in
   MP2 where MP3's bobs, and Boo (`MB1_TeresaGuideCreate`) is MP2's 0x8, one model where MP3's is two, which its fades
   (`teresa_alpha`) allow for. The bank and the shop are the board's own buildings.
@@ -153,8 +156,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
     `mp1_block_after`). Speed rolls 8 to 10 and Slow 1 to 3; Plus gives as many coins as the roll and Minus takes as
     many; Warp swaps the player with another at random on another space (MP3's Warp Block's swap), and the player
     doesn't move after it. With nobody on another space a Warp is a plain roll.
-  - No Boo leaves MP1's Boo out of its places (`mp1_no_boo`). No Koopa is kept for MP1's Koopa on the board, which
-    isn't here yet.
+  - No Boo leaves MP1's Boo out of its places (`mp1_no_boo`), and the Boo Bell's. No Koopa leaves out Koopa at the
+    start (`GuestMp1Koopa`), as in MP1.
 - **Models.** The guest's own models load by its game's data number. `func_8000B108_main` is patched so that a number
   with `GUEST_DATA` (0x40000000) set is read from the guest's file system. `guest_model(index)` reads the game's board
   model table (MP2's `func_80043510`'s, MP1's `MBModelCreate`'s) for a board piece.
@@ -171,7 +174,10 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,
   which sizes it for a portrait. The patch of window.c's `func_8005B7B8_main` then loads the guest's picture in its
-  place while `guest_portrait` is set.
+  place while `guest_portrait` is set. MP1's board windows have no portraits of their own, so on an MP1 board the
+  speaker is MP3's portrait of the same character (`CHARACTER_IMAGES`), shown as MP3's own: the Whomps' (`CHAR_WHOMP`),
+  the Thwomps' (`CHAR_THWOMP`), the lottery's Goomba (`CHAR_GOOMBA`), Koopa's and Bowser's. Windows no character
+  speaks in MP1 (the gates, the boulder, the islands' swap, the Piranha Plants' pots, the Event Block found) have none.
 - **A board's own scenes.** Landing on a ! or Bowser space, MP3 sets its scene's overlay going
   (`func_800FF794_shared_board`, Chance Time's 0x6A, Bowser's 0x50) and sleeps while the board is left. On a guest
   board that call is patched: `guest_scene` plays the guest game's own scene in its own code, in place, as MP2's
@@ -198,6 +204,15 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   Bowser space went on to Chance Time, and 0x400 with MP1's minigame number where it went to his minigame. Traced:
   27 a ! or Bowser space (the space, the player, its MP1 kind << 12 and what it returned), 46 a Boo place (the space,
   the player, what it returned, -1 under No Boo).
+- **Koopa at the start and Bowser's visits on an MP1 board** (`GuestMp1Koopa`, `mp1_bowser_visit`), as MP1's own
+  events at their spaces (`guest_own_event`). Koopa counts the times the start is passed (`boardData` bytes 4-5, bit
+  15 once his scene has been shown), and as MP1 does: in the last five turns he gives 20 coins on the board, and
+  otherwise the first pass and every tenth plays his scene (overlay 0x5F, with the count as MP1's `boardWork[31]`, which
+  pays 10 coins, and on a tenth pass 20, 10 more each tenth after, 50 at most) and the others give 10 coins on the board, with MP1's words and MP3's
+  Koopa portrait. Without MP1 there to play the scene he gives 10 on the board. Bowser's visit is his scene of the board:
+  DK's (0x48, 10 coins), Peach's detour (0x49, 20), Yoshi's island place (0x4F, 30) and Wario's cannon (0x53, 20), each taking all the player has
+  where that is fewer. Traced: 47 Koopa (the passes, the player, what the scene returned, 0 on the board, -1 under No
+  Koopa), 48 a Bowser visit (the space, the player, the scene << 12 | what it returned).
 - **Bowser's Multiplying Toads** (the Bowser space roulette's outcome 5) does what it does in MP2, on the board as it
   plays (`multiply_toads`): the Stars' order is shuffled, the Star at its first place and a fake Toad at its last
   (Baby Bowser's, always another place), each on a Star space with a mark on the map, and Bowser says there are now
@@ -245,7 +260,9 @@ State a board keeps across turns goes in `GwSystem.boardData`. It is saved with 
 Chilly uses bytes 0 to 3. A guest board's own take the bytes below byte 17, and one board plays at a time, so they can
 share: Western Land keeps its train's station in byte 16, DK's Jungle Adventure its Whomps' sides, Peach's Birthday
 Cake its Flower Lottery, and its plants' owners in bytes 10 to 15 (3 bits each), Yoshi's Tropical Island its two
-tolls in bytes 12 and 13 and its star's island in byte 14, Pirate Land its Thwomps' tolls in bytes 12 and 13, Space Land its speed traps in bytes 12 and 13 and its beam's countdown in byte 14. An MP1 board keeps its Event Block's space (plus one) in
+tolls in bytes 12 and 13 and its star's island in byte 14, Pirate Land its Thwomps' tolls in bytes 12 and 13,
+Wario's Battle Canyon its cannons' targets in byte 16, Space Land its speed traps in bytes 12 and 13 and its beam's
+countdown in byte 14. An MP1 board keeps its Event Block's space (plus one) in
 bytes 6 and 7 and the party's MP1 options in byte 8. Byte 17, the last, is which board the party plays
 (`GUEST_SAVE_BYTE`): `MB1_SaveInit` writes it at a new party's start (0x80 with the guest's number, 0x80 alone for
 Chilly itself), and `guest_board()` plays the board it names, so a party resumed after the program restarts is on its
@@ -270,7 +287,7 @@ Its train stands at one of three stations. Each station's track is a path, the e
 ### DK's Jungle Adventure
 
 Its own events, as in MP1, with MP1's text. Its Chance Time and Bowser spaces and its Boo (spaces 10 and 129) are
-MP1's own, played in MP1 (above). Its Koopa and its Bowser's visit aren't here yet: they are left as hooks.
+MP1's own, played in MP1 (above), and so are its Koopa at the start (passing space 121) and Bowser's visit (passing 130).
 
 - **Whomps** (`DkWhomp`): three, each standing on one of a fork's two paths (spaces 116, 126 and 133). With 10 coins
   the player picks a path (`guest_choose`); on the Whomp's, the Whomp asks for 10 coins to step aside, and without
@@ -283,7 +300,8 @@ MP1's own, played in MP1 (above). Its Koopa and its Bowser's visit aren't here y
 ### Peach's Birthday Cake
 
 Its own events, as in MP1, with MP1's text. Its star is bought from Toad passing space 80, as in MP1; it has no shop,
-bank or Boo. Its Chance Time and Bowser spaces are MP1's own, played in MP1, and its Koopa and its Bowser's visit hooks, as on DK's.
+bank or Boo. Its Chance Time and Bowser spaces, its Koopa at the start and Bowser's visit on the detour are MP1's own,
+played in MP1, as on DK's.
 
 - **Piranha Plants** (`peach_happening`): its 14 ? spaces each have a pot beside them (`peach_spot_at`,
   `peach_pot_at`). Landing on one with no plant, a player with 30 coins is asked to plant one (MP1's "See Map" choice
@@ -293,14 +311,14 @@ bank or Boo. Its Chance Time and Bowser spaces are MP1's own, played in MP1, and
 - **The Flower Lottery** (`PeachLottery`): passing space 81, the Goomba takes 10 coins (all of them under 10, none at
   0) and the player picks one of the seeds left. Four seeds, one of them Bowser's, drawn again once all four are taken
   (byte 16: the taken seeds in bits 0-3, Bowser's in bits 4-5, and 0x40 once drawn). Bowser's seed sends the player
-  down path 2, the detour, where MP1's Bowser visit is a hook; the others go on along path 0. MP3's window can't grey a
+  down path 2, the detour, where Bowser visits (MP1's scene); the others go on along path 0. MP3's window can't grey a
   choice out, so the seeds taken are left out of the list, not greyed.
 
 ### Yoshi's Tropical Island
 
 Its own events, as in MP1, with MP1's text. Two islands, each with a place (spaces 74 and 76): the star's, with Toad
 beside it, or Bowser's. Its Boo and its Chance Time and Bowser spaces are MP1's own, played in MP1 (above).
-Its Koopa and Bowser's place aren't here yet: they are left as hooks (Bowser's place is trace 30).
+Its Koopa at the start is MP1's own, and Bowser's place is his visit, MP1's own scene (`YtiPlace`).
 
 - **Thwomps** (`YtiThwomp`): two, each at a fork (72 and 77) whose second path crosses a bridge to the other island.
   The player crosses paying more than the Thwomp's toll, which is then what was paid. MP1 lets the player pick how
@@ -329,6 +347,25 @@ as on Western Land.
 - **The cannons** (`pl_cannon`): on a ? space along one of the two shores below the pirates' cannons (9, 12, 15, 60 and
   63, or 25 and 47), that cannon fires at each of its shore's spaces a player stands on, and every player there is
   knocked back to the start.
+
+### Wario's Battle Canyon
+
+Its own events, as in MP1, with MP1's text. Five plateaus, four with a cannon between them and the next, and Bowser's
+in the middle. Its Chance Time and Bowser spaces, its Boo, its Koopa at the start (passing space 88) and the fare
+Bowser takes at his cannon are MP1's own, played in MP1 (above).
+
+- **Cannons** (`WbcCannon`): four, at spaces 101, 90, 107 and 103. Passing one, the player jumps in and is fired to
+  another plateau: the cannon's target, one of two sets the ? spaces swap between. The player picks the landing space
+  on that plateau with A as a marker hops over its spaces (`wbc_target`; a computer player after half a second), from
+  its blue, red and ? spaces off the paths back to the cannons, as MP1 picks them (trace 28: the plateau, the space).
+  The first firing of a party says MP1's first orders, the later ones its short ones.
+- **Bowser's cannon** (`WbcBowser`): at 94, on Bowser's plateau, Bowser first takes his fare, his visit (MP1's scene 0x53:
+  20 coins, all the player has where that is fewer), then the cannon fires the player to any of the four.
+- **The Fly Guy** (`WbcFlyGuy`): passing 89, a player with 10 coins can pay him to fly them to Bowser's plateau, or to
+  bring another player to their space (trace 35: the player, the choice). MP3's window can't grey a choice out, so
+  without 10 coins the paid ones are left out of the list. A computer player says no.
+- **The target swap** (`wbc_happening`): on a ? space, the four cannons turn to their other targets (trace 29).
+  Byte 16 keeps which set they aim at (bit 0) and whether a cannon has fired yet (bit 1).
 
 ### Space Land
 
@@ -378,7 +415,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 
 | Variable | Effect |
 |---|---|
-| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it): `mp2-western-land` (1), `mp1-dk-jungle-adventure` (2), `mp1-peachs-birthday-cake` (3), `mp1-yoshis-tropical-island` (4), `mp2-pirate-land` (5) or `mp2-space-land` (6). |
+| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it): `mp2-western-land` (1), `mp1-dk-jungle-adventure` (2), `mp1-peachs-birthday-cake` (3), `mp1-yoshis-tropical-island` (4), `mp2-pirate-land` (5) `mp1-warios-battle-canyon` (6) or `mp2-space-land` (7). |
 | `COMBINED_BOARD_START=<space>` | Every player starts one space before that space. |
 | `COMBINED_BOARD_KEY=1` | Everyone starts holding a Skeleton Key. |
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |
@@ -389,7 +426,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus`, `nokoopa` and `noboo`, separated by spaces (`-event` turns the Event Block off). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing on an MP1 board, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_MP1_BLOCK=plus` | Every plain roll on an MP1 board that block, where the options have it: `plus`, `minus`, `speed`, `slow` or `warp`. |
-| `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr (27 an MP1 ! or Bowser space, 30 the Event Block hidden, 31 found, 32 a dice block rolled, 33 done, 34 the Event Block's Boo where MP1's own can't play, MP3's stand-in: player, rival, coins; 40 a scene in `guest_scene`; on Pirate Land 41 a Thwomp: its fork, the coins asked, the player's coins, then its fork, the answer (0 paid), the toll, and its space, -1 and whether it stood when it goes; 42 Sushi's ride: its space, the ride times 1000 plus the fee, the distance to its shore, then the space it put the player on; 43 a cannon: which, the players hit, the start; 44 a ? space: the space, the board's own it plays, the player; on an MP2 board 45 the fake Toad (Multiplying Toads, above); 46 an MP1 Boo place; on Space Land 51 the countdown passed: its space, the passes left to fire (0: it fires), the player; 52 the beam: the players hit and those there without coins, then the players hit and the coins after; 53 the Patrol: its space, its trap, the coins, then its space, its trap, the answer; 54 the police car: the space landed on, the route (the road times 2 plus its trap), the player, then where it let the riders off, the riders, the trap; 55 a rider picked up: the player, the space, the step; 56 the hub's fork: its space, the way taken, the computer's way). |
+| `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr (27 an MP1 ! or Bowser space, 30 the Event Block hidden, 31 found, 32 a dice block rolled, 33 done, 34 the Event Block's Boo where MP1's own can't play, MP3's stand-in: player, rival, coins; 40 a scene in `guest_scene`; on Pirate Land 41 a Thwomp: its fork, the coins asked, the player's coins, then its fork, the answer (0 paid), the toll, and its space, -1 and whether it stood when it goes; 42 Sushi's ride: its space, the ride times 1000 plus the fee, the distance to its shore, then the space it put the player on; 43 a cannon: which, the players hit, the start; 44 a ? space: the space, the board's own it plays, the player; on an MP2 board 45 the fake Toad (Multiplying Toads, above); 46 an MP1 Boo place; 47 an MP1 board's Koopa at the start, 48 its Bowser's visit, 49 its Boo Bell: A board's own scenes, above; on Space Land 51 the countdown passed: its space, the passes left to fire (0: it fires), the player; 52 the beam: the players hit and those there without coins, then the players hit and the coins after; 53 the Patrol: its space, its trap, the coins, then its space, its trap, the answer; 54 the police car: the space landed on, the route (the road times 2 plus its trap), the player, then where it let the riders off, the riders, the trap; 55 a rider picked up: the player, the space, the step; 56 the hub's fork: its space, the way taken, the computer's way). |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
@@ -397,15 +434,22 @@ waiting players on space 53, on the track of Western Land's first station, for t
 DK's Jungle Adventure, `COMBINED_BOARD_START=116` with `COMBINED_BOARD_COINS=1` brings the players to the first Whomp.
 On Peach's Birthday Cake, `COMBINED_BOARD_START=12` with `COMBINED_BOARD_COINS=1` brings them among the plants' spaces
 with the coins to plant, `COMBINED_BOARD_START=81` to the lottery and `COMBINED_BOARD_START=80` to the star. On Yoshi's Tropical Island,
-`COMBINED_BOARD_START=72` brings them to the first Thwomp. On Pirate Land, `COMBINED_BOARD_START=120` with `COMBINED_BOARD_COINS=1` brings them to its first Thwomp, and with `COMBINED_BOARD_HAPPEN=1` a test's ? space plays the nearest of the board's own: `COMBINED_BOARD_START=1` Sushi's ride from space 3 and then the first cannon, `COMBINED_BOARD_START=29` the ride from 29, `COMBINED_BOARD_START=25` the second cannon. On Space Land, `COMBINED_BOARD_START=69` with `COMBINED_BOARD_COINS=1` also starts the beam's countdown at 1 (a test's start there only), and puts the other players on space 68, on its path, so the first player past space 69 fires it at them; `COMBINED_BOARD_START=7` with `COMBINED_BOARD_COINS=1` brings them to the first Patrol, `COMBINED_BOARD_START=120` to the hub's fork and `COMBINED_BOARD_START=4` with `COMBINED_BOARD_KEY=1` to the first gate. The board's load names its Boos', banks' and shops' spaces on
+`COMBINED_BOARD_START=72` brings them to the first Thwomp. On Pirate Land, `COMBINED_BOARD_START=120` with `COMBINED_BOARD_COINS=1` brings them to its first Thwomp, and with `COMBINED_BOARD_HAPPEN=1` a test's ? space plays the nearest of the board's own: `COMBINED_BOARD_START=1` Sushi's ride from space 3 and then the first cannon, `COMBINED_BOARD_START=29` the ride from 29, `COMBINED_BOARD_START=25` the second cannon. On Wario's Battle Canyon, `COMBINED_BOARD_START=101` brings them to the first cannon (with `COMBINED_BOARD_HAPPEN=1`, the ? space at 41 past its landing swaps the targets), `94` to Bowser's, and `89` with `COMBINED_BOARD_COINS=1` to the Fly Guy. On Space Land, `COMBINED_BOARD_START=69` with `COMBINED_BOARD_COINS=1` also starts the beam's countdown at 1 (a test's start there only), and puts the other players on space 68, on its path, so the first player past space 69 fires it at them; `COMBINED_BOARD_START=7` with `COMBINED_BOARD_COINS=1` brings them to the first Patrol, `COMBINED_BOARD_START=120` to the hub's fork and `COMBINED_BOARD_START=4` with `COMBINED_BOARD_KEY=1` to the first gate. The board's load names its Boos', banks' and shops' spaces on
 stderr: `COMBINED_BOARD_START=175` with `COMBINED_BOARD_COINS=1` brings Western Land's players to its first Boo.
 In MP2's Chance Time a human player walks under the blocks with the stick and hits them in any order, so a test's
 keys must walk both ways (the keyboard's stick is WASD): A alone stops the first block and leaves the others spinning.
 MP1's scenes on an MP1 board are tested the same way: `COMBINED_BOARD_START=52` with `COMBINED_BOARD_HAPPEN=1` on
 DK's Jungle Adventure for its Bowser space, `COMBINED_BOARD_START=31` with `COMBINED_BOARD_HAPPEN=1` on Peach's Birthday
 Cake for its Chance Time (its ! spaces are 31 and 51; Yoshi's Tropical Island's 14 and 45; DK's has none),
-`COMBINED_BOARD_START=10` on DK's for its Boo, and `COMBINED_EVENT_BLOCK` for the Event Block's three. A plan waits for
-MP1's scene by its overlay at 0x800F09F4 (0x01 Chance Time, 0x46 the Bowser space, 0x65 Boo, 0x60 Koopa, 0x45 Bowser);
+`COMBINED_BOARD_START=10` on DK's for its Boo, and `COMBINED_EVENT_BLOCK` for the Event Block's three. Koopa at the
+start is passed from `COMBINED_BOARD_START=121` on DK's, `COMBINED_BOARD_START=84` on Peach's and `COMBINED_BOARD_START=71`
+on Yoshi's and `COMBINED_BOARD_START=88` on Wario's, and Bowser's visit from `COMBINED_BOARD_START=130` on DK's,
+`COMBINED_BOARD_START=85` on Peach's (the lottery's detour), `COMBINED_BOARD_START=74` on Yoshi's (the island the star
+isn't on at the start) and `COMBINED_BOARD_START=94` on Wario's (Bowser's cannon). A test gives the CPU players a Boo Bell by
+writing 11 (MP3's Boo Bell) into their first item slot once the board is up (`GwPlayer[i]` at 0x800D1108 + i * 0x38,
+its items at 0x18). A plan waits for
+MP1's scene by its overlay at 0x800F09F4 (0x01 Chance Time, 0x46 the Bowser space, 0x65 Boo, 0x60 Koopa, 0x45 Bowser,
+0x5F Koopa at the start, 0x48, 0x49, 0x4F and 0x53 Bowser's visits on DK's, Peach's, Yoshi's and Wario's boards);
 Bowser's minigame stops at its explanation (0x6F) for Start twice, and MP1's Chance Time blocks, as MP2's, are hit by
 walking under them. On an MP1 board the party's setup asks MP1's options after Bonus: the plan steps down to OK and
 presses A (`docs/menus.md`).
@@ -419,11 +463,9 @@ presses A (`docs/menus.md`).
   still, and MP2's Boo floats in and fades as MP3's does.
 - Baby Bowser isn't drawn on an MP2 board (Bowser appears on his space when a Bomb goes off); the fake Toad's Baby
   Bowser is gone after his line, where MP2 leaves him standing at his place.
-- An MP1 board's Koopa and Bowser's visit (DK's, Peach's detour, Yoshi's Bowser place): MP1's own, left as hooks. MP3's
-  Boo Bell does nothing on an MP1 board. An MP1 board's windows show no portrait.
 - MP1's party options' rows are MP3's choice window, not MP1's options screen. The Event
   Block and the dice blocks look like MP3's blocks, not MP1's.
-- MP2's other boards and MP1's other six each need their `BoardEntry` and their own events; a board's slot is dimmed
+- MP2's other boards and MP1's other four each need their `BoardEntry` and their own events; a board's slot is dimmed
   until then.
 - Peach's Birthday Cake's plants are MP1's model with no growing or biting motion of its own: the plant is scaled up
   as it grows and jumps at the player it robs.
