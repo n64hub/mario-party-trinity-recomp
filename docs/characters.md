@@ -242,6 +242,17 @@ bubble's inside colour (its pixel at 3, h/2), keeping the head's bounding box. M
 centred on that box, in the palette slots the bubble does not use, its colours merged pairwise, the closest first,
 until they fit (Luigi's bubble is 4-bit, 16 colours; Peach's 8-bit). The file is written uncompressed.
 
+Testing them (a frame dump with `COMBINED_CHARACTERS=6767,COMBINED_MP2=2`; stderr names each file it swaps,
+"MP2's Mario's file 0x2A000B is Waluigi's"):
+- Move to the Music (1 vs 3), Toad Bandstand and Handcar Havoc (2 vs 2): `COMBINED_MP2_MINIGAME=` the one's ID. MP3
+  picks the kind from the status boxes' colours (`mbStatusData[i].spaceType`, 0x801057E0 + i * 0x6C + 4, the
+  colour a landing copies from `GwPlayer[i].color`), so a plan forces a 2 vs 2 by poking those words to 0x01000000,
+  0x01000000, 0x02000000, 0x02000000 every 0.5 s through the last player's turn (`GwSystem.current_player_index`,
+  the low byte at 0x800CD064, is 3). Keep the next byte (uiVisible) 0: a 1 there holds the round's end, and no
+  minigame comes. Poking `GwPlayer[i].color` does nothing, as a landing has already copied it.
+- Day at the Races and Face Lift (Battle): `COMBINED_BOARD=mp2-western-land,COMBINED_BOARD_START=42,
+  COMBINED_BOARD_HAPPEN=1` (a Battle space) and `COMBINED_ROULETTE=2:0x0B/2:0x0B/...` (or 0x0C), one per roulette slot, eight.
+
 Not done yet, each its own work: Shell Shocked's tanks (0x32 0x05-0x0A, the faces in their textures) and coloured
 shells (0x32 0x0C-0x11), Speed Hockey's cars (0x2D 0x1B-0x20, low-poly character models) and Bowl Over's pins
 (0x1E 0x12-0x17, low-poly models with one shared colour strip; its table reorders them 12, 13, 15, 16, 17, 14). Those
