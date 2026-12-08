@@ -135,6 +135,7 @@ size_t get_frames_remaining();
 
 void combined_boards_map_roms();
 uint32_t combined_boards_item_mask(uint8_t* rdram); // src/boards.cpp: the items (MP3's, a bit each) the board can't use
+int combined_boards_mp1_board(uint8_t* rdram); // src/boards.cpp: the party's MP1 board, MP1's number, -1 none
 
 namespace {
     const std::u8string mp2_game_id = u8"marioparty2.n64.us.1.0";
@@ -143,10 +144,11 @@ namespace {
     constexpr gpr addr(uint32_t a) { return (gpr)(int32_t)a; }
 
     // The kinds of minigame MP2 and MP1 play for MP3, in none's numbering. Chance Time is no minigame but a scene of
-    // MP2's own (its overlay 0x34), Bowser's or its ! space's, played the same way.
-    enum class Kind { None, FourPlayer, OneVsThree, TwoVsTwo, Battle, Item, Duel, ChanceTime, BowserSpace };
+    // MP2's own (its overlay 0x34), Bowser's or its ! space's, played the same way; and Scene one of MP1's board scenes
+    // (its id the overlay: Chance Time, the Bowser space, Boo, the Event Block's Koopa and Bowser).
+    enum class Kind { None, FourPlayer, OneVsThree, TwoVsTwo, Battle, Item, Duel, ChanceTime, BowserSpace, Scene };
     constexpr const char* kind_names[] = { "none", "4-player", "1 vs 3", "2 vs 2", "Battle", "Item", "Duel",
-        "Chance Time", "Bowser space" };
+        "Chance Time", "Bowser space", "MP1 scene" };
 
     // The items an Item minigame gives, in MP2's numbering (its gPlayers' item).
     enum class Item { None = -1, Mushroom, SkeletonKey, PlunderChest, BowserBomb, DuelingGlove, WarpBlock,
@@ -312,6 +314,21 @@ namespace {
         constexpr int GROUP = 0x00, CPU_DIFFICULTY = 0x01, CPU_DIFFICULTY_COPY = 0x02, PORT = 0x03, CHARACTER = 0x04;
         constexpr int FLAGS = 0x06;                      // u16, bit 0: the computer plays
         constexpr int COINS = 0x08, COINS_MG = 0x0A;     // s16: coins_mg, what the minigame gives (the winner's 10 in it)
+        constexpr int STARS = 0x0C;                      // s16
+        constexpr gpr BOARD = addr(0x800ED5C2);          // s16, GwSystem's curBoardIndex: 0 DK's Jungle Adventure, ...
+        constexpr gpr MAX_TURNS = addr(0x800ED5C6);      // s16, GwSystem's maxTurns
+        constexpr gpr CURRENT_TURN = addr(0x800ED5C8);   // s16, GwSystem's currentTurn
+        constexpr gpr OMOVLHISIDX = addr(0x800C597E);    // s16: omOvlCallEx's and omOvlReturnEx's place in omovlhis
+        constexpr gpr OMOVLHIS = addr(0x800F37F8);       // [8] { s32 overlay, s16 event, u16 stat }
+        constexpr int OMOVLHIS_SIZE = 8;
+        constexpr gpr FEATURE_FLAGS = addr(0x800ED148);  // GwCommon's flag[12]: BoardFeatureFlag n, byte n / 8, bit n % 8
+        constexpr int FLAG_BOWSER_CHANCE_TIME = 0x45;    // Bowser's Chance Time (his space's), not the ! space's
+        // Its board scenes (lib/marioparty's src/overlays): each a whole overlay its board goes to (its 0x800587BC
+        // request), and leaves by omOvlReturnEx(1) to the board. The Bowser space's goes on to Chance Time
+        // (omOvlGotoEx) or to a minigame's explanation (omOvlCallEx), which comes back to it (event 1) to pay out.
+        constexpr int32_t CHANCE_TIME = 0x01, BOWSER_SPACE = 0x46, BOO = 0x65, KOOPA = 0x60, BOWSER = 0x45;
+        constexpr int32_t BOARD_FIRST = 0x36;            // DK's Jungle Adventure's overlay, the others after it
+        constexpr uint16_t SCENE_STAT = 0x92;            // as a board goes to them
         constexpr gpr MINIGAME_ID = addr(0x800ED5DE);    // s16, GwSystem's unk_1E: the explanation's minigame
         constexpr gpr SKIP_EXPLANATION = addr(0x800ED5E3); // s8, GwSystem's minigameExplanation: 1 skips it
         constexpr gpr CURRENT_PLAYER = addr(0x800ED5DC); // s16, GwSystem's curPlayerIndex
@@ -2472,6 +2489,28 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         fprintf(stderr, "[combined] %.3f s: MP1 booted in %.1f ms, %ld frames, its first trip to 0x%02X: parked there\n",
             seconds(), ms_since(mark), frames[mp1::SLOT], to);
     }
+    else if (mp1_state == Guest::Playing && minigame.kind == Kind::Scene) {
+        // One of its board scenes: on through what it goes to itself, the Bowser space's Chance Time and minigame (its
+        // explanation, the minigame, and back to the Bowser space to pay out), over where it leaves for anything else,
+        // its board (omOvlReturnEx's).
+        if (from == mp1::INSTRUCTIONS || to == mp1::INSTRUCTIONS || to == mp1::CHANCE_TIME || to == mp1::BOWSER_SPACE) {
+            if (to == mp1::CHANCE_TIME) minigame.outcome |= 0x200;
+            if (to == mp1::INSTRUCTIONS) minigame.outcome |= 0x400 | ((int16_t)MEM_H(0, mp1::MINIGAME_ID) & 0xFF);
+            fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X: 0x%02X on to 0x%02X\n", seconds(), minigame.id, from,
+                to);
+            return;
+        }
+        for (int i = 0; i < 4; i++) {
+            const gpr player = mp1::PLAYERS + i * mp1::PLAYER_SIZE;
+            Player& p = minigame.players[i];
+            p.coins_after = (int16_t)MEM_H(mp1::COINS, player);
+            p.stars_after = (int16_t)MEM_H(mp1::STARS, player);
+        }
+        set_flag(rdram, mp1::FEATURE_FLAGS, mp1::FLAG_BOWSER_CHANCE_TIME, false);
+        fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X over after %.1f s, %ld frames, on to 0x%02X\n", seconds(),
+            minigame.id, ms_since(mark) / 1000, frames[mp1::SLOT] - mark_frame, to);
+        records::take_out(rdram, 1);
+    }
     else if (mp1_state == Guest::Playing && from != mp1::INSTRUCTIONS && to != mp1::INSTRUCTIONS) {
         // The minigame leaving (its omOvlReturnEx), not the explanation leaving for it: each one's coins_mg, as MP1's
         // results would add it, and what the minigame took or gave straight from their coins, none's below none.
@@ -2523,6 +2562,33 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(mp1::COINS_MG, player) = 0;
     }
     records::put_in(rdram, 1);
+    if (minigame.kind == Kind::Scene) {
+        // One of its board scenes, as its board goes there: the one on the space MP1's current player, MP1's board
+        // and turn for its look and its sums (Bowser's coins, Boo's), every Star, and the history the scene goes back
+        // by (its own entry over its board's, which the Bowser space's minigame returns to as MP1's board does).
+        for (int i = 0; i < 4; i++) {
+            MEM_H(mp1::STARS, mp1::PLAYERS + i * mp1::PLAYER_SIZE) = (int16_t)minigame.players[i].stars;
+        }
+        MEM_H(0, mp1::CURRENT_PLAYER) = (int16_t)minigame.player;
+        MEM_H(0, mp1::BOARD) = (int16_t)minigame.pot;
+        MEM_H(0, mp1::MAX_TURNS) = (int16_t)(minigame.stake & 0xFF);
+        MEM_H(0, mp1::CURRENT_TURN) = (int16_t)(minigame.stake >> 8);
+        MEM_B(0, mp1::SKIP_EXPLANATION) = 0;
+        set_flag(rdram, mp1::FEATURE_FLAGS, mp1::FLAG_BOWSER_CHANCE_TIME, false);
+        MEM_H(0, mp1::OMOVLHISIDX) = 1;
+        MEM_W(0, mp1::OMOVLHIS) = mp1::BOARD_FIRST + minigame.pot;
+        MEM_H(4, mp1::OMOVLHIS) = 0;
+        MEM_H(6, mp1::OMOVLHIS) = mp1::SCENE_STAT;
+        MEM_W(mp1::OMOVLHIS_SIZE, mp1::OMOVLHIS) = minigame.id;
+        MEM_H(mp1::OMOVLHIS_SIZE + 4, mp1::OMOVLHIS) = 0;
+        MEM_H(mp1::OMOVLHIS_SIZE + 6, mp1::OMOVLHIS) = mp1::SCENE_STAT;
+        *overlay = minigame.id;
+        *event = 0;
+        *stat = mp1::SCENE_STAT;
+        fprintf(stderr, "[combined] %.3f s: MP1 resumed %.1f ms after MP3 asked, for its scene 0x%02X, board %d, turn %d"
+            " of %d\n", seconds(), resumed_ms, minigame.id, minigame.pot, minigame.stake >> 8, minigame.stake & 0xFF);
+        return;
+    }
     MEM_H(0, mp1::MINIGAME_ID) = (int16_t)minigame.id;
     MEM_B(0, mp1::SKIP_EXPLANATION) = minigame.skip_rules ? 1 : 0;
     if (minigame.kind == Kind::Item) {
@@ -2945,13 +3011,15 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
 }
 
 // Plays one of MP2's own board scenes (Chance Time, the Bowser space) for player holder, with MP3's screen faded out,
-// MP3's players, coins and Stars in, the scene's set up by mp2_goto_hook. It leaves what the scene moved in changes,
+// MP3's players, coins and Stars in, the scene's set up by mp2_goto_hook; or one of MP1's (scene.game 1, mp1_goto_hook). It leaves what the scene moved in changes,
 // s16[8]: each player's coins, then each one's Stars, for MP3's board to give or take by its own rules. False if MP2 is
 // not there to play it, and nothing changed.
-static bool play_mp2_scene(uint8_t* rdram, Minigame scene, gpr changes, const char* name) {
+static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const char* name) {
     const int holder = scene.player;
-    if (mp2_state != Guest::Parked || holder < 0 || holder > 3) {
-        fprintf(stderr, "[combined] %.3f s: %s for player %d: MP2 not there\n", seconds(), name, holder + 1);
+    const bool mp1 = scene.game == 1;
+    if ((mp1 ? mp1_state : mp2_state) != Guest::Parked || holder < 0 || holder > 3) {
+        fprintf(stderr, "[combined] %.3f s: %s for player %d: %s not there\n", seconds(), name, holder + 1,
+            mp1 ? "MP1" : "MP2");
         return false;
     }
     minigame = scene;
@@ -2965,7 +3033,7 @@ static bool play_mp2_scene(uint8_t* rdram, Minigame scene, gpr changes, const ch
         minigame.players[3].stars);
 
     mark = std::chrono::steady_clock::now();
-    switch_slot(rdram, 1, name);
+    switch_slot(rdram, mp1 ? mp1::SLOT : 1, name);
 
     for (int i = 0; i < 4; i++) {
         const Player& p = minigame.players[i];
@@ -2980,24 +3048,52 @@ static bool play_mp2_scene(uint8_t* rdram, Minigame scene, gpr changes, const ch
 }
 
 // mp3-patches/chance_time.c's native: an MP2 board's ! space's. combined_chance_time(player, changes, bowser): MP2's Chance Time, Bowser's (bowser 1,
-// Bowser hosting) or its ! space's, player as the one on the space (play_mp2_scene). 0 if it was not played.
+// Bowser hosting) or its ! space's, player as the one on the space (play_guest_scene). 0 if it was not played.
 extern "C" void combined_chance_time(uint8_t* rdram, recomp_context* ctx) {
     const bool bowser = (int32_t)ctx->r6 != 0;
     const Minigame scene{ .kind = Kind::ChanceTime, .player = (int32_t)ctx->r4, .bowser = bowser };
-    ctx->r2 = play_mp2_scene(rdram, scene, (gpr)(int32_t)ctx->r5, bowser ? "Bowser's Chance Time" : "Chance Time");
+    ctx->r2 = play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r5, bowser ? "Bowser's Chance Time" : "Chance Time");
 }
 
 // mp3-patches/chance_time.c's native: an MP2 board's Bowser space. combined_bowser_space(player, changes): MP2's own
 // scene of it (overlay 0x53), Bowser's welcome and roulette, and his Chance Time after it where it lands there, player
-// as the one on the space (play_mp2_scene). It returns 0 if it was not played, else 0x100 with the roulette's outcome
+// as the one on the space (play_guest_scene). It returns 0 if it was not played, else 0x100 with the roulette's outcome
 // (mp2::BOWSER_OUTCOME, 0xFF none) in the low byte, and 0x200 for the Appearing Act's Bowser at the turn's end.
 extern "C" void combined_bowser_space(uint8_t* rdram, recomp_context* ctx) {
     const Minigame scene{ .kind = Kind::BowserSpace, .player = (int32_t)ctx->r4 };
-    if (!play_mp2_scene(rdram, scene, (gpr)(int32_t)ctx->r5, "Bowser space")) {
+    if (!play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r5, "Bowser space")) {
         ctx->r2 = 0;
         return;
     }
     fprintf(stderr, "[combined] Bowser space's outcome %d%s\n", minigame.outcome,
         minigame.appearing_act ? ", Bowser at the turn's end" : "");
     ctx->r2 = (gpr)(0x100 | (minigame.outcome & 0xFF) | (minigame.appearing_act ? 0x200 : 0));
+}
+
+// mp3-patches/chance_time.c's native: one of an MP1 board's own scenes, played in MP1 (play_guest_scene, mp1_goto_hook).
+// combined_mp1_scene(scene, player, changes, turns): scene MP1's overlay (mp1::CHANCE_TIME, BOWSER_SPACE, BOO, KOOPA,
+// BOWSER), player the one on the space, turns the turn << 8 | the party's turns. 0 if it was not played (no MP1, or not
+// on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance Time and 0x400 with the minigame's
+// MP1 ID in the low byte where it went on to a minigame.
+extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = 0;
+#if COMBINED_WITH_MP1
+    const int32_t overlay = (int32_t)ctx->r4;
+    const int board = combined_boards_mp1_board(rdram);
+    if (board < 0 || (overlay != mp1::CHANCE_TIME && overlay != mp1::BOWSER_SPACE && overlay != mp1::BOO &&
+                      overlay != mp1::KOOPA && overlay != mp1::BOWSER)) {
+        fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X: not on an MP1 board (%d)\n", seconds(), overlay, board);
+        return;
+    }
+    // Its board's number and the turns ride in pot and stake, which a scene has no other use for.
+    const Minigame scene{ .kind = Kind::Scene, .game = 1, .id = overlay, .pot = board, .player = (int32_t)ctx->r5,
+        .stake = (int32_t)ctx->r7 & 0xFFFF, .outcome = 0 };
+    const char* name = overlay == mp1::CHANCE_TIME ? "MP1's Chance Time" : overlay == mp1::BOWSER_SPACE ?
+        "MP1's Bowser space" : overlay == mp1::BOO ? "MP1's Boo" : overlay == mp1::KOOPA ? "MP1's Koopa" : "MP1's Bowser";
+    if (play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r6, name)) {
+        ctx->r2 = (gpr)(0x100 | minigame.outcome);
+    }
+#else
+    (void)rdram;
+#endif
 }
