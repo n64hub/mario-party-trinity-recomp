@@ -93,6 +93,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -1026,6 +1027,111 @@ namespace {
             }
         }
 
+        // An MP3 file (decoded size, compression, data) as one MP1 reads, or one made from it: its data decoded,
+        // compression 0. tools/mainfs.py has the same decoders. Empty if it does not decode.
+        std::vector<uint8_t> uncompressed(const std::vector<uint8_t>& file) {
+            if (file.size() < 8) {
+                return {};
+            }
+            const uint32_t size = be32(file, 0), kind = be32(file, 4);
+            const std::span<const uint8_t> src(file.data() + 8, file.size() - 8);
+            std::vector<uint8_t> out;
+            out.reserve(size);
+            size_t i = 0;
+            auto byte = [&](bool& ok) -> uint8_t {
+                if (i >= src.size()) {
+                    ok = false;
+                    return 0;
+                }
+                return src[i++];
+            };
+            bool ok = size < 0x100000;
+            if (kind == 0) {
+                ok = ok && size <= src.size();
+                if (ok) {
+                    out.assign(src.begin(), src.begin() + size);
+                }
+            }
+            else if (kind == 1) { // LZSS: 1 KiB window from 0x3BE, flag bytes, a set bit a literal
+                uint8_t window[1024]{};
+                uint32_t at = 0x3BE;
+                while (ok && out.size() < size) {
+                    const uint8_t flags = byte(ok);
+                    for (int bit = 0; bit < 8 && ok && out.size() < size; bit++) {
+                        if (flags & (1 << bit)) {
+                            const uint8_t c = byte(ok);
+                            out.push_back(c);
+                            window[at] = c;
+                            at = (at + 1) & 0x3FF;
+                            continue;
+                        }
+                        const uint8_t b1 = byte(ok), b2 = byte(ok);
+                        const uint32_t from = b1 | (b2 & 0xC0) << 2;
+                        for (uint32_t k = 0; k < (uint32_t)(b2 & 0x3F) + 3u; k++) {
+                            const uint8_t c = window[(from + k) & 0x3FF];
+                            out.push_back(c);
+                            window[at] = c;
+                            at = (at + 1) & 0x3FF;
+                        }
+                    }
+                }
+            }
+            else if (kind >= 2 && kind <= 4) { // slide: 4 bytes skipped, 32-bit flag words, a set bit a literal
+                i = 4;
+                uint32_t code = 0;
+                int bits = 0;
+                while (ok && out.size() < size) {
+                    if (bits == 0) {
+                        code = (uint32_t)byte(ok) << 24;
+                        code |= (uint32_t)byte(ok) << 16;
+                        code |= (uint32_t)byte(ok) << 8;
+                        code |= byte(ok);
+                        bits = 32;
+                    }
+                    if (code & 0x80000000u) {
+                        out.push_back(byte(ok));
+                    }
+                    else {
+                        const uint32_t hi = byte(ok), lo = byte(ok); // in this order: not one expression's operands
+                        const uint32_t v = hi << 8 | lo;
+                        uint32_t n = v >> 12;
+                        const size_t back = (v & 0xFFF) + 1;
+                        n = n == 0 ? (uint32_t)byte(ok) + 18 : n + 2;
+                        for (uint32_t k = 0; k < n; k++) {
+                            out.push_back(out.size() >= back ? out[out.size() - back] : 0);
+                        }
+                    }
+                    code <<= 1;
+                    bits--;
+                }
+            }
+            else if (kind == 5) { // RLE: a set top bit a run of literals, else the next byte repeated
+                while (ok && out.size() < size) {
+                    const uint8_t c = byte(ok);
+                    if (c & 0x80) {
+                        for (int k = 0; k < (c & 0x7F); k++) {
+                            out.push_back(byte(ok));
+                        }
+                    }
+                    else {
+                        const uint8_t b = byte(ok);
+                        out.insert(out.end(), c, b);
+                    }
+                }
+            }
+            else {
+                ok = false;
+            }
+            if (!ok || out.size() < size) {
+                return {};
+            }
+            out.resize(size);
+            std::vector<uint8_t> result(8);
+            put_be32(result, 0, size);
+            result.insert(result.end(), out.begin(), out.end());
+            return result;
+        }
+
         // On MP3's thread, MP3's ROM in place: their files.
         void take_mp3_files() {
             const std::span<const uint8_t> rom = recomp::get_rom();
@@ -1139,11 +1245,21 @@ namespace {
             Mp3,       // MP3's file, as it is (a picture of the same layout)
             Character, // the file of the six of another character (MP2's numbering)
             Bubble,    // Day at the Races' bubble of another character, its head MP3's head picture
+            Made,      // another character's model, textures of it MP3's (swaps) and colours of it turned (hues)
         };
+        // Made: the model's `texture`th texture (BMP1, in the file's order) is MP3's model's `mp3_texture`th, pixels
+        // and colours (the two of one size and bits a pixel).
+        struct Swap { int texture, mp3_texture; };
+        // Made: the colours of the `texture`th texture's palette (-1: the model's own, COL1) of a hue from `from` to
+        // `to` degrees (`from` below 0 for a span over red) are made hue `hue`, their saturation and value times
+        // these. Greys (saturation under 0.2) stay.
+        struct Hue { int texture, from, to, hue; float saturation, value; };
         struct Source {
             From from;
-            int character;              // Character, Bubble: whose of the six
-            uint16_t mp3_dir, mp3_file; // Mp3, Bubble: MP3's file
+            int character;              // Character, Bubble, Made: whose of the six
+            uint16_t mp3_dir, mp3_file; // Mp3, Bubble: MP3's file; Made: MP3's model of the swaps
+            std::span<const Swap> swaps{};
+            std::span<const Hue> hues{};
         };
         struct Set {
             const char* minigames;
@@ -1156,6 +1272,26 @@ namespace {
         // MP3's head pictures (dir 0x21, 0x08-0x0F by MP3's character, 18x18) are the layout of MP2's (dir 0x2A,
         // 16x16): Waluigi's 0x0E, Daisy's 0x0F.
         constexpr Source WALUIGI_HEAD{ From::Mp3, -1, 0x21, 0x0E }, DAISY_HEAD{ From::Mp3, -1, 0x21, 0x0F };
+        // Shell Shocked's tanks: the driver's head is the tank's textures (Luigi's: 0 the tank's bricks in his
+        // colour, 2 his face, 3 his overalls and cap; Peach's: 0 bricks, 2 her face, 3 her dress and crown) and its
+        // model colours (Peach's hair, yellow, and earrings, blue). Waluigi's is Luigi's with MP3's Waluigi's face and
+        // overalls and cap (his model 8 0xA0's textures 0 and 1, MP3's of the same layout as MP2's), violet bricks;
+        // Daisy's Peach's with MP3's Daisy's face (9 0's texture 0), orange bricks and dress, auburn hair and turquoise
+        // jewels (MP3's Daisy's colours).
+        constexpr Swap WALUIGI_TANK_SWAPS[] = { { 2, 0 }, { 3, 1 } }, DAISY_TANK_SWAPS[] = { { 2, 0 } };
+        constexpr Hue WALUIGI_TANK_HUES[] = { { 0, 190, 240, 268, 1.0f, 0.85f } };
+        constexpr Hue DAISY_TANK_HUES[] = {
+            { 0, 290, 350, 33, 1.15f, 1.35f },
+            { 3, 290, 355, 33, 1.15f, 1.3f },
+            { 3, 200, 235, 174, 1.0f, 1.0f },
+            { -1, 50, 70, 24, 0.9f, 0.95f },
+            { -1, 200, 240, 174, 0.9f, 1.0f },
+        };
+        // Its shells: a ball each, one texture (1) of a ramp of the player's colour, Mario's red the one turned.
+        // Wario's is purple (275-288) and DK's brown (17-33), so Waluigi's is a bluer violet and Daisy's a brighter
+        // orange than either.
+        constexpr Hue WALUIGI_SHELL_HUES[] = { { 1, -20, 20, 262, 1.0f, 0.95f } };
+        constexpr Hue DAISY_SHELL_HUES[] = { { 1, -20, 20, 35, 1.15f, 1.3f } };
         Set sets[] = {
             { "Move to the Music, Toad Bandstand, Handcar Havoc (heads)", 0x2A, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
                 { WALUIGI_HEAD, DAISY_HEAD } },
@@ -1165,6 +1301,11 @@ namespace {
             // Each character's head in a speech bubble of their colours: Luigi's or Peach's, with MP3's head.
             { "Day at the Races (bubbles)", 0x1B, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
                 { { From::Bubble, 1, 0x21, 0x0E }, { From::Bubble, 2, 0x21, 0x0F } } },
+            { "Shell Shocked (tanks)", 0x32, { 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_TANK_SWAPS, WALUIGI_TANK_HUES },
+                  { From::Made, 2, 0x09, 0x00, DAISY_TANK_SWAPS, DAISY_TANK_HUES } } },
+            { "Shell Shocked (shells)", 0x32, { 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11 },
+                { { From::Made, 0, 0, 0, {}, WALUIGI_SHELL_HUES }, { From::Made, 0, 0, 0, {}, DAISY_SHELL_HUES } } },
         };
 
         // On MP3's thread, MP3's ROM in place: MP3's files of theirs.
@@ -1173,7 +1314,8 @@ namespace {
             for (Set& s : sets) {
                 for (int g = 0; g < 2; g++) {
                     const Source& from = s.guest[g];
-                    s.mp3[g] = from.from == From::Character ? std::vector<uint8_t>{}
+                    const bool none = from.from == From::Character || (from.from == From::Made && from.swaps.empty());
+                    s.mp3[g] = none ? std::vector<uint8_t>{}
                         : guest_dirs::file_bytes(rom, guest_dirs::MP3_FS, from.mp3_dir, from.mp3_file);
                 }
             }
@@ -1228,6 +1370,45 @@ namespace {
                 }
             }
             return textures == 1 && palettes == 1 && t.colours <= (1 << t.bits) ? t : Texture{};
+        }
+
+        // A colour of a picture, and how many pixels have it.
+        struct Colour { int r, g, b, a, n; };
+        int apart(const Colour& a, const Colour& b) {
+            return (a.r - b.r) * (a.r - b.r) + (a.g - b.g) * (a.g - b.g) + (a.b - b.b) * (a.b - b.b)
+                + (a.a - b.a) * (a.a - b.a);
+        }
+        size_t nearest(const std::vector<Colour>& colours, const Colour& c) {
+            size_t best = 0;
+            for (size_t i = 1; i < colours.size(); i++) {
+                best = apart(colours[i], c) < apart(colours[best], c) ? i : best;
+            }
+            return best;
+        }
+        // `colours` merged till there are `fit`: each time the two the least apart, weighed by the pixels of the fewer
+        // of the two (so a colour no pixel has goes first).
+        void merge(std::vector<Colour>& colours, size_t fit) {
+            while (colours.size() > fit && colours.size() > 1) {
+                size_t a = 0, b = 1;
+                long best = -1;
+                for (size_t i = 0; i < colours.size(); i++) {
+                    for (size_t j = i + 1; j < colours.size(); j++) {
+                        const long d = (long)apart(colours[i], colours[j]) * std::min(colours[i].n, colours[j].n);
+                        if (best < 0 || d < best) {
+                            best = d;
+                            a = i;
+                            b = j;
+                        }
+                    }
+                }
+                Colour& m = colours[a];
+                const Colour o = colours[b];
+                const bool unused = m.n + o.n == 0; // neither has a pixel: halfway
+                const int mw = unused ? 1 : m.n, ow = unused ? 1 : o.n;
+                m = { (m.r * mw + o.r * ow) / (mw + ow), (m.g * mw + o.g * ow) / (mw + ow),
+                    (m.b * mw + o.b * ow) / (mw + ow), (m.a * mw + o.a * ow) / (mw + ow), m.n + o.n };
+                colours.erase(colours.begin() + b);
+            }
         }
 
         // Day at the Races' bubble of a character (`bubble`, decoded) with MP3's head picture (`head`, decoded) in it,
@@ -1310,9 +1491,7 @@ namespace {
                     free.push_back(i);
                 }
             }
-            // The head's colours, merged till they fit: each time the two the least apart, weighed by the pixels of
-            // the fewer of the two.
-            struct Colour { int r, g, b, n; };
+            // The head's colours, merged till they fit.
             std::vector<Colour> colours;
             for (const Rgba& p : face) {
                 if (p.a == 0) {
@@ -1321,34 +1500,13 @@ namespace {
                 auto c = std::find_if(colours.begin(), colours.end(),
                     [&](const Colour& c) { return c.r == p.r && c.g == p.g && c.b == p.b; });
                 if (c == colours.end()) {
-                    colours.push_back({ p.r, p.g, p.b, 1 });
+                    colours.push_back({ p.r, p.g, p.b, 255, 1 });
                 }
                 else {
                     c->n++;
                 }
             }
-            auto apart = [](const Colour& a, const Colour& b) {
-                return (a.r - b.r) * (a.r - b.r) + (a.g - b.g) * (a.g - b.g) + (a.b - b.b) * (a.b - b.b);
-            };
-            while (colours.size() > free.size() && colours.size() > 1) {
-                size_t a = 0, b = 1;
-                long best = -1;
-                for (size_t i = 0; i < colours.size(); i++) {
-                    for (size_t j = i + 1; j < colours.size(); j++) {
-                        const long d = (long)apart(colours[i], colours[j]) * std::min(colours[i].n, colours[j].n);
-                        if (best < 0 || d < best) {
-                            best = d;
-                            a = i;
-                            b = j;
-                        }
-                    }
-                }
-                Colour& m = colours[a];
-                const Colour o = colours[b];
-                const int n = m.n + o.n;
-                m = { (m.r * m.n + o.r * o.n) / n, (m.g * m.n + o.g * o.n) / n, (m.b * m.n + o.b * o.n) / n, n };
-                colours.erase(colours.begin() + b);
-            }
+            merge(colours, free.size());
             if (colours.empty() || colours.size() > free.size()) {
                 return {};
             }
@@ -1371,17 +1529,160 @@ namespace {
                     if (p.a == 0) {
                         continue;
                     }
-                    const Colour c{ p.r, p.g, p.b, 0 };
-                    size_t nearest = 0;
-                    for (size_t i = 1; i < colours.size(); i++) {
-                        nearest = apart(colours[i], c) < apart(colours[nearest], c) ? i : nearest;
-                    }
-                    put(left + x, top + y, free[nearest]);
+                    put(left + x, top + y, free[nearest(colours, { p.r, p.g, p.b, 255, 0 })]);
                 }
             }
             std::vector<uint8_t> out(8);
             put_u32(&out[0], (uint32_t)bubble.size());
             out.insert(out.end(), bubble.begin(), bubble.end());
+            return out;
+        }
+
+        // A model's (FORM's) textures, each BMP1 in the file's order: one of colour indices (format 0x28, 4 or 8 bits
+        // a pixel) with its pixels and its palette, the PAL1 of the id it names (RGBA8888 each); another kind with
+        // none (pixels 0). The chunks are walked as the games do: a tag, a size, the data, padded to an even size.
+        // Empty if the file is not so.
+        std::vector<Texture> form_textures(const std::vector<uint8_t>& form, size_t* colour_chunk = nullptr) {
+            if (form.size() < 12 || memcmp(form.data(), "FORM", 4) != 0) {
+                return {};
+            }
+            std::vector<Texture> out;
+            std::map<uint16_t, std::pair<size_t, int>> palettes; // id: colours' offset, count
+            for (size_t at = 12; at + 8 <= form.size();) {
+                const uint32_t size = rom_u32(form, at + 4);
+                const size_t data = at + 8;
+                if (size > form.size() - data) {
+                    return {};
+                }
+                if (memcmp(&form[at], "PAL1", 4) == 0 && size >= 4 && 4 + 4 * (uint32_t)rom_u16(form, data + 2) == size) {
+                    palettes[rom_u16(form, data)] = { data + 4, rom_u16(form, data + 2) };
+                }
+                if (memcmp(&form[at], "COL1", 4) == 0 && colour_chunk != nullptr && size >= 2
+                    && 2 + 4 * (uint32_t)rom_u16(form, data) <= size) {
+                    *colour_chunk = data;
+                }
+                if (memcmp(&form[at], "BMP1", 4) == 0) {
+                    Texture t;
+                    const int w = size >= 17 ? rom_u16(form, data + 5) : 0, h = size >= 17 ? rom_u16(form, data + 7) : 0;
+                    const uint32_t bytes = rom_u32(form, data + 13);
+                    const int bits = w * h == 0 ? 0 : (int)(bytes * 8 / ((uint32_t)w * h));
+                    if (form[data + 3] == 0x28 && (bits == 4 || bits == 8) && (uint32_t)w * h * bits / 8 == bytes
+                        && 17 + bytes == size) {
+                        t = { data + 17, rom_u16(form, data + 9), w, h, bits, 0 }; // palette: its id till all are read
+                    }
+                    out.push_back(t);
+                }
+                at = data + size + (size & 1);
+            }
+            for (Texture& t : out) {
+                const auto p = palettes.find((uint16_t)t.palette);
+                if (t.pixels != 0 && p != palettes.end() && p->second.second <= (1 << t.bits)) {
+                    t.palette = p->second.first;
+                    t.colours = p->second.second;
+                }
+                else {
+                    t = {};
+                }
+            }
+            return out;
+        }
+
+        // `form`'s texture `to` made `mp3`'s texture `from` (the two of one size and bits a pixel): its pixels, and its
+        // colours, merged as bubble_with's when `to`'s palette has fewer. False if they are not alike.
+        bool swap_texture(std::vector<uint8_t>& form, const Texture& to, const std::vector<uint8_t>& mp3,
+            const Texture& from) {
+            if (to.pixels == 0 || from.pixels == 0 || to.w != from.w || to.h != from.h || to.bits != from.bits) {
+                return false;
+            }
+            const size_t count = (size_t)to.w * to.h;
+            auto index = [&](const std::vector<uint8_t>& f, const Texture& t, size_t i) -> int {
+                return t.bits == 8 ? f[t.pixels + i] : f[t.pixels + i / 2] >> (i % 2 ? 0 : 4) & 15;
+            };
+            std::vector<Colour> colours;
+            for (int c = 0; c < from.colours; c++) {
+                const uint8_t* p = &mp3[from.palette + 4 * c];
+                colours.push_back({ p[0], p[1], p[2], p[3], 0 });
+            }
+            for (size_t i = 0; i < count; i++) {
+                const int v = index(mp3, from, i);
+                if (v >= from.colours) {
+                    return false;
+                }
+                colours[v].n++;
+            }
+            const std::vector<Colour> own = colours;
+            merge(colours, (size_t)to.colours);
+            for (int c = 0; c < to.colours; c++) {
+                const Colour& k = colours[std::min((size_t)c, colours.size() - 1)];
+                uint8_t* p = &form[to.palette + 4 * c];
+                p[0] = (uint8_t)k.r;
+                p[1] = (uint8_t)k.g;
+                p[2] = (uint8_t)k.b;
+                p[3] = (uint8_t)k.a;
+            }
+            for (size_t i = 0; i < count; i++) {
+                const int v = (int)nearest(colours, own[index(mp3, from, i)]);
+                uint8_t& b = form[to.pixels + (to.bits == 8 ? i : i / 2)];
+                b = to.bits == 8 ? (uint8_t)v : i % 2 ? (uint8_t)((b & 0xF0) | v) : (uint8_t)((b & 0x0F) | v << 4);
+            }
+            return true;
+        }
+
+        // A colour (RGB at `c`) turned by `h`, if its hue is in h's span.
+        void turn(uint8_t* c, const Hue& h) {
+            const float r = c[0] / 255.0f, g = c[1] / 255.0f, b = c[2] / 255.0f;
+            const float hi = std::max({ r, g, b }), lo = std::min({ r, g, b }), chroma = hi - lo;
+            if (hi <= 0 || chroma / hi < 0.2f) {
+                return;
+            }
+            float hue = hi == r ? std::fmod((g - b) / chroma, 6.0f) : hi == g ? (b - r) / chroma + 2 : (r - g) / chroma + 4;
+            hue = std::fmod(hue * 60 + 360, 360.0f);
+            if (!(hue >= h.from && hue <= h.to) && !(hue - 360 >= h.from && hue - 360 <= h.to)) {
+                return;
+            }
+            const float s = std::min(1.0f, chroma / hi * h.saturation), v = std::min(1.0f, hi * h.value);
+            const float k = h.hue / 60.0f;
+            auto channel = [&](float n) {
+                const float m = std::fmod(n + k, 6.0f);
+                return v - v * s * std::max(0.0f, std::min({ m, 4 - m, 1.0f }));
+            };
+            c[0] = (uint8_t)std::lround(channel(5) * 255);
+            c[1] = (uint8_t)std::lround(channel(3) * 255);
+            c[2] = (uint8_t)std::lround(channel(1) * 255);
+        }
+
+        // A Made file: `form` (another character's, decoded) with `from`'s swaps from MP3's model (`mp3`, as its file
+        // system holds it) and its hues, as a file of no compression; empty if a texture is not as expected.
+        std::vector<uint8_t> made(std::vector<uint8_t> form, const Source& from, const std::vector<uint8_t>& mp3) {
+            size_t colour_chunk = 0;
+            const std::vector<Texture> textures = form_textures(form, &colour_chunk);
+            if (!from.swaps.empty()) {
+                std::vector<uint8_t> model = guest_dirs::uncompressed(mp3);
+                model.erase(model.begin(), model.begin() + std::min<size_t>(8, model.size()));
+                const std::vector<Texture> theirs = form_textures(model);
+                for (const Swap& s : from.swaps) {
+                    if ((size_t)s.texture >= textures.size() || (size_t)s.mp3_texture >= theirs.size()
+                        || !swap_texture(form, textures[s.texture], model, theirs[s.mp3_texture])) {
+                        return {};
+                    }
+                }
+            }
+            for (const Hue& h : from.hues) {
+                if (h.texture < 0 && colour_chunk == 0) {
+                    return {};
+                }
+                if (h.texture >= 0 && ((size_t)h.texture >= textures.size() || textures[h.texture].pixels == 0)) {
+                    return {};
+                }
+                const size_t at = h.texture < 0 ? colour_chunk + 2 : textures[h.texture].palette;
+                const int count = h.texture < 0 ? rom_u16(form, colour_chunk) : textures[h.texture].colours;
+                for (int c = 0; c < count; c++) {
+                    turn(&form[at + 4 * c], h);
+                }
+            }
+            std::vector<uint8_t> out(8);
+            put_u32(&out[0], (uint32_t)form.size());
+            out.insert(out.end(), form.begin(), form.end());
             return out;
         }
 
@@ -1404,8 +1705,11 @@ namespace {
                         file = s.mp3[g];
                         guest_dirs::as_mp2_compression(file);
                     }
-                    else if (ours) {
+                    else if (ours && from.from == From::Bubble) {
                         file = bubble_with(mp2_file(rom, s.dir, s.files[from.character]), decoded(s.mp3[g]));
+                    }
+                    else if (ours) {
+                        file = made(mp2_file(rom, s.dir, s.files[from.character]), from, s.mp3[g]);
                     }
                     if (!file.empty()) {
                         rom.resize((rom.size() + 15) & ~(size_t)15);
@@ -1483,117 +1787,12 @@ namespace {
             { "Daisy", 7, 6, 9, 0x00, 0x03 },
         };
 
-        // An MP3 file (decoded size, compression, data) as one MP1 reads: its data decoded, compression 0. tools/mainfs.py
-        // has the same decoders. Empty if it does not decode.
-        std::vector<uint8_t> uncompressed(const std::vector<uint8_t>& file) {
-            if (file.size() < 8) {
-                return {};
-            }
-            const uint32_t size = be32(file, 0), kind = be32(file, 4);
-            const std::span<const uint8_t> src(file.data() + 8, file.size() - 8);
-            std::vector<uint8_t> out;
-            out.reserve(size);
-            size_t i = 0;
-            auto byte = [&](bool& ok) -> uint8_t {
-                if (i >= src.size()) {
-                    ok = false;
-                    return 0;
-                }
-                return src[i++];
-            };
-            bool ok = size < 0x100000;
-            if (kind == 0) {
-                ok = ok && size <= src.size();
-                if (ok) {
-                    out.assign(src.begin(), src.begin() + size);
-                }
-            }
-            else if (kind == 1) { // LZSS: 1 KiB window from 0x3BE, flag bytes, a set bit a literal
-                uint8_t window[1024]{};
-                uint32_t at = 0x3BE;
-                while (ok && out.size() < size) {
-                    const uint8_t flags = byte(ok);
-                    for (int bit = 0; bit < 8 && ok && out.size() < size; bit++) {
-                        if (flags & (1 << bit)) {
-                            const uint8_t c = byte(ok);
-                            out.push_back(c);
-                            window[at] = c;
-                            at = (at + 1) & 0x3FF;
-                            continue;
-                        }
-                        const uint8_t b1 = byte(ok), b2 = byte(ok);
-                        const uint32_t from = b1 | (b2 & 0xC0) << 2;
-                        for (uint32_t k = 0; k < (uint32_t)(b2 & 0x3F) + 3u; k++) {
-                            const uint8_t c = window[(from + k) & 0x3FF];
-                            out.push_back(c);
-                            window[at] = c;
-                            at = (at + 1) & 0x3FF;
-                        }
-                    }
-                }
-            }
-            else if (kind >= 2 && kind <= 4) { // slide: 4 bytes skipped, 32-bit flag words, a set bit a literal
-                i = 4;
-                uint32_t code = 0;
-                int bits = 0;
-                while (ok && out.size() < size) {
-                    if (bits == 0) {
-                        code = (uint32_t)byte(ok) << 24;
-                        code |= (uint32_t)byte(ok) << 16;
-                        code |= (uint32_t)byte(ok) << 8;
-                        code |= byte(ok);
-                        bits = 32;
-                    }
-                    if (code & 0x80000000u) {
-                        out.push_back(byte(ok));
-                    }
-                    else {
-                        const uint32_t hi = byte(ok), lo = byte(ok); // in this order: not one expression's operands
-                        const uint32_t v = hi << 8 | lo;
-                        uint32_t n = v >> 12;
-                        const size_t back = (v & 0xFFF) + 1;
-                        n = n == 0 ? (uint32_t)byte(ok) + 18 : n + 2;
-                        for (uint32_t k = 0; k < n; k++) {
-                            out.push_back(out.size() >= back ? out[out.size() - back] : 0);
-                        }
-                    }
-                    code <<= 1;
-                    bits--;
-                }
-            }
-            else if (kind == 5) { // RLE: a set top bit a run of literals, else the next byte repeated
-                while (ok && out.size() < size) {
-                    const uint8_t c = byte(ok);
-                    if (c & 0x80) {
-                        for (int k = 0; k < (c & 0x7F); k++) {
-                            out.push_back(byte(ok));
-                        }
-                    }
-                    else {
-                        const uint8_t b = byte(ok);
-                        out.insert(out.end(), c, b);
-                    }
-                }
-            }
-            else {
-                ok = false;
-            }
-            if (!ok || out.size() < size) {
-                return {};
-            }
-            out.resize(size);
-            std::vector<uint8_t> result(8);
-            guest_dirs::put_be32(result, 0, size);
-            result.insert(result.end(), out.begin(), out.end());
-            return result;
-        }
-
         // On MP3's thread, MP3's ROM in place: their models, decoded.
         void take_mp3_files() {
             const std::span<const uint8_t> rom = recomp::get_rom();
             for (Guest& g : guests) {
-                g.high_bytes = uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.high));
-                g.low_bytes = uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.low));
+                g.high_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.high));
+                g.low_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.low));
             }
         }
 
