@@ -26,10 +26,12 @@
 //   COMBINED_BOARD_COINS  and with 40 coins
 //   COMBINED_BOARD_HAPPEN and its blue spaces ? ones (the board's happening on each; on an MP1 board, of the start
 //                         space's kind where it is a Mushroom, Chance Time or Bowser one; on an MP2 board, of the
-//                         start space's type where it is a ! or Bowser space)
+//                         start space's type where it is a !, Battle or Bowser space)
 //   COMBINED_BOARD_BOMB   and the first player with a Bowser Bomb (Bowser walks from Baby Bowser's space at the round's
 //                         end)
 //   COMBINED_BOARD_BONUS  and MP3's Bonus on, so the board's hidden blocks are there
+//   COMBINED_BOARD_TOADS  and on an MP2 board, Bowser's Multiplying Toads' fake Toad at the start's Star place (with
+//                         COMBINED_BOARD_START there), the Star at the next place in the order
 //   COMBINED_MP1_OPTIONS, COMBINED_EVENT_BLOCK, COMBINED_MP1_BLOCK  an MP1 board's party options (mp1_options)
 
 #include <algorithm>
@@ -620,6 +622,8 @@ namespace {
     constexpr uint32_t SFX_ROOM = 0x2000; // what the sections may grow by: the heap's room, less a margin
     constexpr uint16_t guest_sounds[] = {
         0x0C, 0x0D, // Western Land: the direction block's forward and back
+        0x120, 0xE6, 0xEB, // an MP2 board's voices: Toad's, the Koopa bank's and shop's, Boo's (boards.c's guest_voices)
+        0x11E, 0x332, 0x36C, // Multiplying Toads: the fake Toad's offer, Bowser's word on it, the fake's smoke
         0x36D, 0x36E, 0x3AA, 0x3AB, 0x3AD, // Pirate Land: a Thwomp comes and goes, a cannon fires and hits, Sushi's splash
         // Space Land: the countdown ticks and runs out; Bowser holds his fire, fires, laughs; the beam charges and
         // fires; the police car's siren, the Snifit's chase
@@ -1040,19 +1044,26 @@ void combined_boards_map_roms() {
 #endif
 }
 
-// The items (MP3's, a bit for each) the board MP3 plays now can't use, as mp3-patches/boards.c's combined_item_mask
-// has them, read as its guest_board() does (GwSystem's current_board_index, the host's, and boardData's
-// GUEST_SAVE_BYTE, 0x80 with the guest's number, else board select's pick): the Koopa Kard (15) with no bank, the
+// The guest board MP3 plays now, 1-based, read as mp3-patches/boards.c's guest_board() does (GwSystem's
+// current_board_index, the host's, and boardData's GUEST_SAVE_BYTE, 0x80 with the guest's number, else board select's
+// pick); 0 none, MP3's own board.
+static int party_board(uint8_t* rdram) {
+    constexpr gpr CURRENT_BOARD = (gpr)(int32_t)0x800CD059; // s8, GwSystem's current_board_index
+    constexpr gpr GUEST_SAVE = (gpr)(int32_t)0x800CD0A7;    // GwSystem's boardData.bytes[17]
+    if (MEM_B(0, CURRENT_BOARD) != 0) return 0;
+    const uint8_t saved = (uint8_t)MEM_B(0, GUEST_SAVE);
+    const int id = (saved & 0x80) ? (saved & 0x7F) : (playable(chosen) ? chosen : 0);
+    return id < 1 || id > board_count ? 0 : id;
+}
+
+// The items (MP3's, a bit for each) the board MP3 plays now (party_board) can't use, as mp3-patches/boards.c's
+// combined_item_mask has them: the Koopa Kard (15) with no bank, the
 // Cellular Shopper (4) with no shop, the Skeleton Key (1) with no gate, the Lamps (9, 14) with one Star space, the
 // Bowser Bomb (20) off MP2's boards, MP3's own included.
 uint32_t combined_boards_item_mask(uint8_t* rdram) {
-    constexpr gpr CURRENT_BOARD = (gpr)(int32_t)0x800CD059; // s8, GwSystem's current_board_index
-    constexpr gpr GUEST_SAVE = (gpr)(int32_t)0x800CD0A7;    // GwSystem's boardData.bytes[17]
     constexpr uint32_t BOMB = 1u << 20;
-    if (MEM_B(0, CURRENT_BOARD) != 0) return BOMB;
-    const uint8_t saved = (uint8_t)MEM_B(0, GUEST_SAVE);
-    const int id = (saved & 0x80) ? (saved & 0x7F) : (playable(chosen) ? chosen : 0);
-    if (id < 1 || id > board_count) return BOMB;
+    const int id = party_board(rdram);
+    if (id == 0) return BOMB;
     const BoardEntry& b = boards[id - 1];
     uint32_t mask = 0;
     if (b.bank_count == 0) mask |= 1u << 15;
@@ -1061,6 +1072,17 @@ uint32_t combined_boards_item_mask(uint8_t* rdram) {
     if (b.star_count <= 1) mask |= (1u << 9) | (1u << 14);
     if (b.game != G_MP2) mask |= BOMB;
     return mask;
+}
+
+// The MP1 board MP3 plays now (party_board), in MP1's numbering (its GwSystem's curBoardIndex: 0 DK's Jungle Adventure
+// to 7 Eternal Star), -1 none.
+int combined_boards_mp1_board(uint8_t* rdram) {
+    const int id = party_board(rdram);
+    if (id == 0 || boards[id - 1].game != G_MP1) return -1;
+    for (int i = 0; i < MP1_BOARDS; i++) {
+        if (std::strcmp(boards[id - 1].name, mp1_names[i]) == 0) return i;
+    }
+    return -1;
 }
 
 // combined_board_trace(what, a, b, c): one line of the guest board's events on stderr, with COMBINED_BOARD_TRACE.
@@ -1326,17 +1348,19 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     }
     h(0x64C, g.game == combined_roms::MP1 ? 2 : 1);
     h(0x64E, (int16_t)(mp1_options(g.game == combined_roms::MP1) |
-        (std::getenv("COMBINED_BOARD_BONUS") != nullptr ? 0x4000 : 0))); // a test's: MP3's Bonus on
+        (std::getenv("COMBINED_BOARD_BONUS") != nullptr ? 0x4000 : 0) | // a test's: MP3's Bonus on
+        (std::getenv("COMBINED_BOARD_TOADS") != nullptr ? 0x8000 : 0))); // and MP2's fake Toad
     MEM_W(0x650, out) = g.base;
     MEM_W(0x654, out) = g.base + g.models;
     fprintf(stderr, "[combined] boards: %s: %zu events (%d joins, %d forks, %d stars, %d Boos, %d banks, %d shops, %d gates, %d its own)\n",
         b.name, events.size(), counts[MERGE], counts[SPLIT], counts[STAR], counts[BOO], counts[BANK], counts[SHOP],
         counts[GATE], counts[OWN]);
-    // The spaces of its Boos, banks and shops, where a test starts the players (COMBINED_BOARD_START)
+    // The spaces of its Boos, banks, shops and Stars, where a test starts the players (COMBINED_BOARD_START)
     std::string places;
     for (const Event& e : events) {
-        if (e.kind == BOO || e.kind == BANK || e.kind == SHOP) {
-            places += std::string(places.empty() ? "" : ", ") + (e.kind == BOO ? "Boo " : e.kind == BANK ? "bank " : "shop ") +
+        if (e.kind == BOO || e.kind == BANK || e.kind == SHOP || e.kind == STAR) {
+            places += std::string(places.empty() ? "" : ", ") +
+                (e.kind == BOO ? "Boo " : e.kind == BANK ? "bank " : e.kind == SHOP ? "shop " : "Star ") +
                 std::to_string(e.space);
         }
     }

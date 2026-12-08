@@ -135,6 +135,7 @@ size_t get_frames_remaining();
 
 void combined_boards_map_roms();
 uint32_t combined_boards_item_mask(uint8_t* rdram); // src/boards.cpp: the items (MP3's, a bit each) the board can't use
+int combined_boards_mp1_board(uint8_t* rdram); // src/boards.cpp: the party's MP1 board, MP1's number, -1 none
 
 namespace {
     const std::u8string mp2_game_id = u8"marioparty2.n64.us.1.0";
@@ -143,10 +144,11 @@ namespace {
     constexpr gpr addr(uint32_t a) { return (gpr)(int32_t)a; }
 
     // The kinds of minigame MP2 and MP1 play for MP3, in none's numbering. Chance Time is no minigame but a scene of
-    // MP2's own (its overlay 0x34), Bowser's or its ! space's, played the same way.
-    enum class Kind { None, FourPlayer, OneVsThree, TwoVsTwo, Battle, Item, Duel, ChanceTime, BowserSpace };
+    // MP2's own (its overlay 0x34), Bowser's or its ! space's, played the same way; and Scene one of MP1's board scenes
+    // (its id the overlay: Chance Time, the Bowser space, Boo, the Event Block's Koopa and Bowser).
+    enum class Kind { None, FourPlayer, OneVsThree, TwoVsTwo, Battle, Item, Duel, ChanceTime, BowserSpace, Scene };
     constexpr const char* kind_names[] = { "none", "4-player", "1 vs 3", "2 vs 2", "Battle", "Item", "Duel",
-        "Chance Time", "Bowser space" };
+        "Chance Time", "Bowser space", "MP1 scene" };
 
     // The items an Item minigame gives, in MP2's numbering (its gPlayers' item).
     enum class Item { None = -1, Mushroom, SkeletonKey, PlunderChest, BowserBomb, DuelingGlove, WarpBlock,
@@ -312,6 +314,21 @@ namespace {
         constexpr int GROUP = 0x00, CPU_DIFFICULTY = 0x01, CPU_DIFFICULTY_COPY = 0x02, PORT = 0x03, CHARACTER = 0x04;
         constexpr int FLAGS = 0x06;                      // u16, bit 0: the computer plays
         constexpr int COINS = 0x08, COINS_MG = 0x0A;     // s16: coins_mg, what the minigame gives (the winner's 10 in it)
+        constexpr int STARS = 0x0C;                      // s16
+        constexpr gpr BOARD = addr(0x800ED5C2);          // s16, GwSystem's curBoardIndex: 0 DK's Jungle Adventure, ...
+        constexpr gpr MAX_TURNS = addr(0x800ED5C6);      // s16, GwSystem's maxTurns
+        constexpr gpr CURRENT_TURN = addr(0x800ED5C8);   // s16, GwSystem's currentTurn
+        constexpr gpr OMOVLHISIDX = addr(0x800C597E);    // s16: omOvlCallEx's and omOvlReturnEx's place in omovlhis
+        constexpr gpr OMOVLHIS = addr(0x800F37F8);       // [8] { s32 overlay, s16 event, u16 stat }
+        constexpr int OMOVLHIS_SIZE = 8;
+        constexpr gpr FEATURE_FLAGS = addr(0x800ED148);  // GwCommon's flag[12]: BoardFeatureFlag n, byte n / 8, bit n % 8
+        constexpr int FLAG_BOWSER_CHANCE_TIME = 0x45;    // Bowser's Chance Time (his space's), not the ! space's
+        // Its board scenes (lib/marioparty's src/overlays): each a whole overlay its board goes to (its 0x800587BC
+        // request), and leaves by omOvlReturnEx(1) to the board. The Bowser space's goes on to Chance Time
+        // (omOvlGotoEx) or to a minigame's explanation (omOvlCallEx), which comes back to it (event 1) to pay out.
+        constexpr int32_t CHANCE_TIME = 0x01, BOWSER_SPACE = 0x46, BOO = 0x65, KOOPA = 0x60, BOWSER = 0x45;
+        constexpr int32_t BOARD_FIRST = 0x36;            // DK's Jungle Adventure's overlay, the others after it
+        constexpr uint16_t SCENE_STAT = 0x92;            // as a board goes to them
         constexpr gpr MINIGAME_ID = addr(0x800ED5DE);    // s16, GwSystem's unk_1E: the explanation's minigame
         constexpr gpr SKIP_EXPLANATION = addr(0x800ED5E3); // s8, GwSystem's minigameExplanation: 1 skips it
         constexpr gpr CURRENT_PLAYER = addr(0x800ED5DC); // s16, GwSystem's curPlayerIndex
@@ -744,25 +761,22 @@ namespace {
     }
     void put_u16(uint8_t* to, uint16_t value) { to[0] = value >> 8; to[1] = (uint8_t)value; }
 
-    // Dir `dir` of MP2's data file system, file `f`, decoded (none or LZSS, as DecodeData), or empty.
-    std::vector<uint8_t> mp2_file(const std::vector<uint8_t>& rom, uint32_t dir, uint32_t f) {
-        if (dir >= rom_u32(rom, mp2::FS)) {
-            return {};
-        }
-        const size_t d = mp2::FS + rom_u32(rom, mp2::FS + 4 + 4 * dir);
-        if (f >= rom_u32(rom, d)) {
-            return {};
-        }
-        size_t at = d + rom_u32(rom, d + 4 + 4 * f);
-        const uint32_t size = rom_u32(rom, at), compression = rom_u32(rom, at + 4);
-        at += 8;
-        if (size > 0x100000 || at >= rom.size()) {
+    // A file as a file system holds it (its decoded size, its compression, its data), decoded: none or LZSS (the same
+    // numbers in MP1, MP2 and MP3, as DecodeData), or empty.
+    std::vector<uint8_t> decoded(std::span<const uint8_t> stored) {
+        const auto u32 = [&](size_t at) {
+            return at + 4 > stored.size() ? 0u : (uint32_t)stored[at] << 24 | (uint32_t)stored[at + 1] << 16
+                | (uint32_t)stored[at + 2] << 8 | stored[at + 3];
+        };
+        const uint32_t size = u32(0), compression = u32(4);
+        size_t at = 8;
+        if (size > 0x100000 || at >= stored.size()) {
             return {};
         }
         std::vector<uint8_t> out;
         if (compression == 0) {
-            if (at + size <= rom.size()) {
-                out.assign(rom.begin() + at, rom.begin() + at + size);
+            if (at + size <= stored.size()) {
+                out.assign(stored.begin() + at, stored.begin() + at + size);
             }
             return out;
         }
@@ -771,19 +785,19 @@ namespace {
         }
         uint8_t window[1024]{};
         size_t w = 0x3BE;
-        while (out.size() < size && at < rom.size()) {
-            const uint8_t flags = rom[at++];
-            for (int bit = 0; bit < 8 && out.size() < size && at < rom.size(); bit++) {
+        while (out.size() < size && at < stored.size()) {
+            const uint8_t flags = stored[at++];
+            for (int bit = 0; bit < 8 && out.size() < size && at < stored.size(); bit++) {
                 if (flags & (1 << bit)) {
-                    out.push_back(window[w] = rom[at++]);
+                    out.push_back(window[w] = stored[at++]);
                     w = (w + 1) & 0x3FF;
                     continue;
                 }
-                if (at + 2 > rom.size()) {
+                if (at + 2 > stored.size()) {
                     break;
                 }
-                const size_t from = rom[at] | (rom[at + 1] & 0xC0) << 2;
-                const int count = (rom[at + 1] & 0x3F) + 3;
+                const size_t from = stored[at] | (stored[at + 1] & 0xC0) << 2;
+                const int count = (stored[at + 1] & 0x3F) + 3;
                 at += 2;
                 for (int i = 0; i < count; i++) {
                     out.push_back(window[w] = window[(from + i) & 0x3FF]);
@@ -793,6 +807,19 @@ namespace {
         }
         out.resize(size);
         return out;
+    }
+
+    // Dir `dir` of MP2's data file system, file `f`, decoded (decoded), or empty.
+    std::vector<uint8_t> mp2_file(const std::vector<uint8_t>& rom, uint32_t dir, uint32_t f) {
+        if (dir >= rom_u32(rom, mp2::FS)) {
+            return {};
+        }
+        const size_t d = mp2::FS + rom_u32(rom, mp2::FS + 4 + 4 * dir);
+        if (f >= rom_u32(rom, d)) {
+            return {};
+        }
+        const size_t at = d + rom_u32(rom, d + 4 + 4 * f);
+        return at < rom.size() ? decoded(std::span<const uint8_t>(rom).subspan(at)) : std::vector<uint8_t>{};
     }
 
     // A name picture (mp2::NAME_PICTURES) for `name`, of MP2's own letters from its own pictures, each centred in its
@@ -1097,6 +1124,321 @@ namespace {
                 move_file_table(rdram, d->guest, d->entry);
             }
             dressed.clear();
+        }
+    }
+
+    // A few of MP2's minigames read a file of their own for each character (docs/characters.md): six in one of the
+    // minigame's dirs, Mario's to DK's, the slot's by its character. While a stand-in plays, its slot's file there is
+    // Daisy's or Waluigi's: MP3's own where MP3 has one, another character's of the six where that is the nearest,
+    // or one made here from MP2's and MP3's. A file of theirs goes after MP2's ROM as it is loaded, and stand_in_rom
+    // points the slot's entry of the dir at it while the minigame plays.
+    namespace guest_files {
+        using guest_dirs::be32;
+        const char* const NAMES[] = { "Mario", "Luigi", "Peach", "Yoshi", "Wario", "DK", "Waluigi", "Daisy" };
+        enum class From {
+            Mp3,       // MP3's file, as it is (a picture of the same layout)
+            Character, // the file of the six of another character (MP2's numbering)
+            Bubble,    // Day at the Races' bubble of another character, its head MP3's head picture
+        };
+        struct Source {
+            From from;
+            int character;              // Character, Bubble: whose of the six
+            uint16_t mp3_dir, mp3_file; // Mp3, Bubble: MP3's file
+        };
+        struct Set {
+            const char* minigames;
+            uint16_t dir;
+            uint16_t files[mp2::CHARACTERS]; // Mario's to DK's
+            Source guest[2];                 // Waluigi's, Daisy's (MP3's 6, 7)
+            std::vector<uint8_t> mp3[2]{};   // MP3's files, taken while MP3 runs (boot_mp2)
+            uint32_t entry[2]{};             // each guest's file, its offset from the dir's start; 0 none
+        };
+        // MP3's head pictures (dir 0x21, 0x08-0x0F by MP3's character, 18x18) are the layout of MP2's (dir 0x2A,
+        // 16x16): Waluigi's 0x0E, Daisy's 0x0F.
+        constexpr Source WALUIGI_HEAD{ From::Mp3, -1, 0x21, 0x0E }, DAISY_HEAD{ From::Mp3, -1, 0x21, 0x0F };
+        Set sets[] = {
+            { "Move to the Music, Toad Bandstand, Handcar Havoc (heads)", 0x2A, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
+                { WALUIGI_HEAD, DAISY_HEAD } },
+            // A glove of each character's colour: MP3 has none of theirs. Luigi's white one, Peach's long one.
+            { "Face Lift (gloves)", 0x31, { 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B },
+                { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
+            // Each character's head in a speech bubble of their colours: Luigi's or Peach's, with MP3's head.
+            { "Day at the Races (bubbles)", 0x1B, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
+                { { From::Bubble, 1, 0x21, 0x0E }, { From::Bubble, 2, 0x21, 0x0F } } },
+        };
+
+        // On MP3's thread, MP3's ROM in place: MP3's files of theirs.
+        void take_mp3_files() {
+            const std::span<const uint8_t> rom = recomp::get_rom();
+            for (Set& s : sets) {
+                for (int g = 0; g < 2; g++) {
+                    const Source& from = s.guest[g];
+                    s.mp3[g] = from.from == From::Character ? std::vector<uint8_t>{}
+                        : guest_dirs::file_bytes(rom, guest_dirs::MP3_FS, from.mp3_dir, from.mp3_file);
+                }
+            }
+        }
+
+        // A picture file's pixels (MP1-3's layout, as name_picture_for's), w by h; empty if it is not one of 4 or 8
+        // bits a pixel.
+        struct Rgba { uint8_t r, g, b, a; };
+        std::vector<Rgba> picture_pixels(const std::vector<uint8_t>& f, int& w, int& h) {
+            w = rom_u16(f, 0x14);
+            h = rom_u16(f, 0x16);
+            const int bits = rom_u16(f, 0x18), colours = f.size() > 0x1A ? f[0x1A] : 0;
+            const uint32_t pixels = rom_u32(f, 0x8), palette = rom_u32(f, 0xC);
+            if ((bits != 4 && bits != 8) || w <= 0 || h <= 0 || w > 64 || h > 64
+                || pixels + (size_t)w * h * bits / 8 > f.size() || palette + 2 * (size_t)colours > f.size()) {
+                return {};
+            }
+            std::vector<Rgba> out;
+            for (int i = 0; i < w * h; i++) {
+                const int v = bits == 8 ? f[pixels + i] : f[pixels + i / 2] >> (i % 2 ? 0 : 4) & 15;
+                const uint16_t c = v < colours ? rom_u16(f, palette + 2 * v) : 0;
+                out.push_back({ (uint8_t)((c >> 11) * 255 / 31), (uint8_t)((c >> 6 & 31) * 255 / 31),
+                    (uint8_t)((c >> 1 & 31) * 255 / 31), (uint8_t)((c & 1) * 255) });
+            }
+            return out;
+        }
+
+        // A model (FORM) of one texture: its BMP1's pixels (4 or 8 bits a pixel, indices in its PAL1) and its PAL1's
+        // colours (RGBA8888 each). The chunks are found by their tags, each checked by its sizes; none if not so.
+        struct Texture { size_t pixels = 0, palette = 0; int w = 0, h = 0, bits = 0, colours = 0; };
+        Texture form_texture(const std::vector<uint8_t>& form) {
+            Texture t;
+            int textures = 0, palettes = 0;
+            for (size_t at = 0; at + 12 <= form.size(); at++) {
+                const uint32_t size = rom_u32(form, at + 4);
+                if (memcmp(&form[at], "BMP1", 4) == 0 && size > 17 && at + 8 + size <= form.size()) {
+                    const int w = rom_u16(form, at + 8 + 5), h = rom_u16(form, at + 8 + 7);
+                    const int bits = w * h == 0 ? 0 : (int)((size - 17) * 8 / ((uint32_t)w * h));
+                    if ((bits == 4 || bits == 8) && 17 + (uint32_t)w * h * bits / 8 == size) {
+                        t.pixels = at + 8 + 17;
+                        t.w = w;
+                        t.h = h;
+                        t.bits = bits;
+                        textures++;
+                    }
+                }
+                if (memcmp(&form[at], "PAL1", 4) == 0 && at + 8 + size <= form.size()
+                    && 4 + 4 * (uint32_t)rom_u16(form, at + 10) == size) {
+                    t.palette = at + 12;
+                    t.colours = rom_u16(form, at + 10);
+                    palettes++;
+                }
+            }
+            return textures == 1 && palettes == 1 && t.colours <= (1 << t.bits) ? t : Texture{};
+        }
+
+        // Day at the Races' bubble of a character (`bubble`, decoded) with MP3's head picture (`head`, decoded) in it,
+        // as a file of no compression; empty if either is not as expected. The bubble's own colours are those of its
+        // top and bottom four rows (clear, its outline, its inside and the blends between them). Its ring, the pixels
+        // of those joined to the outside but its inside's, stays, and the rest is made its inside (the colour left of
+        // the head). The head goes where the old one was, in the palette's other entries: its colours merged, the
+        // nearest first, till they fit.
+        std::vector<uint8_t> bubble_with(std::vector<uint8_t> bubble, const std::vector<uint8_t>& head) {
+            const Texture t = form_texture(bubble);
+            int hw = 0, hh = 0;
+            const std::vector<Rgba> face = picture_pixels(head, hw, hh);
+            if (t.pixels == 0 || t.w < 16 || t.h < 16 || face.empty() || hw > t.w || hh > t.h) {
+                return {};
+            }
+            auto get = [&](int x, int y) -> int {
+                const size_t i = (size_t)y * t.w + x;
+                return t.bits == 8 ? bubble[t.pixels + i] : bubble[t.pixels + i / 2] >> (i % 2 ? 0 : 4) & 15;
+            };
+            auto put = [&](int x, int y, int v) {
+                const size_t i = (size_t)y * t.w + x;
+                uint8_t& b = bubble[t.pixels + (t.bits == 8 ? i : i / 2)];
+                b = t.bits == 8 ? (uint8_t)v : i % 2 ? (uint8_t)((b & 0xF0) | v) : (uint8_t)((b & 0x0F) | v << 4);
+            };
+            auto valid = [&](int v) { return v < t.colours; };
+            std::vector<bool> own(t.colours);
+            for (int y = 0; y < t.h; y++) {
+                for (int x = 0; x < t.w && (y < 4 || y >= t.h - 4); x++) {
+                    if (!valid(get(x, y))) {
+                        return {};
+                    }
+                    own[get(x, y)] = true;
+                }
+            }
+            const int inside = get(3, t.h / 2);
+            if (!valid(inside) || !own[inside]) {
+                return {};
+            }
+            // The ring: from the clear outside, through the bubble's colours but its inside.
+            std::vector<bool> ring(t.w * t.h);
+            std::vector<std::pair<int, int>> todo;
+            for (int y = 0; y < t.h; y++) {
+                for (int x = 0; x < t.w; x++) {
+                    if ((x == 0 || y == 0 || x == t.w - 1 || y == t.h - 1) && get(x, y) == 0) {
+                        ring[y * t.w + x] = true;
+                        todo.push_back({ x, y });
+                    }
+                }
+            }
+            while (!todo.empty()) {
+                const auto [x, y] = todo.back();
+                todo.pop_back();
+                const int next[4][2] = { { x - 1, y }, { x + 1, y }, { x, y - 1 }, { x, y + 1 } };
+                for (const auto& [nx, ny] : next) {
+                    if (nx >= 0 && ny >= 0 && nx < t.w && ny < t.h && !ring[ny * t.w + nx] && valid(get(nx, ny))
+                        && own[get(nx, ny)] && get(nx, ny) != inside) {
+                        ring[ny * t.w + nx] = true;
+                        todo.push_back({ nx, ny });
+                    }
+                }
+            }
+            int x0 = t.w, y0 = t.h, x1 = 0, y1 = 0;
+            for (int y = 0; y < t.h; y++) {
+                for (int x = 0; x < t.w; x++) {
+                    if (ring[y * t.w + x] || get(x, y) == inside) {
+                        continue;
+                    }
+                    if (!valid(get(x, y)) || !own[get(x, y)]) {
+                        x0 = std::min(x0, x);
+                        y0 = std::min(y0, y);
+                        x1 = std::max(x1, x + 1);
+                        y1 = std::max(y1, y + 1);
+                    }
+                    put(x, y, inside);
+                }
+            }
+            std::vector<int> free;
+            for (int i = 0; i < t.colours; i++) {
+                if (!own[i]) {
+                    free.push_back(i);
+                }
+            }
+            // The head's colours, merged till they fit: each time the two the least apart, weighed by the pixels of
+            // the fewer of the two.
+            struct Colour { int r, g, b, n; };
+            std::vector<Colour> colours;
+            for (const Rgba& p : face) {
+                if (p.a == 0) {
+                    continue;
+                }
+                auto c = std::find_if(colours.begin(), colours.end(),
+                    [&](const Colour& c) { return c.r == p.r && c.g == p.g && c.b == p.b; });
+                if (c == colours.end()) {
+                    colours.push_back({ p.r, p.g, p.b, 1 });
+                }
+                else {
+                    c->n++;
+                }
+            }
+            auto apart = [](const Colour& a, const Colour& b) {
+                return (a.r - b.r) * (a.r - b.r) + (a.g - b.g) * (a.g - b.g) + (a.b - b.b) * (a.b - b.b);
+            };
+            while (colours.size() > free.size() && colours.size() > 1) {
+                size_t a = 0, b = 1;
+                long best = -1;
+                for (size_t i = 0; i < colours.size(); i++) {
+                    for (size_t j = i + 1; j < colours.size(); j++) {
+                        const long d = (long)apart(colours[i], colours[j]) * std::min(colours[i].n, colours[j].n);
+                        if (best < 0 || d < best) {
+                            best = d;
+                            a = i;
+                            b = j;
+                        }
+                    }
+                }
+                Colour& m = colours[a];
+                const Colour o = colours[b];
+                const int n = m.n + o.n;
+                m = { (m.r * m.n + o.r * o.n) / n, (m.g * m.n + o.g * o.n) / n, (m.b * m.n + o.b * o.n) / n, n };
+                colours.erase(colours.begin() + b);
+            }
+            if (colours.empty() || colours.size() > free.size()) {
+                return {};
+            }
+            for (size_t i = 0; i < colours.size(); i++) {
+                uint8_t* p = &bubble[t.palette + 4 * free[i]];
+                p[0] = (uint8_t)colours[i].r;
+                p[1] = (uint8_t)colours[i].g;
+                p[2] = (uint8_t)colours[i].b;
+                p[3] = 0xFF;
+            }
+            // Centred on the old head (or the bubble, if it had none).
+            if (x1 <= x0) {
+                x0 = 0, y0 = 0, x1 = t.w, y1 = t.h;
+            }
+            const int left = std::clamp((x0 + x1 - hw) / 2, 0, t.w - hw);
+            const int top = std::clamp((y0 + y1 - hh) / 2, 0, t.h - hh);
+            for (int y = 0; y < hh; y++) {
+                for (int x = 0; x < hw; x++) {
+                    const Rgba& p = face[y * hw + x];
+                    if (p.a == 0) {
+                        continue;
+                    }
+                    const Colour c{ p.r, p.g, p.b, 0 };
+                    size_t nearest = 0;
+                    for (size_t i = 1; i < colours.size(); i++) {
+                        nearest = apart(colours[i], c) < apart(colours[nearest], c) ? i : nearest;
+                    }
+                    put(left + x, top + y, free[nearest]);
+                }
+            }
+            std::vector<uint8_t> out(8);
+            put_u32(&out[0], (uint32_t)bubble.size());
+            out.insert(out.end(), bubble.begin(), bubble.end());
+            return out;
+        }
+
+        // MP2's ROM as it is loaded: their files after it.
+        void append(std::vector<uint8_t>& rom) {
+            for (Set& s : sets) {
+                const size_t dir = guest_dirs::dir_range(rom, guest_dirs::MP2_FS, s.dir).first;
+                bool ours = dir != 0;
+                for (uint16_t f : s.files) {
+                    ours = ours && f < be32(rom, dir);
+                }
+                for (int g = 0; g < 2; g++) {
+                    s.entry[g] = 0;
+                    const Source& from = s.guest[g];
+                    std::vector<uint8_t> file;
+                    if (ours && from.from == From::Character) {
+                        s.entry[g] = be32(rom, dir + 4 + 4 * s.files[from.character]);
+                    }
+                    else if (ours && from.from == From::Mp3) {
+                        file = s.mp3[g];
+                        guest_dirs::as_mp2_compression(file);
+                    }
+                    else if (ours) {
+                        file = bubble_with(mp2_file(rom, s.dir, s.files[from.character]), decoded(s.mp3[g]));
+                    }
+                    if (!file.empty()) {
+                        rom.resize((rom.size() + 15) & ~(size_t)15);
+                        s.entry[g] = (uint32_t)(rom.size() - dir);
+                        rom.insert(rom.end(), file.begin(), file.end());
+                    }
+                    if (s.entry[g] == 0) {
+                        fprintf(stderr, "[combined] MP2: no file of %s's for %s (a ROM not the US one?): the "
+                            "stand-in's plays\n", NAMES[6 + g], s.minigames);
+                    }
+                }
+                s.mp3[0].clear();
+                s.mp3[1].clear();
+            }
+        }
+
+        // The slots stand-ins play, their entries made their files (by `write`, which keeps the ROM's own).
+        template <typename Write> void dress(const int (&stand_in)[mp2::CHARACTERS], Write write) {
+            const std::span<const uint8_t> rom(mp2_rom, mp2_rom_size);
+            for (const Set& s : sets) {
+                const uint32_t dir = mp2::FS + be32(rom, mp2::FS + 4 + 4 * s.dir);
+                for (int c = 0; c < mp2::CHARACTERS; c++) {
+                    const int g = stand_in[c] - 6;
+                    if (g < 0 || g > 1 || s.entry[g] == 0) {
+                        continue;
+                    }
+                    for (int i = 0; i < 4; i++) {
+                        write(dir + 4 + 4 * s.files[c] + i, (uint8_t)(s.entry[g] >> (24 - 8 * i)));
+                    }
+                    fprintf(stderr, "[combined] MP2's %s's file 0x%02X%04X is %s's (%s)\n", NAMES[c], s.dir,
+                        s.files[c], NAMES[6 + g], s.minigames);
+                }
+            }
         }
     }
 
@@ -1578,6 +1920,7 @@ namespace {
         add_name_pictures(rom);
         guest_voices::append(rom); // grows the ROM: its pointer is taken after
         guest_dirs::append_dirs(rom);
+        guest_files::append(rom);
         mp2_rom = rom.data();
         mp2_rom_size = rom.size();
         recomp::set_rom_contents(std::move(rom));
@@ -1696,6 +2039,7 @@ namespace {
         recomp::register_game(entry);
         guest_voices::take_mp3_waves();
         guest_dirs::take_mp3_files();
+        guest_files::take_mp3_files();
         recomp::slots::set_slot_game(1, mp2_game_id, register_mp2);
         ultramodern::slots::set_frames_remaining(1, mp2_frames_remaining);
         mp2_state = Guest::Booting;
@@ -1922,19 +2266,22 @@ namespace {
         if (theirs && minigame.kind == Kind::Item) {
             item_sets(rdram, write);
         }
-        // DataRead's cache of dir 0's entries, if it has them, the ROM's as they are now.
-        const uint32_t cached = (uint32_t)MEM_W(0, mp2::FS_DIR);
-        const uint32_t base = (uint32_t)MEM_W(0, mp2::FS_BASE), dirs = (uint32_t)MEM_W(0, mp2::FS_DIRS);
-        const uint32_t files = (uint32_t)MEM_W(0, mp2::FS_FILES);
+        if (theirs) {
+            guest_files::dress(stand_in, write);
+        }
+        // DataRead's kept file table (of dir 0, or of one guest_files changed), the ROM's as it is now: the whole of
+        // the kept dir's, when it has as many files as the table.
+        const uint32_t cached = (uint32_t)MEM_W(0, mp2::FS_DIR), base = (uint32_t)MEM_W(0, mp2::FS_BASE);
+        const uint32_t files = (uint32_t)MEM_W(0, mp2::FS_FILES), count = (uint32_t)MEM_W(0, guest_dirs::FS_FILE_MAX);
+        const size_t dir = mp2::FS + (size_t)(cached - base);
+        const std::span<const uint8_t> rom(mp2_rom, mp2_rom_size);
         auto in_rdram = [](uint32_t at, uint32_t size) { return at >= 0x80000000u && at + size <= 0x80800000u; };
-        if (!in_rdram(dirs, 4) || !in_rdram(files, 4 * (mp2::NAME_PICTURES + mp2::CHARACTERS))
-            || cached != base + (uint32_t)MEM_W(0, (gpr)(int32_t)dirs)) {
+        if (cached < base || count == 0 || count > 0x1000 || !in_rdram(files, 4 * count)
+            || dir + 4 + 4 * (size_t)count > mp2_rom_size || guest_dirs::be32(rom, dir) != count) {
             return;
         }
-        for (int c = 0; c < mp2::CHARACTERS; c++) {
-            const uint32_t entry = dir0 + 4 + 4 * (mp2::NAME_PICTURES + c);
-            MEM_W(4 * (mp2::NAME_PICTURES + c), (gpr)(int32_t)files) = (int32_t)((uint32_t)mp2_rom[entry] << 24
-                | mp2_rom[entry + 1] << 16 | mp2_rom[entry + 2] << 8 | mp2_rom[entry + 3]);
+        for (uint32_t f = 0; f < count; f++) {
+            MEM_W(4 * f, (gpr)(int32_t)files) = (int32_t)guest_dirs::be32(rom, dir + 4 + 4 * f);
         }
     }
 
@@ -2472,6 +2819,28 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         fprintf(stderr, "[combined] %.3f s: MP1 booted in %.1f ms, %ld frames, its first trip to 0x%02X: parked there\n",
             seconds(), ms_since(mark), frames[mp1::SLOT], to);
     }
+    else if (mp1_state == Guest::Playing && minigame.kind == Kind::Scene) {
+        // One of its board scenes: on through what it goes to itself, the Bowser space's Chance Time and minigame (its
+        // explanation, the minigame, and back to the Bowser space to pay out), over where it leaves for anything else,
+        // its board (omOvlReturnEx's).
+        if (from == mp1::INSTRUCTIONS || to == mp1::INSTRUCTIONS || to == mp1::CHANCE_TIME || to == mp1::BOWSER_SPACE) {
+            if (to == mp1::CHANCE_TIME) minigame.outcome |= 0x200;
+            if (to == mp1::INSTRUCTIONS) minigame.outcome |= 0x400 | ((int16_t)MEM_H(0, mp1::MINIGAME_ID) & 0xFF);
+            fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X: 0x%02X on to 0x%02X\n", seconds(), minigame.id, from,
+                to);
+            return;
+        }
+        for (int i = 0; i < 4; i++) {
+            const gpr player = mp1::PLAYERS + i * mp1::PLAYER_SIZE;
+            Player& p = minigame.players[i];
+            p.coins_after = (int16_t)MEM_H(mp1::COINS, player);
+            p.stars_after = (int16_t)MEM_H(mp1::STARS, player);
+        }
+        set_flag(rdram, mp1::FEATURE_FLAGS, mp1::FLAG_BOWSER_CHANCE_TIME, false);
+        fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X over after %.1f s, %ld frames, on to 0x%02X\n", seconds(),
+            minigame.id, ms_since(mark) / 1000, frames[mp1::SLOT] - mark_frame, to);
+        records::take_out(rdram, 1);
+    }
     else if (mp1_state == Guest::Playing && from != mp1::INSTRUCTIONS && to != mp1::INSTRUCTIONS) {
         // The minigame leaving (its omOvlReturnEx), not the explanation leaving for it: each one's coins_mg, as MP1's
         // results would add it, and what the minigame took or gave straight from their coins, none's below none.
@@ -2523,6 +2892,33 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(mp1::COINS_MG, player) = 0;
     }
     records::put_in(rdram, 1);
+    if (minigame.kind == Kind::Scene) {
+        // One of its board scenes, as its board goes there: the one on the space MP1's current player, MP1's board
+        // and turn for its look and its sums (Bowser's coins, Boo's), every Star, and the history the scene goes back
+        // by (its own entry over its board's, which the Bowser space's minigame returns to as MP1's board does).
+        for (int i = 0; i < 4; i++) {
+            MEM_H(mp1::STARS, mp1::PLAYERS + i * mp1::PLAYER_SIZE) = (int16_t)minigame.players[i].stars;
+        }
+        MEM_H(0, mp1::CURRENT_PLAYER) = (int16_t)minigame.player;
+        MEM_H(0, mp1::BOARD) = (int16_t)minigame.pot;
+        MEM_H(0, mp1::MAX_TURNS) = (int16_t)(minigame.stake & 0xFF);
+        MEM_H(0, mp1::CURRENT_TURN) = (int16_t)(minigame.stake >> 8);
+        MEM_B(0, mp1::SKIP_EXPLANATION) = 0;
+        set_flag(rdram, mp1::FEATURE_FLAGS, mp1::FLAG_BOWSER_CHANCE_TIME, false);
+        MEM_H(0, mp1::OMOVLHISIDX) = 1;
+        MEM_W(0, mp1::OMOVLHIS) = mp1::BOARD_FIRST + minigame.pot;
+        MEM_H(4, mp1::OMOVLHIS) = 0;
+        MEM_H(6, mp1::OMOVLHIS) = mp1::SCENE_STAT;
+        MEM_W(mp1::OMOVLHIS_SIZE, mp1::OMOVLHIS) = minigame.id;
+        MEM_H(mp1::OMOVLHIS_SIZE + 4, mp1::OMOVLHIS) = 0;
+        MEM_H(mp1::OMOVLHIS_SIZE + 6, mp1::OMOVLHIS) = mp1::SCENE_STAT;
+        *overlay = minigame.id;
+        *event = 0;
+        *stat = mp1::SCENE_STAT;
+        fprintf(stderr, "[combined] %.3f s: MP1 resumed %.1f ms after MP3 asked, for its scene 0x%02X, board %d, turn %d"
+            " of %d\n", seconds(), resumed_ms, minigame.id, minigame.pot, minigame.stake >> 8, minigame.stake & 0xFF);
+        return;
+    }
     MEM_H(0, mp1::MINIGAME_ID) = (int16_t)minigame.id;
     MEM_B(0, mp1::SKIP_EXPLANATION) = minigame.skip_rules ? 1 : 0;
     if (minigame.kind == Kind::Item) {
@@ -2945,13 +3341,15 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
 }
 
 // Plays one of MP2's own board scenes (Chance Time, the Bowser space) for player holder, with MP3's screen faded out,
-// MP3's players, coins and Stars in, the scene's set up by mp2_goto_hook. It leaves what the scene moved in changes,
+// MP3's players, coins and Stars in, the scene's set up by mp2_goto_hook; or one of MP1's (scene.game 1, mp1_goto_hook). It leaves what the scene moved in changes,
 // s16[8]: each player's coins, then each one's Stars, for MP3's board to give or take by its own rules. False if MP2 is
 // not there to play it, and nothing changed.
-static bool play_mp2_scene(uint8_t* rdram, Minigame scene, gpr changes, const char* name) {
+static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const char* name) {
     const int holder = scene.player;
-    if (mp2_state != Guest::Parked || holder < 0 || holder > 3) {
-        fprintf(stderr, "[combined] %.3f s: %s for player %d: MP2 not there\n", seconds(), name, holder + 1);
+    const bool mp1 = scene.game == 1;
+    if ((mp1 ? mp1_state : mp2_state) != Guest::Parked || holder < 0 || holder > 3) {
+        fprintf(stderr, "[combined] %.3f s: %s for player %d: %s not there\n", seconds(), name, holder + 1,
+            mp1 ? "MP1" : "MP2");
         return false;
     }
     minigame = scene;
@@ -2965,7 +3363,7 @@ static bool play_mp2_scene(uint8_t* rdram, Minigame scene, gpr changes, const ch
         minigame.players[3].stars);
 
     mark = std::chrono::steady_clock::now();
-    switch_slot(rdram, 1, name);
+    switch_slot(rdram, mp1 ? mp1::SLOT : 1, name);
 
     for (int i = 0; i < 4; i++) {
         const Player& p = minigame.players[i];
@@ -2980,24 +3378,52 @@ static bool play_mp2_scene(uint8_t* rdram, Minigame scene, gpr changes, const ch
 }
 
 // mp3-patches/chance_time.c's native: an MP2 board's ! space's. combined_chance_time(player, changes, bowser): MP2's Chance Time, Bowser's (bowser 1,
-// Bowser hosting) or its ! space's, player as the one on the space (play_mp2_scene). 0 if it was not played.
+// Bowser hosting) or its ! space's, player as the one on the space (play_guest_scene). 0 if it was not played.
 extern "C" void combined_chance_time(uint8_t* rdram, recomp_context* ctx) {
     const bool bowser = (int32_t)ctx->r6 != 0;
     const Minigame scene{ .kind = Kind::ChanceTime, .player = (int32_t)ctx->r4, .bowser = bowser };
-    ctx->r2 = play_mp2_scene(rdram, scene, (gpr)(int32_t)ctx->r5, bowser ? "Bowser's Chance Time" : "Chance Time");
+    ctx->r2 = play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r5, bowser ? "Bowser's Chance Time" : "Chance Time");
 }
 
 // mp3-patches/chance_time.c's native: an MP2 board's Bowser space. combined_bowser_space(player, changes): MP2's own
 // scene of it (overlay 0x53), Bowser's welcome and roulette, and his Chance Time after it where it lands there, player
-// as the one on the space (play_mp2_scene). It returns 0 if it was not played, else 0x100 with the roulette's outcome
+// as the one on the space (play_guest_scene). It returns 0 if it was not played, else 0x100 with the roulette's outcome
 // (mp2::BOWSER_OUTCOME, 0xFF none) in the low byte, and 0x200 for the Appearing Act's Bowser at the turn's end.
 extern "C" void combined_bowser_space(uint8_t* rdram, recomp_context* ctx) {
     const Minigame scene{ .kind = Kind::BowserSpace, .player = (int32_t)ctx->r4 };
-    if (!play_mp2_scene(rdram, scene, (gpr)(int32_t)ctx->r5, "Bowser space")) {
+    if (!play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r5, "Bowser space")) {
         ctx->r2 = 0;
         return;
     }
     fprintf(stderr, "[combined] Bowser space's outcome %d%s\n", minigame.outcome,
         minigame.appearing_act ? ", Bowser at the turn's end" : "");
     ctx->r2 = (gpr)(0x100 | (minigame.outcome & 0xFF) | (minigame.appearing_act ? 0x200 : 0));
+}
+
+// mp3-patches/chance_time.c's native: one of an MP1 board's own scenes, played in MP1 (play_guest_scene, mp1_goto_hook).
+// combined_mp1_scene(scene, player, changes, turns): scene MP1's overlay (mp1::CHANCE_TIME, BOWSER_SPACE, BOO, KOOPA,
+// BOWSER), player the one on the space, turns the turn << 8 | the party's turns. 0 if it was not played (no MP1, or not
+// on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance Time and 0x400 with the minigame's
+// MP1 ID in the low byte where it went on to a minigame.
+extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = 0;
+#if COMBINED_WITH_MP1
+    const int32_t overlay = (int32_t)ctx->r4;
+    const int board = combined_boards_mp1_board(rdram);
+    if (board < 0 || (overlay != mp1::CHANCE_TIME && overlay != mp1::BOWSER_SPACE && overlay != mp1::BOO &&
+                      overlay != mp1::KOOPA && overlay != mp1::BOWSER)) {
+        fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X: not on an MP1 board (%d)\n", seconds(), overlay, board);
+        return;
+    }
+    // Its board's number and the turns ride in pot and stake, which a scene has no other use for.
+    const Minigame scene{ .kind = Kind::Scene, .game = 1, .id = overlay, .pot = board, .player = (int32_t)ctx->r5,
+        .stake = (int32_t)ctx->r7 & 0xFFFF, .outcome = 0 };
+    const char* name = overlay == mp1::CHANCE_TIME ? "MP1's Chance Time" : overlay == mp1::BOWSER_SPACE ?
+        "MP1's Bowser space" : overlay == mp1::BOO ? "MP1's Boo" : overlay == mp1::KOOPA ? "MP1's Koopa" : "MP1's Bowser";
+    if (play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r6, name)) {
+        ctx->r2 = (gpr)(0x100 | minigame.outcome);
+    }
+#else
+    (void)rdram;
+#endif
 }
