@@ -81,7 +81,9 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 | 0x8F000F5C | `combined_board_sound(fx)`: MP3's sound effect that plays MP2's effect fx, -1 if it isn't merged. |
 
 0x8F000F58 is the roulette's test (`mp3-patches/roulette.c`), and 0x8F000F60 `combined_bowser_space(player)`, MP2's
-Bowser space played in MP2 (`src/combined.cpp`, beside Chance Time's 0x8F000F0C); 0x8F000F64 to 0x8F000F7C are free. 0x8F000F80, 0x8F000F84
+Bowser space played in MP2 (`src/combined.cpp`, beside Chance Time's 0x8F000F0C); 0x8F000F78 is `combined_mp1_options(set)`, MP1's options the party's setup shows (`mp3-patches/mp1_options.c`); 0x8F000F68 is
+`combined_menu_colour(game, form)` and 0x8F000F6C `combined_logo_tab(kind, dst, look, detail)`, the menus' look
+(`src/logos.cpp`, `docs/menus.md`); 0x8F000F64 is taken on another branch; 0x8F000F70, 0x8F000F74 and 0x8F000F7C are free. 0x8F000F80, 0x8F000F84
 and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 
 ## What the patch does with it
@@ -133,8 +135,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   board has none of MP3's: it has MP1's Event Block (below).
 - **MP1's party options.** An MP1 board's party has MP1's options (`GuestBoard`'s `options`, kept in the party's
   `boardData` as `MP1_OPTIONS`): the Event Block, on, and the Speed, Slow, Warp, Plus and Minus blocks, No Koopa and No
-  Boo, off. There is no row for them on the party's setup yet: `COMBINED_MP1_OPTIONS` sets them for a test. What they
-  do, from MP1's own code:
+  Boo, off. They are rows on the party's setup after Bonus, on an MP1 board only (`docs/menus.md`);
+  `COMBINED_MP1_OPTIONS` sets them for a test. What they do, from MP1's own code:
   - The **Event Block** (`mp1_event_block_land`) is hidden on a blue or red space at random, and found when a player
     lands there, after the space's own event. It is MP3's hidden block, hit as Western Land's direction block is, with
     MP1's text. Koopa gives 20 coins; Boo steals coins or a Star (till MP1's Boo, a stand-in: up to 10 coins from a rival at random, no Star; MP3's
@@ -328,7 +330,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces, all but one in eight, or more where that would leave fewer than 13 blue (MP3's three hidden blocks each need a blue space other than the others' and its own last ten). Their look stays blue. On an MP1 board, when the start space is a Mushroom, Chance Time or Bowser space, they become that kind: `COMBINED_BOARD_START=45` on DK's Jungle Adventure makes them Mushroom spaces. On an MP2 board, when it is a ! or Bowser space, they become that: `COMBINED_BOARD_START=44` on Western Land makes them ! spaces, `COMBINED_BOARD_START=39` Bowser spaces. |
 | `COMBINED_BOARD_BOMB=1` | The first player starts holding a Bowser Bomb, which goes off at the first round's end. |
 | `COMBINED_BOARD_BONUS=1` | MP3's Bonus on, so an MP2 board's hidden blocks are there. |
-| `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus`, `nokoopa` and `noboo`, separated by spaces (`-event` turns the Event Block off). |
+| `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus`, `nokoopa` and `noboo`, separated by spaces (`-event` turns the Event Block off). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing on an MP1 board, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_MP1_BLOCK=plus` | Every plain roll on an MP1 board that block, where the options have it: `plus`, `minus`, `speed`, `slow` or `warp`. |
 | `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr (30 the Event Block hidden, 31 found, 32 a dice block rolled, 33 done, 34 the Event Block's Boo: player, rival, coins; on Pirate Land 41 a Thwomp: its fork, the coins asked, the player's coins, then its fork, the answer (0 paid), the toll, and its space, -1 and whether it stood when it goes; 42 Sushi's ride: its space, the ride times 1000 plus the fee, the distance to its shore, then the space it put the player on; 43 a cannon: which, the players hit, the start; 44 a ? space: the space, the board's own it plays, the player). |
@@ -354,7 +356,7 @@ keys must walk both ways (the keyboard's stick is WASD): A alone stops the first
 - Baby Bowser isn't drawn on an MP2 board (Bowser appears on his space when a Bomb goes off).
 - An MP1 board's Chance Time, Bowser, Boo and Koopa: MP1's own, played in MP1, where its spaces and places are left
   as hooks. An MP1 board's windows show no portrait.
-- MP1's party options have no row on the party's setup yet (a test's `COMBINED_MP1_OPTIONS` sets them). The Event
+- MP1's party options' rows are MP3's choice window, not MP1's options screen. The Event
   Block and the dice blocks look like MP3's blocks, not MP1's, and the Event Block's Boo is a stand-in that takes coins only.
 - MP2's other boards and MP1's other six each need their `BoardEntry` and their own events; a board's slot is dimmed
   until then.
