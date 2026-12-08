@@ -19,8 +19,8 @@
 //
 //   COMBINED_BOARD   a guest board for every new party, for a test: its name (mp2-western-land,
 //                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island,
-//                    mp1-warios-battle-canyon) or its number (1 to 5); a party resumed from a save plays the board it saved (mp3-patches/boards.c's
-//                    GUEST_SAVE_BYTE)
+//                    mp2-pirate-land, mp1-warios-battle-canyon) or its number (1 to 6); a party resumed from a
+//                    save plays the board it saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
 //   COMBINED_BOARD_COINS  and with 40 coins
@@ -134,6 +134,12 @@ namespace {
           0, 0x1A78, 2, 0x0C1A, 1, 0, 0, 0, 0, 0,
           0, 0x800F7EF4, 0, 0, 0xFFFF,
           { 0, 0 }, { 0, 0 }, { 0, 0 }, { 74, 76 } },
+        // MP2's overlay 0x41. Its event tables: its spaces', its own events' and its Boo's. Its gates, as Western Land's.
+        { "mp2-pirate-land", G_MP2, 0x2B10C0, 0x80102800, 65, 10,
+          { { 0x3438, 0x3440 }, { 0x3444, 0x344C }, { 0x3450, 0x3458 }, { 0, 0 } },
+          0xE294, 0xE2A4, 7, 0xE364, 1, 0xE484, 0xE368, 2, 0xE488, 1,
+          0x80107574, 0x8010A1B0, 0x80107DB4, 0x80108298, 9,
+          { 0x80106C40, 0x80106F38 }, { 0x02, 0x04 }, { 0x0C, 0x08 } },
         // MP1's overlay 0x39. Its event tables: its spaces' and its Boo's (its Koopa's, a coin bonus, stays out, as
         // DK's). Its star's seven places (D_800F9820) and their Toads (D_800F9830) are listed; its Boo stands at
         // D_800F9870.
@@ -623,6 +629,7 @@ namespace {
     constexpr uint32_t SFX_ROOM = 0x2000; // what the sections may grow by: the heap's room, less a margin
     constexpr uint16_t guest_sounds[] = {
         0x0C, 0x0D, // Western Land: the direction block's forward and back
+        0x36D, 0x36E, 0x3AA, 0x3AB, 0x3AD, // Pirate Land: a Thwomp comes and goes, a cannon fires and hits, Sushi's splash
     };
     constexpr int guest_sound_count = sizeof(guest_sounds) / sizeof(guest_sounds[0]);
     int sfx_base = -1; // MP3's effect of guest_sounds[0], -1 without
@@ -1204,17 +1211,38 @@ extern "C" void combined_board_pick(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// An MP1 board's party options, as mp3-patches/boards.c's GuestBoard options: MP1's Event Block (0x01, on unless a
-// test turns it off), its Speed (0x02) and Slow (0x04) blocks, Warp (0x08), Plus (0x10) and Minus (0x20) blocks, and
-// No Koopa (0x40) and No Boo (0x80), off. A test's (COMBINED_MP1_OPTIONS, names among event, speed, slow, warp, plus,
-// minus, nokoopa and noboo, each with a - before it to turn it off) changes them, and COMBINED_EVENT_BLOCK (koopa,
-// boo or bowser) has the Event Block found at every landing, with that outcome (0x100, and the outcome's number, 1 to
-// 3, at 0x200), and COMBINED_MP1_BLOCK (plus, minus, speed, slow or warp) makes every roll that block, where the
-// options have it (its number, 1 to 5, at 0x800).
+// The player's MP1 party options, as party setup's rows set them (mp3-patches/mp1_options.c): MP1's defaults, the
+// Event Block alone, until they are changed, and kept for the next party.
+static int mp1_chosen = 0x01;
+
+// combined_mp1_options(set): the MP1 party options party setup shows, set to set first where set is 0 or more; -1,
+// and nothing set, where the board picked is not an MP1 board.
+extern "C" void combined_mp1_options(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    const int set = (int)(int32_t)ctx->r4;
+    if (!playable(chosen) || game_of(boards[chosen - 1]).game != combined_roms::MP1) {
+        ctx->r2 = (gpr)(int64_t)-1;
+        return;
+    }
+    if (set >= 0 && (set & 0xFF) != mp1_chosen) {
+        mp1_chosen = set & 0xFF;
+        fprintf(stderr, "[combined] boards: MP1's options set to 0x%X at party setup\n", mp1_chosen);
+    }
+    ctx->r2 = (gpr)mp1_chosen;
+}
+
+// An MP1 board's party options, as mp3-patches/boards.c's GuestBoard options: MP1's Event Block (0x01), its Speed
+// (0x02) and Slow (0x04) blocks, Warp (0x08), Plus (0x10) and Minus (0x20) blocks, and No Koopa (0x40) and No Boo
+// (0x80), as party setup's rows have them (mp1_chosen: the Event Block on, the others off, until the player changes
+// them). A test's (COMBINED_MP1_OPTIONS, names among event, speed, slow, warp, plus, minus, nokoopa and noboo, each
+// with a - before it to turn it off) changes them, and COMBINED_EVENT_BLOCK (koopa, boo or bowser) has the Event Block
+// found at every landing, with that outcome (0x100, and the outcome's number, 1 to 3, at 0x200), and
+// COMBINED_MP1_BLOCK (plus, minus, speed, slow or warp) makes every roll that block, where the options have it (its
+// number, 1 to 5, at 0x800).
 static int mp1_options(bool mp1) {
     static const char* const names[] = { "event", "speed", "slow", "warp", "plus", "minus", "nokoopa", "noboo" };
     if (!mp1) return 0;
-    int options = 0x01;
+    int options = mp1_chosen;
     if (const char* test = std::getenv("COMBINED_MP1_OPTIONS")) {
         std::string list(test);
         size_t at = 0;

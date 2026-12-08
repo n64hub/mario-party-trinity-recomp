@@ -214,13 +214,27 @@ RECOMP_PATCH s16 func_8005B7B8_main(s16 win_id, u32 spriteMainFsPair, s16 arg2, 
     return i;
 }
 
+// The setup screens' backdrop (msetup's), a model whose colours each game's page of board select turns to its own.
+#define MENU_BACKDROP 0x140004
+void combined_menu_colour(s32 game, void* form);
+
 RECOMP_PATCH u16 func_8000B108_main(s32 arg0, s32 arg1) {
     GuestBoard* g;
+    u8* data;
+    u16 model;
 
     if ((arg0 & GUEST_DATA) && (g = guest_board()) != NULL) {
         return Hu3DModelCreate(guest_file(g->fs, (arg0 >> 16) & 0x3FFF, arg0 & 0xFFFF), arg1);
     }
-    return Hu3DModelCreate(DataRead(arg0), arg1);
+    data = DataRead(arg0);
+    if (arg0 == MENU_BACKDROP) {
+        combined_menu_colour(0, data); // its palettes read before the loader makes them its own
+    }
+    model = Hu3DModelCreate(data, arg1);
+    if (arg0 == MENU_BACKDROP) {
+        combined_menu_colour(3, NULL); // MP3's own colours until a page says otherwise
+    }
+    return model;
 }
 
 // MP3's guide Toad (MBGuideCreate's: the party's opening, the Star's map) stands at the origin of a camera of its own,
@@ -1547,9 +1561,10 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
     return mask;
 }
 
-// The players the train knocked off, at the start: shown falling onto it, then the camera back.
-static void wl_show_hits(u32 mask) {
-    Vec* start = wl_space(WL_START);
+// The players knocked off (the train's, Pirate Land's cannon's), at the start (a space): shown falling onto it, then the
+// camera back.
+static void guest_show_hits(u32 mask, s16 at) {
+    Vec* start = wl_space(at);
     s32 p;
     s32 k;
 
@@ -1596,6 +1611,10 @@ static void wl_show_hits(u32 mask) {
     }
     wl_camera_back();
     wl_fade_in();
+}
+
+static void wl_show_hits(u32 mask) {
+    guest_show_hits(mask, WL_START);
 }
 
 // The direction block, MP2's (its func_80048860's): MP3's own block over the player (EE660.c's star block, the model
@@ -3126,7 +3145,7 @@ static void peach_setup(GuestBoard* g) {
 // every cannon turning to another plateau. MP1's as MP3 code on MP3's rules, their text MP1's own. Its Koopa (a coin
 // bonus at the start) stays out, as DK's does; its Boo, Bowser's visit (his fare at his cannon) and its Chance Time and
 // Bowser spaces are MP1's own, not here yet: their hooks are traced (Bowser's visit is trace 30).
-#define WARIO_CANYON 5
+#define WARIO_CANYON 6 // its boards[] number (src/boards.cpp)
 #define WBC_UNIT 5.0f
 // bit 0, the cannons' targets (MP1's GwCommon 0x72: 0 as at the start, 1 swapped); bit 1, a cannon fired this party
 // (MP1's flag 0x4F, its first firing's longer order). Cleared at the party's start with the rest of boardData.
@@ -3558,6 +3577,428 @@ static void wario_setup(GuestBoard* g) {
     combined_board_trace(13, WBC_STATE, wbc_barrel[0] != NULL, wbc_fly_guy != NULL);
 }
 
+// ---- Pirate Land's own (MP2's overlay 0x41, its board's): two Thwomps, each at a fork it guards, which a player passes
+// paying more than its toll (the toll then what was paid); Sushi the shark's ride, landing on one of three spaces, to
+// the next; and its ? spaces' happening, by the space: the pirates' cannons, firing at whoever stands along the shore
+// below them, knocked back to the start. MP2's as MP3 code on MP3's rules, their text MP2's own. Its gates are
+// BoardEntry's (src/boards.cpp), as Western Land's.
+#define PIRATE_LAND 5 // its boards[] number (src/boards.cpp)
+#define PL_UNIT 5.0f
+#define PL_TOLL(t) ((u8)GwSystem.boardData.bytes[12 + (t)]) // each Thwomp's toll, MP2's 800F8CE4[t]: 0 at the start
+#define PL_TOLL_MAX 254                                      // a byte's: MP2's own stops at 999
+#define PL_THWOMP_SPEAKER 0x18
+#define PL_SUSHI_SPEAKER 0x17
+
+static const s16 pl_thwomp_fork[2] = { 120, 122 };          // its fork, passed (MP2's 80110C90)
+static const s16 pl_thwomp_at[2] = { 111, 112 };            // where it stands (80110C8C)
+static const s8 pl_thwomp_paths[2][2] = { { 3, 0xA }, { 5, 6 } }; // the way round, the way it guards
+static const s16 pl_thwomp_gone_at[2] = { 16, 23 };         // passed on the way round: the Thwomp goes
+// The ride: from each of its spaces (pl_ride_from, MP2's 8010F448's) the player steps to the shore, Sushi surfaces at
+// the sea's first space, swims to its second, and the player steps off at the far shore and on to the next of them
+// (MP2's 801112D4, 801112E0, 801112EC).
+static const s16 pl_ride_from[3] = { 3, 20, 29 };
+static const s16 pl_ride_shore[3][2] = { { 118, 116 }, { 116, 117 }, { 117, 118 } };
+static const s16 pl_ride_sea[3][2] = { { 98, 99 }, { 99, 100 }, { 100, 98 } };
+static const s16 pl_ride_to[3] = { 20, 29, 3 };
+// Each cannon's space and the spaces it fires at, -1 ended (MP2's 80111344, 80111304 and 80111324).
+static const s16 pl_cannon_at[2] = { 104, 105 };
+static const s16 pl_hits0[] = { 8, 9, 10, 12, 13, 14, 15, 58, 59, 60, 61, 62, 63, 64, -1 };
+static const s16 pl_hits1[] = { 23, 24, 25, 26, 42, 43, 45, 46, 47, 48, -1 };
+static const s16* const pl_cannon_hits[2] = { pl_hits0, pl_hits1 };
+
+static Object* pl_thwomp[2];
+static f32 pl_thwomp_size[2]; // its model's own scale
+static s8 pl_thwomp_up[2];
+static Object* pl_sushi;
+static Object* pl_ball;
+
+static s32 space_place(s16 space, s32* link, s32* i);
+
+// sin of an angle in degrees (Bhaskara's, near enough for a wobble).
+static f32 pl_sin(f32 deg) {
+    f32 sign = 1.0f;
+
+    while (deg >= 360.0f) {
+        deg -= 360.0f;
+    }
+    if (deg >= 180.0f) {
+        deg -= 180.0f;
+        sign = -1.0f;
+    }
+    return sign * 4.0f * deg * (180.0f - deg) / (40500.0f - deg * (180.0f - deg));
+}
+
+static void pl_thwomp_scale(s32 t, f32 s) {
+    Object* o = pl_thwomp[t];
+
+    o->scale.x = pl_thwomp_size[t] * s;
+    o->scale.y = pl_thwomp_size[t] * s;
+    o->scale.z = pl_thwomp_size[t] * s;
+}
+
+// A Thwomp appears (wobbling to its size, which grows with its toll, twice its own at most) or goes (shrinking away).
+static void pl_thwomp_show(s32 t, s32 up) {
+    f32 size = (PL_TOLL(t) + 50) / 50.0f;
+    f32 wobble = 1.0f;
+    s32 a;
+    s32 k;
+
+    if (pl_thwomp[t] == NULL || pl_thwomp_up[t] == up) {
+        return;
+    }
+    pl_thwomp_up[t] = up;
+    size = size > 2.0f ? 2.0f : size;
+    if (up) {
+        guest_sound(0x36D);
+        pl_thwomp_scale(t, 0.0f);
+        MBModelDispOn(pl_thwomp[t]);
+        for (a = 0; a < 1080; a += 45) {
+            pl_thwomp_scale(t, (1.0f + pl_sin(a) * wobble) * size);
+            wobble -= 1.0f / 24.0f;
+            HuPrcVSleep();
+        }
+        pl_thwomp_scale(t, size);
+    } else {
+        guest_sound(0x36E);
+        for (k = 1; k <= 20; k++) {
+            pl_thwomp_scale(t, (1.0f - k / 20.0f) * (1.0f + 0.2f * pl_sin(k * 36.0f)) * size);
+            HuPrcVSleep();
+        }
+        MBModelDispOff(pl_thwomp[t]);
+    }
+}
+
+// MP2's message with its number where MP2's code puts one (its 0x11, MP3's insert 0), with its speaker's portrait.
+static void pl_window(s32 speaker, s32 id, s32 n) {
+    GuestBoard* g = guest_board();
+
+    combined_board_message(id, wl_text);
+    sprintf(yti_number, "%d", (int)n);
+    guest_portrait = g != NULL ? (s32)rom_word(g->rom + MP2_PORTRAITS + speaker * 4) : -1;
+    MBDlgWinInsertCreate(0, (s32)wl_text, (s32)yti_number, 0, 0, 0, 0);
+    guest_portrait = -1;
+}
+
+static void pl_say(s32 speaker, s32 id, s32 n) {
+    pl_window(speaker, id, n);
+    func_800EC9DC_shared_board();
+    MBDlgWinClose();
+    MBDlgWinKill();
+}
+
+static s32 pl_ask(s32 speaker, s32 id, s32 n, s32 cpu) {
+    s32 ret;
+
+    while (1) {
+        pl_window(speaker, id, n);
+        ret = MB1Ev_YesNoChoiceGet((DecisionTreeNonLeafNode*)2, cpu);
+        MBDlgWinClose();
+        MBDlgWinKill();
+        if (ret != 2) {
+            return ret;
+        }
+        MB1_MapScroll();
+    }
+}
+
+// A Thwomp's fork (passed): it appears, and a player with more coins than its toll may pass it, paying; else the way
+// round. MP2 has the player pick how much (more than the toll), and the toll is that from then on; MP3 has no such
+// picker, so the least is paid (Yoshi's Tropical Island's Thwomps alike). A computer passes when that way is the shorter
+// to the star and it keeps 20 coins. Passed or not, it stays until the player passes it by the way round
+// (PlThwompGone); paid, it goes at once.
+static void PlThwomp(void) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    s16 space = MBMasuCurGet();
+    s32 t = space == pl_thwomp_fork[1];
+    s32 pay = PL_TOLL(t) + 1;
+    s32 ret = 1;
+
+    if ((!t && space != pl_thwomp_fork[0]) || cur >= 4) {
+        return;
+    }
+    combined_board_trace(41, space, pay, me->coin);
+    dk_turn_to(pl_thwomp_at[t]);
+    pl_thwomp_show(t, 1);
+    HuPrcSleep(10);
+    if (PL_TOLL(t) >= PL_TOLL_MAX) {
+        pl_say(PL_THWOMP_SPEAKER, 0x9C, 0);
+    } else if (me->coin < pay) {
+        pl_say(PL_THWOMP_SPEAKER, 0x9B, pay);
+    } else {
+        fork_left = pl_thwomp_paths[t][0];
+        fork_right = pl_thwomp_paths[t][1];
+        ret = pl_ask(PL_THWOMP_SPEAKER, 0x9A, pay, !(GuestForkRightIsShorter() && me->coin >= pay + 20));
+        if (ret == 0) {
+            MBCoinChangeCreate(cur, -pay);
+            MBCoinTakeCreate(cur, -pay);
+            HuPrcSleep(30);
+            GwSystem.boardData.bytes[12 + t] = pay;
+            pl_say(PL_THWOMP_SPEAKER, 0x9F, 0);
+            pl_thwomp_show(t, 0);
+        } else {
+            pl_say(PL_THWOMP_SPEAKER, 0x9D, 0);
+        }
+    }
+    MBMoveNextMasuSet(-1, pl_thwomp_paths[t][ret == 0], 0);
+    combined_board_trace(41, space, ret, PL_TOLL(t));
+    dk_turn_back();
+}
+
+// The way round's space past a Thwomp (passed): the Thwomp goes.
+static void PlThwompGone(void) {
+    s16 space = MBMasuCurGet();
+    s32 t;
+
+    for (t = 0; t < 2; t++) {
+        if (pl_thwomp_gone_at[t] == space) {
+            combined_board_trace(41, space, -1, pl_thwomp_up[t]);
+            pl_thwomp_show(t, 0);
+        }
+    }
+}
+
+static void pl_sushi_rise(s32 up) {
+    s32 k;
+
+    // MP2's splash (its board model 0x7D) draws as a grey square here, so only its sound plays.
+    guest_sound(0x3AD);
+    if (up) {
+        pl_sushi->coords.y -= 25.0f * PL_UNIT;
+        MBModelDispOn(pl_sushi);
+    }
+    for (k = 0; k < 25; k++) {
+        pl_sushi->coords.y += (up ? 1.0f : -1.0f) * PL_UNIT;
+        HuPrcVSleep();
+    }
+    if (!up) {
+        MBModelDispOff(pl_sushi);
+    }
+}
+
+// Sushi's ride (ride, from pl_ride_from[ride]): 5 coins, or all the player has (none, free), and Sushi
+// carries the player over the sea, on to the next ? space, where the player's walk ends.
+static void pl_ride(s32 ride) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    Object* o = me->player_obj;
+    s32 fee = me->coin < 5 ? me->coin : 5;
+    Vec from;
+    Vec to;
+    s32 steps;
+    s32 link = -1;
+    s32 at = -1;
+    s32 k;
+
+    combined_board_trace(42, MBMasuCurGet(), ride * 1000 + fee,
+                         (s32)HuVecDistance(wl_space(pl_ride_shore[ride][0]), wl_space(MBMasuCurGet())));
+    if (pl_sushi == NULL) {
+        return;
+    }
+    dk_turn_to(pl_ride_shore[ride][0]);
+    wl_jump(o, wl_space(pl_ride_shore[ride][0]), 20, 15.0f * PL_UNIT);
+    HuVecCopy3F(&pl_sushi->coords, wl_space(pl_ride_sea[ride][0]));
+    MBVecDirGet(wl_space(pl_ride_sea[ride][1]), &pl_sushi->coords, &pl_sushi->rot);
+    pl_sushi_rise(1);
+    pl_say(PL_SUSHI_SPEAKER, fee == 5 ? 0xFA : fee > 0 ? 0xFB : 0xFC, fee);
+    if (fee > 0) {
+        MBCoinChangeCreate(cur, -fee);
+        MBCoinTakeCreate(cur, -fee);
+        HuPrcSleep(30);
+    }
+    to.x = pl_sushi->coords.x;
+    to.y = pl_sushi->coords.y + 10.0f * PL_UNIT;
+    to.z = pl_sushi->coords.z;
+    wl_jump(o, &to, 20, 15.0f * PL_UNIT);
+    MBCameraFocusModeSet(4);
+    MBCameraFocusVecSet(&pl_sushi->coords);
+    HuVecCopy3F(&from, &pl_sushi->coords);
+    HuVecCopy3F(&to, wl_space(pl_ride_sea[ride][1]));
+    steps = (s32)(HuVecDistance(&to, &from) / (3.0f * PL_UNIT));
+    steps = steps < 1 ? 1 : steps;
+    for (k = 1; k <= steps; k++) {
+        f32 t = (f32)k / steps;
+
+        pl_sushi->coords.x = from.x + (to.x - from.x) * t;
+        pl_sushi->coords.y = from.y + (to.y - from.y) * t;
+        pl_sushi->coords.z = from.z + (to.z - from.z) * t;
+        o->coords.x = pl_sushi->coords.x;
+        o->coords.y = pl_sushi->coords.y + 10.0f * PL_UNIT;
+        o->coords.z = pl_sushi->coords.z;
+        HuVecCopy3F(&o->rot, &pl_sushi->rot);
+        HuPrcVSleep();
+    }
+    wl_jump(o, wl_space(pl_ride_shore[ride][1]), 20, 15.0f * PL_UNIT);
+    pl_sushi_rise(0);
+    wl_jump(o, wl_space(pl_ride_to[ride]), 20, 15.0f * PL_UNIT);
+    if (space_place(pl_ride_to[ride], &link, &at)) {
+        MBMoveMasuSet(cur, link, at);
+    }
+    MBPlayerPosFixSet(cur, 0);
+    combined_board_trace(42, pl_ride_to[ride], link, at);
+    wl_fade_out();
+    wl_camera_back();
+    wl_fade_in();
+}
+
+// A cannon (c) fires at each of its spaces a player stands on, every player there knocked back to the start.
+static void pl_cannon(s32 c) {
+    const s16* hits = pl_cannon_hits[c];
+    Vec* gun = wl_space(pl_cannon_at[c]);
+    Vec mid = { 0.0f, 0.0f, 0.0f };
+    u32 mask = 0;
+    s32 n;
+    s32 j;
+    s32 k;
+    s32 p;
+
+    for (n = 0; hits[n] >= 0; n++) {
+        mid.x += wl_space(hits[n])->x;
+        mid.y += wl_space(hits[n])->y;
+        mid.z += wl_space(hits[n])->z;
+    }
+    mid.x /= n;
+    mid.y /= n;
+    mid.z /= n;
+    wl_fade_out();
+    MBCameraFocusModeSet(2);
+    MBCameraFocusStaticPosSet(&mid);
+    MBCameraPos3DSet(&mid);
+    HuPrcSleep(5);
+    wl_fade_in();
+    HuPrcSleep(20);
+    for (p = 0; p < 4; p++) {
+        wl_fly_frame[p] = 0;
+    }
+    for (j = 0; j < n; j++) {
+        s16 space = hits[j];
+        u32 here = 0;
+
+        for (p = 0; p < 4; p++) {
+            if (!(mask & (1 << p)) && MBMasuLinkMasuIdGet(GwPlayer[p].clink, GwPlayer[p].cidx) == space) {
+                here |= 1 << p;
+            }
+        }
+        if (here == 0) {
+            continue;
+        }
+        guest_sound(0x3AA);
+        if (pl_ball != NULL) {
+            HuVecCopy3F(&pl_ball->coords, gun);
+            pl_ball->coords.y += 20.0f * PL_UNIT;
+            MBModelDispOn(pl_ball);
+            wl_jump(pl_ball, wl_space(space), 40, 80.0f * PL_UNIT);
+            MBModelDispOff(pl_ball);
+        }
+        guest_sound(0x3AB);
+        for (p = 0; p < 4; p++) {
+            Object* o = GwPlayer[p].player_obj;
+
+            if (!(here & (1 << p))) {
+                continue;
+            }
+            MBPlayerVibrate(p, 3);
+            HuVecCopy3F(&wl_fly_from[p], &o->coords);
+            wl_fly_to[p].x = o->coords.x + (o->coords.x - gun->x) * 0.3f;
+            wl_fly_to[p].y = o->coords.y;
+            wl_fly_to[p].z = o->coords.z + (o->coords.z - gun->z) * 0.3f;
+            wl_fly_frame[p] = 30;
+            MBMoveMasuSet(p, 0, 0);
+        }
+        mask |= here;
+        for (k = 0; k < 15; k++) {
+            wl_fly_step();
+            HuPrcVSleep();
+        }
+    }
+    for (k = 0; k < 30; k++) {
+        wl_fly_step();
+        HuPrcVSleep();
+    }
+    combined_board_trace(43, c, mask, MBMasuLinkMasuIdGet(0, 0));
+    if (mask != 0) {
+        guest_show_hits(mask, MBMasuLinkMasuIdGet(0, 0));
+    } else {
+        wl_fade_out();
+        wl_camera_back();
+        wl_fade_in();
+    }
+}
+
+// Landing on one of the ride's spaces (MP2's 8010F448).
+static void PlRide(void) {
+    s16 space = MBMasuCurGet();
+    s32 i;
+
+    for (i = 0; i < 3; i++) {
+        if (pl_ride_from[i] == space) {
+            pl_ride(i);
+        }
+    }
+}
+
+// Its ? spaces, by the space: each cannon's along its shore. A test's (COMBINED_BOARD_HAPPEN, a blue space made one)
+// plays the nearest of its own, the ride's spaces among them.
+static const s16 pl_happenings[10] = { 3, 20, 29, 9, 12, 15, 60, 63, 25, 47 };
+
+static void pl_happening(void) {
+    Vec* here = wl_space(MBMasuCurGet());
+    s16 own = pl_happenings[0];
+    s32 i;
+    s32 c;
+    s32 j;
+
+    for (i = 0; i < 3; i++) {
+        if (pl_ride_from[i] == MBMasuCurGet()) {
+            return; // a ride's space a test made a ? space: its landing plays the ride (PlRide)
+        }
+    }
+    for (i = 1; i < 10; i++) {
+        if (HuVecDistance(wl_space(pl_happenings[i]), here) < HuVecDistance(wl_space(own), here)) {
+            own = pl_happenings[i];
+        }
+    }
+    combined_board_trace(44, MBMasuCurGet(), own, GwSystem.current_player_index);
+    for (i = 0; i < 3; i++) {
+        if (pl_ride_from[i] == own) {
+            pl_ride(i);
+            return;
+        }
+    }
+    for (c = 0; c < 2; c++) {
+        for (j = 0; pl_cannon_hits[c][j] >= 0; j++) {
+            if (pl_cannon_hits[c][j] == own) {
+                pl_cannon(c);
+                return;
+            }
+        }
+    }
+}
+
+static void pirate_land_setup(GuestBoard* g) {
+    s32 t;
+
+    for (t = 0; t < 2; t++) {
+        pl_thwomp[t] = guest_model(0xB);
+        pl_thwomp_up[t] = 0;
+        if (pl_thwomp[t] != NULL) {
+            pl_thwomp_size[t] = pl_thwomp[t]->scale.x;
+            HuVecCopy3F(&pl_thwomp[t]->coords, wl_space(pl_thwomp_at[t]));
+            MBVecDirGet(wl_space(pl_thwomp_fork[t]), &pl_thwomp[t]->coords, &pl_thwomp[t]->rot);
+            MBModelDispOff(pl_thwomp[t]);
+        }
+    }
+    if ((pl_sushi = guest_model(0x7E)) != NULL) {
+        MBModelDispOff(pl_sushi);
+    }
+    if ((pl_ball = guest_model(0x7F)) != NULL) {
+        MBModelDispOff(pl_ball);
+    }
+    guest_happening = pl_happening;
+    combined_board_trace(13, PL_TOLL(0) | PL_TOLL(1) << 8, pl_thwomp[0] != NULL && pl_thwomp[1] != NULL,
+                         pl_sushi != NULL && pl_ball != NULL);
+}
+
 // The guest's own events that are ported, by the guest's routine's address: MP3's in their place.
 static void (*guest_own_event(u32 fn))(void) {
     if (guest_read == WESTERN_LAND) {
@@ -3591,6 +4032,18 @@ static void (*guest_own_event(u32 fn))(void) {
             case 0x800F7E24:
             case 0x800F7E8C:
                 return YtiPlace;
+        }
+    }
+    if (guest_read == PIRATE_LAND) {
+        // Its gates are BoardEntry's (GATE events).
+        switch (fn) {
+            case 0x8010EADC:
+                return PlThwomp;
+            case 0x8010F33C:
+            case 0x8010F39C:
+                return PlThwompGone;
+            case 0x8010F448:
+                return PlRide;
         }
     }
     if (guest_read == PEACH_CAKE) {
@@ -3849,6 +4302,7 @@ RECOMP_PATCH void MB1_SaveInit(void) {
     GwSystem.slow_dice_flags = 0;
     GwSystem.forceShopHost = 0;
     GwSystem.boardData.halfWordBytes[1] = 0;
+    guest_read = -1; // read again: party setup's rows (mp1_options.c) set the options after board select read it
     GwSystem.boardData.bytes[8] = guest_board() != NULL ? (u8)guest_board()->options : 0; // MP1_OPTIONS
     MP1_EVENT_SPACE = 0;
     omOvlReturnEx(1);
@@ -3968,6 +4422,9 @@ static void guest_object_setup(GuestBoard* g) {
     }
     if (guest_read == WARIO_CANYON) {
         wario_setup(g);
+    }
+    if (guest_read == PIRATE_LAND) {
+        pirate_land_setup(g);
     }
     test_happen(g);
     test_start(g);
