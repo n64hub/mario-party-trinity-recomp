@@ -2699,17 +2699,14 @@ namespace {
                                          (next != base && next != cur + size);
                         if (bad) {
                             heap_broken = true;
-                            fprintf(stderr, "heap trace: MP1 perm heap broken at frame %llu, node %d at %08X (size %X, k %02X, next %08X, next's prev %08X), previous %08X
-",
+                            fprintf(stderr, "heap trace: MP1 perm heap broken at frame %llu, node %d at %08X (size %X, k %02X, next %08X, next's prev %08X), previous %08X\n",
                                     (unsigned long long)frames[slot], i, cur, size, k, next, back, prev);
                             for (int w = -0x40; w < 0x40; w += 4) {
-                                fprintf(stderr, "heap trace:   %08X: %08X
-", cur + w, (uint32_t)MEM_W(w, addr(cur)));
+                                fprintf(stderr, "heap trace:   %08X: %08X\n", cur + w, (uint32_t)MEM_W(w, addr(cur)));
                             }
                             for (const auto& n : heap_last) {
                                 if (n[0] + 0x400 >= cur && n[0] <= cur + 0x400) {
-                                    fprintf(stderr, "heap trace:   last frame: node %08X size %X used %u
-", n[0], n[1], n[2]);
+                                    fprintf(stderr, "heap trace:   last frame: node %08X size %X used %u\n", n[0], n[1], n[2]);
                                 }
                             }
                             break;
@@ -2734,8 +2731,7 @@ namespace {
                         }
                         if (!same && heap_lines < 600) {
                             heap_lines++;
-                            fprintf(stderr, "heap trace: frame %llu: node %08X size %X used %u
-", (unsigned long long)frames[slot], n[0], n[1], n[2]);
+                            fprintf(stderr, "heap trace: frame %llu: node %08X size %X used %u\n", (unsigned long long)frames[slot], n[0], n[1], n[2]);
                         }
                     }
                     heap_last = std::move(nodes);
@@ -2745,8 +2741,7 @@ namespace {
                     const uint32_t v = (uint32_t)MEM_W(0, addr(globals[g]));
                     if (v != globals_last[g] && heap_lines < 600) {
                         heap_lines++;
-                        fprintf(stderr, "heap trace: frame %llu: %08X = %08X
-", (unsigned long long)frames[slot], globals[g], v);
+                        fprintf(stderr, "heap trace: frame %llu: %08X = %08X\n", (unsigned long long)frames[slot], globals[g], v);
                         globals_last[g] = v;
                     }
                 }
