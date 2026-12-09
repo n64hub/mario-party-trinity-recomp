@@ -20,8 +20,8 @@
 //   COMBINED_BOARD   a guest board for every new party, for a test: its name (mp2-western-land,
 //                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island,
 //                    mp2-pirate-land, mp1-warios-battle-canyon, mp2-space-land, mp2-mystery-land,
-//                    mp2-horror-land) or its number (1 to 9); a party
-//                    resumed from a save plays the board it saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
+//                    mp2-horror-land, mp1-luigis-engine-room) or its number (1 to 10); a party resumed from a
+//                    save plays the board it saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
 //   COMBINED_BOARD_COINS  and with 40 coins
@@ -175,6 +175,13 @@ namespace {
           0x11308, 0x11318, 7, 0x11544, 2, 0x11510, 0x113F4, 2, 0x11514, 1,
           0x80107EFC, 0x8010FDE0, 0x8010873C, 0x80108C28, 0xB,
           { 0x801072C0, 0x801075B8 }, { 0x05, 0x0E }, { 0x04, 0x0D } },
+        // MP1's overlay 0x3A. Its event tables: its spaces', its Koopa's (a coin bonus, which stays out, as DK's), its
+        // Boo's and its Bowser's. Its Boo stands where its overlay draws it (D_800F9610). It has no bank or shop.
+        { "mp1-luigis-engine-room", G_MP1, 0x24C390, 0x800F65E0, 73, 39,
+          { { 0x0BDC, 0x0BE4 }, { 0x0BF8, 0x0C00 }, { 0x0C14, 0x0C1C }, { 0x0C30, 0x0C38 } },
+          0x2F60, 0x2F70, 7, 0x3030, 1, 0, 0, 0, 0, 0,
+          0x800F8DA4, 0x800F8ADC, 0, 0, 0xFFFF,
+          { 0, 0 }, { 0, 0 }, { 0, 0 } },
     };
     constexpr int board_count = sizeof(boards) / sizeof(boards[0]);
 
