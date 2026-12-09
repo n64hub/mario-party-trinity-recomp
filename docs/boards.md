@@ -105,8 +105,9 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   Mini-Game space) and a ? space marked a Mushroom, Chance Time or Bowser space (`guest_marks`) has that picture. A type
   the guest game has no picture for (MP3's bank, Battle or arrow on an MP1 board) keeps MP3's. Both games draw a
   picture whole on a quad half as wide as MP3's, at their boards' scale times MP2's 2.0 or MP1's 1.0: an MP2 space is
-  MP3's size, an MP1 one half of it. MP3's map view (Z at a turn's start) switches to the small set, the guest's own
-  (MP2's and MP1's 8x8 ones). The pictures are freed with MP3's at the board's end (`func_800EA694_shared_board`).
+  MP3's size, an MP1 one half of it. MP3's whole-board view (Board, Z at a turn's start) switches to the small set,
+  the guest's own (MP2's and MP1's 8x8 ones); its backdrop is still Chilly Waters' map. The pictures are freed with
+  MP3's at the board's end (`func_800EA694_shared_board`).
 - **Background.** The guest's background, through MP3's own streaming. MP2's is HVQ-MPS, as MP3's, and is read where
   it is. MP1's tiles are HVQ 2.0, which MP3's decoder doesn't read, but MP3's board also takes a tile as a picture
   compressed its own way (a tag other than `HVQS`, a word, then MP3's slide compression of the 64x48 RGBA5551 pixels).
