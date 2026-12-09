@@ -6133,6 +6133,10 @@ static void horror_land_setup(GuestBoard* g) {
 #define MRC_JUMP_SOUND 0xB2
 #define MRC_LAND_SOUND 0xAC
 
+// The board's exit MP3's star event asks for when a Star is bought (func_800FF7F0_shared_board's), for the star's
+// ceremony and show: the board's watcher (func_800F93A4_shared_board) leaves at the next frame where it is set.
+extern u16 D_800D530C_main;
+
 static Object* mrc_bowser;
 static Object* mrc_lift;
 static Object* mrc_lakitu;
@@ -6309,11 +6313,20 @@ static void MrcTop(void) {
     if (bowser) {
         mp1_bowser_visit(MP1_SCENE_BOWSER_MARIO);
         mrc_swap(0);
+        mrc_ride_down();
     } else {
+        u16 leave;
+
         GuestStar();
+        // A Star bought asks for the board's exit, which would end this event here, the player still at the top (its
+        // path's last space, with nothing after it). It waits for the swap and the ride down, as MP1's does (its
+        // top's scene, then 800F7774 back on the board), and the ceremony and the show follow from the start.
+        leave = D_800D530C_main;
+        D_800D530C_main = 0;
         mrc_swap(1);
+        mrc_ride_down();
+        D_800D530C_main = leave;
     }
-    mrc_ride_down();
     combined_board_trace(70, MBMasuCurGet(), MRC_BOWSER, GwPlayer[cur].coin);
 }
 
