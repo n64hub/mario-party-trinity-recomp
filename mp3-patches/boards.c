@@ -6143,8 +6143,12 @@ static Object* mrc_bowser;
 static Object* mrc_lift;
 static Object* mrc_lakitu;
 
+void MBVecRotateY(Vec* dir, f32 degrees);
+
+// A board object's rot is the way it faces (MBVecDirGet(a, b): from a to b), not angles: Toad or Bowser faces the
+// player at the top.
 static void mrc_face(Object* o) {
-    MBVecDirGet(wl_space(MRC_SPOT), &o->coords, &o->rot);
+    MBVecDirGet(&o->coords, wl_space(MRC_SPOT), &o->rot);
 }
 
 // Toad or Bowser at the stand, by who is there now.
@@ -6193,7 +6197,7 @@ static void mrc_swap(s32 shown) {
     for (k = 1; k <= 30; k++) {
         f32 s = 1.0f - k / 30.0f;
 
-        out->rot.y += k * 1.5f;
+        MBVecRotateY(&out->rot, k * 1.5f);
         out->scale.x = out_scale.x * s;
         out->scale.y = out_scale.y * s;
         out->scale.z = out_scale.z * s;
@@ -6206,7 +6210,7 @@ static void mrc_swap(s32 shown) {
     for (k = 1; k <= 30; k++) {
         f32 s = k / 30.0f;
 
-        in->rot.y += (31 - k) * 1.5f;
+        MBVecRotateY(&in->rot, (31 - k) * 1.5f);
         in->scale.x = in_scale.x * s;
         in->scale.y = in_scale.y * s;
         in->scale.z = in_scale.z * s;
@@ -6310,7 +6314,7 @@ static void MrcTop(void) {
         }
         HuPrcVSleep();
     }
-    MBVecDirGet(wl_space(MRC_STAND), &o->coords, &o->rot);
+    MBVecDirGet(&o->coords, wl_space(MRC_STAND), &o->rot);
     HuPrcSleep(15);
     if (bowser) {
         mp1_bowser_visit(MP1_SCENE_BOWSER_MARIO);
