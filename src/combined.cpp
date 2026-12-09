@@ -2682,7 +2682,7 @@ namespace {
             static const bool heap_trace = env_or("COMBINED_HEAP_TRACE", 0) != 0; // TEMP
             static bool heap_broken = false;
             static std::vector<std::array<uint32_t, 3>> heap_last;
-            static uint32_t globals_last[4]{};
+            static uint32_t globals_last[6]{};
             static int heap_lines = 0;
             if (heap_trace && !heap_broken) {
                 const uint32_t base = (uint32_t)MEM_W(0, addr(0x800D6030));
@@ -2746,9 +2746,9 @@ namespace {
                     }
                     watch[w] = v;
                 }
-                static const uint32_t globals[4] = {0x800F7190, 0x800F72A4, 0x800F72A8, 0x800F72AC};
+                static const uint32_t globals[6] = {0x800F7190, 0x800F72A4, 0x800F7194, 0x800CEAA4, 0x800C5974, 0x800F64E0};
                 static int global_lines = 0;
-                for (int g = 0; g < 4; g++) {
+                for (int g = 0; g < 6; g++) {
                     const uint32_t v = (uint32_t)MEM_W(0, addr(globals[g]));
                     if (v != globals_last[g] && global_lines < 200) {
                         global_lines++;
