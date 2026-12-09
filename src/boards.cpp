@@ -651,8 +651,8 @@ namespace {
         // Space Land: the countdown ticks and runs out; Bowser holds his fire, fires, laughs; the beam charges and
         // fires; the police car's siren, the Snifit's chase
         0x3BF, 0x3CB, 0x125, 0x123, 0x122, 0x3C0, 0x3C1, 0x3BA, 0x3B9,
-        // Mystery Land: a ? space's warp, the UFO's coins and its beam
-        0x3EE, 0x3EF, 0x3F4,
+        // Mystery Land: a ? space's warp, the UFO's beam (the room holds no more: its coins' sound is left out)
+        0x3EE, 0x3F4,
     };
     constexpr int guest_sound_count = sizeof(guest_sounds) / sizeof(guest_sounds[0]);
     int sfx_base = -1; // MP3's effect of guest_sounds[0], -1 without

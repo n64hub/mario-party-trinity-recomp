@@ -340,6 +340,8 @@ extern s16 D_801054F8_shared_board;
 void MBMasuDraw_000FE314(Gfx** arg0, Mtx* arg1, s32 arg2);
 u16* func_800EAE00_shared_board(u16* base, s32 offset);
 
+#define HOST_BORROWED (0x92 + 1) // Chilly's highest space host_event borrows (the Boo's), plus one
+
 RECOMP_PATCH s32 MBMasuCreate(s32 arg0, s32 arg1) {
     SpaceData* space;
     LinkData* link;
@@ -366,7 +368,19 @@ RECOMP_PATCH s32 MBMasuCreate(s32 arg0, s32 arg1) {
         data = D_801012C0_shared_board;
         gTotalSpaces = data[0];
         D_80105212_shared_board = data[1];
-        D_80105214_shared_board = HuMemMemoryAllocTemp(gTotalSpaces * 0x24);
+        // Room for Chilly's spaces that the bank, shop and Boo borrow by number (host_event) too, past a smaller
+        // board's own: Mystery Land's 113 spaces end before the bank's 0x71 and the Boo's 0x92. The spaces past the
+        // board's are blank, of no kind, and nothing reads them but a swap.
+        j = gTotalSpaces > HOST_BORROWED ? gTotalSpaces : HOST_BORROWED;
+        D_80105214_shared_board = HuMemMemoryAllocTemp(j * 0x24);
+        for (i = gTotalSpaces; i < j; i++) {
+            u8* blank = (u8*)&D_80105214_shared_board[i];
+            s32 k;
+
+            for (k = 0; k < 0x24; k++) {
+                blank[k] = 0;
+            }
+        }
         data = func_800EAE00_shared_board(D_801012C0_shared_board, 4);
         space = D_80105214_shared_board;
         for (i = 0; i < gTotalSpaces; i++, space++) {
@@ -5329,7 +5343,6 @@ static void MlUfo(void) {
             }
             MBModelDispOff(ml_coins);
         }
-        guest_sound(0x3EF);
         pl_say(ML_ALIEN_SPEAKER, 0x6D0, 0);
         guest_sound(0x3F4);
         HuVecCopy3F(&above, &me->coords);
