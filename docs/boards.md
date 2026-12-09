@@ -262,7 +262,8 @@ share: Western Land keeps its train's station in byte 16, DK's Jungle Adventure 
 Cake its Flower Lottery, and its plants' owners in bytes 10 to 15 (3 bits each), Yoshi's Tropical Island its two
 tolls in bytes 12 and 13 and its star's island in byte 14, Pirate Land its Thwomps' tolls in bytes 12 and 13,
 Wario's Battle Canyon its cannons' targets in byte 16, Space Land its speed traps in bytes 12 and 13 and its beam's
-countdown in byte 14, Mystery Land its cursed players in byte 12 (a bit each). An MP1 board keeps its Event Block's space (plus one) in
+countdown in byte 14, Mystery Land its cursed players in byte 12 (a bit each), Horror Land its time in byte 12 and its Whomps' ways in
+byte 13. An MP1 board keeps its Event Block's space (plus one) in
 bytes 6 and 7 and the party's MP1 options in byte 8. Byte 17, the last, is which board the party plays
 (`GUEST_SAVE_BYTE`): `MB1_SaveInit` writes it at a new party's start (0x80 with the guest's number, 0x80 alone for
 Chilly itself), and `guest_board()` plays the board it names, so a party resumed after the program restarts is on its
@@ -413,6 +414,35 @@ Boo and duel are MP2's as on Western Land. Its two gates (spaces 107 and 110) ta
 The curse's figure, the shadow and the beam are MP2's models at MP2's size, at MP2's offsets from the player (MP3 draws
 a board model at a tenth of its scale, as MP2 does); a distance on the board is five times MP2's, as the spaces' are.
 
+### Horror Land
+
+MP2's own events, from its overlay after Mystery Land's, with MP2's text and portraits. Its Chance Time, Bowser, duel
+and Boos are MP2's as on Western Land. Its two gates (spaces 3 and 20) take a Skeleton Key, MP3's gate event
+(`GuestGate`); its forks at spaces 0 and 15 are MP3's. It adds no MP2 sounds of its own: the guest sounds' room is full
+(`guest_sounds`), and Big Boo's voice is the Boo's, which is there already.
+
+- **Day and night**: MP2's clock (byte 12) moves on at each round's end, MP2's -3 event (`HlTime`), which MP3 calls
+  after the last player's turn: two rounds of day, then two of night. As it turns, under a fade, the background swaps
+  to MP2's night picture (21) and back, the Whomps change, and MP2's line says so. A ? space turns it at once
+  (`hl_happening`), as in MP2.
+- **The Whomps** (`HlWhomp`): three, at the forks at spaces 4, 16 and 9, each blocking one of its two ways (a bit
+  each in byte 13). By day, a player who picks the blocked way can pay 5 coins for the Whomp to step to the other;
+  one who declines, or can't pay, goes the open way. At night magic holds them where they stand, and the blocked way
+  stays shut. Passing a Whomp's place by day (`HlWhompPass`) moves it there, behind the player, as in MP2.
+- **Mr. I** (`HlMrI`): passing its spaces (1 and 13), the player can pay 10 coins by day, 5 at night, to fly across
+  the board along MP2's route, coming down on space 109 or 99.
+- **The Mansion** (`HlMansion`): passing its door (space 14) by day, the player can pay 10 coins to light its lamp,
+  which turns the board to night.
+- **The dance** (`hl_dance`): at night, passing the graveyard (space 19, the day Boo's place), the player can pay 10
+  coins for the ghosts' dance, which turns the board back to day.
+- **The Boos**: by day the Boo is at spaces 2 and 19, at night at 7 and 8 (MP2's two Boo tables); passing a place
+  it isn't at gives MP2's hint where it will be (`HlNoGhosts`).
+- **Big Boo** (`HlBigBoo`): passing his statue (space 21) at night, the player can pay 15 coins for him to steal
+  coins from every rival, with MP3's Boo's mash for each, or 150 coins for a Star from each rival who has one. By day
+  he sleeps, and says so.
+
+The night Whomp, Mr. I and Big Boo are MP2's models at MP2's size (Big Boo the Boo's, at twice its size).
+
 ## Board select
 
 Board select has a page for each game, MP1's first, flipped with L and R, and a window over the picture naming the
@@ -440,7 +470,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 
 | Variable | Effect |
 |---|---|
-| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it): `mp2-western-land` (1), `mp1-dk-jungle-adventure` (2), `mp1-peachs-birthday-cake` (3), `mp1-yoshis-tropical-island` (4), `mp2-pirate-land` (5) `mp1-warios-battle-canyon` (6), `mp2-space-land` (7) or `mp2-mystery-land` (8). |
+| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it): `mp2-western-land` (1), `mp1-dk-jungle-adventure` (2), `mp1-peachs-birthday-cake` (3), `mp1-yoshis-tropical-island` (4), `mp2-pirate-land` (5) `mp1-warios-battle-canyon` (6), `mp2-space-land` (7), `mp2-mystery-land` (8) or `mp2-horror-land` (9). |
 | `COMBINED_BOARD_START=<space>` | Every player starts one space before that space. |
 | `COMBINED_BOARD_KEY=1` | Everyone starts holding a Skeleton Key. |
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |
@@ -448,10 +478,11 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_BOMB=1` | The first player starts holding a Bowser Bomb, which goes off at the first round's end. |
 | `COMBINED_BOARD_BONUS=1` | MP3's Bonus on, so an MP2 board's hidden blocks are there. |
 | `COMBINED_BOARD_TOADS=1` | On an MP2 board, Bowser's Multiplying Toads' fake Toad at the Star place `COMBINED_BOARD_START` names, the Star at the next place in the order. |
+| `COMBINED_BOARD_NIGHT=1` | On Horror Land, the party starts at night, its day's two rounds past. |
 | `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus`, `nokoopa` and `noboo`, separated by spaces (`-event` turns the Event Block off). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing on an MP1 board, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_MP1_BLOCK=plus` | Every plain roll on an MP1 board that block, where the options have it: `plus`, `minus`, `speed`, `slow` or `warp`. |
-| `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr (27 an MP1 ! or Bowser space, 30 the Event Block hidden, 31 found, 32 a dice block rolled, 33 done, 34 the Event Block's Boo where MP1's own can't play, MP3's stand-in: player, rival, coins; 40 a scene in `guest_scene`; on Pirate Land 41 a Thwomp: its fork, the coins asked, the player's coins, then its fork, the answer (0 paid), the toll, and its space, -1 and whether it stood when it goes; 42 Sushi's ride: its space, the ride times 1000 plus the fee, the distance to its shore, then the space it put the player on; 43 a cannon: which, the players hit, the start; 44 a ? space: the space, the board's own it plays, the player; on an MP2 board 45 the fake Toad (Multiplying Toads, above); 46 an MP1 Boo place; 47 an MP1 board's Koopa at the start, 48 its Bowser's visit, 49 its Boo Bell: A board's own scenes, above; on Space Land 51 the countdown passed: its space, the passes left to fire (0: it fires), the player; 52 the beam: the players hit and those there without coins, then the players hit and the coins after; 53 the Patrol: its space, its trap, the coins, then its space, its trap, the answer; 54 the police car: the space landed on, the route (the road times 2 plus its trap), the player, then where it let the riders off, the riders, the trap; 55 a rider picked up: the player, the space, the step; 56 the hub's fork: its space, the way taken, the computer's way; on Mystery Land 57 a warp: the space it leaves, the zone, its warp space, then the space landed on, its path and place; 58 the curse: the shrine, the players cursed already (a bit each), the coins, then the shrine, the answer, the target (-1 none); 59 a cursed player's turn start: the player, the cursed players; 60 the UFO: the relic, the coins, then the relic, the space it set them down on and whether the ride went wrong). |
+| `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr (27 an MP1 ! or Bowser space, 30 the Event Block hidden, 31 found, 32 a dice block rolled, 33 done, 34 the Event Block's Boo where MP1's own can't play, MP3's stand-in: player, rival, coins; 40 a scene in `guest_scene`; on Pirate Land 41 a Thwomp: its fork, the coins asked, the player's coins, then its fork, the answer (0 paid), the toll, and its space, -1 and whether it stood when it goes; 42 Sushi's ride: its space, the ride times 1000 plus the fee, the distance to its shore, then the space it put the player on; 43 a cannon: which, the players hit, the start; 44 a ? space: the space, the board's own it plays, the player; on an MP2 board 45 the fake Toad (Multiplying Toads, above); 46 an MP1 Boo place; 47 an MP1 board's Koopa at the start, 48 its Bowser's visit, 49 its Boo Bell: A board's own scenes, above; on Space Land 51 the countdown passed: its space, the passes left to fire (0: it fires), the player; 52 the beam: the players hit and those there without coins, then the players hit and the coins after; 53 the Patrol: its space, its trap, the coins, then its space, its trap, the answer; 54 the police car: the space landed on, the route (the road times 2 plus its trap), the player, then where it let the riders off, the riders, the trap; 55 a rider picked up: the player, the space, the step; 56 the hub's fork: its space, the way taken, the computer's way; on Mystery Land 57 a warp: the space it leaves, the zone, its warp space, then the space landed on, its path and place; 58 the curse: the shrine, the players cursed already (a bit each), the coins, then the shrine, the answer, the target (-1 none); 59 a cursed player's turn start: the player, the cursed players; 60 the UFO: the relic, the coins, then the relic, the space it set them down on and whether the ride went wrong; on Horror Land 61 the time turning: its space (-3 at a round's end), the time before, the time after (the space's time alone when nothing turns); 62 a Whomp: its fork, the way blocked, its two ways (the first times 65536 plus the second), then its fork, the answer (0 paid), the coins after; 63 a Whomp moved by a pass: its space, the Whomp, the Whomps' byte after; 64 Mr. I: its space, the coins, the fee, then its space, the space it set the player down on, the space they are on; 65 the Mansion: its door, whether it is night, the coins, then its door, the answer, the time after; 66 the dance: its space, the coins, then its space, the answer, the time after; 67 Big Boo: his statue, whether it is night, the coins, then his statue, the choice (0 coins, 1 Stars, -1 none), the coins or Stars taken; 68 a Boo space without the Boo: its space, whether it is night, 0 from MP3's Boo event, 1 from MP2's hint; 69 a ? space: its space, the time, the player). |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
@@ -459,7 +490,7 @@ waiting players on space 53, on the track of Western Land's first station, for t
 DK's Jungle Adventure, `COMBINED_BOARD_START=116` with `COMBINED_BOARD_COINS=1` brings the players to the first Whomp.
 On Peach's Birthday Cake, `COMBINED_BOARD_START=12` with `COMBINED_BOARD_COINS=1` brings them among the plants' spaces
 with the coins to plant, `COMBINED_BOARD_START=81` to the lottery and `COMBINED_BOARD_START=80` to the star. On Yoshi's Tropical Island,
-`COMBINED_BOARD_START=72` brings them to the first Thwomp. On Pirate Land, `COMBINED_BOARD_START=120` with `COMBINED_BOARD_COINS=1` brings them to its first Thwomp, and with `COMBINED_BOARD_HAPPEN=1` a test's ? space plays the nearest of the board's own: `COMBINED_BOARD_START=1` Sushi's ride from space 3 and then the first cannon, `COMBINED_BOARD_START=29` the ride from 29, `COMBINED_BOARD_START=25` the second cannon. On Wario's Battle Canyon, `COMBINED_BOARD_START=101` brings them to the first cannon (with `COMBINED_BOARD_HAPPEN=1`, the ? space at 41 past its landing swaps the targets), `94` to Bowser's, and `89` with `COMBINED_BOARD_COINS=1` to the Fly Guy. On Space Land, `COMBINED_BOARD_START=69` with `COMBINED_BOARD_COINS=1` also starts the beam's countdown at 1 (a test's start there only), and puts the other players on space 68, on its path, so the first player past space 69 fires it at them; `COMBINED_BOARD_START=7` with `COMBINED_BOARD_COINS=1` brings them to the first Patrol, `COMBINED_BOARD_START=120` to the hub's fork and `COMBINED_BOARD_START=4` with `COMBINED_BOARD_KEY=1` to the first gate. On Mystery Land, `COMBINED_BOARD_START=105` with `COMBINED_BOARD_COINS=1` brings them to the first shrine's curse, `COMBINED_BOARD_START=103` with `COMBINED_BOARD_COINS=1` to the first relic's UFO, `COMBINED_BOARD_START=107` with `COMBINED_BOARD_KEY=1` to the first gate, and with `COMBINED_BOARD_HAPPEN=1` a test's ? space plays the nearest zone's warp. The board's load names its Boos', banks' and shops' spaces on
+`COMBINED_BOARD_START=72` brings them to the first Thwomp. On Pirate Land, `COMBINED_BOARD_START=120` with `COMBINED_BOARD_COINS=1` brings them to its first Thwomp, and with `COMBINED_BOARD_HAPPEN=1` a test's ? space plays the nearest of the board's own: `COMBINED_BOARD_START=1` Sushi's ride from space 3 and then the first cannon, `COMBINED_BOARD_START=29` the ride from 29, `COMBINED_BOARD_START=25` the second cannon. On Wario's Battle Canyon, `COMBINED_BOARD_START=101` brings them to the first cannon (with `COMBINED_BOARD_HAPPEN=1`, the ? space at 41 past its landing swaps the targets), `94` to Bowser's, and `89` with `COMBINED_BOARD_COINS=1` to the Fly Guy. On Space Land, `COMBINED_BOARD_START=69` with `COMBINED_BOARD_COINS=1` also starts the beam's countdown at 1 (a test's start there only), and puts the other players on space 68, on its path, so the first player past space 69 fires it at them; `COMBINED_BOARD_START=7` with `COMBINED_BOARD_COINS=1` brings them to the first Patrol, `COMBINED_BOARD_START=120` to the hub's fork and `COMBINED_BOARD_START=4` with `COMBINED_BOARD_KEY=1` to the first gate. On Mystery Land, `COMBINED_BOARD_START=105` with `COMBINED_BOARD_COINS=1` brings them to the first shrine's curse, `COMBINED_BOARD_START=103` with `COMBINED_BOARD_COINS=1` to the first relic's UFO, `COMBINED_BOARD_START=107` with `COMBINED_BOARD_KEY=1` to the first gate, and with `COMBINED_BOARD_HAPPEN=1` a test's ? space plays the nearest zone's warp. On Horror Land, `COMBINED_BOARD_START=4` with `COMBINED_BOARD_COINS=1` brings them to the first Whomp, `COMBINED_BOARD_START=1` to Mr. I, `COMBINED_BOARD_START=14` to the Mansion, `COMBINED_BOARD_START=2` to the day Boo, `COMBINED_BOARD_START=7` to the hint where the night Boo will be, and `COMBINED_BOARD_START=3` with `COMBINED_BOARD_KEY=1` to the first gate; with `COMBINED_BOARD_NIGHT=1`, `COMBINED_BOARD_START=21` brings them to Big Boo, `COMBINED_BOARD_START=19` to the dance and `COMBINED_BOARD_START=7` to the night Boo; `COMBINED_BOARD_START=24` with `COMBINED_BOARD_HAPPEN=1` turns the time at the first ? space. The board's load names its Boos', banks' and shops' spaces on
 stderr: `COMBINED_BOARD_START=175` with `COMBINED_BOARD_COINS=1` brings Western Land's players to its first Boo.
 In MP2's Chance Time a human player walks under the blocks with the stick and hits them in any order, so a test's
 keys must walk both ways (the keyboard's stick is WASD): A alone stops the first block and leaves the others spinning.
@@ -499,4 +530,6 @@ presses A (`docs/menus.md`).
   path, not MP2's sweep. MP2's voices (the hit players', the riders') aren't played.
 - Mystery Land's gates are MP3's event with no gate model of MP2's (spaces 101 and 82), as on Space Land. MP2's
   voices (the shrine's, the cursed player's) aren't played.
+- Horror Land plays no MP2 sounds of its own (the guest sounds' room is full) and keeps its day's music at night,
+  where MP2 plays a night song.
 - Pirate Land's splash when Sushi rises is only its sound: MP2's splash model draws as a grey square in MP3.
