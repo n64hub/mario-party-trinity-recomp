@@ -2736,11 +2736,22 @@ namespace {
                     }
                     heap_last = std::move(nodes);
                 }
+                static uint32_t watch[0x60]{};
+                static int watch_lines = 0;
+                for (int w = 0; w < 0x60; w++) {
+                    const uint32_t v = (uint32_t)MEM_W(w * 4, addr(0x801BC780));
+                    if (v != watch[w] && watch_lines < 1500) {
+                        watch_lines++;
+                        fprintf(stderr, "heap trace: frame %llu: watch %08X %08X -> %08X\n", (unsigned long long)frames[slot], 0x801BC780 + w * 4, watch[w], v);
+                    }
+                    watch[w] = v;
+                }
                 static const uint32_t globals[4] = {0x800F7190, 0x800F72A4, 0x800F72A8, 0x800F72AC};
+                static int global_lines = 0;
                 for (int g = 0; g < 4; g++) {
                     const uint32_t v = (uint32_t)MEM_W(0, addr(globals[g]));
-                    if (v != globals_last[g] && heap_lines < 600) {
-                        heap_lines++;
+                    if (v != globals_last[g] && global_lines < 200) {
+                        global_lines++;
                         fprintf(stderr, "heap trace: frame %llu: %08X = %08X\n", (unsigned long long)frames[slot], globals[g], v);
                         globals_last[g] = v;
                     }
