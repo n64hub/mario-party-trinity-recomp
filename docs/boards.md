@@ -82,7 +82,7 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 | 0x8F000F5C | `combined_board_sound(fx)`: MP3's sound effect that plays MP2's effect fx, -1 if it isn't merged. |
 
 0x8F000F58 is the roulette's test (`mp3-patches/roulette.c`), and 0x8F000F60 `combined_bowser_space(player)`, MP2's
-Bowser space played in MP2 (`src/combined.cpp`, beside Chance Time's 0x8F000F0C); 0x8F000F78 is `combined_mp1_options(set)`, MP1's options the party's setup shows (`mp3-patches/mp1_options.c`); 0x8F000F64 is `combined_mp1_scene(scene, player, changes, turns)`, one of MP1's own scenes played in MP1 from an MP1 board (`src/combined.cpp`, A board's own scenes below); 0x8F000F68 is
+Bowser space played in MP2 (`src/combined.cpp`, beside Chance Time's 0x8F000F0C); 0x8F000F78 is `combined_mp1_options(set)`, MP1's options the party's setup shows (`mp3-patches/mp1_options.c`); 0x8F000F64 is `combined_mp1_scene(scene, player, changes, turns)`, one of MP1's own scenes played in MP1 from an MP1 board (`src/combined.cpp`, A board's own scenes below); 0x8F000F70 is `combined_mp2_opening(changes)`, an MP2 board's party opening played in MP2 (The party's opening, below); 0x8F000F68 is
 `combined_menu_colour(game, form)` and 0x8F000F6C `combined_logo_tab(kind, dst, look, detail)`, the menus' look
 (`src/logos.cpp`, `docs/menus.md`); 0x8F000F70, 0x8F000F74 and 0x8F000F7C are free. 0x8F000F80, 0x8F000F84
 and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
@@ -112,6 +112,16 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   Toad (`MBGuideCreate`: the party's opening, the Star's map) is a board model in a camera of its own, made for 0.1. On
   a guest board its camera (`MBGuideCameraCreate`) stands back by the board's scale over 0.1. A model of MP3's put in a
   camera other than the board's needs the same.
+- **The party's opening.** MP3's (overlay `opboard`: the Millennium Star's welcome and the dice for the turn order,
+  over the host's background and badge, which it loads by the board's number) gives way to the guest game's own,
+  played in that game while MP3's screen stays black, as its scenes are (A board's own scenes, below): MP1's overlay
+  0x62 (the board's logo, Koopa's welcome, the dice) or MP2's 0x55 (the land's story, the dice), which MP2's 0x3D
+  plays after the board's event 1 has set its players up, as a new party of MP2's does. The patched process
+  (`func_80108B3C_opboard`, `mp3-patches/boards.c`) calls `combined_guest_opening` (`mp3-patches/chance_time.c`).
+  The guest's dice move its players' whole structs into the turn order; `guest_turn_order` (`src/combined.cpp`) says
+  whose each is by their characters, and the patch swaps MP3's `GwPlayer` entries the same way. MP3 gives its own 10
+  starting coins (MP2's opening gives them too, in MP2, and they don't come back). Where the guest isn't there to
+  play it, MP3's own opening plays.
 - **Paths.** `MERGE` and `SPLIT` become MP3 events (`GuestMerge`, `GuestFork`). A computer player's fork choice takes
   the shorter way to the star.
 - **Stars, Toads, Boos, bank, shop.** These use Chilly's routines at the guest's spaces. Its second Boo is made by
@@ -657,7 +667,7 @@ writing 11 (MP3's Boo Bell) into their first item slot once the board is up (`Gw
 its items at 0x18). A plan waits for
 MP1's scene by its overlay at 0x800F09F4 (0x01 Chance Time, 0x46 the Bowser space, 0x65 Boo, 0x60 Koopa, 0x45 Bowser,
 0x5F Koopa at the start, 0x48, 0x49, 0x4F, 0x53, 0x54, 0x5B and 0x57 Bowser's visits on DK's, Peach's, Yoshi's, Wario's, Luigi's,
-Magma Mountain's and Mario's boards, 0x59 and 0x5A Magma Mountain's roulettes);
+Magma Mountain's and Mario's boards, 0x59 and 0x5A Magma Mountain's roulettes, 0x62 the party's opening; MP2's is 0x55 at MP2's 0x800FA63C);
 Bowser's minigame stops at its explanation (0x6F) for Start twice, and MP1's Chance Time blocks, as MP2's, are hit by
 walking under them. On an MP1 board the party's setup asks MP1's options after Bonus: the plan steps down to OK and
 presses A (`docs/menus.md`).

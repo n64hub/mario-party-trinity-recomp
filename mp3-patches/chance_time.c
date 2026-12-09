@@ -3,7 +3,7 @@
 // Bowser space scene (its overlay 0x53), an MP2 board's Bowser space's, the same way (guest_scene_play). tools/build.sh adds
 // this file to MP3's patches for the combined program only. MP1's own scenes, an MP1 board's Chance Time, Bowser space,
 // Boo, the Event Block's Koopa and Bowser, Koopa at the start and Bowser's visits, are played in MP1 the same way
-// (combined_mp1_play).
+// (combined_mp1_play). So is a guest board's party opening, its own game's (combined_guest_opening).
 //
 // MP3's screen fades out, src/combined.cpp plays the scene in MP2 as it plays MP2's minigames (MP3's players, coins and
 // Stars in, the one who landed as the one on the space), and what it moved comes back as each player's change of coins
@@ -85,11 +85,17 @@ s32 combined_mp1_play(s32 overlay, s32 player) {
     return guest_scene_play(0x100 | overlay, player, 0);
 }
 
-// MP1's party opening (its overlay 0x62: the board's logo, Koopa's welcome, the dice blocks for the turn order), from
-// MP3's party opening's process (mp3-patches/boards.c) with MP3's screen black, which it leaves black: MP3's players
-// put in the turn order MP1's dice picked, GwPlayer's entries swapped as MP3's own opening swaps them. 0 if it was
-// not played, and nothing changed.
-s32 combined_mp1_opening(void) {
+// An MP2 board's party opening: MP2's own (its overlay 0x55: the land's story, the dice blocks for the turn order),
+// played in MP2. 0 if it was not played, else 0x100, with 0x2000 and the turn order in bits 16 + 2n (the MP3 player
+// now n-th). Its coins are left for MP3's opening to give: changes are 0.
+s32 combined_mp2_opening(s16* changes);
+__asm__(".globl combined_mp2_opening\n combined_mp2_opening = 0x8F000F70\n");
+
+// A guest board's party opening, its own game's (game 1 MP2's, 2 MP1's, as GuestBoard's): MP1's overlay 0x62 (the
+// board's logo, Koopa's welcome, the dice blocks for the turn order) or MP2's 0x55, from MP3's party opening's process
+// (mp3-patches/boards.c) with MP3's screen black, which it leaves black: MP3's players put in the turn order the guest's
+// dice picked, GwPlayer's entries swapped as MP3's own opening swaps them. 0 if it was not played, and nothing changed.
+s32 combined_guest_opening(s32 game) {
     s16 changes[8];
     s32 played, i, j, k, w, want, stars;
     s32 at[4]; // MP3's index, before, of the player at each place
@@ -97,7 +103,8 @@ s32 combined_mp1_opening(void) {
     u32* b;
     u32 t;
 
-    played = combined_mp1_scene(0x62, 0, changes, (GwSystem.current_turn << 8) | GwSystem.total_turns);
+    played = game == 2 ? combined_mp1_scene(0x62, 0, changes, (GwSystem.current_turn << 8) | GwSystem.total_turns)
+                       : combined_mp2_opening(changes);
     if (!played) {
         return 0;
     }

@@ -8822,11 +8822,12 @@ RECOMP_PATCH void MB1_Create(void) {
 
 // MP3's party opening (overlay opboard), its process: on a guest board, the board's own game's opening in place of
 // MP3's (the Millennium Star's welcome and dice over Chilly Waters' background, which opboard loads by the board's
-// number). MP1's (Koopa's, mp3-patches/chance_time.c's combined_mp1_opening) plays while MP3's screen stays black, puts
-// the players in the turn order its dice picked, and MP3 gives the 10 coins its own opening gives; then the same flag
+// number). MP1's (Koopa's welcome) or MP2's (the land's story), mp3-patches/chance_time.c's combined_guest_opening,
+// plays while MP3's screen stays black, puts the players in the turn order its dice picked, and MP3 gives the 10 coins
+// its own opening gives (MP2's gives them too, there, in MP2: they don't come back); then the same flag
 // as MP3's own tells opboard's watcher (func_80108C0C_opboard) to leave for the board. Where the guest's game is not
 // there to play it, MP3's own plays.
-s32 combined_mp1_opening(void);
+s32 combined_guest_opening(s32 game);
 void func_801066F0_opboard(void);
 void func_80107E58_opboard(void);
 
@@ -8835,7 +8836,7 @@ RECOMP_PATCH void func_80108B3C_opboard(void) {
     Process* p;
     s32 i;
 
-    if (g != NULL && g->game == GAME_MP1 && combined_mp1_opening()) {
+    if (g != NULL && (g->game == GAME_MP1 || g->game == GAME_MP2) && combined_guest_opening(g->game)) {
         for (i = 0; i < 4; i++) {
             MBPlayerCoinAdd(i, 10);
         }
