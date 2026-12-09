@@ -5401,6 +5401,10 @@ static void MlUfo(void) {
         HuVecCopy3F(&from, &me->coords);
         sl_walk(ml_ufo, &at, 60);
         pl_say(ML_ALIEN_SPEAKER, 0x6D0, 0);
+        // The camera held where they stand: following them, it would climb with them up the beam.
+        MBCameraFocusModeSet(2);
+        MBCameraFocusStaticPosSet(&at);
+        MBCameraPos3DSet(&at);
         guest_sound(0x3F4);
         ml_beam_down(&at);
         ml_beam_ride(me, 1);
