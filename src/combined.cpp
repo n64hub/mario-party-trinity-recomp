@@ -341,6 +341,11 @@ namespace {
         constexpr int32_t ROULETTE_COURSE = 0x59, ROULETTE_FORK = 0x5A;
         constexpr gpr ROULETTE_AT = addr(0x800ED154);    // s16, GwCommon's boardWork[0]
         constexpr gpr ROULETTE_WON = addr(0x800ED156);   // s16, boardWork[1]
+        // Eternal Star's: its ? spaces' happening (everyone back to its start), Bowser's visit (a Star, else 20 coins)
+        // and a star keeper's (20 coins for a dice duel: a Star won or one lost). The keeper's View map leaves with
+        // STAR_ES_MAP set (its own data, 0 as it loads), which MP3 shows and comes back from.
+        constexpr int32_t HAPPENING_ES = 0x5C, BOWSER_ES = 0x5D, STAR_ES = 0x5E;
+        constexpr gpr STAR_ES_MAP = addr(0x800F7DC8);
         constexpr gpr START_PASSES = addr(0x800ED192);   // s16, GwCommon's boardWork[31]: the start's passes, everyone's
         constexpr int FLAG_KOOPA_ALT = 0x2C;             // Koopa's other model and look, which MP1's boards clear
         constexpr int32_t BOARD_FIRST = 0x36;            // DK's Jungle Adventure's overlay, the others after it
@@ -3224,6 +3229,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             (int16_t)MEM_H(0, mp1::ROULETTE_WON) != 0) {
             minigame.outcome |= 0x800;
         }
+        if (minigame.id == mp1::STAR_ES && MEM_W(0, mp1::STAR_ES_MAP) != 0) minigame.outcome |= 0x1000;
         set_flag(rdram, mp1::FEATURE_FLAGS, mp1::FLAG_BOWSER_CHANCE_TIME, false);
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X over after %.1f s, %ld frames, on to 0x%02X\n", seconds(),
             minigame.id, ms_since(mark) / 1000, frames[mp1::SLOT] - mark_frame, to);
@@ -3799,10 +3805,11 @@ extern "C" void combined_bowser_space(uint8_t* rdram, recomp_context* ctx) {
 // mp3-patches/chance_time.c's native: one of an MP1 board's own scenes, played in MP1 (play_guest_scene, mp1_goto_hook).
 // combined_mp1_scene(scene, player, changes, turns): scene MP1's overlay (mp1::CHANCE_TIME, BOWSER_SPACE, BOO, KOOPA,
 // BOWSER, KOOPA_START, BOWSER_DK, BOWSER_PEACH, BOWSER_YOSHI, BOWSER_WARIO, BOWSER_LUIGI, BOWSER_MAGMA, BOWSER_MARIO,
-// ROULETTE_COURSE, ROULETTE_FORK), player the one on the space, turns the turn << 8 | the party's turns, with the
-// start's passes << 16 (KOOPA_START's count; for a roulette, its fork, ROULETTE_AT). 0 if it was not played (no MP1, or
-// not on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance Time, 0x400 with the minigame's MP1 ID in the
-// low byte where it went on to a minigame, and 0x800 where a roulette's result was not 0 (ROULETTE_WON).
+// ROULETTE_COURSE, ROULETTE_FORK, HAPPENING_ES, BOWSER_ES, STAR_ES), player the one on the space, turns the turn << 8 |
+// the party's turns, with the start's passes << 16 (KOOPA_START's count; for a roulette, its fork, ROULETTE_AT). 0 if
+// it was not played (no MP1, or not on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance
+// Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame, 0x800 where a roulette's result
+// was not 0 (ROULETTE_WON), and 0x1000 where Eternal Star's keeper was asked for the map (STAR_ES_MAP).
 extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 0;
 #if COMBINED_WITH_MP1
@@ -3815,7 +3822,8 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
         overlay == mp1::BOWSER_WARIO || overlay == mp1::BOWSER_LUIGI || overlay == mp1::BOWSER_MAGMA ||
         overlay == mp1::BOWSER_MARIO ?
         "MP1's Bowser's visit" : overlay == mp1::ROULETTE_COURSE ? "MP1's course roulette" :
-        overlay == mp1::ROULETTE_FORK ? "MP1's shortcut roulette" : nullptr;
+        overlay == mp1::ROULETTE_FORK ? "MP1's shortcut roulette" : overlay == mp1::BOWSER_ES ? "MP1's Bowser's visit" :
+        overlay == mp1::HAPPENING_ES ? "MP1's happening" : overlay == mp1::STAR_ES ? "MP1's star keeper" : nullptr;
     if (board < 0 || name == nullptr) {
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X: not on an MP1 board (%d)\n", seconds(), overlay, board);
         return;
