@@ -4994,10 +4994,12 @@ static const s16 ml_shrine_face[2] = { 83, 87 };
 static const s16 ml_relic[2] = { 103, 109 };
 static const s16 ml_relic_pad[2] = { 89, 88 };
 
+// The event models are MP2's, drawn at its size: MP3 draws a board model at a tenth of its scale as MP2 does, so an
+// offset from a player (the cloud's height, the beam's drop, a ride into it) is MP2's own; a distance on the board is
+// WL_UNIT times it.
 static Object* ml_cloud[4]; // the curse over each cursed player (MP2's 0x8A)
-static Object* ml_ufo;      // the UFO (0x89)
+static Object* ml_ufo;      // the UFO's shadow (0x89, MP2's ufo_kage: MP2 never shows the saucer itself)
 static Object* ml_beam;     // its beam (0x8B)
-static s32 ml_cloud_follow;
 
 static void ml_size(Object* o, f32 s) {
     o->scale.x = s;
@@ -5025,7 +5027,7 @@ static void ml_cloud_mover(void) {
 
             if (o != NULL && (ML_CURSED >> p & 1)) {
                 o->coords.x = GwPlayer[p].player_obj->coords.x;
-                o->coords.y = GwPlayer[p].player_obj->coords.y + 20.0f * WL_UNIT;
+                o->coords.y = GwPlayer[p].player_obj->coords.y + 20.0f;
                 o->coords.z = GwPlayer[p].player_obj->coords.z;
             }
         }
@@ -5043,7 +5045,7 @@ static void ml_cloud_show(s32 p, s32 up) {
     if (up) {
         ml_size(o, 0.0f);
         o->coords.x = GwPlayer[p].player_obj->coords.x;
-        o->coords.y = GwPlayer[p].player_obj->coords.y + 20.0f * WL_UNIT;
+        o->coords.y = GwPlayer[p].player_obj->coords.y + 20.0f;
         o->coords.z = GwPlayer[p].player_obj->coords.z;
         MBModelDispOn(o);
     }
@@ -5309,7 +5311,7 @@ static void ml_beam_down(Vec* at) {
     ml_beam->scale.y = 1.5f;
     MBModelDispOn(ml_beam);
     for (k = 100; k >= 0; k -= 10) {
-        ml_beam->coords.y = at->y + k * WL_UNIT;
+        ml_beam->coords.y = at->y + k;
         HuPrcVSleep();
     }
     for (k = 2; k < 30; k++) {
@@ -5328,7 +5330,7 @@ static void ml_beam_up(Vec* at) {
         HuPrcVSleep();
     }
     for (k = 0; k <= 100; k += 10) {
-        ml_beam->coords.y = at->y + k * WL_UNIT;
+        ml_beam->coords.y = at->y + k;
         HuPrcVSleep();
     }
     MBModelDispOff(ml_beam);
@@ -5347,7 +5349,7 @@ static void ml_beam_ride(Object* me, s32 up) {
         me->scale.x = size.x * (1.0f - t);
         me->scale.y = size.y * (1.0f + t);
         me->scale.z = size.z * (1.0f - t);
-        me->coords.y = y + (up ? k + 1 : -(k + 1)) * 6.0f * WL_UNIT;
+        me->coords.y = y + (up ? k + 1 : -(k + 1)) * 6.0f;
         HuPrcVSleep();
     }
     HuVecCopy3F(&me->scale, &size);
@@ -5419,7 +5421,7 @@ static void MlUfo(void) {
             guest_sound(0x3F4);
             ml_beam_down(&at);
             HuVecCopy3F(&me->coords, &at);
-            me->coords.y += 90.0f * WL_UNIT;
+            me->coords.y += 90.0f;
             wl_player_shown(cur, 1);
             ml_beam_ride(me, 0);
             HuVecCopy3F(&me->coords, land);
@@ -5480,22 +5482,6 @@ static void ml_happening(void) {
     ml_warp(zone);
 }
 
-static void ml_debug_models(void) { // DEBUG
-    static const s16 ids[4] = { 0x84, 0x89, 0x8A, 0x8B }; // DEBUG
-    Object* o[4]; // DEBUG
-    s32 i; // DEBUG
-    for (i = 0; i < 4; i++) o[i] = guest_model(ids[i]); // DEBUG
-    while (1) { // DEBUG
-        for (i = 0; i < 4; i++) if (o[i] != NULL) { // DEBUG
-            HuVecCopy3F(&o[i]->coords, &GwPlayer[0].player_obj->coords); // DEBUG
-            o[i]->coords.x += (i * 2 - 3) * 40.0f; // DEBUG
-            o[i]->coords.z += 60.0f; // DEBUG
-            MBModelDispOn(o[i]); // DEBUG
-        } // DEBUG
-        HuPrcVSleep(); // DEBUG
-    } // DEBUG
-} // DEBUG
-
 static void mystery_land_setup(GuestBoard* g) {
     s32 p;
 
@@ -5518,7 +5504,6 @@ static void mystery_land_setup(GuestBoard* g) {
         MBModelDispOff(ml_beam);
     }
     omAddPrcObj(ml_cloud_mover, 0x4800, 0, 0);
-    omAddPrcObj(ml_debug_models, 0x4800, 0, 0); // DEBUG
     guest_happening = ml_happening;
     combined_board_trace(13, ML_CURSED, ml_cloud[0] != NULL && ml_ufo != NULL, ml_beam != NULL);
 }
