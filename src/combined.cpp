@@ -330,9 +330,10 @@ namespace {
         constexpr int32_t CHANCE_TIME = 0x01, BOWSER_SPACE = 0x46, BOO = 0x65, KOOPA = 0x60, BOWSER = 0x45;
         // Koopa at the start (its first pass and every tenth: 10 coins, or 10 for every ten passes, at most 50, by
         // START_PASSES), and Bowser's visits: DK's (10 coins), Peach's detour's (20), Yoshi's island's (30), Wario's
-        // cannon's (20), Mario's castle top's (40: the scene is Toad's or Bowser's by CASTLE_TOP, Bowser's here).
+        // cannon's (20), Luigi's (20), Mario's castle top's (40: the scene is Toad's or Bowser's by CASTLE_TOP,
+        // Bowser's here).
         constexpr int32_t KOOPA_START = 0x5F, BOWSER_DK = 0x48, BOWSER_PEACH = 0x49, BOWSER_YOSHI = 0x4F,
-            BOWSER_WARIO = 0x53, BOWSER_MARIO = 0x57;
+            BOWSER_WARIO = 0x53, BOWSER_LUIGI = 0x54, BOWSER_MARIO = 0x57;
         constexpr gpr CASTLE_TOP = addr(0x800ED154);     // s16, GwCommon's boardWork[0]: Mario's castle's, 1 Bowser
         constexpr gpr START_PASSES = addr(0x800ED192);   // s16, GwCommon's boardWork[31]: the start's passes, everyone's
         constexpr int FLAG_KOOPA_ALT = 0x2C;             // Koopa's other model and look, which MP1's boards clear
@@ -341,6 +342,11 @@ namespace {
         constexpr gpr MINIGAME_ID = addr(0x800ED5DE);    // s16, GwSystem's unk_1E: the explanation's minigame
         constexpr gpr SKIP_EXPLANATION = addr(0x800ED5E3); // s8, GwSystem's minigameExplanation: 1 skips it
         constexpr gpr CURRENT_PLAYER = addr(0x800ED5DC); // s16, GwSystem's curPlayerIndex
+        // Its sound set, s16 each: 1 the title's (an FX table of 0xA5 sounds, for 0x61, 0x63 to 0x68 and 0x81), 0 the
+        // main one (mp1_voices::COUNT). omOvlGotoEx sets SOUND_SET for the overlay it goes to (func_8005E044), and the
+        // overlay change (func_8005E3FC) reloads MP1's sounds by it (func_80060AF0) when it differs from
+        // SOUND_SET_LOADED. The boot (src/engine/gameman.c) loads the title's and sets both to 1 itself after its first trip.
+        constexpr gpr SOUND_SET = addr(0x800C599E), SOUND_SET_LOADED = addr(0x800C59A0);
         // GwCommon.mgRecord[8] (lib/marioparty's src/59E80.c; the defaults in src/engine/gameman.c): 0 Bobsled Run, 1-2
         // Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's (not a minigame's), 5-7 Bumper Ball Maze 1-3.
         constexpr gpr RECORDS = addr(0x800ED102);
@@ -2352,6 +2358,12 @@ namespace {
     enum class Guest { Off, Booting, Parked, Playing };
     Guest mp2_state = Guest::Off;
     Guest mp1_state = Guest::Off;
+    // MP1 sent on from its boot's trip, parked there (mp1_goto_hook), where it set its sound set for where it went, and
+    // its boot then set the title's over it (mp1::SOUND_SET): put back by MP1's next frame, before its overlay change
+    // reloads its sounds. Else a scene plays with the title's FX table and its sounds past that table's end do not
+    // play: Bowser's visit on Luigi's Engine Room (0x54) keeps the handle of its sound 0xD7, -1 then, and fades it at
+    // its end, which writes before MP1's sound slots, over its heap's next block, and MP1 crashed in its fade-out.
+    bool mp1_boot_sound_set = false;
     // The MP3 character (Waluigi, Daisy) each MP2 character's slot is played by in the minigame, -1 none.
     int stand_in[mp2::CHARACTERS]{ -1, -1, -1, -1, -1, -1 };
     const char* const mp3_names[] = { "MARIO", "LUIGI", "PEACH", "YOSHI", "WARIO", "DK", "WALUIGI", "DAISY" };
@@ -2678,6 +2690,12 @@ namespace {
         }
 #if COMBINED_WITH_MP1
         if (slot == mp1::SLOT) {
+            if (mp1_boot_sound_set && mp1_state == Guest::Playing && MEM_H(0, mp1::SOUND_SET) == 1) {
+                // Where MP1 went from its boot's trip is never the title's (a scene or an explanation): the main set.
+                mp1_boot_sound_set = false;
+                MEM_H(0, mp1::SOUND_SET) = 0;
+                fprintf(stderr, "[combined] %.3f s: MP1's sounds the main set's, not the title's its boot set\n", seconds());
+            }
             mp1_voices::apply(rdram);
         }
 #endif
@@ -3224,6 +3242,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         return;
     }
 
+    mp1_boot_sound_set = mp1_state == Guest::Booting;
     mp1_state = Guest::Parked;
     switch_slot(rdram, 0, "MP1 parked");
 
@@ -3765,7 +3784,7 @@ extern "C" void combined_bowser_space(uint8_t* rdram, recomp_context* ctx) {
 
 // mp3-patches/chance_time.c's native: one of an MP1 board's own scenes, played in MP1 (play_guest_scene, mp1_goto_hook).
 // combined_mp1_scene(scene, player, changes, turns): scene MP1's overlay (mp1::CHANCE_TIME, BOWSER_SPACE, BOO, KOOPA,
-// BOWSER, KOOPA_START, BOWSER_DK, BOWSER_PEACH, BOWSER_YOSHI, BOWSER_WARIO, BOWSER_MARIO), player the one on the space, turns the turn << 8 | the
+// BOWSER, KOOPA_START, BOWSER_DK, BOWSER_PEACH, BOWSER_YOSHI, BOWSER_WARIO, BOWSER_LUIGI, BOWSER_MARIO), player the one on the space, turns the turn << 8 | the
 // party's turns, with the start's passes << 16 (KOOPA_START's count). 0 if it was not played (no MP1, or not
 // on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance Time and 0x400 with the minigame's
 // MP1 ID in the low byte where it went on to a minigame.
@@ -3778,7 +3797,7 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
         "MP1's Bowser space" : overlay == mp1::BOO ? "MP1's Boo" : overlay == mp1::KOOPA ? "MP1's Koopa" :
         overlay == mp1::BOWSER ? "MP1's Bowser" : overlay == mp1::KOOPA_START ? "MP1's Koopa at the start" :
         overlay == mp1::BOWSER_DK || overlay == mp1::BOWSER_PEACH || overlay == mp1::BOWSER_YOSHI ||
-        overlay == mp1::BOWSER_WARIO || overlay == mp1::BOWSER_MARIO ?
+        overlay == mp1::BOWSER_WARIO || overlay == mp1::BOWSER_LUIGI || overlay == mp1::BOWSER_MARIO ?
         "MP1's Bowser's visit" : nullptr;
     if (board < 0 || name == nullptr) {
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X: not on an MP1 board (%d)\n", seconds(), overlay, board);

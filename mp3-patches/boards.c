@@ -1105,15 +1105,17 @@ static void GuestMp1BooBell(void) {
 }
 
 // MP1's Bowser's visits, as a player passes his place (DK's, its space 130; Peach's, 85 on the lottery's detour; Yoshi's,
-// the island's place the star isn't at, YtiPlace; Wario's, his cannon at 94, WbcBowser; Mario's castle's top while he
-// stands there, MrcTop): MP1's own scene of each (its overlay 0x48, 0x49, 0x4F, 0x53 or 0x57), played in MP1
-// (mp3-patches/chance_time.c), MP1's way: he takes 10 coins (DK's), 20 (Peach's and Wario's), 30 (Yoshi's) or 40
-// (Mario's), all of them where the player has fewer, none where none. Nothing where MP1 isn't there. Traced (48: the space, the player, the
+// the island's place the star isn't at, YtiPlace; Wario's, his cannon at 94, WbcBowser; Luigi's, its space 96;
+// Mario's castle's top while he stands there, MrcTop): MP1's own scene of each (its overlay 0x48, 0x49, 0x4F, 0x53,
+// 0x54 or 0x57), played in MP1 (mp3-patches/chance_time.c), MP1's way: he takes 10 coins (DK's), 20 (Peach's,
+// Wario's and Luigi's), 30 (Yoshi's) or 40 (Mario's), all of them where the player has fewer, none where none.
+// Nothing where MP1 isn't there. Traced (48: the space, the player, the
 // scene << 12 | what it returned).
 #define MP1_SCENE_BOWSER_DK 0x48
 #define MP1_SCENE_BOWSER_PEACH 0x49
 #define MP1_SCENE_BOWSER_YOSHI 0x4F
 #define MP1_SCENE_BOWSER_WARIO 0x53
+#define MP1_SCENE_BOWSER_LUIGI 0x54
 #define MP1_SCENE_BOWSER_MARIO 0x57
 
 static void mp1_bowser_visit(s32 scene) {
@@ -1128,6 +1130,10 @@ static void GuestMp1BowserDk(void) {
 
 static void GuestMp1BowserPeach(void) {
     mp1_bowser_visit(MP1_SCENE_BOWSER_PEACH);
+}
+
+static void GuestMp1BowserLuigi(void) {
+    mp1_bowser_visit(MP1_SCENE_BOWSER_LUIGI);
 }
 
 // ---- MP2's lines on an MP2 board, for what MP3's code plays there with MP2's rules: Boo and the duel.
@@ -4117,6 +4123,261 @@ static void wario_setup(GuestBoard* g) {
     combined_board_trace(13, WBC_STATE, wbc_barrel[0] != NULL, wbc_fly_guy != NULL);
 }
 
+// ---- Luigi's Engine Room's own (MP1's overlay at 0x24C390, its board's): eleven doors, red and blue, one colour shut
+// and the other open, which turn over at each round's start from the second round on, at three of its ? spaces, and
+// for 20 coins at its two door switches (spaces 0x71 and 0x6D); the ways at five of its forks that the doors open and
+// shut; its pipes, which take a player under the board to space 0x62; and its steam (its other two ? spaces), which
+// blows the lander up onto the upper path. MP1's as MP3 code on MP3's rules, their text MP1's own. Its Koopa (a coin
+// bonus at the start, GuestMp1Koopa), its Boo (GuestMp1Boo) and Bowser's visit (passing space 0x60,
+// GuestMp1BowserLuigi) are MP1's own. Traced 61-65.
+//
+// The doors are MP1's door state's low bit (MP1 counts the turnovers from 1), kept flipped in boardData's byte 16 so
+// the party's cleared byte is MP1's start: the red doors shut, the blue open.
+#define LUIGI_ENGINE 10 // its boards[] number (src/boards.cpp)
+#define LUIGI_UNIT 5.0f
+#define LUIGI_DOORS ((u8)GwSystem.boardData.bytes[16] & 1) // the colour shut: 0 red, 1 blue
+#define LUIGI_DOOR_COUNT 11
+#define LUIGI_DOORS_SEEN 0x67 // where the camera looks at the doors from (MP1's)
+#define LUIGI_PIPE_OUT 0x62   // the pipes' end, the start of path 5
+#define LUIGI_PIPE_PATH 5
+#define LUIGI_STEAM_PATH 4    // the steam's: its ? space 0x3E blows the lander to its first space, 0x3D to its second
+
+// Each door's space, colour (0 red, model 0x77; 1 blue, model 0x33) and turn (MP1's D_800F9574, 9590, 95A8).
+static const s16 luigi_door_at[LUIGI_DOOR_COUNT] = { 0x4A, 0x4C, 0x4B, 0x4D, 0x4E, 0x4F, 0x50, 0x52, 0x53, 0x55, 0x56 };
+static const s8 luigi_door_colour[LUIGI_DOOR_COUNT] = { 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 1 };
+static const s16 luigi_door_yaw[LUIGI_DOOR_COUNT] = { 90, 0, 90, 0, 90, 90, 90, 90, 90, 0, 90 };
+
+static Object* luigi_door[LUIGI_DOOR_COUNT];
+static f32 luigi_door_full[LUIGI_DOOR_COUNT];
+
+static s32 luigi_shut(s32 d) {
+    return luigi_door_colour[d] == LUIGI_DOORS;
+}
+
+// A door's height: whole shut, a tenth open (MP1's).
+static f32 luigi_door_height(s32 d) {
+    return luigi_door_full[d] * (luigi_shut(d) ? 1.0f : 0.1f);
+}
+
+// The doors turn over: those shut open and those open shut, over ten frames, and MP1's message says which.
+static void luigi_doors_switch(void) {
+    f32 from[LUIGI_DOOR_COUNT];
+    s32 d;
+    s32 k;
+
+    GwSystem.boardData.bytes[16] ^= 1;
+    for (d = 0; d < LUIGI_DOOR_COUNT; d++) {
+        from[d] = luigi_door[d] != NULL ? luigi_door[d]->scale.y : 0.0f;
+    }
+    HuAudFXPlay(0xB2);
+    for (k = 1; k <= 10; k++) {
+        for (d = 0; d < LUIGI_DOOR_COUNT; d++) {
+            if (luigi_door[d] != NULL) {
+                luigi_door[d]->scale.y = from[d] + (luigi_door_height(d) - from[d]) * k / 10.0f;
+            }
+        }
+        HuPrcVSleep();
+    }
+    HuAudFXPlay(0xAC);
+    HuPrcSleep(12);
+    wl_say(-1, LUIGI_DOORS ? 0x1DF : 0x1E0); // "Blue Doors closed, Red Doors opened", or the other way
+    HuPrcSleep(5);
+}
+
+// The board's view cut to nothing and back (1063F0.c): a new round's MBStart cuts it (the scissor's sides together),
+// and the first turn's start slides it open.
+void func_800F27D0_shared_board(void);
+void func_800F2834_shared_board(void);
+
+// The turnover shown: the camera on the doors, then back on the current player (why: 0 the round's start, 1 a ?
+// space, 2 a door switch paid).
+static void luigi_doors_show(s32 why) {
+    s32 cur = GwSystem.current_player_index;
+
+    wl_fade_out();
+    if (why == 0) {
+        func_800F27D0_shared_board(); // the view open (combined_round_start)
+    }
+    MBCameraFocusModeSet(4);
+    MBCameraFocusVecSet(wl_space(LUIGI_DOORS_SEEN));
+    MBCameraPos3DSet(wl_space(LUIGI_DOORS_SEEN));
+    HuPrcSleep(5);
+    wl_fade_in();
+    HuPrcSleep(10);
+    luigi_doors_switch();
+    combined_board_trace(70, why, LUIGI_DOORS, MBMasuCurGet());
+    wl_fade_out();
+    if (why == 0) {
+        func_800F2834_shared_board(); // cut again, for the turn's start to open
+    }
+    if (cur >= 0 && cur < 4) {
+        wl_camera_back();
+    }
+    wl_fade_in();
+}
+
+// MP3's round start (MBMasuEventCall(-2, 7), mp3-patches/bowser_bomb.c): from the second round on, the doors turn over,
+// as MP1's turn-start event turns them (its flag 0x4F skips the first). MBStart has cut the board's view to nothing
+// here, so only the status boxes and messages would show: the view is opened for the turnover and cut again after it,
+// for the turn's start to slide it open as it does.
+void combined_round_start(void) {
+    if (guest_board() == NULL || guest_read != LUIGI_ENGINE || GwSystem.current_turn <= 1) {
+        return;
+    }
+    while (WipeStatGet() != 0) {
+        HuPrcVSleep();
+    }
+    luigi_doors_show(0);
+}
+
+// A fork the doors decide (passed; MP1's D_800F9D30 lists the doors' states, of which these read their own):
+// at 0x6B the way down to the pipe (path 1) is open with door 3; at 0x68 path 2 with door 5, else path 6; at 0x6A path
+// 3 with door 7; at 0x6F path 14 with door 9, else path 15; at 0x67 the player picks path 13 or 11 with door 0, else
+// path 7. A door's way is the one through it: open, it is taken.
+static void LuigiDoorWay(void) {
+    s16 space = MBMasuCurGet();
+    s32 path = -1;
+
+    switch (space) {
+        case 0x6B:
+            path = luigi_shut(3) ? -1 : 1;
+            break;
+        case 0x68:
+            path = luigi_shut(5) ? 6 : 2;
+            break;
+        case 0x6A:
+            path = luigi_shut(7) ? -1 : 3;
+            break;
+        case 0x6F:
+            path = luigi_shut(9) ? 0xF : 0xE;
+            break;
+        case 0x67:
+            path = luigi_shut(0) ? 7 : -2;
+            break;
+    }
+    combined_board_trace(71, space, LUIGI_DOORS, path);
+    if (path == -2) {
+        guest_choose(0xD, 0xB);
+    } else if (path >= 0) {
+        MBMoveNextMasuSet(-1, path, 0);
+    }
+}
+
+// The fork at 0x6E (passed): the player's pick, path 9 or 10.
+static void LuigiFork(void) {
+    combined_board_trace(71, MBMasuCurGet(), LUIGI_DOORS, -2);
+    guest_choose(9, 0xA);
+}
+
+// A pipe (passed; spaces 0x63 to 0x66, under the board): the player sinks into it and comes up out of the one at 0x62,
+// the walk going on along path 5.
+static void LuigiPipe(void) {
+    s32 cur = GwSystem.current_player_index;
+    Object* o;
+    Vec* out = wl_space(LUIGI_PIPE_OUT);
+    s32 k;
+
+    if (cur >= 4) {
+        return;
+    }
+    o = GwPlayer[cur].player_obj;
+    combined_board_trace(72, MBMasuCurGet(), cur, LUIGI_PIPE_OUT);
+    HuAudFXPlay(0xB2);
+    for (k = 0; k < 20; k++) {
+        o->coords.y -= 2.0f * LUIGI_UNIT;
+        HuPrcVSleep();
+    }
+    wl_fade_out();
+    o->coords.x = out->x;
+    o->coords.y = out->y - 40.0f * LUIGI_UNIT;
+    o->coords.z = out->z;
+    MBMoveMasuSet(cur, LUIGI_PIPE_PATH, 0);
+    wl_camera_back();
+    wl_fade_in();
+    for (k = 0; k < 20; k++) {
+        o->coords.y += 2.0f * LUIGI_UNIT;
+        HuPrcVSleep();
+    }
+    HuVecCopy3F(&o->coords, out);
+}
+
+// A door switch (passed; spaces 0x71 and 0x6D, facing the switch at 0x57 or 0x54): 20 coins to turn the doors over.
+// MP1's "See Map" answer shows the map and asks again; a computer player pays one time in two.
+static void LuigiDoorSwitch(void) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    s16 space = MBMasuCurGet();
+    s32 answer = -1;
+
+    if (cur >= 4) {
+        return;
+    }
+    dk_turn_to(space == 0x71 ? 0x57 : 0x54);
+    if (me->coin < 20) {
+        wl_say(-1, 0x1D8);
+    } else {
+        answer = wl_ask(-1, 0x1D5, MBRand(2.0f) != 0);
+        if (answer != 0) {
+            wl_say(-1, 0x1D7);
+        } else {
+            MBCoinChangeCreate(cur, -20);
+            MBCoinTakeCreate(cur, -20);
+            HuPrcSleep(30);
+            wl_say(-1, 0x1D6);
+        }
+    }
+    combined_board_trace(73, space, me->coin, answer);
+    if (answer == 0) {
+        luigi_doors_show(2);
+    }
+    dk_turn_back();
+}
+
+// The steam (its ? spaces 0x3E and 0x3D, landed on): it blows the lander up onto the steam's path, its first space
+// or its second, where the player stands; every other ? space turns the doors over.
+static void luigi_happening(void) {
+    s16 space = MBMasuCurGet();
+    s32 cur = GwSystem.current_player_index;
+    Object* o;
+    s32 i;
+    s16 to;
+
+    if ((space != 0x3E && space != 0x3D) || cur >= 4) {
+        luigi_doors_show(1);
+        return;
+    }
+    o = GwPlayer[cur].player_obj;
+    i = space == 0x3E ? 0 : 1;
+    to = MBMasuLinkMasuIdGet(LUIGI_STEAM_PATH, i);
+    combined_board_trace(74, space, cur, to);
+    MBCameraFocusModeSet(4);
+    MBCameraFocusVecSet(&o->coords);
+    HuAudFXPlay(0xB2);
+    HuPrcSleep(10);
+    wl_jump(o, wl_space(to), 30, 60.0f * LUIGI_UNIT);
+    HuAudFXPlay(0xAC);
+    MBMoveMasuSet(cur, LUIGI_STEAM_PATH, i);
+    MBPlayerPosFixSet(cur, 0);
+    HuPrcSleep(20);
+    wl_camera_back();
+}
+
+static void luigi_setup(GuestBoard* g) {
+    s32 d;
+
+    for (d = 0; d < LUIGI_DOOR_COUNT; d++) {
+        luigi_door[d] = guest_model(luigi_door_colour[d] ? 0x33 : 0x77);
+        luigi_door_full[d] = luigi_door[d] != NULL ? luigi_door[d]->scale.y : 0.0f;
+        if (luigi_door[d] != NULL) {
+            HuVecCopy3F(&luigi_door[d]->coords, wl_space(luigi_door_at[d]));
+            luigi_door[d]->rot.y = luigi_door_yaw[d];
+            luigi_door[d]->scale.y = luigi_door_height(d);
+        }
+    }
+    guest_happening = luigi_happening;
+    combined_board_trace(13, LUIGI_DOORS, luigi_door[0] != NULL, luigi_door[1] != NULL);
+}
+
 // ---- Pirate Land's own (MP2's overlay 0x41, its board's): two Thwomps, each at a fork it guards, which a player passes
 // paying more than its toll (the toll then what was paid); Sushi the shark's ride, landing on one of three spaces, to
 // the next; and its ? spaces' happening, by the space: the pirates' cannons, firing at whoever stands along the shore
@@ -6118,7 +6379,7 @@ static void horror_land_setup(GuestBoard* g) {
 // and Bowser. MP1's as MP3 code on MP3's rules. Its Koopa (a coin bonus at the start, GuestMp1Koopa), its Boo and
 // Bowser at the top (MP1's overlay 0x57, mp1_bowser_visit) are MP1's own. Toad is the star's guide MP3 puts at his stand
 // (MB1_StarGuideCreate's), hidden while Bowser is there.
-#define MARIO_CASTLE 10 // its boards[] number (src/boards.cpp)
+#define MARIO_CASTLE 11 // its boards[] number (src/boards.cpp)
 #define MRC_UNIT 5.0f
 // Who is at the top: 1 Bowser, MP1's GwCommon 0x54, which starts at 0 (Toad). Kept in boardData (cleared at the
 // party's start; Chilly uses [0] to [3], Western Land [16], DK [17]).
@@ -6178,7 +6439,7 @@ static void mrc_swap(s32 shown) {
     Vec in_scale;
     s32 k;
 
-    combined_board_trace(71, MBMasuCurGet(), MRC_BOWSER, shown);
+    combined_board_trace(76, MBMasuCurGet(), MRC_BOWSER, shown);
     if (!shown || out == NULL || in == NULL) {
         GwSystem.boardData.bytes[14] ^= 1;
         mrc_stand_set();
@@ -6298,7 +6559,7 @@ static void MrcTop(void) {
     if (cur >= 4) {
         return;
     }
-    combined_board_trace(70, MBMasuCurGet(), bowser, GwPlayer[cur].coin);
+    combined_board_trace(75, MBMasuCurGet(), bowser, GwPlayer[cur].coin);
     HuAudFXPlay(MRC_JUMP_SOUND);
     wl_jump(o, foot, 12, 10.0f * MRC_UNIT);
     HuPrcSleep(10);
@@ -6337,7 +6598,7 @@ static void MrcTop(void) {
         D_800D530C_main = leave;
         D_80105664_shared_board = next;
     }
-    combined_board_trace(70, MBMasuCurGet(), MRC_BOWSER, GwPlayer[cur].coin);
+    combined_board_trace(75, MBMasuCurGet(), MRC_BOWSER, GwPlayer[cur].coin);
 }
 
 // The swap (every ? space's, landed on), with no words, as MP1's.
@@ -6511,6 +6772,27 @@ static void (*guest_own_event(u32 fn))(void) {
             case 0x800F8D48:
                 return WbcFlyGuy;
             case 0x800F9630: // Koopa at the start (space 88; 0x800F9560 after the camera)
+                return GuestMp1Koopa;
+        }
+    }
+    if (guest_read == LUIGI_ENGINE) {
+        // Its door switches' second routine (MP1's turnover after the payment) is LuigiDoorSwitch's own.
+        switch (fn) {
+            case 0x800F7E70:
+                return LuigiFork;
+            case 0x800F7F78:
+            case 0x800F8138:
+            case 0x800F817C:
+            case 0x800F81C8:
+            case 0x800F820C:
+                return LuigiDoorWay;
+            case 0x800F8258:
+                return LuigiPipe;
+            case 0x800F8E94:
+                return LuigiDoorSwitch;
+            case 0x800F8B10: // Bowser's visit (passing space 96)
+                return GuestMp1BowserLuigi;
+            case 0x800F8D70: // Koopa at the start (space 94; 0x800F8CA0 after the camera)
                 return GuestMp1Koopa;
         }
     }
@@ -6902,6 +7184,9 @@ static void guest_object_setup(GuestBoard* g) {
     }
     if (guest_read == WARIO_CANYON) {
         wario_setup(g);
+    }
+    if (guest_read == LUIGI_ENGINE) {
+        luigi_setup(g);
     }
     if (guest_read == PIRATE_LAND) {
         pirate_land_setup(g);
