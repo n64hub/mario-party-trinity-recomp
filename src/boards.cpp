@@ -1168,6 +1168,19 @@ int combined_boards_mp1_board(uint8_t* rdram) {
     return -1;
 }
 
+// The party's MP2 board, MP2's number (GwSystem's current_board_index: 0 Western Land, 1 Pirate Land, 2 Horror Land,
+// 3 Space Land, 4 Mystery Land, 5 Bowser Land), -1 for none.
+int combined_boards_mp2_board(uint8_t* rdram) {
+    static const char* const mp2_numbers[] = { "mp2-western-land", "mp2-pirate-land", "mp2-horror-land",
+        "mp2-space-land", "mp2-mystery-land", "mp2-bowser-land" };
+    const int id = party_board(rdram);
+    if (id == 0 || boards[id - 1].game != G_MP2) return -1;
+    for (int i = 0; i < (int)(sizeof(mp2_numbers) / sizeof(mp2_numbers[0])); i++) {
+        if (std::strcmp(boards[id - 1].name, mp2_numbers[i]) == 0) return i;
+    }
+    return -1;
+}
+
 // combined_board_trace(what, a, b, c): one line of the guest board's events on stderr, with COMBINED_BOARD_TRACE.
 extern "C" void combined_board_trace(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;

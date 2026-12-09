@@ -3,7 +3,7 @@
 // Bowser space scene (its overlay 0x53), an MP2 board's Bowser space's, the same way (guest_scene_play). tools/build.sh adds
 // this file to MP3's patches for the combined program only. MP1's own scenes, an MP1 board's Chance Time, Bowser space,
 // Boo, the Event Block's Koopa and Bowser, Koopa at the start and Bowser's visits, are played in MP1 the same way
-// (combined_mp1_play).
+// (combined_mp1_play). So is a guest board's party opening, its own game's (combined_guest_opening).
 //
 // MP3's screen fades out, src/combined.cpp plays the scene in MP2 as it plays MP2's minigames (MP3's players, coins and
 // Stars in, the one who landed as the one on the space), and what it moved comes back as each player's change of coins
@@ -83,6 +83,60 @@ s32 combined_mp2_bowser_space(s32 player) {
 // MP1's scene overlay for player, from a board process on an MP1 board: combined_mp1_scene's value.
 s32 combined_mp1_play(s32 overlay, s32 player) {
     return guest_scene_play(0x100 | overlay, player, 0);
+}
+
+// An MP2 board's party opening: MP2's own (its overlay 0x55: the land's story, the dice blocks for the turn order),
+// played in MP2. 0 if it was not played, else 0x100, with 0x2000 and the turn order in bits 16 + 2n (the MP3 player
+// now n-th). Its coins are left for MP3's opening to give: changes are 0.
+s32 combined_mp2_opening(s16* changes);
+__asm__(".globl combined_mp2_opening\n combined_mp2_opening = 0x8F000F70\n");
+
+// A guest board's party opening, its own game's (game 1 MP2's, 2 MP1's, as GuestBoard's): MP1's overlay 0x62 (the
+// board's logo, Koopa's welcome, the dice blocks for the turn order) or MP2's 0x55, from MP3's party opening's process
+// (mp3-patches/boards.c) with MP3's screen black, which it leaves black: MP3's players put in the turn order the guest's
+// dice picked, GwPlayer's entries swapped as MP3's own opening swaps them. 0 if it was not played, and nothing changed.
+s32 combined_guest_opening(s32 game) {
+    s16 changes[8];
+    s32 played, i, j, k, w, want, stars;
+    s32 at[4]; // MP3's index, before, of the player at each place
+    u32* a;
+    u32* b;
+    u32 t;
+
+    played = game == 2 ? combined_mp1_scene(0x62, 0, changes, (GwSystem.current_turn << 8) | GwSystem.total_turns)
+                       : combined_mp2_opening(changes);
+    if (!played) {
+        return 0;
+    }
+    for (i = 0; i < 4; i++) {
+        MBPlayerCoinAdd(i, changes[i]);
+        stars = GwPlayer[i].star + changes[4 + i];
+        GwPlayer[i].star = stars < 0 ? 0 : stars > 99 ? 99 : stars;
+    }
+    if (played & 0x2000) {
+        for (i = 0; i < 4; i++) {
+            at[i] = i;
+        }
+        for (j = 0; j < 4; j++) {
+            want = (played >> (16 + j * 2)) & 3;
+            for (k = j; k < 4 && at[k] != want; k++) {
+            }
+            if (k == 4 || k == j) {
+                continue;
+            }
+            // Swapped a word at a time: no memcpy here for the compiler to call.
+            a = (u32*)&GwPlayer[j];
+            b = (u32*)&GwPlayer[k];
+            for (w = 0; w < (s32)(sizeof(GwPlayer[0]) / 4); w++) {
+                t = a[w];
+                a[w] = b[w];
+                b[w] = t;
+            }
+            at[k] = at[j];
+            at[j] = want;
+        }
+    }
+    return played;
 }
 
 // The same, with the times the start was passed (MP1's boardWork[31], which Koopa's scene reads), or a roulette fork's

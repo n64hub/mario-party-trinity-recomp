@@ -137,6 +137,7 @@ size_t get_frames_remaining();
 void combined_boards_map_roms();
 uint32_t combined_boards_item_mask(uint8_t* rdram); // src/boards.cpp: the items (MP3's, a bit each) the board can't use
 int combined_boards_mp1_board(uint8_t* rdram); // src/boards.cpp: the party's MP1 board, MP1's number, -1 none
+int combined_boards_mp2_board(uint8_t* rdram); // src/boards.cpp: the party's MP2 board, MP2's number, -1 none
 
 namespace {
     const std::u8string mp2_game_id = u8"marioparty2.n64.us.1.0";
@@ -149,7 +150,7 @@ namespace {
     // (its id the overlay: Chance Time, the Bowser space, Boo, the Event Block's Koopa and Bowser).
     enum class Kind { None, FourPlayer, OneVsThree, TwoVsTwo, Battle, Item, Duel, ChanceTime, BowserSpace, Scene };
     constexpr const char* kind_names[] = { "none", "4-player", "1 vs 3", "2 vs 2", "Battle", "Item", "Duel",
-        "Chance Time", "Bowser space", "MP1 scene" };
+        "Chance Time", "Bowser space", "scene" };
 
     // The items an Item minigame gives, in MP2's numbering (its gPlayers' item).
     enum class Item { None = -1, Mushroom, SkeletonKey, PlunderChest, BowserBomb, DuelingGlove, WarpBlock,
@@ -246,6 +247,15 @@ namespace {
         // s16, set by the Appearing Act: Bowser walks from Baby Bowser's space at the turn's end, as for a Bowser Bomb
         // held (func_8004E94C reads both).
         constexpr gpr APPEARING_ACT = addr(0x800F8D16);
+        // A party's start, as MP2's board's event 0 goes there: 0x3D's event 0 (current_board_index the board, 0 to 5:
+        // Western, Pirate, Horror, Space, Mystery and Bowser Land) queues the board's event 1 (its players' setup),
+        // the opening (0x55: the land's story, the dice for the turn order, which move gPlayers' whole structs into
+        // it, and 10 coins each) and the board's event 4, and its event 1 plays them in turn, each leaving by
+        // omOvlReturnEx(1). Flag 0x41 (a party resumed) leaves the first two out.
+        constexpr int32_t BOARD_START = 0x3D;
+        constexpr int32_t OPENING = 0x55;
+        constexpr int32_t OPENING_STAT = 0x192;
+        constexpr int FLAG_RESUMED = 0x41;
         constexpr gpr MINIGAME_TABLE = addr(0x800CAD90); // D_800CAD90, 8 bytes an ID from 1: s32 overlay, u8 type
         constexpr int MINIGAME_SIZE = 0x08;
         constexpr int TYPE_4P = 0, TYPE_1V3 = 1, TYPE_2V2 = 2, TYPE_BATTLE = 3, TYPE_ITEM = 4, TYPE_DUEL = 7;
@@ -346,6 +356,10 @@ namespace {
         // STAR_ES_MAP set (its own data, 0 as it loads), which MP3 shows and comes back from.
         constexpr int32_t HAPPENING_ES = 0x5C, BOWSER_ES = 0x5D, STAR_ES = 0x5E;
         constexpr gpr STAR_ES_MAP = addr(0x800F7DC8);
+        // Its party's opening (ovl_62_BoardIntro): the board's logo, Koopa's welcome and the dice blocks that pick the
+        // turn order, which swap the players' GwPlayer entries (func_800F6660). It gives no coins (the party's setup
+        // does) and leaves by omOvlReturnEx(1) to the board.
+        constexpr int32_t BOARD_INTRO = 0x62;
         constexpr gpr START_PASSES = addr(0x800ED192);   // s16, GwCommon's boardWork[31]: the start's passes, everyone's
         constexpr int FLAG_KOOPA_ALT = 0x2C;             // Koopa's other model and look, which MP1's boards clear
         constexpr int32_t BOARD_FIRST = 0x36;            // DK's Jungle Adventure's overlay, the others after it
@@ -2763,6 +2777,37 @@ namespace {
         }
     }
 
+    // Whose each of a guest's players is after its opening's dice put them in their turn order (whole structs moved):
+    // each one's character (no two have one, guest_characters) says whose, whose[n] the MP3 player now n-th. The
+    // order for MP3's board to take: 0x2000 with whose[n] in bits 16 + 2n, 0 (and whose[n] n) where a character
+    // matches none.
+    int32_t guest_turn_order(uint8_t* rdram, gpr players, int size, int character_at, int whose[4], const char* name) {
+        int characters[4];
+        guest_characters(characters);
+        unsigned seen = 0;
+        for (int j = 0; j < 4; j++) {
+            const int character = MEM_B(character_at, players + j * size);
+            whose[j] = -1;
+            for (int i = 0; i < 4 && whose[j] < 0; i++) {
+                if (characters[i] == character && (seen & (1u << i)) == 0) {
+                    whose[j] = i;
+                    seen |= 1u << i;
+                }
+            }
+        }
+        int32_t order = 0;
+        if (seen == 0xF) {
+            order = 0x2000;
+            for (int j = 0; j < 4; j++) order |= whose[j] << (16 + j * 2);
+        }
+        else {
+            for (int j = 0; j < 4; j++) whose[j] = j;
+        }
+        fprintf(stderr, "[combined] %.3f s: %s's turn order: players %d %d %d %d%s\n", seconds(), name, whose[0] + 1,
+            whose[1] + 1, whose[2] + 1, whose[3] + 1, seen == 0xF ? "" : " (its characters unknown)");
+        return order;
+    }
+
     void set_flag(uint8_t* rdram, gpr flags, int flag, bool on) {
         const uint8_t bit = 1 << (flag % 8);
         uint8_t& byte = (uint8_t&)MEM_B(flag / 8, flags);
@@ -3071,6 +3116,17 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             }
             set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_BOWSER_CHANCE_TIME, false);
         }
+        if (minigame.kind == Kind::Scene) {
+            // The opening (mp2::OPENING): the turn order its dice picked. Its 10 coins each are MP3's own start's to
+            // give, so no coins or Stars come back.
+            int whose[4];
+            minigame.outcome = guest_turn_order(rdram, mp2::PLAYERS, mp2::PLAYER_SIZE, mp2::CHARACTER, whose,
+                "MP2's opening");
+            for (Player& p : minigame.players) {
+                p.coins_after = p.coins;
+                p.stars_after = p.stars;
+            }
+        }
         if (minigame.kind == Kind::Duel) {
             const int winner = (int32_t)MEM_W(0, mp2::DUEL_WINNER);
             minigame.winner = winner == minigame.player || winner == minigame.opponent ? winner : -1;
@@ -3106,6 +3162,9 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
     }
     else if (minigame.kind == Kind::BowserSpace) {
         playing = mp2::BOWSER_SPACE;
+    }
+    else if (minigame.kind == Kind::Scene) {
+        playing = mp2::OPENING;
     }
     else if (minigame.id < 1 || minigame.id > 0x48 || mp2::kind(MEM_B(4, row)) != minigame.kind) {
         fprintf(stderr, "[combined] MP2's minigame 0x%02X is not a %s one: mp3-patches/roulette.c's pools are wrong\n",
@@ -3186,10 +3245,19 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         *overlay = playing;
         *stat = mp2::BOWSER_SPACE_STAT;
         break;
+    case Kind::Scene:
+        // The opening, as a new party's board starts: by 0x3D, which has the board's event 1 set its players up
+        // before it (mp2::BOARD_START). Its return is where the trip ends.
+        MEM_H(0, mp2::CURRENT_BOARD) = (int16_t)minigame.pot;
+        set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_RESUMED, false);
+        *overlay = mp2::BOARD_START;
+        *stat = mp2::OPENING_STAT;
+        break;
     default:
         break;
     }
-    if (minigame.kind != Kind::Duel && minigame.kind != Kind::ChanceTime && minigame.kind != Kind::BowserSpace) {
+    if (minigame.kind != Kind::Duel && minigame.kind != Kind::ChanceTime && minigame.kind != Kind::BowserSpace &&
+        minigame.kind != Kind::Scene) {
         *overlay = mp2::explanation(minigame.id);
         *stat = mp2::EXPLANATION_STAT;
     }
@@ -3219,9 +3287,17 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
                 to);
             return;
         }
-        for (int i = 0; i < 4; i++) {
-            const gpr player = mp1::PLAYERS + i * mp1::PLAYER_SIZE;
-            Player& p = minigame.players[i];
+        // Whose each of MP1's players is: its own, but where the opening's dice put them in their turn order, each one's
+        // character (no two have one) says whose, and the order goes back in the outcome (0x2000, and the MP3 player
+        // now n-th in bits 16 + 2n).
+        int whose[4] = { 0, 1, 2, 3 };
+        if (minigame.id == mp1::BOARD_INTRO) {
+            minigame.outcome |= guest_turn_order(rdram, mp1::PLAYERS, mp1::PLAYER_SIZE, mp1::CHARACTER, whose,
+                "MP1's opening");
+        }
+        for (int j = 0; j < 4; j++) {
+            const gpr player = mp1::PLAYERS + j * mp1::PLAYER_SIZE;
+            Player& p = minigame.players[whose[j]];
             p.coins_after = (int16_t)MEM_H(mp1::COINS, player);
             p.stars_after = (int16_t)MEM_H(mp1::STARS, player);
         }
@@ -3802,14 +3878,32 @@ extern "C" void combined_bowser_space(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = (gpr)(0x100 | (minigame.outcome & 0xFF) | (minigame.appearing_act ? 0x200 : 0));
 }
 
+// mp3-patches/chance_time.c's native: an MP2 board's opening, a new party's start. combined_mp2_opening(changes): MP2's
+// own (mp2::OPENING, the land's story, the dice for the turn order), played in MP2 (play_guest_scene, mp2_goto_hook). 0
+// if it was not played (no MP2, or not on an MP2 board), else 0x100, with 0x2000 and the turn order the dice picked in
+// bits 16 + 2n (the MP3 player now n-th; guest_turn_order).
+extern "C" void combined_mp2_opening(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = 0;
+    const int board = combined_boards_mp2_board(rdram);
+    if (board < 0) {
+        fprintf(stderr, "[combined] %.3f s: MP2's opening: not on an MP2 board\n", seconds());
+        return;
+    }
+    const Minigame scene{ .kind = Kind::Scene, .game = 2, .id = mp2::OPENING, .pot = board, .player = 0, .outcome = 0 };
+    if (play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r4, "MP2's opening")) {
+        ctx->r2 = (gpr)(0x100 | minigame.outcome);
+    }
+}
+
 // mp3-patches/chance_time.c's native: one of an MP1 board's own scenes, played in MP1 (play_guest_scene, mp1_goto_hook).
 // combined_mp1_scene(scene, player, changes, turns): scene MP1's overlay (mp1::CHANCE_TIME, BOWSER_SPACE, BOO, KOOPA,
 // BOWSER, KOOPA_START, BOWSER_DK, BOWSER_PEACH, BOWSER_YOSHI, BOWSER_WARIO, BOWSER_LUIGI, BOWSER_MAGMA, BOWSER_MARIO,
-// ROULETTE_COURSE, ROULETTE_FORK, HAPPENING_ES, BOWSER_ES, STAR_ES), player the one on the space, turns the turn << 8 |
+// ROULETTE_COURSE, ROULETTE_FORK, HAPPENING_ES, BOWSER_ES, STAR_ES, BOARD_INTRO), player the one on the space, turns the turn << 8 |
 // the party's turns, with the start's passes << 16 (KOOPA_START's count; for a roulette, its fork, ROULETTE_AT). 0 if
 // it was not played (no MP1, or not on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance
 // Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame, 0x800 where a roulette's result
-// was not 0 (ROULETTE_WON), and 0x1000 where Eternal Star's keeper was asked for the map (STAR_ES_MAP).
+// was not 0 (ROULETTE_WON), 0x1000 where Eternal Star's keeper was asked for the map (STAR_ES_MAP), and 0x2000 with
+// the turn order the opening's dice picked (BOARD_INTRO: in bits 16 + 2n the MP3 player now n-th; mp1_goto_hook).
 extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 0;
 #if COMBINED_WITH_MP1
@@ -3823,7 +3917,8 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
         overlay == mp1::BOWSER_MARIO ?
         "MP1's Bowser's visit" : overlay == mp1::ROULETTE_COURSE ? "MP1's course roulette" :
         overlay == mp1::ROULETTE_FORK ? "MP1's shortcut roulette" : overlay == mp1::BOWSER_ES ? "MP1's Bowser's visit" :
-        overlay == mp1::HAPPENING_ES ? "MP1's happening" : overlay == mp1::STAR_ES ? "MP1's star keeper" : nullptr;
+        overlay == mp1::HAPPENING_ES ? "MP1's happening" : overlay == mp1::STAR_ES ? "MP1's star keeper" :
+        overlay == mp1::BOARD_INTRO ? "MP1's opening" : nullptr;
     if (board < 0 || name == nullptr) {
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X: not on an MP1 board (%d)\n", seconds(), overlay, board);
         return;
