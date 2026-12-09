@@ -5017,7 +5017,7 @@ static void ml_window(s32 speaker, s32 id, s32 who) {
     guest_portrait = -1;
 }
 
-// The curse's clouds over their players' heads, each turn's frame.
+// The curse's figures (its "clouds" here) over their players' heads, each turn's frame.
 static void ml_cloud_mover(void) {
     s32 p;
 
@@ -5487,7 +5487,7 @@ static void mystery_land_setup(GuestBoard* g) {
 
     for (p = 0; p < 4; p++) {
         if ((ml_cloud[p] = guest_model(0x8A)) != NULL) {
-            // MP2's see-through cloud: its materials take an alpha (func_8002D124, func_8002D0A0 there).
+            // MP2's see-through curse: its materials take an alpha (func_8002D124, func_8002D0A0 there).
             func_8001FA68_main(ml_cloud[p]->omObj1->model[0]);
             func_8001F9E4_main(ml_cloud[p]->omObj1->model[0], 0xA0);
             if (ML_CURSED >> p & 1) {

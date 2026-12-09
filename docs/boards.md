@@ -399,19 +399,19 @@ Boo and duel are MP2's as on Western Land. Its two gates (spaces 107 and 110) ta
   34 in the second; 41, 47, 50 and 55 in the third; 63, 65 and 71 in the fourth), the player shrinks away with MP2's
   sound and comes out on the zone's warp space (15, 39, 56 or 0). The fifth set (73, 76 and 78) sends them to any
   of the four.
-- **The Slow Curse** (`MlCurse`): passing a shrine (space 105 or 111), MP2's voice offers to curse a rival for 5
-  coins. The player picks who from the others not cursed already, or looks at the map first; a computer player
-  curses the leader (most Stars, then coins) with 20 coins or more. A cloud then hangs over the cursed player, and at
-  their next turn's start they roll MP3's slow dice (1 to 3), with MP2's line, and the cloud goes. The cursed
-  players are byte 12.
+- **The Slow Curse** (`MlCurse`): passing a shrine (space 105 or 111), MP2's voice offers to curse a rival for 5 coins.
+  The player picks who from the others not cursed already, or looks at the map first; a computer player curses the
+  leader (most Stars, then coins) with 20 coins or more. MP2's curse, a see-through hooded figure, then floats over the
+  cursed player, and at their next turn's start they roll MP3's slow dice (1 to 3), with MP2's line, and it goes. The
+  cursed players are byte 12.
 - **The UFO** (`MlUfo`): passing a relic (space 103 or 109), the player can pay 10 coins for a ride. As in MP2, the
   UFO is only its shadow (MP2's `ufo_kage`): it slides in beside them, its beam comes down and they shrink up into
   it, and the camera follows the shadow to the other relic's landing pad (space 88 or 89), where the beam sets them
   down and they walk on from the other relic. One ride in six it goes wrong and leaves them at the far corner
   (space 72), with the alien's line for each.
 
-The cloud, the shadow and the beam are MP2's models at MP2's size, at MP2's offsets from the player (MP3 draws a board
-model at a tenth of its scale, as MP2 does); a distance on the board is five times MP2's, as the spaces' are.
+The curse's figure, the shadow and the beam are MP2's models at MP2's size, at MP2's offsets from the player (MP3 draws
+a board model at a tenth of its scale, as MP2 does); a distance on the board is five times MP2's, as the spaces' are.
 
 ## Board select
 
