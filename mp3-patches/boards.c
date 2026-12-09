@@ -7391,9 +7391,36 @@ static void bl_sign_set(s32 s, s32 way) {
     GwSystem.boardData.bytes[12] = s == 0 ? (BL_SIGNS & ~3) | way : (BL_SIGNS & ~(1 << (s + 1))) | (way << (s + 1));
 }
 
+// The sine of an angle in degrees, Bhaskara's (within 0.002): the patches have no sinf of MP3's to call.
+static f32 bl_sin(f32 deg) {
+    f32 sign = 1.0f;
+    f32 t;
+
+    while (deg > 180.0f) {
+        deg -= 360.0f;
+    }
+    while (deg < -180.0f) {
+        deg += 360.0f;
+    }
+    if (deg < 0.0f) {
+        deg = -deg;
+        sign = -1.0f;
+    }
+    t = deg * (180.0f - deg);
+    return sign * 4.0f * t / (40500.0f - t);
+}
+
+// A model faced to a yaw in degrees: its rot is the way it faces (MBVecAngleGet's x and z, 0 along +z, 90 along +x),
+// not angles, so writing rot.y turns nothing. MP2 faces the signs so too (80106BF8).
+static void bl_face(Object* o, f32 yaw) {
+    o->rot.x = bl_sin(yaw);
+    o->rot.y = 0.0f;
+    o->rot.z = bl_sin(yaw + 90.0f);
+}
+
 static void bl_sign_place(s32 s) {
     if (bl_sign[s] != NULL) {
-        bl_sign[s]->rot.y = bl_sign_angle[s][bl_sign_way(s)];
+        bl_face(bl_sign[s], bl_sign_angle[s][bl_sign_way(s)]);
     }
 }
 
@@ -7423,20 +7450,24 @@ static s32 bl_suit(s32 p) {
     return GwPlayer[p].itemTurn != 0;
 }
 
-// The office's sign turned to a new way (MP2's 80111300), with its creak.
+// The office's sign turned to a new way (MP2's 80111300), without MP2's creak (the guest sounds' room is full).
 static void bl_sign_turn(s32 s, s32 way) {
     Object* o = bl_sign[s];
-    f32 from = o != NULL ? o->rot.y : 0.0f;
-    f32 to = bl_sign_angle[s][way];
+    f32 from = bl_sign_angle[s][bl_sign_way(s)];
+    f32 turn = bl_sign_angle[s][way] - from;
     s32 k;
 
     bl_sign_set(s, way);
-    guest_sound(0x404);
     if (o == NULL) {
         return;
     }
+    if (turn > 180.0f) {
+        turn -= 360.0f;
+    } else if (turn < -180.0f) {
+        turn += 360.0f;
+    }
     for (k = 1; k <= 20; k++) {
-        o->rot.y = from + (to - from) * k / 20.0f;
+        bl_face(o, from + turn * k / 20.0f);
         HuPrcVSleep();
     }
     bl_sign_place(s);
@@ -7730,7 +7761,7 @@ static void bl_warp(s32 from, s32 pipe) {
     wl_say(-1, 0x356);
     HuVecCopy3F(&up, wl_space(bl_pipe_at[pipe]));
     up.y += 10.0f * WL_UNIT;
-    guest_sound(0x408);
+    guest_sound(0x3EE);
     wl_jump(me, &up, 20, 15.0f * WL_UNIT);
     for (k = 1; k <= 15; k++) {
         me->coords.y -= 1.0f * WL_UNIT;
@@ -7747,7 +7778,7 @@ static void bl_warp(s32 from, s32 pipe) {
     MBCameraPos3DSet(wl_space(bl_pipe_at[to]));
     HuPrcSleep(5);
     wl_fade_in();
-    guest_sound(0x408);
+    guest_sound(0x3EE);
     wl_player_shown(cur, 1);
     for (k = 1; k <= 15; k++) {
         ml_size(me, size * k / 15.0f);

@@ -545,7 +545,7 @@ board. A player in the Bowser Suit (MP3's, `itemTurn`) is Bowser to its events, 
   along, owing a coin for the ride and one for each space it carries them over of a kind a player stops on, and is
   set down at space 128, where they pay what they owe or all they have. With nobody on its way it is called off.
 - **The Parade Planning Offices** (`BlOffice`, passed: spaces 130, 150 and 152): for 5 coins (Bowser free) the
-  office's sign turns to another way (byte 12), creaking round. The first's has three ways, the player's pick of the
+  office's sign turns to another way (byte 12). The first's has three ways, the player's pick of the
   other two shown as a fork's arrows at their first spaces (39, 60 and 40); the other two each have two. Not on the
   last turn. After the first office, the player's own way at its fork. A computer changes a sign that points the parade
   at the castle's way, and mostly keeps one that doesn't.
@@ -558,12 +558,12 @@ board. A player in the Bowser Suit (MP3's, `itemTurn`) is Bowser to its events, 
   free. A full hand of three is turned away.
 - **The show** (`BlShow`): landing beside its entrance (spaces 9, 10 and 12) the barker walks the player in, to space
   89; landing in its yard (92 to 96), out to 63.
-- **The pipes** (`BlPipe`, the ? spaces 0, 5, 65, 46, 86, 84 and 82): the lander jumps into the pipe beside it (MP2's
-  pipe models) and comes out at one of the five places' pipes, not their own, where their turn ends. A test's ?
+- **The pipes** (`BlPipe`, the ? spaces 0, 5, 65, 46, 86, 84 and 82): the lander jumps into the pipe beside it (the
+  background's) and comes out at one of the five places' pipes, not their own, where their turn ends. A test's ?
   space plays the nearest pipe's (`bl_happening`).
 
-Its signs and its bank's piles are MP2's models, at MP2's places. The parade plays the board's song, not MP2's parade
-song.
+Its signs, its bank's piles of coins and the parade's floats are MP2's models, at MP2's places. It adds no MP2 sounds of
+its own: the guest sounds' room is full, so a pipe plays Mystery Land's warp sound (0x3EE).
 
 ## Board select
 
@@ -678,4 +678,8 @@ presses A (`docs/menus.md`).
   voices (the shrine's, the cursed player's) aren't played.
 - Horror Land plays no MP2 sounds of its own (the guest sounds' room is full) and keeps its day's music at night,
   where MP2 plays a night song.
+- Bowser Land's parade plays the board's song, not MP2's parade song, and its floats glide along the route without
+  MP2's motions. Its signs turn without MP2's creak and its pipes play Mystery Land's warp, not MP2's (the guest
+  sounds' room is full); the pipes don't rise out of the ground as MP2's do, and the Bowser Bank's banker figures
+  aren't drawn.
 - Pirate Land's splash when Sushi rises is only its sound: MP2's splash model draws as a grey square in MP3.

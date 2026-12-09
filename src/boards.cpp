@@ -711,8 +711,6 @@ namespace {
         0x3BF, 0x3CB, 0x125, 0x123, 0x122, 0x3C0, 0x3C1, 0x3BA, 0x3B9,
         // Mystery Land: a ? space's warp, the UFO's beam (the room holds no more: its coins' sound is left out)
         0x3EE, 0x3F4,
-        // Bowser Land: a pipe's warp (its sign's creak, 0x404, has no room)
-        0x408,
     };
     constexpr int guest_sound_count = sizeof(guest_sounds) / sizeof(guest_sounds[0]);
     int sfx_base = -1; // MP3's effect of guest_sounds[0], -1 without
