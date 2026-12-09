@@ -65,6 +65,10 @@ from the three games' own recomps, each at its own pin.
 - **MP2's Horror Land as an MP3 board**, picked from board select's MP2 page, read from MP2's ROM as Western Land is.
   Its day and night, the Whomps who block its forks by day, Mr. I's flights, the Mansion's lamp, the graveyard's
   dance and Big Boo are rebuilt as MP3 code with MP2's own text and portraits.
+- **MP2's Bowser Land as an MP3 board**, picked from board select's MP2 page, read from MP2's ROM as Western Land is.
+  Bowser's Parade every fifth round, the Parade Planning Offices' signs that route it, the Bowser Bank's loans and
+  debts, Bowser's Item Shop, the show's barker and its ? spaces' pipes are rebuilt as MP3 code with MP2's own text and
+  portraits; a player in the Bowser Suit is served as Bowser.
 - **MP1's DK's Jungle Adventure as an MP3 board**, picked from board select's MP1 page. It plays as in MP1, on its own map, spaces, paths and background, read from MP1's ROM, with its
   Whomps, coin gates and boulder rebuilt as MP3 code with MP1's text. Its Mushroom spaces give MP3's Mushroom or Poison
   Mushroom item and its Mini-Game spaces play MP3's Item roulette. Its Boo (MP3's Boo Bell too), Bowser space, Koopa at
@@ -98,7 +102,6 @@ from the three games' own recomps, each at its own pin.
 In no set order, and without dates:
 
 - Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, and MP1's voices and names.
-- MP2's Bowser Land, rebuilt in MP3 as Western Land, Pirate Land, Space Land, Mystery Land, Horror Land and MP1's boards are.
 - The guests' minigames in MP3's other minigame modes.
 - The game's own look, once the rest is in.
 - Online play across the games.

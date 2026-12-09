@@ -21,7 +21,8 @@
 //                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island,
 //                    mp2-pirate-land, mp1-warios-battle-canyon, mp2-space-land, mp2-mystery-land,
 //                    mp2-horror-land, mp1-luigis-engine-room, mp1-bowsers-magma-mountain,
-//                    mp1-marios-rainbow-castle, mp1-eternal-star) or its number (1 to 13); a party resumed from a save
+//                    mp1-marios-rainbow-castle, mp1-eternal-star, mp2-bowser-land) or its number (1 to 14); a party
+//                    resumed from a save
 //                    plays the board it saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
@@ -35,6 +36,7 @@
 //   COMBINED_BOARD_TOADS  and on an MP2 board, Bowser's Multiplying Toads' fake Toad at the start's Star place (with
 //                         COMBINED_BOARD_START there), the Star at the next place in the order
 //   COMBINED_BOARD_NIGHT  and on Horror Land, the party started at night (its day's two rounds past)
+//   COMBINED_BOARD_PARADE and on Bowser Land, Bowser's Parade at the first round's start (not the fifth's)
 //   COMBINED_MP1_OPTIONS, COMBINED_EVENT_BLOCK, COMBINED_MP1_BLOCK  an MP1 board's party options (mp1_options)
 
 #include <algorithm>
@@ -209,6 +211,15 @@ namespace {
           0, 0, 1, 0x2654, 1, 0, 0, 0, 0, 0,
           0, 0x800F89FC, 0, 0, 0xFFFF,
           { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0x55 }, { 1 } },
+        // MP2's overlay 0x49. Its event tables: its spaces', its own events' (the offices, the Bowser Bank, Bowser's
+        // Item Shop, the show and the ? spaces' pipes, mp3-patches/boards.c's) and its round start's (the parade's,
+        // boards.c's from MP3's round start). Its Boo stands at its two places, its regular shop (space 140) is MP3's;
+        // the Bowser Bank is its own, so MP3's bank is not used. Its gates (spaces 3 and 16) open with a Skeleton Key.
+        { "mp2-bowser-land", G_MP2, 0x30CCB0, 0x80102800, 69, 37,
+          { { 0x381C, 0x3824 }, { 0x3828, 0x3830 }, { 0x3834, 0x383C }, { 0, 0 } },
+          0x10458, 0x10468, 7, 0x10518, 2, 0, 0, 0, 0x1063C, 1,
+          0x80107E10, 0x8010ABC0, 0, 0x80108CA8, 0xD,
+          { 0x8010744C, 0x80107744 }, { 0x03, 0x10 }, { 0x05, 0x11 } },
     };
     constexpr int board_count = sizeof(boards) / sizeof(boards[0]);
 
@@ -982,7 +993,7 @@ namespace {
         if (g.rom.empty()) return;
         auto w = [&](uint32_t at) { return word(g, at); };
         // MP1's decoder's memory, as the recompiled code reads it (0x80000000 at its start; words in the host's order).
-        constexpr uint32_t K0 = 0x80000000, CODE = 0x80400000, OUT = 0x80500000, WORK = 0x80510000, STACK = 0x807FFF00;
+        constexpr uint32_t K0 = 0x80000000, CODE = 0x80400000, PIC = 0x80500000, WORK = 0x80510000, STACK = 0x807FFF00;
         std::vector<uint8_t> mem(0x800000, 0);
         auto call = [&](void (*fn)(uint8_t*, recomp_context*), uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3) {
             recomp_context ctx{};
@@ -1020,13 +1031,13 @@ namespace {
             for (uint32_t t = 0; t < tiles; t++) {
                 const uint32_t at = dir + w(dir + 8 + 4 * t), size = w(dir + 12 + 4 * t) - w(dir + 8 + 4 * t);
                 std::vector<uint8_t> pixels(0x1800, 0);
-                if (size >= 0x40 && size < OUT - CODE && at + size <= g.rom.size() && w(at) == 0x48565120 && // "HVQ "
+                if (size >= 0x40 && size < PIC - CODE && at + size <= g.rom.size() && w(at) == 0x48565120 && // "HVQ "
                     (w(at + 16) >> 16) == 64 && (w(at + 16) & 0xFFFF) == 48) {
                     for (uint32_t k = 0; k < size; k++) mem[(CODE - K0 + k) ^ 3] = g.rom[at + k];
-                    call(mp1_func_8007F54C, CODE, OUT, 64, WORK);
+                    call(mp1_func_8007F54C, CODE, PIC, 64, WORK);
                     for (uint32_t k = 0; k < 64 * 48; k++) {
                         // MP1 leaves the alpha bit clear (its background is drawn opaque); MP3's is set.
-                        const uint16_t c = *(uint16_t*)&mem[(OUT - K0 + 2 * k) ^ 2] | 1;
+                        const uint16_t c = *(uint16_t*)&mem[(PIC - K0 + 2 * k) ^ 2] | 1;
                         pixels[2 * k] = (uint8_t)(c >> 8);
                         pixels[2 * k + 1] = (uint8_t)c;
                     }
@@ -1422,8 +1433,10 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     h(0x64E, (int16_t)(mp1_options(g.game == combined_roms::MP1) |
         (std::getenv("COMBINED_BOARD_BONUS") != nullptr ? 0x4000 : 0) | // a test's: MP3's Bonus on
         (std::getenv("COMBINED_BOARD_TOADS") != nullptr ? 0x8000 : 0) | // and MP2's fake Toad
-        // and Horror Land's night (MP1's test bits share it, on an MP1 board alone)
-        (g.game != combined_roms::MP1 && std::getenv("COMBINED_BOARD_NIGHT") != nullptr ? 0x2000 : 0)));
+        // and Horror Land's night, or Bowser Land's parade at the first round (MP1's test bits share it, on an MP1
+        // board alone)
+        (g.game != combined_roms::MP1 && (std::getenv("COMBINED_BOARD_NIGHT") != nullptr ||
+            std::getenv("COMBINED_BOARD_PARADE") != nullptr) ? 0x2000 : 0)));
     MEM_W(0x650, out) = g.base;
     MEM_W(0x654, out) = g.base + g.models;
     fprintf(stderr, "[combined] boards: %s: %zu events (%d joins, %d forks, %d stars, %d Boos, %d banks, %d shops, %d gates, %d its own)\n",

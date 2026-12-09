@@ -547,8 +547,8 @@ namespace {
             paint(out, [&](float x, float y) {
                 const float th = hh - 2, body = box_outside(x, y, tx, rcy + 4, 12, th, 1);
                 // a V cut 8 deep into the tail's far end, at its middle
-                const float far = side * (x - tx), cut = 12 - 8 * (1 - std::min(std::abs(y - (rcy + 4)) / th, 1.0f));
-                return std::max(body, far - cut);
+                const float beyond = side * (x - tx), cut = 12 - 8 * (1 - std::min(std::abs(y - (rcy + 4)) / th, 1.0f));
+                return std::max(body, beyond - cut);
             }, tail);
         }
         paint(out, [&](float x, float y) { return box_outside(x, y, rcx, rcy, hw, hh, 5); }, gold);
