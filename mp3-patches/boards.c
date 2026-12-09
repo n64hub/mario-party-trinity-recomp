@@ -5416,7 +5416,12 @@ static void MlUfo(void) {
 
             MBCameraFocusModeSet(4);
             MBCameraFocusVecSet(&ml_ufo->coords);
+            MBCameraPos3DSet(&ml_ufo->coords);
             sl_walk(ml_ufo, land, frames < 45 ? 45 : frames > 150 ? 150 : frames);
+            // There, the camera on the pad, where the beam sets the player down.
+            MBCameraFocusModeSet(2);
+            MBCameraFocusStaticPosSet(land);
+            MBCameraPos3DSet(land);
             HuVecCopy3F(&at, land);
             guest_sound(0x3F4);
             ml_beam_down(&at);
