@@ -330,7 +330,7 @@ namespace {
         constexpr int32_t CHANCE_TIME = 0x01, BOWSER_SPACE = 0x46, BOO = 0x65, KOOPA = 0x60, BOWSER = 0x45;
         // Koopa at the start (its first pass and every tenth: 10 coins, or 10 for every ten passes, at most 50, by
         // START_PASSES), and Bowser's visits: DK's (10 coins), Peach's detour's (20), Yoshi's island's (30), Wario's
-        // cannon's (20), Luigi's.
+        // cannon's (20), Luigi's (20).
         constexpr int32_t KOOPA_START = 0x5F, BOWSER_DK = 0x48, BOWSER_PEACH = 0x49, BOWSER_YOSHI = 0x4F,
             BOWSER_WARIO = 0x53, BOWSER_LUIGI = 0x54;
         constexpr gpr START_PASSES = addr(0x800ED192);   // s16, GwCommon's boardWork[31]: the start's passes, everyone's

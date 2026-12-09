@@ -210,7 +210,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   otherwise the first pass and every tenth plays his scene (overlay 0x5F, with the count as MP1's `boardWork[31]`, which
   pays 10 coins, and on a tenth pass 20, 10 more each tenth after, 50 at most) and the others give 10 coins on the board, with MP1's words and MP3's
   Koopa portrait. Without MP1 there to play the scene he gives 10 on the board. Bowser's visit is his scene of the board:
-  DK's (0x48, 10 coins), Peach's detour (0x49, 20), Yoshi's island place (0x4F, 30), Wario's cannon (0x53, 20) and Luigi's (0x54), each taking all the player has
+  DK's (0x48, 10 coins), Peach's detour (0x49, 20), Yoshi's island place (0x4F, 30), Wario's cannon (0x53, 20) and Luigi's (0x54, 20), each taking all the player has
   where that is fewer. Traced: 47 Koopa (the passes, the player, what the scene returned, 0 on the board, -1 under No
   Koopa), 48 a Bowser visit (the space, the player, the scene << 12 | what it returned).
 - **Bowser's Multiplying Toads** (the Bowser space roulette's outcome 5) does what it does in MP2, on the board as it
