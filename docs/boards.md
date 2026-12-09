@@ -267,7 +267,8 @@ countdown in byte 14, Mystery Land its cursed players in byte 12 (a bit each), H
 byte 13, Luigi's Engine Room which colour of its doors is shut in byte 16's bit 0, Bowser's Magma Mountain its eruption in
 byte 16 (the lander's turns left until the spaces are blue again in bits 0-1, the lander in bits 2-3),
 Mario's Rainbow Castle who stands at its top in byte 14 (bit 0, Bowser), Eternal Star its layout (plus one) in byte
-14's bits 0-1 and its Stars won in byte 16 (a bit each). An MP1 board keeps its Event Block's space (plus one) in
+14's bits 0-1 and its Stars won in byte 16 (a bit each), Bowser Land its signs' ways in byte 12, its parades so far in
+byte 13 and the rounds until the next in byte 14 (and what its bank is owed in MP3's `GwSystem.bank_coins`). An MP1 board keeps its Event Block's space (plus one) in
 bytes 6 and 7 and the party's MP1 options in byte 8. Byte 17, the last, is which board the party plays
 (`GUEST_SAVE_BYTE`): `MB1_SaveInit` writes it at a new party's start (0x80 with the guest's number, 0x80 alone for
 Chilly itself), and `guest_board()` plays the board it names, so a party resumed after the program restarts is on its
@@ -531,6 +532,39 @@ kept in byte 14.
 - **The ? spaces** (`es_happening`, 14, 26, 42 and 52): MP1's own scene (0x5C) plays, and every player is set down at
   the start's path's space after the start (space 10).
 
+### Bowser Land
+
+MP2's own events, from its overlay after Mystery Land's, with MP2's text and portraits. Its Chance Time, Bowser,
+duel and Boos are MP2's as on Western Land, its regular Item Shop (space 140) is MP3's,
+and its two gates (spaces 3 and 16) take a Skeleton Key. The Bowser Bank is its own, so MP3's bank isn't on the
+board. A player in the Bowser Suit (MP3's, `itemTurn`) is Bowser to its events, as MP2's is: they serve him free.
+
+- **Bowser's Parade** (`bl_parade`, from MP3's round start, `combined_round_start`): every fifth round (byte 14 counts
+  the rounds down), its floats, MP2's lead float and one of its two line-ups of followers (byte 13), run the route
+  the three signs set, from the castle (space 130) home past the end's spaces. Every player standing on its way rides
+  along, owing a coin for the ride and one for each space it carries them over of a kind a player stops on, and is
+  set down at space 128, where they pay what they owe or all they have. With nobody on its way it is called off.
+- **The Parade Planning Offices** (`BlOffice`, passed: spaces 130, 150 and 152): for 5 coins (Bowser free) the
+  office's sign turns to another way (byte 12). The first's has three ways, the player's pick of the
+  other two shown as a fork's arrows at their first spaces (39, 60 and 40); the other two each have two. Not on the
+  last turn. After the first office, the player's own way at its fork. A computer changes a sign that points the parade
+  at the castle's way, and mostly keeps one that doesn't.
+- **The Bowser Bank** (`BlBank`, spaces 44, 68 and 49, sharing one debt): passing, a loan of 5 coins, added to the
+  debt (Bowser is given 20); landing, the whole debt paid, or all the player has, or with no coins a Star, and the
+  debt cleared. Its counters' piles of coins (MP2's model, five at each) shrink as the debt grows.
+- **Bowser's Item Shop** (`BlItemShop`, passed: space 131): an item at random for its price (12 coins, the Warp
+  Block 17) or all the player has, or free with none: a Mushroom, a Skeleton Key, a Bowser Bomb (never two on the
+  board), a Warp Block or the Bowser Suit. Bowser gets a Golden Mushroom, a Skeleton Key, a Magic Lamp or a Boo Bell,
+  free. A full hand of three is turned away.
+- **The show** (`BlShow`): landing beside its entrance (spaces 9, 10 and 12) the barker walks the player in, to space
+  89; landing in its yard (92 to 96), out to 63.
+- **The pipes** (`BlPipe`, the ? spaces 0, 5, 65, 46, 86, 84 and 82): the lander jumps into the pipe beside it (the
+  background's) and comes out at one of the five places' pipes, not their own, where their turn ends. A test's ?
+  space plays the nearest pipe's (`bl_happening`).
+
+Its signs, its bank's piles of coins and the parade's floats are MP2's models, at MP2's places. It adds no MP2 sounds of
+its own: the guest sounds' room is full, so a pipe plays Mystery Land's warp sound (0x3EE).
+
 ## Board select
 
 Board select has a page for each game, MP1's first, flipped with L and R, and a window over the picture naming the
@@ -558,7 +592,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 
 | Variable | Effect |
 |---|---|
-| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it): `mp2-western-land` (1), `mp1-dk-jungle-adventure` (2), `mp1-peachs-birthday-cake` (3), `mp1-yoshis-tropical-island` (4), `mp2-pirate-land` (5) `mp1-warios-battle-canyon` (6), `mp2-space-land` (7), `mp2-mystery-land` (8) `mp2-horror-land` (9), `mp1-luigis-engine-room` (10) `mp1-bowsers-magma-mountain` (11) `mp1-marios-rainbow-castle` (12) or `mp1-eternal-star` (13). |
+| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it): `mp2-western-land` (1), `mp1-dk-jungle-adventure` (2), `mp1-peachs-birthday-cake` (3), `mp1-yoshis-tropical-island` (4), `mp2-pirate-land` (5) `mp1-warios-battle-canyon` (6), `mp2-space-land` (7), `mp2-mystery-land` (8) `mp2-horror-land` (9), `mp1-luigis-engine-room` (10) `mp1-bowsers-magma-mountain` (11) `mp1-marios-rainbow-castle` (12), `mp1-eternal-star` (13) or `mp2-bowser-land` (14). |
 | `COMBINED_BOARD_START=<space>` | Every player starts one space before that space. |
 | `COMBINED_BOARD_KEY=1` | Everyone starts holding a Skeleton Key. |
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |
@@ -567,6 +601,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_BONUS=1` | MP3's Bonus on, so an MP2 board's hidden blocks are there. |
 | `COMBINED_BOARD_TOADS=1` | On an MP2 board, Bowser's Multiplying Toads' fake Toad at the Star place `COMBINED_BOARD_START` names, the Star at the next place in the order. |
 | `COMBINED_BOARD_NIGHT=1` | On Horror Land, the party starts at night, its day's two rounds past. |
+| `COMBINED_BOARD_PARADE=1` | On Bowser Land, Bowser's Parade comes at the first round's start, not the fifth's. |
 | `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus`, `nokoopa` and `noboo`, separated by spaces (`-event` turns the Event Block off). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing on an MP1 board, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_MP1_BLOCK=plus` | Every plain roll on an MP1 board that block, where the options have it: `plus`, `minus`, `speed`, `slow` or `warp`. |
@@ -577,7 +612,15 @@ returned (0x800 won, 0 not played); 84 the road roulette: its space, the way (1 
 MP1's returned; on Eternal Star 85 a Star: its space, the player, the Stars won times 65536 plus the coins, then its
 space, what MP1's scene returned, the Stars won times 65536 plus 256 and the Stars gained; 86 a warp: its space, the
 layout, the path it sends the player to; 87 Bowser's visit: the space after, the layout before, the layout after; 88 a
-? space: its space, the player, what MP1's scene returned; 89 a fork: its space, the fork, the way picked). |
+? space: its space, the player, what MP1's scene returned; 89 a fork: its space, the fork, the way picked; on Bowser Land 90 a pipe: its ? space, the pipe (-1 a test's), where it sends the
+player, then the space they are on, its path and place; 91 an office: its space, the signs' byte, the rounds to the
+parade plus 256 for Bowser, then its space, the signs' byte, the answer (0 changed, -1 none asked); 92 the bank: its
+space, the debt, landed (1) plus 2 for Bowser, then its space, the debt after, the coins paid (less than 0, given); 93
+Bowser's Item Shop: its space, the item, the coins plus 4096 for Bowser, then its line, the item given (-1 none), the
+coins paid; 94 the show: its space, its entrance's place (-1 none), its yard's (-1 none), then where the walk ended,
+the last space, the player; 95 the parade: its route (0 to 4), each player's place on it (a byte each, 0xFF none),
+the signs' byte plus 256 on the last turn (a round's start without it: -1, the rounds left, the turn); 96 a rider set
+down: the player, the coins paid, the space). |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
@@ -593,7 +636,7 @@ Bowser's Magma Mountain, `COMBINED_BOARD_START=1` with `COMBINED_BOARD_HAPPEN=1`
 road roulette and `COMBINED_BOARD_START=71` to Bowser's visit. On Eternal Star, `COMBINED_BOARD_START=85` with
 `COMBINED_BOARD_COINS=1` brings them to the first Star, `COMBINED_BOARD_START=66` to a warp, `COMBINED_BOARD_START=87`
 to Bowser's visit, `COMBINED_BOARD_START=89` to a fork and `COMBINED_BOARD_START=42` with `COMBINED_BOARD_HAPPEN=1`
-to a ? space. On Mario's Rainbow Castle, `COMBINED_BOARD_START=60` with `COMBINED_BOARD_COINS=1` brings them to the castle's top, where the first to buy the Star leaves Bowser for the next, and `COMBINED_BOARD_START=50` with `COMBINED_BOARD_HAPPEN=1` swaps Toad and Bowser at the ? space at 50; Lakitu's ride down from the top passes Koopa at the start (63). The board's load names its Boos', banks' and shops' spaces on
+to a ? space. On Mario's Rainbow Castle, `COMBINED_BOARD_START=60` with `COMBINED_BOARD_COINS=1` brings them to the castle's top, where the first to buy the Star leaves Bowser for the next, and `COMBINED_BOARD_START=50` with `COMBINED_BOARD_HAPPEN=1` swaps Toad and Bowser at the ? space at 50; Lakitu's ride down from the top passes Koopa at the start (63). On Bowser Land, `COMBINED_BOARD_START=130` with `COMBINED_BOARD_COINS=1` brings them to the first Parade Planning Office, `COMBINED_BOARD_START=131` to a shop, `COMBINED_BOARD_START=44` to the Bowser Bank and `COMBINED_BOARD_START=9` to the show's yard, and `COMBINED_BOARD_START=39` with `COMBINED_BOARD_PARADE=1` puts them on the parade's route at its start. The bank's debt is MP3's `GwSystem.bank_coins`, the top half of the word at 0x800CD0B4: a frame dump's plan line `poke 0x800CD0B4 [0x800CD0B4]+0xF0000` after the board has loaded owes it 15, so a landing on it pays. The board's load names its Boos', banks' and shops' spaces on
 stderr: `COMBINED_BOARD_START=175` with `COMBINED_BOARD_COINS=1` brings Western Land's players to its first Boo.
 In MP2's Chance Time a human player walks under the blocks with the stick and hits them in any order, so a test's
 keys must walk both ways (the keyboard's stick is WASD): A alone stops the first block and leaves the others spinning.
@@ -626,7 +669,6 @@ presses A (`docs/menus.md`).
   Bowser is gone after his line, where MP2 leaves him standing at his place.
 - MP1's party options' rows are MP3's choice window, not MP1's options screen. The Event
   Block and the dice blocks look like MP3's blocks, not MP1's.
-- MP2's Bowser Land needs its `BoardEntry` and its own events; its slot is dimmed until then.
 - Peach's Birthday Cake's plants are MP1's model with no growing or biting motion of its own: the plant is scaled up
   as it grows and jumps at the player it robs.
 - Space Land's gates are MP3's event with no gate model of MP2's (spaces 121 and 122): nothing closes or opens on
@@ -636,4 +678,8 @@ presses A (`docs/menus.md`).
   voices (the shrine's, the cursed player's) aren't played.
 - Horror Land plays no MP2 sounds of its own (the guest sounds' room is full) and keeps its day's music at night,
   where MP2 plays a night song.
+- Bowser Land's parade plays the board's song, not MP2's parade song, and its floats glide along the route without
+  MP2's motions. Its signs turn without MP2's creak and its pipes play Mystery Land's warp, not MP2's (the guest
+  sounds' room is full); the pipes don't rise out of the ground as MP2's do, and the Bowser Bank's banker figures
+  aren't drawn.
 - Pirate Land's splash when Sushi rises is only its sound: MP2's splash model draws as a grey square in MP3.

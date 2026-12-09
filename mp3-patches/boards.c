@@ -765,6 +765,7 @@ static s16 queue[0x200];
 
 #define MAGMA_MOUNTAIN 11 // its boards[] number (src/boards.cpp)
 #define ETERNAL_STAR 13   // its boards[] number (src/boards.cpp)
+#define BOWSER_LAND 14    // its boards[] number (src/boards.cpp)
 static s32 magma_next(s16 space, s16* out);
 static s32 es_next(s16 space, s16* out);
 static s32 es_star_distance(s16 from);
@@ -4243,7 +4244,13 @@ static void luigi_doors_show(s32 why) {
 // as MP1's turn-start event turns them (its flag 0x4F skips the first). MBStart has cut the board's view to nothing
 // here, so only the status boxes and messages would show: the view is opened for the turnover and cut again after it,
 // for the turn's start to slide it open as it does.
+static void bl_round_start(void); // Bowser Land's parade (below)
+
 void combined_round_start(void) {
+    if (guest_board() != NULL && guest_read == BOWSER_LAND) {
+        bl_round_start();
+        return;
+    }
     if (guest_board() == NULL || guest_read != LUIGI_ENGINE || GwSystem.current_turn <= 1) {
         return;
     }
@@ -7274,8 +7281,855 @@ static void es_setup(GuestBoard* g) {
     combined_board_trace(13, ES_LAYOUT, ES_WON, (es_bowser != NULL) | (es_keeper[0] != NULL) << 1);
 }
 
+// ---- Bowser Land's own (MP2's overlay after Mystery Land's, its board's): Bowser's Parade, every fifth round at the
+// round's start, which runs one of five routes, set by the Parade Planning Offices' three signs (passed: for 5 coins a
+// sign turned, the first to any of its three ways), and takes along every player standing on its way, who then pays a
+// coin for each space it carried them over and is set down at its end; the Bowser Bank (passed or landed on, its three
+// counters sharing one pot), whose loan of 5 coins to each player passing adds to what the next lander owes; Bowser's
+// Item Shop (passed), which hands over one item at random for 12 coins or what the player has; the show's barker, who
+// walks a player landing beside its entrance in and one landing in its yard out; and its ? spaces, pipes that warp the
+// lander to one of five places. A player in the Bowser Suit is Bowser to them: the offices change a sign for nothing,
+// the bank gives 20 coins, the shop gives a better item free. MP2's as MP3 code on MP3's rules, their text MP2's own.
+// Its regular Item Shop (space 140) is MP3's (BoardEntry's shop).
+#define BL_SIGNS ((u8)GwSystem.boardData.bytes[12])  // the signs' ways: sign 0's (bits 0-1, 0 to 2), 1's (bit 2), 2's (3)
+#define BL_LINEUP ((u8)GwSystem.boardData.bytes[13]) // the parades so far (the line-up's, MP2's 800F8CEC)
+#define BL_UNTIL ((u8)GwSystem.boardData.bytes[14])  // the rounds till the parade (MP2's 800F8CE4): 5 at the party's start
+#define BL_POT GwSystem.bank_coins                   // the bank's loans owed (MP2's 800F8D1E), MP3's bank's pot unused here
+#define BL_EVERY 5
+#define BL_OFFICE_SPEAKER 5
+#define BL_BANK_SPEAKER 0x1F
+#define BL_SHOP_SPEAKER 0x20
+#define BL_SHOW_SPEAKER 0x21
+#define BL_OFFICE_FEE 5
+#define BL_LOAN 5
+#define BL_SUIT_GIFT 20
+#define BL_DROP 128   // where the parade sets its riders down (MP2's 0x80)
+#define BL_FLOAT 0x7B // the parade's lead float
+#define TEST_PARADE TEST_NIGHT // GuestBoard's options on Bowser Land: a test's parade at the first round (COMBINED_BOARD_PARADE)
+
+// The offices (passed), the place the camera turns to at each, the sign standing at each (MP2's 0x90) and the ways it
+// points (degrees, by its state; MP2's 80112E54).
+static const s16 bl_office[3] = { 130, 150, 152 };
+static const s16 bl_office_face[3] = { 115, 102, 103 };
+static const f32 bl_sign_angle[3][3] = { { 180.0f, 91.0f, -91.0f }, { 180.0f, -90.0f, 0.0f }, { 180.0f, 90.0f, 0.0f } };
+// The first space of each of the first sign's three ways (MP2's 80113ADC).
+static const s16 bl_way_first[3] = { 39, 60, 40 };
+// The bank's counters (spaces passed), the places the camera turns to, and its coins' piles (MP2's 0x6C), five at each
+// pile's place, their offsets MP2's (80112D24).
+static const s16 bl_bank[3] = { 44, 68, 49 };
+static const s16 bl_bank_face[3] = { 126, 127, 99 };
+static const s16 bl_pile_at[3] = { 118, 121, 119 };
+static const f32 bl_pile_off[5][3] = { { 0.0f, 0.0f, 0.0f }, { -3.0f, 2.0f, -2.0f }, { 1.0f, 5.5f, -3.0f },
+                                       { 3.5f, 8.0f, 4.0f }, { -1.0f, 12.0f, 11.0f } };
+#define BL_SHOP 131
+#define BL_SHOP_FACE 101
+// Bowser's Item Shop's stock (MP2's 80113BFC to 80113C34): its chances out of 100 (as running totals), MP3's item, its
+// price and MP2's name of it; in the Bowser Suit, its other stock, free.
+static const s16 bl_shop_odds[5] = { 40, 65, 70, 90, 100 };
+static const s8 bl_shop_item[5] = { ITEM_MUSHROOM, ITEM_SKELETON_KEY, 20, ITEM_WARP_BLOCK, ITEM_BOWSER_SUIT };
+static const s8 bl_shop_price[5] = { 12, 12, 12, 17, 12 };
+static const s16 bl_shop_name[5] = { 0x249, 0x24A, 0x24C, 0x24B, 0x24D };
+static const s16 bl_suit_odds[4] = { 50, 70, 90, 100 };
+static const s8 bl_suit_item[4] = { ITEM_GOLDEN_MUSHROOM, ITEM_SKELETON_KEY, ITEM_MAGIC_LAMP, ITEM_BOO_BELL };
+static const s16 bl_suit_name[4] = { 0x24F, 0x250, 0x251, 0x252 };
+// The show (landed on): beside its entrance, the walk in to 89 (MP2's 80111CB8); in its yard, the walk out to 63.
+static const s16 bl_show_in_at[3] = { 9, 10, 12 };
+static const s16 bl_show_out_at[5] = { 92, 93, 94, 95, 96 };
+static const s16 bl_walk_in[3][3] = { { 10, 89, -1 }, { 89, -1, -1 }, { 10, 89, -1 } };
+static const s16 bl_walk_out[5][5] = { { 93, 94, 63, -1, -1 }, { 94, 63, -1, -1, -1 }, { 63, -1, -1, -1, -1 },
+                                       { 136, 94, 63, -1, -1 }, { 95, 136, 94, 63, -1 } };
+// The ? spaces (landed on: MP2's 8010F320 to 8010F3E0), the place each warps from (-1, none: any of the five), the pipe
+// beside each (MP2's 801137C8, by its pipe number: the background's pipe there) and the five places a warp comes out
+// at (801137D8), each by its own pipe. MP2 raises its pipe model (0x8C, 0x8D) out of the background's; in MP3 its
+// body, below the ground in MP2, draws grey above it, so the background's pipe is the one jumped into.
+static const s16 bl_qspace[7] = { 0, 5, 65, 46, 86, 84, 82 };
+static const s8 bl_qspace_from[7] = { 0, 1, 2, 4, -1, -1, -1 };
+static const s8 bl_qspace_pipe[7] = { 0, 1, 2, 4, 5, 6, 7 };
+static const s16 bl_pipe_at[8] = { 104, 105, 106, 107, 108, 112, 111, 110 };
+static const s16 bl_warp_to[5] = { 0, 5, 65, 57, 46 };
+
+// The parade's routes (MP2's 80113990 and on): its way from the castle, by the signs, then its way home.
+static const s16 bl_route0[] = { 130, 39, 38, 37, 36, 35, 34, 151, 32, 31, 30, 29, 28, 27, 129, 66, 55, 44, 33, 22, 11, 0 };
+static const s16 bl_route1a[] = { 130, 60, 61, 62, 63, 64, 65, 134, 67, 68, 69, 70, 71, 72, 73, 150 };
+static const s16 bl_route1b[] = { 7, 6, 5, 149, 4, 148, 147, 3, 2, 140, 1, 88, 77, 129, 66, 55, 44, 33, 22, 11, 0 };
+static const s16 bl_route2b[] = { 8, 9, 10, 12, 13, 14, 151, 32, 31, 30, 29, 28, 27, 129, 66, 55, 44, 33, 22, 11, 0 };
+static const s16 bl_route3a[] = { 40, 41, 42, 43, 131, 45, 135, 46, 47, 48, 49, 132, 50, 152 };
+static const s16 bl_route3b[] = { 21, 23, 24, 153, 25, 26, 0 };
+static const s16 bl_route4b[] = { 20, 19, 18, 17, 16, 15, 151, 32, 31, 30, 29, 28, 27, 129, 66, 55, 44, 33, 22, 11, 0 };
+static const s16 bl_route_end[] = { 137, 138, 139, 141, 142, 143 };
+// The lead float's followers, two line-ups (MP2's 801139CC, 801139D4), and each one's place behind the one before.
+static const u8 bl_lineup[2][6] = { { 0x91, 0x92, 0x93, 0x94, 0x95, 0x96 }, { 0x97, 0x98, 0x98, 0x98, 0x9A, 0x9B } };
+#define BL_GAP 15.0f
+// Where the riders are set down, each by their place among them (MP2's 80113A24).
+static const f32 bl_drop_off[4][2] = { { 0.0f, 0.0f }, { 5.0f, 5.0f }, { -5.0f, -5.0f }, { 10.0f, 10.0f } };
+
+static Object* bl_sign[3];
+static Object* bl_pile[3][5];
+static char bl_name[64] __attribute__((aligned(8)));
+#define BL_ROUTE_MAX 64
+static s16 bl_route[BL_ROUTE_MAX];
+static s32 bl_route_count;
+
+s32 func_800DCD9C_shared_board(s32 arg0); // the current walk's steps left: 0 or less, landed
+
+static s32 bl_find(const s16* list, s32 n, s16 space) {
+    s32 i;
+
+    for (i = 0; i < n; i++) {
+        if (list[i] == space) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static s32 bl_sign_way(s32 s) {
+    return s == 0 ? BL_SIGNS & 3 : (BL_SIGNS >> (s + 1)) & 1;
+}
+
+static void bl_sign_set(s32 s, s32 way) {
+    GwSystem.boardData.bytes[12] = s == 0 ? (BL_SIGNS & ~3) | way : (BL_SIGNS & ~(1 << (s + 1))) | (way << (s + 1));
+}
+
+// The sine of an angle in degrees, Bhaskara's (within 0.002): the patches have no sinf of MP3's to call.
+static f32 bl_sin(f32 deg) {
+    f32 sign = 1.0f;
+    f32 t;
+
+    while (deg > 180.0f) {
+        deg -= 360.0f;
+    }
+    while (deg < -180.0f) {
+        deg += 360.0f;
+    }
+    if (deg < 0.0f) {
+        deg = -deg;
+        sign = -1.0f;
+    }
+    t = deg * (180.0f - deg);
+    return sign * 4.0f * t / (40500.0f - t);
+}
+
+// A model faced to a yaw in degrees: its rot is the way it faces (MBVecAngleGet's x and z, 0 along +z, 90 along +x),
+// not angles, so writing rot.y turns nothing. MP2 faces the signs so too (80106BF8).
+static void bl_face(Object* o, f32 yaw) {
+    o->rot.x = bl_sin(yaw);
+    o->rot.y = 0.0f;
+    o->rot.z = bl_sin(yaw + 90.0f);
+}
+
+static void bl_sign_place(s32 s) {
+    if (bl_sign[s] != NULL) {
+        bl_face(bl_sign[s], bl_sign_angle[s][bl_sign_way(s)]);
+    }
+}
+
+// The piles of coins at the bank's counters: five, less one for each 10 coins owed past the first (MP2's 80106650),
+// one at least.
+static void bl_piles(void) {
+    s32 shown = 5 - (BL_POT - 1) / 10;
+    s32 b;
+    s32 i;
+
+    shown = shown < 1 ? 1 : shown > 5 ? 5 : shown;
+    for (b = 0; b < 3; b++) {
+        for (i = 0; i < 5; i++) {
+            if (bl_pile[b][i] == NULL) {
+                continue;
+            }
+            if (i < shown) {
+                MBModelDispOn(bl_pile[b][i]);
+            } else {
+                MBModelDispOff(bl_pile[b][i]);
+            }
+        }
+    }
+}
+
+static s32 bl_suit(s32 p) {
+    return GwPlayer[p].itemTurn != 0;
+}
+
+// The office's sign turned to a new way (MP2's 80111300), without MP2's creak (the guest sounds' room is full).
+static void bl_sign_turn(s32 s, s32 way) {
+    Object* o = bl_sign[s];
+    f32 from = bl_sign_angle[s][bl_sign_way(s)];
+    f32 turn = bl_sign_angle[s][way] - from;
+    s32 k;
+
+    bl_sign_set(s, way);
+    if (o == NULL) {
+        return;
+    }
+    if (turn > 180.0f) {
+        turn -= 360.0f;
+    } else if (turn < -180.0f) {
+        turn += 360.0f;
+    }
+    for (k = 1; k <= 20; k++) {
+        bl_face(o, from + turn * k / 20.0f);
+        HuPrcVSleep();
+    }
+    bl_sign_place(s);
+    HuPrcSleep(10);
+}
+
+// A Parade Planning Office (passed, MP2's 80111588): for 5 coins (Bowser free) its sign turned to another way. The
+// first's turns to either of its two others, the player's pick of them shown as a fork's arrows at its first spaces;
+// a computer changes it, unless it points the first way, when it keeps it 6 times in 10. The other two each turn to
+// their other way; a computer keeps it 9 times in 10 where it points its parade away from the castle. Not on the last
+// turn, when no more parades come. Then, at the first office, the player's own way (its fork, MP2's 80106FC4).
+static void BlOffice(void) {
+    s32 cur = GwSystem.current_player_index;
+    s16 space = MBMasuCurGet();
+    s32 o = bl_find(bl_office, 3, space);
+    s32 suit;
+    s32 way;
+    s32 ret = -1;
+    s32 cpu;
+
+    if (cur >= 4 || o < 0) {
+        return;
+    }
+    suit = bl_suit(cur);
+    way = bl_sign_way(o);
+    combined_board_trace(91, space, BL_SIGNS, BL_UNTIL | suit << 8);
+    dk_turn_to(bl_office_face[o]);
+    if (GwSystem.current_turn >= GwSystem.total_turns) {
+        wl_say(BL_OFFICE_SPEAKER, suit ? 0x20B : 0x20A);
+    } else if (!suit && GwPlayer[cur].coin < BL_OFFICE_FEE) {
+        pl_say(BL_OFFICE_SPEAKER, 0x206, BL_UNTIL);
+    } else {
+        cpu = o == 0 ? (way == 0 && MBRand(10.0f) < 6) : (way == (o == 1 ? 0 : 1) && MBRand(10.0f) < 9);
+        ret = wl_ask(BL_OFFICE_SPEAKER, suit ? 0x209 : 0x205, cpu);
+        if (ret == 0) {
+            if (!suit) {
+                MBCoinChangeCreate(cur, -BL_OFFICE_FEE);
+                MBCoinTakeCreate(cur, -BL_OFFICE_FEE);
+                HuPrcSleep(30);
+            }
+            if (o == 0) {
+                s32 a = way == 0 ? 1 : 0;
+                s32 b = way == 2 ? 1 : 2;
+                s32 la, ia, lb, ib;
+
+                wl_say(BL_OFFICE_SPEAKER, 0x208);
+                if (space_place(bl_way_first[a], &la, &ia) && space_place(bl_way_first[b], &lb, &ib)) {
+                    way = guest_choose_at(la, ia, lb, ib) == la ? a : b;
+                } else {
+                    way = MBRand(2.0f) == 0 ? a : b;
+                }
+            } else {
+                way ^= 1;
+            }
+            dk_turn_to(bl_office_face[o]);
+            bl_sign_turn(o, way);
+            pl_say(BL_OFFICE_SPEAKER, 0x207, BL_UNTIL);
+        }
+    }
+    combined_board_trace(91, space, BL_SIGNS, ret);
+    dk_turn_back();
+    if (o == 0) {
+        guest_choose(0xD, 0xF);
+    }
+}
+
+// The Bowser Bank (passed or landed on, MP2's 80108650): passing, a loan of 5 coins (Bowser's gift of 20), each
+// adding 5 to what the bank is owed; landing, all that is owed paid, or what the player has, or with no coins a Star
+// (none without: the debt is let go).
+static void BlBank(void) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    s16 space = MBMasuCurGet();
+    s32 b = bl_find(bl_bank, 3, space);
+    s32 land;
+    s32 pay = 0;
+    s32 id;
+
+    if (cur >= 4 || b < 0) {
+        return;
+    }
+    land = func_800DCD9C_shared_board(cur) <= 0;
+    combined_board_trace(92, space, BL_POT, land | bl_suit(cur) << 1);
+    if (land) {
+        MBPlayerVibrate(-1, 3);
+    }
+    dk_turn_to(bl_bank_face[b]);
+    if (!land) {
+        if (bl_suit(cur)) {
+            wl_say(BL_BANK_SPEAKER, 0x244);
+            pay = -BL_SUIT_GIFT;
+        } else {
+            BL_POT += BL_LOAN;
+            pl_say(BL_BANK_SPEAKER, 0x23E, BL_POT);
+            pay = -BL_LOAN;
+        }
+    } else {
+        if (BL_POT == 0) {
+            id = 0x243;
+        } else if (me->coin == 0 && me->star > 0) {
+            id = 0x241;
+        } else if (me->coin == 0) {
+            id = 0x242;
+        } else if (me->coin < BL_POT) {
+            id = 0x240;
+            pay = me->coin;
+        } else {
+            id = 0x23F;
+            pay = BL_POT;
+        }
+        pl_say(BL_BANK_SPEAKER, id, BL_POT);
+        if (id == 0x241) {
+            me->star--;
+            MBPlayerVibrate(cur, 2);
+            HuPrcSleep(20);
+        }
+        if (id != 0x243) {
+            BL_POT = 0;
+        }
+    }
+    if (pay != 0) {
+        MBCoinChangeCreate(cur, -pay);
+        MBCoinTakeCreate(cur, -pay);
+        HuPrcSleep(30);
+    }
+    bl_piles();
+    combined_board_trace(92, space, BL_POT, pay);
+    dk_turn_back();
+}
+
+// MP2's name of an item, out of its shop's line for it (its price, after the coin's mark, cut off).
+static s32 bl_item_name(s32 id) {
+    char* c;
+
+    combined_board_message(id, bl_name);
+    for (c = bl_name; *c != 0; c++) {
+        if (*c == ')') {
+            *c = 0;
+            break;
+        }
+    }
+    while (c > bl_name && (c[-1] == ' ' || (u8)c[-1] == 0x1A)) {
+        *--c = 0;
+    }
+    return (s32)bl_name;
+}
+
+static void bl_shop_say(s32 id) {
+    GuestBoard* g = guest_board();
+
+    combined_board_message(id, wl_text);
+    guest_portrait = g != NULL ? (s32)rom_word(g->rom + MP2_PORTRAITS + BL_SHOP_SPEAKER * 4) : -1;
+    MBDlgWinInsertCreate(0, (s32)wl_text, (s32)bl_name, 0, 0, 0, 0);
+    guest_portrait = -1;
+    func_800EC9DC_shared_board();
+    MBDlgWinClose();
+    MBDlgWinKill();
+}
+
+static s32 bl_bomb_held(void) {
+    s32 p;
+
+    for (p = 0; p < 4; p++) {
+        if (MBItemFind(p, 20) != -1) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// Bowser's Item Shop (passed, MP2's 80111EDC): an item at random, for its price or all the player has, or free with
+// no coins; no second Bowser Bomb on the board. Bowser is handed one of his own, free. MP3's hand holds three: a full
+// one is turned away, as MP2's one item is.
+static void BlItemShop(void) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    s32 suit;
+    s32 roll;
+    s32 k;
+    s32 item;
+    s32 pay = 0;
+    s32 id;
+
+    if (cur >= 4) {
+        return;
+    }
+    suit = bl_suit(cur);
+    do {
+        roll = MBRand(100.0f);
+        for (k = 0; k < (suit ? 3 : 4) && roll >= (suit ? bl_suit_odds[k] : bl_shop_odds[k]); k++) {
+        }
+    } while (!suit && bl_shop_item[k] == 20 && bl_bomb_held());
+    item = suit ? bl_suit_item[k] : bl_shop_item[k];
+    bl_item_name(suit ? bl_suit_name[k] : bl_shop_name[k]);
+    combined_board_trace(93, MBMasuCurGet(), item, me->coin | suit << 12);
+    dk_turn_to(BL_SHOP_FACE);
+    if (MBItemFindEmpty(cur) == -1) {
+        id = 0x248;
+        item = -1;
+    } else if (suit) {
+        id = 0x24E;
+    } else if (me->coin == 0) {
+        id = 0x247;
+    } else if (me->coin < bl_shop_price[k]) {
+        id = 0x246;
+        pay = me->coin;
+    } else {
+        id = 0x245;
+        pay = bl_shop_price[k];
+    }
+    bl_shop_say(id);
+    if (pay > 0) {
+        MBCoinChangeCreate(cur, -pay);
+        MBCoinTakeCreate(cur, -pay);
+        HuPrcSleep(30);
+    }
+    if (item >= 0) {
+        me->itemNo[MBItemFindEmpty(cur)] = item;
+        MBStatusItemIconSprReinit(-1);
+        HuAudFXPlay(0x122);
+        HuPrcSleep(20);
+    }
+    combined_board_trace(93, id, item, pay);
+    dk_turn_back();
+}
+
+// The player walked over a list of spaces (ending at -1 or the list's end), and set at the last.
+static void bl_walk(const s16* to, s32 n) {
+    s32 cur = GwSystem.current_player_index;
+    Object* me = GwPlayer[cur].player_obj;
+    s32 link;
+    s32 at;
+    s32 i;
+    s16 last = -1;
+
+    MBPlayerMotionSet(-1, 1, 2);
+    for (i = 0; i < n && to[i] >= 0; i++) {
+        Vec* v = wl_space(to[i]);
+
+        sl_walk(me, v, (s32)(HuVecDistance(v, &me->coords) / (2.0f * WL_UNIT)) + 1);
+        last = to[i];
+    }
+    MBPlayerMotionSet(-1, 0, 2);
+    if (last >= 0 && space_place(last, &link, &at)) {
+        MBMoveMasuSet(cur, link, at);
+        MBPlayerPosFixSet(cur, 0);
+    }
+    combined_board_trace(94, MBMasuCurGet(), last, cur);
+}
+
+// The show's barker (landed on beside its entrance, MP2's 80111CB8; in its yard, 80111E50 to 80111EC0): the player
+// walked in, or out.
+static void BlShow(void) {
+    s16 space = MBMasuCurGet();
+    s32 in = bl_find(bl_show_in_at, 3, space);
+    s32 out = bl_find(bl_show_out_at, 5, space);
+
+    if (GwSystem.current_player_index >= 4 || (in < 0 && out < 0)) {
+        return;
+    }
+    combined_board_trace(94, space, in, out);
+    wl_say(BL_SHOW_SPEAKER, in >= 0 ? 0x354 : 0x355);
+    if (in >= 0) {
+        bl_walk(bl_walk_in[in], 3);
+    } else {
+        bl_walk(bl_walk_out[out], 5);
+    }
+    wl_camera_back();
+}
+
+// A pipe (MP2's 8010ECC4): the lander, overcome by the urge, jumps into the pipe beside their ? space and comes out of
+// the one at another of the five places (not their own), where the turn ends.
+static void bl_warp(s32 from, s32 pipe) {
+    s32 cur = GwSystem.current_player_index;
+    Object* me = GwPlayer[cur].player_obj;
+    f32 size = me->scale.x;
+    Vec up;
+    s32 to;
+    s32 link;
+    s32 at;
+    s32 k;
+
+    do {
+        to = MBRand(5.0f);
+    } while (to == from);
+    combined_board_trace(90, MBMasuCurGet(), pipe, bl_warp_to[to]);
+    if (!space_place(bl_warp_to[to], &link, &at)) {
+        return;
+    }
+    MBPlayerMotionSet(-1, -1, 2);
+    wl_say(-1, 0x356);
+    HuVecCopy3F(&up, wl_space(bl_pipe_at[pipe]));
+    up.y += 10.0f * WL_UNIT;
+    guest_sound(0x3EE);
+    wl_jump(me, &up, 20, 15.0f * WL_UNIT);
+    for (k = 1; k <= 15; k++) {
+        me->coords.y -= 1.0f * WL_UNIT;
+        ml_size(me, size * (1.0f - k / 15.0f));
+        HuPrcVSleep();
+    }
+    wl_player_shown(cur, 0);
+    wl_fade_out();
+    MBMoveMasuSet(cur, link, at);
+    MBPlayerPosFixSet(cur, 0);
+    HuVecCopy3F(&me->coords, wl_space(bl_pipe_at[to]));
+    MBCameraFocusModeSet(4);
+    MBCameraFocusVecSet(wl_space(bl_pipe_at[to]));
+    MBCameraPos3DSet(wl_space(bl_pipe_at[to]));
+    HuPrcSleep(5);
+    wl_fade_in();
+    guest_sound(0x3EE);
+    wl_player_shown(cur, 1);
+    for (k = 1; k <= 15; k++) {
+        ml_size(me, size * k / 15.0f);
+        me->coords.y += 1.0f * WL_UNIT;
+        HuPrcVSleep();
+    }
+    ml_size(me, size);
+    wl_jump(me, wl_space(bl_warp_to[to]), 20, 15.0f * WL_UNIT);
+    MBPlayerPosFixSet(cur, 0);
+    wl_camera_back();
+    HuPrcSleep(5);
+    combined_board_trace(90, MBMasuCurGet(), link, at);
+}
+
+static void BlPipe(void) {
+    s32 q = bl_find(bl_qspace, 7, MBMasuCurGet());
+
+    if (q >= 0 && GwSystem.current_player_index < 4) {
+        bl_warp(bl_qspace_from[q], bl_qspace_pipe[q]);
+    }
+}
+
+// A ? space of a test's (COMBINED_BOARD_HAPPEN): the warp of the pipe nearest it.
+static void bl_happening(void) {
+    Vec* here = wl_space(MBMasuCurGet());
+    f32 best = -1.0f;
+    s32 pick = 4;
+    s32 q;
+
+    if (bl_find(bl_qspace, 7, MBMasuCurGet()) >= 0) {
+        return;
+    }
+    for (q = 0; q < 7; q++) {
+        f32 d = HuVecDistance(wl_space(bl_qspace[q]), here);
+
+        if (best < 0.0f || d < best) {
+            best = d;
+            pick = q;
+        }
+    }
+    combined_board_trace(90, MBMasuCurGet(), -1, pick);
+    bl_warp(bl_qspace_from[pick], bl_qspace_pipe[pick]);
+}
+
+static void bl_route_add(const s16* part, s32 n) {
+    s32 i;
+
+    for (i = 0; i < n && bl_route_count < BL_ROUTE_MAX; i++) {
+        bl_route[bl_route_count++] = part[i];
+    }
+}
+
+// The parade's route, by the signs (MP2's 8011056C): the first sign's way, and on the second's and third's, theirs.
+static s32 bl_route_set(void) {
+    s32 r = bl_sign_way(0) == 0 ? 0 : bl_sign_way(0) == 1 ? (bl_sign_way(1) ? 2 : 1) : (bl_sign_way(2) ? 4 : 3);
+
+    bl_route_count = 0;
+    switch (r) {
+        case 0:
+            bl_route_add(bl_route0, ARRAY_COUNT(bl_route0));
+            break;
+        case 1:
+        case 2:
+            bl_route_add(bl_route1a, ARRAY_COUNT(bl_route1a));
+            if (r == 1) {
+                bl_route_add(bl_route1b, ARRAY_COUNT(bl_route1b));
+            } else {
+                bl_route_add(bl_route2b, ARRAY_COUNT(bl_route2b));
+            }
+            break;
+        default:
+            bl_route_add(bl_route3a, ARRAY_COUNT(bl_route3a));
+            if (r == 3) {
+                bl_route_add(bl_route3b, ARRAY_COUNT(bl_route3b));
+            } else {
+                bl_route_add(bl_route4b, ARRAY_COUNT(bl_route4b));
+            }
+            break;
+    }
+    bl_route_add(bl_route_end, ARRAY_COUNT(bl_route_end));
+    return r;
+}
+
+// A place a distance along the route (its spaces joined by straight lines), and the way it faces there.
+static void bl_route_at(f32 d, Vec* at, Vec* ahead) {
+    s32 i;
+
+    if (d <= 0.0f) {
+        HuVecCopy3F(at, wl_space(bl_route[0]));
+        HuVecCopy3F(ahead, wl_space(bl_route[1]));
+        return;
+    }
+    for (i = 0; i + 1 < bl_route_count; i++) {
+        Vec* a = wl_space(bl_route[i]);
+        Vec* b = wl_space(bl_route[i + 1]);
+        f32 len = HuVecDistance(b, a);
+
+        if (d <= len && len > 0.0f) {
+            at->x = a->x + (b->x - a->x) * d / len;
+            at->y = a->y + (b->y - a->y) * d / len;
+            at->z = a->z + (b->z - a->z) * d / len;
+            HuVecCopy3F(ahead, b);
+            return;
+        }
+        d -= len;
+    }
+    HuVecCopy3F(at, wl_space(bl_route[bl_route_count - 1]));
+    HuVecCopy3F(ahead, at);
+    ahead->x += at->x - wl_space(bl_route[bl_route_count - 2])->x;
+    ahead->z += at->z - wl_space(bl_route[bl_route_count - 2])->z;
+}
+
+// The spaces a rider is charged a coin for: MP2's 8010F694, a space of a kind a player stops on (blue, red, ?, !, item,
+// bank, Battle, Bowser).
+static s32 bl_counted(s16 space) {
+    s32 t = MBMasuGet(space)->space_type;
+
+    return t == 1 || t == 2 || t == 4 || t == 5 || t == 6 || t == 7 || t == 9 || t == 12;
+}
+
+// Bowser's Parade (the round's start, MP2's 8011056C): every fifth round, its floats run their route, and every player
+// standing on it rides along, a coin owed for each space it carries them over (one more for the ride), and set down at
+// its end. With nobody on its way it is called off. The next is in five rounds, none after the last turn.
+static void bl_parade(void) {
+    Object* model[7];
+    Vec ahead;
+    s32 riders[4];
+    s32 owe[4];
+    s32 rider_count = 0;
+    s32 on[4];
+    s32 last = GwSystem.current_turn >= GwSystem.total_turns;
+    s32 route = bl_route_set();
+    s32 lineup = BL_LINEUP & 1;
+    s32 passed = 0;
+    f32 d = 0.0f;
+    f32 total = 0.0f;
+    s32 i;
+    s32 p;
+    s32 n;
+
+    for (i = 0; i + 1 < bl_route_count; i++) {
+        total += HuVecDistance(wl_space(bl_route[i + 1]), wl_space(bl_route[i]));
+    }
+    for (p = 0; p < 4; p++) {
+        on[p] = bl_find(bl_route, bl_route_count - ARRAY_COUNT(bl_route_end),
+                        MBMasuLinkMasuIdGet(GwPlayer[p].clink, GwPlayer[p].cidx));
+        owe[p] = 0;
+        rider_count += on[p] >= 0;
+    }
+    combined_board_trace(95, route, (on[0] & 0xFF) | (on[1] & 0xFF) << 8 | (on[2] & 0xFF) << 16 | (on[3] & 0xFF) << 24,
+                         BL_SIGNS | last << 8);
+    if (rider_count == 0) {
+        wl_say(BL_OFFICE_SPEAKER, last ? 0x507 : 0x506);
+        return;
+    }
+    wl_say(BL_OFFICE_SPEAKER, 0x503);
+    for (i = 0; i < 7; i++) {
+        model[i] = guest_model(i == 0 ? BL_FLOAT : bl_lineup[lineup][i - 1]);
+        if (model[i] != NULL) {
+            HuVecCopy3F(&model[i]->coords, wl_space(bl_route[0]));
+            if (i == 0) {
+                ml_size(model[i], model[i]->scale.x * 1.2f);
+            } else {
+                MBModelDispOff(model[i]);
+            }
+        }
+    }
+    MBCameraFocusModeSet(4);
+    MBCameraFocusVecSet(model[0] != NULL ? &model[0]->coords : wl_space(bl_route[0]));
+    MBCameraPos3DSet(model[0] != NULL ? &model[0]->coords : wl_space(bl_route[0]));
+    n = 0;
+    while (d < total + 6 * BL_GAP * WL_UNIT) {
+        d += 2.0f * WL_UNIT;
+        for (i = 0; i < 7; i++) {
+            f32 back = d - i * BL_GAP * WL_UNIT;
+
+            if (model[i] == NULL) {
+                continue;
+            }
+            if (back < 0.0f || back > total) {
+                MBModelDispOff(model[i]);
+                continue;
+            }
+            MBModelDispOn(model[i]);
+            bl_route_at(back, &model[i]->coords, &ahead);
+            MBVecDirGet(&model[i]->coords, &ahead, &model[i]->rot);
+        }
+        // The spaces the lead has reached: the players standing there are picked up, the riders charged for them.
+        while (passed + 1 < bl_route_count) {
+            f32 so_far = 0.0f;
+
+            for (i = 0; i <= passed; i++) {
+                so_far += HuVecDistance(wl_space(bl_route[i + 1]), wl_space(bl_route[i]));
+            }
+            if (d < so_far) {
+                break;
+            }
+            passed++;
+            for (p = 0; p < 4; p++) {
+                if (owe[p] > 0 && bl_counted(bl_route[passed])) {
+                    owe[p]++;
+                }
+                if (on[p] == passed || (passed == 1 && on[p] == 0)) {
+                    owe[p] = 1;
+                    riders[n++] = p;
+                    HuAudFXPlay(0x111);
+                    MBPlayerVibrate(p, 2);
+                    on[p] = -1;
+                }
+            }
+        }
+        for (i = 0; i < n; i++) {
+            Object* me = GwPlayer[riders[i]].player_obj;
+
+            if (d <= total && model[0] != NULL) {
+                me->coords.x = model[0]->coords.x + bl_drop_off[i][0] * WL_UNIT;
+                me->coords.y = model[0]->coords.y + 10.0f * WL_UNIT;
+                me->coords.z = model[0]->coords.z + bl_drop_off[i][1] * WL_UNIT;
+            }
+        }
+        HuPrcVSleep();
+    }
+    wl_fade_out();
+    for (i = 0; i < 7; i++) {
+        if (model[i] != NULL) {
+            MBModelKill(model[i]);
+        }
+    }
+    for (i = 0; i < n; i++) {
+        s32 link;
+        s32 idx;
+        s16 drop = space_place(BL_DROP, &link, &idx) ? BL_DROP : 0;
+
+        p = riders[i];
+        if (space_place(drop, &link, &idx)) {
+            MBMoveMasuSet(p, link, idx);
+        }
+        MBPlayerPosFixSet(p, 0);
+        GwPlayer[p].player_obj->coords.x = wl_space(drop)->x + bl_drop_off[i][0] * WL_UNIT;
+        GwPlayer[p].player_obj->coords.z = wl_space(drop)->z + bl_drop_off[i][1] * WL_UNIT;
+    }
+    MBCameraFocusModeSet(4);
+    MBCameraFocusVecSet(wl_space(BL_DROP));
+    MBCameraPos3DSet(wl_space(BL_DROP));
+    HuPrcSleep(5);
+    wl_fade_in();
+    for (i = 0; i < n; i++) {
+        p = riders[i];
+        if (owe[p] > GwPlayer[p].coin) {
+            owe[p] = GwPlayer[p].coin;
+        }
+        combined_board_trace(96, p, owe[p], MBMasuLinkMasuIdGet(GwPlayer[p].clink, GwPlayer[p].cidx));
+        if (owe[p] > 0) {
+            MBCoinChangeCreate(p, -owe[p]);
+            MBCoinTakeCreate(p, -owe[p]);
+            HuPrcSleep(30);
+        }
+    }
+    wl_say(BL_OFFICE_SPEAKER, last ? 0x505 : 0x504);
+    GwSystem.boardData.bytes[13] = BL_LINEUP + 1;
+}
+
+// The round's start (combined_round_start): a round nearer the parade, and at five, the parade, the board's view
+// opened for it and cut again after, as Luigi's doors are.
+static void bl_round_start(void) {
+    s32 cur = GwSystem.current_player_index;
+
+    if (BL_UNTIL > 1) {
+        GwSystem.boardData.bytes[14] = BL_UNTIL - 1;
+        combined_board_trace(95, -1, BL_UNTIL, GwSystem.current_turn);
+        return;
+    }
+    GwSystem.boardData.bytes[14] = BL_EVERY;
+    while (WipeStatGet() != 0) {
+        HuPrcVSleep();
+    }
+    wl_fade_out();
+    func_800F27D0_shared_board();
+    wl_fade_in();
+    bl_parade();
+    wl_fade_out();
+    func_800F2834_shared_board();
+    if (cur >= 0 && cur < 4) {
+        wl_camera_back();
+    }
+    wl_fade_in();
+}
+
+static void bowser_land_setup(GuestBoard* g) {
+    s32 s;
+    s32 b;
+    s32 i;
+
+    if (BL_UNTIL == 0 || BL_UNTIL > BL_EVERY) {
+        GwSystem.boardData.bytes[14] = BL_EVERY;
+    }
+    for (s = 0; s < 3; s++) {
+        if ((bl_sign[s] = guest_model(0x90)) != NULL) {
+            HuVecCopy3F(&bl_sign[s]->coords, wl_space(bl_office[s]));
+            bl_sign_place(s);
+        }
+    }
+    for (b = 0; b < 3; b++) {
+        Vec* at = wl_space(bl_pile_at[b]);
+
+        for (i = 0; i < 5; i++) {
+            if ((bl_pile[b][i] = guest_model(0x6C)) != NULL) {
+                bl_pile[b][i]->coords.x = at->x + bl_pile_off[i][0] * WL_UNIT;
+                bl_pile[b][i]->coords.y = at->y + bl_pile_off[i][1] * WL_UNIT;
+                bl_pile[b][i]->coords.z = at->z + bl_pile_off[i][2] * WL_UNIT;
+            }
+        }
+    }
+    bl_piles();
+    guest_happening = bl_happening;
+    combined_board_trace(13, BL_SIGNS, BL_UNTIL | BL_POT << 8, (bl_sign[0] != NULL) | (bl_pile[0][0] != NULL) << 1);
+}
+
 // The guest's own events that are ported, by the guest's routine's address: MP3's in their place.
 static void (*guest_own_event(u32 fn))(void) {
+    if (guest_read == BOWSER_LAND) {
+        // Its parade (MP2's 8011056C, the round's start) runs from combined_round_start; its spaces 113 and 114's
+        // routines (8010B5C0, 8010B5DC) and the banker's figures are left out.
+        switch (fn) {
+            case 0x80111A78:
+            case 0x80111A94:
+            case 0x80111AB0:
+                return BlOffice;
+            case 0x80108650:
+                return BlBank;
+            case 0x80111EDC:
+                return BlItemShop;
+            case 0x80111C64:
+            case 0x80111C80:
+            case 0x80111C9C:
+            case 0x80111E50:
+            case 0x80111E6C:
+            case 0x80111E88:
+            case 0x80111EA4:
+            case 0x80111EC0:
+                return BlShow;
+            case 0x8010F320:
+            case 0x8010F340:
+            case 0x8010F360:
+            case 0x8010F380:
+            case 0x8010F3A0:
+            case 0x8010F3C0:
+            case 0x8010F3E0:
+                return BlPipe;
+        }
+    }
     if (guest_read == WESTERN_LAND) {
         switch (fn) {
             case 0x80110794:
@@ -7745,6 +8599,10 @@ RECOMP_PATCH void MB1_SaveInit(void) {
     if (guest_read == HORROR_LAND && (guest_board()->options & TEST_NIGHT)) {
         GwSystem.boardData.bytes[12] = 2; // a test's night (HL_TIME), before the background is loaded
     }
+    if (guest_read == BOWSER_LAND) {
+        // BL_UNTIL: the parade in five rounds, or a test's at the first (COMBINED_BOARD_PARADE)
+        GwSystem.boardData.bytes[14] = (guest_board()->options & TEST_NIGHT) ? 1 : 5;
+    }
     MP1_EVENT_SPACE = 0;
     omOvlReturnEx(1);
 }
@@ -7890,6 +8748,9 @@ static void guest_object_setup(GuestBoard* g) {
     }
     if (guest_read == ETERNAL_STAR) {
         es_setup(g);
+    }
+    if (guest_read == BOWSER_LAND) {
+        bowser_land_setup(g);
     }
     test_happen(g);
     test_start(g);
