@@ -764,7 +764,10 @@ static s16 dist[0x200];
 static s16 queue[0x200];
 
 #define MAGMA_MOUNTAIN 11 // its boards[] number (src/boards.cpp)
+#define ETERNAL_STAR 13   // its boards[] number (src/boards.cpp)
 static s32 magma_next(s16 space, s16* out);
+static s32 es_next(s16 space, s16* out);
+static s32 es_star_distance(s16 from);
 
 static s32 next_spaces(s16 space, s16* out) {
     LinkData* link;
@@ -795,7 +798,9 @@ static s32 next_spaces(s16 space, s16* out) {
                 out[1] = MBMasuLinkMasuIdGet(e->b, 0);
                 return 2;
             }
-            return guest_read == MAGMA_MOUNTAIN ? magma_next(space, out) : 0;
+            return guest_read == MAGMA_MOUNTAIN ? magma_next(space, out)
+                 : guest_read == ETERNAL_STAR   ? es_next(space, out)
+                                                : 0;
         }
     }
     return 0;
@@ -833,7 +838,8 @@ static s32 distance(s16 from, s16 to) {
     return FAR;
 }
 
-// The computer's choice at a fork: the right path when it is the shorter way to the star.
+// The computer's choice at a fork: the right path when it is the shorter way to the star (on Eternal Star, to the
+// nearest of its Stars not won yet).
 static s16 fork_left;
 static s16 fork_right;
 static s16 fork_left_at;
@@ -842,6 +848,10 @@ static s16 fork_right_at;
 static s32 GuestForkRightIsShorter(void) {
     s16 star = mb1ev_StarMasu[GwSystem.star_spawn_indices[GwSystem.current_star_spawn]];
 
+    if (guest_read == ETERNAL_STAR) {
+        return es_star_distance(MBMasuLinkMasuIdGet(fork_right, fork_right_at)) <
+               es_star_distance(MBMasuLinkMasuIdGet(fork_left, fork_left_at));
+    }
     return distance(MBMasuLinkMasuIdGet(fork_right, fork_right_at), star) <
            distance(MBMasuLinkMasuIdGet(fork_left, fork_left_at), star);
 }
@@ -6915,6 +6925,355 @@ static void mario_castle_setup(GuestBoard* g) {
         (D_8011FA70_ChillyWaters != NULL) << 2);
 }
 
+// ---- Eternal Star's own (MP1's overlay 0x3D at 0x254450, its board's): seven Stars, each at a star space of its own
+// with its keeper beside it, who gives one for 20 coins and a dice duel (MP1's own scene, its overlay 0x5E, played in
+// MP1: a Star won, or one lost). A Star won leaves its space a Chance Time space (MP1's, a ? space marked MP1_CHANCE
+// here) and its keeper gone, until all seven are won, when all are back. The warps (passing a path's end) send the walk
+// on along another path, by the board's layout: one of three, chosen at the party's start and again, another, at each
+// of Bowser's visits (passing space 0x57: MP1's own scene, 0x5D), which send the player back to the start's path. Its
+// ? spaces (MP1's own scene, 0x5C) send everyone there. Its forks are the player's choice, a computer's the way to the
+// nearest Star not won. MP1's as MP3 code on MP3's rules, their text MP1's own; its Boo (GuestMp1Boo) is MP1's own.
+// MP3's one star place (src/boards.cpp's) is the first Star's, its figure hidden. Kept in boardData (cleared at the
+// party's start, saved with it): byte 16 the Stars won (bit k, MP1's flags 0x46 to 0x4C), byte 14 the layout + 1 (MP1's
+// boardWork[15]; 0 not chosen yet). Traced 85-89.
+#define ES_WON ((u8)GwSystem.boardData.bytes[16] & ES_ALL)
+#define ES_LAYOUT_SET ((u8)GwSystem.boardData.bytes[14] & 3)
+#define ES_LAYOUT (ES_LAYOUT_SET != 0 ? ES_LAYOUT_SET - 1 : 0)
+#define ES_STARS 7
+#define ES_ALL 0x7F
+#define ES_WARPS 12
+#define ES_FORKS 5
+#define ES_START_PATH 0x12 // the start's path: its space 1 (0x0A) is where Bowser and the ? spaces send players
+#define ES_BOWSER 0x57     // Bowser's visit's space
+#define ES_BOWSER_STAND 2  // where he stands (MP1's D_800F91E4)
+#define ES_BOWSER_WAY 0x13 // the path a player is sent onto from his visit, then walked on to the start's
+#define ES_KEEPER_MODEL 0x79
+#define ES_BOWSER_MODEL 0x3B
+#define ES_WARP_FRAMES 25 // MP1's
+#define ES_SHRINK_FRAMES 10
+#define ES_JUMP_SOUND 0xB2
+#define ES_LAND_SOUND 0xAC
+#define MP1_SCENE_HAPPENING_ES 0x5C
+#define MP1_SCENE_BOWSER_ES 0x5D
+#define MP1_SCENE_STAR_ES 0x5E
+#define MP1_STAR_MAP 0x1000 // combined_mp1_scene's: the keeper was asked for the map
+
+// Each Star's space and its keeper's (MP1's D_800F8BD0, D_800F8BE0).
+static const s16 es_star[ES_STARS] = { 0x55, 0x54, 0x53, 0x52, 0x51, 0x50, 0x4F };
+static const s16 es_keeper_at[ES_STARS] = { 1, 9, 8, 7, 6, 5, 4 };
+// Each warp's space and the path it sends the walk on along in each layout (MP1's D_800F8F08, D_800F8ED8).
+static const s16 es_warp[ES_WARPS] = { 0x42, 0x4D, 0x44, 0x45, 0x49, 0x4A, 0x62, 0x63, 0x5E, 0x5F, 0x60, 0x4B };
+static const s8 es_warp_to[ES_WARPS][3] = {
+    { 0x02, 0x02, 0x02 }, { 0x0D, 0x0D, 0x0D }, { 0x05, 0x0A, 0x13 }, { 0x13, 0x05, 0x06 },
+    { 0x0A, 0x14, 0x11 }, { 0x10, 0x13, 0x0A }, { 0x14, 0x10, 0x14 }, { 0x11, 0x11, 0x10 },
+    { 0x13, 0x06, 0x05 }, { 0x06, 0x13, 0x13 }, { 0x13, 0x13, 0x13 }, { 0x13, 0x13, 0x13 },
+};
+// Each fork's space and its two paths, MP1's first arrow's then its second's (D_800F8F68 to D_800F8FF8).
+static const s16 es_fork[ES_FORKS][3] = {
+    { 0x59, 0x01, 0x00 }, { 0x5C, 0x03, 0x04 }, { 0x35, 0x09, 0x08 }, { 0x5B, 0x0C, 0x0B }, { 0x5A, 0x0F, 0x0E },
+};
+
+static Object* es_keeper[ES_STARS];
+static Object* es_bowser;
+
+static s32 es_find(const s16* list, s32 n, s16 space) {
+    s32 i;
+
+    for (i = 0; i < n; i++) {
+        if (list[i] == space) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static s32 es_fork_of(s16 space) {
+    s32 i;
+
+    for (i = 0; i < ES_FORKS; i++) {
+        if (es_fork[i][0] == space) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// Where its own ways go, for next_spaces (the computer's way to a Star): a fork's two, a warp's path by the layout, and
+// Bowser's the start's path.
+static s32 es_next(s16 space, s16* out) {
+    s32 i;
+
+    if ((i = es_fork_of(space)) >= 0) {
+        out[0] = MBMasuLinkMasuIdGet(es_fork[i][1], 0);
+        out[1] = MBMasuLinkMasuIdGet(es_fork[i][2], 0);
+        return 2;
+    }
+    if ((i = es_find(es_warp, ES_WARPS, space)) >= 0) {
+        out[0] = MBMasuLinkMasuIdGet(es_warp_to[i][ES_LAYOUT], 0);
+        return 1;
+    }
+    if (space == ES_BOWSER) {
+        out[0] = MBMasuLinkMasuIdGet(ES_START_PATH, 1);
+        return 1;
+    }
+    return 0;
+}
+
+// The fewest spaces from one to the nearest Star not won.
+static s32 es_star_distance(s16 from) {
+    s32 best = FAR;
+    s32 k;
+    s32 d;
+
+    for (k = 0; k < ES_STARS; k++) {
+        if (!(ES_WON >> k & 1) && (d = distance(from, es_star[k])) < best) {
+            best = d;
+        }
+    }
+    return best;
+}
+
+// An object's marks gone from the map.
+static void map_marks_drop(Object* o) {
+    s32 k;
+
+    for (k = 0; k < D_80102704_shared_board && k < 32; k++) {
+        if (D_80102708_shared_board[k].obj == o) {
+            D_80102708_shared_board[k].kind = -1;
+        }
+    }
+}
+
+// The Stars' spaces and keepers as the Stars won say: a Star space with its keeper (on the map too) where not won, a
+// Chance Time space where won; drawn again.
+static void es_stars_set(void) {
+    s32 k;
+
+    for (k = 0; k < ES_STARS; k++) {
+        s16 space = es_star[k];
+
+        if (ES_WON >> k & 1) {
+            MBMasuTypeSet(space, 4);
+            guest_marks[space] = MP1_CHANCE;
+            if (es_keeper[k] != NULL) {
+                map_marks_drop(es_keeper[k]);
+                MBModelKill(es_keeper[k]);
+                es_keeper[k] = NULL;
+            }
+            continue;
+        }
+        MBMasuTypeSet(space, 0xE);
+        guest_marks[space] = 0;
+        if (es_keeper[k] == NULL && (es_keeper[k] = guest_model(ES_KEEPER_MODEL)) != NULL) {
+            HuVecCopy3F(&es_keeper[k]->coords, wl_space(es_keeper_at[k]));
+            MBVecDirGet(&es_keeper[k]->coords, wl_space(space), &es_keeper[k]->rot);
+            func_800D771C_shared_board(0xB, es_keeper[k], 0, 0);
+        }
+    }
+    func_800EBDAC_shared_board();
+}
+
+// A Star's space (passed, not won): its keeper's offer, MP1's own scene (0x5E): 20 coins for a dice duel, a Star won
+// or one lost. Its "View map" answer shows MP3's map and the keeper asks again, as MP1's. A Star won is its space's no
+// more: all seven won, all are back.
+static void EsStar(void) {
+    s32 cur = GwSystem.current_player_index;
+    s16 space = MBMasuCurGet();
+    s32 k = es_find(es_star, ES_STARS, space);
+    s32 stars;
+    s32 played;
+
+    if (cur >= 4 || k < 0 || (ES_WON >> k & 1)) {
+        return;
+    }
+    stars = GwPlayer[cur].star;
+    combined_board_trace(85, space, cur, (ES_WON << 16) | GwPlayer[cur].coin);
+    dk_turn_to(es_keeper_at[k]);
+    while (1) {
+        played = combined_mp1_play(MP1_SCENE_STAR_ES, cur);
+        if (!(played & MP1_STAR_MAP)) {
+            break;
+        }
+        MB1_MapScroll();
+    }
+    dk_turn_back();
+    if (GwPlayer[cur].star > stars) {
+        GwSystem.boardData.bytes[16] |= 1 << k;
+        if (ES_WON == ES_ALL) {
+            GwSystem.boardData.bytes[16] &= ~ES_ALL;
+        }
+        es_stars_set();
+    }
+    combined_board_trace(85, space, played, (ES_WON << 16) | (GwPlayer[cur].star - stars + 0x100));
+}
+
+// The player gone from where they are and back at a path's first space, the walk on along it from there (MP1's
+// 800F7F7C: its smoke, a ghost moving there over 25 frames, as MP3's spinning out and in).
+static void es_send(s32 cur, s32 path) {
+    Object* o = GwPlayer[cur].player_obj;
+    Vec* to = wl_space(MBMasuLinkMasuIdGet(path, 0));
+    Vec scale;
+    Vec from;
+    s32 k;
+
+    HuVecCopy3F(&scale, &o->scale);
+    HuAudFXPlay(ES_JUMP_SOUND);
+    for (k = 1; k <= ES_SHRINK_FRAMES; k++) {
+        f32 s = 1.0f - (f32)k / ES_SHRINK_FRAMES;
+
+        MBVecRotateY(&o->rot, 36.0f);
+        o->scale.x = scale.x * s;
+        o->scale.y = scale.y * s;
+        o->scale.z = scale.z * s;
+        HuPrcVSleep();
+    }
+    wl_player_shown(cur, 0);
+    HuVecCopy3F(&from, &o->coords);
+    for (k = 1; k <= ES_WARP_FRAMES; k++) {
+        f32 t = (f32)k / ES_WARP_FRAMES;
+
+        o->coords.x = from.x + (to->x - from.x) * t;
+        o->coords.y = from.y + (to->y - from.y) * t;
+        o->coords.z = from.z + (to->z - from.z) * t;
+        HuPrcVSleep();
+    }
+    MBMoveMasuSet(cur, path, 0);
+    HuVecCopy3F(&o->coords, to);
+    wl_player_shown(cur, 1);
+    for (k = 1; k <= ES_SHRINK_FRAMES; k++) {
+        f32 s = (f32)k / ES_SHRINK_FRAMES;
+
+        MBVecRotateY(&o->rot, 36.0f);
+        o->scale.x = scale.x * s;
+        o->scale.y = scale.y * s;
+        o->scale.z = scale.z * s;
+        HuPrcVSleep();
+    }
+    HuVecCopy3F(&o->scale, &scale);
+    HuAudFXPlay(ES_LAND_SOUND);
+}
+
+// A warp (passed; a path's end): the walk on along the path the layout gives it.
+static void EsWarp(void) {
+    s32 cur = GwSystem.current_player_index;
+    s16 space = MBMasuCurGet();
+    s32 i = es_find(es_warp, ES_WARPS, space);
+
+    if (cur >= 4 || i < 0) {
+        return;
+    }
+    combined_board_trace(86, space, ES_LAYOUT, es_warp_to[i][ES_LAYOUT]);
+    es_send(cur, es_warp_to[i][ES_LAYOUT]);
+}
+
+// A fork (passed): the player's pick of its two paths.
+static void EsFork(void) {
+    s32 i = es_fork_of(MBMasuCurGet());
+
+    combined_board_trace(89, MBMasuCurGet(), i, i >= 0 ? guest_choose(es_fork[i][1], es_fork[i][2]) : -1);
+}
+
+// Bowser's visit (passing space 0x57; MP1's 800F8240 and 800F8298): MP1's own scene (0x5D), then the player is sent
+// onto path 0x13 and walks to the start's path, spins, and the warps change their layout to another, which Bowser
+// tells (MP1's 0x1FD to 0x1FF).
+static void EsBowser(void) {
+    s32 cur = GwSystem.current_player_index;
+    s32 old = ES_LAYOUT;
+    s32 now;
+    Object* o;
+    Vec from;
+    Vec* to = wl_space(MBMasuLinkMasuIdGet(ES_START_PATH, 1));
+    s32 k;
+
+    if (cur >= 4) {
+        return;
+    }
+    o = GwPlayer[cur].player_obj;
+    MBVecDirGet(&o->coords, wl_space(ES_BOWSER_STAND), &o->rot);
+    HuPrcSleep(30);
+    mp1_bowser_visit(MP1_SCENE_BOWSER_ES);
+    if (es_bowser != NULL) {
+        MBVecDirGet(&es_bowser->coords, &o->coords, &es_bowser->rot);
+    }
+    HuPrcSleep(30);
+    es_send(cur, ES_BOWSER_WAY);
+    HuVecCopy3F(&from, &o->coords);
+    MBVecDirGet(&o->coords, to, &o->rot);
+    MBPlayerMotionSet(cur, 1, 2);
+    for (k = 1; k <= 15; k++) {
+        f32 t = k / 15.0f;
+
+        o->coords.x = from.x + (to->x - from.x) * t;
+        o->coords.y = from.y + (to->y - from.y) * t;
+        o->coords.z = from.z + (to->z - from.z) * t;
+        HuPrcVSleep();
+    }
+    MBPlayerMotionSet(cur, -1, 2);
+    MBMoveMasuSet(cur, ES_START_PATH, 1);
+    MBPlayerPosFixSet(cur, 0);
+    HuPrcSleep(15);
+    for (k = 0; k < 16; k++) {
+        MBVecRotateY(&o->rot, k < 4 ? -22.5f : k < 12 ? 21.25f : -20.0f);
+        HuPrcVSleep();
+    }
+    do {
+        now = MBRand(3.0f);
+    } while (now == old);
+    GwSystem.boardData.bytes[14] = (GwSystem.boardData.bytes[14] & ~3) | (now + 1);
+    wl_camera_back();
+    wl_say(-1, 0x1FD + now);
+    combined_board_trace(87, MBMasuCurGet(), old, now);
+}
+
+// A ? space (landed on; MP1's 800F8514 and 800F8588): MP1's own scene (0x5C), then everyone at the start's path's
+// space 1.
+static void es_happening(void) {
+    s32 cur = GwSystem.current_player_index;
+    s32 played;
+    s32 p;
+
+    if (cur >= 4) {
+        return;
+    }
+    played = combined_mp1_play(MP1_SCENE_HAPPENING_ES, cur);
+    combined_board_trace(88, MBMasuCurGet(), cur, played);
+    wl_fade_out();
+    for (p = 0; p < 4; p++) {
+        MBMoveMasuSet(p, ES_START_PATH, 1);
+    }
+    for (p = 0; p < 4; p++) {
+        MBPlayerPosFixSet(p, 0);
+    }
+    wl_camera_back();
+    wl_fade_in();
+    HuAudFXPlay(ES_LAND_SOUND);
+}
+
+static void es_setup(GuestBoard* g) {
+    s32 i;
+
+    if (ES_LAYOUT_SET == 0) {
+        GwSystem.boardData.bytes[14] = (GwSystem.boardData.bytes[14] & ~3) | (MBRand(3.0f) + 1);
+    }
+    // MP3's star place's figure (its Toad) is none of its: its keepers are.
+    for (i = 0; i < 8; i++) {
+        if (D_8011FA78_ChillyWaters[i] != NULL) {
+            map_marks_drop(D_8011FA78_ChillyWaters[i]);
+            MBModelDispOff(D_8011FA78_ChillyWaters[i]);
+        }
+    }
+    for (i = 0; i < ES_STARS; i++) {
+        es_keeper[i] = NULL;
+    }
+    if ((es_bowser = guest_model(ES_BOWSER_MODEL)) != NULL) {
+        HuVecCopy3F(&es_bowser->coords, wl_space(ES_BOWSER_STAND));
+        MBVecDirGet(&es_bowser->coords, wl_space(ES_BOWSER), &es_bowser->rot);
+    }
+    es_stars_set();
+    guest_happening = es_happening;
+    combined_board_trace(13, ES_LAYOUT, ES_WON, (es_bowser != NULL) | (es_keeper[0] != NULL) << 1);
+}
+
 // The guest's own events that are ported, by the guest's routine's address: MP3's in their place.
 static void (*guest_own_event(u32 fn))(void) {
     if (guest_read == WESTERN_LAND) {
@@ -7099,6 +7458,24 @@ static void (*guest_own_event(u32 fn))(void) {
                 return GuestMp1BowserMagma;
             case 0x800F8494: // Koopa at the start (space 0x48; 0x800F83C4 after the camera)
                 return GuestMp1Koopa;
+        }
+    }
+    if (guest_read == ETERNAL_STAR) {
+        // A Star's space landed on (0x800F8A94) is a Chance Time space once won, its mark's; Bowser's second routine
+        // (0x800F8298, after his scene) is the first's own; its ? spaces' (0x800F8514, 0x800F8588) its happening.
+        switch (fn) {
+            case 0x800F8A30:
+                return EsStar;
+            case 0x800F8130:
+                return EsWarp;
+            case 0x800F8240:
+                return EsBowser;
+            case 0x800F88EC:
+            case 0x800F8914:
+            case 0x800F893C:
+            case 0x800F8964:
+            case 0x800F898C:
+                return EsFork;
         }
     }
     return NULL;
@@ -7510,6 +7887,9 @@ static void guest_object_setup(GuestBoard* g) {
     }
     if (guest_read == MARIO_CASTLE) {
         mario_castle_setup(g);
+    }
+    if (guest_read == ETERNAL_STAR) {
+        es_setup(g);
     }
     test_happen(g);
     test_start(g);

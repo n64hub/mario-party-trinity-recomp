@@ -21,9 +21,8 @@
 //                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island,
 //                    mp2-pirate-land, mp1-warios-battle-canyon, mp2-space-land, mp2-mystery-land,
 //                    mp2-horror-land, mp1-luigis-engine-room, mp1-bowsers-magma-mountain,
-//                    mp1-marios-rainbow-castle) or its number (1 to 12); a party resumed from a save plays the
-//                    board it saved (mp3-patches/boards.c's
-//                    GUEST_SAVE_BYTE)
+//                    mp1-marios-rainbow-castle, mp1-eternal-star) or its number (1 to 13); a party resumed from a save
+//                    plays the board it saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
 //   COMBINED_BOARD_COINS  and with 40 coins
@@ -201,6 +200,15 @@ namespace {
           0, 0, 1, 0x19C8, 1, 0, 0, 0, 0, 0,
           0, 0x800F7E60, 0, 0, 0xFFFF,
           { 0, 0 }, { 0, 0 }, { 0, 0 }, { 60 }, { 2 } },
+        // MP1's overlay 0x3D. Its event tables: its spaces' and its Boo's. Its seven Stars are its own, each at a star
+        // space with its keeper (mp3-patches/boards.c's), so MP3's one star place is the first keeper's (space 0x55, the
+        // keeper at space 1), its figure hidden. Its Boo stands where its overlay draws it (D_800F8C34). It has no
+        // Koopa, bank or shop.
+        { "mp1-eternal-star", G_MP1, 0x254450, 0x800F65E0, 76, 68,
+          { { 0x09AC, 0x09B4 }, { 0x09C8, 0x09D0 }, { 0, 0 }, { 0, 0 } },
+          0, 0, 1, 0x2654, 1, 0, 0, 0, 0, 0,
+          0, 0x800F89FC, 0, 0, 0xFFFF,
+          { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0x55 }, { 1 } },
     };
     constexpr int board_count = sizeof(boards) / sizeof(boards[0]);
 

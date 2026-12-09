@@ -88,13 +88,17 @@ from the three games' own recomps, each at its own pin.
   places and Lakitu carries the player down, and its ? spaces' swap of Toad and Bowser are rebuilt as MP3 code. Its
   Chance Time, its Boo, its Koopa at the start and Bowser's visit at the top are MP1's own scenes, played
   in MP1.
+- **MP1's Eternal Star as an MP3 board**, picked from board select's MP1 page, read from MP1's ROM as DK's Jungle
+  Adventure is. Its seven Stars, each with its keeper, its warps and their three layouts, its forks and its ? spaces,
+  which send everyone back to the start, are rebuilt as MP3 code; the keepers' dice duels, Bowser's visit (which
+  changes the layout), the ? spaces' show, its Bowser spaces and its Boo are MP1's own scenes, played in MP1.
 
 ## Coming
 
 In no set order, and without dates:
 
 - Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, and MP1's voices and names.
-- MP2's other boards and MP1's, rebuilt in MP3 as Western Land, Pirate Land, Space Land, Mystery Land, Horror Land, DK's Jungle Adventure, Wario's Battle Canyon, Luigi's Engine Room, Bowser's Magma Mountain and Mario's Rainbow Castle are.
+- MP2's Bowser Land, rebuilt in MP3 as Western Land, Pirate Land, Space Land, Mystery Land, Horror Land and MP1's boards are.
 - The guests' minigames in MP3's other minigame modes.
 - The game's own look, once the rest is in.
 - Online play across the games.
