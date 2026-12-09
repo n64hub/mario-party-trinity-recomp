@@ -7256,7 +7256,7 @@ static void es_setup(GuestBoard* g) {
         GwSystem.boardData.bytes[14] = (GwSystem.boardData.bytes[14] & ~3) | (MBRand(3.0f) + 1);
     }
     // MP3's star place's figure (its Toad) is none of its: its keepers are.
-    for (i = 0; i < ARRAY_COUNT(D_8011FA78_ChillyWaters); i++) {
+    for (i = 0; i < 8; i++) {
         if (D_8011FA78_ChillyWaters[i] != NULL) {
             map_marks_drop(D_8011FA78_ChillyWaters[i]);
             MBModelDispOff(D_8011FA78_ChillyWaters[i]);
