@@ -424,9 +424,11 @@ Bowser spaces, its Boo, its Koopa at the start (passing space 94) and Bowser's v
 - **The doors turn over** (`luigi_doors_show`): at each round's start from the second round on, on one of its three
   door ? spaces, and for 20 coins at a door switch. The camera looks at the doors from space 103 while they rise and
   sink, and MP1's line says which colour is shut. The round's start is MP3's `MBMasuEventCall(-2, 7)`, which calls
-  `combined_round_start` (bowser_bomb.c). MP3 calls it while the board is still fading in from the minigame, so it
-  waits for that fade (`WipeStatGet`) first; shown under it, the board stays black. To see it in a test, force an MP3
-  minigame with all eight roulette slots, `COMBINED_ROULETTE=3:0x12/3:0x12/...` (eight times), and play it out.
+  `combined_round_start` (bowser_bomb.c). A new round's `MBStart` has cut the board's view to nothing by then (the
+  scissor's sides together, 1063F0.c's `func_800F2834_shared_board`) for the first turn's start to slide it open, so
+  only the status boxes and messages would show: the turnover opens it (`func_800F27D0_shared_board`) and cuts it again
+  after. To see it in a test, force an MP3 minigame with all eight roulette slots,
+  `COMBINED_ROULETTE=3:0x12/3:0x12/...` (eight times), and play it out.
 - **Door ways** (`LuigiDoorWay`): five forks (107, 104, 106, 111 and 103) whose way is the door's: open, the player
   goes through it, shut, the other way. At 103 with its door open, the player picks a path.
 - **Door switches** (`LuigiDoorSwitch`): passing 113 or 109, the player is asked to pay 20 coins to turn the doors

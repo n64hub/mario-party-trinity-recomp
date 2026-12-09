@@ -4169,12 +4169,20 @@ static void luigi_doors_switch(void) {
     HuPrcSleep(5);
 }
 
+// The board's view cut to nothing and back (1063F0.c): a new round's MBStart cuts it (the scissor's sides together),
+// and the first turn's start slides it open.
+void func_800F27D0_shared_board(void);
+void func_800F2834_shared_board(void);
+
 // The turnover shown: the camera on the doors, then back on the current player (why: 0 the round's start, 1 a ?
 // space, 2 a door switch paid).
 static void luigi_doors_show(s32 why) {
     s32 cur = GwSystem.current_player_index;
 
     wl_fade_out();
+    if (why == 0) {
+        func_800F27D0_shared_board(); // the view open (combined_round_start)
+    }
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(wl_space(LUIGI_DOORS_SEEN));
     MBCameraPos3DSet(wl_space(LUIGI_DOORS_SEEN));
@@ -4184,6 +4192,9 @@ static void luigi_doors_show(s32 why) {
     luigi_doors_switch();
     combined_board_trace(61, why, LUIGI_DOORS, MBMasuCurGet());
     wl_fade_out();
+    if (why == 0) {
+        func_800F2834_shared_board(); // cut again, for the turn's start to open
+    }
     if (cur >= 0 && cur < 4) {
         wl_camera_back();
     }
@@ -4191,13 +4202,13 @@ static void luigi_doors_show(s32 why) {
 }
 
 // MP3's round start (MBMasuEventCall(-2, 7), mp3-patches/bowser_bomb.c): from the second round on, the doors turn over,
-// as MP1's turn-start event turns them (its flag 0x4F skips the first).
+// as MP1's turn-start event turns them (its flag 0x4F skips the first). MBStart has cut the board's view to nothing
+// here, so only the status boxes and messages would show: the view is opened for the turnover and cut again after it,
+// for the turn's start to slide it open as it does.
 void combined_round_start(void) {
     if (guest_board() == NULL || guest_read != LUIGI_ENGINE || GwSystem.current_turn <= 1) {
         return;
     }
-    // The board fades in from the minigame (its load's WipeCreateIn) while MP3 calls this; shown under that wipe, the
-    // doors' own fades leave the board black, so its fade-in ends first.
     while (WipeStatGet() != 0) {
         HuPrcVSleep();
     }
