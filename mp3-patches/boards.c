@@ -7339,13 +7339,13 @@ static const s16 bl_walk_in[3][3] = { { 10, 89, -1 }, { 89, -1, -1 }, { 10, 89, 
 static const s16 bl_walk_out[5][5] = { { 93, 94, 63, -1, -1 }, { 94, 63, -1, -1, -1 }, { 63, -1, -1, -1, -1 },
                                        { 136, 94, 63, -1, -1 }, { 95, 136, 94, 63, -1 } };
 // The ? spaces (landed on: MP2's 8010F320 to 8010F3E0), the place each warps from (-1, none: any of the five), the pipe
-// beside each (MP2's 801137C8, by its pipe number), its kind (801137E4: MP2's model 0x8C or 0x8D) and the five places a
-// warp comes out at (801137D8), each by its own pipe.
+// beside each (MP2's 801137C8, by its pipe number: the background's pipe there) and the five places a warp comes out
+// at (801137D8), each by its own pipe. MP2 raises its pipe model (0x8C, 0x8D) out of the background's; in MP3 its
+// body, below the ground in MP2, draws grey above it, so the background's pipe is the one jumped into.
 static const s16 bl_qspace[7] = { 0, 5, 65, 46, 86, 84, 82 };
 static const s8 bl_qspace_from[7] = { 0, 1, 2, 4, -1, -1, -1 };
 static const s8 bl_qspace_pipe[7] = { 0, 1, 2, 4, 5, 6, 7 };
 static const s16 bl_pipe_at[8] = { 104, 105, 106, 107, 108, 112, 111, 110 };
-static const u8 bl_pipe_kind[8] = { 0, 1, 1, 0, 1, 0, 0, 0 };
 static const s16 bl_warp_to[5] = { 0, 5, 65, 57, 46 };
 
 // The parade's routes (MP2's 80113990 and on): its way from the castle, by the signs, then its way home.
@@ -7713,7 +7713,6 @@ static void bl_warp(s32 from, s32 pipe) {
     s32 cur = GwSystem.current_player_index;
     Object* me = GwPlayer[cur].player_obj;
     f32 size = me->scale.x;
-    Object* tube;
     Vec up;
     s32 to;
     s32 link;
@@ -7729,10 +7728,6 @@ static void bl_warp(s32 from, s32 pipe) {
     }
     MBPlayerMotionSet(-1, -1, 2);
     wl_say(-1, 0x356);
-    tube = guest_model(bl_pipe_kind[pipe] ? 0x8D : 0x8C);
-    if (tube != NULL) {
-        HuVecCopy3F(&tube->coords, wl_space(bl_pipe_at[pipe]));
-    }
     HuVecCopy3F(&up, wl_space(bl_pipe_at[pipe]));
     up.y += 10.0f * WL_UNIT;
     guest_sound(0x408);
@@ -7744,9 +7739,6 @@ static void bl_warp(s32 from, s32 pipe) {
     }
     wl_player_shown(cur, 0);
     wl_fade_out();
-    if (tube != NULL) {
-        HuVecCopy3F(&tube->coords, wl_space(bl_pipe_at[to]));
-    }
     MBMoveMasuSet(cur, link, at);
     MBPlayerPosFixSet(cur, 0);
     HuVecCopy3F(&me->coords, wl_space(bl_pipe_at[to]));
@@ -7765,9 +7757,6 @@ static void bl_warp(s32 from, s32 pipe) {
     ml_size(me, size);
     wl_jump(me, wl_space(bl_warp_to[to]), 20, 15.0f * WL_UNIT);
     MBPlayerPosFixSet(cur, 0);
-    if (tube != NULL) {
-        MBModelKill(tube);
-    }
     wl_camera_back();
     HuPrcSleep(5);
     combined_board_trace(90, MBMasuCurGet(), link, at);
@@ -7974,9 +7963,9 @@ static void bl_parade(void) {
             Object* me = GwPlayer[riders[i]].player_obj;
 
             if (d <= total && model[0] != NULL) {
-                me->coords.x = model[0]->coords.x + bl_drop_off[i][0];
+                me->coords.x = model[0]->coords.x + bl_drop_off[i][0] * WL_UNIT;
                 me->coords.y = model[0]->coords.y + 10.0f * WL_UNIT;
-                me->coords.z = model[0]->coords.z + bl_drop_off[i][1];
+                me->coords.z = model[0]->coords.z + bl_drop_off[i][1] * WL_UNIT;
             }
         }
         HuPrcVSleep();
@@ -7997,8 +7986,8 @@ static void bl_parade(void) {
             MBMoveMasuSet(p, link, idx);
         }
         MBPlayerPosFixSet(p, 0);
-        GwPlayer[p].player_obj->coords.x = wl_space(drop)->x + bl_drop_off[i][0];
-        GwPlayer[p].player_obj->coords.z = wl_space(drop)->z + bl_drop_off[i][1];
+        GwPlayer[p].player_obj->coords.x = wl_space(drop)->x + bl_drop_off[i][0] * WL_UNIT;
+        GwPlayer[p].player_obj->coords.z = wl_space(drop)->z + bl_drop_off[i][1] * WL_UNIT;
     }
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(wl_space(BL_DROP));
@@ -8066,9 +8055,9 @@ static void bowser_land_setup(GuestBoard* g) {
 
         for (i = 0; i < 5; i++) {
             if ((bl_pile[b][i] = guest_model(0x6C)) != NULL) {
-                bl_pile[b][i]->coords.x = at->x + bl_pile_off[i][0];
-                bl_pile[b][i]->coords.y = at->y + bl_pile_off[i][1];
-                bl_pile[b][i]->coords.z = at->z + bl_pile_off[i][2];
+                bl_pile[b][i]->coords.x = at->x + bl_pile_off[i][0] * WL_UNIT;
+                bl_pile[b][i]->coords.y = at->y + bl_pile_off[i][1] * WL_UNIT;
+                bl_pile[b][i]->coords.z = at->z + bl_pile_off[i][2] * WL_UNIT;
             }
         }
     }
