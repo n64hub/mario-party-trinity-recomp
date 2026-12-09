@@ -97,6 +97,17 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   (`guest_mushroom`), not counted for the ? space star. Its Chance Time and Bowser spaces are ? spaces too, marked with
   their MP1 kind (`guest_marks`): landing on one plays MP1's own Chance Time or Bowser space (`guest_mp1_space`, trace
   27; A board's own scenes, below), and isn't counted for the ? space star.
+- **The spaces' look.** A guest board's spaces are drawn as its own game draws them, not by MP3's `MBMasuDraw` (its
+  octagons): `guest_masu_draw`, which `MBMasuCreate` registers in its place, draws each space with its own game's
+  picture (MP2's or MP1's round ones, read from that game's ROM, directory 0x0A) at its own size, even where the space
+  means MP3's thing. The picture is by the space's type now, so a space MP3 changes mid-party (a ? space, the Star's)
+  changes picture: MP2's types are MP3's; on an MP1 board a type is turned back to MP1's (an Item space is MP1's
+  Mini-Game space) and a ? space marked a Mushroom, Chance Time or Bowser space (`guest_marks`) has that picture. A type
+  the guest game has no picture for (MP3's bank, Battle or arrow on an MP1 board) keeps MP3's. Both games draw a
+  picture whole on a quad half as wide as MP3's, at their boards' scale times MP2's 2.0 or MP1's 1.0: an MP2 space is
+  MP3's size, an MP1 one half of it. MP3's whole-board view (Board, Z at a turn's start) switches to the small set,
+  the guest's own (MP2's and MP1's 8x8 ones); its backdrop is still Chilly Waters' map. The pictures are freed with
+  MP3's at the board's end (`func_800EA694_shared_board`).
 - **Background.** The guest's background, through MP3's own streaming. MP2's is HVQ-MPS, as MP3's, and is read where
   it is. MP1's tiles are HVQ 2.0, which MP3's decoder doesn't read, but MP3's board also takes a tile as a picture
   compressed its own way (a tag other than `HVQS`, a word, then MP3's slide compression of the 64x48 RGBA5551 pixels).
@@ -618,7 +629,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_START=<space>` | Every player starts one space before that space. |
 | `COMBINED_BOARD_KEY=1` | Everyone starts holding a Skeleton Key. |
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |
-| `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces, all but one in eight, or more where that would leave fewer than 13 blue (MP3's three hidden blocks each need a blue space other than the others' and its own last ten). Their look stays blue. On an MP1 board, when the start space is a Mushroom, Chance Time or Bowser space, they become that kind: `COMBINED_BOARD_START=45` on DK's Jungle Adventure makes them Mushroom spaces. On an MP2 board, when it is a !, Battle or Bowser space, they become that: `COMBINED_BOARD_START=44` on Western Land makes them ! spaces, `COMBINED_BOARD_START=42` Battle spaces, `COMBINED_BOARD_START=39` Bowser spaces. |
+| `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces, all but one in eight, or more where that would leave fewer than 13 blue (MP3's three hidden blocks each need a blue space other than the others' and its own last ten), and look it (on an MP1 board, its marked kind's picture). On an MP1 board, when the start space is a Mushroom, Chance Time or Bowser space, they become that kind: `COMBINED_BOARD_START=45` on DK's Jungle Adventure makes them Mushroom spaces. On an MP2 board, when it is a !, Battle or Bowser space, they become that: `COMBINED_BOARD_START=44` on Western Land makes them ! spaces, `COMBINED_BOARD_START=42` Battle spaces, `COMBINED_BOARD_START=39` Bowser spaces. |
 | `COMBINED_BOARD_BOMB=1` | The first player starts holding a Bowser Bomb, which goes off at the first round's end. |
 | `COMBINED_BOARD_BONUS=1` | MP3's Bonus on, so an MP2 board's hidden blocks are there. |
 | `COMBINED_BOARD_TOADS=1` | On an MP2 board, Bowser's Multiplying Toads' fake Toad at the Star place `COMBINED_BOARD_START` names, the Star at the next place in the order. |

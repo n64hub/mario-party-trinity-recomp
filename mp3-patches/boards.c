@@ -350,6 +350,201 @@ u16* func_800EAE00_shared_board(u16* base, s32 offset);
 
 #define HOST_BORROWED (0x92 + 1) // Chilly's highest space host_event borrows (the Boo's), plus one
 
+// ---- A guest board's spaces drawn as its own game draws them: its own pictures (MP2's and MP1's round ones, read from
+// its ROM, dir 0x0A), at its own size, in place of MP3's MBMasuDraw and its octagons. Each space's picture is by its
+// type now, so a space MP3 changes mid-party (a ? space, the star's) changes picture: MP2's types are MP3's, MP1's are
+// MP3's turned back (mp1_space_types) and its marks (guest_marks: a Mushroom, Chance Time or Bowser space). A type the
+// guest has no picture for (MP3's bank, battle or arrow on an MP1 board) keeps MP3's. The two sets are MP3's
+// (D_80105260_shared_board): 0 the board's own 32x32 pictures, 1 the map view's 8x8 ones (func_800EA6B0_shared_board),
+// each the guest's own same set: MP2's tables at its 800CC284 and 800CC2CC, MP1's at its 800C4FD4 and 800C4FFC. Both
+// draw a picture whole, unmirrored and clamped, on a quad half the size of MP3's (MP3's vertices, D_101358 and D_101398,
+// +-100 on a side) at their own boards' scale: MP2's at 2.0 its boards' 0.1, MP1's at 1.0 its boards' 1.0. So an MP2
+// space is MP3's size, an MP1 one half of it.
+#define GUEST_PICS 16 // MP2's types but its 16 and 17 (Toad's and Baby Bowser's places), which no space here has
+static const u8 guest_pic_files[2][2][GUEST_PICS] = {
+    { { 0, 0x33, 0x34, 0, 0x36, 0x3C, 0x37, 0x3A, 0, 0x35, 0, 0, 0x3B, 0x3F, 0x38, 0x39 },
+      { 0, 0x51, 0x52, 0, 0x54, 0x55, 0x5A, 0x59, 0, 0x53, 0, 0, 0x58, 0x5B, 0x56, 0x57 } },
+    { { 0, 0x3D, 0x3E, 0x3F, 0x40, 0x42, 0x41, 0, 0x43, 0x44 },
+      { 0, 0x54, 0x55, 0x56, 0x57, 0x59, 0x58, 0, 0x5A, 0x5B } },
+};
+#define GUEST_PIC_DIR 0x0A
+static u8* guest_pics[GUEST_PICS];
+static s16 guest_pics_set = -1; // the set guest_pics holds, -1 none
+static u32 guest_pics_fs;       // and whose (its game's file system)
+
+extern s16 D_80105260_shared_board;
+extern u8* D_80105220_shared_board[];
+extern u8 D_80101308_shared_board[];
+extern u8 (*D_801012C4_shared_board)[SPACES_MAX];
+extern Gfx D_801013D8_shared_board[];
+extern s32 D_801052B0_shared_board;
+extern f32 D_80105290_shared_board[];
+extern s16 MTXBufNum;
+extern Mtx* MTXBuf;
+void func_80017CD0_main(Mtx*, f32, f32, f32);
+void func_80089980_main(Mtx*, Mtx*);
+#define MASU_VERTS_BOARD ((Vtx*)0x00101358) // MP3's space quads (FA250.c's D_101358, D_101398)
+#define MASU_VERTS_MAP ((Vtx*)0x00101398)
+
+static void guest_pics_free(void) {
+    s32 i;
+
+    for (i = 0; i < GUEST_PICS; i++) {
+        if (guest_pics[i] != NULL) {
+            HuMemMemoryFreePerm(guest_pics[i]);
+        }
+        guest_pics[i] = NULL;
+    }
+    guest_pics_set = -1;
+}
+
+// A space's picture in the guest's set by its type now, 0 none.
+static s32 guest_pic(GuestBoard* g, s32 masu, s32 type) {
+    if (g->game != GAME_MP1) {
+        return type < GUEST_PICS ? type : 0;
+    }
+    switch (type) {
+        case 1: return 1;
+        case 2: return 2;
+        case 6: return 3;
+        case 4: return guest_mark(masu) != 0 ? guest_mark(masu) : 4;
+        case 14: return 5;
+        case 5: return MP1_CHANCE;
+        case 12: return MP1_BOWSER;
+    }
+    return 0;
+}
+
+static void guest_masu_quad(Gfx** gfx, Mtx* view, SpaceData* space, f32 size, Vtx* verts, f32* arrow) {
+    Mtx m;
+    Mtx* out;
+
+    func_80089980_main(&m, &view[1]);
+    func_80017C10_main(&m, space->coords.x, space->coords.y, space->coords.z);
+    if (arrow != NULL) {
+        func_800185A4_main(&m, *arrow);
+    }
+    func_80017CD0_main(&m, space->rot.x * size, 1.0f, space->rot.z * size);
+    out = &MTXBuf[MTXBufNum++];
+    func_800898F0_main(&m, out);
+    gSPMatrix((*gfx)++, OS_K0_TO_PHYSICAL(out), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    gSPVertex((*gfx)++, verts, 4, 0);
+    gSP1Quadrangle((*gfx)++, 0, 1, 2, 3, 0);
+}
+
+// MBMasuDraw's place on a guest board (its arguments, its fog, its camera and its arrows' turns).
+static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
+    GuestBoard* g = guest_board();
+    SpaceData* space;
+    Vtx* verts;
+    f32 size;
+    s32 game;
+    s32 set;
+    s32 big;
+    s32 arrow;
+    s32 loaded;
+    s32 pic;
+    s32 i;
+    s32 j;
+    u16 fog;
+
+    if ((arg2 & 0xFF) || D_80105262_shared_board == 0 || D_801012C4_shared_board == NULL || g == NULL) {
+        return;
+    }
+    game = g->game == GAME_MP1 ? 1 : 0;
+    set = D_80105260_shared_board == 1 ? 1 : 0;
+    if (guest_pics_set != set || guest_pics_fs != g->fs) {
+        guest_pics_free();
+        for (i = 0; i < GUEST_PICS; i++) {
+            if (guest_pic_files[game][set][i] != 0) {
+                guest_pics[i] = guest_file(g->fs, GUEST_PIC_DIR, guest_pic_files[game][set][i]);
+            }
+        }
+        guest_pics_set = set;
+        guest_pics_fs = g->fs;
+    }
+    big = set == 0;
+    verts = big ? MASU_VERTS_BOARD : MASU_VERTS_MAP;
+    size = game == 1 ? 0.5f : 1.0f;
+    fog = func_8004D6AC_main(0xC8, 0xC8, 0xC8);
+    gSPDisplayList((*gfx)++, D_801013D8_shared_board);
+    func_80012640_main(0, gfx);
+    func_800127C4_main(0, gfx);
+    // The guest's pictures.
+    for (i = 1; i < GUEST_PICS; i++) {
+        if (guest_pics[i] == NULL) {
+            continue;
+        }
+        loaded = FALSE;
+        arrow = 0;
+        for (j = 0; j < gTotalSpaces; j++) {
+            space = MBMasuGet(j);
+            if (guest_pic(g, j, space->space_type) != i) {
+                continue;
+            }
+            if (!loaded) {
+                gDPLoadTextureBlock((*gfx)++, guest_pics[i] + 0x10, G_IM_FMT_RGBA, G_IM_SIZ_32b, big ? 32 : 8, big ? 32 : 8,
+                    0, G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD,
+                    G_TX_NOLOD);
+                loaded = TRUE;
+            }
+            guest_masu_quad(gfx, view, space, size, verts,
+                space->space_type == 0xD && arrow < D_801052B0_shared_board ? &D_80105290_shared_board[arrow++] : NULL);
+        }
+    }
+    // MP3's own, as MBMasuDraw draws them, for a type the guest has no picture for.
+    for (i = 0; i < 16; i++) {
+        if (D_80105220_shared_board[i] == NULL) {
+            continue;
+        }
+        loaded = FALSE;
+        arrow = 0;
+        for (j = 0; j < gTotalSpaces; j++) {
+            space = MBMasuGet(j);
+            if (space->space_type != i) {
+                continue;
+            }
+            pic = guest_pic(g, j, i);
+            if (pic != 0 && guest_pics[pic] != NULL) {
+                continue;
+            }
+            if (!loaded) {
+                if (!big) {
+                    gDPLoadTextureBlock((*gfx)++, D_80105220_shared_board[i] + 0x10, G_IM_FMT_RGBA, G_IM_SIZ_32b, 8, 8,
+                        0, G_TX_MIRROR | G_TX_WRAP, G_TX_MIRROR | G_TX_WRAP, 4, 4, G_TX_NOLOD, G_TX_NOLOD);
+                } else if (D_80101308_shared_board[i] == 1) {
+                    gDPLoadTextureBlock((*gfx)++, D_80105220_shared_board[i] + 0x10, G_IM_FMT_RGBA, G_IM_SIZ_32b, 16, 32,
+                        0, G_TX_MIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, 4, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+                } else if (D_80101308_shared_board[i] == 2) {
+                    gDPLoadTextureBlock((*gfx)++, D_80105220_shared_board[i] + 0x10, G_IM_FMT_RGBA, G_IM_SIZ_32b, 16, 16,
+                        0, G_TX_MIRROR | G_TX_WRAP, G_TX_MIRROR | G_TX_WRAP, 4, 4, G_TX_NOLOD, G_TX_NOLOD);
+                } else {
+                    gDPLoadTextureBlock((*gfx)++, D_80105220_shared_board[i] + 0x10, G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32,
+                        0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD,
+                        G_TX_NOLOD);
+                }
+                loaded = TRUE;
+            }
+            guest_masu_quad(gfx, view, space, size, verts,
+                i == 0xD && arrow < D_801052B0_shared_board ? &D_80105290_shared_board[arrow++] : NULL);
+        }
+    }
+    func_8004D6E8_main(fog);
+}
+
+// MP3's space pictures closed at the board's end (FA250.c's MBMasuBmpKill), and the guest's with them.
+RECOMP_PATCH void func_800EA694_shared_board(void) {
+    s32 i;
+
+    for (i = 0; i < 16; i++) {
+        if (D_80105220_shared_board[i] != NULL) {
+            DataClose(D_80105220_shared_board[i]);
+        }
+        D_80105220_shared_board[i] = NULL;
+    }
+    guest_pics_free();
+}
+
 RECOMP_PATCH s32 MBMasuCreate(s32 arg0, s32 arg1) {
     SpaceData* space;
     LinkData* link;
@@ -417,7 +612,8 @@ RECOMP_PATCH s32 MBMasuCreate(s32 arg0, s32 arg1) {
             }
         }
         DataClose(D_801012C0_shared_board);
-        func_8001F95C_main(1, &MBMasuDraw_000FE314);
+        func_8001F95C_main(1, guest_board() != NULL && ((arg0 << 16) | (arg1 & 0xFFFF)) == HOST_SPACES
+            ? (void*)&guest_masu_draw : (void*)&MBMasuDraw_000FE314);
         D_80105262_shared_board = 1;
     }
     D_801054B6_shared_board = 0;
