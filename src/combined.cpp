@@ -2678,6 +2678,36 @@ namespace {
 #if COMBINED_WITH_MP1
         if (slot == mp1::SLOT) {
             mp1_voices::apply(rdram);
+            static const bool heap_trace = env_or("COMBINED_HEAP_TRACE", 0) != 0; // TEMP
+            static bool heap_broken = false;
+            if (heap_trace && !heap_broken) {
+                const uint32_t base = (uint32_t)MEM_W(0, addr(0x800D6030));
+                if (base >= 0x80000000u && base < 0x80400000u) {
+                    uint32_t cur = base, prev = 0;
+                    for (int i = 0; i < 8192; i++) {
+                        const uint32_t size = (uint32_t)MEM_W(0, addr(cur));
+                        const uint8_t k = (uint8_t)MEM_B(4, addr(cur));
+                        const uint32_t next = (uint32_t)MEM_W(0xC, addr(cur));
+                        const uint32_t back = (uint32_t)MEM_W(8, addr(next >= 0x80000000u && next < 0x80400000u ? next : base));
+                        const bool bad = k != 0xA5 || next < 0x80000000u || next >= 0x80400000u || back != cur ||
+                                         (next != base && next != cur + size);
+                        if (bad) {
+                            heap_broken = true;
+                            fprintf(stderr, "heap trace: MP1 perm heap broken at frame %llu, node %d at %08X (size %X, k %02X, next %08X, next's prev %08X), previous %08X\n",
+                                    (unsigned long long)frames[slot], i, cur, size, k, next, back, prev);
+                            for (int w = -8; w < 24; w += 4) {
+                                fprintf(stderr, "heap trace:   %08X: %08X\n", cur + w, (uint32_t)MEM_W(w, addr(cur)));
+                            }
+                            break;
+                        }
+                        prev = cur;
+                        cur = next;
+                        if (cur == base) {
+                            break;
+                        }
+                    }
+                }
+            }
         }
 #endif
         static const bool mp2_enabled = env_or("COMBINED_MP2", 1) != 0;
