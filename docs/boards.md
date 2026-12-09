@@ -161,6 +161,10 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 - **Models.** The guest's own models load by its game's data number. `func_8000B108_main` is patched so that a number
   with `GUEST_DATA` (0x40000000) set is read from the guest's file system. `guest_model(index)` reads the game's board
   model table (MP2's `func_80043510`'s, MP1's `MBModelCreate`'s) for a board piece.
+  An MP3 board model's `rot` is the way it faces, not angles: MP3's model update draws only its yaw,
+  `MBVecAngleGet(&rot)` from x and z (0 along +z, 90 along +x), so writing `rot.y`, as MP1 and MP2 turn theirs, or
+  adding to `rot.x` turns nothing. `guest_face(o, yaw)` faces a model to an MP1 or MP2 yaw in degrees, and
+  `MBVecDirGet(target, &o->coords, &o->rot)` to a place; a turn steps the yaw with `guest_face` (`wbc_happening`).
 - **Music.** MP2's sequence for the board. MP1's boards have none yet.
 - **Sound effects.** MP3 plays effects from one bank. At the ROM's load, `merge_sfx` (`src/boards.cpp`) adds to it the
   MP2 effects listed in `guest_sounds`, with only the scripts they run and the sounds those name; the waves are read
