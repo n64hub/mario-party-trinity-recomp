@@ -8819,3 +8819,38 @@ RECOMP_PATCH void MB1_Create(void) {
     MBMasuEventTblAdd(mb1_TurnStatusEventTbl);
     MBStart(0);
 }
+
+// MP3's party opening (overlay opboard), its process: on a guest board, the board's own game's opening in place of
+// MP3's (the Millennium Star's welcome and dice over Chilly Waters' background, which opboard loads by the board's
+// number). MP1's (Koopa's, mp3-patches/chance_time.c's combined_mp1_opening) plays while MP3's screen stays black, puts
+// the players in the turn order its dice picked, and MP3 gives the 10 coins its own opening gives; then the same flag
+// as MP3's own tells opboard's watcher (func_80108C0C_opboard) to leave for the board. Where the guest's game is not
+// there to play it, MP3's own plays.
+s32 combined_mp1_opening(void);
+void func_801066F0_opboard(void);
+void func_80107E58_opboard(void);
+
+RECOMP_PATCH void func_80108B3C_opboard(void) {
+    GuestBoard* g = guest_board();
+    Process* p;
+    s32 i;
+
+    if (g != NULL && g->game == GAME_MP1 && combined_mp1_opening()) {
+        for (i = 0; i < 4; i++) {
+            MBPlayerCoinAdd(i, 10);
+        }
+        D_800D530C_main = 1;
+        while (1) {
+            HuPrcVSleep();
+        }
+    }
+    p = omAddPrcObj(func_801066F0_opboard, 0x300, 0x2000, 0);
+    *(Process**)0x80108F30 = p; // D_80108F30_opboard
+    HuPrcChildLink(HuPrcCurrentGet(), p);
+    HuPrcChildWait();
+    func_80107E58_opboard();
+    D_800D530C_main = 1;
+    while (1) {
+        HuPrcVSleep();
+    }
+}

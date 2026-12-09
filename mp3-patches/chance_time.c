@@ -85,6 +85,53 @@ s32 combined_mp1_play(s32 overlay, s32 player) {
     return guest_scene_play(0x100 | overlay, player, 0);
 }
 
+// MP1's party opening (its overlay 0x62: the board's logo, Koopa's welcome, the dice blocks for the turn order), from
+// MP3's party opening's process (mp3-patches/boards.c) with MP3's screen black, which it leaves black: MP3's players
+// put in the turn order MP1's dice picked, GwPlayer's entries swapped as MP3's own opening swaps them. 0 if it was
+// not played, and nothing changed.
+s32 combined_mp1_opening(void) {
+    s16 changes[8];
+    s32 played, i, j, k, w, want, stars;
+    s32 at[4]; // MP3's index, before, of the player at each place
+    u32* a;
+    u32* b;
+    u32 t;
+
+    played = combined_mp1_scene(0x62, 0, changes, (GwSystem.current_turn << 8) | GwSystem.total_turns);
+    if (!played) {
+        return 0;
+    }
+    for (i = 0; i < 4; i++) {
+        MBPlayerCoinAdd(i, changes[i]);
+        stars = GwPlayer[i].star + changes[4 + i];
+        GwPlayer[i].star = stars < 0 ? 0 : stars > 99 ? 99 : stars;
+    }
+    if (played & 0x2000) {
+        for (i = 0; i < 4; i++) {
+            at[i] = i;
+        }
+        for (j = 0; j < 4; j++) {
+            want = (played >> (16 + j * 2)) & 3;
+            for (k = j; k < 4 && at[k] != want; k++) {
+            }
+            if (k == 4 || k == j) {
+                continue;
+            }
+            // Swapped a word at a time: no memcpy here for the compiler to call.
+            a = (u32*)&GwPlayer[j];
+            b = (u32*)&GwPlayer[k];
+            for (w = 0; w < (s32)(sizeof(GwPlayer[0]) / 4); w++) {
+                t = a[w];
+                a[w] = b[w];
+                b[w] = t;
+            }
+            at[k] = at[j];
+            at[j] = want;
+        }
+    }
+    return played;
+}
+
 // The same, with the times the start was passed (MP1's boardWork[31], which Koopa's scene reads), or a roulette fork's
 // index (boardWork[0], which Bowser's Magma Mountain's roulette reads).
 s32 combined_mp1_play_passes(s32 overlay, s32 player, s32 passes) {
