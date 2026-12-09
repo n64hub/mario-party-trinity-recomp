@@ -4995,8 +4995,8 @@ static const s16 ml_relic[2] = { 103, 109 };
 static const s16 ml_relic_pad[2] = { 89, 88 };
 
 static Object* ml_cloud[4]; // the curse over each cursed player (MP2's 0x8A)
-static Object* ml_ufo;      // the UFO (0x8B)
-static Object* ml_coins;    // the coins thrown (0x89)
+static Object* ml_ufo;      // the UFO (0x89)
+static Object* ml_beam;     // its beam (0x8B)
 static s32 ml_cloud_follow;
 
 static void ml_size(Object* o, f32 s) {
@@ -5300,9 +5300,62 @@ void guest_turn_start(void) {
     ml_cloud_show(cur, 0);
 }
 
-// A relic (passed, MP2's 8010F910): for 10 coins thrown from atop it, the UFO carries the player to the other relic
-// (one time in six, its navigation fails and sets them down at the board's far corner), the walk going on from there.
-// A computer goes with 20 coins or more.
+// The UFO's beam (0x8B) down onto a player, from high to the ground, then wide (MP2's 0x30 offset, its x and z scale).
+static void ml_beam_down(Vec* at) {
+    s32 k;
+
+    HuVecCopy3F(&ml_beam->coords, at);
+    ml_beam->scale.x = ml_beam->scale.z = 0.05f;
+    ml_beam->scale.y = 1.5f;
+    MBModelDispOn(ml_beam);
+    for (k = 100; k >= 0; k -= 10) {
+        ml_beam->coords.y = at->y + k * WL_UNIT;
+        HuPrcVSleep();
+    }
+    for (k = 2; k < 30; k++) {
+        ml_beam->scale.x = ml_beam->scale.z = k / 30.0f;
+        HuPrcVSleep();
+    }
+    ml_beam->scale.x = ml_beam->scale.z = 1.0f;
+}
+
+// And thin again, and back up.
+static void ml_beam_up(Vec* at) {
+    s32 k;
+
+    for (k = 30; k > 0; k--) {
+        ml_beam->scale.x = ml_beam->scale.z = k / 30.0f;
+        HuPrcVSleep();
+    }
+    for (k = 0; k <= 100; k += 10) {
+        ml_beam->coords.y = at->y + k * WL_UNIT;
+        HuPrcVSleep();
+    }
+    MBModelDispOff(ml_beam);
+}
+
+// The player drawn up into the beam (narrower and taller, rising) or set down out of it.
+static void ml_beam_ride(Object* me, s32 up) {
+    Vec size;
+    f32 y = me->coords.y;
+    s32 k;
+
+    HuVecCopy3F(&size, &me->scale);
+    for (k = 0; k < 15; k++) {
+        f32 t = (up ? k : 14 - k) / 15.0f;
+
+        me->scale.x = size.x * (1.0f - t);
+        me->scale.y = size.y * (1.0f + t);
+        me->scale.z = size.z * (1.0f - t);
+        me->coords.y = y + (up ? k + 1 : -(k + 1)) * 6.0f * WL_UNIT;
+        HuPrcVSleep();
+    }
+    HuVecCopy3F(&me->scale, &size);
+}
+
+// A relic (passed, MP2's 8010F910): for 10 coins, the UFO (0x89) flies in, its beam takes the player up, and it carries
+// them to the other relic (one time in six, its navigation fails and sets them down at the board's far corner), the
+// walk going on from there. A computer goes with 20 coins or more.
 static void MlUfo(void) {
     s32 cur = GwSystem.current_player_index;
     Object* me = GwPlayer[cur].player_obj;
@@ -5311,11 +5364,12 @@ static void MlUfo(void) {
     s32 fail = 0;
     s16 to;
     Process* proc;
-    Vec above;
+    Vec at;
+    Vec away;
+    Vec from;
     s32 link;
-    s32 at;
+    s32 at_link;
     s32 ret = -1;
-    s32 k;
 
     if (cur >= 4 || (space != ml_relic[0] && space != ml_relic[1])) {
         return;
@@ -5332,83 +5386,59 @@ static void MlUfo(void) {
     } else {
         ret = pl_ask(-1, 0x6CE, ML_UFO_FEE, GwPlayer[cur].coin < 20);
     }
-    if (ret == 0) {
+    if (ret == 0 && ml_ufo != NULL && ml_beam != NULL) {
         MBCoinChangeCreate(cur, -ML_UFO_FEE);
         MBCoinTakeCreate(cur, -ML_UFO_FEE);
         HuPrcSleep(30);
-        // The coins thrown up from the relic, and the UFO comes down over it.
-        if (ml_coins != NULL) {
-            HuVecCopy3F(&ml_coins->coords, &me->coords);
-            MBModelDispOn(ml_coins);
-            for (k = 1; k <= 30; k++) {
-                ml_coins->coords.y += 6.0f * WL_UNIT;
-                HuPrcVSleep();
-            }
-            MBModelDispOff(ml_coins);
-        }
+        // In from beside the player, over them.
+        HuVecCopy3F(&ml_ufo->coords, &me->coords);
+        ml_ufo->coords.x += 100.0f * WL_UNIT;
+        ml_ufo->coords.z -= 100.0f * WL_UNIT;
+        MBModelDispOn(ml_ufo);
+        HuVecCopy3F(&at, &me->coords);
+        HuVecCopy3F(&from, &me->coords);
+        sl_walk(ml_ufo, &at, 60);
         pl_say(ML_ALIEN_SPEAKER, 0x6D0, 0);
         guest_sound(0x3F4);
-        HuVecCopy3F(&above, &me->coords);
-        above.y += 60.0f * WL_UNIT;
-        if (ml_ufo != NULL) {
-            HuVecCopy3F(&ml_ufo->coords, &above);
-            ml_ufo->coords.y += 100.0f * WL_UNIT;
-            MBModelDispOn(ml_ufo);
-            sl_walk(ml_ufo, &above, 30);
-        }
-        // Up into it, and away.
-        HuVecCopy3F(&above, &me->coords);
-        above.y += 55.0f * WL_UNIT;
-        sl_walk(me, &above, 30);
+        ml_beam_down(&at);
+        ml_beam_ride(me, 1);
         wl_player_shown(cur, 0);
-        if (ml_ufo != NULL) {
-            for (k = 1; k <= 30; k++) {
-                ml_ufo->coords.y += 6.0f * WL_UNIT;
-                HuPrcVSleep();
-            }
-        }
+        ml_beam_up(&at);
         fail = rand8() % 6 == 0;
         to = fail ? ML_FAR_CORNER : ml_relic[r ^ 1];
         combined_board_trace(60, space, to, fail);
-        if (space_place(to, &link, &at)) {
-            // Down at the other relic's pad (or the far corner), and onto the path.
+        if (space_place(to, &link, &at_link)) {
+            // Away to the other relic's pad (or the far corner), the camera after it.
             Vec* land = wl_space(fail ? ML_FAR_CORNER : ml_relic_pad[r ^ 1]);
+            s32 frames = (s32)(HuVecDistance(land, &ml_ufo->coords) / (6.0f * WL_UNIT));
 
-            wl_fade_out();
-            MBCameraFocusModeSet(2);
-            MBCameraFocusStaticPosSet(land);
-            MBCameraPos3DSet(land);
-            HuPrcSleep(5);
-            HuVecCopy3F(&above, land);
-            above.y += 60.0f * WL_UNIT;
-            if (ml_ufo != NULL) {
-                HuVecCopy3F(&ml_ufo->coords, &above);
-                ml_ufo->coords.y += 100.0f * WL_UNIT;
-            }
-            wl_fade_in();
+            MBCameraFocusModeSet(4);
+            MBCameraFocusVecSet(&ml_ufo->coords);
+            sl_walk(ml_ufo, land, frames < 45 ? 45 : frames > 150 ? 150 : frames);
+            HuVecCopy3F(&at, land);
             guest_sound(0x3F4);
-            if (ml_ufo != NULL) {
-                sl_walk(ml_ufo, &above, 30);
-            }
-            HuVecCopy3F(&me->coords, &above);
-            me->coords.y -= 5.0f * WL_UNIT;
+            ml_beam_down(&at);
+            HuVecCopy3F(&me->coords, &at);
+            me->coords.y += 90.0f * WL_UNIT;
             wl_player_shown(cur, 1);
-            sl_walk(me, land, 30);
+            ml_beam_ride(me, 0);
+            HuVecCopy3F(&me->coords, land);
+            ml_beam_up(&at);
             pl_say(ML_ALIEN_SPEAKER, fail ? 0x6D2 : 0x6D1, 0);
-            if (ml_ufo != NULL) {
-                for (k = 1; k <= 30; k++) {
-                    ml_ufo->coords.y += 6.0f * WL_UNIT;
-                    HuPrcVSleep();
-                }
-                MBModelDispOff(ml_ufo);
-            }
+            // And off past where it came from.
+            away.x = at.x + (at.x - from.x) * (fail ? 0.5f : 2.0f);
+            away.y = at.y;
+            away.z = at.z + (at.z - from.z) * (fail ? 0.5f : 2.0f);
+            sl_walk(ml_ufo, &away, 15);
+            MBModelDispOff(ml_ufo);
             if (!fail) {
                 sl_walk(me, wl_space(to), 15);
             }
-            MBMoveMasuSet(cur, link, at);
+            MBMoveMasuSet(cur, link, at_link);
             MBPlayerPosFixSet(cur, 0);
         } else {
             wl_player_shown(cur, 1);
+            MBModelDispOff(ml_ufo);
         }
     }
     func_800DB884_shared_board(cur);
@@ -5465,15 +5495,15 @@ static void mystery_land_setup(GuestBoard* g) {
             }
         }
     }
-    if ((ml_ufo = guest_model(0x8B)) != NULL) {
+    if ((ml_ufo = guest_model(0x89)) != NULL) {
         MBModelDispOff(ml_ufo);
     }
-    if ((ml_coins = guest_model(0x89)) != NULL) {
-        MBModelDispOff(ml_coins);
+    if ((ml_beam = guest_model(0x8B)) != NULL) {
+        MBModelDispOff(ml_beam);
     }
     omAddPrcObj(ml_cloud_mover, 0x4800, 0, 0);
     guest_happening = ml_happening;
-    combined_board_trace(13, ML_CURSED, ml_cloud[0] != NULL && ml_ufo != NULL, ml_coins != NULL);
+    combined_board_trace(13, ML_CURSED, ml_cloud[0] != NULL && ml_ufo != NULL, ml_beam != NULL);
 }
 
 // The guest's own events that are ported, by the guest's routine's address: MP3's in their place.
