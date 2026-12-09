@@ -993,7 +993,7 @@ namespace {
         if (g.rom.empty()) return;
         auto w = [&](uint32_t at) { return word(g, at); };
         // MP1's decoder's memory, as the recompiled code reads it (0x80000000 at its start; words in the host's order).
-        constexpr uint32_t K0 = 0x80000000, CODE = 0x80400000, OUT = 0x80500000, WORK = 0x80510000, STACK = 0x807FFF00;
+        constexpr uint32_t K0 = 0x80000000, CODE = 0x80400000, PICTURE = 0x80500000, WORK = 0x80510000, STACK = 0x807FFF00;
         std::vector<uint8_t> mem(0x800000, 0);
         auto call = [&](void (*fn)(uint8_t*, recomp_context*), uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3) {
             recomp_context ctx{};
@@ -1031,13 +1031,13 @@ namespace {
             for (uint32_t t = 0; t < tiles; t++) {
                 const uint32_t at = dir + w(dir + 8 + 4 * t), size = w(dir + 12 + 4 * t) - w(dir + 8 + 4 * t);
                 std::vector<uint8_t> pixels(0x1800, 0);
-                if (size >= 0x40 && size < OUT - CODE && at + size <= g.rom.size() && w(at) == 0x48565120 && // "HVQ "
+                if (size >= 0x40 && size < PICTURE - CODE && at + size <= g.rom.size() && w(at) == 0x48565120 && // "HVQ "
                     (w(at + 16) >> 16) == 64 && (w(at + 16) & 0xFFFF) == 48) {
                     for (uint32_t k = 0; k < size; k++) mem[(CODE - K0 + k) ^ 3] = g.rom[at + k];
-                    call(mp1_func_8007F54C, CODE, OUT, 64, WORK);
+                    call(mp1_func_8007F54C, CODE, PICTURE, 64, WORK);
                     for (uint32_t k = 0; k < 64 * 48; k++) {
                         // MP1 leaves the alpha bit clear (its background is drawn opaque); MP3's is set.
-                        const uint16_t c = *(uint16_t*)&mem[(OUT - K0 + 2 * k) ^ 2] | 1;
+                        const uint16_t c = *(uint16_t*)&mem[(PICTURE - K0 + 2 * k) ^ 2] | 1;
                         pixels[2 * k] = (uint8_t)(c >> 8);
                         pixels[2 * k + 1] = (uint8_t)c;
                     }
