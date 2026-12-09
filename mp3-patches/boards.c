@@ -5480,6 +5480,22 @@ static void ml_happening(void) {
     ml_warp(zone);
 }
 
+static void ml_debug_models(void) { // DEBUG
+    static const s16 ids[4] = { 0x84, 0x89, 0x8A, 0x8B }; // DEBUG
+    Object* o[4]; // DEBUG
+    s32 i; // DEBUG
+    for (i = 0; i < 4; i++) o[i] = guest_model(ids[i]); // DEBUG
+    while (1) { // DEBUG
+        for (i = 0; i < 4; i++) if (o[i] != NULL) { // DEBUG
+            HuVecCopy3F(&o[i]->coords, &GwPlayer[0].player_obj->coords); // DEBUG
+            o[i]->coords.x += (i * 2 - 3) * 40.0f; // DEBUG
+            o[i]->coords.z += 60.0f; // DEBUG
+            MBModelDispOn(o[i]); // DEBUG
+        } // DEBUG
+        HuPrcVSleep(); // DEBUG
+    } // DEBUG
+} // DEBUG
+
 static void mystery_land_setup(GuestBoard* g) {
     s32 p;
 
@@ -5502,6 +5518,7 @@ static void mystery_land_setup(GuestBoard* g) {
         MBModelDispOff(ml_beam);
     }
     omAddPrcObj(ml_cloud_mover, 0x4800, 0, 0);
+    omAddPrcObj(ml_debug_models, 0x4800, 0, 0); // DEBUG
     guest_happening = ml_happening;
     combined_board_trace(13, ML_CURSED, ml_cloud[0] != NULL && ml_ufo != NULL, ml_beam != NULL);
 }
