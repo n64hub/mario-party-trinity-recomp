@@ -5042,9 +5042,10 @@ static void ml_cloud_show(s32 p, s32 up) {
     }
     if (up) {
         ml_size(o, 0.0f);
+        o->coords.x = GwPlayer[p].player_obj->coords.x;
+        o->coords.y = GwPlayer[p].player_obj->coords.y + 20.0f * WL_UNIT;
+        o->coords.z = GwPlayer[p].player_obj->coords.z;
         MBModelDispOn(o);
-        combined_board_trace(61, p | o->flags << 8, (s32)o->coords.y, (s32)GwPlayer[p].player_obj->coords.y); // DEBUG
-        combined_board_trace(61, (s32)o->coords.x, (s32)GwPlayer[p].player_obj->coords.x, o->omObj1 != NULL ? o->omObj1->model[0] : -1); // DEBUG
     }
     for (k = 1; k <= 12; k++) {
         ml_size(o, up ? k / 12.0f : 1.0f - k / 12.0f);
@@ -5354,7 +5355,6 @@ static void MlUfo(void) {
             ml_ufo->coords.y += 100.0f * WL_UNIT;
             MBModelDispOn(ml_ufo);
             sl_walk(ml_ufo, &above, 30);
-            combined_board_trace(61, 100 | ml_ufo->flags << 8, (s32)ml_ufo->coords.y, (s32)me->coords.y); // DEBUG
         }
         // Up into it, and away.
         HuVecCopy3F(&above, &me->coords);
@@ -5455,6 +5455,9 @@ static void mystery_land_setup(GuestBoard* g) {
 
     for (p = 0; p < 4; p++) {
         if ((ml_cloud[p] = guest_model(0x8A)) != NULL) {
+            // MP2's see-through cloud: its materials take an alpha (func_8002D124, func_8002D0A0 there).
+            func_8001FA68_main(ml_cloud[p]->omObj1->model[0]);
+            func_8001F9E4_main(ml_cloud[p]->omObj1->model[0], 0xA0);
             if (ML_CURSED >> p & 1) {
                 MBModelDispOn(ml_cloud[p]);
             } else {
