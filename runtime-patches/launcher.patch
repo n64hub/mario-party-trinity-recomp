@@ -2,7 +2,7 @@ diff --git a/src/main/main.cpp b/src/main/main.cpp
 index 67db5ca..75d606b 100644
 --- a/src/main/main.cpp
 +++ b/src/main/main.cpp
-@@ -120,9 +120,45 @@ SDL_Window* window;
+@@ -120,9 +120,44 @@ SDL_Window* window;
  // --window <w>x<h>: the size the window opens at.
  static int window_width = 1600;
  static int window_height = 1200;
@@ -32,8 +32,7 @@ index 67db5ca..75d606b 100644
 +    }
 +    window_width = static_cast<int>(width + 0.5f);
 +    window_height = static_cast<int>(height + 0.5f);
-+    fprintf(stderr, "[combined] window %dx%d (Aspect Ratio %s, screen %dx%d)
-+", window_width, window_height,
++    fprintf(stderr, "[combined] window %dx%d (Aspect Ratio %s, screen %dx%d)\n", window_width, window_height,
 +        expand ? "Expand" : "Original", desktop.w, desktop.h);
 +}
 +#endif
@@ -48,7 +47,7 @@ index 67db5ca..75d606b 100644
  
  #if defined(__APPLE__)
      flags |= SDL_WINDOW_METAL;
-@@ -417,10 +453,19 @@ void on_launcher_update(recompui::LauncherMenu*) {
+@@ -417,10 +452,19 @@ void on_launcher_update(recompui::LauncherMenu*) {
      recompui::hide_all_contexts();
  }
  
@@ -68,7 +67,7 @@ index 67db5ca..75d606b 100644
      mp_launcher_background::set(menu, std::span<const char>(launcher_background_bytes));
  }
  
-@@ -443,6 +488,9 @@ int main(int argc, char** argv) {
+@@ -443,6 +487,9 @@ int main(int argc, char** argv) {
          }
          else if (strcmp(argv[i], "--window") == 0 && i + 1 < argc) {
              sscanf(argv[++i], "%dx%d", &window_width, &window_height);
