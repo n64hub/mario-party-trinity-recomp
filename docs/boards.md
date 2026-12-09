@@ -133,10 +133,12 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   `guest_boo2_create`. An MP1 board's Boos are MP1's own: passing its Boo place plays MP1's Boo (`GuestMp1Boo`, A board's
   own scenes, below), not MP3's (`guest_mp3_boo`), and MP3's Boo Bell rings MP1's Boo there (`GuestMp1BooBell`, the
   item's hook: MP1's Boo scene for the player who rang it, trace 49), or nothing on a board with no Boo
-  (`MBItemNullExec`). On an MP2
-  board Toad and Boo are MP2's models: Toad (`MB1_StarGuideCreate`) is MP2's 0x17 at MP2's size, standing still as in
-  MP2 where MP3's bobs, and Boo (`MB1_TeresaGuideCreate`) is MP2's 0x8, one model where MP3's is two, which its fades
-  (`teresa_alpha`) allow for. The bank and the shop are the board's own buildings.
+  (`MBItemNullExec`). The Star's place shows the board's own game's Toad where MP3's shows the Millennium Star
+  (`MB1_StarGuideCreate`, `guest_toad`): MP2's 0x17 on an MP2 board, MP1's 0x3A on an MP1 board, each at its own
+  game's size and standing still as in its game, where MP3's star bobs. The next Star's show after a purchase
+  (`MB1Ev_StarGuideIn`, MP3's guide pointing at the Star's new place) has that Toad grow in at the new place, in the
+  light MP3's star appears in. On an MP2 board Boo (`MB1_TeresaGuideCreate`) is MP2's 0x8, one model where MP3's is
+  two, which its fades (`teresa_alpha`) allow for. The bank and the shop are the board's own buildings.
 - **Baby Bowser.** The Bowser Bomb's Bowser (`mp3-patches/bowser_bomb.c`) walks from Baby Bowser's space, which
   `combined_baby_bowser_space()` gives for every MP2 board alike. The Bomb is on MP2's boards only: no other board
   hands it out (below), and off MP2's boards it does nothing. MP2 keeps Baby Bowser at one of Toad's places and moves him to Toad's last place each time a Star is
@@ -251,7 +253,10 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   which MP2 hasn't: that one stays MP3's, his lines, portrait and voice. Their voices are MP2's too: `HuAudFXPlay`
   plays MP2's effect for MP3's as the character speaks (`guest_voices`: Toad's 0x120, the Koopas' 0xE6, Boo's 0xEB),
   and the rest of the event's sounds (coins, the Star's fanfare) stay MP3's. A line MP3 has and MP2 hasn't stays MP3's, as do the
-  ones MP3's routine draws itself (the duel's opponent, wager and winner).
+  ones MP3's routine draws itself (the duel's opponent, wager and winner). On an MP1 board, Toad's at the Star are
+  MP1's too (`mp1_star_lines`); MP1's windows have no portraits and its sounds aren't MP3's to play, so he has MP3's
+  Toad's portrait (`line_speaker`, CHARACTER_IMAGES' 3, for the Millennium Star's 0x16) and voice (0x298, MP3's shop
+  Toad's welcome, for the Star's 0x159).
 - **Forks.** `guest_choose(left, right)` is MP3's fork choice between two paths, returning the one taken, for a
   board's own events that end in one (DK's Whomps and gates).
 - **The board's own events.** `guest_events_add` asks `guest_own_event(fn)` for each `OWN` event. It returns the MP3
