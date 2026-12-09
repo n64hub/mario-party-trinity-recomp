@@ -266,7 +266,8 @@ Wario's Battle Canyon its cannons' targets in byte 16, Space Land its speed trap
 countdown in byte 14, Mystery Land its cursed players in byte 12 (a bit each), Horror Land its time in byte 12 and its Whomps' ways in
 byte 13, Luigi's Engine Room which colour of its doors is shut in byte 16's bit 0, Bowser's Magma Mountain its eruption in
 byte 16 (the lander's turns left until the spaces are blue again in bits 0-1, the lander in bits 2-3),
-Mario's Rainbow Castle who stands at its top in byte 14 (bit 0, Bowser). An MP1 board keeps its Event Block's space (plus one) in
+Mario's Rainbow Castle who stands at its top in byte 14 (bit 0, Bowser), Eternal Star its layout (plus one) in byte
+14's bits 0-1 and its Stars won in byte 16 (a bit each). An MP1 board keeps its Event Block's space (plus one) in
 bytes 6 and 7 and the party's MP1 options in byte 8. Byte 17, the last, is which board the party plays
 (`GUEST_SAVE_BYTE`): `MB1_SaveInit` writes it at a new party's start (0x80 with the guest's number, 0x80 alone for
 Chilly itself), and `guest_board()` plays the board it names, so a party resumed after the program restarts is on its
@@ -507,6 +508,29 @@ board ends at the castle's top (space 60), its one Star's place, where Toad or B
 - **The swap** (`mrc_happening`): on a ? space, Toad and Bowser trade places, each spinning away and back in as MP1's
   scene 0x56 does, with the Star's figure going and coming with Toad.
 
+### Eternal Star
+
+Its own events, as in MP1, with MP1's text. It has no shop or bank. Its seven Stars are each at a star space of their
+own (79 to 85), with its keeper beside it. Its Bowser spaces (19, 23 and 32), its Mushroom spaces (30, 57 and 63) and
+its Boo (86) are MP1's own, played in MP1 (above); its Mini-Game spaces (18, 20 and 56) are MP3's Item spaces, as on
+every MP1 board. MP3's one star place (the `BoardEntry`'s) is the first Star's, its figure hidden and its star event
+never played. The board's layout, which way its warps send the walk, is one of three, chosen at the party's start and
+kept in byte 14.
+
+- **A Star** (`EsStar`): passing a star space whose Star isn't won, the camera turns to its keeper, and MP1's own
+  scene (0x5E) plays: 20 coins for a dice duel, a Star won or lost. Its "View map" answer comes back as 0x1000
+  (`combined_mp1_scene`, from the scene's own flag) and shows MP3's map, then the keeper asks again, as in MP1. A Star
+  won (byte 16, a bit each) leaves its space an MP1 Chance Time space and its keeper gone, until all seven are won, when
+  all are back.
+- **The warps** (`EsWarp`): passing a path's end (spaces 66, 68, 69, 73, 74, 75, 77, 94 to 96, 98 and 99), the player
+  spins out and back in at the first space of the path the layout gives it, and walks on from there.
+- **The forks** (`EsFork`, spaces 53 and 89 to 92): the player's pick of the two ways, the computer's the way to the
+  nearest Star not won (`es_star_distance`, which follows the warps by the layout).
+- **Bowser's visit** (`EsBowser`): passing space 87, MP1's own scene (0x5D) plays; then Bowser sends the player back
+  to the start's path, and the warps change to another layout, which he tells with MP1's line.
+- **The ? spaces** (`es_happening`, 14, 26, 42 and 52): MP1's own scene (0x5C) plays, and every player is set down at
+  the start's path's space after the start (space 10).
+
 ## Board select
 
 Board select has a page for each game, MP1's first, flipped with L and R, and a window over the picture naming the
@@ -534,7 +558,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 
 | Variable | Effect |
 |---|---|
-| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it): `mp2-western-land` (1), `mp1-dk-jungle-adventure` (2), `mp1-peachs-birthday-cake` (3), `mp1-yoshis-tropical-island` (4), `mp2-pirate-land` (5) `mp1-warios-battle-canyon` (6), `mp2-space-land` (7), `mp2-mystery-land` (8) `mp2-horror-land` (9), `mp1-luigis-engine-room` (10) `mp1-bowsers-magma-mountain` (11) or `mp1-marios-rainbow-castle` (12). |
+| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it): `mp2-western-land` (1), `mp1-dk-jungle-adventure` (2), `mp1-peachs-birthday-cake` (3), `mp1-yoshis-tropical-island` (4), `mp2-pirate-land` (5) `mp1-warios-battle-canyon` (6), `mp2-space-land` (7), `mp2-mystery-land` (8) `mp2-horror-land` (9), `mp1-luigis-engine-room` (10) `mp1-bowsers-magma-mountain` (11) `mp1-marios-rainbow-castle` (12) or `mp1-eternal-star` (13). |
 | `COMBINED_BOARD_START=<space>` | Every player starts one space before that space. |
 | `COMBINED_BOARD_KEY=1` | Everyone starts holding a Skeleton Key. |
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |
@@ -550,7 +574,10 @@ Environment switches for a run, read in `src/boards.cpp`:
 space: its space, the player, the eruption's byte (16); 81 the eruption: the lander, the byte after; 82 its turn
 counted down: the player, the byte after; 83 a roulette fork: its space, the way (0 or 1), what MP1's roulette
 returned (0x800 won, 0 not played); 84 the road roulette: its space, the way (1 the other, 0 the Bowser Course), what
-MP1's returned). |
+MP1's returned; on Eternal Star 85 a Star: its space, the player, the Stars won times 65536 plus the coins, then its
+space, what MP1's scene returned, the Stars won times 65536 plus 256 and the Stars gained; 86 a warp: its space, the
+layout, the path it sends the player to; 87 Bowser's visit: the space after, the layout before, the layout after; 88 a
+? space: its space, the player, what MP1's scene returned; 89 a fork: its space, the fork, the way picked). |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
@@ -563,7 +590,10 @@ with the coins to plant, `COMBINED_BOARD_START=81` to the lottery and `COMBINED_
 to the doors' forks, and `COMBINED_BOARD_START=61` with `COMBINED_BOARD_HAPPEN=1` among the steam's ? spaces. On
 Bowser's Magma Mountain, `COMBINED_BOARD_START=1` with `COMBINED_BOARD_HAPPEN=1` brings them to a ? space's eruption,
 `COMBINED_BOARD_START=73` (or 75, 77) with `COMBINED_BOARD_COINS=1` to a roulette fork, `COMBINED_BOARD_START=81` to the
-road roulette and `COMBINED_BOARD_START=71` to Bowser's visit. On Mario's Rainbow Castle, `COMBINED_BOARD_START=60` with `COMBINED_BOARD_COINS=1` brings them to the castle's top, where the first to buy the Star leaves Bowser for the next, and `COMBINED_BOARD_START=50` with `COMBINED_BOARD_HAPPEN=1` swaps Toad and Bowser at the ? space at 50; Lakitu's ride down from the top passes Koopa at the start (63). The board's load names its Boos', banks' and shops' spaces on
+road roulette and `COMBINED_BOARD_START=71` to Bowser's visit. On Eternal Star, `COMBINED_BOARD_START=85` with
+`COMBINED_BOARD_COINS=1` brings them to the first Star, `COMBINED_BOARD_START=66` to a warp, `COMBINED_BOARD_START=87`
+to Bowser's visit, `COMBINED_BOARD_START=89` to a fork and `COMBINED_BOARD_START=42` with `COMBINED_BOARD_HAPPEN=1`
+to a ? space. On Mario's Rainbow Castle, `COMBINED_BOARD_START=60` with `COMBINED_BOARD_COINS=1` brings them to the castle's top, where the first to buy the Star leaves Bowser for the next, and `COMBINED_BOARD_START=50` with `COMBINED_BOARD_HAPPEN=1` swaps Toad and Bowser at the ? space at 50; Lakitu's ride down from the top passes Koopa at the start (63). The board's load names its Boos', banks' and shops' spaces on
 stderr: `COMBINED_BOARD_START=175` with `COMBINED_BOARD_COINS=1` brings Western Land's players to its first Boo.
 In MP2's Chance Time a human player walks under the blocks with the stick and hits them in any order, so a test's
 keys must walk both ways (the keyboard's stick is WASD): A alone stops the first block and leaves the others spinning.
@@ -596,8 +626,7 @@ presses A (`docs/menus.md`).
   Bowser is gone after his line, where MP2 leaves him standing at his place.
 - MP1's party options' rows are MP3's choice window, not MP1's options screen. The Event
   Block and the dice blocks look like MP3's blocks, not MP1's.
-- MP2's other boards and MP1's other four each need their `BoardEntry` and their own events; a board's slot is dimmed
-  until then.
+- MP2's Bowser Land needs its `BoardEntry` and its own events; its slot is dimmed until then.
 - Peach's Birthday Cake's plants are MP1's model with no growing or biting motion of its own: the plant is scaled up
   as it grows and jumps at the player it robs.
 - Space Land's gates are MP3's event with no gate model of MP2's (spaces 121 and 122): nothing closes or opens on
