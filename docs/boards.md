@@ -513,8 +513,8 @@ board ends at the castle's top (space 60), its one Star's place, where Toad or B
 Its own events, as in MP1, with MP1's text. It has no shop or bank. Its seven Stars are each at a star space of their
 own (79 to 85), with its keeper beside it. Its Bowser spaces (19, 23 and 32), its Mushroom spaces (30, 57 and 63) and
 its Boo (86) are MP1's own, played in MP1 (above); its Mini-Game spaces (18, 20 and 56) are MP3's Item spaces, as on
-every MP1 board. MP3's one star place (the `BoardEntry`'s) is the first Star's, its figure hidden and its star event
-never played. The board's layout, which way its warps send the walk, is one of three, chosen at the party's start and
+every MP1 board. MP3's one star place (the `BoardEntry`'s) is the first Star's (85), its figure hidden and its star
+event never played; the party's opening star show, every guest board's, points at it. The board's layout, which way its warps send the walk, is one of three, chosen at the party's start and
 kept in byte 14.
 
 - **A Star** (`EsStar`): passing a star space whose Star isn't won, the camera turns to its keeper, and MP1's own
