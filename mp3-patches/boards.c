@@ -4952,6 +4952,511 @@ static void space_land_setup(GuestBoard* g) {
                          sl_count != NULL && sl_beam != NULL);
 }
 
+// ---- Mystery Land's own (MP2's, its board's overlay): its ? spaces' zone warps, each of its five zones' ? spaces
+// carrying the lander to its zone's place (the fifth's to one of the others' at random); the Slow Curse, cast for
+// 5 coins at its two shrines on any player not cursed already, who rolls 1 to 3 on their next turn (MP3's slow dice,
+// as its Slowshroom's); and the UFO, which for 10 coins carries a player from one relic to the other (one time in six
+// to the board's far corner instead), the walk going on from there. MP2's as MP3 code on MP3's rules, their text
+// MP2's own. Its gates are BoardEntry's (src/boards.cpp), as Pirate Land's.
+#define MYSTERY_LAND 8 // its boards[] number (src/boards.cpp)
+#define ML_CURSED ((u8)GwSystem.boardData.bytes[12]) // the players cursed (bit p), MP2's 800F8CE4[p]
+#define ML_CURSE_SPEAKER 0x1C
+#define ML_ALIEN_SPEAKER 0x1D
+#define ML_CURSE_FEE 5
+#define ML_UFO_FEE 10
+#define ML_FAR_CORNER 72 // where the UFO's malfunction sets down (MP2's 0x48)
+
+// Each zone's ? spaces (MP2's 8010EA94 to 8010EB04, each its zone's) and where each of the first four warps to
+// (801110BC); the fifth's go to one of those.
+static const s16 ml_zone_spaces[5][4] = {
+    { 42, 64, 1, 6 }, { 22, 27, 29, 34 }, { 41, 47, 50, 55 }, { 63, 65, 71, -1 }, { 73, 76, 78, -1 },
+};
+static const s16 ml_zone_to[4] = { 15, 39, 56, 0 };
+// The curse's shrines (spaces passed) and the place the camera turns to at each (MP2's 8010F098).
+static const s16 ml_shrine[2] = { 105, 111 };
+static const s16 ml_shrine_face[2] = { 83, 87 };
+// The relics (passed), where the UFO lands beside each (8011170C) and where the walk goes on (80111714): one relic's
+// rider is set down at the other's.
+static const s16 ml_relic[2] = { 103, 109 };
+static const s16 ml_relic_pad[2] = { 89, 88 };
+
+static Object* ml_cloud[4]; // the curse over each cursed player (MP2's 0x8A)
+static Object* ml_ufo;      // the UFO (0x8B)
+static Object* ml_coins;    // the coins thrown (0x89)
+static s32 ml_cloud_follow;
+
+static void ml_size(Object* o, f32 s) {
+    o->scale.x = s;
+    o->scale.y = s;
+    o->scale.z = s;
+}
+
+// MP2's message with a player's name its insert (MP2's 0x11, MP3's insert 0).
+static void ml_window(s32 speaker, s32 id, s32 who) {
+    GuestBoard* g = guest_board();
+
+    combined_board_message(id, wl_text);
+    guest_portrait = speaker >= 0 && g != NULL ? (s32)rom_word(g->rom + MP2_PORTRAITS + speaker * 4) : -1;
+    MBDlgWinInsertCreate(speaker >= 0 ? 0 : -1, (s32)wl_text, GwPlayer[who].chr + 0x1C00, 0, 0, 0, 0);
+    guest_portrait = -1;
+}
+
+// The curse's clouds over their players' heads, each turn's frame.
+static void ml_cloud_mover(void) {
+    s32 p;
+
+    while (1) {
+        for (p = 0; p < 4; p++) {
+            Object* o = ml_cloud[p];
+
+            if (o != NULL && (ML_CURSED >> p & 1)) {
+                o->coords.x = GwPlayer[p].player_obj->coords.x;
+                o->coords.y = GwPlayer[p].player_obj->coords.y + 20.0f * WL_UNIT;
+                o->coords.z = GwPlayer[p].player_obj->coords.z;
+            }
+        }
+        HuPrcVSleep();
+    }
+}
+
+static void ml_cloud_show(s32 p, s32 up) {
+    Object* o = ml_cloud[p];
+    s32 k;
+
+    if (o == NULL) {
+        return;
+    }
+    if (up) {
+        ml_size(o, 0.0f);
+        MBModelDispOn(o);
+    }
+    for (k = 1; k <= 12; k++) {
+        ml_size(o, up ? k / 12.0f : 1.0f - k / 12.0f);
+        HuPrcVSleep();
+    }
+    if (!up) {
+        MBModelDispOff(o);
+    }
+}
+
+// A zone's warp (landing on one of its ? spaces, MP2's 8010E738): the lander shrinks away, and grows back at the
+// zone's place, where the turn ends.
+static void ml_warp(s32 zone) {
+    s32 cur = GwSystem.current_player_index;
+    Object* me = GwPlayer[cur].player_obj;
+    f32 size = me->scale.x;
+    s32 link;
+    s32 at;
+    s32 k;
+
+    if (zone >= 4) {
+        zone = rand8() & 3;
+    }
+    combined_board_trace(57, MBMasuCurGet(), zone, ml_zone_to[zone]);
+    if (!space_place(ml_zone_to[zone], &link, &at)) {
+        return;
+    }
+    MBPlayerMotionSet(-1, -1, 2);
+    guest_sound(0x3EE);
+    HuPrcSleep(10);
+    for (k = 1; k <= 15; k++) {
+        ml_size(me, size * (1.0f - k / 15.0f));
+        HuPrcVSleep();
+    }
+    wl_player_shown(cur, 0);
+    wl_fade_out();
+    MBMoveMasuSet(cur, link, at);
+    MBPlayerPosFixSet(cur, 0);
+    wl_camera_back();
+    wl_fade_in();
+    guest_sound(0x3EE);
+    wl_player_shown(cur, 1);
+    for (k = 1; k <= 15; k++) {
+        ml_size(me, size * k / 15.0f);
+        HuPrcVSleep();
+    }
+    ml_size(me, size);
+    HuPrcSleep(5);
+    combined_board_trace(57, MBMasuCurGet(), link, at);
+}
+
+static s32 ml_zone_of(s16 space) {
+    s32 z;
+    s32 i;
+
+    for (z = 0; z < 5; z++) {
+        for (i = 0; i < 4; i++) {
+            if (ml_zone_spaces[z][i] == space) {
+                return z;
+            }
+        }
+    }
+    return -1;
+}
+
+static void MlWarp(void) {
+    s32 zone = ml_zone_of(MBMasuCurGet());
+
+    if (zone >= 0) {
+        ml_warp(zone);
+    }
+}
+
+// The players' standing for a computer's curse: the leader first (Stars, then coins), MP2's 8010ED54's order.
+static s32 ml_leader(s32 cur, u32 cursed) {
+    s32 best = -1;
+    s32 p;
+
+    for (p = 0; p < 4; p++) {
+        if (p == cur || (cursed >> p & 1)) {
+            continue;
+        }
+        if (best < 0 || GwPlayer[p].star > GwPlayer[best].star ||
+            (GwPlayer[p].star == GwPlayer[best].star && GwPlayer[p].coin > GwPlayer[best].coin)) {
+            best = p;
+        }
+    }
+    return best >= 0 ? best : cur;
+}
+
+// MP2's message with its choices (lines with MP2's 0x0C), those of players in drop left out (MP3's window can't grey
+// one out, as MP2's does), and its blank lines.
+static void ml_choices_text(s32 id, u32 drop) {
+    char* in;
+    char* out;
+    char* line;
+    s32 choice = 0;
+
+    combined_board_message(id, wl_text);
+    for (in = out = wl_text; *in != 0;) {
+        s32 is_choice = 0;
+        s32 blank = 1;
+        char* end;
+
+        line = in;
+        for (end = in; *end != 0 && *end != 0x0A; end++) {
+            if (*end == 0x0C) {
+                is_choice = 1;
+            }
+            if ((u8)*end > 0x1A || *end == 0x0C) {
+                blank = 0;
+            }
+        }
+        in = *end != 0 ? end + 1 : end;
+        if (is_choice) {
+            choice++;
+            if (choice <= 4 && (drop >> (choice - 1) & 1)) {
+                continue;
+            }
+        }
+        if (blank && line != wl_text) {
+            continue;
+        }
+        while (line < in) {
+            *out++ = *line++;
+        }
+    }
+    if (out > wl_text && out[-1] == 0x0A) {
+        out--;
+    }
+    *out = 0;
+}
+
+// A shrine (passed, MP2's 8010F098): for 5 coins, the Slow Curse cast on a player not cursed already (the caster
+// too), shown over their head till their next turn, when they roll 1 to 3. A computer casts with 20 coins or more,
+// at the leader.
+static void MlCurse(void) {
+    s32 cur = GwSystem.current_player_index;
+    s16 space = MBMasuCurGet();
+    s32 shrine = space == ml_shrine[1];
+    u32 cursed = ML_CURSED;
+    Process* proc;
+    s32 ret = -1;
+    s32 who = -1;
+    s32 map;
+    s32 shown[4];
+    s32 n;
+    s32 p;
+
+    if (cur >= 4 || (space != ml_shrine[0] && space != ml_shrine[1])) {
+        return;
+    }
+    combined_board_trace(58, space, cursed, GwPlayer[cur].coin);
+    func_800DBEC0_shared_board(cur);
+    MBPlayerMotionSet(-1, -1, 2);
+    func_800ED20C_shared_board(-1, 8, ml_shrine_face[shrine]);
+    proc = HuPrcCurrentGet();
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.6f));
+    HuPrcChildWait();
+    if ((cursed & 0xF) == 0xF) {
+        wl_say(ML_CURSE_SPEAKER, 0xF9);
+    } else if (GwPlayer[cur].coin < ML_CURSE_FEE) {
+        wl_say(ML_CURSE_SPEAKER, 0xF5);
+    } else {
+        while (1) {
+            ret = pl_ask(ML_CURSE_SPEAKER, 0xF4, ML_CURSE_FEE, GwPlayer[cur].coin < 20);
+            if (ret != 0) {
+                break;
+            }
+            for (n = 0, p = 0; p < 4; p++) {
+                if (!(cursed >> p & 1)) {
+                    shown[n++] = p;
+                }
+            }
+            map = n;
+            ml_choices_text(0xF6, cursed);
+            while (1) {
+                s32 target = ml_leader(cur, cursed);
+                s32 pick = 0;
+
+                for (p = 0; p < n; p++) {
+                    if (shown[p] == target) {
+                        pick = p;
+                    }
+                }
+                guest_portrait = (s32)rom_word(guest_board()->rom + MP2_PORTRAITS + ML_CURSE_SPEAKER * 4);
+                MBDlgWinInsertCreate(0, (s32)wl_text, GwPlayer[0].chr + 0x1C00, GwPlayer[1].chr + 0x1C00,
+                                     GwPlayer[2].chr + 0x1C00, GwPlayer[3].chr + 0x1C00, 0);
+                guest_portrait = -1;
+                who = MB1Ev_YesNoChoiceGet((DecisionTreeNonLeafNode*)2, pick);
+                MBDlgWinClose();
+                MBDlgWinKill();
+                if (who != map) {
+                    break;
+                }
+                MB1_MapScroll();
+            }
+            if (who >= 0 && who < n) {
+                who = shown[who];
+                break;
+            }
+            who = -1; // B: asked again, as MP2's
+        }
+    }
+    combined_board_trace(58, space, ret, who);
+    if (who >= 0) {
+        MBCoinChangeCreate(cur, -ML_CURSE_FEE);
+        MBCoinTakeCreate(cur, -ML_CURSE_FEE);
+        HuPrcSleep(30);
+        GwSystem.boardData.bytes[12] = ML_CURSED | 1 << who;
+        if (who != cur) {
+            wl_fade_out();
+            MBCameraFocusModeSet(4);
+            MBCameraFocusVecSet(&GwPlayer[who].player_obj->coords);
+            MBCameraPos3DSet(&GwPlayer[who].player_obj->coords);
+            HuPrcSleep(5);
+            wl_fade_in();
+        }
+        guest_sound(0xD);
+        ml_cloud_show(who, 1);
+        MBPlayerVibrate(who, 2);
+        HuPrcSleep(20);
+        ml_window(-1, 0xF7, who);
+        func_800EC9DC_shared_board();
+        MBDlgWinClose();
+        MBDlgWinKill();
+        if (who != cur) {
+            wl_fade_out();
+            wl_camera_back();
+            wl_fade_in();
+        }
+    }
+    func_800DB884_shared_board(cur);
+    proc = HuPrcCurrentGet();
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.3f));
+    HuPrcChildWait();
+}
+
+// The turn's start (mp3-patches/bowser_bomb.c's MBMasuEventCall(-5, 7), before MP3's own there): a cursed player is
+// told (MP2's 8010E64C), the curse lifted, and rolls MP3's slow dice (its 0x10 board flag, as MP3's Slowshroom's turn
+// start sets it).
+void guest_turn_start(void) {
+    s32 cur = GwSystem.current_player_index;
+
+    if (guest_read != MYSTERY_LAND || cur >= 4 || !(ML_CURSED >> cur & 1)) {
+        return;
+    }
+    combined_board_trace(59, cur, ML_CURSED, 0);
+    GwSystem.boardData.bytes[12] = ML_CURSED & ~(1 << cur);
+    GWBoardFlagSet(0x10);
+    wl_say(-1, 0xF8);
+    ml_cloud_show(cur, 0);
+}
+
+// A relic (passed, MP2's 8010F910): for 10 coins thrown from atop it, the UFO carries the player to the other relic
+// (one time in six, its navigation fails and sets them down at the board's far corner), the walk going on from there.
+// A computer goes with 20 coins or more.
+static void MlUfo(void) {
+    s32 cur = GwSystem.current_player_index;
+    Object* me = GwPlayer[cur].player_obj;
+    s16 space = MBMasuCurGet();
+    s32 r = space == ml_relic[1];
+    s32 fail = 0;
+    s16 to;
+    Process* proc;
+    Vec above;
+    s32 link;
+    s32 at;
+    s32 ret = -1;
+    s32 k;
+
+    if (cur >= 4 || (space != ml_relic[0] && space != ml_relic[1])) {
+        return;
+    }
+    combined_board_trace(60, space, GwPlayer[cur].coin, 0);
+    func_800DBEC0_shared_board(cur);
+    MBPlayerMotionSet(-1, -1, 2);
+    func_800ED20C_shared_board(-1, 8, ml_relic_pad[r]);
+    proc = HuPrcCurrentGet();
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.6f));
+    HuPrcChildWait();
+    if (GwPlayer[cur].coin < ML_UFO_FEE) {
+        wl_say(-1, 0x6CF);
+    } else {
+        ret = pl_ask(-1, 0x6CE, ML_UFO_FEE, GwPlayer[cur].coin < 20);
+    }
+    if (ret == 0) {
+        MBCoinChangeCreate(cur, -ML_UFO_FEE);
+        MBCoinTakeCreate(cur, -ML_UFO_FEE);
+        HuPrcSleep(30);
+        // The coins thrown up from the relic, and the UFO comes down over it.
+        if (ml_coins != NULL) {
+            HuVecCopy3F(&ml_coins->coords, &me->coords);
+            MBModelDispOn(ml_coins);
+            for (k = 1; k <= 30; k++) {
+                ml_coins->coords.y += 6.0f * WL_UNIT;
+                HuPrcVSleep();
+            }
+            MBModelDispOff(ml_coins);
+        }
+        guest_sound(0x3EF);
+        pl_say(ML_ALIEN_SPEAKER, 0x6D0, 0);
+        guest_sound(0x3F4);
+        HuVecCopy3F(&above, &me->coords);
+        above.y += 60.0f * WL_UNIT;
+        if (ml_ufo != NULL) {
+            HuVecCopy3F(&ml_ufo->coords, &above);
+            ml_ufo->coords.y += 100.0f * WL_UNIT;
+            MBModelDispOn(ml_ufo);
+            sl_walk(ml_ufo, &above, 30);
+        }
+        // Up into it, and away.
+        HuVecCopy3F(&above, &me->coords);
+        above.y += 55.0f * WL_UNIT;
+        sl_walk(me, &above, 30);
+        wl_player_shown(cur, 0);
+        if (ml_ufo != NULL) {
+            for (k = 1; k <= 30; k++) {
+                ml_ufo->coords.y += 6.0f * WL_UNIT;
+                HuPrcVSleep();
+            }
+        }
+        fail = rand8() % 6 == 0;
+        to = fail ? ML_FAR_CORNER : ml_relic[r ^ 1];
+        combined_board_trace(60, space, to, fail);
+        if (space_place(to, &link, &at)) {
+            // Down at the other relic's pad (or the far corner), and onto the path.
+            Vec* land = wl_space(fail ? ML_FAR_CORNER : ml_relic_pad[r ^ 1]);
+
+            wl_fade_out();
+            MBCameraFocusModeSet(2);
+            MBCameraFocusStaticPosSet(land);
+            MBCameraPos3DSet(land);
+            HuPrcSleep(5);
+            HuVecCopy3F(&above, land);
+            above.y += 60.0f * WL_UNIT;
+            if (ml_ufo != NULL) {
+                HuVecCopy3F(&ml_ufo->coords, &above);
+                ml_ufo->coords.y += 100.0f * WL_UNIT;
+            }
+            wl_fade_in();
+            guest_sound(0x3F4);
+            if (ml_ufo != NULL) {
+                sl_walk(ml_ufo, &above, 30);
+            }
+            HuVecCopy3F(&me->coords, &above);
+            me->coords.y -= 5.0f * WL_UNIT;
+            wl_player_shown(cur, 1);
+            sl_walk(me, land, 30);
+            pl_say(ML_ALIEN_SPEAKER, fail ? 0x6D2 : 0x6D1, 0);
+            if (ml_ufo != NULL) {
+                for (k = 1; k <= 30; k++) {
+                    ml_ufo->coords.y += 6.0f * WL_UNIT;
+                    HuPrcVSleep();
+                }
+                MBModelDispOff(ml_ufo);
+            }
+            if (!fail) {
+                sl_walk(me, wl_space(to), 15);
+            }
+            MBMoveMasuSet(cur, link, at);
+            MBPlayerPosFixSet(cur, 0);
+        } else {
+            wl_player_shown(cur, 1);
+        }
+    }
+    func_800DB884_shared_board(cur);
+    wl_fade_out();
+    wl_camera_back();
+    wl_fade_in();
+    proc = HuPrcCurrentGet();
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.3f));
+    HuPrcChildWait();
+}
+
+// Its ? spaces are its zones' (MlWarp). A test's (COMBINED_BOARD_HAPPEN, a blue space made one) warps as the nearest
+// zone's.
+static void ml_happening(void) {
+    Vec* here = wl_space(MBMasuCurGet());
+    s32 zone = 0;
+    f32 best = -1.0f;
+    s32 z;
+    s32 i;
+
+    if (ml_zone_of(MBMasuCurGet()) >= 0) {
+        return;
+    }
+    for (z = 0; z < 5; z++) {
+        for (i = 0; i < 4; i++) {
+            f32 d;
+
+            if (ml_zone_spaces[z][i] < 0) {
+                continue;
+            }
+            d = HuVecDistance(wl_space(ml_zone_spaces[z][i]), here);
+            if (best < 0.0f || d < best) {
+                best = d;
+                zone = z;
+            }
+        }
+    }
+    combined_board_trace(44, MBMasuCurGet(), zone, GwSystem.current_player_index);
+    ml_warp(zone);
+}
+
+static void mystery_land_setup(GuestBoard* g) {
+    s32 p;
+
+    for (p = 0; p < 4; p++) {
+        if ((ml_cloud[p] = guest_model(0x8A)) != NULL) {
+            if (ML_CURSED >> p & 1) {
+                MBModelDispOn(ml_cloud[p]);
+            } else {
+                MBModelDispOff(ml_cloud[p]);
+            }
+        }
+    }
+    if ((ml_ufo = guest_model(0x8B)) != NULL) {
+        MBModelDispOff(ml_ufo);
+    }
+    if ((ml_coins = guest_model(0x89)) != NULL) {
+        MBModelDispOff(ml_coins);
+    }
+    omAddPrcObj(ml_cloud_mover, 0x4800, 0, 0);
+    guest_happening = ml_happening;
+    combined_board_trace(13, ML_CURSED, ml_cloud[0] != NULL && ml_ufo != NULL, ml_coins != NULL);
+}
+
 // The guest's own events that are ported, by the guest's routine's address: MP3's in their place.
 static void (*guest_own_event(u32 fn))(void) {
     if (guest_read == WESTERN_LAND) {
@@ -5003,6 +5508,22 @@ static void (*guest_own_event(u32 fn))(void) {
                 return PlThwompGone;
             case 0x8010F448:
                 return PlRide;
+        }
+    }
+    if (guest_read == MYSTERY_LAND) {
+        // Its gates are BoardEntry's (GATE events), its fork MP3's (SPLIT). The turn's start (8010E64C) is
+        // guest_turn_start; 8010AF48 and 8010AF64 (spaces 101 and 82, past the gates) only draw MP2's gates.
+        switch (fn) {
+            case 0x8010EA94:
+            case 0x8010EAB0:
+            case 0x8010EACC:
+            case 0x8010EAE8:
+            case 0x8010EB04:
+                return MlWarp;
+            case 0x8010F098:
+                return MlCurse;
+            case 0x8010F910:
+                return MlUfo;
         }
     }
     if (guest_read == SPACE_LAND) {
@@ -5439,6 +5960,9 @@ static void guest_object_setup(GuestBoard* g) {
     }
     if (guest_read == SPACE_LAND) {
         space_land_setup(g);
+    }
+    if (guest_read == MYSTERY_LAND) {
+        mystery_land_setup(g);
     }
     test_happen(g);
     test_start(g);

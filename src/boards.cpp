@@ -19,7 +19,8 @@
 //
 //   COMBINED_BOARD   a guest board for every new party, for a test: its name (mp2-western-land,
 //                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island,
-//                    mp2-pirate-land, mp1-warios-battle-canyon, mp2-space-land) or its number (1 to 7); a party
+//                    mp2-pirate-land, mp1-warios-battle-canyon, mp2-space-land, mp2-mystery-land) or its number
+//                    (1 to 8); a party
 //                    resumed from a save plays the board it saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
@@ -156,6 +157,13 @@ namespace {
           0xE534, 0xE544, 7, 0xE618, 2, 0xE738, 0xE61C, 2, 0xE73C, 1,
           0x80107AE0, 0x8010A724, 0x80108320, 0x8010880C, 0xA,
           { 0x80106EC8, 0x801072D8 }, { 0x05, 0x13 }, { 0x0B, 0x10 } },
+        // MP2's overlay after Space Land's. Its event tables: its spaces', its own events' and its Boo's. Its Boo, banks
+        // and shop stand at the places its overlay draws them. Its gates (spaces 107 and 110) open with a Skeleton Key.
+        { "mp2-mystery-land", G_MP2, 0x2F7100, 0x80102800, 68, 30,
+          { { 0x3484, 0x348C }, { 0x3490, 0x3498 }, { 0x349C, 0x34A4 }, { 0, 0 } },
+          0xE1B4, 0xE1C4, 7, 0xE28C, 1, 0xE3AC, 0xE290, 2, 0xE3B0, 1,
+          0x80107930, 0x8010A56C, 0x80108170, 0x80108654, 0xC,
+          { 0x80106EC0, 0x801071B8 }, { 0x0A, 0x0C }, { 0x04, 0x06 } },
     };
     constexpr int board_count = sizeof(boards) / sizeof(boards[0]);
 
@@ -643,6 +651,8 @@ namespace {
         // Space Land: the countdown ticks and runs out; Bowser holds his fire, fires, laughs; the beam charges and
         // fires; the police car's siren, the Snifit's chase
         0x3BF, 0x3CB, 0x125, 0x123, 0x122, 0x3C0, 0x3C1, 0x3BA, 0x3B9,
+        // Mystery Land: a ? space's warp, the UFO's coins and its beam
+        0x3EE, 0x3EF, 0x3F4,
     };
     constexpr int guest_sound_count = sizeof(guest_sounds) / sizeof(guest_sounds[0]);
     int sfx_base = -1; // MP3's effect of guest_sounds[0], -1 without
