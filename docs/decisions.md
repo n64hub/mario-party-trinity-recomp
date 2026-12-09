@@ -72,6 +72,7 @@ group.
 45. The game's own look, beyond MP3's, chosen from pictures: the title is one MARIO PARTY name with a red, green and blue 1 2 3 badge and a TRINITY ribbon (title B). In the menus, the pages' games are a strip of logo tabs in place of the "L logo R" window: the page's game's tab big and lit in the middle, the pages before and after small and dim either side, L and R badges at the ends; and each game's pages take their own colour, MP1's orange, MP2's green, MP3's blue as MP3 has it (menus D). MP2's explanation and results screens keep MP2's look for now (19).
 46. Online play: every player switches to the same guest game on the same frame. ⚠ Waits on online play working in each game.
 47. Guest minigames in MP3's other minigame modes, beyond the Mini-Game Room: wanted, low priority, maybe after launch.
+48. Mystery Land's Slow Curse is MP3's slow dice (1 to 3, as MP2's) at the cursed player's next turn, with MP2's text; the players cursed already are left out of the curse's list, not shown greyed as in MP2.
 
 ## Open questions
 

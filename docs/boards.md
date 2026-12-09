@@ -262,7 +262,7 @@ share: Western Land keeps its train's station in byte 16, DK's Jungle Adventure 
 Cake its Flower Lottery, and its plants' owners in bytes 10 to 15 (3 bits each), Yoshi's Tropical Island its two
 tolls in bytes 12 and 13 and its star's island in byte 14, Pirate Land its Thwomps' tolls in bytes 12 and 13,
 Wario's Battle Canyon its cannons' targets in byte 16, Space Land its speed traps in bytes 12 and 13 and its beam's
-countdown in byte 14. An MP1 board keeps its Event Block's space (plus one) in
+countdown in byte 14, Mystery Land its cursed players in byte 12 (a bit each). An MP1 board keeps its Event Block's space (plus one) in
 bytes 6 and 7 and the party's MP1 options in byte 8. Byte 17, the last, is which board the party plays
 (`GUEST_SAVE_BYTE`): `MB1_SaveInit` writes it at a new party's start (0x80 with the guest's number, 0x80 alone for
 Chilly itself), and `guest_board()` plays the board it names, so a party resumed after the program restarts is on its
@@ -389,6 +389,30 @@ two-way forks are MP3's.
 - **The hub's fork** (`SlFork4`): at space 120 the player picks one of four ways with MP3's arrows (Chilly Waters'
   four-way window). A computer takes the way that is the shortest to the star.
 
+### Mystery Land
+
+MP2's own events, from its overlay after Space Land's, with MP2's text, portraits and sounds. Its Chance Time, Bowser,
+Boo and duel are MP2's as on Western Land. Its two gates (spaces 107 and 110) take a Skeleton Key, MP3's gate event
+(`GuestGate`); its fork at space 112 is MP3's.
+
+- **The zones' warps** (`MlWarp`): landing on one of a zone's ? spaces (42, 64, 1 and 6 in the first; 22, 27, 29 and
+  34 in the second; 41, 47, 50 and 55 in the third; 63, 65 and 71 in the fourth), the player shrinks away with MP2's
+  sound and comes out on the zone's warp space (15, 39, 56 or 0). The fifth set (73, 76 and 78) sends them to any
+  of the four.
+- **The Slow Curse** (`MlCurse`): passing a shrine (space 105 or 111), MP2's voice offers to curse a rival for 5 coins.
+  The player picks who from the others not cursed already, or looks at the map first; a computer player curses the
+  leader (most Stars, then coins) with 20 coins or more. MP2's curse, a see-through hooded figure, then floats over the
+  cursed player, and at their next turn's start they roll MP3's slow dice (1 to 3), with MP2's line, and it goes. The
+  cursed players are byte 12.
+- **The UFO** (`MlUfo`): passing a relic (space 103 or 109), the player can pay 10 coins for a ride. As in MP2, the
+  UFO is only its shadow (MP2's `ufo_kage`): it slides in beside them, its beam comes down and they shrink up into
+  it, and the camera follows the shadow to the other relic's landing pad (space 88 or 89), where the beam sets them
+  down and they walk on from the other relic. One ride in six it goes wrong and leaves them at the far corner
+  (space 72), with the alien's line for each.
+
+The curse's figure, the shadow and the beam are MP2's models at MP2's size, at MP2's offsets from the player (MP3 draws
+a board model at a tenth of its scale, as MP2 does); a distance on the board is five times MP2's, as the spaces' are.
+
 ## Board select
 
 Board select has a page for each game, MP1's first, flipped with L and R, and a window over the picture naming the
@@ -416,7 +440,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 
 | Variable | Effect |
 |---|---|
-| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it): `mp2-western-land` (1), `mp1-dk-jungle-adventure` (2), `mp1-peachs-birthday-cake` (3), `mp1-yoshis-tropical-island` (4), `mp2-pirate-land` (5) `mp1-warios-battle-canyon` (6) or `mp2-space-land` (7). |
+| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it): `mp2-western-land` (1), `mp1-dk-jungle-adventure` (2), `mp1-peachs-birthday-cake` (3), `mp1-yoshis-tropical-island` (4), `mp2-pirate-land` (5) `mp1-warios-battle-canyon` (6), `mp2-space-land` (7) or `mp2-mystery-land` (8). |
 | `COMBINED_BOARD_START=<space>` | Every player starts one space before that space. |
 | `COMBINED_BOARD_KEY=1` | Everyone starts holding a Skeleton Key. |
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |
@@ -427,7 +451,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus`, `nokoopa` and `noboo`, separated by spaces (`-event` turns the Event Block off). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing on an MP1 board, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_MP1_BLOCK=plus` | Every plain roll on an MP1 board that block, where the options have it: `plus`, `minus`, `speed`, `slow` or `warp`. |
-| `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr (27 an MP1 ! or Bowser space, 30 the Event Block hidden, 31 found, 32 a dice block rolled, 33 done, 34 the Event Block's Boo where MP1's own can't play, MP3's stand-in: player, rival, coins; 40 a scene in `guest_scene`; on Pirate Land 41 a Thwomp: its fork, the coins asked, the player's coins, then its fork, the answer (0 paid), the toll, and its space, -1 and whether it stood when it goes; 42 Sushi's ride: its space, the ride times 1000 plus the fee, the distance to its shore, then the space it put the player on; 43 a cannon: which, the players hit, the start; 44 a ? space: the space, the board's own it plays, the player; on an MP2 board 45 the fake Toad (Multiplying Toads, above); 46 an MP1 Boo place; 47 an MP1 board's Koopa at the start, 48 its Bowser's visit, 49 its Boo Bell: A board's own scenes, above; on Space Land 51 the countdown passed: its space, the passes left to fire (0: it fires), the player; 52 the beam: the players hit and those there without coins, then the players hit and the coins after; 53 the Patrol: its space, its trap, the coins, then its space, its trap, the answer; 54 the police car: the space landed on, the route (the road times 2 plus its trap), the player, then where it let the riders off, the riders, the trap; 55 a rider picked up: the player, the space, the step; 56 the hub's fork: its space, the way taken, the computer's way). |
+| `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr (27 an MP1 ! or Bowser space, 30 the Event Block hidden, 31 found, 32 a dice block rolled, 33 done, 34 the Event Block's Boo where MP1's own can't play, MP3's stand-in: player, rival, coins; 40 a scene in `guest_scene`; on Pirate Land 41 a Thwomp: its fork, the coins asked, the player's coins, then its fork, the answer (0 paid), the toll, and its space, -1 and whether it stood when it goes; 42 Sushi's ride: its space, the ride times 1000 plus the fee, the distance to its shore, then the space it put the player on; 43 a cannon: which, the players hit, the start; 44 a ? space: the space, the board's own it plays, the player; on an MP2 board 45 the fake Toad (Multiplying Toads, above); 46 an MP1 Boo place; 47 an MP1 board's Koopa at the start, 48 its Bowser's visit, 49 its Boo Bell: A board's own scenes, above; on Space Land 51 the countdown passed: its space, the passes left to fire (0: it fires), the player; 52 the beam: the players hit and those there without coins, then the players hit and the coins after; 53 the Patrol: its space, its trap, the coins, then its space, its trap, the answer; 54 the police car: the space landed on, the route (the road times 2 plus its trap), the player, then where it let the riders off, the riders, the trap; 55 a rider picked up: the player, the space, the step; 56 the hub's fork: its space, the way taken, the computer's way; on Mystery Land 57 a warp: the space it leaves, the zone, its warp space, then the space landed on, its path and place; 58 the curse: the shrine, the players cursed already (a bit each), the coins, then the shrine, the answer, the target (-1 none); 59 a cursed player's turn start: the player, the cursed players; 60 the UFO: the relic, the coins, then the relic, the space it set them down on and whether the ride went wrong). |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
@@ -435,7 +459,7 @@ waiting players on space 53, on the track of Western Land's first station, for t
 DK's Jungle Adventure, `COMBINED_BOARD_START=116` with `COMBINED_BOARD_COINS=1` brings the players to the first Whomp.
 On Peach's Birthday Cake, `COMBINED_BOARD_START=12` with `COMBINED_BOARD_COINS=1` brings them among the plants' spaces
 with the coins to plant, `COMBINED_BOARD_START=81` to the lottery and `COMBINED_BOARD_START=80` to the star. On Yoshi's Tropical Island,
-`COMBINED_BOARD_START=72` brings them to the first Thwomp. On Pirate Land, `COMBINED_BOARD_START=120` with `COMBINED_BOARD_COINS=1` brings them to its first Thwomp, and with `COMBINED_BOARD_HAPPEN=1` a test's ? space plays the nearest of the board's own: `COMBINED_BOARD_START=1` Sushi's ride from space 3 and then the first cannon, `COMBINED_BOARD_START=29` the ride from 29, `COMBINED_BOARD_START=25` the second cannon. On Wario's Battle Canyon, `COMBINED_BOARD_START=101` brings them to the first cannon (with `COMBINED_BOARD_HAPPEN=1`, the ? space at 41 past its landing swaps the targets), `94` to Bowser's, and `89` with `COMBINED_BOARD_COINS=1` to the Fly Guy. On Space Land, `COMBINED_BOARD_START=69` with `COMBINED_BOARD_COINS=1` also starts the beam's countdown at 1 (a test's start there only), and puts the other players on space 68, on its path, so the first player past space 69 fires it at them; `COMBINED_BOARD_START=7` with `COMBINED_BOARD_COINS=1` brings them to the first Patrol, `COMBINED_BOARD_START=120` to the hub's fork and `COMBINED_BOARD_START=4` with `COMBINED_BOARD_KEY=1` to the first gate. The board's load names its Boos', banks' and shops' spaces on
+`COMBINED_BOARD_START=72` brings them to the first Thwomp. On Pirate Land, `COMBINED_BOARD_START=120` with `COMBINED_BOARD_COINS=1` brings them to its first Thwomp, and with `COMBINED_BOARD_HAPPEN=1` a test's ? space plays the nearest of the board's own: `COMBINED_BOARD_START=1` Sushi's ride from space 3 and then the first cannon, `COMBINED_BOARD_START=29` the ride from 29, `COMBINED_BOARD_START=25` the second cannon. On Wario's Battle Canyon, `COMBINED_BOARD_START=101` brings them to the first cannon (with `COMBINED_BOARD_HAPPEN=1`, the ? space at 41 past its landing swaps the targets), `94` to Bowser's, and `89` with `COMBINED_BOARD_COINS=1` to the Fly Guy. On Space Land, `COMBINED_BOARD_START=69` with `COMBINED_BOARD_COINS=1` also starts the beam's countdown at 1 (a test's start there only), and puts the other players on space 68, on its path, so the first player past space 69 fires it at them; `COMBINED_BOARD_START=7` with `COMBINED_BOARD_COINS=1` brings them to the first Patrol, `COMBINED_BOARD_START=120` to the hub's fork and `COMBINED_BOARD_START=4` with `COMBINED_BOARD_KEY=1` to the first gate. On Mystery Land, `COMBINED_BOARD_START=105` with `COMBINED_BOARD_COINS=1` brings them to the first shrine's curse, `COMBINED_BOARD_START=103` with `COMBINED_BOARD_COINS=1` to the first relic's UFO, `COMBINED_BOARD_START=107` with `COMBINED_BOARD_KEY=1` to the first gate, and with `COMBINED_BOARD_HAPPEN=1` a test's ? space plays the nearest zone's warp. The board's load names its Boos', banks' and shops' spaces on
 stderr: `COMBINED_BOARD_START=175` with `COMBINED_BOARD_COINS=1` brings Western Land's players to its first Boo.
 In MP2's Chance Time a human player walks under the blocks with the stick and hits them in any order, so a test's
 keys must walk both ways (the keyboard's stick is WASD): A alone stops the first block and leaves the others spinning.
@@ -473,4 +497,6 @@ presses A (`docs/menus.md`).
 - Space Land's gates are MP3's event with no gate model of MP2's (spaces 121 and 122): nothing closes or opens on
   the board. Its countdown's number isn't drawn on its model over the hub, and the beam is MP2's model moving along the
   path, not MP2's sweep. MP2's voices (the hit players', the riders') aren't played.
+- Mystery Land's gates are MP3's event with no gate model of MP2's (spaces 101 and 82), as on Space Land. MP2's
+  voices (the shrine's, the cursed player's) aren't played.
 - Pirate Land's splash when Sushi rises is only its sound: MP2's splash model draws as a grey square in MP3.
