@@ -305,7 +305,8 @@ MP1's own, played in MP1 (above), and so are its Koopa at the start (passing spa
 - **Gates** (`DkGate`): two, at 122 and 123. With 20 coins the gate sinks and the player picks a path, through it or
   past it; with fewer, past it.
 - **The boulder** (`dk_happening`): on a ? space, the boulder rolls down its track, and the players on the path below
-  run ahead of it to its end, then stand at the start of the board's path 9.
+  run ahead of it to its end, then stand at the start of the board's path 9. It faces down its track (its Object's
+  rot) and rolls about its own axis: the model's own pitch (`omObj1->rot.x`), which MP3's model update never writes.
 
 ### Peach's Birthday Cake
 
@@ -629,7 +630,8 @@ down: the player, the coins paid, the space). |
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
 waiting players on space 53, on the track of Western Land's first station, for the happening's train to knock off. On
-DK's Jungle Adventure, `COMBINED_BOARD_START=116` with `COMBINED_BOARD_COINS=1` brings the players to the first Whomp.
+DK's Jungle Adventure, `COMBINED_BOARD_START=116` with `COMBINED_BOARD_COINS=1` brings the players to the first Whomp. `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the waiting players on 55, on the boulder's path, and
+the first player's landing on a ? space (47) sends it.
 On Peach's Birthday Cake, `COMBINED_BOARD_START=12` with `COMBINED_BOARD_COINS=1` brings them among the plants' spaces
 with the coins to plant, `COMBINED_BOARD_START=81` to the lottery and `COMBINED_BOARD_START=80` to the star. On Yoshi's Tropical Island,
 `COMBINED_BOARD_START=72` brings them to the first Thwomp. On Pirate Land, `COMBINED_BOARD_START=120` with `COMBINED_BOARD_COINS=1` brings them to its first Thwomp, and with `COMBINED_BOARD_HAPPEN=1` a test's ? space plays the nearest of the board's own: `COMBINED_BOARD_START=1` Sushi's ride from space 3 and then the first cannon, `COMBINED_BOARD_START=29` the ride from 29, `COMBINED_BOARD_START=25` the second cannon. On Wario's Battle Canyon, `COMBINED_BOARD_START=101` brings them to the first cannon (with `COMBINED_BOARD_HAPPEN=1`, the ? space at 41 past its landing swaps the targets), `94` to Bowser's, and `89` with `COMBINED_BOARD_COINS=1` to the Fly Guy. On Space Land, `COMBINED_BOARD_START=69` with `COMBINED_BOARD_COINS=1` also starts the beam's countdown at 1 (a test's start there only), and puts the other players on space 68, on its path, so the first player past space 69 fires it at them; `COMBINED_BOARD_START=7` with `COMBINED_BOARD_COINS=1` brings them to the first Patrol, `COMBINED_BOARD_START=120` to the hub's fork and `COMBINED_BOARD_START=4` with `COMBINED_BOARD_KEY=1` to the first gate. On Mystery Land, `COMBINED_BOARD_START=105` with `COMBINED_BOARD_COINS=1` brings them to the first shrine's curse, `COMBINED_BOARD_START=103` with `COMBINED_BOARD_COINS=1` to the first relic's UFO, `COMBINED_BOARD_START=107` with `COMBINED_BOARD_KEY=1` to the first gate, and with `COMBINED_BOARD_HAPPEN=1` a test's ? space plays the nearest zone's warp. On Luigi's Engine Room, `COMBINED_BOARD_START=113` with

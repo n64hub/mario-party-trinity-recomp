@@ -3068,7 +3068,10 @@ static void dk_happening(void) {
             boulder->coords.x = from.x + (to->x - from.x) * t;
             boulder->coords.y = from.y + (to->y - from.y) * t + hop;
             boulder->coords.z = from.z + (to->z - from.z) * t;
-            boulder->rot.x += 12.0f;
+            // It rolls about its own axis: its Object's rot is the way it faces (down the track, above), which
+            // MP3's model update draws as the model's yaw alone, so the roll is the model's own pitch, which that
+            // update never writes and which MP3 draws before the yaw (func_800ECC54's tilt toward the camera).
+            boulder->omObj1->rot.x += 12.0f;
             for (p = 0; p < 4; p++) {
                 if ((mask & ~running & (1 << p)) &&
                     HuVecDistance(&boulder->coords, &GwPlayer[p].player_obj->coords) < 310.0f * DK_UNIT) {
