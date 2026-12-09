@@ -1610,6 +1610,8 @@ static s16 guest_blocks[1] = { -1 };
 
 #define TEST_BONUS 0x4000 // GuestBoard's options: a test's Bonus on (COMBINED_BOARD_BONUS): the hidden blocks there
 #define TEST_TOADS 0x8000 // and a test's fake Toad (COMBINED_BOARD_TOADS) at the test's start (test_star)
+#define TEST_NIGHT 0x2000 // and on an MP2 board, a test's night on Horror Land (COMBINED_BOARD_NIGHT): MP1's test bits
+                          // share it, on an MP1 board alone
 
 static void guest_blocks_set(GuestBoard* g) {
     MBMasuBlockTblSet(guest_blocks);
@@ -6506,6 +6508,9 @@ RECOMP_PATCH void MB1_SaveInit(void) {
     GwSystem.boardData.halfWordBytes[1] = 0;
     guest_read = -1; // read again: party setup's rows (mp1_options.c) set the options after board select read it
     GwSystem.boardData.bytes[8] = guest_board() != NULL ? (u8)guest_board()->options : 0; // MP1_OPTIONS
+    if (guest_read == HORROR_LAND && (guest_board()->options & TEST_NIGHT)) {
+        GwSystem.boardData.bytes[12] = 2; // a test's night (HL_TIME), before the background is loaded
+    }
     MP1_EVENT_SPACE = 0;
     omOvlReturnEx(1);
 }

@@ -33,6 +33,7 @@
 //   COMBINED_BOARD_BONUS  and MP3's Bonus on, so the board's hidden blocks are there
 //   COMBINED_BOARD_TOADS  and on an MP2 board, Bowser's Multiplying Toads' fake Toad at the start's Star place (with
 //                         COMBINED_BOARD_START there), the Star at the next place in the order
+//   COMBINED_BOARD_NIGHT  and on Horror Land, the party started at night (its day's two rounds past)
 //   COMBINED_MP1_OPTIONS, COMBINED_EVENT_BLOCK, COMBINED_MP1_BLOCK  an MP1 board's party options (mp1_options)
 
 #include <algorithm>
@@ -1384,7 +1385,9 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     h(0x64C, g.game == combined_roms::MP1 ? 2 : 1);
     h(0x64E, (int16_t)(mp1_options(g.game == combined_roms::MP1) |
         (std::getenv("COMBINED_BOARD_BONUS") != nullptr ? 0x4000 : 0) | // a test's: MP3's Bonus on
-        (std::getenv("COMBINED_BOARD_TOADS") != nullptr ? 0x8000 : 0))); // and MP2's fake Toad
+        (std::getenv("COMBINED_BOARD_TOADS") != nullptr ? 0x8000 : 0) | // and MP2's fake Toad
+        // and Horror Land's night (MP1's test bits share it, on an MP1 board alone)
+        (g.game != combined_roms::MP1 && std::getenv("COMBINED_BOARD_NIGHT") != nullptr ? 0x2000 : 0)));
     MEM_W(0x650, out) = g.base;
     MEM_W(0x654, out) = g.base + g.models;
     fprintf(stderr, "[combined] boards: %s: %zu events (%d joins, %d forks, %d stars, %d Boos, %d banks, %d shops, %d gates, %d its own)\n",
