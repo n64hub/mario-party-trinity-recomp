@@ -5685,8 +5685,11 @@ static void hl_pieces(void) {
     }
 }
 
+static void guest_clip_set(void);
+
 // Day to night or night to day: under a fade, the board's background MP2's of that time (MBBackCreate's, which
-// resets the camera's zoom and speed: kept), and its pieces; then MP2's word of it (its message id).
+// resets the camera's zoom and speed: kept; and its near and far, which MP2's far camera needs set again, or every
+// model on the board draws nowhere), and its pieces; then MP2's word of it (its message id).
 static void hl_turn(s32 night, s32 id) {
     GuestBoard* g = guest_board();
     f32 zoom;
@@ -5706,6 +5709,7 @@ static void hl_turn(s32 night, s32 id) {
         MBBackLoad(HOST_BG);
         MBCameraZoomSet(zoom);
         MBCameraSpeedSet(speed);
+        guest_clip_set();
     }
     hl_pieces();
     wl_camera_back();
