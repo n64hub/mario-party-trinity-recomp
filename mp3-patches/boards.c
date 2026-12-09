@@ -417,6 +417,10 @@ RECOMP_PATCH s32 MBMasuCreate(s32 arg0, s32 arg1) {
     return 0;
 }
 
+// The guest's board background (Horror Land's: MP2's night one at night).
+#define HORROR_LAND 9 // its boards[] number (src/boards.cpp)
+static s32 guest_bg(GuestBoard* g);
+
 // FA250.c's: the backgrounds' table, but for the host's board background, the guest's while it plays (an offset from
 // MP3's backgrounds to the guest's, u32 arithmetic as MBBackCreate's own).
 RECOMP_PATCH void func_800E6630_shared_board(u32 arg0) {
@@ -432,7 +436,7 @@ RECOMP_PATCH void func_800E6630_shared_board(u32 arg0) {
     D_80101248_shared_board = NULL;
 
     if ((g = guest_board()) != NULL && D_80102DB4_shared_board > HOST_BG) {
-        D_80101240_shared_board[HOST_BG] = g->hvq + rom_word(g->hvq + 4 + g->bg * 4) - arg0;
+        D_80101240_shared_board[HOST_BG] = g->hvq + rom_word(g->hvq + 4 + guest_bg(g) * 4) - arg0;
     }
 }
 
@@ -1057,10 +1061,16 @@ static void GuestStar(void) {
     star_fake_line = 0;
 }
 
+static s32 hl_boo(void);
+
 static void GuestBoo(void) {
     GuestBoard* g = guest_board();
     s32 i = nearest(MBMasuCurGet(), g->booMasu, g->boos);
     Object* first = D_8011FB0C_ChillyWaters[0];
+
+    if (hl_boo()) {
+        return; // Horror Land's Boo isn't here at this time
+    }
 
     // Chilly's Boo: space 0x92, the Boo at 0x6A (D_8011D39C's), its model D_8011FB0C's.
     if (i == 1 && guest_boo2 != NULL) {
@@ -1605,6 +1615,8 @@ static s16 guest_blocks[1] = { -1 };
 
 #define TEST_BONUS 0x4000 // GuestBoard's options: a test's Bonus on (COMBINED_BOARD_BONUS): the hidden blocks there
 #define TEST_TOADS 0x8000 // and a test's fake Toad (COMBINED_BOARD_TOADS) at the test's start (test_star)
+#define TEST_NIGHT 0x2000 // and on an MP2 board, a test's night on Horror Land (COMBINED_BOARD_NIGHT): MP1's test bits
+                          // share it, on an MP1 board alone
 
 static void guest_blocks_set(GuestBoard* g) {
     MBMasuBlockTblSet(guest_blocks);
@@ -4118,7 +4130,7 @@ static void wario_setup(GuestBoard* g) {
 //
 // The doors are MP1's door state's low bit (MP1 counts the turnovers from 1), kept flipped in boardData's byte 16 so
 // the party's cleared byte is MP1's start: the red doors shut, the blue open.
-#define LUIGI_ENGINE 9 // its boards[] number (src/boards.cpp)
+#define LUIGI_ENGINE 10 // its boards[] number (src/boards.cpp)
 #define LUIGI_UNIT 5.0f
 #define LUIGI_DOORS ((u8)GwSystem.boardData.bytes[16] & 1) // the colour shut: 0 red, 1 blue
 #define LUIGI_DOOR_COUNT 11
@@ -4190,7 +4202,7 @@ static void luigi_doors_show(s32 why) {
     wl_fade_in();
     HuPrcSleep(10);
     luigi_doors_switch();
-    combined_board_trace(61, why, LUIGI_DOORS, MBMasuCurGet());
+    combined_board_trace(70, why, LUIGI_DOORS, MBMasuCurGet());
     wl_fade_out();
     if (why == 0) {
         func_800F2834_shared_board(); // cut again, for the turn's start to open
@@ -4240,7 +4252,7 @@ static void LuigiDoorWay(void) {
             path = luigi_shut(0) ? 7 : -2;
             break;
     }
-    combined_board_trace(62, space, LUIGI_DOORS, path);
+    combined_board_trace(71, space, LUIGI_DOORS, path);
     if (path == -2) {
         guest_choose(0xD, 0xB);
     } else if (path >= 0) {
@@ -4250,7 +4262,7 @@ static void LuigiDoorWay(void) {
 
 // The fork at 0x6E (passed): the player's pick, path 9 or 10.
 static void LuigiFork(void) {
-    combined_board_trace(62, MBMasuCurGet(), LUIGI_DOORS, -2);
+    combined_board_trace(71, MBMasuCurGet(), LUIGI_DOORS, -2);
     guest_choose(9, 0xA);
 }
 
@@ -4266,7 +4278,7 @@ static void LuigiPipe(void) {
         return;
     }
     o = GwPlayer[cur].player_obj;
-    combined_board_trace(63, MBMasuCurGet(), cur, LUIGI_PIPE_OUT);
+    combined_board_trace(72, MBMasuCurGet(), cur, LUIGI_PIPE_OUT);
     HuAudFXPlay(0xB2);
     for (k = 0; k < 20; k++) {
         o->coords.y -= 2.0f * LUIGI_UNIT;
@@ -4311,7 +4323,7 @@ static void LuigiDoorSwitch(void) {
             wl_say(-1, 0x1D6);
         }
     }
-    combined_board_trace(64, space, me->coin, answer);
+    combined_board_trace(73, space, me->coin, answer);
     if (answer == 0) {
         luigi_doors_show(2);
     }
@@ -4334,7 +4346,7 @@ static void luigi_happening(void) {
     o = GwPlayer[cur].player_obj;
     i = space == 0x3E ? 0 : 1;
     to = MBMasuLinkMasuIdGet(LUIGI_STEAM_PATH, i);
-    combined_board_trace(65, space, cur, to);
+    combined_board_trace(74, space, cur, to);
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(&o->coords);
     HuAudFXPlay(0xB2);
@@ -5777,6 +5789,586 @@ static void mystery_land_setup(GuestBoard* g) {
     combined_board_trace(13, ML_CURSED, ml_cloud[0] != NULL && ml_ufo != NULL, ml_beam != NULL);
 }
 
+// ---- Horror Land's own (MP2's, its board's overlay): day and night, the time moving on at each round's end (two
+// rounds of each) and turned over by its ? spaces, the board drawn with MP2's night background while it is night; three
+// Whomps, each blocking one of a fork's two ways, which by day step aside for 5 coins (at night not at all) and move to
+// block the way a player took; Mr. I, who for 10 coins (5 at night) flies a player across the board; the Mystery
+// Mansion's Darkness Lamp, which for 10 coins turns day to night; the graveyard Boos' dance, which at night for 10
+// coins turns night to day; and Big Boo, whose statue comes alive at night and for 15 coins steals coins from each
+// opponent (MP3's Boo's steal, each mashing A against it) or for 150 a Star from each. Its Boo stands at one pair of
+// places by day and another at night. MP2's as MP3 code on MP3's rules, their text MP2's own. Its gates are
+// BoardEntry's (src/boards.cpp), as Mystery Land's.
+#define HL_TIME ((u8)GwSystem.boardData.bytes[12])   // MP2's 800F8CE4[0]: 0 and 1 day, 2 and 3 night
+#define HL_NIGHT (HL_TIME >= 2)
+#define HL_WHOMPS ((u8)GwSystem.boardData.bytes[13]) // bit w: Whomp w blocks its fork's second way (MP2's 800F8CE4[2+w])
+#define HL_BG_NIGHT 21                               // MP2's night background (its day's is the board's, 16)
+#define HL_WHOMP_SPEAKER 0x27
+#define HL_MRI_SPEAKER 0x26
+#define HL_MANSION_SPEAKER 0x22
+#define HL_DANCE_SPEAKER 7
+#define HL_BIG_BOO_SPEAKER 0x28
+#define HL_WHOMP_FEE 5
+#define HL_LAMP_FEE 10
+#define HL_DANCE_FEE 10
+#define HL_STEAL_COINS_FEE 15
+#define HL_STEAL_STARS_FEE 150
+
+// Each Whomp's fork (passed, which it faces) and its two places, each the first space of one of the fork's ways
+// (MP2's 80113D2C and 80113D20): it stands on one, blocking that way.
+static const s16 hl_whomp_fork[3] = { 4, 16, 9 };
+static const s16 hl_whomp_place[3][2] = { { 6, 5 }, { 18, 17 }, { 10, 12 } };
+// Mr. I's two event spaces (passed), where he stands (MP2's model spaces), his flight's way over the board from the
+// first to the second (the other's the same, back) and where each sets the player down.
+static const s16 hl_mri_at[2] = { 1, 13 };
+static const s16 hl_mri_stand[2] = { 139, 140 };
+static const s16 hl_mri_route[] = { 1, 32, 34, 35, 98, 100, 101, 102, 8, 103, 91, 9, 13 };
+static const s16 hl_mri_land[2] = { 109, 99 };
+#define HL_MANSION_FACE 127 // the Mansion's door, the camera's at its event (space 14)
+#define HL_STATUE 123       // Big Boo's statue (its event at space 21)
+#define HL_GRAVEYARD 121    // the graveyard's dance (its event at space 19, the day Boo's there)
+// The Boo's spaces (MP3's Boo event) and the places it stands, by day and at night.
+static const s16 hl_boo_space[2][2] = { { 2, 19 }, { 7, 8 } };
+static const s16 hl_boo_place[2][2] = { { 122, 121 }, { 119, 120 } };
+
+static Object* hl_whomp[3][2]; // each Whomp's day model (MP2's 9) and night one (0xA4)
+static Object* hl_mri;         // Mr. I (0xA0)
+static Object* hl_big_boo;     // Big Boo, at night (MP2's Boo, 8)
+static s32 hl_moving;
+
+s32 MB1Ev_TeresaSteal(s32 victim);
+
+static s32 guest_bg(GuestBoard* g) {
+    return guest_read == HORROR_LAND && HL_NIGHT ? HL_BG_NIGHT : g->bg;
+}
+
+static Vec* hl_whomp_to(s32 w) {
+    return wl_space(hl_whomp_place[w][(HL_WHOMPS >> w) & 1]);
+}
+
+// The path a space starts (-1 none).
+static s32 hl_link(s16 space) {
+    s32 link;
+
+    for (link = 0; link < D_80105212_shared_board; link++) {
+        if (MBMasuLinkMasuIdGet(link, 0) == space) {
+            return link;
+        }
+    }
+    return -1;
+}
+
+// The Whomps walk to their places, then face their forks.
+static void hl_mover(void) {
+    s32 busy = 1;
+    s32 w;
+    s32 m;
+
+    while (busy) {
+        busy = 0;
+        for (w = 0; w < 3; w++) {
+            Vec* to = hl_whomp_to(w);
+
+            for (m = 0; m < 2; m++) {
+                Object* o = hl_whomp[w][m];
+                f32 d;
+
+                if (o == NULL) {
+                    continue;
+                }
+                d = HuVecDistance(to, &o->coords);
+                if (d > 0.5f) {
+                    f32 step = 2.0f * WL_UNIT;
+
+                    MBVecDirGet(to, &o->coords, &o->rot);
+                    if (step > d) {
+                        step = d;
+                    }
+                    o->coords.x += (to->x - o->coords.x) * step / d;
+                    o->coords.y += (to->y - o->coords.y) * step / d;
+                    o->coords.z += (to->z - o->coords.z) * step / d;
+                    busy = 1;
+                } else {
+                    MBVecDirGet(wl_space(hl_whomp_fork[w]), &o->coords, &o->rot);
+                }
+            }
+        }
+        HuPrcVSleep();
+    }
+    hl_moving = 0;
+    omDelPrcObj(NULL);
+}
+
+static void hl_move(void) {
+    if (!hl_moving) {
+        hl_moving = 1;
+        omAddPrcObj(hl_mover, 0x4800, 0, 0);
+    }
+}
+
+static void hl_move_wait(void) {
+    hl_move();
+    while (hl_moving) {
+        HuPrcVSleep();
+    }
+}
+
+// The pieces that differ by the time: the Whomps' models, and where the Boos stand (MP3's Boo event's places too).
+static void hl_pieces(void) {
+    GuestBoard* g = guest_board();
+    s32 night = HL_NIGHT;
+    s32 w;
+    s32 i;
+
+    for (w = 0; w < 3; w++) {
+        for (i = 0; i < 2; i++) {
+            if (hl_whomp[w][i] != NULL) {
+                if (i == night) {
+                    MBModelDispOn(hl_whomp[w][i]);
+                } else {
+                    MBModelDispOff(hl_whomp[w][i]);
+                }
+            }
+        }
+    }
+    if (g == NULL || !guest_mp3_boo(g)) {
+        return;
+    }
+    for (i = 0; i < 2 && i < g->boos; i++) {
+        g->booMasu[i] = hl_boo_place[night][i];
+    }
+    D_8011D39C_ChillyWaters[0] = g->booMasu[0];
+    if (D_8011FB0C_ChillyWaters[0] != NULL) {
+        HuVecCopy3F(&D_8011FB0C_ChillyWaters[0]->coords, wl_space(g->booMasu[0]));
+    }
+    if (guest_boo2 != NULL && g->boos > 1) {
+        HuVecCopy3F(&guest_boo2->coords, wl_space(g->booMasu[1]));
+    }
+}
+
+static void guest_clip_set(void);
+
+// Day to night or night to day: under a fade, the board's background MP2's of that time (MBBackCreate's, which
+// resets the camera's zoom and speed: kept; and its near and far, which MP2's far camera needs set again, or every
+// model on the board draws nowhere), and its pieces; then MP2's word of it (its message id).
+static void hl_turn(s32 night, s32 id) {
+    GuestBoard* g = guest_board();
+    f32 zoom;
+    f32 speed;
+
+    combined_board_trace(61, MBMasuCurGet(), HL_TIME, night);
+    if (night == HL_NIGHT) {
+        return;
+    }
+    wl_fade_out();
+    GwSystem.boardData.bytes[12] = night ? 2 : 0;
+    if (g != NULL && D_80101240_shared_board != NULL) {
+        zoom = MBCameraZoomGet();
+        speed = MBCameraSpeedGet();
+        MBBackKill();
+        D_80101240_shared_board[HOST_BG] = g->hvq + rom_word(g->hvq + 4 + guest_bg(g) * 4) - D_80102DB0_shared_board;
+        MBBackLoad(HOST_BG);
+        MBCameraZoomSet(zoom);
+        MBCameraSpeedSet(speed);
+        guest_clip_set();
+    }
+    hl_pieces();
+    wl_camera_back();
+    wl_fade_in();
+    wl_say(-1, id);
+}
+
+// The round's end (MP2's 8010F23C, its space -3's, which MP3 calls there too): the time moves on, two rounds of each.
+static void HlTime(void) {
+    s32 was = HL_NIGHT;
+    s32 now = (HL_TIME + 1) % 4;
+
+    combined_board_trace(61, -3, HL_TIME, now);
+    if ((now >= 2) != was) {
+        hl_turn(now >= 2, now >= 2 ? 0x2F8 : 0x2F9);
+    }
+    GwSystem.boardData.bytes[12] = now;
+}
+
+// Its ? spaces (MP2's 8010F2B4): day turns to night, night to day. A test's (a blue space made one) alike.
+static void hl_happening(void) {
+    combined_board_trace(69, MBMasuCurGet(), HL_TIME, GwSystem.current_player_index);
+    MBPlayerMotionSet(-1, -1, 2);
+    hl_turn(!HL_NIGHT, HL_NIGHT ? 0x2F9 : 0x2F8);
+}
+
+// A Whomp's fork (passed, MP2's 8010F548): the player picks a way; the one the Whomp blocks it passes by day for 5
+// coins, the Whomp stepping aside to the other, and never at night (the other way then).
+static void HlWhomp(void) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    s16 space = MBMasuCurGet();
+    s32 link[2];
+    s32 w;
+    s32 blocked;
+    s32 path;
+    s32 ret = -1;
+
+    for (w = 0; w < 3 && hl_whomp_fork[w] != space; w++) {
+    }
+    if (w == 3 || cur >= 4) {
+        return;
+    }
+    link[0] = hl_link(hl_whomp_place[w][0]);
+    link[1] = hl_link(hl_whomp_place[w][1]);
+    blocked = (HL_WHOMPS >> w) & 1;
+    combined_board_trace(62, space, blocked, (link[0] << 16) | (link[1] & 0xFFFF));
+    if (link[0] < 0 || link[1] < 0) {
+        return;
+    }
+    path = guest_choose(link[0], link[1]) == link[1];
+    if (path != blocked) {
+        return;
+    }
+    dk_turn_to(hl_whomp_place[w][blocked]);
+    if (HL_NIGHT) {
+        wl_say(-1, 0x1F);
+    } else if (me->coin < HL_WHOMP_FEE) {
+        wl_say(HL_WHOMP_SPEAKER, 0x1C);
+    } else if ((ret = wl_ask(HL_WHOMP_SPEAKER, 0x1B, 0)) == 0) {
+        MBCoinChangeCreate(cur, -HL_WHOMP_FEE);
+        MBCoinTakeCreate(cur, -HL_WHOMP_FEE);
+        HuPrcSleep(30);
+        wl_say(HL_WHOMP_SPEAKER, 0x1E);
+        GwSystem.boardData.bytes[13] = HL_WHOMPS ^ (1 << w);
+        hl_move_wait();
+    } else {
+        wl_say(HL_WHOMP_SPEAKER, 0x1D);
+    }
+    combined_board_trace(62, space, ret, me->coin);
+    if (ret != 0) {
+        MBMoveNextMasuSet(-1, link[path ^ 1], 0);
+    }
+    dk_turn_back();
+}
+
+// A Whomp's place (passed, MP2's 8010FD0C): by day the Whomp moves behind the player, to block the way they took.
+static void HlWhompPass(void) {
+    s16 space = MBMasuCurGet();
+    s32 w;
+    s32 i;
+
+    if (HL_NIGHT) {
+        return;
+    }
+    for (w = 0; w < 3; w++) {
+        for (i = 0; i < 2; i++) {
+            if (hl_whomp_place[w][i] == space) {
+                GwSystem.boardData.bytes[13] = (HL_WHOMPS & ~(1 << w)) | (i << w);
+                combined_board_trace(63, space, w, HL_WHOMPS);
+                hl_move();
+                return;
+            }
+        }
+    }
+}
+
+// Mr. I (passed, MP2's 801114F0 and 8011150C): for 10 coins (5 at night) he flies the player over the board to the
+// other side, where the walk goes on. A computer goes with 10 coins to spare.
+static void HlMrI(void) {
+    s32 cur = GwSystem.current_player_index;
+    Object* me = GwPlayer[cur].player_obj;
+    s16 space = MBMasuCurGet();
+    s32 n = space == hl_mri_at[1];
+    s32 fee = HL_NIGHT ? 5 : 10;
+    s32 count = ARRAY_COUNT(hl_mri_route);
+    s32 ret = -1;
+    s32 link;
+    s32 at;
+    s32 i;
+
+    if (cur >= 4 || (space != hl_mri_at[0] && space != hl_mri_at[1])) {
+        return;
+    }
+    combined_board_trace(64, space, GwPlayer[cur].coin, fee);
+    dk_turn_to(hl_mri_stand[n]);
+    if (hl_mri != NULL) {
+        HuVecCopy3F(&hl_mri->coords, wl_space(hl_mri_stand[n]));
+        MBVecDirGet(&me->coords, &hl_mri->coords, &hl_mri->rot);
+        MBModelDispOn(hl_mri);
+    }
+    if (GwPlayer[cur].coin < fee) {
+        wl_say(HL_MRI_SPEAKER, 0xE7);
+    } else if ((ret = wl_ask(HL_MRI_SPEAKER, HL_NIGHT ? 0xE6 : 0xE5, GwPlayer[cur].coin < fee + 10)) != 0) {
+        wl_say(HL_MRI_SPEAKER, 0xE8);
+    }
+    if (ret == 0 && space_place(hl_mri_land[n], &link, &at)) {
+        Vec to;
+
+        MBCoinChangeCreate(cur, -fee);
+        MBCoinTakeCreate(cur, -fee);
+        HuPrcSleep(30);
+        wl_say(HL_MRI_SPEAKER, 0xE9);
+        if (hl_mri != NULL) {
+            MBModelDispOff(hl_mri);
+        }
+        MBPlayerMotionSet(-1, 1, 2);
+        MBCameraFocusModeSet(4);
+        MBCameraFocusVecSet(&me->coords);
+        // Up, over each space of his way in turn, and down onto the other side.
+        HuVecCopy3F(&to, &me->coords);
+        to.y += 60.0f * WL_UNIT;
+        sl_walk(me, &to, 20);
+        for (i = 1; i < count; i++) {
+            Vec* over = wl_space(hl_mri_route[n ? count - 1 - i : i]);
+            s32 frames;
+
+            to.x = over->x;
+            to.y = over->y + 60.0f * WL_UNIT;
+            to.z = over->z;
+            frames = (s32)(HuVecDistance(&to, &me->coords) / (8.0f * WL_UNIT));
+            sl_walk(me, &to, frames < 4 ? 4 : frames);
+        }
+        sl_walk(me, wl_space(hl_mri_land[n]), 20);
+        MBPlayerMotionSet(-1, -1, 2);
+        MBMoveMasuSet(cur, link, at);
+        MBPlayerPosFixSet(cur, 0);
+        combined_board_trace(64, space, hl_mri_land[n], MBMasuCurGet());
+        wl_camera_back();
+    } else {
+        if (hl_mri != NULL) {
+            MBModelDispOff(hl_mri);
+        }
+        dk_turn_back();
+    }
+}
+
+// The Mystery Mansion (passed, MP2's 801124C0): by day, for 10 coins, its Darkness Lamp turns day to night; at night
+// nobody answers. A computer lights it with 10 coins to spare.
+static void HlMansion(void) {
+    s32 cur = GwSystem.current_player_index;
+    s32 ret = -1;
+
+    if (cur >= 4) {
+        return;
+    }
+    combined_board_trace(65, MBMasuCurGet(), HL_NIGHT, GwPlayer[cur].coin);
+    dk_turn_to(HL_MANSION_FACE);
+    if (HL_NIGHT) {
+        wl_say(-1, 0x43D);
+    } else if (GwPlayer[cur].coin < HL_LAMP_FEE) {
+        wl_say(HL_MANSION_SPEAKER, 0x439);
+    } else if ((ret = wl_ask(HL_MANSION_SPEAKER, 0x438, GwPlayer[cur].coin < HL_LAMP_FEE + 10)) == 0) {
+        MBCoinChangeCreate(cur, -HL_LAMP_FEE);
+        MBCoinTakeCreate(cur, -HL_LAMP_FEE);
+        HuPrcSleep(30);
+        wl_say(HL_MANSION_SPEAKER, 0x43B);
+        MBPlayerVibrate(cur, 2);
+        HuPrcSleep(20);
+        hl_turn(1, 0x43C);
+    } else {
+        wl_say(HL_MANSION_SPEAKER, 0x43A);
+    }
+    combined_board_trace(65, MBMasuCurGet(), ret, HL_TIME);
+    dk_turn_back();
+}
+
+// The graveyard's dance (its Boo's space, 19, at night: MP2's own there then): for 10 coins the Boos dance the night
+// away, and it is day. A computer dances with 10 coins to spare.
+static void hl_dance(void) {
+    s32 cur = GwSystem.current_player_index;
+    s32 ret = -1;
+
+    combined_board_trace(66, MBMasuCurGet(), GwPlayer[cur].coin, 0);
+    dk_turn_to(HL_GRAVEYARD);
+    if (GwPlayer[cur].coin < HL_DANCE_FEE) {
+        wl_say(HL_DANCE_SPEAKER, 0xEB);
+    } else if ((ret = wl_ask(HL_DANCE_SPEAKER, 0xEA, GwPlayer[cur].coin < HL_DANCE_FEE + 10)) == 0) {
+        MBCoinChangeCreate(cur, -HL_DANCE_FEE);
+        MBCoinTakeCreate(cur, -HL_DANCE_FEE);
+        HuPrcSleep(30);
+        wl_say(HL_DANCE_SPEAKER, 0xED);
+        MBPlayerMotionSet(-1, 1, 2);
+        HuPrcSleep(30);
+        MBPlayerMotionSet(-1, -1, 2);
+        hl_turn(0, 0xEE);
+    } else {
+        wl_say(HL_DANCE_SPEAKER, 0xEC);
+    }
+    combined_board_trace(66, MBMasuCurGet(), ret, HL_TIME);
+    dk_turn_back();
+}
+
+// MP3's Boo event on a Boo space (GuestBoo): only where the Boo is at this time. Space 19 at night is the dance's.
+// Returns whether it is not the Boo's (0 off Horror Land).
+static s32 hl_boo(void) {
+    s16 space = MBMasuCurGet();
+    s32 night = HL_NIGHT;
+
+    if (guest_read != HORROR_LAND || space == hl_boo_space[night][0] || space == hl_boo_space[night][1]) {
+        return 0;
+    }
+    combined_board_trace(68, space, night, 0);
+    if (night && space == hl_boo_space[0][1] && GwSystem.current_player_index < 4) {
+        hl_dance();
+    }
+    return 1;
+}
+
+// A Boo space where the Boo isn't at this time (MP2's 8011081C): MP2's word of where it is.
+static void HlNoGhosts(void) {
+    s16 space = MBMasuCurGet();
+    s32 night = HL_NIGHT;
+
+    if (space == hl_boo_space[night][0] || space == hl_boo_space[night][1] || GwSystem.current_player_index >= 4) {
+        return;
+    }
+    combined_board_trace(68, space, night, 1);
+    wl_say(-1, night ? 0x304 : 0x303);
+}
+
+// Big Boo (passed, MP2's 80112C2C): by day only his statue; at night he comes alive and, for 15 coins, steals coins
+// from each opponent (MP3's Boo's steal, each mashing A against him) for the player, or for 150 a Star from each who
+// has one. A computer steals Stars when it can, else coins.
+static void HlBigBoo(void) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    GuestBoard* g = guest_board();
+    u32 drop = 0;
+    s32 stars = 0;
+    s32 total = 0;
+    s32 shown[4];
+    s32 n = 0;
+    s32 choice = -1;
+    s32 ret;
+    s32 p;
+
+    if (cur >= 4) {
+        return;
+    }
+    combined_board_trace(67, MBMasuCurGet(), HL_NIGHT, me->coin);
+    dk_turn_to(HL_STATUE);
+    if (!HL_NIGHT) {
+        wl_say(-1, 0x45);
+        dk_turn_back();
+        return;
+    }
+    if (hl_big_boo != NULL) {
+        HuVecCopy3F(&hl_big_boo->coords, wl_space(HL_STATUE));
+        MBVecDirGet(&me->player_obj->coords, &hl_big_boo->coords, &hl_big_boo->rot);
+        MBModelDispOn(hl_big_boo);
+    }
+    guest_sound(0xEB);
+    HuPrcSleep(10);
+    if (me->coin < HL_STEAL_COINS_FEE) {
+        wl_say(HL_BIG_BOO_SPEAKER, 0x3D);
+    } else {
+        for (p = 0; p < 4; p++) {
+            if (p != cur && GwPlayer[p].star > 0) {
+                stars++;
+            }
+        }
+        if (me->coin < HL_STEAL_STARS_FEE || stars == 0 || me->star >= 99) {
+            drop = 2; // Steal Stars left out, as MP2 greys it
+        }
+        for (p = 0; p < 4; p++) {
+            if (!(drop >> p & 1)) {
+                shown[n++] = p; // Coins, Stars, Decline, View Map
+            }
+        }
+        ml_choices_text(0x3C, drop);
+        while (1) {
+            guest_portrait = g != NULL ? (s32)rom_word(g->rom + MP2_PORTRAITS + HL_BIG_BOO_SPEAKER * 4) : -1;
+            MBDlgWinInsertCreate(0, (s32)wl_text, 0, 0, 0, 0, 0);
+            guest_portrait = -1;
+            ret = MB1Ev_YesNoChoiceGet((DecisionTreeNonLeafNode*)2, drop ? 0 : 1);
+            MBDlgWinClose();
+            MBDlgWinKill();
+            choice = ret >= 0 && ret < n ? shown[ret] : 2;
+            if (choice != 3) {
+                break;
+            }
+            MB1_MapScroll();
+        }
+        if (choice == 2) {
+            wl_say(HL_BIG_BOO_SPEAKER, 0x3E);
+        } else {
+            s32 fee = choice == 0 ? HL_STEAL_COINS_FEE : HL_STEAL_STARS_FEE;
+
+            MBCoinChangeCreate(cur, -fee);
+            MBCoinTakeCreate(cur, -fee);
+            HuPrcSleep(30);
+            wl_say(HL_BIG_BOO_SPEAKER, 0x3F);
+            for (p = 0; p < 4; p++) {
+                if (p == cur) {
+                    continue;
+                }
+                if (choice == 0 && GwPlayer[p].coin > 0) {
+                    s32 r = MB1Ev_TeresaSteal(p);
+                    s32 got = r == -1 ? GwPlayer[p].coin : r < 0 ? 0 : r;
+
+                    if (got > GwPlayer[p].coin) {
+                        got = GwPlayer[p].coin;
+                    }
+                    if (got > 0) {
+                        MBCoinChangeCreate(p, -got);
+                        MBCoinTakeCreate(p, -got);
+                        HuPrcSleep(30);
+                        total += got;
+                    }
+                } else if (choice == 1 && GwPlayer[p].star > 0 && me->star < 99) {
+                    GwPlayer[p].star--;
+                    me->star++;
+                    MBPlayerVibrate(p, 2);
+                    HuPrcSleep(20);
+                    total++;
+                }
+            }
+            if (choice == 0) {
+                if (total > 0) {
+                    MBCoinChangeCreate(cur, total);
+                    MBCoinTakeCreate(cur, total);
+                    HuPrcSleep(30);
+                }
+                pl_say(HL_BIG_BOO_SPEAKER, 0x44, total);
+            } else {
+                wl_say(HL_BIG_BOO_SPEAKER, total >= 3 ? 0x40 : total == 2 ? 0x41 : 0x42);
+            }
+        }
+    }
+    combined_board_trace(67, MBMasuCurGet(), choice, total);
+    if (hl_big_boo != NULL) {
+        MBModelDispOff(hl_big_boo);
+    }
+    dk_turn_back();
+}
+
+static void horror_land_setup(GuestBoard* g) {
+    s32 w;
+
+    for (w = 0; w < 3; w++) {
+        hl_whomp[w][0] = guest_model(9);
+        hl_whomp[w][1] = guest_model(0xA4);
+        if (hl_whomp[w][0] != NULL) {
+            HuVecCopy3F(&hl_whomp[w][0]->coords, hl_whomp_to(w));
+            MBVecDirGet(wl_space(hl_whomp_fork[w]), &hl_whomp[w][0]->coords, &hl_whomp[w][0]->rot);
+        }
+        if (hl_whomp[w][1] != NULL) {
+            HuVecCopy3F(&hl_whomp[w][1]->coords, hl_whomp_to(w));
+            MBVecDirGet(wl_space(hl_whomp_fork[w]), &hl_whomp[w][1]->coords, &hl_whomp[w][1]->rot);
+        }
+    }
+    if ((hl_mri = guest_model(0xA0)) != NULL) {
+        MBModelDispOff(hl_mri);
+    }
+    if ((hl_big_boo = guest_model(MP2_BOO_MODEL)) != NULL) {
+        func_8001FA68_main(hl_big_boo->omObj1->model[0]);
+        hl_big_boo->scale.x *= 2.0f;
+        hl_big_boo->scale.y *= 2.0f;
+        hl_big_boo->scale.z *= 2.0f;
+        MBModelDispOff(hl_big_boo);
+    }
+    hl_moving = 0;
+    hl_pieces();
+    guest_happening = hl_happening;
+    combined_board_trace(13, HL_TIME, HL_WHOMPS, (hl_whomp[0][0] != NULL) | (hl_whomp[0][1] != NULL) << 1 |
+        (hl_mri != NULL) << 2 | (hl_big_boo != NULL) << 3);
+}
+
 // The guest's own events that are ported, by the guest's routine's address: MP3's in their place.
 static void (*guest_own_event(u32 fn))(void) {
     if (guest_read == WESTERN_LAND) {
@@ -5844,6 +6436,33 @@ static void (*guest_own_event(u32 fn))(void) {
                 return MlCurse;
             case 0x8010F910:
                 return MlUfo;
+        }
+    }
+    if (guest_read == HORROR_LAND) {
+        // Its gates are BoardEntry's (GATE events), its two forks MP3's (SPLIT). Its ? spaces' (8010F2B4 and 8010F26C)
+        // are hl_happening; 80112248 (space 14, landed on) only words the lamp's nightfall, its event's here; 80111528
+        // (space 19, landed on) is the dance's, which plays where MP3's Boo event would (hl_boo); 8010B9F8 and
+        // 8010BA14 (spaces 130 and 131) only draw.
+        switch (fn) {
+            case 0x8010F23C:
+                return HlTime;
+            case 0x8010FAD0:
+            case 0x8010FAEC:
+            case 0x8010FB08:
+                return HlWhomp;
+            case 0x8010FD8C:
+            case 0x8010FDA8:
+            case 0x8010FDC4:
+                return HlWhompPass;
+            case 0x801114F0:
+            case 0x8011150C:
+                return HlMrI;
+            case 0x801124C0:
+                return HlMansion;
+            case 0x80112C2C:
+                return HlBigBoo;
+            case 0x8011081C:
+                return HlNoGhosts;
         }
     }
     if (guest_read == SPACE_LAND) {
@@ -6174,6 +6793,9 @@ RECOMP_PATCH void MB1_SaveInit(void) {
     GwSystem.boardData.halfWordBytes[1] = 0;
     guest_read = -1; // read again: party setup's rows (mp1_options.c) set the options after board select read it
     GwSystem.boardData.bytes[8] = guest_board() != NULL ? (u8)guest_board()->options : 0; // MP1_OPTIONS
+    if (guest_read == HORROR_LAND && (guest_board()->options & TEST_NIGHT)) {
+        GwSystem.boardData.bytes[12] = 2; // a test's night (HL_TIME), before the background is loaded
+    }
     MP1_EVENT_SPACE = 0;
     omOvlReturnEx(1);
 }
@@ -6307,6 +6929,9 @@ static void guest_object_setup(GuestBoard* g) {
     }
     if (guest_read == MYSTERY_LAND) {
         mystery_land_setup(g);
+    }
+    if (guest_read == HORROR_LAND) {
+        horror_land_setup(g);
     }
     test_happen(g);
     test_start(g);

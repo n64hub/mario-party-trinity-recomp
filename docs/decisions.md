@@ -73,6 +73,7 @@ group.
 46. Online play: every player switches to the same guest game on the same frame. ⚠ Waits on online play working in each game.
 47. Guest minigames in MP3's other minigame modes, beyond the Mini-Game Room: wanted, low priority, maybe after launch.
 48. Mystery Land's Slow Curse is MP3's slow dice (1 to 3, as MP2's) at the cursed player's next turn, with MP2's text; the players cursed already are left out of the curse's list, not shown greyed as in MP2.
+49. Horror Land's day and night are MP2's clock (two rounds each, turned at a round's end, by a ? space, the Mansion's lamp or the dance), with MP2's night background swapped in under a fade. Big Boo steals coins from every rival, each in turn with MP3's Boo's mash (A pressed fast keeps coins back), for 15 coins; a Star from each rival who has one costs 150.
 
 ## Open questions
 
