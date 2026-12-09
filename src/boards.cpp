@@ -19,8 +19,9 @@
 //
 //   COMBINED_BOARD   a guest board for every new party, for a test: its name (mp2-western-land,
 //                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island,
-//                    mp2-pirate-land, mp1-luigis-engine-room) or its number (1 to 6); a party resumed from a save
-//                    plays the board it saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
+//                    mp2-pirate-land, mp1-warios-battle-canyon, mp2-space-land, mp2-mystery-land,
+//                    mp1-luigis-engine-room) or its number (1 to 9); a party resumed from a save plays the board it
+//                    saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
 //   COMBINED_BOARD_COINS  and with 40 coins
@@ -128,11 +129,11 @@ namespace {
           0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
           0x800F76FC, 0, 0, 0, 0xFFFF,
           { 0, 0 }, { 0, 0 }, { 0, 0 }, { 80 }, { 68 } },
-        // MP1's overlay 0x38. Its event tables: its spaces' and its Boo's (its Koopa's, a coin bonus, stays out, as
-        // DK's). Its star has two places, one on each island (its overlay sets their types itself; none in a list), each
+        // MP1's overlay 0x38. Its event tables: its spaces', its Koopa's and its Boo's (Bowser's is at its islands'
+        // places, its spaces'). Its star has two places, one on each island (its overlay sets their types itself; none in a list), each
         // with Toad's or Bowser's stand beside it (D_800F8058). Its Boo stands where its overlay draws it (an immediate).
         { "mp1-yoshis-tropical-island", G_MP1, 0x246DF0, 0x800F65E0, 71, 18,
-          { { 0x078C, 0x0794 }, { 0x07C4, 0x07CC }, { 0, 0 }, { 0, 0 } },
+          { { 0x078C, 0x0794 }, { 0x07A8, 0x07B0 }, { 0x07C4, 0x07CC }, { 0, 0 } },
           0, 0x1A78, 2, 0x0C1A, 1, 0, 0, 0, 0, 0,
           0, 0x800F7EF4, 0, 0, 0xFFFF,
           { 0, 0 }, { 0, 0 }, { 0, 0 }, { 74, 76 } },
@@ -142,6 +143,27 @@ namespace {
           0xE294, 0xE2A4, 7, 0xE364, 1, 0xE484, 0xE368, 2, 0xE488, 1,
           0x80107574, 0x8010A1B0, 0x80107DB4, 0x80108298, 9,
           { 0x80106C40, 0x80106F38 }, { 0x02, 0x04 }, { 0x0C, 0x08 } },
+        // MP1's overlay 0x39. Its event tables: its spaces', its Koopa's and its Boo's. Its star's seven places
+        // (D_800F9820) and their Toads (D_800F9830) are listed; its Boo stands at D_800F9870.
+        { "mp1-warios-battle-canyon", G_MP1, 0x248F00, 0x800F65E0, 72, 27,
+          { { 0x0BE4, 0x0BEC }, { 0x0C00, 0x0C08 }, { 0x0C1C, 0x0C24 }, { 0, 0 } },
+          0x3240, 0x3250, 7, 0x3290, 1, 0, 0, 0, 0, 0,
+          0x800F9664, 0x800F93C8, 0, 0, 0xFFFF,
+          { 0, 0 }, { 0, 0 }, { 0, 0 } },
+        // MP2's overlay 0x45. Its event tables: its spaces', its own events' and its Boos'. Its Boos, banks and shop
+        // stand at the places its overlay draws them (D_80110E18, D_80110F38, D_80110F3C).
+        { "mp2-space-land", G_MP2, 0x2E0F30, 0x80102800, 67, 24,
+          { { 0x34D4, 0x34DC }, { 0x34E0, 0x34E8 }, { 0x34EC, 0x34F4 }, { 0, 0 } },
+          0xE534, 0xE544, 7, 0xE618, 2, 0xE738, 0xE61C, 2, 0xE73C, 1,
+          0x80107AE0, 0x8010A724, 0x80108320, 0x8010880C, 0xA,
+          { 0x80106EC8, 0x801072D8 }, { 0x05, 0x13 }, { 0x0B, 0x10 } },
+        // MP2's overlay after Space Land's. Its event tables: its spaces', its own events' and its Boo's. Its Boo, banks
+        // and shop stand at the places its overlay draws them. Its gates (spaces 107 and 110) open with a Skeleton Key.
+        { "mp2-mystery-land", G_MP2, 0x2F7100, 0x80102800, 68, 30,
+          { { 0x3484, 0x348C }, { 0x3490, 0x3498 }, { 0x349C, 0x34A4 }, { 0, 0 } },
+          0xE1B4, 0xE1C4, 7, 0xE28C, 1, 0xE3AC, 0xE290, 2, 0xE3B0, 1,
+          0x80107930, 0x8010A56C, 0x80108170, 0x80108654, 0xC,
+          { 0x80106EC0, 0x801071B8 }, { 0x0A, 0x0C }, { 0x04, 0x06 } },
         // MP1's overlay 0x3A. Its event tables: its spaces', its Koopa's (a coin bonus, which stays out, as DK's), its
         // Boo's and its Bowser's. Its Boo stands where its overlay draws it (D_800F9610). It has no bank or shop.
         { "mp1-luigis-engine-room", G_MP1, 0x24C390, 0x800F65E0, 73, 39,
@@ -348,13 +370,21 @@ namespace {
     };
 
     // A path's end joining another (MP2's and MP1's, 9 words): li a0,-1; li a1,path; jal (next space); li a2,index |
-    // move a2,zero.
+    // move a2,zero. MP1 has it with the current player's index in a0 too (jal, nop, sll, sra for li a0,-1: Wario's
+    // Battle Canyon's), three words longer.
     bool is_merge(const Guest& g, uint32_t at, int16_t& path, int16_t& index) {
         auto word = [&](uint32_t a) { return ::word(g, a); };
-        const uint32_t a1 = word(at + 0x0C), a2 = word(at + 0x14);
-        if (word(at) != 0x27BDFFE8 || word(at + 0x04) != 0xAFBF0010 || word(at + 0x08) != 0x2404FFFF ||
-            (word(at + 0x10) >> 26) != 3 || word(at + 0x18) != 0x8FBF0010 || word(at + 0x1C) != 0x03E00008 ||
-            word(at + 0x20) != 0x27BD0018) {
+        if (word(at) != 0x27BDFFE8 || word(at + 0x04) != 0xAFBF0010) return false;
+        uint32_t rest = at; // the words after a0's, less 0x0C
+        if ((word(at + 0x08) >> 26) == 3 && word(at + 0x0C) == 0 && word(at + 0x10) == 0x00021400 &&
+            word(at + 0x14) == 0x00022403) {
+            rest = at + 0x0C;
+        } else if (word(at + 0x08) != 0x2404FFFF) {
+            return false;
+        }
+        const uint32_t a1 = word(rest + 0x0C), a2 = word(rest + 0x14);
+        if ((word(rest + 0x10) >> 26) != 3 || word(rest + 0x18) != 0x8FBF0010 || word(rest + 0x1C) != 0x03E00008 ||
+            word(rest + 0x20) != 0x27BD0018) {
             return false;
         }
         if ((a1 >> 16) == 0x2405) path = (int16_t)(a1 & 0xFFFF);
@@ -625,6 +655,11 @@ namespace {
         0x120, 0xE6, 0xEB, // an MP2 board's voices: Toad's, the Koopa bank's and shop's, Boo's (boards.c's guest_voices)
         0x11E, 0x332, 0x36C, // Multiplying Toads: the fake Toad's offer, Bowser's word on it, the fake's smoke
         0x36D, 0x36E, 0x3AA, 0x3AB, 0x3AD, // Pirate Land: a Thwomp comes and goes, a cannon fires and hits, Sushi's splash
+        // Space Land: the countdown ticks and runs out; Bowser holds his fire, fires, laughs; the beam charges and
+        // fires; the police car's siren, the Snifit's chase
+        0x3BF, 0x3CB, 0x125, 0x123, 0x122, 0x3C0, 0x3C1, 0x3BA, 0x3B9,
+        // Mystery Land: a ? space's warp, the UFO's beam (the room holds no more: its coins' sound is left out)
+        0x3EE, 0x3F4,
     };
     constexpr int guest_sound_count = sizeof(guest_sounds) / sizeof(guest_sounds[0]);
     int sfx_base = -1; // MP3's effect of guest_sounds[0], -1 without

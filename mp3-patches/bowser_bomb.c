@@ -52,6 +52,9 @@ __asm__(".globl combined_baby_bowser_test\n combined_baby_bowser_test = 0x8F000F
 // mp3-patches/boards.c's: MP2's Bowser's Appearing Act (his Bowser space's roulette) pending for this turn's end, taken.
 s32 guest_appearing_act_take(void);
 
+// mp3-patches/boards.c's: a guest board's own at a turn's start, before MP3's (Mystery Land's Slow Curse).
+void guest_turn_start(void);
+
 // mp3-patches/boards.c's: Baby Bowser's space on the board played, -1 on a board without him.
 s16 combined_baby_bowser_space(void);
 
@@ -1199,6 +1202,9 @@ RECOMP_PATCH s32 MBMasuEventCall(s16 arg0, s16 arg1) {
 
     if ((GwSystem.current_player_index == 4) && (arg1 != 1)) {
         return 0;
+    }
+    if (arg0 == -5 && arg1 == 7) {
+        guest_turn_start();
     }
 
     switch (arg0) {
