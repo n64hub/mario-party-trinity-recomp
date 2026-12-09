@@ -99,7 +99,6 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
-#include <array>
 #include <map>
 #include <set>
 #include <span>
@@ -341,6 +340,11 @@ namespace {
         constexpr gpr MINIGAME_ID = addr(0x800ED5DE);    // s16, GwSystem's unk_1E: the explanation's minigame
         constexpr gpr SKIP_EXPLANATION = addr(0x800ED5E3); // s8, GwSystem's minigameExplanation: 1 skips it
         constexpr gpr CURRENT_PLAYER = addr(0x800ED5DC); // s16, GwSystem's curPlayerIndex
+        // Its sound set, s16 each: 1 the title's (an FX table of 0xA5 sounds, for 0x61, 0x63 to 0x68 and 0x81), 0 the
+        // main one (mp1_voices::COUNT). omOvlGotoEx sets SOUND_SET for the overlay it goes to (func_8005E044), and the
+        // overlay change (func_8005E3FC) reloads MP1's sounds by it (func_80060AF0) when it differs from
+        // SOUND_SET_LOADED. The boot (src/engine/gameman.c) loads the title's and sets both to 1 itself after its first trip.
+        constexpr gpr SOUND_SET = addr(0x800C599E), SOUND_SET_LOADED = addr(0x800C59A0);
         // GwCommon.mgRecord[8] (lib/marioparty's src/59E80.c; the defaults in src/engine/gameman.c): 0 Bobsled Run, 1-2
         // Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's (not a minigame's), 5-7 Bumper Ball Maze 1-3.
         constexpr gpr RECORDS = addr(0x800ED102);
@@ -2352,6 +2356,12 @@ namespace {
     enum class Guest { Off, Booting, Parked, Playing };
     Guest mp2_state = Guest::Off;
     Guest mp1_state = Guest::Off;
+    // MP1 sent on from its boot's trip, parked there (mp1_goto_hook), where it set its sound set for where it went, and
+    // its boot then set the title's over it (mp1::SOUND_SET): put back by MP1's next frame, before its overlay change
+    // reloads its sounds. Else a scene plays with the title's FX table and its sounds past that table's end do not
+    // play: Bowser's visit on Luigi's Engine Room (0x54) keeps the handle of its sound 0xD7, -1 then, and fades it at
+    // its end, which writes before MP1's sound slots, over its heap's next block, and MP1 crashed in its fade-out.
+    bool mp1_boot_sound_set = false;
     // The MP3 character (Waluigi, Daisy) each MP2 character's slot is played by in the minigame, -1 none.
     int stand_in[mp2::CHARACTERS]{ -1, -1, -1, -1, -1, -1 };
     const char* const mp3_names[] = { "MARIO", "LUIGI", "PEACH", "YOSHI", "WARIO", "DK", "WALUIGI", "DAISY" };
@@ -2678,85 +2688,13 @@ namespace {
         }
 #if COMBINED_WITH_MP1
         if (slot == mp1::SLOT) {
-            mp1_voices::apply(rdram);
-            static const bool heap_trace = env_or("COMBINED_HEAP_TRACE", 0) != 0; // TEMP
-            static bool heap_broken = false;
-            static std::vector<std::array<uint32_t, 3>> heap_last;
-            static uint32_t globals_last[6]{};
-            static int heap_lines = 0;
-            if (heap_trace && !heap_broken) {
-                const uint32_t base = (uint32_t)MEM_W(0, addr(0x800D6030));
-                std::vector<std::array<uint32_t, 3>> nodes;
-                if (base >= 0x80000000u && base < 0x80400000u) {
-                    uint32_t cur = base, prev = 0;
-                    for (int i = 0; i < 8192; i++) {
-                        const uint32_t size = (uint32_t)MEM_W(0, addr(cur));
-                        const uint8_t k = (uint8_t)MEM_B(4, addr(cur));
-                        const uint8_t used = (uint8_t)MEM_B(5, addr(cur));
-                        const uint32_t next = (uint32_t)MEM_W(0xC, addr(cur));
-                        const uint32_t back = (uint32_t)MEM_W(8, addr(next >= 0x80000000u && next < 0x80400000u ? next : base));
-                        const bool bad = k != 0xA5 || next < 0x80000000u || next >= 0x80400000u || back != cur ||
-                                         (next != base && next != cur + size);
-                        if (bad) {
-                            heap_broken = true;
-                            fprintf(stderr, "heap trace: MP1 perm heap broken at frame %llu, node %d at %08X (size %X, k %02X, next %08X, next's prev %08X), previous %08X\n",
-                                    (unsigned long long)frames[slot], i, cur, size, k, next, back, prev);
-                            for (int w = -0x40; w < 0x40; w += 4) {
-                                fprintf(stderr, "heap trace:   %08X: %08X\n", cur + w, (uint32_t)MEM_W(w, addr(cur)));
-                            }
-                            for (const auto& n : heap_last) {
-                                if (n[0] + 0x400 >= cur && n[0] <= cur + 0x400) {
-                                    fprintf(stderr, "heap trace:   last frame: node %08X size %X used %u\n", n[0], n[1], n[2]);
-                                }
-                            }
-                            break;
-                        }
-                        nodes.push_back({cur, size, used});
-                        prev = cur;
-                        cur = next;
-                        if (cur == base) {
-                            break;
-                        }
-                    }
-                }
-                if (!heap_broken) {
-                    // Each node that came or changed since the last frame (an allocation or a free).
-                    for (const auto& n : nodes) {
-                        bool same = false;
-                        for (const auto& o : heap_last) {
-                            if (o == n) {
-                                same = true;
-                                break;
-                            }
-                        }
-                        if (!same && heap_lines < 600) {
-                            heap_lines++;
-                            fprintf(stderr, "heap trace: frame %llu: node %08X size %X used %u\n", (unsigned long long)frames[slot], n[0], n[1], n[2]);
-                        }
-                    }
-                    heap_last = std::move(nodes);
-                }
-                static uint32_t watch[0x60]{};
-                static int watch_lines = 0;
-                for (int w = 0; w < 0x60; w++) {
-                    const uint32_t v = (uint32_t)MEM_W(w * 4, addr(0x801BC780));
-                    if (v != watch[w] && watch_lines < 1500) {
-                        watch_lines++;
-                        fprintf(stderr, "heap trace: frame %llu: watch %08X %08X -> %08X\n", (unsigned long long)frames[slot], 0x801BC780 + w * 4, watch[w], v);
-                    }
-                    watch[w] = v;
-                }
-                static const uint32_t globals[6] = {0x800F7190, 0x800F72A4, 0x800F7194, 0x800CEAA4, 0x800C5974, 0x800F64E0};
-                static int global_lines = 0;
-                for (int g = 0; g < 6; g++) {
-                    const uint32_t v = (uint32_t)MEM_W(0, addr(globals[g]));
-                    if (v != globals_last[g] && global_lines < 200) {
-                        global_lines++;
-                        fprintf(stderr, "heap trace: frame %llu: %08X = %08X\n", (unsigned long long)frames[slot], globals[g], v);
-                        globals_last[g] = v;
-                    }
-                }
+            if (mp1_boot_sound_set && mp1_state == Guest::Playing && MEM_H(0, mp1::SOUND_SET) == 1) {
+                // Where MP1 went from its boot's trip is never the title's (a scene or an explanation): the main set.
+                mp1_boot_sound_set = false;
+                MEM_H(0, mp1::SOUND_SET) = 0;
+                fprintf(stderr, "[combined] %.3f s: MP1's sounds the main set's, not the title's its boot set\n", seconds());
             }
+            mp1_voices::apply(rdram);
         }
 #endif
         static const bool mp2_enabled = env_or("COMBINED_MP2", 1) != 0;
@@ -3302,6 +3240,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         return;
     }
 
+    mp1_boot_sound_set = mp1_state == Guest::Booting;
     mp1_state = Guest::Parked;
     switch_slot(rdram, 0, "MP1 parked");
 
