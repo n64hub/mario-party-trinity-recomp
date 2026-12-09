@@ -1725,6 +1725,16 @@ static Vec* wl_space(s16 space) {
     return &MBMasuGet(space)->coords;
 }
 
+// A model faced to a yaw in degrees, the way MP1 and MP2 turn theirs (rot.y): an MP3 board object's rot is the way it
+// faces (MBVecAngleGet's x and z, 0 along +z, 90 along +x), not angles, so writing rot.y alone turns nothing.
+// MBVecRotateY turns +z to (sin, 0, cos) of the yaw.
+static void guest_face(Object* o, f32 yaw) {
+    o->rot.x = 0.0f;
+    o->rot.y = 0.0f;
+    o->rot.z = 1.0f;
+    MBVecRotateY(&o->rot, yaw);
+}
+
 static void wl_train_place(void) {
     s32 track = wl_tracks[WL_STOP];
     Vec* at = wl_space(MBMasuLinkMasuIdGet(track, 0));
@@ -3396,7 +3406,7 @@ static void yoshi_island_setup(GuestBoard* g) {
     for (i = 0; i < 7; i++) {
         if ((o = guest_model(0x75)) != NULL) {
             HuVecCopy3F(&o->coords, wl_space(yti_cheeps[i]));
-            o->rot.y = yti_cheep_yaw[i];
+            guest_face(o, yti_cheep_yaw[i]);
         }
     }
     yti_moving = 0;
@@ -4062,6 +4072,7 @@ static void WbcFlyGuy(void) {
 static void wbc_happening(void) {
     Vec view;
     Vec aim[4];
+    f32 from[4];
     f32 turn[4];
     s32 c;
     s32 k;
@@ -4088,9 +4099,9 @@ static void wbc_happening(void) {
         if (wbc_barrel[c] == NULL) {
             continue;
         }
-        HuVecCopy3F(&aim[c], &wbc_barrel[c]->rot);
         MBVecDirGet(wl_space(wbc_plateau_mid[wbc_targets[WBC_SET][c]]), &wbc_barrel[c]->coords, &aim[c]);
-        turn[c] = aim[c].y - wbc_barrel[c]->rot.y;
+        from[c] = MBVecAngleGet(&wbc_barrel[c]->rot);
+        turn[c] = MBVecAngleGet(&aim[c]) - from[c];
         while (turn[c] > 180.0f) {
             turn[c] -= 360.0f;
         }
@@ -4102,7 +4113,7 @@ static void wbc_happening(void) {
     for (k = 0; k < 30; k++) {
         for (c = 0; c < 4; c++) {
             if (wbc_barrel[c] != NULL) {
-                wbc_barrel[c]->rot.y += turn[c] / 30.0f;
+                guest_face(wbc_barrel[c], from[c] + turn[c] * (k + 1) / 30.0f);
             }
         }
         HuPrcVSleep();
@@ -4400,7 +4411,7 @@ static void luigi_setup(GuestBoard* g) {
         luigi_door_full[d] = luigi_door[d] != NULL ? luigi_door[d]->scale.y : 0.0f;
         if (luigi_door[d] != NULL) {
             HuVecCopy3F(&luigi_door[d]->coords, wl_space(luigi_door_at[d]));
-            luigi_door[d]->rot.y = luigi_door_yaw[d];
+            guest_face(luigi_door[d], luigi_door_yaw[d]);
             luigi_door[d]->scale.y = luigi_door_height(d);
         }
     }
@@ -6710,8 +6721,6 @@ static Object* mrc_bowser;
 static Object* mrc_lift;
 static Object* mrc_lakitu;
 
-void MBVecRotateY(Vec* dir, f32 degrees);
-
 // A board object's rot is the way it faces (MBVecDirGet(a, b): from a to b), not angles: Toad or Bowser faces the
 // player at the top.
 static void mrc_face(Object* o) {
@@ -7391,36 +7400,9 @@ static void bl_sign_set(s32 s, s32 way) {
     GwSystem.boardData.bytes[12] = s == 0 ? (BL_SIGNS & ~3) | way : (BL_SIGNS & ~(1 << (s + 1))) | (way << (s + 1));
 }
 
-// The sine of an angle in degrees, Bhaskara's (within 0.002): the patches have no sinf of MP3's to call.
-static f32 bl_sin(f32 deg) {
-    f32 sign = 1.0f;
-    f32 t;
-
-    while (deg > 180.0f) {
-        deg -= 360.0f;
-    }
-    while (deg < -180.0f) {
-        deg += 360.0f;
-    }
-    if (deg < 0.0f) {
-        deg = -deg;
-        sign = -1.0f;
-    }
-    t = deg * (180.0f - deg);
-    return sign * 4.0f * t / (40500.0f - t);
-}
-
-// A model faced to a yaw in degrees: its rot is the way it faces (MBVecAngleGet's x and z, 0 along +z, 90 along +x),
-// not angles, so writing rot.y turns nothing. MP2 faces the signs so too (80106BF8).
-static void bl_face(Object* o, f32 yaw) {
-    o->rot.x = bl_sin(yaw);
-    o->rot.y = 0.0f;
-    o->rot.z = bl_sin(yaw + 90.0f);
-}
-
 static void bl_sign_place(s32 s) {
     if (bl_sign[s] != NULL) {
-        bl_face(bl_sign[s], bl_sign_angle[s][bl_sign_way(s)]);
+        guest_face(bl_sign[s], bl_sign_angle[s][bl_sign_way(s)]);
     }
 }
 
@@ -7467,7 +7449,7 @@ static void bl_sign_turn(s32 s, s32 way) {
         turn += 360.0f;
     }
     for (k = 1; k <= 20; k++) {
-        bl_face(o, from + turn * k / 20.0f);
+        guest_face(o, from + turn * k / 20.0f);
         HuPrcVSleep();
     }
     bl_sign_place(s);
