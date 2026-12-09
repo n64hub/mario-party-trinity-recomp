@@ -39,7 +39,7 @@ group.
 21. Every MP1 and MP2 board is rebuilt in MP3: map, spaces, look and music are read from the guest's ROM, and the board's events are rewritten as MP3 code (`docs/boards.md`).
 22. A guest board plays as it does in its own game, with its original events and spaces and very few differences. That includes how a duel starts: on MP2's boards, also when two players share a space in the last five turns.
 23. Items work on every board, MP1's too.
-24. Spaces keep their own game's look, even where they work the MP3 way.
+24. Spaces keep their own game's look and size (its own pictures; an MP1 space half an MP3 one), even where they work the MP3 way.
 25. MP1's boards get no shop or bank, only what each board had. MP1's village shop is out; its board extras are party-setup options instead (37).
 26. An MP1 Mushroom space rolls Mushroom or Poison Mushroom as in MP1, but gives it as MP3's item to keep rather than using it on the spot.
 27. MP1's 1-player space and MP3's Item space each keep their own look but do the same thing: one roulette of MP1's 1-player games (which pay coins) and the item games, MP3's and MP2's (which pay items). ⚠ Built for MP3's boards; MP1's boards in progress.
