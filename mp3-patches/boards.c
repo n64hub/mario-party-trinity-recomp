@@ -3742,6 +3742,7 @@ static void peach_setup(GuestBoard* g) {
 #define WBC_SHOT_SOUND 0x143
 #define WBC_JUMP_SOUND 0xB2
 #define WBC_LAND_SOUND 0xAC
+#define WBC_PAN_FRAMES 30 // the swap's camera from one cannon to the next
 
 extern u16 D_800C9520_main[]; // each pad's buttons pressed this frame
 
@@ -4071,60 +4072,52 @@ static void WbcFlyGuy(void) {
     dk_turn_back();
 }
 
-// The swap (its ? spaces): the cannons turn to their other targets.
+// The swap (its ? spaces): the cannons turn to their other targets. MP1 shows it in a scene of its own (overlay 0x51):
+// a cannon close up, "New orders!" (0x1C4), its barrel turning to its new target over 30 frames, then another cannon,
+// "Don't be unprepared!" (0x1C5), the same. Here the camera goes to each of the four in turn, at MP3's own zoom, the
+// first two with those orders, and each turns there.
 static void wbc_happening(void) {
-    Vec view;
-    Vec aim[4];
-    f32 from[4];
-    f32 turn[4];
+    Vec aim;
+    f32 from;
+    f32 turn;
     s32 c;
     s32 k;
 
     GwSystem.boardData.bytes[16] = WBC_STATE ^ 1;
     combined_board_trace(29, MBMasuCurGet(), WBC_SET, 0);
     wl_fade_out();
-    view.x = view.y = view.z = 0.0f;
-    for (c = 0; c < 4; c++) {
-        Vec* at = wl_space(wbc_barrel_at[c]);
-
-        view.x += at->x * 0.25f;
-        view.y += at->y * 0.25f;
-        view.z += at->z * 0.25f;
-    }
-    MBCameraFocusModeSet(4);
-    MBCameraFocusVecSet(&view);
-    MBCameraPos3DSet(&view);
+    MBCameraFocusModeSet(2);
+    MBCameraFocusStaticPosSet(wl_space(wbc_barrel_at[0]));
+    MBCameraPos3DSet(wl_space(wbc_barrel_at[0]));
     HuPrcSleep(5);
     wl_fade_in();
-    HuPrcSleep(20);
     for (c = 0; c < 4; c++) {
-        turn[c] = 0.0f;
+        if (c > 0) {
+            MBCameraFocusStaticPosSet(wl_space(wbc_barrel_at[c]));
+            HuPrcSleep(WBC_PAN_FRAMES);
+        }
+        if (c < 2) {
+            wl_say(-1, 0x1C4 + c);
+        }
         if (wbc_barrel[c] == NULL) {
             continue;
         }
-        MBVecDirGet(wl_space(wbc_plateau_mid[wbc_targets[WBC_SET][c]]), &wbc_barrel[c]->coords, &aim[c]);
-        from[c] = MBVecAngleGet(&wbc_barrel[c]->rot);
-        turn[c] = MBVecAngleGet(&aim[c]) - from[c];
-        while (turn[c] > 180.0f) {
-            turn[c] -= 360.0f;
+        MBVecDirGet(wl_space(wbc_plateau_mid[wbc_targets[WBC_SET][c]]), &wbc_barrel[c]->coords, &aim);
+        from = MBVecAngleGet(&wbc_barrel[c]->rot);
+        turn = MBVecAngleGet(&aim) - from;
+        while (turn > 180.0f) {
+            turn -= 360.0f;
         }
-        while (turn[c] < -180.0f) {
-            turn[c] += 360.0f;
+        while (turn < -180.0f) {
+            turn += 360.0f;
         }
-    }
-    HuAudFXPlay(WBC_JUMP_SOUND);
-    for (k = 0; k < 30; k++) {
-        for (c = 0; c < 4; c++) {
-            if (wbc_barrel[c] != NULL) {
-                guest_face(wbc_barrel[c], from[c] + turn[c] * (k + 1) / 30.0f);
-            }
+        HuAudFXPlay(WBC_JUMP_SOUND);
+        for (k = 0; k < 30; k++) {
+            guest_face(wbc_barrel[c], from + turn * (k + 1) / 30.0f);
+            HuPrcVSleep();
         }
-        HuPrcVSleep();
-    }
-    for (c = 0; c < 4; c++) {
-        if (wbc_barrel[c] != NULL) {
-            HuVecCopy3F(&wbc_barrel[c]->rot, &aim[c]);
-        }
+        HuVecCopy3F(&wbc_barrel[c]->rot, &aim);
+        HuPrcSleep(10);
     }
     wl_say(-1, 0x1C6);
     wl_fade_out();

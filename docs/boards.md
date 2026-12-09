@@ -375,7 +375,9 @@ Bowser takes at his cannon are MP1's own, played in MP1 (above).
 - **The Fly Guy** (`WbcFlyGuy`): passing 89, a player with 10 coins can pay him to fly them to Bowser's plateau, or to
   bring another player to their space (trace 35: the player, the choice). MP3's window can't grey a choice out, so
   without 10 coins the paid ones are left out of the list. A computer player says no.
-- **The target swap** (`wbc_happening`): on a ? space, the four cannons turn to their other targets (trace 29).
+- **The target swap** (`wbc_happening`): on a ? space, the four cannons turn to their other targets (trace 29). MP1
+  shows it in a scene of its own (overlay 0x51: one cannon close up, then another); here the camera goes to each cannon
+  in turn and it turns there, over 30 frames, MP1's orders (0x1C4, 0x1C5) said at the first two.
   Byte 16 keeps which set they aim at (bit 0) and whether a cannon has fired yet (bit 1).
 
 ### Space Land
