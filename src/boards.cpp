@@ -21,7 +21,8 @@
 //                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island,
 //                    mp2-pirate-land, mp1-warios-battle-canyon, mp2-space-land, mp2-mystery-land,
 //                    mp2-horror-land, mp1-luigis-engine-room, mp1-bowsers-magma-mountain,
-//                    mp1-marios-rainbow-castle, mp1-eternal-star) or its number (1 to 13); a party resumed from a save
+//                    mp1-marios-rainbow-castle, mp1-eternal-star, mp2-bowser-land) or its number (1 to 14); a party
+//                    resumed from a save
 //                    plays the board it saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
@@ -35,6 +36,7 @@
 //   COMBINED_BOARD_TOADS  and on an MP2 board, Bowser's Multiplying Toads' fake Toad at the start's Star place (with
 //                         COMBINED_BOARD_START there), the Star at the next place in the order
 //   COMBINED_BOARD_NIGHT  and on Horror Land, the party started at night (its day's two rounds past)
+//   COMBINED_BOARD_PARADE and on Bowser Land, Bowser's Parade at the first round's start (not the fifth's)
 //   COMBINED_MP1_OPTIONS, COMBINED_EVENT_BLOCK, COMBINED_MP1_BLOCK  an MP1 board's party options (mp1_options)
 
 #include <algorithm>
@@ -209,6 +211,15 @@ namespace {
           0, 0, 1, 0x2654, 1, 0, 0, 0, 0, 0,
           0, 0x800F89FC, 0, 0, 0xFFFF,
           { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0x55 }, { 1 } },
+        // MP2's overlay 0x49. Its event tables: its spaces', its own events' (the offices, the Bowser Bank, Bowser's
+        // Item Shop, the show and the ? spaces' pipes, mp3-patches/boards.c's) and its round start's (the parade's,
+        // boards.c's from MP3's round start). Its Boo stands at its two places, its regular shop (space 140) is MP3's;
+        // the Bowser Bank is its own, so MP3's bank is not used. Its gates (spaces 3 and 16) open with a Skeleton Key.
+        { "mp2-bowser-land", G_MP2, 0x30CCB0, 0x80102800, 69, 37,
+          { { 0x381C, 0x3824 }, { 0x3828, 0x3830 }, { 0x3834, 0x383C }, { 0, 0 } },
+          0x10458, 0x10468, 7, 0x10518, 2, 0, 0, 0, 0x1063C, 1,
+          0x80107E10, 0x8010ABC0, 0, 0x80108CA8, 0xD,
+          { 0x8010744C, 0x80107744 }, { 0x03, 0x10 }, { 0x05, 0x11 } },
     };
     constexpr int board_count = sizeof(boards) / sizeof(boards[0]);
 
@@ -700,6 +711,8 @@ namespace {
         0x3BF, 0x3CB, 0x125, 0x123, 0x122, 0x3C0, 0x3C1, 0x3BA, 0x3B9,
         // Mystery Land: a ? space's warp, the UFO's beam (the room holds no more: its coins' sound is left out)
         0x3EE, 0x3F4,
+        // Bowser Land: a pipe's warp, an office's sign turning
+        0x408, 0x404,
     };
     constexpr int guest_sound_count = sizeof(guest_sounds) / sizeof(guest_sounds[0]);
     int sfx_base = -1; // MP3's effect of guest_sounds[0], -1 without
@@ -1422,8 +1435,10 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     h(0x64E, (int16_t)(mp1_options(g.game == combined_roms::MP1) |
         (std::getenv("COMBINED_BOARD_BONUS") != nullptr ? 0x4000 : 0) | // a test's: MP3's Bonus on
         (std::getenv("COMBINED_BOARD_TOADS") != nullptr ? 0x8000 : 0) | // and MP2's fake Toad
-        // and Horror Land's night (MP1's test bits share it, on an MP1 board alone)
-        (g.game != combined_roms::MP1 && std::getenv("COMBINED_BOARD_NIGHT") != nullptr ? 0x2000 : 0)));
+        // and Horror Land's night, or Bowser Land's parade at the first round (MP1's test bits share it, on an MP1
+        // board alone)
+        (g.game != combined_roms::MP1 && (std::getenv("COMBINED_BOARD_NIGHT") != nullptr ||
+            std::getenv("COMBINED_BOARD_PARADE") != nullptr) ? 0x2000 : 0)));
     MEM_W(0x650, out) = g.base;
     MEM_W(0x654, out) = g.base + g.models;
     fprintf(stderr, "[combined] boards: %s: %zu events (%d joins, %d forks, %d stars, %d Boos, %d banks, %d shops, %d gates, %d its own)\n",
