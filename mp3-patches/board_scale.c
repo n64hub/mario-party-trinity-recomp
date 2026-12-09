@@ -1,0 +1,364 @@
+// The combined program's: what MP3's board code sizes for its own boards' scale, sized for the board this party plays.
+// MP3 draws its boards at 0.1 (MBBackMdlScaleGet) and the players and board models at it, but some of its own models
+// and offsets near a player are fixed numbers made for that 0.1. MP2's boards are drawn at 0.1 too; MP1's at 1.0, its
+// world ten times as big, where those come out a tenth of their size, inside the player. Each is multiplied here by
+// combined_board_scale (mp3-patches/boards.c: 10 on an MP1 board, 1 on MP2's and MP3's own). tools/mp3_patches.sh adds
+// this file to MP3's patches for the combined program only.
+
+#include "patches.h"
+#include "game/board.h"
+#include "math.h"
+#include "overlays/ovl_80_shared_board/EE660.h"
+#include "overlays/ovl_80_shared_board/1006F0.h"
+#include "overlays/ovl_80_shared_board/101840.h"
+#include "overlays/ovl_80_shared_board/105D50.h"
+#include "overlays/ovl_80_shared_board/10C230.h"
+#include "overlays/ovl_80_shared_board/EAB00.h"
+#include "overlays/ovl_80_shared_board/F5070.h"
+#include "overlays/ovl_80_shared_board/FA250.h"
+
+f32 combined_board_scale(void);
+
+extern u8 D_80105700_shared_board;
+extern f32 D_80105708_shared_board; // the dice block's height above its player
+extern s8 D_80105704_shared_board;
+extern u8 D_8010570E_shared_board;
+extern u8 D_8010570F_shared_board;
+extern u8 D_801057D8_shared_board;
+extern f32 D_800A0A7C_main;
+
+// The dice block. Its height over the player (D_80105708: 25, or 250 in the turn order's big block) is set at the board's
+// start and where a block of another kind is made; its size (0.1, or 1.0 for the big one) and its bob (10 times that)
+// in its process. On an MP1 board the block was a tenth of its size and inside the player's head, and the roll's
+// number, drawn at the same height, there too.
+
+RECOMP_PATCH void func_800DB5DC_shared_board(void) {
+    UnkDiceRelated* entry;
+    s32 i;
+    s32 j;
+
+    for (i = 0; i < 5; i++) {
+        entry = &D_800CDBD0_main[i];
+        for (j = 0; j < DICE_TOTAL; j++) {
+            entry->sprites[j] = -1;
+            entry->predecidedRollValue[j] = 0;
+        }
+        entry->rollValueIdx = 0;
+        entry->unk_16 = -1;
+        entry->unk_18 = -1;
+        entry->unk_30 = NULL;
+        entry->unk_26 = -1;
+        entry->unk_14 = -1;
+        entry->unk_0C = 0;
+        entry->dice = NULL;
+        entry->unk_38 = NULL;
+        entry->omObj = NULL;
+        entry->unk_0B = 0;
+        entry->unk28 = -1;
+        entry->unk2A = 0;
+        entry->unk_09 = -1;
+    }
+
+    D_8010570F_shared_board = 0;
+    D_80105704_shared_board = 1;
+    D_80105708_shared_board = 25.0f * combined_board_scale();
+    D_801057D8_shared_board = 1;
+    D_8010570E_shared_board = 1;
+}
+
+RECOMP_PATCH void func_800DCCE0_shared_board(void) {
+    D_8010570F_shared_board = 1;
+    D_80105708_shared_board = 250.0f * combined_board_scale();
+}
+
+// (Statics of EE660.c's, whose names the symbols give with their ROM addresses.) The plain block's maker sets the
+// height again, 25 or 250, where it makes one.
+void func_800DC718_shared_board_000F0338(s32 arg0, s32 arg1, s32 arg2, char* arg3[]);
+
+RECOMP_PATCH void func_800DC9F8_shared_board_000F0618(s32 arg0) {
+    char* anims[6] = { NULL, NULL, NULL, NULL, NULL, NULL };
+    s32 made = D_800CDBD0_main[arg0].unk_16 == -1;
+
+    func_800DC718_shared_board_000F0338(arg0, 0x1301FB, -1, anims);
+    if (made) {
+        D_80105708_shared_board *= combined_board_scale();
+    }
+    D_8010570F_shared_board = 2;
+}
+
+void func_800DCA64_shared_board(s32 arg0);
+
+RECOMP_PATCH void func_800DAAAC_shared_board_000EE6CC(omObjData* arg0) {
+    UnkDiceRelated* entry;
+    f32 base;
+    f32 scale;
+    f32 decay;
+    s32 i;
+
+    entry = &D_800CDBD0_main[arg0->work[3]];
+    base = (D_8010570F_shared_board == 1 ? 1.0f : 0.1f) * combined_board_scale();
+
+    switch (arg0->work[0]) {
+        case 0:
+            if (HmfPauseF != 0) {
+                return;
+            }
+            arg0->trans.y = GwPlayer[arg0->work[3]].player_obj->coords.y + D_80105708_shared_board;
+
+            scale = (sindf(arg0->work[1] * 2) * entry->unk48 * base) + base;
+            arg0->scale.x = arg0->scale.y = arg0->scale.z = scale;
+
+            if (D_80105700_shared_board == 0) {
+                arg0->rot.y += 22.5f;
+            } else {
+                arg0->rot.y -= 22.5f;
+            }
+            arg0->work[1] = (arg0->work[1] + 25) % 180;
+
+            decay = entry->unk48 - 0.05;
+            entry->unk48 = decay;
+            if (decay <= 0.0f) {
+                entry->unk48 = 0.0f;
+                arg0->scale.x = arg0->scale.y = arg0->scale.z = base;
+                arg0->work[1] = 0;
+                arg0->work[0] = 1;
+
+                if (D_8010570F_shared_board == 1) {
+                    for (i = 0; i < 4; i++) {
+                        if (D_800CDBD0_main[i].unk28 != -1) {
+                            break;
+                        }
+                    }
+                    if (i == 4) {
+                        if (GwSystem.current_board_index == 8) {
+                            return;
+                        } else {
+                            entry->unk28 = HuAudFXPlay(0x100);
+                            return;
+                        }
+                    }
+                    entry->unk28 = D_800CDBD0_main[i].unk28;
+                } else if ((entry->unk2A == 0) && (entry->unk_0A != 5) && (D_8010570F_shared_board != 2) &&
+                           (D_801057D8_shared_board != 0)) {
+                    entry->unk28 = HuAudFXPlay(0x100);
+                    return;
+                }
+            }
+            break;
+
+        case 1:
+            if (HmfPauseF == 0) {
+                arg0->trans.y = GwPlayer[arg0->work[3]].player_obj->coords.y + D_80105708_shared_board +
+                                (sindf(arg0->work[1] * 2) * 10.0f * base);
+                arg0->work[1] = (arg0->work[1] + 5) % 180;
+                return;
+            }
+            break;
+
+        case 2:
+            D_800A0A7C_main = entry->unk48;
+            func_8001C2FC_main(*arg0->model, 0x22000, 0x20000);
+            func_8001D558_main(*arg0->model, entry->unk40, entry->unk44, 2);
+            if (HmfPauseF == 0) {
+                entry->unk48 += 39.0f;
+                entry->unk40 += 0.05f;
+                entry->unk44 = ((10.0f - entry->unk44) / 30.0f) + entry->unk44;
+                if (entry->unk40 > 1.0f) {
+                    func_800DCA64_shared_board(arg0->work[3]);
+                }
+            }
+            break;
+    }
+}
+
+// The hop that hits a block (2, gravity -0.3: as high as the block over a player at 0.1), and MP3's other hops and
+// jumps, its velocity and gravity: as high for the board's players.
+RECOMP_PATCH void func_800EE688_shared_board(Object* arg0, f32 arg1, f32 arg2) {
+    f32 k = combined_board_scale();
+
+    arg0->velocity.y = arg1 * k;
+    arg0->velocity.z = arg2 * k;
+}
+
+// Players sharing a space stand round it, 5 to 10 apart (MP3's tables for 2, 3 and 4): on an MP1 board they stood in
+// each other.
+extern f32 D_80101B70_shared_board[][2];
+extern f32 D_80101B90_shared_board[][2];
+extern f32 D_80101BA8_shared_board[][2];
+extern f32 D_80101BB8_shared_board[][2];
+extern f32 D_80101BD8_shared_board[][2];
+extern f32 D_80101BF0_shared_board[][2];
+extern Vec D_80105680_shared_board[];
+
+RECOMP_PATCH void MBPlayerPosFixSet(s32 playerNo, s32 arg1) {
+    GW_PLAYER* player;
+    GW_PLAYER* playerCur;
+    SpaceData* space;
+    f32 (*table)[2];
+    f32 k;
+    s32 others;
+    s32 before;
+    s32 shares;
+    s32 i;
+    GW_SYSTEM* system = &GwSystem;
+
+    player = MBPlayerGet(playerNo);
+    space = MBMasuGet(MBMasuLinkMasuIdGet(player->clink, player->cidx));
+    if (system->current_player_index == playerNo) {
+        HuVecCopy3F(&player->player_obj->coords, &space->coords);
+        return;
+    }
+
+    shares = 0;
+    playerCur = MBPlayerGet(system->current_player_index);
+    before = 0;
+    if (player->clink == playerCur->clink) {
+        shares = player->cidx == playerCur->cidx;
+    }
+
+    others = 0;
+    for (i = 0; i < MB_MAX_PLAYERS; i++) {
+        if ((playerNo != i) && (i != system->current_player_index)) {
+            GW_PLAYER* other = MBPlayerGet(i);
+            if ((player->clink == other->clink) && (player->cidx == other->cidx)) {
+                others += 1;
+                before += i < playerNo;
+            }
+        }
+    }
+
+    if (shares == 1) {
+        table = others == 2 ? D_80101BD8_shared_board : others == 3 ? D_80101BB8_shared_board : D_80101BF0_shared_board;
+    } else {
+        table = others == 2 ? D_80101B90_shared_board : others == 3 ? D_80101B70_shared_board : D_80101BA8_shared_board;
+    }
+    if (shares != 1 && others == 0) {
+        HuVecCopy3F(&D_80105680_shared_board[playerNo], &space->coords);
+    } else {
+        k = combined_board_scale();
+        HuVecCopyXYZ(&D_80105680_shared_board[playerNo], space->coords.x + table[before][0] * k, space->coords.y,
+                     space->coords.z + table[before][1] * k);
+    }
+
+    if (arg1 < 2) {
+        HuVecCopy3F(&player->player_obj->coords, &D_80105680_shared_board[playerNo]);
+        return;
+    }
+    MBPlayerPosMoveCreate(&player->player_obj->coords, &D_80105680_shared_board[playerNo],
+                          &player->player_obj->coords, arg1);
+}
+
+// A fork's arrows, 18 out from the player towards each way.
+RECOMP_PATCH void func_800D7568_shared_board(UnkBoard2* arg0, Vec* arg1, Vec* arg2, f32 arg3) {
+    Vec dir;
+
+    MBVecDirGet(arg1, arg2, &dir);
+    HuVecCopy3F(&arg0->obj->rot, &dir);
+    HuVecMulScalar(&dir, arg3 * combined_board_scale(), &dir);
+    HuVecAdd(&arg0->obj->coords, &dir, arg1);
+}
+
+// The board camera looks at a point 10 over what it follows (a player's middle).
+extern Vec D_8010125C_shared_board;
+extern Vec2f D_801049F0_shared_board;
+extern f32 D_8010341C_shared_board;
+extern f32 D_80101250_shared_board;
+u16 MBBackPosClamp_000FA6E4(Vec2f* arg0, f32 arg1);
+
+RECOMP_PATCH u16 MBCameraPos3DSet(Vec* arg0) {
+    Vec at;
+    f32 halfW;
+    f32 halfH;
+
+    D_8010125C_shared_board.x = arg0->x;
+    D_8010125C_shared_board.y = arg0->y;
+    D_8010125C_shared_board.z = arg0->z;
+
+    HuVecCopyXYZ(&at, arg0->x, arg0->y + 10.0f * combined_board_scale(), arg0->z);
+    Hu3DCam3DToScreen(0, &at, &D_801049F0_shared_board);
+
+    halfW = 320.0f / (2.0f * D_8010341C_shared_board);
+    D_801049F0_shared_board.x += halfW - (halfW / D_80101250_shared_board);
+    halfH = 240.0f / (2.0f * D_8010341C_shared_board);
+    D_801049F0_shared_board.y += halfH - (halfH / D_80101250_shared_board);
+
+    return MBBackPosClamp_000FA6E4(&D_801049F0_shared_board, D_8010341C_shared_board);
+}
+
+// The coins a player gets or pays, shown 30 over the player (MBCoinChangeCreate; MBCoinChangeStatusCreate's are at
+// the player's status): on an MP1 board at the player's middle. The number's maker places it and its process keeps it
+// there for its first frames; both are MP3's at 30, so the maker's place is put right after it and the process's
+// replaced.
+extern f32 D_80100F00_shared_board[4][2];
+extern s16 D_80102C20_shared_board[4];
+extern u8 D_80102C48_shared_board;
+void func_800E1934_shared_board_000F5554(s32 arg0, s32 arg1);
+void MBCoinChangeKill_000F5448(s32 arg0);
+
+static void coin_change_at(s32 player, f32 pos2d[2]) {
+    Vec pos;
+
+    pos.x = GwPlayer[player].player_obj->coords.x;
+    pos.y = GwPlayer[player].player_obj->coords.y + 30.0f * combined_board_scale();
+    pos.z = GwPlayer[player].player_obj->coords.z;
+    MBCamera3Dto2D(&pos, pos2d);
+}
+
+RECOMP_PATCH void MBCoinChangeCreate(s32 player, s32 coins) {
+    f32 pos2d[2];
+    s32 made = D_80102C20_shared_board[player] == -1;
+
+    D_80102C48_shared_board = 1;
+    func_800E1934_shared_board_000F5554(player, coins);
+    if (made && D_80102C20_shared_board[player] != -1) {
+        coin_change_at(player, pos2d);
+        func_80054904_main(D_80102C20_shared_board[player], 0, pos2d[0], pos2d[1]);
+    }
+}
+
+RECOMP_PATCH void func_800E1450_shared_board_000F5070(omObjData* arg0) {
+    f32 pos2d[2];
+    s32 i;
+
+    if (D_80102C48_shared_board != 0) {
+        coin_change_at(arg0->work[3], pos2d);
+    } else {
+        pos2d[0] = D_80100F00_shared_board[arg0->work[3]][0];
+        pos2d[1] = D_80100F00_shared_board[arg0->work[3]][1];
+    }
+
+    if (arg0->work[0] < 10) {
+        if (arg0->rot.x > 0.0f) {
+            arg0->trans.y -= 1.5f;
+        } else {
+            arg0->trans.y += 1.5f;
+        }
+        func_80054904_main(D_80102C20_shared_board[arg0->work[3]], 0, pos2d[0], (pos2d[1] + arg0->trans.y));
+    } else if (arg0->work[0] >= 0x18U) {
+        arg0->scale.x += 0.4f;
+        arg0->scale.y -= 0.3f;
+        if (arg0->scale.x < 0.0f) {
+            arg0->scale.x = 0.0f;
+        }
+        if (arg0->scale.y < 0.0f) {
+            arg0->scale.y = 0.0f;
+        }
+        for (i = 1; i < arg0->work[1]; i++) {
+            HuSprScaleSet(D_80102C20_shared_board[arg0->work[3]], i, arg0->scale.x, arg0->scale.y);
+        }
+    } else if (arg0->work[0] >= 22) {
+        arg0->scale.y -= 0.3f;
+        if (arg0->scale.y < 0.0f) {
+            arg0->scale.y = 0.0f;
+        }
+        for (i = 1; i < arg0->work[1]; i++) {
+            HuSprScaleSet(D_80102C20_shared_board[arg0->work[3]], i, arg0->scale.x, arg0->scale.y);
+        }
+    }
+
+    if (arg0->work[0] >= 30) {
+        MBCoinChangeKill_000F5448(arg0->work[3]);
+        return;
+    }
+    arg0->work[0]++;
+}

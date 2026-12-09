@@ -243,6 +243,14 @@ RECOMP_PATCH u16 func_8000B108_main(s32 arg0, s32 arg1) {
 // camera inside it, and its insides filled the opening as big flat red blocks. On a guest board the guide's camera
 // stands back by the board's scale over MP3's, which draws MP3's picture; MP3's own boards are as they were.
 #define MP3_BACK_SCALE 0.1f
+
+// How much bigger than MP3's the board this party plays is drawn: MBBackMdlScaleGet over MP3's 0.1 on a guest board (10
+// on MP1's, 1 on MP2's), 1 on MP3's own. A size or distance MP3 wrote for its 0.1 (the dice block, the guide's camera)
+// is multiplied by it (mp3-patches/board_scale.c).
+f32 combined_board_scale(void) {
+    return guest_board() != NULL ? MBBackMdlScaleGet() / MP3_BACK_SCALE : 1.0f;
+}
+
 extern Vec D_80102D60_shared_board; // the guide camera's eye, where it looks, its up, its viewport
 extern Vec D_80102D6C_shared_board;
 extern Vec D_80102D78_shared_board;
@@ -251,7 +259,7 @@ extern Vec D_80102D90_shared_board;
 
 // (A static of F5E80.c's, whose name the symbols give with its ROM address.)
 RECOMP_PATCH void MBGuideCameraCreate_000F9960(void) {
-    f32 k = guest_board() != NULL ? MBBackMdlScaleGet() / MP3_BACK_SCALE : 1.0f;
+    f32 k = combined_board_scale();
     Vec eye, at;
 
     eye.x = D_80102D60_shared_board.x * k;

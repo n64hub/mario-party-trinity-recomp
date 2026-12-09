@@ -111,7 +111,12 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   MP2's boards, 1.0 on MP1's, whose world is ten times as big. That is right for models on the board, but MP3's guide
   Toad (`MBGuideCreate`: the party's opening, the Star's map) is a board model in a camera of its own, made for 0.1. On
   a guest board its camera (`MBGuideCameraCreate`) stands back by the board's scale over 0.1. A model of MP3's put in a
-  camera other than the board's needs the same.
+  camera other than the board's needs the same. Sizes and distances MP3 wrote as numbers for 0.1 are ten times too
+  small on MP1's boards too: `combined_board_scale()` (10 on MP1's, 1 on MP2's and MP3's own) multiplies them, in
+  `mp3-patches/board_scale.c`: the dice block's size and height over the player, the hop that hits it, players sharing
+  a space standing apart (`MBPlayerPosFixSet`), a fork's arrows, the point the board camera looks at
+  (`MBCameraPos3DSet`) and the coins number over a player (`MBCoinChangeCreate`). A new piece of MP3's on a guest board
+  with a number for a size or distance multiplies it the same way.
 - **The party's opening.** MP3's (overlay `opboard`: the Millennium Star's welcome and the dice for the turn order,
   over the host's background and badge, which it loads by the board's number) gives way to the guest game's own,
   played in that game while MP3's screen stays black, as its scenes are (A board's own scenes, below): MP1's overlay
