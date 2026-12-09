@@ -265,7 +265,8 @@ tolls in bytes 12 and 13 and its star's island in byte 14, Pirate Land its Thwom
 Wario's Battle Canyon its cannons' targets in byte 16, Space Land its speed traps in bytes 12 and 13 and its beam's
 countdown in byte 14, Mystery Land its cursed players in byte 12 (a bit each), Horror Land its time in byte 12 and its Whomps' ways in
 byte 13, Luigi's Engine Room which colour of its doors is shut in byte 16's bit 0, Bowser's Magma Mountain its eruption in
-byte 16 (the lander's turns left until the spaces are blue again in bits 0-1, the lander in bits 2-3). An MP1 board keeps its Event Block's space (plus one) in
+byte 16 (the lander's turns left until the spaces are blue again in bits 0-1, the lander in bits 2-3),
+Mario's Rainbow Castle who stands at its top in byte 14 (bit 0, Bowser). An MP1 board keeps its Event Block's space (plus one) in
 bytes 6 and 7 and the party's MP1 options in byte 8. Byte 17, the last, is which board the party plays
 (`GUEST_SAVE_BYTE`): `MB1_SaveInit` writes it at a new party's start (0x80 with the guest's number, 0x80 alone for
 Chilly itself), and `guest_board()` plays the board it names, so a party resumed after the program restarts is on its
@@ -489,6 +490,23 @@ scene 0x5B, his Roulette of Fate) are MP1's own, played in MP1 (above).
   picks the Bowser Course (path 6, past Bowser's visit) or the other (path 7). Without MP1 there to play it, one or
   the other at even odds with MP1's words.
 
+### Mario's Rainbow Castle
+
+Its own events, as in MP1. They say nothing but at the top, in MP3's star event or MP1's Bowser. Every way up the
+board ends at the castle's top (space 60), its one Star's place, where Toad or Bowser stands (byte 14). Its forks
+(spaces 61 and 62) are MP3's, read from MP1's (`is_split` knows MP1's shape as well as MP2's). Its Chance Time spaces
+(14 and 52), its Boo (59) and its Koopa at the start (passing 63) are MP1's own, played in MP1 (above).
+
+- **The castle's top** (`MrcTop`): passing space 60, the player rides the lift up to the stand (MP1's hidden spaces 3
+  and 4). With Toad there, the Star is MP3's star event (20 coins); with Bowser, it is his visit, MP1's own scene 0x57
+  (40 coins, all the player has where that is fewer). Either way Toad and Bowser then trade places, and Lakitu carries
+  the player down to the start (space 58), where the walk goes on. A Star bought asks for MP3's next-star show (the
+  board's exit, held in `D_80105664_shared_board` and `D_800D530C_main`): `MrcTop` holds it until Lakitu has set the
+  player down, so the show plays after the ride, its board reloaded (setup's trace 13 twice), and points at the top
+  again, Bowser there now. MP1 shows no such show: its one star place never moves.
+- **The swap** (`mrc_happening`): on a ? space, Toad and Bowser trade places, each spinning away and back in as MP1's
+  scene 0x56 does, with the Star's figure going and coming with Toad.
+
 ## Board select
 
 Board select has a page for each game, MP1's first, flipped with L and R, and a window over the picture naming the
@@ -516,7 +534,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 
 | Variable | Effect |
 |---|---|
-| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it): `mp2-western-land` (1), `mp1-dk-jungle-adventure` (2), `mp1-peachs-birthday-cake` (3), `mp1-yoshis-tropical-island` (4), `mp2-pirate-land` (5) `mp1-warios-battle-canyon` (6), `mp2-space-land` (7), `mp2-mystery-land` (8) `mp2-horror-land` (9), `mp1-luigis-engine-room` (10) or `mp1-bowsers-magma-mountain` (11). |
+| `COMBINED_BOARD=mp2-western-land` | That guest board for every party (board select can't change it): `mp2-western-land` (1), `mp1-dk-jungle-adventure` (2), `mp1-peachs-birthday-cake` (3), `mp1-yoshis-tropical-island` (4), `mp2-pirate-land` (5) `mp1-warios-battle-canyon` (6), `mp2-space-land` (7), `mp2-mystery-land` (8) `mp2-horror-land` (9), `mp1-luigis-engine-room` (10) `mp1-bowsers-magma-mountain` (11) or `mp1-marios-rainbow-castle` (12). |
 | `COMBINED_BOARD_START=<space>` | Every player starts one space before that space. |
 | `COMBINED_BOARD_KEY=1` | Everyone starts holding a Skeleton Key. |
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |
@@ -528,7 +546,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus`, `nokoopa` and `noboo`, separated by spaces (`-event` turns the Event Block off). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing on an MP1 board, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_MP1_BLOCK=plus` | Every plain roll on an MP1 board that block, where the options have it: `plus`, `minus`, `speed`, `slow` or `warp`. |
-| `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr (27 an MP1 ! or Bowser space, 30 the Event Block hidden, 31 found, 32 a dice block rolled, 33 done, 34 the Event Block's Boo where MP1's own can't play, MP3's stand-in: player, rival, coins; 40 a scene in `guest_scene`; on Pirate Land 41 a Thwomp: its fork, the coins asked, the player's coins, then its fork, the answer (0 paid), the toll, and its space, -1 and whether it stood when it goes; 42 Sushi's ride: its space, the ride times 1000 plus the fee, the distance to its shore, then the space it put the player on; 43 a cannon: which, the players hit, the start; 44 a ? space: the space, the board's own it plays, the player; on an MP2 board 45 the fake Toad (Multiplying Toads, above); 46 an MP1 Boo place; 47 an MP1 board's Koopa at the start, 48 its Bowser's visit, 49 its Boo Bell: A board's own scenes, above; on Space Land 51 the countdown passed: its space, the passes left to fire (0: it fires), the player; 52 the beam: the players hit and those there without coins, then the players hit and the coins after; 53 the Patrol: its space, its trap, the coins, then its space, its trap, the answer; 54 the police car: the space landed on, the route (the road times 2 plus its trap), the player, then where it let the riders off, the riders, the trap; 55 a rider picked up: the player, the space, the step; 56 the hub's fork: its space, the way taken, the computer's way; on Mystery Land 57 a warp: the space it leaves, the zone, its warp space, then the space landed on, its path and place; 58 the curse: the shrine, the players cursed already (a bit each), the coins, then the shrine, the answer, the target (-1 none); 59 a cursed player's turn start: the player, the cursed players; 60 the UFO: the relic, the coins, then the relic, the space it set them down on and whether the ride went wrong; on Horror Land 61 the time turning: its space (-3 at a round's end), the time before, the time after (the space's time alone when nothing turns); 62 a Whomp: its fork, the way blocked, its two ways (the first times 65536 plus the second), then its fork, the answer (0 paid), the coins after; 63 a Whomp moved by a pass: its space, the Whomp, the Whomps' byte after; 64 Mr. I: its space, the coins, the fee, then its space, the space it set the player down on, the space they are on; 65 the Mansion: its door, whether it is night, the coins, then its door, the answer, the time after; 66 the dance: its space, the coins, then its space, the answer, the time after; 67 Big Boo: his statue, whether it is night, the coins, then his statue, the choice (0 coins, 1 Stars, -1 none), the coins or Stars taken; 68 a Boo space without the Boo: its space, whether it is night, 0 from MP3's Boo event, 1 from MP2's hint; 69 a ? space: its space, the time, the player; on Luigi's Engine Room 70 the doors turned over: why (0 the round's start, 1 a ? space, 2 paid), the colour shut, the space; 71 a door way: space, colour shut, path (-2 picked); 72 the pipe: space, player, where it comes up; 73 a door switch: space, coins, answer; 74 the steam: space, player, where it lands; on Bowser's Magma Mountain 80 a ?
+| `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr (27 an MP1 ! or Bowser space, 30 the Event Block hidden, 31 found, 32 a dice block rolled, 33 done, 34 the Event Block's Boo where MP1's own can't play, MP3's stand-in: player, rival, coins; 40 a scene in `guest_scene`; on Pirate Land 41 a Thwomp: its fork, the coins asked, the player's coins, then its fork, the answer (0 paid), the toll, and its space, -1 and whether it stood when it goes; 42 Sushi's ride: its space, the ride times 1000 plus the fee, the distance to its shore, then the space it put the player on; 43 a cannon: which, the players hit, the start; 44 a ? space: the space, the board's own it plays, the player; on an MP2 board 45 the fake Toad (Multiplying Toads, above); 46 an MP1 Boo place; 47 an MP1 board's Koopa at the start, 48 its Bowser's visit, 49 its Boo Bell: A board's own scenes, above; on Space Land 51 the countdown passed: its space, the passes left to fire (0: it fires), the player; 52 the beam: the players hit and those there without coins, then the players hit and the coins after; 53 the Patrol: its space, its trap, the coins, then its space, its trap, the answer; 54 the police car: the space landed on, the route (the road times 2 plus its trap), the player, then where it let the riders off, the riders, the trap; 55 a rider picked up: the player, the space, the step; 56 the hub's fork: its space, the way taken, the computer's way; on Mystery Land 57 a warp: the space it leaves, the zone, its warp space, then the space landed on, its path and place; 58 the curse: the shrine, the players cursed already (a bit each), the coins, then the shrine, the answer, the target (-1 none); 59 a cursed player's turn start: the player, the cursed players; 60 the UFO: the relic, the coins, then the relic, the space it set them down on and whether the ride went wrong; on Horror Land 61 the time turning: its space (-3 at a round's end), the time before, the time after (the space's time alone when nothing turns); 62 a Whomp: its fork, the way blocked, its two ways (the first times 65536 plus the second), then its fork, the answer (0 paid), the coins after; 63 a Whomp moved by a pass: its space, the Whomp, the Whomps' byte after; 64 Mr. I: its space, the coins, the fee, then its space, the space it set the player down on, the space they are on; 65 the Mansion: its door, whether it is night, the coins, then its door, the answer, the time after; 66 the dance: its space, the coins, then its space, the answer, the time after; 67 Big Boo: his statue, whether it is night, the coins, then his statue, the choice (0 coins, 1 Stars, -1 none), the coins or Stars taken; 68 a Boo space without the Boo: its space, whether it is night, 0 from MP3's Boo event, 1 from MP2's hint; 69 a ? space: its space, the time, the player; on Luigi's Engine Room 70 the doors turned over: why (0 the round's start, 1 a ? space, 2 paid), the colour shut, the space; 71 a door way: space, colour shut, path (-2 picked); 72 the pipe: space, player, where it comes up; 73 a door switch: space, coins, answer; 74 the steam: space, player, where it lands; on Mario's Rainbow Castle 75 the castle's top: its space, Bowser there (1) or Toad (0), the coins, then the same after the visit; 76 Toad and Bowser trading places: its space, Bowser there before, whether it is shown; on Bowser's Magma Mountain 80 a ?
 space: its space, the player, the eruption's byte (16); 81 the eruption: the lander, the byte after; 82 its turn
 counted down: the player, the byte after; 83 a roulette fork: its space, the way (0 or 1), what MP1's roulette
 returned (0x800 won, 0 not played); 84 the road roulette: its space, the way (1 the other, 0 the Bowser Course), what
@@ -545,7 +563,7 @@ with the coins to plant, `COMBINED_BOARD_START=81` to the lottery and `COMBINED_
 to the doors' forks, and `COMBINED_BOARD_START=61` with `COMBINED_BOARD_HAPPEN=1` among the steam's ? spaces. On
 Bowser's Magma Mountain, `COMBINED_BOARD_START=1` with `COMBINED_BOARD_HAPPEN=1` brings them to a ? space's eruption,
 `COMBINED_BOARD_START=73` (or 75, 77) with `COMBINED_BOARD_COINS=1` to a roulette fork, `COMBINED_BOARD_START=81` to the
-road roulette and `COMBINED_BOARD_START=71` to Bowser's visit. The board's load names its Boos', banks' and shops' spaces on
+road roulette and `COMBINED_BOARD_START=71` to Bowser's visit. On Mario's Rainbow Castle, `COMBINED_BOARD_START=60` with `COMBINED_BOARD_COINS=1` brings them to the castle's top, where the first to buy the Star leaves Bowser for the next, and `COMBINED_BOARD_START=50` with `COMBINED_BOARD_HAPPEN=1` swaps Toad and Bowser at the ? space at 50; Lakitu's ride down from the top passes Koopa at the start (63). The board's load names its Boos', banks' and shops' spaces on
 stderr: `COMBINED_BOARD_START=175` with `COMBINED_BOARD_COINS=1` brings Western Land's players to its first Boo.
 In MP2's Chance Time a human player walks under the blocks with the stick and hits them in any order, so a test's
 keys must walk both ways (the keyboard's stick is WASD): A alone stops the first block and leaves the others spinning.
@@ -557,12 +575,12 @@ start is passed from `COMBINED_BOARD_START=121` on DK's, `COMBINED_BOARD_START=8
 on Yoshi's, `COMBINED_BOARD_START=88` on Wario's, `COMBINED_BOARD_START=94` on Luigi's and `COMBINED_BOARD_START=72` on
 Magma Mountain's, and Bowser's visit from `COMBINED_BOARD_START=130` on DK's,
 `COMBINED_BOARD_START=85` on Peach's (the lottery's detour), `COMBINED_BOARD_START=74` on Yoshi's (the island the star
-isn't on at the start) `COMBINED_BOARD_START=94` on Wario's (Bowser's cannon) and `COMBINED_BOARD_START=96` on Luigi's. A test gives the CPU players a Boo Bell by
+isn't on at the start), `COMBINED_BOARD_START=94` on Wario's (Bowser's cannon), `COMBINED_BOARD_START=96` on Luigi's and `COMBINED_BOARD_START=50` with `COMBINED_BOARD_HAPPEN=1` on Mario's (the swap leaves Bowser at the top). A test gives the CPU players a Boo Bell by
 writing 11 (MP3's Boo Bell) into their first item slot once the board is up (`GwPlayer[i]` at 0x800D1108 + i * 0x38,
 its items at 0x18). A plan waits for
 MP1's scene by its overlay at 0x800F09F4 (0x01 Chance Time, 0x46 the Bowser space, 0x65 Boo, 0x60 Koopa, 0x45 Bowser,
-0x5F Koopa at the start, 0x48, 0x49, 0x4F, 0x53, 0x54 and 0x5B Bowser's visits on DK's, Peach's, Yoshi's, Wario's, Luigi's
-and Magma Mountain's boards, 0x59 and 0x5A Magma Mountain's roulettes);
+0x5F Koopa at the start, 0x48, 0x49, 0x4F, 0x53, 0x54, 0x5B and 0x57 Bowser's visits on DK's, Peach's, Yoshi's, Wario's, Luigi's,
+Magma Mountain's and Mario's boards, 0x59 and 0x5A Magma Mountain's roulettes);
 Bowser's minigame stops at its explanation (0x6F) for Start twice, and MP1's Chance Time blocks, as MP2's, are hit by
 walking under them. On an MP1 board the party's setup asks MP1's options after Bonus: the plan steps down to OK and
 presses A (`docs/menus.md`).

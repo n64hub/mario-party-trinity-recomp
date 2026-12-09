@@ -20,8 +20,9 @@
 //   COMBINED_BOARD   a guest board for every new party, for a test: its name (mp2-western-land,
 //                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island,
 //                    mp2-pirate-land, mp1-warios-battle-canyon, mp2-space-land, mp2-mystery-land,
-//                    mp2-horror-land, mp1-luigis-engine-room, mp1-bowsers-magma-mountain) or its number (1 to
-//                    11); a party resumed from a save plays the board it saved (mp3-patches/boards.c's
+//                    mp2-horror-land, mp1-luigis-engine-room, mp1-bowsers-magma-mountain,
+//                    mp1-marios-rainbow-castle) or its number (1 to 12); a party resumed from a save plays the
+//                    board it saved (mp3-patches/boards.c's
 //                    GUEST_SAVE_BYTE)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
@@ -192,6 +193,14 @@ namespace {
           0x2298, 0x22A8, 7, 0x2B70, 1, 0, 0, 0, 0, 0,
           0x800F84FC, 0x800F84C8, 0, 0, 0xFFFF,
           { 0, 0 }, { 0, 0 }, { 0, 0 } },
+        // MP1's overlay 0x3B. Its event tables: its spaces', its Koopa's and its Boo's. Its one star is at the castle's
+        // top (space 60, where its spaces' table runs its routine), with Toad's or Bowser's stand beside it (space 2).
+        // Its Boo stands where its overlay draws it (D_800F7FA8). It has no bank or shop, as no MP1 board has.
+        { "mp1-marios-rainbow-castle", G_MP1, 0x24FA80, 0x800F65E0, 74, 47,
+          { { 0x0690, 0x0698 }, { 0x06AC, 0x06B4 }, { 0x06C8, 0x06D0 }, { 0, 0 } },
+          0, 0, 1, 0x19C8, 1, 0, 0, 0, 0, 0,
+          0, 0x800F7E60, 0, 0, 0xFFFF,
+          { 0, 0 }, { 0, 0 }, { 0, 0 }, { 60 }, { 2 } },
     };
     constexpr int board_count = sizeof(boards) / sizeof(boards[0]);
 
@@ -417,15 +426,17 @@ namespace {
         return true;
     }
 
-    // A fork (MP2's): the player's choice of two paths, li a1,left at +0xE8, li a1,right at +0xEC, before the jal.
+    // A fork: the player's choice of two paths, li a1,left and li a1,right before the jal that sets the next path: MP2's
+    // at +0xE8 and +0xEC; MP1's (Mario's Rainbow Castle's) at +0xD8 and +0xDC, the first in a j's delay slot.
     bool is_split(const Guest& g, uint32_t at, int16_t& left, int16_t& right) {
         auto word = [&](uint32_t a) { return ::word(g, a); };
-        if (g.game != combined_roms::MP2) return false; // MP1's are of another shape, read when a board of it has one
-        const uint32_t l = word(at + 0xE8), r = word(at + 0xEC);
+        const uint32_t pick = g.game == combined_roms::MP2 ? 0xE8 : 0xD8;
+        const uint32_t l = word(at + pick), r = word(at + pick + 4);
         if (word(at) != 0x27BDFFD8 || word(at + 0x14) != 0x2404FFFF || word(at + 0x18) != 0x2405FFFF ||
-            (l >> 16) != 0x2405 || (r >> 16) != 0x2405 || (word(at + 0xF0) >> 26) != 3) {
+            (l >> 16) != 0x2405 || (r >> 16) != 0x2405 || (word(at + pick + 8) >> 26) != 3) {
             return false;
         }
+        if (g.game != combined_roms::MP2 && (word(at + pick - 4) >> 26) != 2) return false;
         left = (int16_t)(l & 0xFFFF);
         right = (int16_t)(r & 0xFFFF);
         return true;

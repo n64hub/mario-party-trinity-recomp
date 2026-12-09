@@ -1118,15 +1118,18 @@ static void GuestMp1BooBell(void) {
 }
 
 // MP1's Bowser's visits, as a player passes his place (DK's, its space 130; Peach's, 85 on the lottery's detour; Yoshi's,
-// the island's place the star isn't at, YtiPlace; Wario's, his cannon at 94, WbcBowser; Luigi's, its space 96): MP1's
-// own scene of each (its overlay 0x48, 0x49, 0x4F, 0x53 or 0x54), played in MP1 (mp3-patches/chance_time.c), MP1's way: he takes 10 coins (DK's),
-// 20 (Peach's and Wario's) or 30 (Yoshi's), all of them where the player has fewer, none where none. Nothing where MP1 isn't there. Traced (48: the space, the player, the
+// the island's place the star isn't at, YtiPlace; Wario's, his cannon at 94, WbcBowser; Luigi's, its space 96;
+// Mario's castle's top while he stands there, MrcTop): MP1's own scene of each (its overlay 0x48, 0x49, 0x4F, 0x53,
+// 0x54 or 0x57), played in MP1 (mp3-patches/chance_time.c), MP1's way: he takes 10 coins (DK's), 20 (Peach's,
+// Wario's and Luigi's), 30 (Yoshi's) or 40 (Mario's), all of them where the player has fewer, none where none.
+// Nothing where MP1 isn't there. Traced (48: the space, the player, the
 // scene << 12 | what it returned).
 #define MP1_SCENE_BOWSER_DK 0x48
 #define MP1_SCENE_BOWSER_PEACH 0x49
 #define MP1_SCENE_BOWSER_YOSHI 0x4F
 #define MP1_SCENE_BOWSER_WARIO 0x53
 #define MP1_SCENE_BOWSER_LUIGI 0x54
+#define MP1_SCENE_BOWSER_MARIO 0x57
 
 static void mp1_bowser_visit(s32 scene) {
     s32 p = GwSystem.current_player_index;
@@ -6658,6 +6661,260 @@ static void horror_land_setup(GuestBoard* g) {
         (hl_mri != NULL) << 2 | (hl_big_boo != NULL) << 3);
 }
 
+// ---- Mario's Rainbow Castle's own (MP1's overlay 0x3B at 0x24FA80, its board's): its one star at the castle's top,
+// where Toad sells it, or Bowser stands in his place and takes 40 coins. A player passing the top's space (60) rides
+// the lift up to the top (its hidden spaces 3 and 4), meets whoever is there, and Lakitu flies them down to the start
+// (58), where their walk goes on (path 8). Every visit to the top, and every ? space (MP1's overlay 0x56), swaps Toad
+// and Bowser. MP1's as MP3 code on MP3's rules. Its Koopa (a coin bonus at the start, GuestMp1Koopa), its Boo and
+// Bowser at the top (MP1's overlay 0x57, mp1_bowser_visit) are MP1's own. Toad is the star's guide MP3 puts at his stand
+// (MB1_StarGuideCreate's), hidden while Bowser is there.
+#define MARIO_CASTLE 12 // its boards[] number (src/boards.cpp)
+#define MRC_UNIT 5.0f
+// Who is at the top: 1 Bowser, MP1's GwCommon 0x54, which starts at 0 (Toad). Kept in boardData (cleared at the
+// party's start; Chilly uses [0] to [3], Western Land [16], DK [17]).
+#define MRC_BOWSER (GwSystem.boardData.bytes[14] & 1)
+#define MRC_TOP 60       // the top's space, its event's
+#define MRC_STAND 2      // Toad's or Bowser's stand at the top (D_800F8438's place)
+#define MRC_LIFT 3       // the lift's foot (model 0x12, D_800F8430)
+#define MRC_SPOT 4       // where the lift stops, the player's place at the top
+#define MRC_START 58     // where Lakitu sets them down
+#define MRC_DOWN_PATH 8  // the start's path (58, 63), the walk's after that
+#define MRC_LIFT_FRAMES 40 // MP1's
+#define MRC_JUMP_SOUND 0xB2
+#define MRC_LAND_SOUND 0xAC
+
+// The board's exit MP3's star event asks for when a Star is bought, for the next star's show (the board's event 4):
+// func_800EDA58_shared_board's 8 in D_80105664_shared_board (func_800FF7C4_shared_board's), and func_800FF7F0's
+// D_800D530C_main. The board's watcher (func_800F93A4_shared_board) leaves at the next frame where either is set.
+extern u16 D_800D530C_main;
+extern s16 D_80105664_shared_board;
+
+static Object* mrc_bowser;
+static Object* mrc_lift;
+static Object* mrc_lakitu;
+
+void MBVecRotateY(Vec* dir, f32 degrees);
+
+// A board object's rot is the way it faces (MBVecDirGet(a, b): from a to b), not angles: Toad or Bowser faces the
+// player at the top.
+static void mrc_face(Object* o) {
+    MBVecDirGet(&o->coords, wl_space(MRC_SPOT), &o->rot);
+}
+
+// Toad or Bowser at the stand, by who is there now.
+static void mrc_stand_set(void) {
+    if (D_8011FA70_ChillyWaters != NULL) {
+        if (MRC_BOWSER) {
+            MBModelDispOff(D_8011FA70_ChillyWaters);
+        } else {
+            MBModelDispOn(D_8011FA70_ChillyWaters);
+        }
+    }
+    if (mrc_bowser != NULL) {
+        if (MRC_BOWSER) {
+            MBModelDispOn(mrc_bowser);
+        } else {
+            MBModelDispOff(mrc_bowser);
+        }
+    }
+}
+
+// The swap: the one at the stand spins away and the other spins in (MP1's turntable, its overlay 0x56). The camera is
+// on the stand where shown; else the swap is only made (after Bowser's own scene, which shows it in MP1).
+static void mrc_swap(s32 shown) {
+    Object* out = MRC_BOWSER ? mrc_bowser : D_8011FA70_ChillyWaters;
+    Object* in = MRC_BOWSER ? D_8011FA70_ChillyWaters : mrc_bowser;
+    Vec out_scale;
+    Vec in_scale;
+    s32 k;
+
+    combined_board_trace(76, MBMasuCurGet(), MRC_BOWSER, shown);
+    if (!shown || out == NULL || in == NULL) {
+        GwSystem.boardData.bytes[14] ^= 1;
+        mrc_stand_set();
+        return;
+    }
+    wl_fade_out();
+    MBCameraFocusModeSet(4);
+    MBCameraFocusVecSet(wl_space(MRC_STAND));
+    MBCameraPos3DSet(wl_space(MRC_STAND));
+    HuPrcSleep(5);
+    wl_fade_in();
+    HuPrcSleep(20);
+    HuVecCopy3F(&out_scale, &out->scale);
+    HuVecCopy3F(&in_scale, &in->scale);
+    HuAudFXPlay(MRC_JUMP_SOUND);
+    for (k = 1; k <= 30; k++) {
+        f32 s = 1.0f - k / 30.0f;
+
+        MBVecRotateY(&out->rot, k * 1.5f);
+        out->scale.x = out_scale.x * s;
+        out->scale.y = out_scale.y * s;
+        out->scale.z = out_scale.z * s;
+        HuPrcVSleep();
+    }
+    GwSystem.boardData.bytes[14] ^= 1;
+    mrc_stand_set();
+    HuVecCopy3F(&out->scale, &out_scale);
+    mrc_face(out);
+    for (k = 1; k <= 30; k++) {
+        f32 s = k / 30.0f;
+
+        MBVecRotateY(&in->rot, (31 - k) * 1.5f);
+        in->scale.x = in_scale.x * s;
+        in->scale.y = in_scale.y * s;
+        in->scale.z = in_scale.z * s;
+        HuPrcVSleep();
+    }
+    HuVecCopy3F(&in->scale, &in_scale);
+    mrc_face(in);
+    HuAudFXPlay(MRC_LAND_SOUND);
+    HuPrcSleep(30);
+}
+
+// Lakitu's ride down from the top to the start, the player under him, and the walk on from there (path 8).
+static void mrc_ride_down(void) {
+    s32 cur = GwSystem.current_player_index;
+    Object* o = GwPlayer[cur].player_obj;
+    Vec from;
+    Vec above;
+    Vec* to = wl_space(MRC_START);
+    s32 k;
+
+    HuVecCopy3F(&from, &o->coords);
+    if (mrc_lakitu != NULL) {
+        HuVecCopy3F(&mrc_lakitu->coords, &from);
+        mrc_lakitu->coords.y += 120.0f * MRC_UNIT;
+        MBModelDispOn(mrc_lakitu);
+        HuVecCopy3F(&above, &from);
+        above.y += 25.0f * MRC_UNIT;
+        wl_jump(mrc_lakitu, &above, 25, 0.0f);
+    }
+    HuAudFXPlay(MRC_JUMP_SOUND);
+    for (k = 1; k <= 20; k++) {
+        o->coords.y = from.y + k * 4.0f * MRC_UNIT;
+        if (mrc_lakitu != NULL) {
+            HuVecCopy3F(&mrc_lakitu->coords, &o->coords);
+            mrc_lakitu->coords.y += 25.0f * MRC_UNIT;
+        }
+        HuPrcVSleep();
+    }
+    wl_fade_out();
+    if (mrc_lift != NULL) {
+        HuVecCopy3F(&mrc_lift->coords, wl_space(MRC_LIFT));
+    }
+    MBCameraFocusModeSet(4);
+    MBCameraFocusVecSet(to);
+    MBCameraPos3DSet(to);
+    HuPrcSleep(5);
+    wl_fade_in();
+    for (k = 0; k <= 40; k++) {
+        f32 t = k / 40.0f;
+
+        o->coords.x = to->x;
+        o->coords.y = to->y + (1.0f - t) * 150.0f * MRC_UNIT;
+        o->coords.z = to->z;
+        if (mrc_lakitu != NULL) {
+            HuVecCopy3F(&mrc_lakitu->coords, &o->coords);
+            mrc_lakitu->coords.y += 25.0f * MRC_UNIT;
+        }
+        HuPrcVSleep();
+    }
+    HuAudFXPlay(MRC_LAND_SOUND);
+    if (mrc_lakitu != NULL) {
+        for (k = 1; k <= 20; k++) {
+            mrc_lakitu->coords.y += 8.0f * MRC_UNIT;
+            HuPrcVSleep();
+        }
+        MBModelDispOff(mrc_lakitu);
+    }
+    MBMoveMasuSet(cur, MRC_DOWN_PATH, 0);
+    wl_fade_out();
+    wl_camera_back();
+    wl_fade_in();
+}
+
+// The top (space 60, passed): the lift up, then Toad's Star (MP3's, GuestStar) or Bowser's visit (MP1's own scene,
+// 0x57: 40 coins, all of them where the player has fewer), the two swapping after, and Lakitu's ride down to the start.
+static void MrcTop(void) {
+    s32 cur = GwSystem.current_player_index;
+    Object* o = GwPlayer[cur].player_obj;
+    s32 bowser = MRC_BOWSER;
+    Vec from;
+    Vec* foot = wl_space(MRC_LIFT);
+    Vec* top = wl_space(MRC_SPOT);
+    s32 k;
+
+    if (cur >= 4) {
+        return;
+    }
+    combined_board_trace(75, MBMasuCurGet(), bowser, GwPlayer[cur].coin);
+    HuAudFXPlay(MRC_JUMP_SOUND);
+    wl_jump(o, foot, 12, 10.0f * MRC_UNIT);
+    HuPrcSleep(10);
+    HuVecCopy3F(&from, &o->coords);
+    for (k = 1; k <= MRC_LIFT_FRAMES; k++) {
+        f32 t = (f32)k / MRC_LIFT_FRAMES;
+
+        o->coords.x = from.x + (top->x - from.x) * t;
+        o->coords.y = from.y + (top->y - from.y) * t;
+        o->coords.z = from.z + (top->z - from.z) * t;
+        if (mrc_lift != NULL) {
+            HuVecCopy3F(&mrc_lift->coords, &o->coords);
+        }
+        HuPrcVSleep();
+    }
+    MBVecDirGet(&o->coords, wl_space(MRC_STAND), &o->rot);
+    HuPrcSleep(15);
+    if (bowser) {
+        mp1_bowser_visit(MP1_SCENE_BOWSER_MARIO);
+        mrc_swap(0);
+        mrc_ride_down();
+    } else {
+        u16 leave;
+        s16 next;
+
+        GuestStar();
+        // A Star bought asks for the board's exit, which would end this event here, the player still at the top (its
+        // path's last space, with nothing after it). It waits for the swap and the ride down, as MP1's does (its
+        // top's scene, then 800F7774 back on the board), and the show follows from the start.
+        leave = D_800D530C_main;
+        next = D_80105664_shared_board;
+        D_800D530C_main = 0;
+        D_80105664_shared_board = -1;
+        mrc_swap(1);
+        mrc_ride_down();
+        D_800D530C_main = leave;
+        D_80105664_shared_board = next;
+    }
+    combined_board_trace(75, MBMasuCurGet(), MRC_BOWSER, GwPlayer[cur].coin);
+}
+
+// The swap (every ? space's, landed on), with no words, as MP1's.
+static void mrc_happening(void) {
+    mrc_swap(1);
+    wl_fade_out();
+    wl_camera_back();
+    wl_fade_in();
+}
+
+static void mario_castle_setup(GuestBoard* g) {
+    if ((mrc_lift = guest_model(0x12)) != NULL) {
+        HuVecCopy3F(&mrc_lift->coords, wl_space(MRC_LIFT));
+    }
+    if ((mrc_bowser = guest_model(0x3B)) != NULL) {
+        HuVecCopy3F(&mrc_bowser->coords, wl_space(MRC_STAND));
+        mrc_face(mrc_bowser);
+    }
+    if ((mrc_lakitu = guest_model(0x13)) != NULL) {
+        MBModelDispOff(mrc_lakitu);
+    }
+    mrc_stand_set();
+    guest_happening = mrc_happening;
+    combined_board_trace(13, MRC_BOWSER, mrc_lift != NULL, (mrc_bowser != NULL) | (mrc_lakitu != NULL) << 1 |
+        (D_8011FA70_ChillyWaters != NULL) << 2);
+}
+
 // The guest's own events that are ported, by the guest's routine's address: MP3's in their place.
 static void (*guest_own_event(u32 fn))(void) {
     if (guest_read == WESTERN_LAND) {
@@ -6752,6 +7009,16 @@ static void (*guest_own_event(u32 fn))(void) {
                 return HlBigBoo;
             case 0x8011081C:
                 return HlNoGhosts;
+        }
+    }
+    if (guest_read == MARIO_CASTLE) {
+        // Its forks and merges are MP3's (SPLIT, MERGE). Its ? spaces' (800F740C) are mrc_happening; 800F7774 (space
+        // 60, after the top's scene) is MrcTop's ride down; 800F7E94 (14 and 52) is its Chance Time spaces', MP1's own.
+        switch (fn) {
+            case 0x800F7430:
+                return MrcTop;
+            case 0x800F7E2C: // Koopa at the start (space 63)
+                return GuestMp1Koopa;
         }
     }
     if (guest_read == SPACE_LAND) {
@@ -7240,6 +7507,9 @@ static void guest_object_setup(GuestBoard* g) {
     }
     if (guest_read == HORROR_LAND) {
         horror_land_setup(g);
+    }
+    if (guest_read == MARIO_CASTLE) {
+        mario_castle_setup(g);
     }
     test_happen(g);
     test_start(g);

@@ -31,8 +31,8 @@ s32 combined_bowser_space(s32 player, s16* changes);
 __asm__(".globl combined_bowser_space\n combined_bowser_space = 0x8F000F60\n");
 
 // And MP1's: its scene overlay (0x01 Chance Time, 0x46 the Bowser space, 0x65 Boo, 0x60 the Event Block's Koopa,
-// 0x45 its Bowser, 0x5F Koopa at the start, 0x48, 0x49, 0x4F, 0x53, 0x54 and 0x5B Bowser's visits, 0x59 and 0x5A Bowser's
-// Magma Mountain's roulettes) played on the party's MP1 board, player as the one on the space, turns the party's
+// 0x45 its Bowser, 0x5F Koopa at the start, 0x48, 0x49, 0x4F, 0x53, 0x54, 0x5B and 0x57 Bowser's visits, 0x59 and 0x5A
+// Bowser's Magma Mountain's roulettes) played on the party's MP1 board, player as the one on the space, turns the party's
 // (current turn << 8 | its turns) with the times the start was passed << 16 (what Koopa's scene counts; a roulette
 // fork's index for 0x5A). 0 if it was not played (MP1 not there, or not an MP1 board), else 0x100, with 0x200 if the
 // Bowser space went on to Bowser's Chance Time, 0x400 with MP1's minigame number in the low byte if to his minigame,

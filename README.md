@@ -83,13 +83,18 @@ from the three games' own recomps, each at its own pin.
   Jungle Adventure is. Its eruption, which turns the blue spaces red for two of the lander's turns, is rebuilt as MP3
   code with MP1's text; its roulettes (the shortcuts for 10 coins and the road to the Bowser Course), its Chance Time
   and Bowser spaces, its Boo, its Koopa at the start and Bowser's Roulette of Fate are MP1's own scenes, played in MP1.
+- **MP1's Mario's Rainbow Castle as an MP3 board**, picked from board select's MP1 page, read from MP1's ROM as DK's
+  Jungle Adventure is. Its castle's top, where Toad sells the Star (MP3's star event) or Bowser visits before they trade
+  places and Lakitu carries the player down, and its ? spaces' swap of Toad and Bowser are rebuilt as MP3 code. Its
+  Chance Time, its Boo, its Koopa at the start and Bowser's visit at the top are MP1's own scenes, played
+  in MP1.
 
 ## Coming
 
 In no set order, and without dates:
 
 - Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, and MP1's voices and names.
-- MP2's other boards and MP1's, rebuilt in MP3 as Western Land, Pirate Land, Space Land, Mystery Land, Horror Land, DK's Jungle Adventure, Wario's Battle Canyon, Luigi's Engine Room and Bowser's Magma Mountain are.
+- MP2's other boards and MP1's, rebuilt in MP3 as Western Land, Pirate Land, Space Land, Mystery Land, Horror Land, DK's Jungle Adventure, Wario's Battle Canyon, Luigi's Engine Room, Bowser's Magma Mountain and Mario's Rainbow Castle are.
 - The guests' minigames in MP3's other minigame modes.
 - The game's own look, once the rest is in.
 - Online play across the games.
