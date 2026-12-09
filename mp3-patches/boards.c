@@ -763,6 +763,9 @@ event_list_entry* board_space_events(s16 space, s16 activation) {
 static s16 dist[0x200];
 static s16 queue[0x200];
 
+#define MAGMA_MOUNTAIN 11 // its boards[] number (src/boards.cpp)
+static s32 magma_next(s16 space, s16* out);
+
 static s32 next_spaces(s16 space, s16* out) {
     LinkData* link;
     GuestEvent* e;
@@ -792,7 +795,7 @@ static s32 next_spaces(s16 space, s16* out) {
                 out[1] = MBMasuLinkMasuIdGet(e->b, 0);
                 return 2;
             }
-            return 0;
+            return guest_read == MAGMA_MOUNTAIN ? magma_next(space, out) : 0;
         }
     }
     return 0;
@@ -833,11 +836,14 @@ static s32 distance(s16 from, s16 to) {
 // The computer's choice at a fork: the right path when it is the shorter way to the star.
 static s16 fork_left;
 static s16 fork_right;
+static s16 fork_left_at;
+static s16 fork_right_at;
 
 static s32 GuestForkRightIsShorter(void) {
     s16 star = mb1ev_StarMasu[GwSystem.star_spawn_indices[GwSystem.current_star_spawn]];
 
-    return distance(MBMasuLinkMasuIdGet(fork_right, 0), star) < distance(MBMasuLinkMasuIdGet(fork_left, 0), star);
+    return distance(MBMasuLinkMasuIdGet(fork_right, fork_right_at), star) <
+           distance(MBMasuLinkMasuIdGet(fork_left, fork_left_at), star);
 }
 
 // MBComTreeExec's nodes: the chance it is followed by difficulty (7 bits each, easy first), and its answer (bit 28).
@@ -847,13 +853,15 @@ static DecisionTreeNonLeafNode* fork_trees[4];
 static s16 fork_masu[4][3];
 static BranchLink fork_links[4][2];
 
-// The current player's choice of two paths (each from its first space), as MP3's forks ask it; returns the path taken,
-// which is the player's next too.
-static s32 guest_choose(s16 left, s16 right) {
+// The current player's choice of two paths (each from a space of it: its index), as MP3's forks ask it; returns the
+// path taken, which is the player's next too.
+static s32 guest_choose_at(s16 left, s16 left_at, s16 right, s16 right_at) {
     s32 row;
 
     fork_left = left;
     fork_right = right;
+    fork_left_at = left_at;
+    fork_right_at = right_at;
     fork_tree[0].type = 6;
     fork_tree[0].node_data1.func = GuestForkRightIsShorter;
     fork_tree[0].node_data2.data = CHANCES | (1 << 28);
@@ -862,19 +870,24 @@ static s32 guest_choose(s16 left, s16 right) {
     fork_tree[1].node_data2.data = CHANCES;
     // One choice, in every row MB1Ev_BranchMain may pick (it skips a row holding the space the player came from).
     for (row = 0; row < 4; row++) {
-        fork_masu[row][0] = MBMasuLinkMasuIdGet(left, 0);
-        fork_masu[row][1] = MBMasuLinkMasuIdGet(right, 0);
+        fork_masu[row][0] = MBMasuLinkMasuIdGet(left, left_at);
+        fork_masu[row][1] = MBMasuLinkMasuIdGet(right, right_at);
         fork_masu[row][2] = -1;
         fork_links[row][0].link = left;
-        fork_links[row][0].idx = 0;
+        fork_links[row][0].idx = left_at;
         fork_links[row][0].rev = 0;
         fork_links[row][1].link = right;
-        fork_links[row][1].idx = 0;
+        fork_links[row][1].idx = right_at;
         fork_links[row][1].rev = 0;
         fork_trees[row] = fork_tree;
     }
     MB1Ev_BranchMain(fork_masu, fork_links, fork_trees);
     return GwPlayer[GwSystem.current_player_index].nlink;
+}
+
+// The same, each path from its first space.
+static s32 guest_choose(s16 left, s16 right) {
+    return guest_choose_at(left, 0, right, 0);
 }
 
 static void GuestFork(void) {
@@ -4378,6 +4391,278 @@ static void luigi_setup(GuestBoard* g) {
     combined_board_trace(13, LUIGI_DOORS, luigi_door[0] != NULL, luigi_door[1] != NULL);
 }
 
+// ---- Bowser's Magma Mountain's own (MP1's overlay 0x3C, its board's): the eruption at its ? spaces, which turns the
+// board's blue spaces red for two of the lander's turns; the roulettes at three of its forks, each a shortcut for 10
+// coins and a win; the road roulette at space 0x51, which picks the Bowser Course (path 6) or the other (path 7); and
+// Bowser's visit at his place on the Bowser Course (passing space 0x47). MP1's as MP3 code on MP3's rules, their text
+// MP1's own; the roulettes and Bowser's visit are MP1's own scenes (its overlays 0x5A, 0x59 and 0x5B), played in MP1
+// (mp3-patches/chance_time.c). Its Koopa (a coin bonus at the start, GuestMp1Koopa) and its Boo (GuestMp1Boo) are MP1's
+// own. Traced 80-85.
+//
+// The eruption's state is boardData's byte 16, as MP1 keeps it (its boardWork[2] to [4]): the lander's turns left until
+// the spaces are blue again (bits 0-1), and the lander (bits 2-3). 0, the party's cleared byte, is none.
+#define MAGMA_UNIT 5.0f
+#define MAGMA_STATE ((u8)GwSystem.boardData.bytes[16])
+#define MAGMA_TURNS (MAGMA_STATE & 3)
+#define MAGMA_ERUPTER ((MAGMA_STATE >> 2) & 3)
+#define MAGMA_VOLCANO 0x41 // Bowser's place on the volcano, where the camera looks at the eruption from (MP1's)
+#define MAGMA_CRATER 0x4F  // its crater
+#define MAGMA_ROCKS 9      // the path the rocks fall on (MP1's), not walked
+#define MAGMA_BLUE 10      // the path of the spaces the eruption turns red (MP1's), not walked
+#define MAGMA_COURSE 0x51  // the road roulette's space, at path 5's end
+#define MAGMA_FEE 10       // a shortcut roulette's
+#define MP1_SCENE_BOWSER_MAGMA 0x5B
+#define MP1_SCENE_ROULETTE_COURSE 0x59
+#define MP1_SCENE_ROULETTE_FORK 0x5A
+#define MP1_ROULETTE_WON 0x800 // combined_mp1_scene's: the roulette's result not 0
+
+// Each roulette fork (MP1's D_800F8DA8, 8DE0, 8E18): its space, its two ways (path and index), and the shortcut's,
+// the one its roulette decides (0 or 1).
+static const s16 magma_fork[3][6] = {
+    { 0x49, 1, 0, 3, 0, 1 },
+    { 0x4B, 5, 0, 2, 0, 0 },
+    { 0x4D, 4, 0, 8, 1, 1 },
+};
+
+static Object* magma_bowser;
+
+static s32 magma_fork_of(s16 space) {
+    s32 f;
+
+    for (f = 0; f < 3; f++) {
+        if (magma_fork[f][0] == space) {
+            return f;
+        }
+    }
+    return -1;
+}
+
+// Where its own forks go, for next_spaces (the computer's way to the star): both ways of a roulette fork and of the
+// road roulette.
+static s32 magma_next(s16 space, s16* out) {
+    s32 f = magma_fork_of(space);
+
+    if (f >= 0) {
+        out[0] = MBMasuLinkMasuIdGet(magma_fork[f][1], magma_fork[f][2]);
+        out[1] = MBMasuLinkMasuIdGet(magma_fork[f][3], magma_fork[f][4]);
+        return 2;
+    }
+    if (space == MAGMA_COURSE) {
+        out[0] = MBMasuLinkMasuIdGet(6, 0);
+        out[1] = MBMasuLinkMasuIdGet(7, 0);
+        return 2;
+    }
+    return 0;
+}
+
+// The eruption's spaces: those of its path of one type made another (MP1's BoardSetSpaceTypeInChain), drawn again
+// unless the board's setup is drawing them next.
+static void magma_spaces(s32 from, s32 to, s32 draw) {
+    s32 n = D_80105218_shared_board[MAGMA_BLUE].chainIndicies;
+    s32 i;
+
+    for (i = 0; i < n; i++) {
+        SpaceData* s = MBMasuGet(MBMasuLinkMasuIdGet(MAGMA_BLUE, i));
+
+        if (s->space_type == from) {
+            s->space_type = to;
+        }
+    }
+    if (draw) {
+        func_800EBDAC_shared_board();
+    }
+}
+
+// The rocks: two volleys, one onto each of the rocks' path's spaces every 6 frames, each falling 14 frames (MP1's
+// 0x800F7D60), three in the air at once at most.
+#define MAGMA_ROCK_FALL 14
+#define MAGMA_ROCK_EVERY 6
+static void magma_rocks(void) {
+    Object* rock[3];
+    s32 n = D_80105218_shared_board[MAGMA_ROCKS].chainIndicies;
+    s32 total = 2 * n;
+    s32 f;
+    s32 j;
+
+    for (j = 0; j < 3; j++) {
+        rock[j] = dk_model(0x4F, 3.0f);
+        if (rock[j] != NULL) {
+            MBModelDispOff(rock[j]);
+        }
+    }
+    for (f = 0; f < (total - 1) * MAGMA_ROCK_EVERY + MAGMA_ROCK_FALL; f++) {
+        for (j = 0; j < total; j++) {
+            Object* o = rock[j % 3];
+            s32 t = f - j * MAGMA_ROCK_EVERY;
+            Vec* at;
+
+            if (o == NULL || t < 0 || t > MAGMA_ROCK_FALL) {
+                continue;
+            }
+            if (t == MAGMA_ROCK_FALL) {
+                MBModelDispOff(o);
+                continue;
+            }
+            at = wl_space(MBMasuLinkMasuIdGet(MAGMA_ROCKS, j % n));
+            o->coords.x = at->x;
+            o->coords.y = at->y + (MAGMA_ROCK_FALL - 1 - t) * 10.0f * MAGMA_UNIT;
+            o->coords.z = at->z;
+            if (t == 0) {
+                MBModelDispOn(o);
+                if (j % 4 == 0) {
+                    HuAudFXPlay(WBC_LAND_SOUND);
+                }
+            }
+        }
+        HuPrcVSleep();
+    }
+    for (j = 0; j < 3; j++) {
+        if (rock[j] != NULL) {
+            MBModelKill(rock[j]);
+        }
+    }
+}
+
+// A ? space: the eruption, where none is on (MP1's 0x800F819C, 0x800F7EB8). The camera on the volcano, Bowser leaping,
+// the crater's fire and the rocks; the blue spaces turn red, and stay so until the lander's second turn from now.
+static void magma_happening(void) {
+    s32 cur = GwSystem.current_player_index;
+    Object* fire;
+
+    combined_board_trace(80, MBMasuCurGet(), cur, MAGMA_STATE);
+    if (MAGMA_TURNS != 0 || cur >= 4) {
+        wl_say(-1, 0x1EC); // "Huh? nothing happened?"
+        return;
+    }
+    wl_fade_out();
+    MBCameraFocusModeSet(2);
+    MBCameraFocusStaticPosSet(wl_space(MAGMA_VOLCANO));
+    MBCameraPos3DSet(wl_space(MAGMA_VOLCANO));
+    HuPrcSleep(5);
+    wl_fade_in();
+    if (magma_bowser != NULL) {
+        // A leap on his place: straight up and down (wl_jump turns him toward where he lands).
+        f32 base = magma_bowser->coords.y;
+        s32 t;
+
+        HuAudFXPlay(WBC_JUMP_SOUND);
+        for (t = 1; t <= 20; t++) {
+            f32 u = t / 20.0f;
+
+            magma_bowser->coords.y = base + 4.0f * u * (1.0f - u) * 30.0f * MAGMA_UNIT;
+            HuPrcVSleep();
+        }
+        magma_bowser->coords.y = base;
+        HuAudFXPlay(WBC_LAND_SOUND);
+    }
+    HuPrcSleep(10);
+    fire = guest_model(0x56);
+    if (fire != NULL) {
+        HuVecCopy3F(&fire->coords, wl_space(MAGMA_CRATER));
+    }
+    HuAudFXPlay(WBC_SHOT_SOUND);
+    HuPrcSleep(20);
+    MBCameraFocusStaticPosSet(wl_space(MAGMA_CRATER));
+    magma_rocks();
+    magma_spaces(1, 2, 1);
+    HuPrcSleep(30);
+    if (fire != NULL) {
+        MBModelKill(fire);
+    }
+    MBCameraFocusStaticPosSet(wl_space(MAGMA_VOLCANO));
+    HuPrcSleep(10);
+    wl_say(-1, 0x1ED); // "Bowser's attack changed all the Blue Spaces into Red Spaces!"
+    GwSystem.boardData.bytes[16] = 2 | (cur << 2);
+    combined_board_trace(81, cur, MAGMA_STATE, 0);
+    wl_fade_out();
+    wl_camera_back();
+    wl_fade_in();
+}
+
+// The turn's start (guest_turn_start), MP1's turn events (0x800F85EC, 0x800F8664): on the lander's, a turn less, and at
+// none the spaces are blue again, with MP1's word.
+static void magma_turn_start(s32 cur) {
+    if (MAGMA_TURNS == 0 || cur != MAGMA_ERUPTER) {
+        return;
+    }
+    GwSystem.boardData.bytes[16] = MAGMA_TURNS == 1 ? 0 : (MAGMA_STATE & ~3) | (MAGMA_TURNS - 1);
+    combined_board_trace(82, cur, MAGMA_STATE, 0);
+    if (MAGMA_TURNS == 0) {
+        magma_spaces(2, 1, 1);
+        wl_say(-1, 0x1EB); // "It's 2 Rounds since the eruption, so the spaces are back to normal."
+    }
+}
+
+// A roulette fork (passed; MP1's 0x800F7608, 0x800F77F4): with fewer than 10 coins, the other way, Bowser's word
+// said; else the player's pick of the two, and the shortcut's goes to MP1's roulette (its 10 coins, its own question,
+// what it shows of the fork), won the shortcut, lost or turned down the other way. Where MP1 isn't there, the other way.
+static void MagmaRoulette(void) {
+    s32 cur = GwSystem.current_player_index;
+    s16 space = MBMasuCurGet();
+    s32 f = magma_fork_of(space);
+    const s16* k;
+    s32 way;
+    s32 played = 0;
+
+    if (f < 0 || cur >= 4) {
+        return;
+    }
+    k = magma_fork[f];
+    if (GwPlayer[cur].coin < MAGMA_FEE) {
+        wl_say(-1, 0x1F7); // "Do you have 10 Coins? Then no short-cut!" (MP1's plain window)
+        way = !k[5];
+    } else {
+        way = guest_choose_at(k[1], k[2], k[3], k[4]) == k[3] ? 1 : 0;
+        if (way == k[5]) {
+            played = combined_mp1_play_passes(MP1_SCENE_ROULETTE_FORK, cur, f);
+            if (!(played & MP1_ROULETTE_WON)) {
+                way = !k[5];
+            }
+        }
+    }
+    combined_board_trace(83, space, way, played);
+    MBMoveNextMasuSet(-1, k[1 + way * 2], k[2 + way * 2]);
+}
+
+// The road roulette (passing space 0x51, path 5's end; MP1's 0x800F759C, 0x800F75D0): MP1's own, the Bowser Course
+// (path 6) or the other (path 7). Where MP1 isn't there, one or the other at even odds, with MP1's words.
+static void MagmaCourse(void) {
+    s32 cur = GwSystem.current_player_index;
+    s32 played = 0;
+    s32 other;
+
+    if (cur >= 4) {
+        return;
+    }
+    played = combined_mp1_play_passes(MP1_SCENE_ROULETTE_COURSE, cur, 0);
+    if (played) {
+        other = (played & MP1_ROULETTE_WON) != 0;
+    } else {
+        other = MBRand(2.0f) != 0;
+        mp1_say(CHAR_BOWSER, other ? 0x1F2 : 0x1F1);
+    }
+    combined_board_trace(84, MBMasuCurGet(), other, played);
+    MBMoveNextMasuSet(-1, other ? 7 : 6, 0);
+}
+
+// Bowser's visit (passing space 0x47, on the Bowser Course; MP1's 0x800F799C): MP1's own scene, his Roulette of Fate,
+// which steals coins or a Star (mp1_bowser_visit).
+static void GuestMp1BowserMagma(void) {
+    mp1_bowser_visit(MP1_SCENE_BOWSER_MAGMA);
+}
+
+static void magma_setup(GuestBoard* g) {
+    magma_bowser = guest_model(0x3B);
+    if (magma_bowser != NULL) {
+        HuVecCopy3F(&magma_bowser->coords, wl_space(MAGMA_VOLCANO));
+    }
+    if (MAGMA_TURNS != 0) {
+        magma_spaces(1, 2, 0);
+    }
+    guest_happening = magma_happening;
+    combined_board_trace(13, MAGMA_STATE, magma_bowser != NULL, 0);
+}
+
 // ---- Pirate Land's own (MP2's overlay 0x41, its board's): two Thwomps, each at a fork it guards, which a player passes
 // paying more than its toll (the toll then what was paid); Sushi the shark's ride, landing on one of three spaces, to
 // the next; and its ? spaces' happening, by the space: the pirates' cannons, firing at whoever stands along the shore
@@ -5567,6 +5852,10 @@ static void MlCurse(void) {
 void guest_turn_start(void) {
     s32 cur = GwSystem.current_player_index;
 
+    if (guest_read == MAGMA_MOUNTAIN && guest_board() != NULL && cur < 4) {
+        magma_turn_start(cur);
+        return;
+    }
     if (guest_read != MYSTERY_LAND || cur >= 4 || !(ML_CURSED >> cur & 1)) {
         return;
     }
@@ -6379,7 +6668,7 @@ static void horror_land_setup(GuestBoard* g) {
 // and Bowser. MP1's as MP3 code on MP3's rules. Its Koopa (a coin bonus at the start, GuestMp1Koopa), its Boo and
 // Bowser at the top (MP1's overlay 0x57, mp1_bowser_visit) are MP1's own. Toad is the star's guide MP3 puts at his stand
 // (MB1_StarGuideCreate's), hidden while Bowser is there.
-#define MARIO_CASTLE 11 // its boards[] number (src/boards.cpp)
+#define MARIO_CASTLE 12 // its boards[] number (src/boards.cpp)
 #define MRC_UNIT 5.0f
 // Who is at the top: 1 Bowser, MP1's GwCommon 0x54, which starts at 0 (Toad). Kept in boardData (cleared at the
 // party's start; Chilly uses [0] to [3], Western Land [16], DK [17]).
@@ -6796,6 +7085,22 @@ static void (*guest_own_event(u32 fn))(void) {
                 return GuestMp1Koopa;
         }
     }
+    if (guest_read == MAGMA_MOUNTAIN) {
+        // Each roulette fork's and the road roulette's second routine (MP1's way after the roulette) is the first's
+        // own; its ? spaces' (0x800F819C) is its happening, its turn's (0x800F85EC, 0x800F8664) its turn start's.
+        switch (fn) {
+            case 0x800F7858:
+            case 0x800F78A0:
+            case 0x800F78E8:
+                return MagmaRoulette;
+            case 0x800F759C:
+                return MagmaCourse;
+            case 0x800F799C: // Bowser's visit (passing space 0x47)
+                return GuestMp1BowserMagma;
+            case 0x800F8494: // Koopa at the start (space 0x48; 0x800F83C4 after the camera)
+                return GuestMp1Koopa;
+        }
+    }
     return NULL;
 }
 
@@ -7187,6 +7492,9 @@ static void guest_object_setup(GuestBoard* g) {
     }
     if (guest_read == LUIGI_ENGINE) {
         luigi_setup(g);
+    }
+    if (guest_read == MAGMA_MOUNTAIN) {
+        magma_setup(g);
     }
     if (guest_read == PIRATE_LAND) {
         pirate_land_setup(g);

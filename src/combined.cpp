@@ -330,11 +330,17 @@ namespace {
         constexpr int32_t CHANCE_TIME = 0x01, BOWSER_SPACE = 0x46, BOO = 0x65, KOOPA = 0x60, BOWSER = 0x45;
         // Koopa at the start (its first pass and every tenth: 10 coins, or 10 for every ten passes, at most 50, by
         // START_PASSES), and Bowser's visits: DK's (10 coins), Peach's detour's (20), Yoshi's island's (30), Wario's
-        // cannon's (20), Luigi's (20), Mario's castle top's (40: the scene is Toad's or Bowser's by CASTLE_TOP,
-        // Bowser's here).
+        // cannon's (20), Luigi's (20), Magma Mountain's (his Roulette of Fate: coins or a Star), Mario's castle top's
+        // (40: the scene is Toad's or Bowser's by CASTLE_TOP, Bowser's here).
         constexpr int32_t KOOPA_START = 0x5F, BOWSER_DK = 0x48, BOWSER_PEACH = 0x49, BOWSER_YOSHI = 0x4F,
-            BOWSER_WARIO = 0x53, BOWSER_LUIGI = 0x54, BOWSER_MARIO = 0x57;
+            BOWSER_WARIO = 0x53, BOWSER_LUIGI = 0x54, BOWSER_MAGMA = 0x5B, BOWSER_MARIO = 0x57;
         constexpr gpr CASTLE_TOP = addr(0x800ED154);     // s16, GwCommon's boardWork[0]: Mario's castle's, 1 Bowser
+        // Magma Mountain's roulettes: its course's (which of two roads) and its shortcuts' (10 coins to try for the
+        // shortcut at one of three forks, ROULETTE_AT, whose look it is). Each leaves its result in ROULETTE_WON: not 0,
+        // the course's second road, or the shortcut won.
+        constexpr int32_t ROULETTE_COURSE = 0x59, ROULETTE_FORK = 0x5A;
+        constexpr gpr ROULETTE_AT = addr(0x800ED154);    // s16, GwCommon's boardWork[0]
+        constexpr gpr ROULETTE_WON = addr(0x800ED156);   // s16, boardWork[1]
         constexpr gpr START_PASSES = addr(0x800ED192);   // s16, GwCommon's boardWork[31]: the start's passes, everyone's
         constexpr int FLAG_KOOPA_ALT = 0x2C;             // Koopa's other model and look, which MP1's boards clear
         constexpr int32_t BOARD_FIRST = 0x36;            // DK's Jungle Adventure's overlay, the others after it
@@ -3214,6 +3220,10 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             p.coins_after = (int16_t)MEM_H(mp1::COINS, player);
             p.stars_after = (int16_t)MEM_H(mp1::STARS, player);
         }
+        if ((minigame.id == mp1::ROULETTE_COURSE || minigame.id == mp1::ROULETTE_FORK) &&
+            (int16_t)MEM_H(0, mp1::ROULETTE_WON) != 0) {
+            minigame.outcome |= 0x800;
+        }
         set_flag(rdram, mp1::FEATURE_FLAGS, mp1::FLAG_BOWSER_CHANCE_TIME, false);
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X over after %.1f s, %ld frames, on to 0x%02X\n", seconds(),
             minigame.id, ms_since(mark) / 1000, frames[mp1::SLOT] - mark_frame, to);
@@ -3287,6 +3297,10 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         set_flag(rdram, mp1::FEATURE_FLAGS, mp1::FLAG_KOOPA_ALT, false);
         MEM_H(0, mp1::START_PASSES) = (int16_t)minigame.opponent;
         if (minigame.id == mp1::BOWSER_MARIO) MEM_H(0, mp1::CASTLE_TOP) = 1; // MP3 plays Toad's side (its Star)
+        if (minigame.id == mp1::ROULETTE_COURSE || minigame.id == mp1::ROULETTE_FORK) {
+            MEM_H(0, mp1::ROULETTE_AT) = (int16_t)minigame.opponent;
+            MEM_H(0, mp1::ROULETTE_WON) = 0;
+        }
         MEM_H(0, mp1::OMOVLHISIDX) = 1;
         MEM_W(0, mp1::OMOVLHIS) = mp1::BOARD_FIRST + minigame.pot;
         MEM_H(4, mp1::OMOVLHIS) = 0;
@@ -3784,10 +3798,11 @@ extern "C" void combined_bowser_space(uint8_t* rdram, recomp_context* ctx) {
 
 // mp3-patches/chance_time.c's native: one of an MP1 board's own scenes, played in MP1 (play_guest_scene, mp1_goto_hook).
 // combined_mp1_scene(scene, player, changes, turns): scene MP1's overlay (mp1::CHANCE_TIME, BOWSER_SPACE, BOO, KOOPA,
-// BOWSER, KOOPA_START, BOWSER_DK, BOWSER_PEACH, BOWSER_YOSHI, BOWSER_WARIO, BOWSER_LUIGI, BOWSER_MARIO), player the one on the space, turns the turn << 8 | the
-// party's turns, with the start's passes << 16 (KOOPA_START's count). 0 if it was not played (no MP1, or not
-// on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance Time and 0x400 with the minigame's
-// MP1 ID in the low byte where it went on to a minigame.
+// BOWSER, KOOPA_START, BOWSER_DK, BOWSER_PEACH, BOWSER_YOSHI, BOWSER_WARIO, BOWSER_LUIGI, BOWSER_MAGMA, BOWSER_MARIO,
+// ROULETTE_COURSE, ROULETTE_FORK), player the one on the space, turns the turn << 8 | the party's turns, with the
+// start's passes << 16 (KOOPA_START's count; for a roulette, its fork, ROULETTE_AT). 0 if it was not played (no MP1, or
+// not on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance Time, 0x400 with the minigame's MP1 ID in the
+// low byte where it went on to a minigame, and 0x800 where a roulette's result was not 0 (ROULETTE_WON).
 extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 0;
 #if COMBINED_WITH_MP1
@@ -3797,8 +3812,10 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
         "MP1's Bowser space" : overlay == mp1::BOO ? "MP1's Boo" : overlay == mp1::KOOPA ? "MP1's Koopa" :
         overlay == mp1::BOWSER ? "MP1's Bowser" : overlay == mp1::KOOPA_START ? "MP1's Koopa at the start" :
         overlay == mp1::BOWSER_DK || overlay == mp1::BOWSER_PEACH || overlay == mp1::BOWSER_YOSHI ||
-        overlay == mp1::BOWSER_WARIO || overlay == mp1::BOWSER_LUIGI || overlay == mp1::BOWSER_MARIO ?
-        "MP1's Bowser's visit" : nullptr;
+        overlay == mp1::BOWSER_WARIO || overlay == mp1::BOWSER_LUIGI || overlay == mp1::BOWSER_MAGMA ||
+        overlay == mp1::BOWSER_MARIO ?
+        "MP1's Bowser's visit" : overlay == mp1::ROULETTE_COURSE ? "MP1's course roulette" :
+        overlay == mp1::ROULETTE_FORK ? "MP1's shortcut roulette" : nullptr;
     if (board < 0 || name == nullptr) {
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X: not on an MP1 board (%d)\n", seconds(), overlay, board);
         return;

@@ -20,8 +20,9 @@
 //   COMBINED_BOARD   a guest board for every new party, for a test: its name (mp2-western-land,
 //                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island,
 //                    mp2-pirate-land, mp1-warios-battle-canyon, mp2-space-land, mp2-mystery-land,
-//                    mp2-horror-land, mp1-luigis-engine-room, mp1-marios-rainbow-castle) or its number (1
-//                    to 11); a party resumed from a save plays the board it saved (mp3-patches/boards.c's
+//                    mp2-horror-land, mp1-luigis-engine-room, mp1-bowsers-magma-mountain,
+//                    mp1-marios-rainbow-castle) or its number (1 to 12); a party resumed from a save plays the
+//                    board it saved (mp3-patches/boards.c's
 //                    GUEST_SAVE_BYTE)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
@@ -182,6 +183,15 @@ namespace {
           { { 0x0BDC, 0x0BE4 }, { 0x0BF8, 0x0C00 }, { 0x0C14, 0x0C1C }, { 0x0C30, 0x0C38 } },
           0x2F60, 0x2F70, 7, 0x3030, 1, 0, 0, 0, 0, 0,
           0x800F8DA4, 0x800F8ADC, 0, 0, 0xFFFF,
+          { 0, 0 }, { 0, 0 }, { 0, 0 } },
+        // MP1's overlay 0x3C. Its event tables: its spaces' (with its turn's two, the eruption's countdown, which
+        // mp3-patches/boards.c does at the turn's start), its Koopa's and its Boo's. Its star's seven places
+        // (D_800F8878) and their Toads (D_800F8888) are listed; its Boo stands at its Boo event's space (D_800F9150's
+        // first). It has no bank or shop.
+        { "mp1-bowsers-magma-mountain", G_MP1, 0x2518D0, 0x800F65E0, 75, 56,
+          { { 0x0AB0, 0x0AB8 }, { 0x0ACC, 0x0AD4 }, { 0x0AE8, 0x0AF0 }, { 0, 0 } },
+          0x2298, 0x22A8, 7, 0x2B70, 1, 0, 0, 0, 0, 0,
+          0x800F84FC, 0x800F84C8, 0, 0, 0xFFFF,
           { 0, 0 }, { 0, 0 }, { 0, 0 } },
         // MP1's overlay 0x3B. Its event tables: its spaces', its Koopa's and its Boo's. Its one star is at the castle's
         // top (space 60, where its spaces' table runs its routine), with Toad's or Bowser's stand beside it (space 2).
