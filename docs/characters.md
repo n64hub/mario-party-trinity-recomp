@@ -105,6 +105,14 @@ reads DK, WARIO, DAISY, WALUIGI, DAISY, WALUIGI. A stand-in never
 plays DK's slot, whose 4 bytes are too short: it takes the first of the six nobody has, and four players leave one of
 the first five free.
 
+Its blocks show each player's character as a flat icon: dir 0x44 file 2, one picture of seven 32x32 frames at 8 bits
+a pixel in one palette (Mario's to DK's, by the player's character, then Bowser's). MP3's blocks show its round faces,
+nothing of this kind, so src/combined.cpp (`chance_icons`) makes Waluigi's from Luigi's, his green turned violet, and
+Daisy's from Peach's, her pink turned orange, their colours added to the palette. The file goes after MP2's ROM
+uncompressed. As the scene starts, the stand-in's frame in it becomes its guest's and dir 0x44's entry points at it;
+both are put back as it ends. Its status boxes are pictures of a box with a character's face in it, guest_files' set
+of dir 0x0A (below).
+
 ## MP2's voices
 
 MP2 plays a character's voice line as one sound of a run of six in its sound bank, Mario's plus the character
@@ -120,9 +128,12 @@ are one Hudson SBF0 bank (MP2's boards' and minigames' at ROM 0x190A090, its tit
 | 0x103, 0x1B8, 0x4B6 | 0x2BD |
 | 0x10A | 0x27D |
 | 0x111, 0x1DF, 0x2C3 | 0x286 |
+| 0x034 (walk's footstep) | 0x01F |
+| 0x03B (run's footstep) | 0x028 |
 
-"Nearest" is by ear and length: MP3 recorded its lines again, so none is MP2's. Ten waves of MP3's are all of
-Waluigi's and Daisy's in them.
+"Nearest" is by ear and length: MP3 recorded its lines again, so none is MP2's. The last two are footsteps, not
+voices (MP1's and MP2's minigames play the same samples: MP1's voices below), and MP3's own of a walk and a run.
+Fourteen waves of MP3's are all of Waluigi's and Daisy's in them.
 
 A bank's header (its 0x40 on) gives the offset and size of each table, and MP2's loader (func_80014520) reads them
 into its audio heap (0x802E0000, 512 KiB, a bank using about a third) by those, so the bank can grow:
@@ -135,7 +146,7 @@ into its audio heap (0x802E0000, 512 KiB, a bank using about a third) by those, 
   0x9B, 0x90, 0x80 the end.
 
 src/combined.cpp (guest_voices) grows MP2's bank as its ROM is loaded: the waves table again after the ROM's end, with
-MP3's ten waves added as new ones (their samples after the ROM too), and the sounds table with a sound for each
+MP3's fourteen waves added as new ones (their samples after the ROM too), and the sounds table with a sound for each
 line's Waluigi and Daisy that plays it, after MP2's own sounds (none of MP2's numbers moves). MP2 loads the bank
 anew each time it leaves its title and menus (func_80079DB4), so the sounds a stand-in's lines play are pointed at
 those while one plays, at each of MP2's frames, and put back as the minigame ends.
@@ -162,10 +173,70 @@ minigame. So the copy keeps Peach's or Luigi's there, and no minigame reads them
 stand-in's DataDirTbl entry is that dir, its row's scale 1.0, and the kept file table the new dir's if it held the
 old one's, as in MP2. All of it is put back as the minigame ends.
 
-A minigame with character files or tables of its own keeps the stand-in's there, as MP2's do. Tug o' War's Bowser
-suit has the slot character's head on it (Mario's for a Waluigi in Mario's slot). Face Lift draws no character, only
+The status boxes of MP1's board scenes (Chance Time, the Bowser space, Boo, Koopa; main's func_80053D88) draw a
+player's face from a table of six file numbers by character (0x800C5680, `0x0A << 16 | 0x37` Mario to 0x3C DK): 30x30
+pictures at 8 bits a pixel in dir 0x0A, LZSS, over the box's frame 0xA001F. The stand-in's character is the one the
+scene reads, so its face showed: Yoshi's for Daisy. mp1_guest_dirs (`append_faces`) makes one for each from MP3's
+status box of theirs (dir 0x13, 0x10D and 0x10E): the 30x30 square inside its frame (the colours that are not those
+of its top and bottom four rows), in Mario's face's header, clear where his is clear and black where his is drawn and
+MP3's square has its rim. Dir 0x0A is written again after MP1's ROM with the two as files of its own (none
+compressed), the file system pointing at it, and while a scene plays the stand-in's entry of the table names theirs
+(`dress`, put back by `undress`).
+
+MP1's Chance Time (overlay 0x01) shows each player's character on its side blocks as MP2's does, from the same kind
+of file: dir 0x13 file 4, seven 32x32 frames at 8 bits a pixel in one palette of 229 colours, Mario's to DK's, then
+Bowser's (file 3 is the middle block's eleven, file 1 the block). So the stand-in's frame showed: Yoshi's lime for
+Daisy, Luigi's green for Waluigi. mp1_guest_dirs (`append_icons`) makes theirs with MP2's `chance_icons::make`, from
+Luigi's and Peach's frames, and writes dir 0x13 again after MP1's ROM with the file as one of its own (none
+compressed). Each turned colour is added to the palette while it has room for one (255 colours), and past that is the
+nearest of those it has. While a scene plays the stand-in's frame in it is its guest's and DataDirTbl's entry of dir
+0x13 names the copy; both are put back as it ends.
+
+A minigame with character files or tables of its own keeps the stand-in's there, as MP2's do, but for a head put on
+something else (below). Face Lift draws no character, only
 a glove each in the slot character's colour from its own table (0x800FC77C), so a Waluigi in Luigi's slot has
 Luigi's green one.
+
+## A head on something else, found by its name
+
+Some of MP1's and MP2's minigames put a player's head on another model: Tug o' War's Bowser suit (MP1's overlay
+0x32, the low model 0x9F), Bash 'n' Cash's, Slot Car Derby's cars, Bowl Over's pins, MP2's tanks. They find the head
+among the character model's objects by its name, from a table of six (Mario to DK) in the overlay, or in rows with
+the pin's or the thing's own names beside it, in several shapes: pointer tables at MP1's ROM 0x13EF54, 0x1CC58C and
+0x233F9C and MP2's 0xCCD10, 0x24535C, 0x26F768, 0x27F2C0, 0x2974CC and 0x3CF2FC, and rows at MP1's 0x145FB0 and
+0x2F3E60 and MP2's 0x143FC0, 0x1E1A2C and 0x3BDC90. MP1 compares a 16-bit hash of the name's first 23 characters
+(func_8001CD00), so a name must match exactly. The names, Mario's to DK's:
+
+| | Mario | Luigi | Peach | Yoshi | Wario | DK |
+|---|---|---|---|---|---|---|
+| MP1 | `atama_2` | `Luigi1-atama_2` | `C002_000b-bmerge10_1` | `c003_000-head_1` | `Luigi1-atama_1` | `c005_000-bmerge1` |
+| MP2 | `atama_2` | `c001_000-atama_2` | the same | | | |
+
+MP3's Waluigi's head is `c001_000-atama_2` and Daisy's `C002_000b-bmerge10_1` (MP2's Luigi's and Peach's), in each
+of their models, whose names chunk (STRG) is the file's last. With a guest's head named as its own, a guest in
+another character's slot had that slot's table name nothing in its model, and the thing kept its own head (the suit
+Mario's for a Waluigi in Mario's slot). Rather than every table, each guest has six dirs in each game (guest_dirs and
+mp1_guest_dirs, `slot_dirs`), one a slot, sharing every file but the models, whose head is renamed to the slot
+character's name; the stand-in's DataDirTbl entry is its slot's dir. Every table of every shape then finds the
+guest's head under its slot's name.
+
+### A bag on the body
+
+MP1's Grab Bag (overlay 0x1C) hangs each player's bag on the body of the player's low model, found as a head is, by
+a name from a table of six in the overlay (func_8002859C, the name's object found by func_80033718). Without the name
+the object is -1, and MP1's model process (func_800247FC), drawing the bag by its body's matrix (a model flagged
+0x4000), reads that matrix from before the model's objects: a null one with a guest's model, a crash as the game
+starts. The body is the object a model's root group is named for (`Root_<body>_group`), and its name differs between
+a character's high and low models:
+
+| | Mario | Luigi | Peach | Yoshi | Wario | DK |
+|---|---|---|---|---|---|---|
+| MP1 high (0x9E) | `karada_2_1_1_1` | `Luigi1-karada_1_2_1` | `C002_000b-cone7_1_1_1_1_1` | `c003_000-yoshi_body_2` | `Luigi1-karada_2_1_3` | `c005_000-cyl1_1` |
+| MP1 low (0x9F) | | | | | `Luigi1-karada_2_1_1` | `c005_000-cyl1_1_3` |
+
+(an empty cell the high's). Waluigi's body is `c001_000-karada_1` and Daisy's Peach's. So a slot's dir in MP1 also
+names the guest's body as the slot character's model has it, high and low, read from the slot character's own dir
+(1, 2, 6, 3, 4, 5) as the ROM is loaded. MP2's dirs rename the head alone: no MP2 minigame is known to find a body.
 
 ## MP1's names in a minigame
 
@@ -178,13 +249,13 @@ of them, a pointer a character, Mario to DK:
 | 0x800C5218 | "Mario" ... "DK" | many minigames' overlays |
 | 0x800C5230 | "Mario " ... "DK    ", spaced to 6 letters | the same |
 
-Two minigames have their own names in their overlay's data, DK's first and then Wario's to Mario's: Crazy Cutter's
-uppercase names at ROM 0x131F00, and Memory Match's mixed-case ones at ROM 0xE0230. (Another set, "DONKEY" and "YOSI",
-is in the overlay at 0x31BF04, which the combined program never plays.) The message bank's names (ROM 0xFCB860,
-messages 0x2C + character and 0x32 + character) are read only by the board's code. src/combined.cpp (mp1_names) writes
-the stand-in's MP3 name over its slot's name in the three tables as the minigame starts. It also writes it into the
-two overlays' names in the ROM, which an overlay is loaded from after the handover. As the minigame ends it puts MP1's
-own names back.
+Two overlays have their own names in their read-only data, DK's first and then Wario's to Mario's: Face Lift's (overlay
+0x0E) uppercase names at ROM 0x131F00, and MP1's Chance Time's (overlay 0x01) mixed-case ones at ROM 0xE0230. (Another
+set, "DONKEY" and "YOSI", is in the overlay at 0x31BF04, which the combined program never plays.) The message bank's
+names (ROM 0xFCB860, messages 0x2C + character and 0x32 + character) are read only by the board's code. src/combined.cpp
+(mp1_names) writes the stand-in's MP3 name over its slot's name in the three tables as the minigame starts. It also
+writes it into the two overlays' names in the ROM, which an overlay is loaded from after the handover. As the minigame
+ends it puts MP1's own names back.
 
 ## MP1's voices
 
@@ -212,16 +283,19 @@ The runs were matched by their waves' lengths and volume envelopes against MP2's
 for byte). Some of MP1's characters share a take between runs: Yoshi's 0x446 is his 0x45B, Wario's 0x447 his 0x455
 and DK's 0x448 his 0x456. The 0x45F run is scripts. 0x44A is played by Slot Machine, Bowl Over, Hot Rope Jump, Hot Bob-omb, Bash 'n' Cash
 and others, and 0x45F by Ground Pound, Ghost Guess, Pedal Power, Hammer Drop and others. The per-player sounds MP1's
-minigame code refills at each minigame's start (D_800B89A4, `0x113 + 7k + character`) are short calls of 0.2-0.8 s
-that MP2 plays as well (its sounds 0x34-0x4E). MP3 has nothing like them, so a stand-in keeps Peach's or Luigi's
-there.
+minigame code refills at each minigame's start (D_800B89A4, `0x113 + 7k + character`, seven a player) are no voices.
+The first two (0x113 and 0x11A, Mario's) are footsteps, unpitched and 0.1 s loud in an 8 kHz sample of 0.2-0.8 s,
+Mario's and Luigi's one sample and Peach's the brightest, which the player's code (0x80005A28) plays as two of its motions
+loop (1 and 3: by their lengths a walk and a run); the others are one sample at seven rates, or scripts of one. MP2 has the same samples as
+its sounds 0x34-0x4E. MP3's own walk's and run's footsteps for each character (its sounds 0x20 and 0x29 on, Mario's)
+are the stand-in's there, as its voice lines are.
 
-src/combined.cpp (mp1_voices) adds MP3's ten waves to MP1's ROM as it is loaded: their samples after the ROM, and a
+src/combined.cpp (mp1_voices) adds MP3's fourteen waves to MP1's ROM as it is loaded: their samples after the ROM, and a
 new array after them. The new array holds MP1's 411 sounds, then a sound for each of MP3's waves, then the rest of
 the old array moved down to make room (each pointer the more for it). The descriptor then points at the new array
-and counts 421 sounds. While a stand-in plays, MP1's frames write its five IDs in the FX table in the audio heap,
+and counts 425 sounds. While a stand-in plays, MP1's frames write its seven IDs in the FX table in the audio heap,
 whenever the main table is loaded and those IDs are still MP1's own. Each ID becomes a plain sound, not a script:
-MP3's wave at its own rate (12500 Hz). The minigame's end puts MP1's entries back.
+MP3's wave at its own rate (12500 Hz, the footsteps' 22050). The minigame's end puts MP1's entries back.
 
 ## MP2 minigames with their own character files
 
@@ -239,9 +313,10 @@ The minigame's end puts the entry back.
 | 0x31 0x36-0x3B | Face Lift | each character's glove (Luigi's white, Peach's long) | Peach's glove for Daisy, Luigi's for Waluigi |
 | 0x32 0x05-0x0A | Shell Shocked | each character's tank, the driver's face and clothes in its textures | made at the ROM's load: Peach's tank with MP3's Daisy face (9 0x00's texture 0), its pinks turned orange and its blues turquoise; Luigi's with MP3's Waluigi face and overalls (8 0xA0's textures 0 and 1), its blue bricks violet |
 | 0x1E 0x0B-0x10 | Bowl Over | the pin a player stands as, low-poly, in model colours alone, with the skeleton its head is put on | made at the ROM's load: Luigi's indigo pin, its green bands turned violet, for Waluigi; Peach's, its pinks orange-yellow, for Daisy |
-| 0x1E 0x12-0x17 | Bowl Over | a striped pin of each character's: one 16x64 texture of stripes shared by all six, each pin's UVs on its own character's stripe, and model colours | made the same way: Luigi's, its greens (stripe and model) violet, for Waluigi; Peach's, its pinks orange-yellow and its yellow hair auburn, for Daisy |
+| 0x1E 0x12-0x17 | Bowl Over | a striped pin of each character's, drawn in the bowler's far view in place of the pin a player stands as: one 16x64 texture of stripes shared by all six, each pin's UVs on its own character's stripe, and model colours | made the same way: Luigi's, its greens (stripe and model) violet, for Waluigi; Peach's, its pinks orange-yellow and its yellow hair auburn, for Daisy. All six name the texture alike (`114_pin0_DEF`, its palette `114_pin0`), and of the models loaded together MP2 draws one's texture for all of a name, so the made ones' names end in a letter of their own (W, D) |
 | 0x2D 0x1B-0x20 | Speed Hockey | each character's car: a small posed body (head, torso, gloves, shoes) in their low model's textures | made at the ROM's load: Peach's car with MP3's Daisy's textures, Wario's with Waluigi's face, colours and cap |
 | 0x32 0x0C-0x11 | Shell Shocked | each character's shell, one colour ramp | made at the ROM's load for each slot: the slot's own shell with Mario's red ramp turned orange-yellow for Daisy, violet (bluer than Wario's purple) for Waluigi |
+| 0x0A 0x167, 0x16C-0x170 | Chance Time, Bowser's scenes (main's table at 0x800CCB84) | the status box: 112x38 at 8 bits a pixel, the box's frame with the character's face in a black square | made at the ROM's load (`portrait_with`): Luigi's box for Waluigi, Peach's for Daisy, with MP3's face from its own status box (dir 0x13 0x10D, 0x10E: 98x38, a frame of another shape) in place of theirs |
 
 Day at the Races' bubbles (`bubble_with`): a bubble's own colours are those of its top and bottom four rows. Its ring
 is what a flood from the clear border reaches through those colours; everything else, the old head, becomes the
@@ -293,13 +368,21 @@ Testing them (a frame dump with `COMBINED_CHARACTERS=6767,COMBINED_MP2=2`; stder
 A Bowl Over pin wears its player's head: the head of the character's own low model (its dir's 0xD3, so MP3's for a
 guest), joined to its pin (0x1E 0x0B-0x10, the pin's skeleton in it) by two names from a table in its overlay (ROM 0x143FC0, 72
 bytes a dir, Mario's 2 to Peach's 7: the dir, the pin's file, the head bone's name, the pin's face dummy's), found
-by the row's dir. MP3's Daisy and Waluigi have Peach's and Luigi's bones' names, and their pins are Peach's and Luigi's
-(each pin's dummy has a name of its own: Mario's `114_Bowring0-kaodamy_4`, Luigi's `114_Bowring1-kaodamy_2`), so
-while Bowl Over plays a stand-in's entry takes both of Peach's or Luigi's names (`bowl_over_heads`), and the ROM's
-back after. With the bone's name alone the head is not found, and the pin's face dummy is drawn as a bare box. Its pins' own table (ROM 0x144170)
+by the row's dir. A guest's dir of the slot names its head as the slot's character's (A head on something else,
+above), but its pin is Peach's or Luigi's (each pin's dummy has a name of its own: Mario's `114_Bowring0-kaodamy_4`,
+Luigi's `114_Bowring1-kaodamy_2`), so while Bowl Over plays a stand-in's entry takes Peach's or Luigi's dummy's name
+(`bowl_over_heads`), and the ROM's back after. With the wrong dummy's name the pin's face dummy is drawn as a bare
+box. A head
+lags its pin as the pin moves, MP2's own characters' as much as the guests'. Its pins' own table (ROM 0x144170)
 is in dir order too, 0x12, 0x13, 0x15, 0x16, 0x17, 0x14: by character number, the pins are 0x12-0x17 in order.
 
 Not a character's: Coffin Congestion's 0x13 0x05-0x0A, dirs 0x14, 0x21 and 0x28, and Face Lift's models
 (0x31 0x1F-0x26). The results screen's portraits are MP3's own. Bumper Balloon Cars, Look Away, Filet Relay, Sky
 Pilots, Magnet Carta, Crazy Cutters, Driver's Ed and Torpedo Targets have no table of six of their own. Rows of
-motions a character, not looked at here: Bob-omb Barrage, the duels (Desert, Pirate), Rules Land, the Minigame Coaster.
+motions a character: the duels' (Desert's Quick Draw Corks, Pirate's Saber Swipes) were looked at in a frame dump
+from the Mini-Game Room and are right, as Bob-omb Barrage's are; Rules Land's and the Minigame Coaster's are never
+played here, as the program boots MP2 for its minigames and boards alone, never its menus' modes.
+
+A frame-dump plan to an MP2 duel: the room's (docs/menus.md, Testing) with `COMBINED_ROOM_ALL=1`, A about 17 times to
+open the Duel shelf, R to MP2's page, d for each book along, A, A (View Rules), then until MP2's omovl (0x800FA63C)
+is the duel's overlay (0x3F Quick Draw Corks, 0x42 Saber Swipes), Enter, and A every 2 s through its text.

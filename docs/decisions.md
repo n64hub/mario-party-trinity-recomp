@@ -65,7 +65,7 @@ group.
 
 ## Characters
 
-44. Daisy and Waluigi play guest minigames in the place of a character nobody is playing (never DK), with MP3's model, Peach's or Luigi's motions, and their own face, voice and name (`docs/characters.md`). Built in both guests: a dir each with MP3's models (MP2's and MP1's), the names in each game's tables, and MP3's voice lines in each game's sounds. A minigame's own character files are theirs where MP3 has one to use or make one from (MP2's heads, Day at the Races' bubbles, Face Lift's gloves: `docs/characters.md`), made from the stand-in's in their colours where MP3 has none in the minigame's style (MP2's Shell Shocked tanks and shells, Bowl Over's pins), and the stand-in's otherwise (Tug o' War's suit; MP2's Speed Hockey cars, still to do).
+44. Daisy and Waluigi play guest minigames in the place of a character nobody is playing (never DK), with MP3's model, Peach's or Luigi's motions, and their own face, voice and name (`docs/characters.md`). Built in both guests: a dir each with MP3's models (MP2's and MP1's), the names in each game's tables, and MP3's voice lines in each game's sounds. A minigame's own character files are theirs where MP3 has one to use or make one from (MP2's heads, Day at the Races' bubbles, Face Lift's gloves: `docs/characters.md`), made from MP2's own in their colours where MP3 has none in the minigame's style (MP2's Shell Shocked tanks and shells, Bowl Over's pins, Speed Hockey's cars), and the stand-in's otherwise. A head another model wears (Tug o' War's suit, Bowl Over's pins, the cars and tanks) is found by its name in tables of many shapes, so each guest has a dir per slot whose models name the head as that slot's character's, in place of a patch to each table. MP1's and MP2's per-player footsteps are MP3's own walk's and run's.
 
 ## Later
 
@@ -74,6 +74,7 @@ group.
 47. Guest minigames in MP3's other minigame modes, beyond the Mini-Game Room: wanted, low priority, maybe after launch.
 48. Mystery Land's Slow Curse is MP3's slow dice (1 to 3, as MP2's) at the cursed player's next turn, with MP2's text; the players cursed already are left out of the curse's list, not shown greyed as in MP2.
 49. Horror Land's day and night are MP2's clock (two rounds each, turned at a round's end, by a ? space, the Mansion's lamp or the dance), with MP2's night background swapped in under a fade. Big Boo steals coins from every rival, each in turn with MP3's Boo's mash (A pressed fast keeps coins back), for 15 coins; a Star from each rival who has one costs 150.
+50. A computer player's choice in a guest board's own event is the guest's own rule, read from its code: MP2's decision tables (their first passing row, its chance drawn as MP2 draws it, an easy computer's beside the others'), MP1's tables and rules alike. A test the guest never passes stays never passing, so a choice the guest's computers never make isn't made here either (Mystery Land's curse, the Hootenanny's and the curse's rows for a rival near the Star). The steps a computer has left are MP3's walk's, read where MP2 reads its own.
 
 ## Open questions
 
