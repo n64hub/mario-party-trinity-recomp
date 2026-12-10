@@ -485,10 +485,12 @@ namespace {
         constexpr int SCRIPT = 0x0C;                  // a sound's first layer's script
         constexpr int WALUIGI = 6, DAISY = 7;
 
-        // MP2's voice lines (Mario's sound of each), and MP3's nearest by ear and by length.
+        // MP2's voice lines (Mario's sound of each), and MP3's nearest by ear and by length; then the footsteps a
+        // minigame's player plays as a walk's (0x34) and a run's (0x3B) motion loops, and MP3's walk's and run's.
         struct Line { uint16_t mp2, mp3; };
         constexpr Line lines[] = { { 0x0F5, 0x262 }, { 0x0FC, 0x26B }, { 0x2CA, 0x26B }, { 0x103, 0x2BD },
-            { 0x1B8, 0x2BD }, { 0x4B6, 0x2BD }, { 0x10A, 0x27D }, { 0x111, 0x286 }, { 0x1DF, 0x286 }, { 0x2C3, 0x286 } };
+            { 0x1B8, 0x2BD }, { 0x4B6, 0x2BD }, { 0x10A, 0x27D }, { 0x111, 0x286 }, { 0x1DF, 0x286 }, { 0x2C3, 0x286 },
+            { 0x034, 0x01F }, { 0x03B, 0x028 } };
 
         uint32_t be32(std::span<const uint8_t> b, size_t o) {
             return (uint32_t)b[o] << 24 | (uint32_t)b[o + 1] << 16 | (uint32_t)b[o + 2] << 8 | b[o + 3];
@@ -2730,8 +2732,11 @@ namespace {
         // MP1's voice lines (Mario's ID of each; Luigi's to DK's after it, the ID before Mario's another take), the
         // same recordings as MP2's lines (guest_voices), and so MP3's line for each as MP2's has it. Mario's is the
         // FX ID a minigame plays for character + base + 1 (Slot Machine 0x44A, Ground Pound and Ghost Guess 0x45F).
+        // Then the footsteps, MP2's samples too: the first two of the IDs each player's are (D_800B89A4, 0x113 + 7k +
+        // character), which the player's motions play as a walk's and a run's loop.
         struct Line { uint16_t mp1, mp3; };
-        constexpr Line lines[] = { { 0x443, 0x262 }, { 0x44A, 0x26B }, { 0x451, 0x2BD }, { 0x458, 0x27D }, { 0x45F, 0x286 } };
+        constexpr Line lines[] = { { 0x443, 0x262 }, { 0x44A, 0x26B }, { 0x451, 0x2BD }, { 0x458, 0x27D }, { 0x45F, 0x286 },
+            { 0x113, 0x01F }, { 0x11A, 0x028 } };
 
         std::vector<guest_voices::Wave> waves;
         // MP3's waves' sounds in MP1's blob once grown (append): its index, and the wave's rate.

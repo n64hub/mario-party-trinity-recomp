@@ -1,3 +1,5 @@
 - The first release: Mario Party 3's party with every board of Mario Party 1, 2 and 3 and their minigames, in one program (the README's What works). It needs the US ROMs of all three games, picked in its launcher at the first start.
 - In Mario Party 2's Chance Time, Daisy and Waluigi have their own faces in the status boxes and their own icons on the blocks, not their stand-ins'.
 - In Mario Party 2's Bowl Over, Daisy's and Waluigi's pins in the bowler's far view wear their own colours, not those of another pin in the lane.
+- In Mario Party 1's and 2's minigames that put a player's head on something else (Tug o' War's Bowser suit, the bowling pins, the cars and tanks), Daisy and Waluigi wear their own heads in whatever character's place they play.
+- In Mario Party 1's and 2's minigames, Daisy's and Waluigi's footsteps are their own from Mario Party 3.
