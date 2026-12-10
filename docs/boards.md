@@ -742,10 +742,10 @@ presses A (`docs/menus.md`).
 
 - MP1's sound effects in its boards' events.
 - Computer players' choices in the events are simpler than MP2's.
-- On an MP2 board, Toad, Boo and the Koopas speak MP2's lines in MP3's events with MP3's motions: MP2's Toad stands
-  still, and MP2's Boo floats in and fades as MP3's does.
-- Baby Bowser isn't drawn on an MP2 board (Bowser appears on his space when a Bomb goes off); the fake Toad's Baby
-  Bowser is gone after his line, where MP2 leaves him standing at his place.
+- On an MP2 board, Boo and the Koopas speak MP2's lines in MP3's events with MP3's motions: MP2's Boo floats in and
+  fades as MP3's does (MP2 moves its Boo by hand in its events, never with the model's own motion).
+- Baby Bowser isn't drawn standing on an MP2 board (Bowser appears on his space when a Bomb goes off). MP2's code
+  makes his model 0x1D only in the fake Toad's event.
 - MP1's party options' rows are MP3's choice window, not MP1's options screen. The Event
   Block and the dice blocks look like MP3's blocks, not MP1's.
 - Peach's Birthday Cake's plants are MP1's model with no growing or biting motion of its own: the plant is scaled up
@@ -757,7 +757,6 @@ presses A (`docs/menus.md`).
   voices (the shrine's, the cursed player's) aren't played.
 - Horror Land plays no MP2 sounds of its own (none are in `guest_sounds` yet) and keeps its day's music at night,
   where MP2 plays a night song.
-- Bowser Land's parade plays the board's song, not MP2's parade song, and its floats glide along the route without
-  MP2's motions. The pipes don't rise out of the ground as MP2's do, and the Bowser Bank's banker figures
-  aren't drawn.
+- Bowser Land's parade plays the board's song, not MP2's parade song. The pipes don't rise out of the ground as
+  MP2's do, and the Bowser Bank's banker figures aren't drawn.
 - Pirate Land's splash when Sushi rises is only its sound: MP2's splash model draws as a grey square in MP3.

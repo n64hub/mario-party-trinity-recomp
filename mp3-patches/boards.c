@@ -810,7 +810,8 @@ RECOMP_PATCH void MB1Ev_StarNextPos(void) {
 // Chilly's Star place shows MP3's star figure (model 0x3A, floating on a bob process); a guest board's shows its own
 // game's Toad, whom MP1's and MP2's boards make at the Star's place and leave standing (MP2's model 0x17, as its
 // func_80105DDC does; MP1's 0x3A, "kinopio" in its model table), the same Object in Chilly's tables (D_8011FA70,
-// D_8011FA78), so MB1Ev_StarMasu and the items that reach it find it. No motion of MP3's plays on it: the star event
+// D_8011FA78), so MB1Ev_StarMasu and the items that reach it find it. MP2's Toad plays his own idle motion, as MP2
+// starts it (guest_model), MP1's none. No motion of MP3's plays on it: the star event
 // hides and shows it, and the item that sends the Star away spins it. Its bob (D_8011FA98) stays empty, which MP3's
 // code checks before it stops one.
 // Boo: MB1Ev_Teresa makes the Boo it shows as a link of Chilly's first (D_8011FB08), and plays its default motion
