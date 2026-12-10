@@ -8,3 +8,4 @@
 - Mario Party 2's Bowser Land plays Mario Party 2's parade song while Bowser's Parade runs. On Space Land, the players hit by the beam cry out and the police car's riders cheer, each in their own voice; on Mystery Land, the cursed player cries out, and on Bowser Land the parade's riders cheer in their own voice, not a stray sound.
 - On the Mario Party 2 and Mario Party 1 boards, computer players decide in the boards' own events (tolls, rides, offices, curses, forks and the rest) as those games' own computers do, by where the Star is, their coins and the steps they have left.
 - On a Mario Party 1 board, Daisy and Waluigi have their own faces in the status boxes of its Chance Time, Bowser, Boo and Koopa scenes, not their stand-ins' (Daisy showed Yoshi's).
+- Mario Party 1's Grab Bag no longer crashes as it starts with Daisy or Waluigi in it: their bags hang on their backs in whatever character's place they play.

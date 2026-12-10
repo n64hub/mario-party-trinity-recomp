@@ -211,6 +211,24 @@ mp1_guest_dirs, `slot_dirs`), one a slot, sharing every file but the models, who
 character's name; the stand-in's DataDirTbl entry is its slot's dir. Every table of every shape then finds the
 guest's head under its slot's name.
 
+### A bag on the body
+
+MP1's Grab Bag (overlay 0x1C) hangs each player's bag on the body of the player's low model, found as a head is, by
+a name from a table of six in the overlay (func_8002859C, the name's object found by func_80033718). Without the name
+the object is -1, and MP1's model process (func_800247FC), drawing the bag by its body's matrix (a model flagged
+0x4000), reads that matrix from before the model's objects: a null one with a guest's model, a crash as the game
+starts. The body is the object a model's root group is named for (`Root_<body>_group`), and its name differs between
+a character's high and low models:
+
+| | Mario | Luigi | Peach | Yoshi | Wario | DK |
+|---|---|---|---|---|---|---|
+| MP1 high (0x9E) | `karada_2_1_1_1` | `Luigi1-karada_1_2_1` | `C002_000b-cone7_1_1_1_1_1` | `c003_000-yoshi_body_2` | `Luigi1-karada_2_1_3` | `c005_000-cyl1_1` |
+| MP1 low (0x9F) | | | | | `Luigi1-karada_2_1_1` | `c005_000-cyl1_1_3` |
+
+(an empty cell the high's). Waluigi's body is `c001_000-karada_1` and Daisy's Peach's. So a slot's dir in MP1 also
+names the guest's body as the slot character's model has it, high and low, read from the slot character's own dir
+(1, 2, 6, 3, 4, 5) as the ROM is loaded. MP2's dirs rename the head alone: no MP2 minigame is known to find a body.
+
 ## MP1's names in a minigame
 
 MP1's names are 8 bytes each (DK's 4), the NUL among them, so "WALUIGI" just fits. MP1's main data has three tables
