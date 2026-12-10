@@ -1,0 +1,1571 @@
+// Boards from MP1 and MP2, played in MP3: the program's side (mp3-patches/boards.c is MP3's).
+//
+// A guest board is rebuilt in MP3: its map, spaces and paths are its own game's data, read from that game's ROM at run
+// time, and its events run as MP3 code on MP3's rules. MP3 plays it in the overlay of one of its own boards (the host,
+// Chilly Waters), whose setup the patches replace while a guest board is chosen.
+//
+// MP3 reads the guest's files with its own code: its DMA, its file system's decoder and its background streaming. So
+// each guest game's ROM is mapped into MP3's cartridge space, after MP3's own, at its base (MP2's at 0x02000000, MP1's
+// at 0x04000000), and a guest file's ROM address is the guest's own plus that.
+//
+// What MP3 needs of a guest board (its background, its board file, where its stars, Toad, Boos, banks and shop are,
+// and its events: how its paths join and fork, and its own ones) is read here from the guest's board overlay, at the
+// offsets each board's entry below gives (the same ones Party Planner 64 reads), and handed to the patches by
+// combined_board_info.
+//
+// The guest boards' music (each board's own game's song, MP2's or MP1's: merge_music) and the sound effects their
+// events play (MP2's) are merged into MP3's banks at the ROM's load (merge_sfx: only the effects guest_sounds lists,
+// for the room MP3's audio heap has; combined_board_sound gives an event MP3's number for MP2's effect).
+//
+//   COMBINED_BOARD   a guest board for every new party, for a test: its name (mp2-western-land,
+//                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island,
+//                    mp2-pirate-land, mp1-warios-battle-canyon, mp2-space-land, mp2-mystery-land,
+//                    mp2-horror-land, mp1-luigis-engine-room, mp1-bowsers-magma-mountain,
+//                    mp1-marios-rainbow-castle, mp1-eternal-star, mp2-bowser-land) or its number (1 to 14); a party
+//                    resumed from a save
+//                    plays the board it saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
+//   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
+//   COMBINED_BOARD_KEY    and with a Skeleton Key
+//   COMBINED_BOARD_COINS  and with 40 coins
+//   COMBINED_BOARD_HAPPEN and its blue spaces ? ones (the board's happening on each; on an MP1 board, of the start
+//                         space's kind where it is a Mushroom, Chance Time or Bowser one; on an MP2 board, of the
+//                         start space's type where it is a !, Battle or Bowser space)
+//   COMBINED_BOARD_BOMB   and the first player with a Bowser Bomb (Bowser walks from Baby Bowser's space at the round's
+//                         end)
+//   COMBINED_BOARD_BONUS  and MP3's Bonus on, so the board's hidden blocks are there
+//   COMBINED_BOARD_TOADS  and on an MP2 board, Bowser's Multiplying Toads' fake Toad at the start's Star place (with
+//                         COMBINED_BOARD_START there), the Star at the next place in the order
+//   COMBINED_BOARD_NIGHT  and on Horror Land, the party started at night (its day's two rounds past)
+//   COMBINED_BOARD_PARADE and on Bowser Land, Bowser's Parade at the first round's start (not the fifth's)
+//   COMBINED_MP1_OPTIONS, COMBINED_EVENT_BLOCK, COMBINED_MP1_BLOCK  an MP1 board's party options (mp1_options)
+
+#include <algorithm>
+#include <cinttypes>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "recomp.h"
+#include "librecomp/game.hpp"
+#include "mainfs.h"
+#include "roms.h"
+
+#if defined(__linux__)
+#include <csignal>
+#include <execinfo.h>
+#include <unistd.h>
+#endif
+
+// MP1's background decoder (its HVQ 2.0 tiles; MP3's boards' are HVQ-MPS, another), recompiled: its setup and a tile's
+// decode (code, RGBA5551 out, the row's width in pixels, a work buffer). tools/build.sh names them so.
+extern "C" void mp1_func_8007FAC0(uint8_t* rdram, recomp_context* ctx);
+extern "C" void mp1_func_8007F54C(uint8_t* rdram, recomp_context* ctx);
+
+namespace {
+    // A guest game (US): its ROM, its place in MP3's cartridge space, and where in it are its file system, its
+    // backgrounds, its messages (a table of offsets in an uncompressed bank, each a size and its text), its board
+    // models' table ({data number, its shadow's, scale, shadow's}, as MBModelCreate reads it) and its boards' files.
+    struct Guest {
+        combined_roms::Game game;
+        const char* name;
+        uint32_t base, mainfs, hvqfs, messages, models;
+        uint16_t board_dir;
+        std::vector<uint8_t> rom;
+    };
+    enum { G_MP2 = 0, G_MP1 = 1 };
+    Guest guests[2] = {
+        { combined_roms::MP2, "MP2", 0x02000000, 0x0041DD30, 0x01164160, 0x01142DD0, 0x000CBD60, 10, {} },
+        { combined_roms::MP1, "MP1", 0x04000000, 0x0031C7E0, 0x00FE2310, 0x00FCB860, 0x000C4F50, 10, {} },
+    };
+
+    // What a guest event is to MP3 (mp3-patches/boards.c's GuestEvent's kind).
+    enum Kind : int16_t {
+        MERGE = 1,  // a path's end joins another: a, the path; b, the space on it
+        SPLIT = 2,  // a fork: a, the left path; b, the right
+        STAR = 3,
+        BOO = 4,
+        BANK = 5,
+        SHOP = 6,
+        OWN = 7,    // the board's own: fn, the guest's routine, its address
+        GATE = 8,   // a gate a Skeleton Key opens: a, the path past it shut; b, the path through it
+    };
+
+    struct BoardEntry {
+        const char* name;
+        int game;                   // its game's place in guests[]
+        uint32_t overlay_rom, overlay_vram;
+        uint16_t board_file, bg;
+        int16_t map_bg;             // its whole-board picture, its Board view's (in its game's backgrounds, as bg), -1 none
+        uint32_t table_refs[4][2];  // where the overlay loads each event table's address (lui, addiu), {0, 0} none
+        uint32_t stars_at, toads_at, star_count;
+        uint32_t boos_at, boo_count, banks_at, bank_coins_at, bank_count, shops_at, shop_count;
+        // The overlay's routines for the events every board has.
+        uint32_t star_fn, boo_fn, bank_fn, shop_fn;
+        uint16_t music;             // its game's song (its overlay's HuAudSeqPlay; MP1's, its song file's), 0xFFFF none
+        // Its gates (Western Land's two), each its routine, the path it takes shut and the one through it open (MP2's
+        // routine's own MBMoveNextMasuSet calls).
+        uint32_t gate_fns[2];
+        int16_t gate_shut[2], gate_open[2];
+        // Its stars' spaces and their Toads', where its overlay keeps no list of them (stars_at, toads_at 0); none, {}.
+        int16_t star_places[8], toad_places[8];
+    };
+
+    const BoardEntry boards[] = {
+        { "mp2-western-land", G_MP2, 0x297AD0, 0x80102800, 64, 2, 8,
+          { { 0x33EC, 0x33F4 }, { 0x33F8, 0x3400 }, { 0x3404, 0x340C }, { 0, 0 } },
+          0xF184, 0xF194, 7, 0xF268, 2, 0xF388, 0xF26C, 2, 0xF38C, 1,
+          0x80108E0C, 0x8010BA48, 0x8010964C, 0x80109B30, 8,
+          { 0x80108424, 0x8010871C }, { 0x0E, 0x11 }, { 0x0F, 0x12 } },
+        // MP1's overlay 0x36. Its event tables: its spaces', its Koopa's, its Boos' and its Bowser's. Its Boos stand
+        // where its overlay draws them (D_800F998C). It has no bank or shop, as no MP1 board has.
+        { "mp1-dk-jungle-adventure", G_MP1, 0x2418A0, 0x800F65E0, 69, 0, 4,
+          { { 0x0BD0, 0x0BD8 }, { 0x0BEC, 0x0BF4 }, { 0x0C08, 0x0C10 }, { 0x0C24, 0x0C2C } },
+          0x3320, 0x3330, 7, 0x33AC, 2, 0, 0, 0, 0, 0,
+          0x800F96A8, 0x800F9798, 0, 0, 0x8,
+          { 0, 0 }, { 0, 0 }, { 0, 0 } },
+        // MP1's overlay after DK's. Its event tables: its spaces', its Koopa's and its Bowser's (its detour's). Its one star
+        // is bought passing space 80, from Toad at 68 (where its routine turns the camera). It has no Boo, bank or shop.
+        { "mp1-peachs-birthday-cake", G_MP1, 0x2455C0, 0x800F65E0, 70, 7, 14,
+          { { 0x06F4, 0x06FC }, { 0x0710, 0x0718 }, { 0x072C, 0x0734 }, { 0, 0 } },
+          0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+          0x800F76FC, 0, 0, 0, 0x9,
+          { 0, 0 }, { 0, 0 }, { 0, 0 }, { 80 }, { 68 } },
+        // MP1's overlay 0x38. Its event tables: its spaces', its Koopa's and its Boo's (Bowser's is at its islands'
+        // places, its spaces'). Its star has two places, one on each island (its overlay sets their types itself; none in a list), each
+        // with Toad's or Bowser's stand beside it (D_800F8058). Its Boo stands where its overlay draws it (an immediate).
+        { "mp1-yoshis-tropical-island", G_MP1, 0x246DF0, 0x800F65E0, 71, 18, 25,
+          { { 0x078C, 0x0794 }, { 0x07A8, 0x07B0 }, { 0x07C4, 0x07CC }, { 0, 0 } },
+          0, 0x1A78, 2, 0x0C1A, 1, 0, 0, 0, 0, 0,
+          0, 0x800F7EF4, 0, 0, 0xA,
+          { 0, 0 }, { 0, 0 }, { 0, 0 }, { 74, 76 } },
+        // MP2's overlay 0x41. Its event tables: its spaces', its own events' and its Boo's. Its gates, as Western Land's.
+        { "mp2-pirate-land", G_MP2, 0x2B10C0, 0x80102800, 65, 10, 15,
+          { { 0x3438, 0x3440 }, { 0x3444, 0x344C }, { 0x3450, 0x3458 }, { 0, 0 } },
+          0xE294, 0xE2A4, 7, 0xE364, 1, 0xE484, 0xE368, 2, 0xE488, 1,
+          0x80107574, 0x8010A1B0, 0x80107DB4, 0x80108298, 9,
+          { 0x80106C40, 0x80106F38 }, { 0x02, 0x04 }, { 0x0C, 0x08 } },
+        // MP1's overlay 0x39. Its event tables: its spaces', its Koopa's and its Boo's. Its star's seven places
+        // (D_800F9820) and their Toads (D_800F9830) are listed; its Boo stands at D_800F9870.
+        { "mp1-warios-battle-canyon", G_MP1, 0x248F00, 0x800F65E0, 72, 27, 36,
+          { { 0x0BE4, 0x0BEC }, { 0x0C00, 0x0C08 }, { 0x0C1C, 0x0C24 }, { 0, 0 } },
+          0x3240, 0x3250, 7, 0x3290, 1, 0, 0, 0, 0, 0,
+          0x800F9664, 0x800F93C8, 0, 0, 0xB,
+          { 0, 0 }, { 0, 0 }, { 0, 0 } },
+        // MP2's overlay 0x45. Its event tables: its spaces', its own events' and its Boos'. Its Boos, banks and shop
+        // stand at the places its overlay draws them (D_80110E18, D_80110F38, D_80110F3C).
+        { "mp2-space-land", G_MP2, 0x2E0F30, 0x80102800, 67, 24, 29,
+          { { 0x34D4, 0x34DC }, { 0x34E0, 0x34E8 }, { 0x34EC, 0x34F4 }, { 0, 0 } },
+          0xE534, 0xE544, 7, 0xE618, 2, 0xE738, 0xE61C, 2, 0xE73C, 1,
+          0x80107AE0, 0x8010A724, 0x80108320, 0x8010880C, 0xA,
+          { 0x80106EC8, 0x801072D8 }, { 0x05, 0x13 }, { 0x0B, 0x10 } },
+        // MP2's overlay after Space Land's. Its event tables: its spaces', its own events' and its Boo's. Its Boo, banks
+        // and shop stand at the places its overlay draws them. Its gates (spaces 107 and 110) open with a Skeleton Key.
+        { "mp2-mystery-land", G_MP2, 0x2F7100, 0x80102800, 68, 30, 35,
+          { { 0x3484, 0x348C }, { 0x3490, 0x3498 }, { 0x349C, 0x34A4 }, { 0, 0 } },
+          0xE1B4, 0xE1C4, 7, 0xE28C, 1, 0xE3AC, 0xE290, 2, 0xE3B0, 1,
+          0x80107930, 0x8010A56C, 0x80108170, 0x80108654, 0xC,
+          { 0x80106EC0, 0x801071B8 }, { 0x0A, 0x0C }, { 0x04, 0x06 } },
+        // MP2's overlay 0x43. Its event tables: its spaces', its own events', its day's (the Boo's places then) and
+        // one of its night's two (the Boo's; the other, the night's dance, is its own code's: mp3-patches/boards.c).
+        // Its Boo stands at its day's places (its night's are boards.c's), its banks and shop where its overlay draws
+        // them. Its background is its day's (16; its night's, 21, is boards.c's). Its gates (spaces 3 and 20) open
+        // with a Skeleton Key.
+        { "mp2-horror-land", G_MP2, 0x2C7CF0, 0x80102800, 66, 16, 22,
+          { { 0x3854, 0x385C }, { 0x3860, 0x3868 }, { 0x3884, 0x388C }, { 0x3898, 0x38A0 } },
+          0x11308, 0x11318, 7, 0x11544, 2, 0x11510, 0x113F4, 2, 0x11514, 1,
+          0x80107EFC, 0x8010FDE0, 0x8010873C, 0x80108C28, 0xB,
+          { 0x801072C0, 0x801075B8 }, { 0x05, 0x0E }, { 0x04, 0x0D } },
+        // MP1's overlay 0x3A. Its event tables: its spaces', its Koopa's (a coin bonus, which stays out, as DK's), its
+        // Boo's and its Bowser's. Its Boo stands where its overlay draws it (D_800F9610). It has no bank or shop.
+        { "mp1-luigis-engine-room", G_MP1, 0x24C390, 0x800F65E0, 73, 39, 44,
+          { { 0x0BDC, 0x0BE4 }, { 0x0BF8, 0x0C00 }, { 0x0C14, 0x0C1C }, { 0x0C30, 0x0C38 } },
+          0x2F60, 0x2F70, 7, 0x3030, 1, 0, 0, 0, 0, 0,
+          0x800F8DA4, 0x800F8ADC, 0, 0, 0xC,
+          { 0, 0 }, { 0, 0 }, { 0, 0 } },
+        // MP1's overlay 0x3C. Its event tables: its spaces' (with its turn's two, the eruption's countdown, which
+        // mp3-patches/boards.c does at the turn's start), its Koopa's and its Boo's. Its star's seven places
+        // (D_800F8878) and their Toads (D_800F8888) are listed; its Boo stands at its Boo event's space (D_800F9150's
+        // first). It has no bank or shop.
+        { "mp1-bowsers-magma-mountain", G_MP1, 0x2518D0, 0x800F65E0, 75, 56, 64,
+          { { 0x0AB0, 0x0AB8 }, { 0x0ACC, 0x0AD4 }, { 0x0AE8, 0x0AF0 }, { 0, 0 } },
+          0x2298, 0x22A8, 7, 0x2B70, 1, 0, 0, 0, 0, 0,
+          0x800F84FC, 0x800F84C8, 0, 0, 0xE,
+          { 0, 0 }, { 0, 0 }, { 0, 0 } },
+        // MP1's overlay 0x3B. Its event tables: its spaces', its Koopa's and its Boo's. Its one star is at the castle's
+        // top (space 60, where its spaces' table runs its routine), with Toad's or Bowser's stand beside it (space 2).
+        // Its Boo stands where its overlay draws it (D_800F7FA8). It has no bank or shop, as no MP1 board has.
+        { "mp1-marios-rainbow-castle", G_MP1, 0x24FA80, 0x800F65E0, 74, 47, 53,
+          { { 0x0690, 0x0698 }, { 0x06AC, 0x06B4 }, { 0x06C8, 0x06D0 }, { 0, 0 } },
+          0, 0, 1, 0x19C8, 1, 0, 0, 0, 0, 0,
+          0, 0x800F7E60, 0, 0, 0xD,
+          { 0, 0 }, { 0, 0 }, { 0, 0 }, { 60 }, { 2 } },
+        // MP1's overlay 0x3D. Its event tables: its spaces' and its Boo's. Its seven Stars are its own, each at a star
+        // space with its keeper (mp3-patches/boards.c's), so MP3's one star place is the first keeper's (space 0x55, the
+        // keeper at space 1), its figure hidden. Its Boo stands where its overlay draws it (D_800F8C34). It has no
+        // Koopa, bank or shop.
+        { "mp1-eternal-star", G_MP1, 0x254450, 0x800F65E0, 76, 68, 72,
+          { { 0x09AC, 0x09B4 }, { 0x09C8, 0x09D0 }, { 0, 0 }, { 0, 0 } },
+          0, 0, 1, 0x2654, 1, 0, 0, 0, 0, 0,
+          0, 0x800F89FC, 0, 0, 0xF,
+          { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0x55 }, { 1 } },
+        // MP2's overlay 0x49. Its event tables: its spaces', its own events' (the offices, the Bowser Bank, Bowser's
+        // Item Shop, the show and the ? spaces' pipes, mp3-patches/boards.c's) and its round start's (the parade's,
+        // boards.c's from MP3's round start). Its Boo stands at its two places, its regular shop (space 140) is MP3's;
+        // the Bowser Bank is its own, so MP3's bank is not used. Its gates (spaces 3 and 16) open with a Skeleton Key.
+        { "mp2-bowser-land", G_MP2, 0x30CCB0, 0x80102800, 69, 37, 42,
+          { { 0x381C, 0x3824 }, { 0x3828, 0x3830 }, { 0x3834, 0x383C }, { 0, 0 } },
+          0x10458, 0x10468, 7, 0x10518, 2, 0, 0, 0, 0x1063C, 1,
+          0x80107E10, 0x8010ABC0, 0, 0x80108CA8, 0xD,
+          { 0x8010744C, 0x80107744 }, { 0x03, 0x10 }, { 0x05, 0x11 } },
+    };
+    constexpr int board_count = sizeof(boards) / sizeof(boards[0]);
+
+    bool mapped = false;
+    int chosen = 0; // the guest board, 1-based (0: MP3's own)
+    bool forced = false; // chosen by COMBINED_BOARD, which board select doesn't change
+
+    // Board select's MP2 set (mp3-patches/board_select.c), in MP2's own order: each board's name here and its MP2
+    // message, its name, difficulty and story as MP2's board select shows them (Bowser Land, which MP2's hasn't, its
+    // host's welcome).
+    // Each one's picture is MP2's board select's, its main file system's dir 9 file `picture`.
+    struct Slot {
+        const char* name;
+        uint16_t message;
+        uint16_t picture;
+    };
+    const Slot slots[6] = {
+        { "mp2-western-land", 0xC5, 30 }, { "mp2-pirate-land", 0xC6, 31 }, { "mp2-horror-land", 0xC9, 32 },
+        { "mp2-space-land", 0xC7, 33 }, { "mp2-mystery-land", 0xC8, 34 }, { "mp2-bowser-land", 0xDC, 35 },
+    };
+
+    // The game a board is from; a board is played only with its game's ROM here.
+    const Guest& game_of(const BoardEntry& b) { return guests[b.game]; }
+    bool playable(int guest) { return guest >= 1 && guest <= board_count && !game_of(boards[guest - 1]).rom.empty(); }
+
+    uint32_t word(const Guest& g, uint32_t at) {
+        const auto& rom = g.rom;
+        if (at + 4 > rom.size()) return 0;
+        return (uint32_t(rom[at]) << 24) | (uint32_t(rom[at + 1]) << 16) | (uint32_t(rom[at + 2]) << 8) | rom[at + 3];
+    }
+    int16_t half(const Guest& g, uint32_t at) {
+        if (at + 2 > g.rom.size()) return -1;
+        return (int16_t)((g.rom[at] << 8) | g.rom[at + 1]);
+    }
+
+    // A guest's message id as MP3's window draws it (0x0B to 0x00). MP2's and MP3's window codes and fonts are one but
+    // for a few bytes: MP2's icon code 0x18 and its argument, which MP3 hasn't; two colours MP3 hasn't or has as others;
+    // and two glyphs MP3 has others at (MP2's blank 0xE4, and its 0xD4, a c). MP1's are MP2's but for its 0x11, which
+    // is not MP3's insert (MP1 has it in a choice): left out, but where the caller asks for it (insert), where MP1's
+    // own code puts a number there (sprintf, its window's insert), which is MP3's insert 0 then.
+    std::string guest_message(const Guest& g, int id, bool insert = false) {
+        std::string out;
+        const uint32_t count = word(g, g.messages);
+        if (id >= 0 && (uint32_t)id < count && count < 0x10000) {
+            const uint32_t at = g.messages + word(g, g.messages + 4 + id * 4);
+            const uint32_t size = (uint16_t)half(g, at);
+            for (uint32_t i = 0; i < size && at + 2 + i < g.rom.size(); i++) {
+                uint8_t c = g.rom[at + 2 + i];
+                if (c == 0x00) break;
+                switch (c) {
+                    case 0x18: i++; continue;
+                    case 0x04: c = 0x03; break;
+                    case 0x06: c = 0x02; break;
+                    case 0xD4: c = 'c'; break;
+                    case 0xE4: continue;
+                    case 0x11:
+                        if (g.game == combined_roms::MP1 && !insert) continue;
+                        break;
+                    default: break;
+                }
+                out.push_back((char)c);
+            }
+        }
+        if (out.empty()) out.push_back(0x0B);
+        return out;
+    }
+
+    uint32_t be32_of(const std::vector<uint8_t>& d, size_t at) {
+        return at + 4 > d.size() ? 0 : (uint32_t)d[at] << 24 | d[at + 1] << 16 | d[at + 2] << 8 | d[at + 3];
+    }
+    uint16_t be16_of(const std::vector<uint8_t>& d, size_t at) {
+        return at + 2 > d.size() ? 0 : (uint16_t)(d[at] << 8 | d[at + 1]);
+    }
+
+    // MP1's (US) boards on board select, in its own order: DK's Jungle Adventure, Peach's Birthday Cake, Yoshi's Tropical
+    // Island, Wario's Battle Canyon, Luigi's Engine Room, Mario's Rainbow Castle, Bowser's Magma Mountain, Eternal Star.
+    // Each one's text is MP1's board select's, its message (a table at MP1_MESSAGES as MP2's: u32 count, u32 offsets
+    // from it, each a u16 size and its text); its picture is MP1's board select's, a model file (an IFF FORM) in dir 9
+    // whose four 64x32 textures (BMP1, 8-bit, each with its palette, PAL1, of RGBA32 colours) are its picture's quarters
+    // in their order, left to right and down.
+    constexpr uint32_t MP1_MAINFS = 0x31C7E0;
+    constexpr uint32_t MP1_MESSAGES = 0xFCB860;
+    constexpr int MP1_BOARDS = 8;
+    constexpr uint16_t mp1_messages[MP1_BOARDS] = { 652, 653, 654, 655, 656, 657, 658, 660 };
+    constexpr uint16_t mp1_pictures[MP1_BOARDS] = { 17, 20, 18, 19, 21, 22, 23, 24 };
+    // Each one's name as its BoardEntry has it (once it has one: a board not made yet is dimmed).
+    constexpr const char* mp1_names[MP1_BOARDS] = { "mp1-dk-jungle-adventure", "mp1-peachs-birthday-cake",
+        "mp1-yoshis-tropical-island", "mp1-warios-battle-canyon", "mp1-luigis-engine-room", "mp1-marios-rainbow-castle",
+        "mp1-bowsers-magma-mountain", "mp1-eternal-star" };
+
+    // MP3's look for a board's name in board select: green, set off (0x0F to 0x16), then back to the window's colour
+    // (0x19); and for its difficulty, red, set off. Its stars are ';' (and '{' a colon), in MP2's font as in MP3's.
+    const char NAME_START[] = "\x05\x0F";
+    const char DIFFICULTY_START[] = "\x03\x0F";
+    const char LOOK_END[] = "\x16\x19";
+
+    // MP1's board text as MP3's board select shows its own: the name, its difficulty's stars beside it, and the blurb. MP1's own is the name (0x05 to 0x02, its colour's end), the blurb, and a fourth line, "Map
+    // Difficulty" and its stars ('*', in 0x06's colour), which MP3's three-line window would leave on a page it doesn't
+    // turn to. Their font and codes are otherwise one (0x10 a space in both).
+    std::string mp1_text(const std::vector<uint8_t>& rom, int id) {
+        std::string raw;
+        const uint32_t count = be32_of(rom, MP1_MESSAGES);
+        if (id >= 0 && (uint32_t)id < count && count < 0x10000) {
+            const uint32_t at = MP1_MESSAGES + be32_of(rom, MP1_MESSAGES + 4 + id * 4);
+            const uint32_t size = be16_of(rom, at);
+            for (uint32_t i = 0; i < size && at + 2 + i < rom.size() && rom[at + 2 + i] != 0x00; i++) {
+                raw.push_back((char)rom[at + 2 + i]);
+            }
+        }
+        const size_t name = raw.find('\x05'), name_end = raw.find('\x02');
+        const size_t blurb = raw.find('\x0A'), difficulty = raw.find('\x06');
+        if (name == std::string::npos || name_end == std::string::npos || blurb == std::string::npos || blurb < name_end) {
+            return raw.empty() ? std::string(1, '\x0B') : raw;
+        }
+        std::string out = "\x0B";
+        out += NAME_START + raw.substr(name + 1, name_end - name - 1) + LOOK_END;
+        if (difficulty != std::string::npos) {
+            const size_t stars = std::count(raw.begin() + difficulty, raw.end(), '*');
+            out += std::string("\x10\x10") + DIFFICULTY_START + std::string(stars, ';') + LOOK_END;
+        }
+        // The blurb, to the line that holds the difficulty.
+        size_t blurb_end = difficulty != std::string::npos ? raw.rfind('\x0A', difficulty) : raw.size();
+        if (blurb_end == std::string::npos || blurb_end < blurb) blurb_end = raw.size();
+        out += raw.substr(blurb, blurb_end - blurb);
+        return out;
+    }
+
+    std::vector<uint8_t> mp1_picture(const std::vector<uint8_t>& rom, int file) {
+        const std::vector<uint8_t> form = mainfs::file(rom, MP1_MAINFS, 9, file);
+        if (form.size() < 12 || std::memcmp(form.data(), "FORM", 4) != 0) return {};
+        std::vector<std::pair<size_t, uint32_t>> bmps; // each texture's data and size
+        std::map<uint16_t, size_t> palettes;           // each palette's data by its number
+        for (size_t at = 12; at + 8 <= form.size();) {
+            const uint32_t n = be32_of(form, at + 4);
+            if (at + 8 + n > form.size()) break;
+            if (std::memcmp(&form[at], "BMP1", 4) == 0) bmps.push_back({ at + 8, n });
+            if (std::memcmp(&form[at], "PAL1", 4) == 0) palettes[be16_of(form, at + 8)] = at + 8;
+            at += 8 + n + (n & 1);
+        }
+        constexpr int TW = 64, TH = 32, W = 2 * TW, H = 2 * TH;
+        if (bmps.size() != 4) return {};
+        std::vector<uint8_t> rgba((size_t)W * H * 4);
+        for (int t = 0; t < 4; t++) {
+            // A texture: u16 its number, u8 its format (1: 8-bit), ..., u16 width at +5, height at +7, palette at +9,
+            // its pixels at +17.
+            const size_t b = bmps[t].first;
+            const auto pal = palettes.find(be16_of(form, b + 9));
+            if (form[b + 2] != 1 || be16_of(form, b + 5) != TW || be16_of(form, b + 7) != TH || pal == palettes.end() ||
+                bmps[t].second < 17 + TW * TH) {
+                return {};
+            }
+            const size_t colours = pal->second + 4;
+            const int x0 = (t % 2) * TW, y0 = (t / 2) * TH;
+            for (int y = 0; y < TH; y++) {
+                for (int x = 0; x < TW; x++) {
+                    const size_t c = colours + 4 * form[b + 17 + y * TW + x];
+                    if (c + 4 > form.size()) return {};
+                    std::copy(form.begin() + c, form.begin() + c + 4, rgba.begin() + ((size_t)(y0 + y) * W + x0 + x) * 4);
+                }
+            }
+        }
+        return mainfs::sprite_file(W, H, rgba);
+    }
+
+    // MP1's boards' texts and pictures, read from its ROM at their first use (where its boot reads it), the ROM let go.
+    struct Mp1Boards {
+        bool read = false;
+        std::string text[MP1_BOARDS];
+        std::vector<uint8_t> picture[MP1_BOARDS];
+    };
+    const Mp1Boards& mp1_boards() {
+        static Mp1Boards mp1;
+        static bool tried = false;
+        if (!tried) {
+            tried = true;
+            std::string error;
+            const std::vector<uint8_t> rom = combined_roms::read_guest(combined_roms::MP1, &error);
+            if (rom.empty()) {
+                fprintf(stderr, "[combined] boards: MP1's ROM: %s; no MP1 boards on board select\n", error.c_str());
+                return mp1;
+            }
+            mp1.read = true;
+            for (int i = 0; i < MP1_BOARDS; i++) {
+                mp1.text[i] = mp1_text(rom, mp1_messages[i]);
+                mp1.picture[i] = mp1_picture(rom, mp1_pictures[i]);
+                if (mp1.picture[i].empty()) {
+                    fprintf(stderr, "[combined] boards: MP1's board picture %d could not be read\n", mp1_pictures[i]);
+                }
+            }
+        }
+        return mp1;
+    }
+
+    struct Event {
+        int16_t space, kind, act, exec, a, b;
+        uint32_t fn;
+    };
+
+    // A path's end joining another (MP2's and MP1's, 9 words): li a0,-1; li a1,path; jal (next space); li a2,index |
+    // move a2,zero. MP1 has it with the current player's index in a0 too (jal, nop, sll, sra for li a0,-1: Wario's
+    // Battle Canyon's), three words longer.
+    bool is_merge(const Guest& g, uint32_t at, int16_t& path, int16_t& index) {
+        auto word = [&](uint32_t a) { return ::word(g, a); };
+        if (word(at) != 0x27BDFFE8 || word(at + 0x04) != 0xAFBF0010) return false;
+        uint32_t rest = at; // the words after a0's, less 0x0C
+        if ((word(at + 0x08) >> 26) == 3 && word(at + 0x0C) == 0 && word(at + 0x10) == 0x00021400 &&
+            word(at + 0x14) == 0x00022403) {
+            rest = at + 0x0C;
+        } else if (word(at + 0x08) != 0x2404FFFF) {
+            return false;
+        }
+        const uint32_t a1 = word(rest + 0x0C), a2 = word(rest + 0x14);
+        if ((word(rest + 0x10) >> 26) != 3 || word(rest + 0x18) != 0x8FBF0010 || word(rest + 0x1C) != 0x03E00008 ||
+            word(rest + 0x20) != 0x27BD0018) {
+            return false;
+        }
+        if ((a1 >> 16) == 0x2405) path = (int16_t)(a1 & 0xFFFF);
+        else if (a1 == 0x00002821) path = 0;
+        else return false;
+        if ((a2 >> 16) == 0x2406) index = (int16_t)(a2 & 0xFFFF);
+        else if (a2 == 0x00003021) index = 0;
+        else return false;
+        return true;
+    }
+
+    // A fork: the player's choice of two paths, li a1,left and li a1,right before the jal that sets the next path: MP2's
+    // at +0xE8 and +0xEC; MP1's (Mario's Rainbow Castle's) at +0xD8 and +0xDC, the first in a j's delay slot.
+    bool is_split(const Guest& g, uint32_t at, int16_t& left, int16_t& right) {
+        auto word = [&](uint32_t a) { return ::word(g, a); };
+        const uint32_t pick = g.game == combined_roms::MP2 ? 0xE8 : 0xD8;
+        const uint32_t l = word(at + pick), r = word(at + pick + 4);
+        if (word(at) != 0x27BDFFD8 || word(at + 0x14) != 0x2404FFFF || word(at + 0x18) != 0x2405FFFF ||
+            (l >> 16) != 0x2405 || (r >> 16) != 0x2405 || (word(at + pick + 8) >> 26) != 3) {
+            return false;
+        }
+        if (g.game != combined_roms::MP2 && (word(at + pick - 4) >> 26) != 2) return false;
+        left = (int16_t)(l & 0xFFFF);
+        right = (int16_t)(r & 0xFFFF);
+        return true;
+    }
+
+    std::vector<Event> read_events(const BoardEntry& b) {
+        const Guest& g = game_of(b);
+        auto word = [&](uint32_t a) { return ::word(g, a); };
+        auto half = [&](uint32_t a) { return ::half(g, a); };
+        std::vector<Event> events;
+        auto rom_of = [&](uint32_t vram) { return b.overlay_rom + (vram - b.overlay_vram); };
+        for (const auto& ref : b.table_refs) {
+            if (ref[0] == 0) continue;
+            const uint32_t hi = word(b.overlay_rom + ref[0]) & 0xFFFF;
+            const int32_t lo = (int16_t)(word(b.overlay_rom + ref[1]) & 0xFFFF);
+            const uint32_t table = (hi << 16) + lo;
+            for (uint32_t at = rom_of(table); events.size() < 96; at += 8) {
+                const int16_t space = half(at);
+                const uint32_t list = word(at + 4);
+                if (list == 0) break;
+                for (uint32_t e = rom_of(list); word(e + 4) != 0 && events.size() < 96; e += 8) {
+                    Event ev{ space, OWN, half(e), half(e + 2), 0, 0, word(e + 4) };
+                    if (ev.fn == b.star_fn) ev.kind = STAR;
+                    else if (ev.fn == b.boo_fn) ev.kind = BOO;
+                    else if (b.bank_fn != 0 && ev.fn == b.bank_fn) ev.kind = BANK;
+                    else if (b.shop_fn != 0 && ev.fn == b.shop_fn) ev.kind = SHOP;
+                    else if (b.gate_fns[0] != 0 && (ev.fn == b.gate_fns[0] || ev.fn == b.gate_fns[1])) {
+                        const int g = ev.fn == b.gate_fns[0] ? 0 : 1;
+                        ev.kind = GATE;
+                        ev.a = b.gate_shut[g];
+                        ev.b = b.gate_open[g];
+                    }
+                    else if (is_merge(g, rom_of(ev.fn), ev.a, ev.b)) ev.kind = MERGE;
+                    else if (is_split(g, rom_of(ev.fn), ev.a, ev.b)) ev.kind = SPLIT;
+                    events.push_back(ev);
+                }
+            }
+        }
+        return events;
+    }
+
+    bool tracing = false;
+
+#if defined(__linux__)
+    // A crash's backtrace (COMBINED_BOARD_TRACE), with where the program is loaded, for addr2line or nm.
+    void crashed(int sig, siginfo_t* info, void*) {
+        char line[160];
+        int n = snprintf(line, sizeof(line), "[combined] board trace: signal %d at %p\n", sig, info->si_addr);
+        (void)!write(2, line, n);
+        void* frames[48];
+        backtrace_symbols_fd(frames, backtrace(frames, 48), 2);
+        FILE* maps = fopen("/proc/self/maps", "r");
+        if (maps != nullptr) {
+            char map[512];
+            for (int i = 0; i < 4 && fgets(map, sizeof(map), maps) != nullptr; i++) fputs(map, stderr);
+            fclose(maps);
+        }
+        raise(sig);
+    }
+#endif
+
+    std::vector<uint8_t> read_file(const char* path) {
+        std::ifstream file(path, std::ios::binary);
+        return std::vector<uint8_t>((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    }
+
+    // The music. MP3's sequence player reads its songs from one music bank (MBF0, at MP3_MBF0): a table of songs, each
+    // its MIDI and which of the bank file's instrument banks it plays with, then the bank file (B1, libaudio's
+    // ALBankFile, offsets from its start) and the wave table its samples are in (in ROM, read as they play). Its table and
+    // bank file are read once, as MP3 boots, and a song past the count it read then is never played (its play
+    // returns -1). So the guest boards' songs are made MP3's own here, before that (combined_boards_map): MP3's bank
+    // is remade in its place with each guest board's song added after MP3's (guest_songs), and a bank file of MP3's
+    // instrument banks and the ones those songs play with. A guest song's MIDI and samples stay in the guest's ROM, at
+    // offsets from MP3's bank and wave table; what no longer fits in place (the bank file, and the MIDIs the longer
+    // table covers) goes past the end of the cartridge space.
+    constexpr uint32_t MP3_MBF0 = 0x01881C40, MP2_MBF0 = 0x01750450;
+    int16_t guest_songs[16]; // MP3's song of each board's (boards[]), -1 without
+
+    uint32_t get32(const std::vector<uint8_t>& v, uint32_t at) {
+        return (uint32_t(v[at]) << 24) | (uint32_t(v[at + 1]) << 16) | (uint32_t(v[at + 2]) << 8) | v[at + 3];
+    }
+    void put32(std::vector<uint8_t>& v, uint32_t at, uint32_t value) {
+        v[at] = value >> 24; v[at + 1] = value >> 16; v[at + 2] = value >> 8; v[at + 3] = value;
+    }
+
+    // Instrument banks copied out of a bank file (from, in rom) into a new one (out), each object once, 16-aligned,
+    // its offsets the new file's, and its samples' (offsets in a wave table) moved by wave_delta.
+    struct BankCopy {
+        const std::vector<uint8_t>& rom;
+        uint32_t from;
+        uint32_t wave_delta;
+        std::vector<uint8_t>& out;
+        std::map<uint32_t, uint32_t> done;
+
+        uint32_t r32(uint32_t off) const { return get32(rom, from + off); }
+        uint32_t copy(uint32_t off, uint32_t size) {
+            const auto it = done.find(off);
+            if (it != done.end()) return it->second;
+            const uint32_t at = (out.size() + 15) & ~15u;
+            out.resize(at + size, 0);
+            std::memcpy(out.data() + at, rom.data() + from + off, size);
+            done[off] = at;
+            return at;
+        }
+        uint32_t wave(uint32_t off) {
+            if (done.count(off)) return done[off];
+            const uint32_t at = copy(off, 20);
+            put32(out, at, r32(off) + wave_delta);
+            const uint8_t type = rom[from + off + 8];
+            const uint32_t loop = r32(off + 12);
+            if (type == 0) { // ADPCM: its loop and its codebook
+                if (loop) put32(out, at + 12, copy(loop, 44));
+                if (const uint32_t book = r32(off + 16)) put32(out, at + 16, copy(book, 8 + r32(book) * r32(book + 4) * 16));
+            } else if (loop) { // raw
+                put32(out, at + 12, copy(loop, 12));
+            }
+            return at;
+        }
+        uint32_t sound(uint32_t off) {
+            if (done.count(off)) return done[off];
+            const uint32_t at = copy(off, 16);
+            if (const uint32_t env = r32(off)) put32(out, at, copy(env, 16));
+            if (const uint32_t keymap = r32(off + 4)) put32(out, at + 4, copy(keymap, 8));
+            if (const uint32_t w = r32(off + 8)) put32(out, at + 8, wave(w));
+            return at;
+        }
+        uint32_t instrument(uint32_t off) {
+            if (done.count(off)) return done[off];
+            const uint32_t n = (uint16_t)(r32(off + 12) & 0xFFFF);
+            const uint32_t at = copy(off, 16 + 4 * n);
+            for (uint32_t i = 0; i < n; i++) {
+                if (const uint32_t s = r32(off + 16 + 4 * i)) put32(out, at + 16 + 4 * i, sound(s));
+            }
+            return at;
+        }
+        uint32_t bank(uint32_t off) {
+            const uint32_t n = r32(off) >> 16;
+            const uint32_t at = copy(off, 12 + 4 * n);
+            if (const uint32_t percussion = r32(off + 8)) put32(out, at + 8, instrument(percussion));
+            for (uint32_t i = 0; i < n; i++) {
+                if (const uint32_t inst = r32(off + 12 + 4 * i)) put32(out, at + 12 + 4 * i, instrument(inst));
+            }
+            return at;
+        }
+    };
+
+    // A guest's songs, each as MP3's table has it: its first 8 bytes (its volume at 1, its instrument bank at 2, its bank
+    // file at 3), its MIDI's place in the merged ROM and its size; and the bank file and wave table they play with.
+    // MP2's are its music bank's (MBF0, laid out as MP3's). MP1's are its song file's (S2, at MP1_S2): "S2", the song
+    // count, each song's MIDI's offset and size (from the file's start), then a 16-byte record each: its instrument
+    // bank, its volume, and the offsets of the bank file and wave table it plays with. Its MIDIs are libaudio's
+    // compressed ones and its bank file an ALBankFile, as MP3's; its song records leave out MP3's 7 at 4, which every
+    // MP3 song has.
+    constexpr uint32_t MP1_S2 = 0x015396A0;
+    struct GuestMusic {
+        uint32_t b1 = 0, tbl = 0, count = 0; // b1 0: none
+        struct Song { uint8_t head[8]; uint32_t midi, size; };
+        std::vector<Song> songs;
+    };
+
+    GuestMusic guest_music(const std::vector<uint8_t>& rom, int game) {
+        GuestMusic m;
+        if (guests[game].rom.empty()) return m;
+        const uint32_t at = guests[game].base + (game == G_MP2 ? MP2_MBF0 : MP1_S2);
+        if (game == G_MP2) {
+            if (get32(rom, at) != 0x4D424630) return m; // "MBF0"
+            const uint32_t count = get32(rom, at + 4), files = at + 0x40 + 16 * count;
+            for (uint32_t i = 0; i < count; i++) {
+                const uint32_t e = at + 0x40 + 16 * i;
+                if (rom[e + 3] != 0) return m; // one bank file, as MP3's
+                GuestMusic::Song s;
+                std::memcpy(s.head, rom.data() + e, 8);
+                s.midi = at + get32(rom, e + 8);
+                s.size = get32(rom, e + 12);
+                m.songs.push_back(s);
+            }
+            m.b1 = at + get32(rom, files);
+            m.tbl = at + get32(rom, files + 8);
+        } else {
+            if (rom[at] != 'S' || rom[at + 1] != '2') return m;
+            const uint32_t count = (rom[at + 2] << 8) | rom[at + 3], records = at + 4 + 8 * count;
+            for (uint32_t i = 0; i < count; i++) {
+                const uint32_t r = records + 16 * i;
+                const uint32_t b1 = at + get32(rom, r + 4), tbl = at + get32(rom, r + 12);
+                if (i == 0) { m.b1 = b1; m.tbl = tbl; }
+                if (b1 != m.b1 || tbl != m.tbl) { m.b1 = 0; return m; } // one bank file, as MP3's
+                GuestMusic::Song s{ { 0, rom[r + 1], rom[r], 0, 7, 0, 0, 0 }, at + get32(rom, at + 4 + 8 * i),
+                    get32(rom, at + 8 + 8 * i) };
+                m.songs.push_back(s);
+            }
+        }
+        if ((get32(rom, m.b1) >> 16) != 0x4231) m.b1 = 0; // "B1"
+        return m;
+    }
+
+    void merge_music(std::vector<uint8_t>& rom) {
+        for (auto& song : guest_songs) song = -1;
+        if (guests[G_MP2].rom.empty() && guests[G_MP1].rom.empty()) return;
+        const uint32_t host = MP3_MBF0;
+        if (get32(rom, host) != 0x4D424630) { // "MBF0"
+            fprintf(stderr, "[combined] boards: no music bank where MP3's should be, MP3's songs alone\n");
+            return;
+        }
+        GuestMusic music[2] = { guest_music(rom, G_MP2), guest_music(rom, G_MP1) };
+        for (int g = 0; g < 2; g++) {
+            if (!guests[g].rom.empty() && music[g].b1 == 0) {
+                fprintf(stderr, "[combined] boards: no music where %s's should be, its boards play MP3's song\n", guests[g].name);
+            }
+        }
+        const uint32_t host_count = get32(rom, host + 4);
+        auto entry = [&](uint32_t bank, uint32_t i) { return bank + 0x40 + 16 * i; };
+        for (uint32_t i = 0; i < host_count; i++) if (rom[entry(host, i) + 3] != 0) return; // one bank file, as MP2's
+        const uint32_t host_files = entry(host, host_count);
+        const uint32_t host_b1 = host + get32(rom, host_files), host_tbl = host + get32(rom, host_files + 8);
+        const uint32_t host_b1_size = get32(rom, host_files + 4), host_tbl_size = get32(rom, host_files + 12);
+
+        // The songs added, each board's once, and the guests' instrument banks they play with (game, bank).
+        std::vector<std::pair<int, uint32_t>> songs, banks;
+        for (int i = 0; i < board_count; i++) {
+            const GuestMusic& m = music[boards[i].game];
+            const std::pair<int, uint32_t> song{ boards[i].game, boards[i].music };
+            if (m.b1 == 0 || song.second >= m.songs.size()) continue;
+            auto at = std::find(songs.begin(), songs.end(), song);
+            if (at == songs.end()) at = songs.insert(songs.end(), song);
+            guest_songs[i] = (int16_t)(host_count + (at - songs.begin()));
+            const std::pair<int, uint32_t> bank{ song.first, m.songs[song.second].head[2] };
+            if (std::find(banks.begin(), banks.end(), bank) == banks.end()) banks.push_back(bank);
+        }
+        if (songs.empty()) return;
+
+        // The new bank file: MP3's banks, then the guests', past the end of the cartridge space.
+        const uint32_t host_banks = get32(rom, host_b1) & 0xFFFF;
+        std::vector<uint8_t> b1(4 + 4 * (host_banks + banks.size()), 0);
+        put32(b1, 0, 0x42310000 | (uint32_t)(host_banks + banks.size()));
+        BankCopy host_copy{ rom, host_b1, 0, b1, {} };
+        for (uint32_t i = 0; i < host_banks; i++) put32(b1, 4 + 4 * i, host_copy.bank(get32(rom, host_b1 + 4 + 4 * i)));
+        BankCopy guest_copy[2] = { { rom, music[0].b1, music[0].tbl - host_tbl, b1, {} },
+                                   { rom, music[1].b1, music[1].tbl - host_tbl, b1, {} } };
+        for (size_t i = 0; i < banks.size(); i++) {
+            const auto [game, bank] = banks[i];
+            put32(b1, 4 + 4 * (host_banks + i), guest_copy[game].bank(get32(rom, music[game].b1 + 4 + 4 * bank)));
+        }
+
+        // The table, longer by the songs added: MP3's MIDIs it would cover go past the end too.
+        const uint32_t count = host_count + songs.size();
+        const uint32_t old_end = host_files + 16, new_end = entry(host, count) + 16;
+        uint32_t past = (rom.size() + 15) & ~15u;
+        std::vector<uint8_t> table(new_end - host, 0);
+        std::memcpy(table.data(), rom.data() + host, 0x40 + 16 * host_count);
+        put32(table, 4, count);
+        std::vector<std::pair<uint32_t, std::vector<uint8_t>>> moved;
+        std::map<uint32_t, uint32_t> moved_to; // a MIDI several songs share (MP3's silent one: 47) moved once
+        for (uint32_t i = 0; i < host_count; i++) {
+            const uint32_t at = 0x40 + 16 * i, midi = get32(table, at + 8), size = get32(table, at + 12);
+            if (midi == 0 || host + midi >= new_end || host + midi + size <= old_end) continue;
+            if (!moved_to.count(midi)) {
+                moved_to[midi] = past;
+                moved.emplace_back(past, std::vector<uint8_t>(rom.begin() + host + midi, rom.begin() + host + midi + size));
+                past = (past + size + 15) & ~15u;
+            }
+            put32(table, at + 8, moved_to[midi] - host);
+        }
+        for (size_t i = 0; i < songs.size(); i++) {
+            const uint32_t at = 0x40 + 16 * (host_count + i);
+            const GuestMusic::Song& song = music[songs[i].first].songs[songs[i].second];
+            std::memcpy(table.data() + at, song.head, 8);
+            const std::pair<int, uint32_t> bank{ songs[i].first, song.head[2] };
+            table[at + 2] = (uint8_t)(host_banks + (std::find(banks.begin(), banks.end(), bank) - banks.begin()));
+            put32(table, at + 8, song.midi - host);
+            put32(table, at + 12, song.size);
+        }
+        const uint32_t b1_at = past;
+        put32(table, new_end - host - 16, b1_at - host);
+        put32(table, new_end - host - 12, b1.size());
+        put32(table, new_end - host - 8, host_tbl - host);
+        put32(table, new_end - host - 4, host_tbl_size);
+        if (host_tbl < new_end || host_b1 < new_end) {
+            fprintf(stderr, "[combined] boards: MP3's music bank isn't laid out as expected, MP3's songs alone\n");
+            for (auto& song : guest_songs) song = -1;
+            return;
+        }
+
+        rom.resize(b1_at + b1.size(), 0);
+        for (const auto& [at, midi] : moved) std::memcpy(rom.data() + at, midi.data(), midi.size());
+        std::memcpy(rom.data() + b1_at, b1.data(), b1.size());
+        std::memcpy(rom.data() + host, table.data(), table.size());
+        fprintf(stderr, "[combined] boards: MP3's music with %zu of the guests' songs (%zu instrument banks, %zu MIDIs moved): "
+            "a bank file of %zu bytes (MP3's %u)\n", songs.size(), banks.size(), moved.size(), b1.size(), host_b1_size);
+    }
+
+    // The sound effects. MP3's driver plays an effect from one bank (SBF0, at MP3_SBF0), which both games' is laid out
+    // as: "SBF0", the effect count, and at 0x40 where its sections are (offsets from the bank's start). Its sounds
+    // section starts with a 16-byte entry per sound (its envelope's and wave's offsets in the section, at 0 and 8),
+    // then their records (libaudio's ALEnvelope, ALWaveTable, ALADPCMloop and ALADPCMBook); a wave's samples are at its
+    // offset in the bank's wave section, in ROM, read as they play. Its effects section starts with an offset per
+    // effect, then their records (a count of layers at 0 and, from 8, each layer's 8 bytes: a word and its script's
+    // offset at 4) and scripts, bytecode whose 0x92 and 0x93 name a sound and 0x83 and 0x84 jump and call (relative
+    // to the instruction). Both sections are read into MP3's audio heap when it boots, after this. The merge was made
+    // when MP3's heap had little room left (0x2BD0 bytes of 0x80000), far from enough for all of MP2's; mp3-patches/
+    // boards.c now gives the heap 1 MB, about 400 KB of it free with every merge in. Still only the MP2 effects the
+    // guest boards' events play (guest_sounds) are made MP3's here: both sections are remade past the end of the cartridge space with them after MP3's, each
+    // with only the script it runs and the sounds those name, its waves read from MP2's wave section. An event plays
+    // guest_sounds[i] as MP3's effect sfx_base + i (combined_board_sound).
+    constexpr uint32_t MP3_SBF0 = 0x01A56870, MP2_SBF0 = 0x0190A090;
+    // What the sections may grow by: 64 KB, about a sixth of the moved heap's ~400 KB free, so the instrument banks'
+    // merges keep their room, and eight times what guest_sounds takes now (0x2xxx), room for every board's effects.
+    constexpr uint32_t SFX_ROOM = 0x10000;
+    constexpr uint16_t guest_sounds[] = {
+        0x0C, 0x0D, // Western Land: the direction block's forward and back
+        0x120, 0xE6, 0xEB, // an MP2 board's voices: Toad's, the Koopa bank's and shop's, Boo's (boards.c's guest_voices)
+        0x11E, 0x332, 0x36C, // Multiplying Toads: the fake Toad's offer, Bowser's word on it, the fake's smoke
+        0x36D, 0x36E, 0x3AA, 0x3AB, 0x3AD, // Pirate Land: a Thwomp comes and goes, a cannon fires and hits, Sushi's splash
+        // Space Land: the countdown ticks and runs out; Bowser holds his fire, fires, laughs; the beam charges and
+        // fires; the police car's siren, the Snifit's chase
+        0x3BF, 0x3CB, 0x125, 0x123, 0x122, 0x3C0, 0x3C1, 0x3BA, 0x3B9,
+        // Mystery Land: a ? space's warp, the UFO's beam (its coins' sound isn't added yet)
+        0x3EE, 0x3F4,
+        0x408, 0x404, // Bowser Land: a pipe's jump in and out, an office's sign turning
+    };
+    constexpr int guest_sound_count = sizeof(guest_sounds) / sizeof(guest_sounds[0]);
+    int sfx_base = -1; // MP3's effect of guest_sounds[0], -1 without
+
+    // The length of a script instruction's operands, by its opcode (the byte with its top bit set; without it, a
+    // MIDI-style delay follows the byte first), -1 for none known. Read from the driver's jump table at 0x800A67E0.
+    int sfx_operands(uint8_t op) {
+        switch (op) {
+        case 0x80: case 0x81: case 0x91: case 0xA5: case 0xC1: case 0xC3: case 0xC5: return 0;
+        case 0x94: case 0x95: case 0x96: case 0x97: case 0x9B: case 0xB0: case 0xB1: case 0xD0: case 0xD8: case 0xD9:
+        case 0xDA: return 1;
+        case 0x90: case 0x92: case 0x93: case 0x99: case 0x9A: case 0xA1: case 0xA4: case 0xB5: return 2;
+        case 0x82: case 0xA3: case 0xC0: case 0xC2: case 0xD1: case 0xD2: return 3;
+        case 0x83: case 0x84: case 0xA0: case 0xB2: case 0xB3: case 0xB4: return 4;
+        case 0xA2: case 0xC4: return 5;
+        default: return -1;
+        }
+    }
+
+    void merge_sfx(std::vector<uint8_t>& rom) {
+        sfx_base = -1;
+        const uint32_t host = MP3_SBF0, guest = guests[G_MP2].base + MP2_SBF0;
+        if (get32(rom, host) != 0x53424630 || get32(rom, guest) != 0x53424630) { // "SBF0"
+            fprintf(stderr, "[combined] boards: no sound bank where MP3's or MP2's should be, MP3's sound effects alone\n");
+            return;
+        }
+        struct Bank {
+            uint32_t sounds, sound_at, sound_size, wave_at, effects, fx_at, fx_size;
+        };
+        auto read = [&](uint32_t at) {
+            auto d = [&](int i) { return get32(rom, at + 0x40 + 4 * i); };
+            return Bank{ d(1), at + d(2), d(3), at + d(5), d(7), at + d(8), d(9) };
+        };
+        const Bank h = read(host), g = read(guest);
+
+        // The instructions the guest's effects run (by their offset in its effects section, with their length), and
+        // the sounds those name, each its new number.
+        std::map<uint32_t, uint32_t> code, code_to, sounds;
+        std::vector<uint32_t> records;
+        for (const uint16_t x : guest_sounds) {
+            const uint32_t at = x < g.effects ? get32(rom, g.fx_at + 4 * x) : 0;
+            if (at == 0 || at >= g.fx_size) {
+                fprintf(stderr, "[combined] boards: MP2 has no sound effect 0x%X, MP3's sound effects alone\n", x);
+                return;
+            }
+            if (std::find(records.begin(), records.end(), at) == records.end()) records.push_back(at);
+            std::vector<uint32_t> todo;
+            for (uint32_t layer = 0; layer < rom[g.fx_at + at]; layer++) todo.push_back(get32(rom, g.fx_at + at + 12 + 8 * layer));
+            while (!todo.empty()) {
+                uint32_t p = todo.back();
+                todo.pop_back();
+                while (!code.count(p)) {
+                    if (p >= g.fx_size) {
+                        fprintf(stderr, "[combined] boards: MP2's sound effect 0x%X runs off its section, MP3's sound effects alone\n", x);
+                        return;
+                    }
+                    const uint32_t from = g.fx_at + p;
+                    uint32_t q = p + 1;
+                    if (!(rom[from] & 0x80)) {
+                        while (q < g.fx_size && (rom[g.fx_at + q] & 0x80)) q++;
+                        q++;
+                    }
+                    const uint8_t op = rom[from] | 0x80;
+                    const int n = sfx_operands(op);
+                    if (n < 0 || q + n > g.fx_size) {
+                        fprintf(stderr, "[combined] boards: MP2's sound effect 0x%X has an instruction 0x%02X not known, MP3's sound effects alone\n", x, rom[from]);
+                        return;
+                    }
+                    code[p] = q + n - p;
+                    if (op == 0x92 || op == 0x93) sounds.emplace(((rom[g.fx_at + q] << 8) | rom[g.fx_at + q + 1]) & 0x7FFF, 0);
+                    if (op == 0x83 || op == 0x84) todo.push_back(p + get32(rom, g.fx_at + q));
+                    if (op == 0x80 || op == 0x83) break;
+                    p = q + n;
+                }
+            }
+        }
+        for (const auto& [sound, to] : sounds) {
+            if (sound >= g.sounds) {
+                fprintf(stderr, "[combined] boards: MP2's sound effects name a sound 0x%X it hasn't, MP3's sound effects alone\n", sound);
+                return;
+            }
+        }
+
+        // The sounds: MP3's entries and the guest's after them, then MP3's records where they were from its entries'
+        // end, then the guest's, each record once, its waves read from the guest's wave section.
+        const uint32_t total_sounds = h.sounds + sounds.size();
+        const uint32_t h_records = 16 * h.sounds, h_to = (16 * total_sounds + 15) & ~15u, h_moved = h_to - h_records;
+        std::vector<uint8_t> snd(h_to + h.sound_size - h_records, 0);
+        std::memcpy(snd.data(), rom.data() + h.sound_at, h_records);
+        std::memcpy(snd.data() + h_to, rom.data() + h.sound_at + h_records, h.sound_size - h_records);
+        std::vector<bool> host_waves(snd.size(), false);
+        for (uint32_t i = 0; i < h.sounds; i++) {
+            const uint32_t env = get32(snd, 16 * i), wave = get32(snd, 16 * i + 8);
+            if (env) put32(snd, 16 * i, env + h_moved);
+            if (!wave) continue;
+            put32(snd, 16 * i + 8, wave + h_moved);
+            const uint32_t at = wave + h_moved;
+            if (host_waves[at]) continue;
+            host_waves[at] = true;
+            if (const uint32_t loop = get32(snd, at + 12)) put32(snd, at + 12, loop + h_moved);
+            if (snd[at + 8] == 0) { // ADPCM: its codebook
+                if (const uint32_t book = get32(snd, at + 16)) put32(snd, at + 16, book + h_moved);
+            }
+        }
+        std::map<uint32_t, uint32_t> copied;
+        auto copy = [&](uint32_t off, uint32_t size) {
+            if (copied.count(off)) return copied[off];
+            const uint32_t at = (snd.size() + 15) & ~15u;
+            snd.resize(at + size, 0);
+            std::memcpy(snd.data() + at, rom.data() + g.sound_at + off, size);
+            return copied[off] = at;
+        };
+        auto g32 = [&](uint32_t off) { return get32(rom, g.sound_at + off); };
+        uint32_t next = h.sounds;
+        for (auto& [sound, to] : sounds) {
+            to = next++;
+            const uint32_t entry = 16 * to, from = 16 * sound;
+            std::memcpy(snd.data() + entry, rom.data() + g.sound_at + from, 16);
+            if (const uint32_t env = g32(from)) put32(snd, entry, copy(env, 16));
+            const uint32_t wave = g32(from + 8);
+            if (!wave) continue;
+            const bool again = copied.count(wave) != 0;
+            const uint32_t at = copy(wave, 20);
+            put32(snd, entry + 8, at);
+            if (again) continue;
+            put32(snd, at, g32(wave) + (g.wave_at - h.wave_at));
+            if (const uint32_t loop = g32(wave + 12)) put32(snd, at + 12, copy(loop, rom[g.sound_at + wave + 8] == 0 ? 44 : 12));
+            if (rom[g.sound_at + wave + 8] == 0) {
+                if (const uint32_t book = g32(wave + 16)) put32(snd, at + 16, copy(book, 8 + g32(book) * g32(book + 4) * 16));
+            }
+        }
+
+        // The effects: MP3's offsets and the guest's after them, MP3's records and scripts where they were from its
+        // offsets' end, then the guest's records and the instructions they run, in their order, their sounds and
+        // jumps made the new ones.
+        const uint32_t total_effects = h.effects + guest_sound_count;
+        const uint32_t h_table = 4 * h.effects, fh_to = (4 * total_effects + 15) & ~15u, f_moved = fh_to - h_table;
+        std::vector<uint8_t> fx(fh_to + h.fx_size - h_table, 0);
+        std::memcpy(fx.data() + fh_to, rom.data() + h.fx_at + h_table, h.fx_size - h_table);
+        std::vector<bool> host_records(fx.size(), false);
+        for (uint32_t i = 0; i < h.effects; i++) {
+            const uint32_t off = get32(rom, h.fx_at + 4 * i);
+            if (!off) continue;
+            const uint32_t at = off + f_moved;
+            put32(fx, 4 * i, at);
+            if (host_records[at]) continue;
+            host_records[at] = true;
+            for (uint32_t layer = 0; layer < fx[at]; layer++) put32(fx, at + 12 + 8 * layer, get32(fx, at + 12 + 8 * layer) + f_moved);
+        }
+        std::map<uint32_t, uint32_t> record_to;
+        for (const uint32_t at : records) {
+            const uint32_t size = 8 + 8 * rom[g.fx_at + at], to = (fx.size() + 15) & ~15u;
+            fx.resize(to + size, 0);
+            std::memcpy(fx.data() + to, rom.data() + g.fx_at + at, size);
+            record_to[at] = to;
+        }
+        for (const auto& [p, size] : code) {
+            code_to[p] = fx.size();
+            fx.insert(fx.end(), rom.begin() + g.fx_at + p, rom.begin() + g.fx_at + p + size);
+        }
+        for (const auto& [p, size] : code) {
+            const uint32_t at = code_to[p];
+            uint32_t q = at + 1;
+            if (!(fx[at] & 0x80)) {
+                while (fx[q] & 0x80) q++;
+                q++;
+            }
+            const uint8_t op = fx[at] | 0x80;
+            if (op == 0x92 || op == 0x93) {
+                const uint16_t sound = (fx[q] << 8) | fx[q + 1];
+                const uint16_t now = (sound & 0x8000) | sounds[sound & 0x7FFF];
+                fx[q] = now >> 8;
+                fx[q + 1] = now & 0xFF;
+            }
+            if (op == 0x83 || op == 0x84) put32(fx, q, code_to[p + get32(rom, g.fx_at + p + (q - at))] - at);
+        }
+        for (const auto& [at, to] : record_to) {
+            for (uint32_t layer = 0; layer < fx[to]; layer++) put32(fx, to + 12 + 8 * layer, code_to[get32(fx, to + 12 + 8 * layer)]);
+        }
+        for (int i = 0; i < guest_sound_count; i++) put32(fx, 4 * (h.effects + i), record_to[get32(rom, g.fx_at + 4 * guest_sounds[i])]);
+
+        const uint32_t grown = (snd.size() - h.sound_size) + (fx.size() - h.fx_size);
+        if (grown > SFX_ROOM) {
+            fprintf(stderr, "[combined] boards: MP2's sound effects would take 0x%X bytes of MP3's audio heap, more than "
+                "its 0x%X, MP3's sound effects alone\n", grown, SFX_ROOM);
+            return;
+        }
+
+        // Both past the end of the cartridge space, and MP3's bank told where they are and how many.
+        const uint32_t snd_at = (rom.size() + 15) & ~15u, fx_at = (snd_at + snd.size() + 15) & ~15u;
+        rom.resize(fx_at + fx.size(), 0);
+        std::memcpy(rom.data() + snd_at, snd.data(), snd.size());
+        std::memcpy(rom.data() + fx_at, fx.data(), fx.size());
+        put32(rom, host + 4, total_effects);
+        put32(rom, host + 0x40 + 4 * 1, total_sounds);
+        put32(rom, host + 0x40 + 4 * 2, snd_at - host);
+        put32(rom, host + 0x40 + 4 * 3, snd.size());
+        put32(rom, host + 0x40 + 4 * 7, total_effects);
+        put32(rom, host + 0x40 + 4 * 8, fx_at - host);
+        put32(rom, host + 0x40 + 4 * 9, fx.size());
+        sfx_base = (int)h.effects;
+        fprintf(stderr, "[combined] boards: MP3's sound effects with %d of MP2's from 0x%X (%zu sounds, %zu instructions): "
+            "0x%X bytes more of its audio heap\n", guest_sound_count, h.effects, sounds.size(), code.size(), grown);
+    }
+}
+
+namespace {
+    // An MP1 board's background, as MP3 draws it. MP1's tiles are HVQ 2.0, which MP3's decoder doesn't read, but MP3's
+    // board also takes a tile as a compressed picture (FA250.c's func_800E6CF8: a tag other than "HVQS", a word, then
+    // MP3's slide compression of its 64x48 RGBA5551 pixels). So each tile is decoded here, once, by MP1's own
+    // recompiled decoder, which runs on a memory of its own (its globals are where MP3's code is in MP3's), and
+    // written that way into a background directory of the board's own after the guest ROMs: MP1's file 0 (its size,
+    // camera and tile counts, the format MP3's is), MP3's own HVQ-MPS tables (which its decoder sets up from whatever
+    // tile is drawn), then the tiles in MP1's order, which is MP3's.
+    uint32_t board_bg[sizeof(boards) / sizeof(boards[0])]; // a board's own background directory's file system, 0 none
+    bool board_map_in_bg[sizeof(boards) / sizeof(boards[0])]; // and its Board view picture in it, its directory 1
+    constexpr uint32_t MP3_HVQ_FS = 0x0128CC60; // MP3's hvq_data_ROM_START
+
+    // MP3's slide compression of data (a back reference is 2 bytes: its length - 2 in 4 bits, or 0 and a byte of
+    // length - 18, and its distance - 1 in 12; a word of 32 flags, the first the highest, 1 for a literal byte).
+    std::vector<uint8_t> slide(const std::vector<uint8_t>& data) {
+        std::vector<uint8_t> out;
+        const size_t n = data.size();
+        std::vector<int> head(1 << 12, -1), prev(n, -1);
+        auto hash = [&](size_t i) { return ((data[i] << 8) ^ (data[i + 1] << 4) ^ data[i + 2]) & 0xFFF; };
+        size_t flags_at = 0;
+        int flag_bits = 0;
+        uint32_t flags = 0;
+        auto flag = [&](bool literal) {
+            if (flag_bits == 0) {
+                flags_at = out.size();
+                out.insert(out.end(), 4, 0);
+                flags = 0;
+            }
+            if (literal) flags |= 0x80000000u >> flag_bits;
+            if (++flag_bits == 32) flag_bits = 0;
+            for (int b = 0; b < 4; b++) out[flags_at + b] = (uint8_t)(flags >> (24 - 8 * b));
+        };
+        for (size_t i = 0; i < n;) {
+            size_t best = 0, best_dist = 0;
+            if (i + 3 <= n) {
+                const size_t limit = std::min<size_t>(0x111, n - i);
+                int tries = 64;
+                for (int j = head[hash(i)]; j >= 0 && i - j <= 0x1000 && tries-- > 0; j = prev[j]) {
+                    size_t len = 0;
+                    while (len < limit && data[j + len] == data[i + len]) len++;
+                    if (len > best) { best = len; best_dist = i - j; }
+                    if (best == limit) break;
+                }
+            }
+            const size_t step = best >= 3 ? best : 1;
+            if (best >= 3) {
+                flag(false);
+                const uint32_t d = (uint32_t)best_dist - 1;
+                if (best <= 17) {
+                    out.push_back((uint8_t)(((best - 2) << 4) | (d >> 8)));
+                    out.push_back((uint8_t)d);
+                } else {
+                    out.push_back((uint8_t)(d >> 8));
+                    out.push_back((uint8_t)d);
+                    out.push_back((uint8_t)(best - 0x12));
+                }
+            } else {
+                flag(true);
+                out.push_back(data[i]);
+            }
+            for (size_t k = 0; k < step; k++, i++) {
+                if (i + 3 <= n) {
+                    const int h = hash(i);
+                    prev[i] = head[h];
+                    head[h] = (int)i;
+                }
+            }
+        }
+        return out;
+    }
+
+    // MP1's board backgrounds, each into a directory of its own put at rom's end.
+    void mp1_backgrounds(std::vector<uint8_t>& rom) {
+        const Guest& g = guests[G_MP1];
+        if (g.rom.empty()) return;
+        auto w = [&](uint32_t at) { return word(g, at); };
+        // MP1's decoder's memory, as the recompiled code reads it (0x80000000 at its start; words in the host's order).
+        constexpr uint32_t K0 = 0x80000000, CODE = 0x80400000, PIC = 0x80500000, WORK = 0x80510000, STACK = 0x807FFF00;
+        std::vector<uint8_t> mem(0x800000, 0);
+        auto call = [&](void (*fn)(uint8_t*, recomp_context*), uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3) {
+            recomp_context ctx{};
+            ctx.f_odd = &ctx.f0.u32h;
+            ctx.r29 = (gpr)(int64_t)(int32_t)STACK;
+            ctx.r4 = (gpr)(int64_t)(int32_t)a0;
+            ctx.r5 = (gpr)(int64_t)(int32_t)a1;
+            ctx.r6 = (gpr)(int64_t)(int32_t)a2;
+            ctx.r7 = (gpr)(int64_t)(int32_t)a3;
+            fn(mem.data(), &ctx);
+        };
+        call(mp1_func_8007FAC0, 0, 0, 0, 0);
+
+        const uint32_t mps_dir = MP3_HVQ_FS + get32(rom, MP3_HVQ_FS + 4);
+        const uint32_t mps = mps_dir + get32(rom, mps_dir + 8), mps_size = get32(rom, mps_dir + 12) - get32(rom, mps_dir + 8);
+        if (get32(rom, mps) != 0x4856512D || mps_size > 0x10000) { // "HVQ-"
+            fprintf(stderr, "[combined] boards: MP3's HVQ-MPS tables aren't where expected; MP1's backgrounds not drawn\n");
+            return;
+        }
+        // One directory of MP3's kind (its metadata, MP3's HVQ-MPS tables, each tile decoded and slid) from MP1's
+        // background bg; empty when it isn't MP1's kind.
+        auto convert = [&](const BoardEntry& b, int bg, const char* what) {
+            std::vector<std::vector<uint8_t>> files;
+            const uint32_t dir = g.hvqfs + w(g.hvqfs + 4 + 4 * bg);
+            const uint32_t meta = dir + w(dir + 4), meta_size = w(dir + 8) - w(dir + 4);
+            const uint32_t tiles = w(meta + 8) * w(meta + 12);
+            if (meta_size < 0x30 || meta_size > 0x100 || w(meta) != 64 || w(meta + 4) != 48 || tiles == 0 ||
+                tiles > 1024 || w(dir) < tiles + 2) {
+                fprintf(stderr, "[combined] boards: %s's %s isn't MP1's kind; not drawn\n", b.name, what);
+                return files;
+            }
+            files.emplace_back(g.rom.begin() + meta, g.rom.begin() + meta + meta_size);
+            files.emplace_back(rom.begin() + mps, rom.begin() + mps + mps_size);
+            int odd = 0;
+            for (uint32_t t = 0; t < tiles; t++) {
+                const uint32_t at = dir + w(dir + 8 + 4 * t), size = w(dir + 12 + 4 * t) - w(dir + 8 + 4 * t);
+                std::vector<uint8_t> pixels(0x1800, 0);
+                if (size >= 0x40 && size < PIC - CODE && at + size <= g.rom.size() && w(at) == 0x48565120 && // "HVQ "
+                    (w(at + 16) >> 16) == 64 && (w(at + 16) & 0xFFFF) == 48) {
+                    for (uint32_t k = 0; k < size; k++) mem[(CODE - K0 + k) ^ 3] = g.rom[at + k];
+                    call(mp1_func_8007F54C, CODE, PIC, 64, WORK);
+                    for (uint32_t k = 0; k < 64 * 48; k++) {
+                        // MP1 leaves the alpha bit clear (its background is drawn opaque); MP3's is set.
+                        const uint16_t c = *(uint16_t*)&mem[(PIC - K0 + 2 * k) ^ 2] | 1;
+                        pixels[2 * k] = (uint8_t)(c >> 8);
+                        pixels[2 * k + 1] = (uint8_t)c;
+                    }
+                } else {
+                    odd++;
+                }
+                std::vector<uint8_t> file = { 'S', 'L', 'I', 'D', 0, 0, 0x18, 0 };
+                const auto packed = slide(pixels);
+                file.insert(file.end(), packed.begin(), packed.end());
+                files.push_back(std::move(file));
+            }
+            fprintf(stderr, "[combined] boards: %s's %s: %u tiles decoded (%d not MP1's kind)\n", b.name, what, tiles, odd);
+            return files;
+        };
+        for (int i = 0; i < board_count; i++) {
+            const BoardEntry& b = boards[i];
+            if (b.game != G_MP1) continue;
+            // Its directories: the board's background (0), then its Board view's picture (1, map_bg).
+            std::vector<std::vector<std::vector<uint8_t>>> dirs;
+            dirs.push_back(convert(b, b.bg, "background"));
+            if (dirs[0].empty()) continue;
+            if (b.map_bg >= 0) {
+                auto map = convert(b, b.map_bg, "Board view picture");
+                if (!map.empty()) dirs.push_back(std::move(map));
+            }
+            // The file system (its count, each directory's offset), then each directory (its count, then each file's
+            // offset from it and the end's, then the files).
+            const uint32_t fs = (uint32_t)((rom.size() + 15) & ~size_t(15));
+            uint32_t dir_at = (4 + 4 * (uint32_t)dirs.size() + 15) & ~15u;
+            std::vector<uint32_t> dir_offsets;
+            std::vector<std::vector<uint32_t>> file_offsets;
+            for (const auto& files : dirs) {
+                const uint32_t count = (uint32_t)files.size();
+                uint32_t at = (4 + 4 * (count + 1) + 15) & ~15u;
+                std::vector<uint32_t> offsets;
+                for (const auto& f : files) {
+                    offsets.push_back(at);
+                    at = (at + (uint32_t)f.size() + 15) & ~15u;
+                }
+                offsets.push_back(at);
+                dir_offsets.push_back(dir_at);
+                file_offsets.push_back(std::move(offsets));
+                dir_at += at;
+            }
+            rom.resize(fs + dir_at, 0);
+            put32(rom, fs, (uint32_t)dirs.size());
+            for (size_t d = 0; d < dirs.size(); d++) {
+                const uint32_t at = fs + dir_offsets[d];
+                const auto& files = dirs[d];
+                const auto& offsets = file_offsets[d];
+                put32(rom, fs + 4 + 4 * (uint32_t)d, dir_offsets[d]);
+                put32(rom, at, (uint32_t)files.size() + 1); // as the games count: the files and the end
+                for (size_t k = 0; k <= files.size(); k++) put32(rom, at + 4 + 4 * (uint32_t)k, offsets[k]);
+                for (size_t k = 0; k < files.size(); k++) std::memcpy(rom.data() + at + offsets[k], files[k].data(), files[k].size());
+            }
+            board_bg[i] = fs;
+            board_map_in_bg[i] = dirs.size() > 1;
+            fprintf(stderr, "[combined] boards: %s's backgrounds: %zu, %u bytes at 0x%08X\n", b.name, dirs.size(), dir_at, fs);
+        }
+    }
+}
+
+// Maps MP2's and MP1's ROMs into MP3's cartridge space (on MP3's game thread, with MP3's slot in place, as it boots:
+// combined_boards_map). A game whose ROM isn't here has no boards to play; the other's still play.
+void combined_boards_map_roms() {
+    if (mapped) return;
+    mapped = true;
+    const auto own = recomp::get_rom();
+    size_t end = own.size();
+    for (int i = 0; i < 2; i++) {
+        Guest& g = guests[i];
+        std::string error;
+        g.rom = combined_roms::read_guest(g.game, &error);
+        const uint32_t room = i + 1 < 2 ? guests[i + 1].base - g.base : 0x04000000;
+        if (g.rom.empty()) {
+            fprintf(stderr, "[combined] boards: %s's boards not played: %s\n", g.name, error.c_str());
+        } else if (own.size() > guests[0].base || g.rom.size() > room) {
+            fprintf(stderr, "[combined] boards: %s's boards not played: a ROM larger than its place\n", g.name);
+            g.rom.clear();
+        } else {
+            end = g.base + g.rom.size();
+        }
+    }
+    if (guests[G_MP2].rom.empty() && guests[G_MP1].rom.empty()) return;
+    std::vector<uint8_t> rom(end, 0);
+    std::memcpy(rom.data(), own.data(), own.size());
+    for (const Guest& g : guests) {
+        if (!g.rom.empty()) std::memcpy(rom.data() + g.base, g.rom.data(), g.rom.size());
+    }
+    merge_music(rom);
+    merge_sfx(rom);
+    mp1_backgrounds(rom);
+    recomp::set_rom_contents(std::move(rom));
+
+    if (const char* board = std::getenv("COMBINED_BOARD")) {
+        for (int i = 0; i < board_count; i++) {
+            if (std::strcmp(board, boards[i].name) == 0 || std::atoi(board) == i + 1) chosen = i + 1;
+        }
+        if (!playable(chosen)) chosen = 0;
+        forced = chosen != 0;
+    }
+    for (const Guest& g : guests) {
+        if (!g.rom.empty()) fprintf(stderr, "[combined] boards: %s's ROM mapped at 0x%08X\n", g.name, g.base);
+    }
+    fprintf(stderr, "[combined] boards: the guest board: %s\n", chosen ? boards[chosen - 1].name : "none");
+    tracing = std::getenv("COMBINED_BOARD_TRACE") != nullptr;
+#if defined(__linux__)
+    if (tracing) {
+        struct sigaction sa{};
+        sa.sa_sigaction = crashed;
+        sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
+        sigaction(SIGSEGV, &sa, nullptr);
+        sigaction(SIGBUS, &sa, nullptr);
+    }
+#endif
+}
+
+// The guest board MP3 plays now, 1-based, read as mp3-patches/boards.c's guest_board() does (GwSystem's
+// current_board_index, the host's, and boardData's GUEST_SAVE_BYTE, 0x80 with the guest's number, else board select's
+// pick); 0 none, MP3's own board.
+static int party_board(uint8_t* rdram) {
+    constexpr gpr CURRENT_BOARD = (gpr)(int32_t)0x800CD059; // s8, GwSystem's current_board_index
+    constexpr gpr GUEST_SAVE = (gpr)(int32_t)0x800CD0A7;    // GwSystem's boardData.bytes[17]
+    if (MEM_B(0, CURRENT_BOARD) != 0) return 0;
+    const uint8_t saved = (uint8_t)MEM_B(0, GUEST_SAVE);
+    const int id = (saved & 0x80) ? (saved & 0x7F) : (playable(chosen) ? chosen : 0);
+    return id < 1 || id > board_count ? 0 : id;
+}
+
+// The items (MP3's, a bit for each) the board MP3 plays now (party_board) can't use, as mp3-patches/boards.c's
+// combined_item_mask has them: the Koopa Kard (15) with no bank, the
+// Cellular Shopper (4) with no shop, the Skeleton Key (1) with no gate, the Lamps (9, 14) with one Star space, the
+// Bowser Bomb (20) off MP2's boards, MP3's own included.
+uint32_t combined_boards_item_mask(uint8_t* rdram) {
+    constexpr uint32_t BOMB = 1u << 20;
+    const int id = party_board(rdram);
+    if (id == 0) return BOMB;
+    const BoardEntry& b = boards[id - 1];
+    uint32_t mask = 0;
+    if (b.bank_count == 0) mask |= 1u << 15;
+    if (b.shop_count == 0) mask |= 1u << 4;
+    if (b.gate_fns[0] == 0) mask |= 1u << 1;
+    if (b.star_count <= 1) mask |= (1u << 9) | (1u << 14);
+    if (b.game != G_MP2) mask |= BOMB;
+    return mask;
+}
+
+// The MP1 board MP3 plays now (party_board), in MP1's numbering (its GwSystem's curBoardIndex: 0 DK's Jungle Adventure
+// to 7 Eternal Star), -1 none.
+int combined_boards_mp1_board(uint8_t* rdram) {
+    const int id = party_board(rdram);
+    if (id == 0 || boards[id - 1].game != G_MP1) return -1;
+    for (int i = 0; i < MP1_BOARDS; i++) {
+        if (std::strcmp(boards[id - 1].name, mp1_names[i]) == 0) return i;
+    }
+    return -1;
+}
+
+// The party's MP2 board, MP2's number (GwSystem's current_board_index: 0 Western Land, 1 Pirate Land, 2 Horror Land,
+// 3 Space Land, 4 Mystery Land, 5 Bowser Land), -1 for none.
+int combined_boards_mp2_board(uint8_t* rdram) {
+    static const char* const mp2_numbers[] = { "mp2-western-land", "mp2-pirate-land", "mp2-horror-land",
+        "mp2-space-land", "mp2-mystery-land", "mp2-bowser-land" };
+    const int id = party_board(rdram);
+    if (id == 0 || boards[id - 1].game != G_MP2) return -1;
+    for (int i = 0; i < (int)(sizeof(mp2_numbers) / sizeof(mp2_numbers[0])); i++) {
+        if (std::strcmp(boards[id - 1].name, mp2_numbers[i]) == 0) return i;
+    }
+    return -1;
+}
+
+// combined_boards_map(): combined_boards_map_roms, from MP3's boot (mp3-patches/boards.c), before its sound driver
+// reads the music bank's and the effects' headers: what it reads then, the count of songs among them, is all it plays.
+extern "C" void combined_boards_map(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    (void)ctx;
+    combined_boards_map_roms();
+}
+
+// combined_board_trace(what, a, b, c): one line of the guest board's events on stderr, with COMBINED_BOARD_TRACE.
+extern "C" void combined_board_trace(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    if (tracing) {
+        fprintf(stderr, "[combined] board trace %d: %d %d %d\n", (int)(int32_t)ctx->r4, (int)(int32_t)ctx->r5,
+            (int)(int32_t)ctx->r6, (int)(int32_t)ctx->r7);
+        fflush(stderr);
+    }
+}
+
+// combined_board_guest(): the guest board this party plays (1-based), 0 for MP3's own.
+extern "C" void combined_board_guest(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->r2 = playable(chosen) ? chosen : 0;
+}
+
+// combined_board_slot(game, slot, char text[256]): board select's board of a guest game (2 MP2, 1 MP1) in a slot (MP2's
+// 0 to 5, MP1's 0 to 7, each game's own order), its text in text and its guest number (0: not made yet); -1, without
+// that game's ROM or past its boards, for none.
+extern "C" void combined_board_slot(uint8_t* rdram, recomp_context* ctx) {
+    const int game = (int)(int32_t)ctx->r4;
+    const int slot = (int)(int32_t)ctx->r5;
+    const gpr text = ctx->r6;
+    std::string s;
+    int guest = 0;
+    if (game == 2) {
+        if (guests[G_MP2].rom.empty() || slot < 0 || slot >= 6) {
+            ctx->r2 = (gpr)(int64_t)-1;
+            return;
+        }
+        s = guest_message(guests[G_MP2], slots[slot].message);
+        // Its name (in MP2's 0x06, which guest_message makes 0x02, to 0x19) and its difficulty (0x04, made 0x03, to the
+        // line's end, its stars past a 0x19) in MP3's look.
+        if (s.size() > 2 && s[1] == '\x02') {
+            const size_t end = s.find('\x19');
+            if (end != std::string::npos) s = std::string("\x0B") + NAME_START + s.substr(2, end - 2) + LOOK_END + s.substr(end + 1);
+        }
+        const size_t difficulty = s.find('\x03');
+        if (difficulty != std::string::npos) {
+            size_t end = s.find('\x0A', difficulty);
+            if (end == std::string::npos) end = s.size();
+            std::string line = s.substr(difficulty + 1, end - difficulty - 1);
+            line.erase(std::remove(line.begin(), line.end(), '\x19'), line.end());
+            s = s.substr(0, difficulty) + DIFFICULTY_START + line + LOOK_END + s.substr(end);
+        }
+        for (int i = 0; i < board_count; i++) {
+            if (std::strcmp(boards[i].name, slots[slot].name) == 0) guest = i + 1;
+        }
+    } else {
+        const Mp1Boards& mp1 = mp1_boards();
+        if (game != 1 || !mp1.read || slot < 0 || slot >= MP1_BOARDS) {
+            ctx->r2 = (gpr)(int64_t)-1;
+            return;
+        }
+        s = mp1.text[slot];
+        for (int i = 0; i < board_count; i++) {
+            if (std::strcmp(boards[i].name, mp1_names[slot]) == 0) guest = i + 1;
+        }
+    }
+    if (s.size() > 255) s.resize(255);
+    for (size_t i = 0; i < s.size(); i++) MEM_B(i, text) = (int8_t)s[i];
+    MEM_B(s.size(), text) = 0;
+    ctx->r2 = guest;
+}
+
+// combined_board_picture(game, slot, dst): the picture of a guest game's board (as combined_board_slot numbers them) as
+// MP3's board select shows its own, an MP3 sprite file of one image written at dst; its size in bytes, 0 for none. dst
+// 0: the size alone, to allocate. MP2's is its own board select's (64x48, a sprite file MP3 reads as it is), MP1's its
+// own's (128x64, put together from its model's four textures).
+extern "C" void combined_board_picture(uint8_t* rdram, recomp_context* ctx) {
+    const int game = (int)(int32_t)ctx->r4;
+    const int slot = (int)(int32_t)ctx->r5;
+    const gpr dst = ctx->r6;
+    const std::vector<uint8_t>* file = nullptr;
+    if (game == 2 && slot >= 0 && slot < 6) {
+        static std::vector<uint8_t> mp2_pictures[6];
+        static bool mp2_read[6];
+        if (!mp2_read[slot] && !guests[G_MP2].rom.empty()) {
+            mp2_read[slot] = true;
+            mp2_pictures[slot] = mainfs::file(guests[G_MP2].rom, guests[G_MP2].mainfs, 9, slots[slot].picture);
+            if (mp2_pictures[slot].size() < 0x30) {
+                fprintf(stderr, "[combined] boards: MP2's picture of %s could not be read\n", slots[slot].name);
+                mp2_pictures[slot].clear();
+            }
+        }
+        file = &mp2_pictures[slot];
+    } else if (game == 1 && slot >= 0 && slot < MP1_BOARDS) {
+        file = &mp1_boards().picture[slot];
+    }
+    if (file == nullptr || file->empty()) {
+        ctx->r2 = 0;
+        return;
+    }
+    ctx->r2 = (gpr)(int32_t)file->size();
+    if ((uint32_t)dst != 0) {
+        for (size_t i = 0; i < file->size(); i++) MEM_B(i, dst) = (int8_t)(*file)[i];
+    }
+}
+
+// combined_board_message(id, char text[256]): the guest board's game's message id as MP3's window draws it, for its own
+// events (a 0x11 in it is MP3's insert 0: the caller gives the player's name). 0, with no guest board. With 0x10000 in
+// id, an MP1 message's 0x11 is kept, MP3's insert 0 too (the caller gives the number MP1's code puts there).
+extern "C" void combined_board_message(uint8_t* rdram, recomp_context* ctx) {
+    const int id = (int)(int32_t)ctx->r4 & 0xFFFF;
+    const bool insert = ((int32_t)ctx->r4 & 0x10000) != 0;
+    const gpr text = ctx->r5;
+    if (!playable(chosen)) {
+        MEM_B(0, text) = 0;
+        ctx->r2 = 0;
+        return;
+    }
+    std::string s = guest_message(game_of(boards[chosen - 1]), id, insert);
+    if (s.size() > 255) s.resize(255);
+    for (size_t i = 0; i < s.size(); i++) MEM_B(i, text) = (int8_t)s[i];
+    MEM_B(s.size(), text) = 0;
+    ctx->r2 = 1;
+}
+
+// combined_board_sound(fx): MP3's sound effect that plays MP2's effect fx, for a guest board's own events; -1, with no
+// MP2 ROM or an effect not in guest_sounds (merge_sfx).
+extern "C" void combined_board_sound(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    const int fx = (int)(int32_t)ctx->r4;
+    ctx->r2 = (gpr)(int64_t)-1;
+    for (int i = 0; sfx_base >= 0 && i < guest_sound_count; i++) {
+        if (guest_sounds[i] == fx) ctx->r2 = sfx_base + i;
+    }
+    if ((int64_t)ctx->r2 < 0 && sfx_base >= 0) {
+        fprintf(stderr, "[combined] boards: MP2's sound effect 0x%X isn't one of src/boards.cpp's guest_sounds\n", fx);
+    }
+}
+
+// combined_board_pick(guest): board select's pick, the guest board for the party (0: MP3's own), but for a test's.
+extern "C" void combined_board_pick(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    const int guest = (int)(int32_t)ctx->r4;
+    if (!forced && guest >= 0 && guest <= board_count) {
+        chosen = guest;
+        fprintf(stderr, "[combined] boards: picked %s\n", chosen ? boards[chosen - 1].name : "MP3's own");
+    }
+}
+
+// The player's MP1 party options, as party setup's rows set them (mp3-patches/mp1_options.c): MP1's defaults, the
+// Event Block alone, until they are changed, and kept for the next party.
+static int mp1_chosen = 0x01;
+
+// combined_mp1_options(set): the MP1 party options party setup shows, set to set first where set is 0 or more; -1,
+// and nothing set, where the board picked is not an MP1 board.
+extern "C" void combined_mp1_options(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    const int set = (int)(int32_t)ctx->r4;
+    if (!playable(chosen) || game_of(boards[chosen - 1]).game != combined_roms::MP1) {
+        ctx->r2 = (gpr)(int64_t)-1;
+        return;
+    }
+    if (set >= 0 && (set & 0xFF) != mp1_chosen) {
+        mp1_chosen = set & 0xFF;
+        fprintf(stderr, "[combined] boards: MP1's options set to 0x%X at party setup\n", mp1_chosen);
+    }
+    ctx->r2 = (gpr)mp1_chosen;
+}
+
+// An MP1 board's party options, as mp3-patches/boards.c's GuestBoard options: MP1's Event Block (0x01), its Speed
+// (0x02) and Slow (0x04) blocks, Warp (0x08), Plus (0x10) and Minus (0x20) blocks, and No Koopa (0x40) and No Boo
+// (0x80), as party setup's rows have them (mp1_chosen: the Event Block on, the others off, until the player changes
+// them). A test's (COMBINED_MP1_OPTIONS, names among event, speed, slow, warp, plus, minus, nokoopa and noboo, each
+// with a - before it to turn it off) changes them, and COMBINED_EVENT_BLOCK (koopa, boo or bowser) has the Event Block
+// found at every landing, with that outcome (0x100, and the outcome's number, 1 to 3, at 0x200), and
+// COMBINED_MP1_BLOCK (plus, minus, speed, slow or warp) makes every roll that block, where the options have it (its
+// number, 1 to 5, at 0x800).
+static int mp1_options(bool mp1) {
+    static const char* const names[] = { "event", "speed", "slow", "warp", "plus", "minus", "nokoopa", "noboo" };
+    if (!mp1) return 0;
+    int options = mp1_chosen;
+    if (const char* test = std::getenv("COMBINED_MP1_OPTIONS")) {
+        std::string list(test);
+        size_t at = 0;
+        while (at < list.size()) {
+            size_t end = list.find_first_of(", ", at);
+            if (end == std::string::npos) end = list.size();
+            std::string name = list.substr(at, end - at);
+            const bool off = !name.empty() && name[0] == '-';
+            if (off) name.erase(0, 1);
+            for (int i = 0; i < 8; i++) {
+                if (name == names[i]) options = off ? options & ~(1 << i) : options | (1 << i);
+            }
+            at = end + 1;
+        }
+    }
+    if (const char* test = std::getenv("COMBINED_EVENT_BLOCK")) {
+        static const char* const outcomes[] = { "koopa", "boo", "bowser" };
+        for (int i = 0; i < 3; i++) {
+            if (std::string(test) == outcomes[i]) options |= 0x100 | ((i + 1) << 9);
+        }
+    }
+    if (const char* test = std::getenv("COMBINED_MP1_BLOCK")) {
+        static const char* const blocks[] = { "plus", "minus", "speed", "slow", "warp" };
+        for (int i = 0; i < 5; i++) {
+            if (std::string(test) == blocks[i]) options |= (i + 1) << 11;
+        }
+    }
+    fprintf(stderr, "[combined] boards: MP1's options 0x%X\n", options);
+    return options;
+}
+
+// combined_board_info(GuestBoard* out, guest): guest board guest's data (1-based, the one the party saved), in
+// mp3-patches/boards.c's GuestBoard; 0, with no MP2 ROM or no such board.
+extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
+    const gpr out = ctx->r4;
+    const int id = (int)(int32_t)ctx->r5;
+    ctx->r2 = 0;
+    if (!playable(id)) return;
+    const BoardEntry& b = boards[id - 1];
+    const Guest& g = game_of(b);
+    auto h = [&](int offset, int16_t value) { MEM_H(offset, out) = value; };
+    auto half = [&](uint32_t a) { return ::half(g, a); };
+
+    const uint32_t own_bg = board_bg[id - 1];
+    MEM_W(0x00, out) = own_bg != 0 ? own_bg : g.base + g.hvqfs;
+    MEM_W(0x04, out) = g.base + g.mainfs;
+    h(0x08, own_bg != 0 ? 0 : b.bg);
+    h(0x658, own_bg != 0 ? (board_map_in_bg[id - 1] ? 1 : -1) : b.game == G_MP1 ? -1 : b.map_bg);
+    h(0x0A, g.board_dir);
+    h(0x0C, b.board_file);
+    h(0x0E, b.star_count);
+    for (uint32_t i = 0; i < 8; i++) {
+        h(0x10 + i * 2, i >= b.star_count ? -1 : b.stars_at != 0 ? half(b.overlay_rom + b.stars_at + i * 2) : b.star_places[i]);
+        h(0x20 + i * 2, i >= b.star_count ? -1 : b.toads_at != 0 ? half(b.overlay_rom + b.toads_at + i * 2) : b.toad_places[i]);
+    }
+    h(0x30, b.boo_count);
+    h(0x36, b.bank_count);
+    h(0x40, b.shop_count);
+    for (uint32_t i = 0; i < 2; i++) {
+        h(0x32 + i * 2, i < b.boo_count ? half(b.overlay_rom + b.boos_at + i * 2) : -1);
+        h(0x38 + i * 2, i < b.bank_count ? half(b.overlay_rom + b.banks_at + i * 2) : -1);
+        h(0x3C + i * 2, i < b.bank_count ? half(b.overlay_rom + b.bank_coins_at + i * 2) : -1);
+        h(0x42 + i * 2, i < b.shop_count ? half(b.overlay_rom + b.shops_at + i * 2) : -1);
+    }
+    h(0x48, guest_songs[id - 1]);
+    const char* start = std::getenv("COMBINED_BOARD_START"); // a test's: the players start one space before it
+    const char* key = std::getenv("COMBINED_BOARD_KEY"); // and every player with a Skeleton Key
+    const char* coins = std::getenv("COMBINED_BOARD_COINS"); // and 40 coins
+    const char* happen = std::getenv("COMBINED_BOARD_HAPPEN"); // and its blue spaces ? ones
+    const char* bomb = std::getenv("COMBINED_BOARD_BOMB"); // and the first player with a Bowser Bomb
+    h(0x4A, start != nullptr ? (int16_t)((std::strtol(start, nullptr, 0) & 0x7FF) | (key != nullptr ? 0x4000 : 0) |
+        (coins != nullptr ? 0x2000 : 0) | (happen != nullptr ? 0x1000 : 0) | (bomb != nullptr ? 0x0800 : 0)) : -1);
+
+    const auto events = read_events(b);
+    h(0x46, (int16_t)events.size());
+    int counts[9]{};
+    for (size_t i = 0; i < events.size(); i++) {
+        const Event& e = events[i];
+        const gpr at = out + 0x4C + i * 16;
+        MEM_H(0x00, at) = e.space;
+        MEM_H(0x02, at) = e.kind;
+        MEM_H(0x04, at) = e.act;
+        MEM_H(0x06, at) = e.exec;
+        MEM_H(0x08, at) = e.a;
+        MEM_H(0x0A, at) = e.b;
+        MEM_W(0x0C, at) = e.fn;
+        counts[e.kind]++;
+    }
+    h(0x64C, g.game == combined_roms::MP1 ? 2 : 1);
+    h(0x64E, (int16_t)(mp1_options(g.game == combined_roms::MP1) |
+        (std::getenv("COMBINED_BOARD_BONUS") != nullptr ? 0x4000 : 0) | // a test's: MP3's Bonus on
+        (std::getenv("COMBINED_BOARD_TOADS") != nullptr ? 0x8000 : 0) | // and MP2's fake Toad
+        // and Horror Land's night, or Bowser Land's parade at the first round (MP1's test bits share it, on an MP1
+        // board alone)
+        (g.game != combined_roms::MP1 && (std::getenv("COMBINED_BOARD_NIGHT") != nullptr ||
+            std::getenv("COMBINED_BOARD_PARADE") != nullptr) ? 0x2000 : 0)));
+    MEM_W(0x650, out) = g.base;
+    MEM_W(0x654, out) = g.base + g.models;
+    fprintf(stderr, "[combined] boards: %s: %zu events (%d joins, %d forks, %d stars, %d Boos, %d banks, %d shops, %d gates, %d its own)\n",
+        b.name, events.size(), counts[MERGE], counts[SPLIT], counts[STAR], counts[BOO], counts[BANK], counts[SHOP],
+        counts[GATE], counts[OWN]);
+    // The spaces of its Boos, banks, shops and Stars, where a test starts the players (COMBINED_BOARD_START)
+    std::string places;
+    for (const Event& e : events) {
+        if (e.kind == BOO || e.kind == BANK || e.kind == SHOP || e.kind == STAR) {
+            places += std::string(places.empty() ? "" : ", ") +
+                (e.kind == BOO ? "Boo " : e.kind == BANK ? "bank " : e.kind == SHOP ? "shop " : "Star ") +
+                std::to_string(e.space);
+        }
+    }
+    fprintf(stderr, "[combined] boards: %s: %s\n", b.name, places.empty() ? "no Boo, bank or shop" : places.c_str());
+    ctx->r2 = 1;
+}

@@ -1,14 +1,59 @@
-# Included by MP3's project() (CMAKE_PROJECT_MarioParty3Recompiled_INCLUDE, tools/build.sh): adds MP2's game, linked
-# privately into one object (mp2_all.o, tools/build.sh), and src/combined.cpp, which switches between the two, to MP3's
-# program once MP3's CMakeLists.txt has made it.
+# Included by MP3's project() (CMAKE_PROJECT_MarioParty3Recompiled_INCLUDE, tools/build.sh and tools/build_windows.sh):
+# adds the guest games, their names kept apart from MP3's (on Linux each one object linked privately, mp2_all.o and
+# mp1_all.o; on Windows each guest's objects with every name renamed mp2_* or mp1_*, listed in its game's order in
+# COMBINED_MP2_OBJECTS and COMBINED_MP1_OBJECTS), src/combined.cpp, which switches between them, and src/boards.cpp, other games' boards in MP3, to MP3's program once MP3's CMakeLists.txt has made it.
+# It also gives the program its own name and version (COMBINED_PROGRAM_NAME and COMBINED_VERSION, below).
 set(COMBINED_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/..")
+
+# The program's name, said only here: its window title and the launcher's. Its id, the name's letters and digits, names
+# the executable and the folder of its config and saves (%LOCALAPPDATA%\<id>, ~/.config/<id>), which are its own, apart
+# from MP3's. Both reach MP3's main.cpp through its include/marioparty3.h (MP_PROGRAM_NAME, MP_PROGRAM_ID).
+set(COMBINED_PROGRAM_NAME "Mario Party Trinity: Recompiled")
+# The program's version, its own and not MP3's: the launcher shows it (runtime-patches/launcher.patch), and a release
+# is tagged v<it> (tools/release.sh). A release bumps it.
+set(COMBINED_VERSION "0.1.0")
+set(COMBINED_REPO "n64hub/mario-party-trinity-recomp")
+string(REGEX REPLACE "[^A-Za-z0-9]" "" COMBINED_PROGRAM_ID "${COMBINED_PROGRAM_NAME}")
+# For the build scripts' staging, beside the program in the build folder: its id, and MP3's recomplauncher.json (the
+# launcher's entry: name, repo, program, config and saves folders) made the program's.
+file(WRITE "${CMAKE_BINARY_DIR}/program_id.txt" "${COMBINED_PROGRAM_ID}\n")
+file(READ "${CMAKE_SOURCE_DIR}/recomplauncher.json" launcher)
+string(REPLACE "\"Mario Party 3: Recompiled\"" "\"${COMBINED_PROGRAM_NAME}\"" launcher "${launcher}")
+string(REPLACE "\"n64hub/mario-party-3-recomp\"" "\"${COMBINED_REPO}\"" launcher "${launcher}")
+string(REPLACE "MarioParty3Recompiled" "${COMBINED_PROGRAM_ID}" launcher "${launcher}")
+file(WRITE "${CMAKE_BINARY_DIR}/recomplauncher.json" "${launcher}")
+set_property(DIRECTORY "${CMAKE_SOURCE_DIR}" APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/recomplauncher.json")
+
 function(combined_add_guest)
-    set_source_files_properties("${COMBINED_MP2_OBJECT}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
-    target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_MP2_OBJECT}" "${COMBINED_SOURCE_DIR}/src/combined.cpp")
+    set_target_properties(MarioParty3Recompiled PROPERTIES OUTPUT_NAME "${COMBINED_PROGRAM_ID}")
+    target_compile_definitions(MarioParty3Recompiled PRIVATE
+        "MP_PROGRAM_NAME=\"${COMBINED_PROGRAM_NAME}\"" "MP_PROGRAM_ID=\"${COMBINED_PROGRAM_ID}\"")
+    # src/logos.cpp: the games' logos, read from their ROMs as the program runs (the roulette's marks).
+    target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
+        "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp"
+        "${COMBINED_SOURCE_DIR}/src/logos.cpp")
+    # MP3's main.cpp calls src/launcher.cpp's options in place of its own (runtime-patches/launcher.patch).
+    set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/main/main.cpp" APPEND PROPERTY COMPILE_DEFINITIONS COMBINED_LAUNCHER=1
+        "COMBINED_VERSION=\"${COMBINED_VERSION}\"")
+    set_source_files_properties("${COMBINED_SOURCE_DIR}/src/combined.cpp" PROPERTIES COMPILE_DEFINITIONS COMBINED_WITH_MP1=1)
     # MP3's hook at omOvlGotoEx's start (its src/game/survey.cpp) reaches combined.cpp's __wrap_mp_survey_goto first,
-    # which calls MP3's own as __real_mp_survey_goto: where a board's minigame goes to MP2 instead.
-    target_link_options(MarioParty3Recompiled PRIVATE "-Wl,--wrap=mp_survey_goto")
-    # MP3's hooks of functions mp3-patches replaces (COMBINED_HOOKS, tools/build.sh's combined_hooks), whose patch does
+    # which calls MP3's own as __real_mp_survey_goto: where a board's minigame goes to MP2 or MP1 instead.
+    if (MSVC)
+        # Objects, each on the link line in its game's own link order, and not one library linked whole: of two copies
+        # of a function in a COMDAT of copies (a patched function, in PatchesLib and in RecompiledFuncs; clang-cl's
+        # RECOMP_FUNC is one), lld-link keeps the first object's, and a /WHOLEARCHIVE library's last member's.
+        file(STRINGS "${COMBINED_MP2_OBJECTS}" mp2_objects)
+        file(STRINGS "${COMBINED_MP1_OBJECTS}" mp1_objects)
+        set_source_files_properties(${mp2_objects} ${mp1_objects} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+        target_sources(MarioParty3Recompiled PRIVATE ${mp2_objects} ${mp1_objects})
+        target_link_options(MarioParty3Recompiled PRIVATE "-wrap:mp_survey_goto")
+    else()
+        set_source_files_properties("${COMBINED_MP2_OBJECT}" "${COMBINED_MP1_OBJECT}"
+            PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+        target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_MP2_OBJECT}" "${COMBINED_MP1_OBJECT}")
+        target_link_options(MarioParty3Recompiled PRIVATE "-Wl,--wrap=mp_survey_goto")
+    endif()
+    # MP3's hooks of functions mp3-patches replaces (COMBINED_HOOKS, tools/mp3_patches.sh), whose patch does
     # the hook's work itself: the game's run and the patches' each define recomp_hooked_function_replaced_by_a_patch_<name>
     # beside such a function, to fail the link, so the patches' one is renamed (the name is a macro once pasted).
     foreach(func IN LISTS COMBINED_HOOKS)

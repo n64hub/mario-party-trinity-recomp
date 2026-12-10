@@ -1,0 +1,86 @@
+diff --git a/src/main/main.cpp b/src/main/main.cpp
+index 67db5ca..f356bd6 100644
+--- a/src/main/main.cpp
++++ b/src/main/main.cpp
+@@ -120,9 +120,44 @@ SDL_Window* window;
+ // --window <w>x<h>: the size the window opens at.
+ static int window_width = 1600;
+ static int window_height = 1200;
++#ifdef COMBINED_LAUNCHER
++static bool window_size_given = false;
++
++// The size the window opens at when no --window gave one. Aspect Ratio Expand widens the picture to the window, so a
++// 4:3 window showed a 4:3 picture whatever it said: under Expand the window opens at the screen's own shape (16:9 on
++// a 16:9 screen), under Original at 4:3, as tall as 1200 at most and inside the screen's usable area either way
++// (1600x1200 ran past a 1080p screen's bottom).
++static void combined_window_size() {
++    SDL_Rect usable;
++    SDL_DisplayMode desktop;
++    if (SDL_GetDisplayUsableBounds(0, &usable) != 0 || SDL_GetDesktopDisplayMode(0, &desktop) != 0 ||
++        usable.w <= 0 || usable.h <= 0 || desktop.w <= 0 || desktop.h <= 0) {
++        return;
++    }
++    const float original = 4.0f / 3.0f;
++    const bool expand = ultramodern::renderer::get_graphics_config().ar_option != ultramodern::renderer::AspectRatio::Original;
++    const float aspect = expand ? std::max(static_cast<float>(desktop.w) / desktop.h, original) : original;
++    // Room for the title bar and the window's frame.
++    float height = std::min(1200.0f, usable.h * 0.85f);
++    float width = height * aspect;
++    if (width > usable.w * 0.95f) {
++        width = usable.w * 0.95f;
++        height = width / aspect;
++    }
++    window_width = static_cast<int>(width + 0.5f);
++    window_height = static_cast<int>(height + 0.5f);
++    fprintf(stderr, "[combined] window %dx%d (Aspect Ratio %s, screen %dx%d)\n", window_width, window_height,
++        expand ? "Expand" : "Original", desktop.w, desktop.h);
++}
++#endif
+ 
+ ultramodern::renderer::WindowHandle create_window(ultramodern::gfx_callbacks_t::gfx_data_t) {
+     uint32_t flags = SDL_WINDOW_RESIZABLE;
++#ifdef COMBINED_LAUNCHER
++    if (!window_size_given) {
++        combined_window_size();
++    }
++#endif
+ 
+ #if defined(__APPLE__)
+     flags |= SDL_WINDOW_METAL;
+@@ -417,10 +452,19 @@ void on_launcher_update(recompui::LauncherMenu*) {
+     recompui::hide_all_contexts();
+ }
+ 
++#ifdef COMBINED_LAUNCHER
++// The combined program's launcher options (its src/launcher.cpp): a row and a ROM for each of its three games.
++void combined_launcher_options(recompui::GameOptionsMenu* menu, const recomp::GameEntry& game);
++#endif
++
+ void on_launcher_init(recompui::LauncherMenu* menu) {
+     const recomp::GameEntry& game = supported_games[0];
+     auto game_options_menu = menu->init_game_options_menu(game.game_id, game.mod_game_id, game.display_name, game.thumbnail_bytes);
++#ifdef COMBINED_LAUNCHER
++    combined_launcher_options(game_options_menu, game);
++#else
+     game_options_menu->add_default_options();
++#endif
+     mp_launcher_background::set(menu, std::span<const char>(launcher_background_bytes));
+ }
+ 
+@@ -443,9 +487,16 @@ int main(int argc, char** argv) {
+         }
+         else if (strcmp(argv[i], "--window") == 0 && i + 1 < argc) {
+             sscanf(argv[++i], "%dx%d", &window_width, &window_height);
++#ifdef COMBINED_LAUNCHER
++            window_size_given = true;
++#endif
+         }
+     }
+ 
++#ifdef COMBINED_VERSION
++    // The combined program's own version (cmake/inject.cmake), in place of MP3's: the launcher shows it.
++    const std::string version_string = COMBINED_VERSION;
++#endif
+     recomp::Version project_version{};
+     if (!recomp::Version::from_string(version_string, project_version)) {
+         ultramodern::error_handling::message_box(("Invalid version string: " + version_string).c_str());

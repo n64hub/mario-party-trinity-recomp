@@ -1,5 +1,7 @@
 build/
+out/
 roms/
 *.z64
 *.n64
 *.v64
+__pycache__/

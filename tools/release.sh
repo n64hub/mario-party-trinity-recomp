@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Builds the combined program's release, for Windows and for Linux, and publishes both as one GitHub prerelease. A
+# release is built where the three games' ROMs are (README, Building) and holds nothing from them: the player's
+# launcher asks for theirs.
+#
+#     tools/release.sh windows   # in the Windows cross-build image: tools/build_windows.sh, out/<name>-windows-x64.zip
+#     tools/release.sh linux     # in MP3's Linux build image: tools/build.sh, out/<name>-linux-x64.tar.gz
+#     tools/release.sh publish   # both archives, built from this commit: the prerelease v<version> (gh signed in)
+#
+# The version is COMBINED_VERSION in cmake/inject.cmake, the name <program id>-v<version>. One release carries every
+# change merged since the last: each change adds what the player gets to releases/next.md, and a release is a commit
+# of main that bumps COMBINED_VERSION and moves releases/next.md to releases/v<version>.md, its notes. Both builds and
+# the publish run on that commit, with a clean tree and the submodules on their pins: each build records the commit
+# it was built from (out/<archive>.commit), and publish refuses archives from another one, a commit not on
+# origin/main or still holding releases/next.md, a version with no notes, or a tag that exists.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+program=$(sed -n 's/^set(COMBINED_PROGRAM_NAME "\(.*\)")$/\1/p' cmake/inject.cmake)
+name=$(printf '%s' "$program" | tr -cd 'A-Za-z0-9')
+version=$(sed -n 's/^set(COMBINED_VERSION "\(.*\)")$/\1/p' cmake/inject.cmake)
+[ -n "$name" ] && [ -n "$version" ] || { echo "no COMBINED_PROGRAM_NAME or COMBINED_VERSION in cmake/inject.cmake" >&2; exit 1; }
+tag="v$version"
+archive="out/$name-$tag"
+commit=$(git rev-parse HEAD)
+
+clean() {
+    # The submodules are patched by the build (tools/apply_runtime_patches.sh), so only their commits count.
+    [ -z "$(git status --porcelain --ignore-submodules=dirty)" ] || { echo "the tree has uncommitted changes" >&2; exit 1; }
+    ! git submodule status | grep -q '^[^ ]' || { echo "a submodule is not on its pin (git submodule update)" >&2; exit 1; }
+}
+
+case "${1:-}" in
+windows)
+    clean
+    bash tools/build_windows.sh
+    mkdir -p out && rm -rf "$archive-windows-x64" "$archive-windows-x64.zip"
+    cp -r build/windows "$archive-windows-x64"
+    (cd out && cmake -E tar cf "$name-$tag-windows-x64.zip" --format=zip "$name-$tag-windows-x64")
+    echo "$commit" > "$archive-windows-x64.zip.commit"
+    ls -l "$archive-windows-x64.zip"
+    ;;
+linux)
+    clean
+    COMBINED_PLAIN=0 bash tools/build.sh
+    mkdir -p out && rm -rf "$archive-linux-x64" "$archive-linux-x64.tar.gz"
+    cp -r build/stage "$archive-linux-x64"
+    tar -C out -czf "$archive-linux-x64.tar.gz" "$name-$tag-linux-x64"
+    echo "$commit" > "$archive-linux-x64.tar.gz.commit"
+    ls -l "$archive-linux-x64.tar.gz"
+    ;;
+publish)
+    clean
+    files=("$archive-windows-x64.zip" "$archive-linux-x64.tar.gz")
+    for f in "${files[@]}"; do
+        [ "$(cat "$f.commit" 2> /dev/null)" = "$commit" ] || { echo "$f is not built from $commit" >&2; exit 1; }
+    done
+    [ ! -e releases/next.md ] || { echo "releases/next.md is still here: move it to releases/$tag.md" >&2; exit 1; }
+    [ -f "releases/$tag.md" ] || { echo "no releases/$tag.md" >&2; exit 1; }
+    git fetch -q origin main
+    git merge-base --is-ancestor "$commit" origin/main || { echo "$commit is not on origin/main" >&2; exit 1; }
+    ! gh release view "$tag" > /dev/null 2>&1 || { echo "release $tag exists: bump COMBINED_VERSION first" >&2; exit 1; }
+    gh release create "$tag" --prerelease --target "$commit" --title "$program $tag" \
+        --notes-file "releases/$tag.md" "${files[@]}"
+    ;;
+*)
+    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    exit 1
+    ;;
+esac
