@@ -154,10 +154,17 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   item's hook: MP1's Boo scene for the player who rang it, trace 49), or nothing on a board with no Boo
   (`MBItemNullExec`). The Star's place shows the board's own game's Toad where MP3's shows the Millennium Star
   (`MB1_StarGuideCreate`, `guest_toad`): MP2's 0x17 on an MP2 board, MP1's 0x3A on an MP1 board, each at its own
-  game's size and standing still as in its game, where MP3's star bobs. The next Star's show after a purchase
+  game's size and standing in place as in its game, where MP3's star bobs (MP2's in his own idle motion, below). The next Star's show after a purchase
   (`MB1Ev_StarGuideIn`, MP3's guide pointing at the Star's new place) has that Toad grow in at the new place, in the
   light MP3's star appears in. On an MP2 board Boo (`MB1_TeresaGuideCreate`) is MP2's 0x8, one model where MP3's is
   two, which its fades (`teresa_alpha`) allow for. The bank and the shop are the board's own buildings.
+- **MP2's models' own motions.** MP2 starts a board model's built-in motion as it makes it, with `func_80043DAC`,
+  which is MP3's `MBModelTempAllocFree`, the same routine; `guest_model` calls it for the models MP2 starts it for
+  (`mp2_moving`, `guest_moving`): Toad 0x17, 0x18, the coin piles 0x6C, Western Land's train 0x74 and 0x75, Bowser
+  Land's parade floats (0x7B and the lineup's 0x91-0x9B) and its signs 0x90, Space Land's Snifit 0x84, police car 0x85
+  and beam 0x88, Pirate Land's Thwomp 0xB, 0xA4, and the fake Toad's Baby Bowser 0x1D and his smoke 0x6. MP2 starts
+  none for its Boo 0x8, which its events move by hand. The list is read from MP2's recompiled code: every
+  `func_80043DAC` that follows a model's creation, the model's number the argument of that creation.
 - **An MP1 board's figures** (`mp1_figures`), the ones every MP1 board's own setup makes, each MP1's model where MP1
   puts it, unturned as MP1 leaves them: Koopa with his flag at the start (0x39; not under No Koopa, not on Eternal
   Star), MP1's Boo at each Boo place (0x6A, its `boos_at` spaces, 0.6 the size, 0.8 on Yoshi's island, and marked on
@@ -231,7 +238,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   alone, with a line on stderr, if the list would take more. An event plays
   MP2's effect with `guest_sound(fx)`, MP2's own number; a number that isn't listed plays nothing and says so on
   stderr. Each board adds the effects its events play to `guest_sounds`. Western Land's are 0x0C and 0x0D (the
-  direction block's forward and back). Pirate Land's are 0x36D and 0x36E (a Thwomp rises and sinks), 0x3AA and 0x3AB (a cannon fires and hits) and 0x3AD (Sushi's splash). Bowser Land's are 0x408 (a pipe, in and out) and 0x404 (an office's sign turning). Every MP2 board's are the voices of its Toad, Koopas and Boo (0x120, 0xE6, 0xEB) and Multiplying Toads' (0x11E the fake's offer, 0x332 Bowser's word, 0x36C the fake's smoke).
+  direction block's forward and back). Pirate Land's are 0x36D and 0x36E (a Thwomp rises and sinks), 0x3AA and 0x3AB (a cannon fires and hits) and 0x3AD (Sushi's splash). Bowser Land's are 0x408 (a pipe, in and out) and 0x404 (an office's sign turning). Mystery Land's are 0x3EE (a warp), 0x3F4 (the UFO's beam) and 0x3EF (the UFO stopping over the player, before the alien speaks). Horror Land's are 0x3D1 and 0x3D2 (daybreak and nightfall, with MP2's word of it: `hl_turn`, so at a ? space, the round's end, the dance and the Darkness Lamp), 0xEA (a Whomp's voice by day), 0x3D3, 0x3E1 and 0x3DD (Mr. I appearing, lifting the player off, going), 0x379 (the lamp lit) and 0x3E2 (the ghosts' dance, after the ghosts' 0xEB as they come out). MP2's Horror Land code has three more routines with sounds of its own (0x3D4 to 0x3D7, 0x3E8, 0x3EA, at 0x801158C0, 0x8011A7B4 and 0x8011AAE8) that nothing in its overlay calls or lists, so none of its events plays them. Every MP2 board's are the voices of its Toad, Koopas and Boo (0x120, 0xE6, 0xEB) and Multiplying Toads' (0x11E the fake's offer, 0x332 Bowser's word, 0x36C the fake's smoke).
 - **Portraits.** A board window shows MP2's speaker's portrait: the event passes the speaker number MP2's code passes
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,
@@ -281,8 +288,9 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   (Baby Bowser's, always another place), each on a Star space with a mark on the map, and Bowser says there are now
   two. The fake is MP2's Toad too (`MB1_StarGuideCreateAll` makes him after the real one, so MP3's star code and items
   still reach the real one in `D_8011FA70`). Both say "Are you calling me a fake?" first; the fake (`fake_toad_event`)
-  then offers his Star for 20 coins, and paid, goes up in smoke as MP2's Baby Bowser (model 0x1D), who says he tricked
-  you, and no Star is given. Buying the real Star clears the fake (`MB1Ev_StarNextPos`), as in MP2. boardData's byte 9
+  then offers his Star for 20 coins, and paid, goes up in smoke as MP2's Baby Bowser (model 0x1D, in his own motion),
+  who says he tricked you, and stands at the place till the camera is back on the player, as MP2's stands till its
+  event's scene ends; no Star is given. Buying the real Star clears the fake (`MB1Ev_StarNextPos`), as in MP2. boardData's byte 9
   on a guest board is the fake's place + 1, saved with the party. Traced (45: the fake's place, the Star's, the answer,
   -2 when Multiplying Toads lands).
 - **The game's own lines in MP3's events.** Where a board's character is MP3's routine with the guest's words, MP3's
@@ -491,8 +499,8 @@ a board model at a tenth of its scale, as MP2 does); a distance on the board is 
 
 MP2's own events, from its overlay after Mystery Land's, with MP2's text and portraits. Its Chance Time, Bowser, duel
 and Boos are MP2's as on Western Land. Its two gates (spaces 3 and 20) take a Skeleton Key, MP3's gate event
-(`GuestGate`); its forks at spaces 0 and 15 are MP3's. It adds no MP2 sounds of its own
-(none are in `guest_sounds` yet), and Big Boo's voice is the Boo's, which is there already.
+(`GuestGate`); its forks at spaces 0 and 15 are MP3's. Its events play MP2's sounds where MP2's Horror Land code
+plays them (Sound effects, above), and Big Boo's voice is the Boo's.
 
 - **Day and night**: MP2's clock (byte 12) moves on at each round's end, MP2's -3 event (`HlTime`), which MP3 calls
   after the last player's turn: two rounds of day, then two of night. As it turns, under a fade, the background swaps
@@ -675,7 +683,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus`, `nokoopa` and `noboo`, separated by spaces (`-event` turns the Event Block off). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing on an MP1 board, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_MP1_BLOCK=plus` | Every plain roll on an MP1 board that block, where the options have it: `plus`, `minus`, `speed`, `slow` or `warp`. |
-| `COMBINED_BOARD_TRACE=1` | `combined_board_trace` lines on stderr (27 an MP1 ! or Bowser space, 30 the Event Block hidden, 31 found, 32 a dice block rolled, 33 done, 34 the Event Block's Boo where MP1's own can't play, MP3's stand-in: player, rival, coins; 40 a scene in `guest_scene`; on Pirate Land 41 a Thwomp: its fork, the coins asked, the player's coins, then its fork, the answer (0 paid), the toll, and its space, -1 and whether it stood when it goes; 42 Sushi's ride: its space, the ride times 1000 plus the fee, the distance to its shore, then the space it put the player on; 43 a cannon: which, the players hit, the start; 44 a ? space: the space, the board's own it plays, the player; on an MP2 board 45 the fake Toad (Multiplying Toads, above); 46 an MP1 Boo place; 47 an MP1 board's Koopa at the start, 48 its Bowser's visit, 49 its Boo Bell: A board's own scenes, above; on Space Land 51 the countdown passed: its space, the passes left to fire (0: it fires), the player; 52 the beam: the players hit and those there without coins, then the players hit and the coins after; 53 the Patrol: its space, its trap, the coins, then its space, its trap, the answer; 54 the police car: the space landed on, the route (the road times 2 plus its trap), the player, then where it let the riders off, the riders, the trap; 55 a rider picked up: the player, the space, the step; 56 the hub's fork: its space, the way taken, the computer's way; on Mystery Land 57 a warp: the space it leaves, the zone, its warp space, then the space landed on, its path and place; 58 the curse: the shrine, the players cursed already (a bit each), the coins, then the shrine, the answer, the target (-1 none); 59 a cursed player's turn start: the player, the cursed players; 60 the UFO: the relic, the coins, then the relic, the space it set them down on and whether the ride went wrong; on Horror Land 61 the time turning: its space (-3 at a round's end), the time before, the time after (the space's time alone when nothing turns); 62 a Whomp: its fork, the way blocked, its two ways (the first times 65536 plus the second), then its fork, the answer (0 paid), the coins after; 63 a Whomp moved by a pass: its space, the Whomp, the Whomps' byte after; 64 Mr. I: its space, the coins, the fee, then its space, the space it set the player down on, the space they are on; 65 the Mansion: its door, whether it is night, the coins, then its door, the answer, the time after; 66 the dance: its space, the coins, then its space, the answer, the time after; 67 Big Boo: his statue, whether it is night, the coins, then his statue, the choice (0 coins, 1 Stars, -1 none), the coins or Stars taken; 68 a Boo space without the Boo: its space, whether it is night, 0 from MP3's Boo event, 1 from MP2's hint; 69 a ? space: its space, the time, the player; on Luigi's Engine Room 70 the doors turned over: why (0 the round's start, 1 a ? space, 2 paid), the colour shut, the space; 71 a door way: space, colour shut, path (-2 picked); 72 the pipe: space, player, where it comes up; 73 a door switch: space, coins, answer; 74 the steam: space, player, where it lands; on Mario's Rainbow Castle 75 the castle's top: its space, Bowser there (1) or Toad (0), the coins, then the same after the visit; 76 Toad and Bowser trading places: its space, Bowser there before, whether it is shown; on Bowser's Magma Mountain 80 a ?
+| `COMBINED_BOARD_TRACE=1` | A line with the time for each of MP2's sounds a guest board's event plays (`combined_board_sound`), and `combined_board_trace` lines on stderr (27 an MP1 ! or Bowser space, 30 the Event Block hidden, 31 found, 32 a dice block rolled, 33 done, 34 the Event Block's Boo where MP1's own can't play, MP3's stand-in: player, rival, coins; 40 a scene in `guest_scene`; on Pirate Land 41 a Thwomp: its fork, the coins asked, the player's coins, then its fork, the answer (0 paid), the toll, and its space, -1 and whether it stood when it goes; 42 Sushi's ride: its space, the ride times 1000 plus the fee, the distance to its shore, then the space it put the player on; 43 a cannon: which, the players hit, the start; 44 a ? space: the space, the board's own it plays, the player; on an MP2 board 45 the fake Toad (Multiplying Toads, above); 46 an MP1 Boo place; 47 an MP1 board's Koopa at the start, 48 its Bowser's visit, 49 its Boo Bell: A board's own scenes, above; on Space Land 51 the countdown passed: its space, the passes left to fire (0: it fires), the player; 52 the beam: the players hit and those there without coins, then the players hit and the coins after; 53 the Patrol: its space, its trap, the coins, then its space, its trap, the answer; 54 the police car: the space landed on, the route (the road times 2 plus its trap), the player, then where it let the riders off, the riders, the trap; 55 a rider picked up: the player, the space, the step; 56 the hub's fork: its space, the way taken, the computer's way; on Mystery Land 57 a warp: the space it leaves, the zone, its warp space, then the space landed on, its path and place; 58 the curse: the shrine, the players cursed already (a bit each), the coins, then the shrine, the answer, the target (-1 none); 59 a cursed player's turn start: the player, the cursed players; 60 the UFO: the relic, the coins, then the relic, the space it set them down on and whether the ride went wrong; on Horror Land 61 the time turning: its space (-3 at a round's end), the time before, the time after (the space's time alone when nothing turns); 62 a Whomp: its fork, the way blocked, its two ways (the first times 65536 plus the second), then its fork, the answer (0 paid), the coins after; 63 a Whomp moved by a pass: its space, the Whomp, the Whomps' byte after; 64 Mr. I: its space, the coins, the fee, then its space, the space it set the player down on, the space they are on; 65 the Mansion: its door, whether it is night, the coins, then its door, the answer, the time after; 66 the dance: its space, the coins, then its space, the answer, the time after; 67 Big Boo: his statue, whether it is night, the coins, then his statue, the choice (0 coins, 1 Stars, -1 none), the coins or Stars taken; 68 a Boo space without the Boo: its space, whether it is night, 0 from MP3's Boo event, 1 from MP2's hint; 69 a ? space: its space, the time, the player; on Luigi's Engine Room 70 the doors turned over: why (0 the round's start, 1 a ? space, 2 paid), the colour shut, the space; 71 a door way: space, colour shut, path (-2 picked); 72 the pipe: space, player, where it comes up; 73 a door switch: space, coins, answer; 74 the steam: space, player, where it lands; on Mario's Rainbow Castle 75 the castle's top: its space, Bowser there (1) or Toad (0), the coins, then the same after the visit; 76 Toad and Bowser trading places: its space, Bowser there before, whether it is shown; on Bowser's Magma Mountain 80 a ?
 space: its space, the player, the eruption's byte (16); 81 the eruption: the lander, the byte after; 82 its turn
 counted down: the player, the byte after; 83 a roulette fork: its space, the way (0 or 1), what MP1's roulette
 returned (0x800 won, 0 not played); 84 the road roulette: its space, the way (1 the other, 0 the Bowser Course), what
@@ -734,10 +742,10 @@ presses A (`docs/menus.md`).
 
 - MP1's sound effects in its boards' events.
 - Computer players' choices in the events are simpler than MP2's.
-- On an MP2 board, Toad, Boo and the Koopas speak MP2's lines in MP3's events with MP3's motions: MP2's Toad stands
-  still, and MP2's Boo floats in and fades as MP3's does.
-- Baby Bowser isn't drawn on an MP2 board (Bowser appears on his space when a Bomb goes off); the fake Toad's Baby
-  Bowser is gone after his line, where MP2 leaves him standing at his place.
+- On an MP2 board, Boo and the Koopas speak MP2's lines in MP3's events with MP3's motions: MP2's Boo floats in and
+  fades as MP3's does (MP2 moves its Boo by hand in its events, never with the model's own motion).
+- Baby Bowser isn't drawn standing on an MP2 board (Bowser appears on his space when a Bomb goes off). MP2's code
+  makes his model 0x1D only in the fake Toad's event.
 - MP1's party options' rows are MP3's choice window, not MP1's options screen. The Event
   Block and the dice blocks look like MP3's blocks, not MP1's.
 - Peach's Birthday Cake's plants are MP1's model with no growing or biting motion of its own: the plant is scaled up
@@ -747,9 +755,7 @@ presses A (`docs/menus.md`).
   path, not MP2's sweep. MP2's voices (the hit players', the riders') aren't played.
 - Mystery Land's gates are MP3's event with no gate model of MP2's (spaces 101 and 82), as on Space Land. MP2's
   voices (the shrine's, the cursed player's) aren't played.
-- Horror Land plays no MP2 sounds of its own (none are in `guest_sounds` yet) and keeps its day's music at night,
-  where MP2 plays a night song.
-- Bowser Land's parade plays the board's song, not MP2's parade song, and its floats glide along the route without
-  MP2's motions. The pipes don't rise out of the ground as MP2's do, and the Bowser Bank's banker figures
-  aren't drawn.
+- Horror Land keeps its day's music at night, where MP2 plays a night song.
+- Bowser Land's parade plays the board's song, not MP2's parade song. The pipes don't rise out of the ground as
+  MP2's do, and the Bowser Bank's banker figures aren't drawn.
 - Pirate Land's splash when Sushi rises is only its sound: MP2's splash model draws as a grey square in MP3.
