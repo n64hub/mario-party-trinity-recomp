@@ -64,7 +64,7 @@ from the three games' own recomps, each at its own pin.
   portraits and sounds.
 - **MP2's Horror Land as an MP3 board**, picked from board select's MP2 page, read from MP2's ROM as Western Land is.
   Its day and night, the Whomps who block its forks by day, Mr. I's flights, the Mansion's lamp, the graveyard's
-  dance and Big Boo are rebuilt as MP3 code with MP2's own text and portraits.
+  dance and Big Boo are rebuilt as MP3 code with MP2's own text, portraits and sounds.
 - **MP2's Bowser Land as an MP3 board**, picked from board select's MP2 page, read from MP2's ROM as Western Land is.
   Bowser's Parade every fifth round, the Parade Planning Offices' signs that route it, the Bowser Bank's loans and
   debts, Bowser's Item Shop, the show's barker and its ? spaces' pipes are rebuilt as MP3 code with MP2's own text,

@@ -40,6 +40,7 @@
 //   COMBINED_MP1_OPTIONS, COMBINED_EVENT_BLOCK, COMBINED_MP1_BLOCK  an MP1 board's party options (mp1_options)
 
 #include <algorithm>
+#include <chrono>
 #include <cinttypes>
 #include <cstdio>
 #include <cstdlib>
@@ -499,6 +500,8 @@ namespace {
     }
 
     bool tracing = false;
+    // The program's start, near enough, for the time on a guest board's sound in the trace.
+    const auto started = std::chrono::steady_clock::now();
 
 #if defined(__linux__)
     // A crash's backtrace (COMBINED_BOARD_TRACE), with where the program is loaded, for addr2line or nm.
@@ -772,9 +775,13 @@ namespace {
         // Space Land: the countdown ticks and runs out; Bowser holds his fire, fires, laughs; the beam charges and
         // fires; the police car's siren, the Snifit's chase
         0x3BF, 0x3CB, 0x125, 0x123, 0x122, 0x3C0, 0x3C1, 0x3BA, 0x3B9,
-        // Mystery Land: a ? space's warp, the UFO's beam (its coins' sound isn't added yet)
+        // Mystery Land: a ? space's warp, the UFO's beam
         0x3EE, 0x3F4,
         0x408, 0x404, // Bowser Land: a pipe's jump in and out, an office's sign turning
+        0x3EF, // Mystery Land: the UFO stopping over the player
+        // Horror Land: daybreak and nightfall, a Whomp's voice, Mr. I appearing, lifting off and going, the Darkness
+        // Lamp lit, the ghosts' dance
+        0x3D1, 0x3D2, 0xEA, 0x3D3, 0x3E1, 0x3DD, 0x379, 0x3E2,
     };
     constexpr int guest_sound_count = sizeof(guest_sounds) / sizeof(guest_sounds[0]);
     int sfx_base = -1; // MP3's effect of guest_sounds[0], -1 without
@@ -1411,6 +1418,10 @@ extern "C" void combined_board_sound(uint8_t* rdram, recomp_context* ctx) {
     }
     if ((int64_t)ctx->r2 < 0 && sfx_base >= 0) {
         fprintf(stderr, "[combined] boards: MP2's sound effect 0x%X isn't one of src/boards.cpp's guest_sounds\n", fx);
+    } else if (tracing) {
+        const double at = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        fprintf(stderr, "[combined] %.3f s: board sound: MP2's 0x%X as MP3's 0x%X\n", at, fx, (int)(int64_t)ctx->r2);
+        fflush(stderr);
     }
 }
 
