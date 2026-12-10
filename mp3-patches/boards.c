@@ -4760,9 +4760,25 @@ static void luigi_happening(void) {
     wl_camera_back();
 }
 
+// The warp pipes (MP1's 800F7488): model 0x16 at each of these spaces, on the floor (MP1 sets y 0), unturned.
+#define LUIGI_PIPE_COUNT 5
+#define LUIGI_PIPE_MODEL 0x16
+static const s16 luigi_pipe_at[LUIGI_PIPE_COUNT] = { 0x62, 0x66, 0x65, 0x63, 0x64 }; // MP1's D_800F9568
+
 static void luigi_setup(GuestBoard* g) {
     s32 d;
+    s32 pipes = 0;
+    Object* o;
 
+    for (d = 0; d < LUIGI_PIPE_COUNT; d++) {
+        o = guest_model(LUIGI_PIPE_MODEL);
+        if (o != NULL) {
+            HuVecCopy3F(&o->coords, wl_space(luigi_pipe_at[d]));
+            o->coords.y = 0.0f;
+            pipes++;
+        }
+    }
+    combined_board_trace(98, pipes, 0, 0);
     for (d = 0; d < LUIGI_DOOR_COUNT; d++) {
         luigi_door[d] = guest_model(luigi_door_colour[d] ? 0x33 : 0x77);
         luigi_door_full[d] = luigi_door[d] != NULL ? luigi_door[d]->scale.y : 0.0f;
@@ -8987,6 +9003,54 @@ static void guest_clip_set(void) {
     }
 }
 
+// MP1's figures every MP1 board's setup makes, each its own model where MP1 puts it: Koopa at the start (model 0x39,
+// not under No Koopa), Bowser at his place (0x3B) and Boo at each Boo place (0x6A, its boos_at spaces, not under No
+// Boo), all unturned as MP1 leaves them. Boo is MP1's 0.6 the size, 0.8 on Yoshi's island, and marked on the map as
+// MP3's Boo is. Bowser's own boards draw their Bowser with their events (yti_bowser, Wario's cannon, magma_bowser,
+// es_bowser), so only DK's, Peach's and Luigi's are here; MP1 leaves his out there under its flag 0xD, which no party
+// sets. Rainbow Castle has no Bowser here, Eternal Star no Koopa. Traced (97: Koopa made, Bowser made, Boos made).
+#define MP1_KOOPA_MODEL 0x39
+#define MP1_BOWSER_MODEL 0x3B
+#define MP1_BOO_MODEL 0x6A
+static const s16 mp1_koopa_at[15] = { -1, -1, 0x5D, 0x3A, 0x37, -1, 0x3D, -1, -1, -1, 0x46, 0x39, 0, -1, -1 };
+static const s16 mp1_bowser_at[15] = { -1, -1, 0x70, 0x43, -1, -1, -1, -1, -1, -1, 0x48, -1, -1, -1, -1 };
+
+static void mp1_figures(GuestBoard* g) {
+    Object* koopa = NULL;
+    Object* bowser = NULL;
+    Object* boo;
+    s32 boos = 0;
+    s32 i;
+
+    if (g->game != GAME_MP1 || guest_read < 0 || guest_read >= 15) {
+        return;
+    }
+    if (mp1_koopa_at[guest_read] >= 0 && !(MP1_OPTIONS & MP1_NO_KOOPA)) {
+        koopa = guest_model(MP1_KOOPA_MODEL);
+        if (koopa != NULL) {
+            HuVecCopy3F(&koopa->coords, wl_space(mp1_koopa_at[guest_read]));
+        }
+    }
+    if (mp1_bowser_at[guest_read] >= 0) {
+        bowser = guest_model(MP1_BOWSER_MODEL);
+        if (bowser != NULL) {
+            HuVecCopy3F(&bowser->coords, wl_space(mp1_bowser_at[guest_read]));
+        }
+    }
+    for (i = 0; i < g->boos && i < 2 && !mp1_no_boo(); i++) {
+        boo = guest_model(MP1_BOO_MODEL);
+        if (boo == NULL) {
+            continue;
+        }
+        boo->flags |= 2;
+        boo->scale.x = boo->scale.y = boo->scale.z = guest_read == YOSHI_ISLAND ? 0.8f : 0.6f;
+        HuVecCopy3F(&boo->coords, wl_space(g->booMasu[i]));
+        func_800D771C_shared_board(0xA, boo, 0, 0);
+        boos++;
+    }
+    combined_board_trace(97, koopa != NULL, bowser != NULL, boos);
+}
+
 static void guest_object_setup(GuestBoard* g) {
     s32 last = g->stars - 1;
     s32 i;
@@ -9091,6 +9155,7 @@ static void guest_object_setup(GuestBoard* g) {
     if (guest_read == BOWSER_LAND) {
         bowser_land_setup(g);
     }
+    mp1_figures(g);
     test_happen(g);
     test_start(g);
     func_800EBDAC_shared_board();

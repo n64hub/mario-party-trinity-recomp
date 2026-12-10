@@ -150,6 +150,13 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   (`MB1Ev_StarGuideIn`, MP3's guide pointing at the Star's new place) has that Toad grow in at the new place, in the
   light MP3's star appears in. On an MP2 board Boo (`MB1_TeresaGuideCreate`) is MP2's 0x8, one model where MP3's is
   two, which its fades (`teresa_alpha`) allow for. The bank and the shop are the board's own buildings.
+- **An MP1 board's figures** (`mp1_figures`), the ones every MP1 board's own setup makes, each MP1's model where MP1
+  puts it, unturned as MP1 leaves them: Koopa with his flag at the start (0x39; not under No Koopa, not on Eternal
+  Star), MP1's Boo at each Boo place (0x6A, its `boos_at` spaces, 0.6 the size, 0.8 on Yoshi's island, and marked on
+  the map as MP3's Boo is; not under No Boo), and Bowser at his place on DK's (space 112), Peach's (67) and Luigi's
+  (72) boards. MP1 leaves that Bowser out under its flag 0xD, which nothing in a party sets. The other boards' Bowser
+  is drawn with their own events (Yoshi's, Wario's, Magma Mountain's, Eternal Star's); Rainbow Castle's is the
+  castle top's.
 - **Baby Bowser.** The Bowser Bomb's Bowser (`mp3-patches/bowser_bomb.c`) walks from Baby Bowser's space, which
   `combined_baby_bowser_space()` gives for every MP2 board alike. The Bomb is on MP2's boards only: no other board
   hands it out (below), and off MP2's boards it does nothing. MP2 keeps Baby Bowser at one of Toad's places and moves him to Toad's last place each time a Star is
@@ -506,6 +513,7 @@ Bowser spaces, its Boo, its Koopa at the start (passing space 94) and Bowser's v
 - **Door switches** (`LuigiDoorSwitch`): passing 113 or 109, the player is asked to pay 20 coins to turn the doors
   over. MP1's "See Map" choice shows the map and asks again; a computer player pays one time in two.
 - **The pipe** (`LuigiPipe`): the player sinks into it and comes up at space 98, the start of the board's path 5.
+- **The warp pipes**: MP1's five (model 0x16) at spaces 98 to 102, on the floor as MP1 sets them.
 - **The steam** (`luigi_happening`): on its ? spaces 62 and 61, the steam blows the lander up onto the upper path's
   first or second space. Its other ? spaces turn the doors over.
 
@@ -658,7 +666,8 @@ Bowser's Item Shop: its space, the item, the coins plus 4096 for Bowser, then it
 coins paid; 94 the show: its space, its entrance's place (-1 none), its yard's (-1 none), then where the walk ended,
 the last space, the player; 95 the parade: its route (0 to 4), each player's place on it (a byte each, 0xFF none),
 the signs' byte plus 256 on the last turn (a round's start without it: -1, the rounds left, the turn); 96 a rider set
-down: the player, the coins paid, the space). |
+down: the player, the coins paid, the space); on every MP1 board 97 its setup's figures: Koopa made, Bowser made, the
+Boos made; on Luigi's Engine Room 98 its warp pipes made). |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
