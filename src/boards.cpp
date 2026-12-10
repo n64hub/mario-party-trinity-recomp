@@ -525,13 +525,13 @@ namespace {
     // The music. MP3's sequence player reads its songs from one music bank (MBF0, at MP3_MBF0): a table of songs, each
     // its MIDI and which of the bank file's instrument banks it plays with, then the bank file (B1, libaudio's
     // ALBankFile, offsets from its start) and the wave table its samples are in (in ROM, read as they play). Its table and
-    // bank file are read once, at MP3's boot. So the guest boards' songs are made MP3's own here, before that: MP3's bank
+    // bank file are read once, at MP3's audio init, and a song past the count it read then is never played (its play
+    // returns -1). So the guest boards' songs are made MP3's own here, before that (combined_boards_map): MP3's bank
     // is remade in its place with each guest board's song added after MP3's (guest_songs), and a bank file of MP3's
     // instrument banks and the ones those songs play with. A guest song's MIDI and samples stay in the guest's ROM, at
     // offsets from MP3's bank and wave table; what no longer fits in place (the bank file, and the MIDIs the longer
     // table covers) goes past the end of the cartridge space.
     constexpr uint32_t MP3_MBF0 = 0x01881C40, MP2_MBF0 = 0x01750450;
-    constexpr gpr MP3_MUSIC_STATE = (gpr)(int32_t)0x800A97B8; // the sequence player's state, once MP3 has read its bank
     int16_t guest_songs[16]; // MP3's song of each board's (boards[]), -1 without
 
     uint32_t get32(const std::vector<uint8_t>& v, uint32_t at) {
@@ -1132,8 +1132,8 @@ namespace {
     }
 }
 
-// Maps MP2's and MP1's ROMs into MP3's cartridge space (on MP3's game thread, with MP3's slot in place, before any
-// board). A game whose ROM isn't here has no boards to play; the other's still play.
+// Maps MP2's and MP1's ROMs into MP3's cartridge space (on MP3's game thread, with MP3's slot in place, from its audio
+// init: combined_boards_map). A game whose ROM isn't here has no boards to play; the other's still play.
 void combined_boards_map_roms() {
     if (mapped) return;
     mapped = true;
@@ -1239,6 +1239,15 @@ int combined_boards_mp2_board(uint8_t* rdram) {
         if (std::strcmp(boards[id - 1].name, mp2_numbers[i]) == 0) return i;
     }
     return -1;
+}
+
+// combined_boards_map(): combined_boards_map_roms, from MP3's audio init (mp3-patches/boards.c), before its sound driver
+// reads the music bank's and the effects' headers: what it reads then, the count of songs among them, is all it plays.
+extern "C" void combined_boards_map(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    (void)ctx;
+    fprintf(stderr, "[combined] boards: MP3's audio init\n"); // TEMP
+    combined_boards_map_roms();
 }
 
 // combined_board_trace(what, a, b, c): one line of the guest board's events on stderr, with COMBINED_BOARD_TRACE.

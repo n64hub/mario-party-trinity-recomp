@@ -51,6 +51,25 @@ __asm__(".globl combined_board_guest\n combined_board_guest = 0x8F000F40\n"
         ".globl combined_board_info\n combined_board_info = 0x8F000F44\n"
         ".globl combined_board_trace\n combined_board_trace = 0x8F000F48\n");
 
+// MP3's audio init (lib/marioparty3's src/audio.c), with combined_boards_map first: the guest ROMs mapped and their
+// boards' songs merged into MP3's music bank (src/boards.cpp) before the sound driver reads the bank's header, its
+// count of songs the most it ever plays.
+void combined_boards_map(void);
+__asm__(".globl combined_boards_map\n combined_boards_map = 0x8F000F74\n");
+void func_8000086C_main(str800D5298* arg0);
+extern str800D5298 D_800D5298_main;
+extern u8 D_800D09A8_main;
+
+RECOMP_PATCH void func_8004B2C8_main(void) {
+    combined_boards_map();
+    func_80000EA8_main(&D_800D5298_main);
+    D_800D5298_main.unk28 = 1;
+    D_800D5298_main.unk8 = (void*)0x01881C40; // audio_mbf0_ROM_START
+    D_800D5298_main.unkC = (void*)0x01A56870; // audio_sbf0_ROM_START
+    func_8000086C_main(&D_800D5298_main);
+    func_80000F30_main((D_800D09A8_main & 1) ? 1 : 0);
+}
+
 enum { MERGE = 1, SPLIT = 2, STAR = 3, BOO = 4, BANK = 5, SHOP = 6, OWN = 7, GATE = 8 };
 
 typedef struct GuestEvent {
@@ -9224,6 +9243,12 @@ RECOMP_PATCH void MB1_Create(void) {
 
     s32 played = HuAudSeqPlay(song); // TEMP trace
     combined_board_trace(100, song, played, 0);
+    {
+        u8* st = *(u8**)0x800A97B8; // TEMP: the sequence player's state: its count, the song's entry
+        u8* e = *(u8**)(st + 4) + song * 16;
+        combined_board_trace(101, *(s16*)(st + 0x1C), (e[0] << 24) | (e[1] << 16) | (e[2] << 8) | e[3], *(s32*)(e + 12));
+        combined_board_trace(102, (s32)st, *(s32*)(e + 8), *(s32*)(st + 0x10));
+    }
     D_800CE198_main = song;
     func_800F8D6C_shared_board(song);
     Hu3DCamInit(2);
