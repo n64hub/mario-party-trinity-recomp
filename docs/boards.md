@@ -246,11 +246,19 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 - **Players' voices.** Where MP2's event has a player cry out, MP2 plays a line in that player's voice (its
   `0x800797DC`: the line's Mario sound plus the character), which MP3 has in every character's voice too, Daisy's and
   Waluigi's included. `guest_voice(line, player)` plays MP3's nearest line (`CharFXPlay`, from `src/combined.cpp`'s
-  `guest_voices` pairs: MP2's 0xFC as MP3's 0x26B, 0x111 as 0x286) in the player's own voice, so no MP2 sound is merged
-  for them. Space Land's beam's hit players cry 0xFC and its police car's riders 0x111 as it picks them up; Mystery
-  Land's cursed player cries 0xFC as the curse lands (MP2's shrine has no voice of its own, and its cursed player's
-  turn says only its line); Bowser Land's parade riders 0x111. Trace 77: MP2's line, the player, and what
-  `CharFXPlay` returned.
+  `guest_voices` pairs: MP2's 0xFC as MP3's 0x26B, 0x111 as 0x286, 0x103 as 0x2BD) in the player's own voice, so no MP2
+  sound is merged for them. MP2's 0x42 is no voice but the character's jump, which MP2 plays as a player leaves the
+  ground; it is paired with MP3's own, 0x3A, which MP3's board walk plays with its jump. Western Land's train's hit
+  players cry 0x111 as it reaches them, and 0xFC as they land on the start; a station's rider jumps (0x42) onto the
+  car and off it; at the Hootenanny everyone cheers (0x103, MP3's joy motion), then the one who paid cries 0xFC with
+  its sad one, as in MP2. Pirate Land's ride jumps (0x42) onto Sushi and off; a cannon's hit players cry 0x111 and land
+  on the start with 0xFC. Horror Land's Mr. I lifts the player off with 0x111. Space Land's beam's hit players cry
+  0xFC and its police car's riders 0x111 as it picks them up (they get off without a word, as in MP2); Mystery Land's
+  cursed player cries 0xFC as the curse lands (MP2's shrine has no voice of its own, and its cursed player's turn says
+  only its line); Bowser Land's parade riders 0x111. MP2's other calls in these overlays are its Bowser Bomb's
+  (`mp3-patches/bowser_bomb.c` plays MP3's own voice there) and routines nothing calls (Western Land's 0x80113C18,
+  Pirate Land's 0x80112360, Horror Land's 0x801158C0). Trace 77: MP2's line, the player, and what `CharFXPlay`
+  returned.
 - **Portraits.** A board window shows MP2's speaker's portrait: the event passes the speaker number MP2's code passes
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,
@@ -367,10 +375,9 @@ Its train stands at one of three stations. Each station's track is a path, the e
 - **A station** (`WlStation`): asks the player to pay 5 coins and ride. The rider hits MP2's direction block
   (`wl_direction_block`): MP3's star block, made with MP2's model (`guest_block_create`) and hit as MP3's dice are. It
   goes back one time in six, as in MP2, and shows MP2's sign for the way over the player's head with MP2's sound for it.
-  The train runs, knocks the players on its way back to the start, and the rider gets off at the next station. MP2's
-  voices on the block (its 0x42 and 0xFC plus the character) aren't played. A computer player answers as MP2's
-  (`wl_station_cpu`): never under 25 coins; else by where the star is from that station, riding toward it, staying
-  when it is near, and riding one time in two otherwise.
+  The train runs, knocks the players on its way back to the start, and the rider gets off at the next station. A
+  computer player answers as MP2's (`wl_station_cpu`): never under 25 coins; else by where the star is from that
+  station, riding toward it, staying when it is near, and riding one time in two otherwise.
 - **The happening** (`wl_happening`): on a ? space, the train runs forward from its station.
 - **The Hootenanny** (`WlHootenanny`): pay 20 coins; the players are gathered on the space. A computer player pays
   as MP2's: one time in 20 (an easy one in 5), never with the star at MP2's place 3 (an easy one in 10).
@@ -756,8 +763,8 @@ stderr: `COMBINED_BOARD_START=175` with `COMBINED_BOARD_COINS=1` brings Western 
 In MP2's Chance Time a human player walks under the blocks with the stick and hits them in any order, so a test's
 keys must walk both ways (the keyboard's stick is WASD): A alone stops the first block and leaves the others spinning.
 MP1's scenes on an MP1 board are tested the same way: `COMBINED_BOARD_START=52` with `COMBINED_BOARD_HAPPEN=1` on
-DK's Jungle Adventure for its Bowser space, `COMBINED_BOARD_START=31` with `COMBINED_BOARD_HAPPEN=1` on Peach's Birthday
-Cake for its Chance Time (its ! spaces are 31 and 51; Yoshi's Tropical Island's 14 and 45; DK's has none),
+DK's Jungle Adventure for its Bowser space, `COMBINED_BOARD_START=51` with `COMBINED_BOARD_HAPPEN=1` on Peach's Birthday
+Cake for its Chance Time (its ! spaces are 31 and 51, and from 31 computer players land on the plant's ? spaces instead; Yoshi's Tropical Island's 14 and 45; DK's has none),
 `COMBINED_BOARD_START=10` on DK's for its Boo, and `COMBINED_EVENT_BLOCK` for the Event Block's three. Koopa at the
 start is passed from `COMBINED_BOARD_START=121` on DK's, `COMBINED_BOARD_START=84` on Peach's and `COMBINED_BOARD_START=71`
 on Yoshi's, `COMBINED_BOARD_START=88` on Wario's, `COMBINED_BOARD_START=94` on Luigi's and `COMBINED_BOARD_START=72` on

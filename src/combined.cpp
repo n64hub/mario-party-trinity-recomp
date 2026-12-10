@@ -88,8 +88,10 @@
 // Each step prints its time, the process's memory and the games' frame counts to stderr, "[combined] ...".
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cinttypes>
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -2543,55 +2545,82 @@ namespace {
         size_t frame_at[FRAMES]{};          // each frame's pixels in the ROM
         std::vector<uint8_t> icon[2];       // Waluigi's, Daisy's pixels
 
-        // MP2's ROM as it is loaded: the copy after it.
-        void append(std::vector<uint8_t>& rom) {
-            entry = 0;
-            const size_t dir = guest_dirs::dir_range(rom, mp2::FS, DIR).first;
-            std::vector<uint8_t> f = mp2_file(rom, DIR, FILE);
-            bool ok = dir != 0 && f.size() >= 0x20 + 12 * FRAMES && rom_u16(f, 0x10) == FRAMES && rom_u16(f, 0x18) == 8;
+        // `f` (decoded: seven frames, 32x32 at 8 bits a pixel, in one palette) with Waluigi's and Daisy's icons made in
+        // `icon` from the SOURCE frames turned by `hues`, their colours added to its palette, or once it is full (its
+        // count is a byte) the nearest of its colours; each frame's pixels' offset in `at`. False if it is not so.
+        bool make(std::vector<uint8_t>& f, const guest_files::Hue (&hues)[2], uint32_t (&at)[FRAMES],
+            std::vector<uint8_t> (&icon)[2]) {
+            bool ok = f.size() >= 0x20 + 12 * FRAMES && rom_u16(f, 0x10) == FRAMES && rom_u16(f, 0x18) == 8;
             const uint32_t palette = ok ? rom_u32(f, 0xC) : 0;
             const int colours = ok ? f[0x1A] : 0;
             ok = ok && palette + 2 * (size_t)colours == f.size();
-            uint32_t at[FRAMES]{};
             for (int i = 0; ok && i < FRAMES; i++) {
                 at[i] = rom_u32(f, 0x20 + 12 * i);
                 ok = rom_u16(f, 0x24 + 12 * i) == SIZE && rom_u16(f, 0x26 + 12 * i) == SIZE
                     && at[i] + SIZE * SIZE <= palette;
             }
-            std::vector<uint16_t> added;
-            for (int g = 0; ok && g < 2; g++) {
+            if (!ok) {
+                return false;
+            }
+            std::vector<uint16_t> all;
+            for (int i = 0; i < colours; i++) {
+                all.push_back(rom_u16(f, palette + 2 * i));
+            }
+            auto channels = [](uint16_t c) { return std::array<int, 3>{ c >> 11, c >> 6 & 31, c >> 1 & 31 }; };
+            for (int g = 0; g < 2; g++) {
                 icon[g].assign(f.begin() + at[SOURCE[g]], f.begin() + at[SOURCE[g]] + SIZE * SIZE);
                 for (uint8_t& v : icon[g]) {
-                    const uint16_t c = v < colours ? rom_u16(f, palette + 2 * v) : 0;
+                    const uint16_t c = v < colours ? all[v] : 0;
                     if (!(c & 1)) {
                         continue;
                     }
                     uint8_t rgb[3] = { (uint8_t)((c >> 11) * 255 / 31), (uint8_t)((c >> 6 & 31) * 255 / 31),
                         (uint8_t)((c >> 1 & 31) * 255 / 31) };
-                    guest_files::turn(rgb, HUES[g]);
+                    guest_files::turn(rgb, hues[g]);
                     const uint16_t t = (uint16_t)((rgb[0] * 31 + 127) / 255 << 11 | (rgb[1] * 31 + 127) / 255 << 6
                         | (rgb[2] * 31 + 127) / 255 << 1 | 1);
                     if (t == c) {
                         continue;
                     }
-                    auto i = std::find(added.begin(), added.end(), t);
-                    if (i == added.end()) {
-                        i = added.insert(added.end(), t);
+                    auto i = std::find(all.begin(), all.end(), t);
+                    if (i == all.end() && all.size() < 255) {
+                        i = all.insert(all.end(), t);
                     }
-                    v = (uint8_t)(colours + (i - added.begin()));
+                    else if (i == all.end()) {
+                        const auto want = channels(t);
+                        int best = INT_MAX;
+                        for (auto j = all.begin(); j != all.end(); ++j) {
+                            const auto have = channels(*j);
+                            const int d = (*j & 1) == 0 ? INT_MAX : (have[0] - want[0]) * (have[0] - want[0])
+                                + (have[1] - want[1]) * (have[1] - want[1]) + (have[2] - want[2]) * (have[2] - want[2]);
+                            if (d < best) {
+                                best = d, i = j;
+                            }
+                        }
+                    }
+                    v = (uint8_t)(i - all.begin());
                 }
             }
-            if (!ok || colours + added.size() > 255) {
+            for (size_t i = colours; i < all.size(); i++) {
+                f.push_back(all[i] >> 8);
+                f.push_back((uint8_t)all[i]);
+            }
+            f[0x1A] = (uint8_t)all.size();
+            return true;
+        }
+
+        // MP2's ROM as it is loaded: the copy after it.
+        void append(std::vector<uint8_t>& rom) {
+            entry = 0;
+            const size_t dir = guest_dirs::dir_range(rom, mp2::FS, DIR).first;
+            std::vector<uint8_t> f = mp2_file(rom, DIR, FILE);
+            uint32_t at[FRAMES]{};
+            if (dir == 0 || !make(f, HUES, at, icon)) {
                 fprintf(stderr, "[combined] MP2: Chance Time's block icons are not as expected: a stand-in's shows\n");
                 icon[0].clear();
                 icon[1].clear();
                 return;
             }
-            for (uint16_t c : added) {
-                f.push_back(c >> 8);
-                f.push_back((uint8_t)c);
-            }
-            f[0x1A] = (uint8_t)(colours + added.size());
             rom.resize((rom.size() + 15) & ~(size_t)15);
             entry = (uint32_t)(rom.size() - dir);
             for (int i = 0; i < FRAMES; i++) {
@@ -2819,6 +2848,50 @@ namespace {
             fprintf(stderr, "[combined] MP1: dir 0x%02X at ROM 0x%zX with the guests' status box faces\n", FACE_DIR, at);
         }
 
+        // MP1's Chance Time's blocks (overlay 0x01, and Bowser's) show each player's character as a flat icon: dir 0x13
+        // file 4, seven frames in the layout of MP2's (chance_icons), Mario's to DK's and Bowser's. Theirs are made as
+        // MP2's are, Luigi's turned violet (his teal dither too) and Peach's a deep orange, which a pale one would not
+        // be on the orange block. MP1's ROM as it is loaded: dir 0x13 again after it with that file made so (none
+        // compressed), and while a scene plays a stand-in's frame in it is its guest's and DataDirTbl's entry of dir 0x13
+        // the copy (dress); undress puts both back.
+        constexpr int ICON_DIR = 0x13, ICON_FILE = 4;
+        constexpr guest_files::Hue ICON_HUES[2] = { { 0, 70, 200, 278, 0.85f, 1.35f }, { 0, -40, 5, 25, 3.0f, 1.0f } };
+        uint32_t icon_dir = 0;                       // the copy, from MP1's file system's start; 0 none
+        size_t icon_at[chance_icons::FRAMES]{};      // each frame's pixels in the ROM
+        std::vector<uint8_t> icons[2];               // Waluigi's, Daisy's pixels
+        std::vector<uint8_t> icon_frames;            // the copy's frames as made, to put back
+
+        void append_icons(std::vector<uint8_t>& rom) {
+            using chance_icons::FRAMES, chance_icons::SIZE;
+            icon_dir = 0;
+            const auto [start, end] = guest_dirs::dir_range(rom, MP1_FS, ICON_DIR);
+            std::vector<uint8_t> f = decoded(guest_dirs::file_bytes(rom, MP1_FS, ICON_DIR, ICON_FILE));
+            uint32_t at[FRAMES]{};
+            if (end == 0 || be32(rom, start) <= ICON_FILE || !chance_icons::make(f, ICON_HUES, at, icons)) {
+                fprintf(stderr, "[combined] MP1: Chance Time's block icons are not as expected: a stand-in's shows\n");
+                return;
+            }
+            std::vector<uint8_t> dir(rom.begin() + start, rom.begin() + end);
+            dir.resize((dir.size() + 15) & ~(size_t)15);
+            guest_dirs::put_be32(dir, 4 + 4 * ICON_FILE, (uint32_t)dir.size());
+            std::vector<uint8_t> head(8);
+            put_u32(&head[0], (uint32_t)f.size());
+            const size_t file = dir.size() + 8;
+            dir.insert(dir.end(), head.begin(), head.end());
+            dir.insert(dir.end(), f.begin(), f.end());
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            const size_t copy = rom.size();
+            rom.insert(rom.end(), dir.begin(), dir.end());
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            icon_frames.clear();
+            for (int i = 0; i < FRAMES; i++) {
+                icon_at[i] = copy + file + at[i];
+                icon_frames.insert(icon_frames.end(), f.begin() + at[i], f.begin() + at[i] + SIZE * SIZE);
+            }
+            icon_dir = (uint32_t)(copy - MP1_FS);
+            fprintf(stderr, "[combined] MP1: dir 0x%02X at ROM 0x%zX with the guests' Chance Time icons\n", ICON_DIR, copy);
+        }
+
         // MP1's ROM as it is loaded: their dirs after it. COMBINED_GUEST_DIRS as MP2's: 0 none, else the models.
         void append_dirs(std::vector<uint8_t>& rom) {
             const int what = (int)env_or("COMBINED_GUEST_DIRS", 3);
@@ -2889,6 +2962,7 @@ namespace {
         std::vector<Dressed> dressed;
         struct Face { gpr at; uint32_t entry; };
         std::vector<Face> faces;
+        uint32_t icon_entry = 0; // DataDirTbl's entry of ICON_DIR while the copy's is there; 0 none
 
         // MP1's character `stand_in` played by MP3's `character`: its models, and in a board scene (`scene`) its face,
         // which only those scenes' status boxes read by its file number (a minigame's own tables of the faces are left
@@ -2902,6 +2976,18 @@ namespace {
                     const gpr at = FACES + 4 * stand_in;
                     faces.push_back({ at, (uint32_t)MEM_W(0, at) });
                     MEM_W(0, at) = (int32_t)g.face;
+                }
+                const int guest = (int)(&g - guests);
+                if (icon_dir != 0 && scene && mp1_rom != nullptr) {
+                    for (int i = 0; i < chance_icons::SIZE * chance_icons::SIZE; i++) {
+                        mp1_rom[icon_at[stand_in] + i] = icons[guest][i];
+                    }
+                    const gpr table = (gpr)(int32_t)MEM_W(0, FS_DIRS);
+                    if (icon_entry == 0) {
+                        icon_entry = (uint32_t)MEM_W(ICON_DIR * 4, table);
+                        MEM_W(ICON_DIR * 4, table) = (int32_t)icon_dir;
+                        move_file_table(rdram, icon_entry, icon_dir);
+                    }
                 }
                 if (g.dirs[stand_in] == 0) {
                     continue;
@@ -2930,6 +3016,15 @@ namespace {
                 MEM_W(0, f->at) = (int32_t)f->entry;
             }
             faces.clear();
+            if (icon_entry != 0) {
+                MEM_W(ICON_DIR * 4, table) = (int32_t)icon_entry;
+                move_file_table(rdram, icon_dir, icon_entry);
+                for (int i = 0; i < chance_icons::FRAMES; i++) {
+                    std::copy_n(icon_frames.begin() + i * chance_icons::SIZE * chance_icons::SIZE,
+                        chance_icons::SIZE * chance_icons::SIZE, mp1_rom + icon_at[i]);
+                }
+                icon_entry = 0;
+            }
         }
     }
 
@@ -3204,6 +3299,7 @@ namespace {
         std::vector<uint8_t> rom = combined_roms::read_guest_or_quit(combined_roms::MP1);
         mp1_guest_dirs::append_dirs(rom);
         mp1_guest_dirs::append_faces(rom);
+        mp1_guest_dirs::append_icons(rom);
         mp1_voices::append(rom);
         mp1_rom = rom.data();
         mp1_rom_size = rom.size();
