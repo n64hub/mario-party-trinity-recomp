@@ -51,23 +51,23 @@ __asm__(".globl combined_board_guest\n combined_board_guest = 0x8F000F40\n"
         ".globl combined_board_info\n combined_board_info = 0x8F000F44\n"
         ".globl combined_board_trace\n combined_board_trace = 0x8F000F48\n");
 
-// MP3's audio init (lib/marioparty3's src/audio.c), with combined_boards_map first: the guest ROMs mapped and their
-// boards' songs merged into MP3's music bank (src/boards.cpp) before the sound driver reads the bank's header, its
-// count of songs the most it ever plays.
+// The sound driver's settings copied from its defaults (0x6C bytes), as MP3's boot (lib/marioparty3's src/gameman.c)
+// does just before it starts the driver (func_800007FC_main), with combined_boards_map first: the guest ROMs mapped and
+// their boards' songs merged into MP3's music bank (src/boards.cpp) before the driver reads the bank's header, whose
+// count of songs is the most it ever plays.
 void combined_boards_map(void);
 __asm__(".globl combined_boards_map\n combined_boards_map = 0x8F000F74\n");
-void func_8000086C_main(str800D5298* arg0);
-extern str800D5298 D_800D5298_main;
-extern u8 D_800D09A8_main;
+u32* func_80000E9C_main(void);
 
-RECOMP_PATCH void func_8004B2C8_main(void) {
+RECOMP_PATCH void func_80000EA8_main(str800D5298* arg0) {
+    u32* from;
+    s32 i;
+
     combined_boards_map();
-    func_80000EA8_main(&D_800D5298_main);
-    D_800D5298_main.unk28 = 1;
-    D_800D5298_main.unk8 = (void*)0x01881C40; // audio_mbf0_ROM_START
-    D_800D5298_main.unkC = (void*)0x01A56870; // audio_sbf0_ROM_START
-    func_8000086C_main(&D_800D5298_main);
-    func_80000F30_main((D_800D09A8_main & 1) ? 1 : 0);
+    from = func_80000E9C_main();
+    for (i = 0; i < 0x6C / 4; i++) {
+        ((u32*)arg0)[i] = from[i];
+    }
 }
 
 enum { MERGE = 1, SPLIT = 2, STAR = 3, BOO = 4, BANK = 5, SHOP = 6, OWN = 7, GATE = 8 };

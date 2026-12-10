@@ -525,7 +525,7 @@ namespace {
     // The music. MP3's sequence player reads its songs from one music bank (MBF0, at MP3_MBF0): a table of songs, each
     // its MIDI and which of the bank file's instrument banks it plays with, then the bank file (B1, libaudio's
     // ALBankFile, offsets from its start) and the wave table its samples are in (in ROM, read as they play). Its table and
-    // bank file are read once, at MP3's audio init, and a song past the count it read then is never played (its play
+    // bank file are read once, as MP3 boots, and a song past the count it read then is never played (its play
     // returns -1). So the guest boards' songs are made MP3's own here, before that (combined_boards_map): MP3's bank
     // is remade in its place with each guest board's song added after MP3's (guest_songs), and a bank file of MP3's
     // instrument banks and the ones those songs play with. A guest song's MIDI and samples stay in the guest's ROM, at
@@ -1132,8 +1132,8 @@ namespace {
     }
 }
 
-// Maps MP2's and MP1's ROMs into MP3's cartridge space (on MP3's game thread, with MP3's slot in place, from its audio
-// init: combined_boards_map). A game whose ROM isn't here has no boards to play; the other's still play.
+// Maps MP2's and MP1's ROMs into MP3's cartridge space (on MP3's game thread, with MP3's slot in place, as it boots:
+// combined_boards_map). A game whose ROM isn't here has no boards to play; the other's still play.
 void combined_boards_map_roms() {
     if (mapped) return;
     mapped = true;
@@ -1241,7 +1241,7 @@ int combined_boards_mp2_board(uint8_t* rdram) {
     return -1;
 }
 
-// combined_boards_map(): combined_boards_map_roms, from MP3's audio init (mp3-patches/boards.c), before its sound driver
+// combined_boards_map(): combined_boards_map_roms, from MP3's boot (mp3-patches/boards.c), before its sound driver
 // reads the music bank's and the effects' headers: what it reads then, the count of songs among them, is all it plays.
 extern "C" void combined_boards_map(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
