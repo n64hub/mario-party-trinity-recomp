@@ -678,6 +678,7 @@ namespace {
             const GuestMusic& m = music[boards[i].game];
             const std::pair<int, uint32_t> song{ boards[i].game, boards[i].music };
             if (m.b1 == 0 || song.second >= m.songs.size()) continue;
+            if (const char* only = std::getenv("COMBINED_TEST_MUSIC_ONLY"); only && atoi(only) != boards[i].game) continue; // TEMP
             auto at = std::find(songs.begin(), songs.end(), song);
             if (at == songs.end()) at = songs.insert(songs.end(), song);
             guest_songs[i] = (int16_t)(host_count + (at - songs.begin()));
@@ -1478,6 +1479,7 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
         h(0x42 + i * 2, i < b.shop_count ? half(b.overlay_rom + b.shops_at + i * 2) : -1);
     }
     h(0x48, guest_songs[id - 1]);
+    if (const char* song = std::getenv("COMBINED_TEST_SONG")) h(0x48, (int)strtol(song, nullptr, 0)); // TEMP
     const char* start = std::getenv("COMBINED_BOARD_START"); // a test's: the players start one space before it
     const char* key = std::getenv("COMBINED_BOARD_KEY"); // and every player with a Skeleton Key
     const char* coins = std::getenv("COMBINED_BOARD_COINS"); // and 40 coins

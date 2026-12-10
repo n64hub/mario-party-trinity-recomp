@@ -9157,7 +9157,8 @@ RECOMP_PATCH void MB1_Create(void) {
     // A guest board plays its own song, added after MP3's in MP3's music bank (src/boards.cpp).
     s16 song = (g != NULL && g->music >= 0) ? g->music : 0x18;
 
-    HuAudSeqPlay(song);
+    s32 played = HuAudSeqPlay(song); // TEMP trace
+    combined_board_trace(100, song, played, 0);
     D_800CE198_main = song;
     func_800F8D6C_shared_board(song);
     Hu3DCamInit(2);
