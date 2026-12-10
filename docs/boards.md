@@ -48,7 +48,7 @@ They are the same ones Party Planner 64 reads.
 | `table_refs` | The `lui`/`addiu` pairs where the overlay loads its event tables, up to four (MP1's boards have four). |
 | `stars_at`, `toads_at`, `boos_at`, `banks_at`, `bank_coins_at`, `shops_at` | Its star, Toad, Boo, bank and shop space lists, with their counts. |
 | `star_fn`, `boo_fn`, `bank_fn`, `shop_fn` | The overlay's routines for those events. They are known by address and replaced with MP3's own. |
-| `music` | MP2's sequence for the board; 0xFFFF for none (MP1's music is of another kind). |
+| `music` | The board's song in its own game: MP2's music bank's index (its overlay's `HuAudSeqPlay`), MP1's song file's; 0xFFFF for none. |
 | `gate_fns`, `gate_shut`, `gate_open` | Skeleton Key gates: the routine, the path the gate shuts, the path through it. |
 | `star_places`, `toad_places` | A board's stars' spaces and their Toads' where its overlay keeps no list of them (`stars_at`, `toads_at` 0): Peach's Birthday Cake's one star and its Toad, Yoshi's Tropical Island's two stars (its Toads are listed). |
 
@@ -193,7 +193,12 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   `MBVecAngleGet(&rot)` from x and z (0 along +z, 90 along +x), so writing `rot.y`, as MP1 and MP2 turn theirs, or
   adding to `rot.x` turns nothing. `guest_face(o, yaw)` faces a model to an MP1 or MP2 yaw in degrees, and
   `MBVecDirGet(target, &o->coords, &o->rot)` to a place; a turn steps the yaw with `guest_face` (`wbc_happening`).
-- **Music.** MP2's sequence for the board. MP1's boards have none yet.
+- **Music.** The board plays its own game's song. At the ROM's load, `merge_music` (`src/boards.cpp`) adds the guest
+  boards' songs to MP3's music bank (MBF0), with the instrument banks they play on appended to MP3's bank file: MP2's
+  are read from its own MBF0, MP1's from its song file (S2 at ROM 0x15396A0, 81 songs, each with its bank). The three
+  games' songs and banks are of one kind (libaudio's compressed MIDI and `ALBankFile`), so they play in MP3's sound
+  driver as they are; the songs' MIDI and the waves stay in the guest's ROM and are read from there as they play.
+  `guest_songs` maps a board to its song's new index, which `MB1_Create` plays (0x18 when a guest has none).
 - **Sound effects.** MP3 plays effects from one bank. At the ROM's load, `merge_sfx` (`src/boards.cpp`) adds to it the
   MP2 effects listed in `guest_sounds`, with only the scripts they run and the sounds those name; the waves are read
   from MP2's ROM as they play. The bank's effect and sound sections are read into MP3's audio heap at boot, and only
@@ -699,7 +704,7 @@ presses A (`docs/menus.md`).
 
 ## Not done yet
 
-- MP1's sound effects in its boards' events, and MP1's music for its boards.
+- MP1's sound effects in its boards' events.
 - A guest board's spaces drawn as in its own game (they are drawn as MP3's of the type they play as).
 - Computer players' choices in the events are simpler than MP2's.
 - On an MP2 board, Toad, Boo and the Koopas speak MP2's lines in MP3's events with MP3's motions: MP2's Toad stands
