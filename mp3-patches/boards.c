@@ -6872,7 +6872,6 @@ static void HlMrI(void) {
         if (hl_mri != NULL) {
             MBModelDispOff(hl_mri);
         }
-        guest_sound(0x3DD); // MP2's Mr. I going
         MBPlayerMotionSet(-1, 1, 2);
         MBCameraFocusModeSet(4);
         MBCameraFocusVecSet(&me->coords);
@@ -6896,6 +6895,7 @@ static void HlMrI(void) {
         MBMoveMasuSet(cur, link, at);
         MBPlayerPosFixSet(cur, 0);
         combined_board_trace(64, space, hl_mri_land[n], MBMasuCurGet());
+        guest_sound(0x3DD); // MP2's Mr. I going, once the player is down
         wl_camera_back();
     } else {
         if (hl_mri != NULL) {
