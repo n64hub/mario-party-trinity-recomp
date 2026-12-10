@@ -2168,6 +2168,15 @@ static void wl_train_place(void) {
     HuVecCopy3F(&wl_car->rot, &wl_engine->rot);
 }
 
+// A computer player's answer as MP2's events give it (their func_80044800 tables): the first of an event's rows whose
+// test passes holds an answer and its chance in 100, an easy computer's beside the others', drawn as MP2's
+// func_8005694C does, (rand8() * 99 >> 8) < chance; the other answer when the draw fails (0 yes, 1 no).
+static s32 mp2_cpu(s32 answer, s32 chance, s32 easy) {
+    s32 c = GwPlayer[GwSystem.current_player_index].cpu_difficulty == 0 ? easy : chance;
+
+    return (rand8() * 99 >> 8) < c ? answer : !answer;
+}
+
 // MP2's message in a board window, the current player's name its insert (MP2's 0x11), with MP2's speaker's portrait
 // (speaker as MP2's code passes it, -1 none), and the answer when it asks (0 yes, 1 no, 2 the map; cpu, a computer
 // player's). MP3's window is made for its speaker 0, which only sizes it for a portrait, and shows the guest's
@@ -6827,8 +6836,16 @@ static void HlWhompPass(void) {
     }
 }
 
+// Whether the Star is at one of the places in mask (a bit each, by the guest's own numbers): MP2's computers read it
+// from its flags 0x46 on, one a place, all set but the Star's.
+static s32 star_at(u32 mask) {
+    return mask >> GwSystem.star_spawn_indices[GwSystem.current_star_spawn] & 1;
+}
+
 // Mr. I (passed, MP2's 801114F0 and 8011150C): for 10 coins (5 at night) he flies the player over the board to the
-// other side, where the walk goes on. A computer goes with 10 coins to spare.
+// other side, where the walk goes on. A computer goes as MP2's does (its 80114558 and 8011457C), toward
+// // where the Star is on the other side (places 4 and 5 from the first Mr. I, 0, 1 and 6 from the second), the first only
+// with 30 coins or more; certain, or 7 times in 10 for an easy one.
 static void HlMrI(void) {
     s32 cur = GwSystem.current_player_index;
     Object* me = GwPlayer[cur].player_obj;
@@ -6853,7 +6870,13 @@ static void HlMrI(void) {
     }
     if (GwPlayer[cur].coin < fee) {
         wl_say(HL_MRI_SPEAKER, 0xE7);
-    } else if ((ret = wl_ask(HL_MRI_SPEAKER, HL_NIGHT ? 0xE6 : 0xE5, GwPlayer[cur].coin < fee + 10)) != 0) {
+    } else if ((ret = wl_ask(HL_MRI_SPEAKER, HL_NIGHT ? 0xE6 : 0xE5,
+                             n == 0 ? (GwPlayer[cur].coin < 30 ? mp2_cpu(1, 100, 70)
+                                       : star_at(0x30)         ? mp2_cpu(0, 100, 70)
+                                                               : mp2_cpu(1, 100, 70))
+                                    : (star_at(0x43) ? mp2_cpu(0, 100, 70) : mp2_cpu(1, 100, 70)))
+
+) != 0) {
         wl_say(HL_MRI_SPEAKER, 0xE8);
     }
     if (ret == 0 && space_place(hl_mri_land[n], &link, &at)) {
@@ -6897,8 +6920,16 @@ static void HlMrI(void) {
     }
 }
 
+// A computer's yes to the Mystery Mansion's lamp or the graveyard's dance, by MP2's one table for both (80114620,
+// 801145EC): with 50 coins or more 7 times in 10 (an easy one's 8), with 30 one time in 2, else one in 10 (3).
+static s32 hl_spend_cpu(void) {
+    s32 coins = GwPlayer[GwSystem.current_player_index].coin;
+
+    return coins >= 50 ? mp2_cpu(0, 70, 80) : coins >= 30 ? mp2_cpu(0, 50, 50) : mp2_cpu(0, 10, 30);
+}
+
 // The Mystery Mansion (passed, MP2's 801124C0): by day, for 10 coins, its Darkness Lamp turns day to night; at night
-// nobody answers. A computer lights it with 10 coins to spare.
+// nobody answers. A computer's answer is MP2's (hl_spend_cpu).
 static void HlMansion(void) {
     s32 cur = GwSystem.current_player_index;
     s32 ret = -1;
@@ -6912,7 +6943,7 @@ static void HlMansion(void) {
         wl_say(-1, 0x43D);
     } else if (GwPlayer[cur].coin < HL_LAMP_FEE) {
         wl_say(HL_MANSION_SPEAKER, 0x439);
-    } else if ((ret = wl_ask(HL_MANSION_SPEAKER, 0x438, GwPlayer[cur].coin < HL_LAMP_FEE + 10)) == 0) {
+    } else if ((ret = wl_ask(HL_MANSION_SPEAKER, 0x438, hl_spend_cpu())) == 0) {
         MBCoinChangeCreate(cur, -HL_LAMP_FEE);
         MBCoinTakeCreate(cur, -HL_LAMP_FEE);
         HuPrcSleep(30);
@@ -6928,7 +6959,7 @@ static void HlMansion(void) {
 }
 
 // The graveyard's dance (its Boo's space, 19, at night: MP2's own there then): for 10 coins the Boos dance the night
-// away, and it is day. A computer dances with 10 coins to spare.
+// away, and it is day. A computer's answer is MP2's (hl_spend_cpu).
 static void hl_dance(void) {
     s32 cur = GwSystem.current_player_index;
     s32 ret = -1;
@@ -6937,7 +6968,7 @@ static void hl_dance(void) {
     dk_turn_to(HL_GRAVEYARD);
     if (GwPlayer[cur].coin < HL_DANCE_FEE) {
         wl_say(HL_DANCE_SPEAKER, 0xEB);
-    } else if ((ret = wl_ask(HL_DANCE_SPEAKER, 0xEA, GwPlayer[cur].coin < HL_DANCE_FEE + 10)) == 0) {
+    } else if ((ret = wl_ask(HL_DANCE_SPEAKER, 0xEA, hl_spend_cpu())) == 0) {
         MBCoinChangeCreate(cur, -HL_DANCE_FEE);
         MBCoinTakeCreate(cur, -HL_DANCE_FEE);
         HuPrcSleep(30);
