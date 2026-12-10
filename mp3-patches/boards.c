@@ -132,6 +132,7 @@ typedef struct GuestBoard {
     /* 0x650 */ u32 rom;       // its game's ROM's place in MP3's cartridge space
     /* 0x654 */ u32 models;    // its game's board models' table: {data number, its shadow's, scale, shadow's}
     /* 0x658 */ s16 mapBg;     // its board's whole-board picture, the Board view's (in hvq, as bg), -1 none
+    /* 0x65A */ s16 eventSong; // the song its event plays besides its own (Bowser Land's parade), -1 none
 } GuestBoard;
 
 #define GAME_MP2 1
@@ -2504,6 +2505,21 @@ static void guest_sound(s32 fx) {
 
     if (id >= 0) {
         HuAudFXPlay(id);
+    }
+}
+
+// A player's voice where MP2's event plays one (its 0x800797DC: the line's Mario's sound plus the character), as MP3's
+// nearest line in the player's own voice (MP3's CharFXPlay: the line plus the character plus 1). MP2's lines and
+// MP3's are src/combined.cpp's guest_voices' pairs: 0xFC a hurt cry, 0x111 a cheer.
+static void guest_voice(s32 line, s32 player) {
+    static const s16 lines[][2] = { { 0x0FC, 0x26B }, { 0x111, 0x286 } };
+    s32 i;
+
+    for (i = 0; i < ARRAY_COUNT(lines); i++) {
+        if (lines[i][0] == line) {
+            combined_board_trace(77, line, player, CharFXPlay(lines[i][1], GwPlayer[player].chr));
+            return;
+        }
     }
 }
 
@@ -5728,6 +5744,7 @@ static void sl_beam_fire(void) {
         }
         for (p = 0; p < 4; p++) {
             if ((hit & (1 << p)) && sl_at(p) == sl_beam_path[j]) {
+                guest_voice(0xFC, p);
                 MBPlayerVibrate(p, 3);
             }
         }
@@ -5891,6 +5908,7 @@ static void sl_police(s32 t) {
             if (seat[p] < 0 && sl_at(p) == road[j]) {
                 seat[p] = riders++;
                 mask |= 1 << p;
+                guest_voice(0x111, p);
                 MBPlayerVibrate(p, 2);
                 MBPlayerMotionSet(p, 1, 2); // running with it, as MP2 sets its motion 1
                 combined_board_trace(55, p, road[j], j);
@@ -6325,6 +6343,7 @@ static void MlCurse(void) {
         }
         guest_sound(0xD);
         ml_cloud_show(who, 1);
+        guest_voice(0xFC, who);
         MBPlayerVibrate(who, 2);
         HuPrcSleep(20);
         ml_window(-1, 0xF7, who);
@@ -8403,6 +8422,10 @@ static void bl_parade(void) {
         return;
     }
     wl_say(BL_OFFICE_SPEAKER, 0x503);
+    // MP2's parade song while the floats run, the board's again once they are gone (MP2's 0x8011087C, 0x801112B8).
+    if (guest_board() != NULL && guest_board()->eventSong >= 0) {
+        combined_board_trace(99, guest_board()->eventSong, HuAudSeqPlay(guest_board()->eventSong), 1);
+    }
     for (i = 0; i < 7; i++) {
         model[i] = guest_model(i == 0 ? BL_FLOAT : bl_lineup[lineup][i - 1]);
         if (model[i] != NULL) {
@@ -8452,7 +8475,7 @@ static void bl_parade(void) {
                 if (on[p] == passed || (passed == 1 && on[p] == 0)) {
                     owe[p] = 1;
                     riders[n++] = p;
-                    HuAudFXPlay(0x111);
+                    guest_voice(0x111, p);
                     MBPlayerVibrate(p, 2);
                     on[p] = -1;
                 }
@@ -8506,6 +8529,9 @@ static void bl_parade(void) {
         }
     }
     wl_say(BL_OFFICE_SPEAKER, last ? 0x505 : 0x504);
+    if (guest_board() != NULL && guest_board()->eventSong >= 0) {
+        combined_board_trace(99, D_800CE198_main, HuAudSeqPlay(D_800CE198_main), 2);
+    }
     GwSystem.boardData.bytes[13] = BL_LINEUP + 1;
 }
 
