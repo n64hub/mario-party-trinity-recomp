@@ -132,6 +132,7 @@ typedef struct GuestBoard {
     /* 0x650 */ u32 rom;       // its game's ROM's place in MP3's cartridge space
     /* 0x654 */ u32 models;    // its game's board models' table: {data number, its shadow's, scale, shadow's}
     /* 0x658 */ s16 mapBg;     // its board's whole-board picture, the Board view's (in hvq, as bg), -1 none
+    /* 0x65A */ s16 eventSong; // the song its event plays besides its own (Bowser Land's parade), -1 none
 } GuestBoard;
 
 #define GAME_MP2 1
@@ -315,12 +316,42 @@ RECOMP_PATCH void MBGuideCameraCreate_000F9960(void) {
     CameraViewportSet(1, &D_80102D84_shared_board, &D_80102D90_shared_board);
 }
 
-// The guest's board model number index (MP2's func_80043510's, MP1's MBModelCreate's), with no shadow.
+// MP2's board models whose own motion MP2 plays from the moment it makes them: its boards' and their events' overlays
+// call func_80043DAC (MP3's MBModelTempAllocFree, the same routine) right after func_80043510 on these, and on no
+// other. Toad (0x17) idles, as MP2's does at a Star's place; Baby Bowser (0x1D) and his puff (0x6); the Thwomps (0xB),
+// the coins' piles (0x6C), the train (0x74, 0x75), the parade's floats (0x7B, 0x91 to 0x9B), the Snifits (0x84), the
+// police car (0x85), the beam (0x88), the signs (0x90), and 0x18 and 0xA4. MP2's Boo (0x8) is not one of them.
+static const u8 mp2_moving[] = { 0x06, 0x0B, 0x17, 0x18, 0x1D, 0x6C, 0x74, 0x75, 0x7B, 0x84, 0x85, 0x88, 0x90, 0xA4 };
+
+static s32 guest_moving(s32 index) {
+    u32 i;
+
+    if (guest.game != GAME_MP2) {
+        return 0;
+    }
+    if (index >= 0x91 && index <= 0x9B) {
+        return 1;
+    }
+    for (i = 0; i < ARRAY_COUNT(mp2_moving); i++) {
+        if (mp2_moving[i] == index) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// The guest's board model number index (MP2's func_80043510's, MP1's MBModelCreate's), with no shadow; its own motion
+// playing if its game plays it (guest_moving).
 static Object* guest_model(s32 index) {
     u32 e[4] __attribute__((aligned(8)));
+    Object* o;
 
     dmaRead(guest.models + index * 16, (u8*)e, 16);
-    return MBModelFileCreate(GUEST_DATA | e[0], -1, *(f32*)&e[2], 0.0f, NULL);
+    o = MBModelFileCreate(GUEST_DATA | e[0], -1, *(f32*)&e[2], 0.0f, NULL);
+    if (o != NULL && guest_moving(index)) {
+        MBModelTempAllocFree(o);
+    }
+    return o;
 }
 
 // MP2's space types are MP3's, but for a few MP3 hasn't or has as others: Toad's and Baby Bowser's places, MP2's
@@ -780,7 +811,8 @@ RECOMP_PATCH void MB1Ev_StarNextPos(void) {
 // Chilly's Star place shows MP3's star figure (model 0x3A, floating on a bob process); a guest board's shows its own
 // game's Toad, whom MP1's and MP2's boards make at the Star's place and leave standing (MP2's model 0x17, as its
 // func_80105DDC does; MP1's 0x3A, "kinopio" in its model table), the same Object in Chilly's tables (D_8011FA70,
-// D_8011FA78), so MB1Ev_StarMasu and the items that reach it find it. No motion of MP3's plays on it: the star event
+// D_8011FA78), so MB1Ev_StarMasu and the items that reach it find it. MP2's Toad plays his own idle motion, as MP2
+// starts it (guest_model), MP1's none. No motion of MP3's plays on it: the star event
 // hides and shows it, and the item that sends the Star away spins it. Its bob (D_8011FA98) stays empty, which MP3's
 // code checks before it stops one.
 // Boo: MB1Ev_Teresa makes the Boo it shows as a link of Chilly's first (D_8011FB08), and plays its default motion
@@ -959,8 +991,8 @@ RECOMP_PATCH void MB1Ev_StarGuideIn(void) {
 // another; both stand on a Star space, and the map shows both. Bowser says there are now two (0x27A). The real Toad says
 // "Are you calling me a fake?" (0x22C) before his offer while the fake is out; the fake says it too, and offers his Star
 // for 20 coins (0x227): paid, he says "here's your Star" (0x22D) and goes up in smoke as MP2's Baby Bowser (its model
-// 0x1D), who says he tricked them (0x22E, his speaker 5), and gives no Star. Then he is gone (MP2 leaves him standing at
-// his place: no Baby Bowser stands on MP2's boards here yet). Buying the real Star clears the fake (MB1Ev_StarNextPos),
+// 0x1D, in his own motion), who says he tricked them (0x22E, his speaker 5), and gives no Star. He stands at the place
+// till the camera is back on the player, as MP2's stands till its event's scene ends, and is gone then. Buying the real Star clears the fake (MB1Ev_StarNextPos),
 // as MP2's. One fake at a time; a second Multiplying Toads moves both again. boardData's byte 9 on a guest board: the
 // fake's place + 1, 0 none, saved with the party. Traced (45: the fake's place, the Star's, the answer).
 #define FAKE_TOAD (GwSystem.boardData.bytes[9])
@@ -2557,6 +2589,21 @@ static void guest_sound(s32 fx) {
     }
 }
 
+// A player's voice where MP2's event plays one (its 0x800797DC: the line's Mario's sound plus the character), as MP3's
+// nearest line in the player's own voice (MP3's CharFXPlay: the line plus the character plus 1). MP2's lines and
+// MP3's are src/combined.cpp's guest_voices' pairs: 0xFC a hurt cry, 0x111 a cheer.
+static void guest_voice(s32 line, s32 player) {
+    static const s16 lines[][2] = { { 0x0FC, 0x26B }, { 0x111, 0x286 } };
+    s32 i;
+
+    for (i = 0; i < ARRAY_COUNT(lines); i++) {
+        if (lines[i][0] == line) {
+            combined_board_trace(77, line, player, CharFXPlay(lines[i][1], GwPlayer[player].chr));
+            return;
+        }
+    }
+}
+
 // The voices of Chilly's Toad, bank, shopkeeper and Boo, MP2's on an MP2 board: what MP3's character says as a
 // window opens, as MP2's says it (MP2's Western Land plays 0x120 in its Star's event, 0xE6 as its Koopa bank and its
 // Koopa shop greet, 0xEB in Boo's). Only the voice: the coins, the Star's fanfare and the rest stay MP3's.
@@ -2656,9 +2703,6 @@ static void fake_toad_event(s32 fake) {
             func_800EBDAC_shared_board();
             HuPrcSleep(20);
             wl_say(MP2_BABY_BOWSER_SPEAKER, 0x22E);
-            if (baby != NULL) {
-                MBModelKill(baby);
-            }
         }
     }
     combined_board_trace(45, fake, GwSystem.star_spawn_indices[GwSystem.current_star_spawn], answer);
@@ -2666,6 +2710,9 @@ static void fake_toad_event(s32 fake) {
     proc = HuPrcCurrentGet();
     HuPrcChildLink(proc, MBCameraZoomMotStart(1.3f));
     HuPrcChildWait();
+    if (baby != NULL) {
+        MBModelKill(baby);
+    }
 }
 
 // Bowser's Multiplying Toads landed (guest_scene): the Stars' order shuffled, the Star at its first place and the fake
@@ -6251,6 +6298,7 @@ static void sl_beam_fire(void) {
         }
         for (p = 0; p < 4; p++) {
             if ((hit & (1 << p)) && sl_at(p) == sl_beam_path[j]) {
+                guest_voice(0xFC, p);
                 MBPlayerVibrate(p, 3);
             }
         }
@@ -6430,6 +6478,7 @@ static void sl_police(s32 t) {
             if (seat[p] < 0 && sl_at(p) == road[j]) {
                 seat[p] = riders++;
                 mask |= 1 << p;
+                guest_voice(0x111, p);
                 MBPlayerVibrate(p, 2);
                 MBPlayerMotionSet(p, 1, 2); // running with it, as MP2 sets its motion 1
                 combined_board_trace(55, p, road[j], j);
@@ -6863,6 +6912,7 @@ static void MlCurse(void) {
         }
         guest_sound(0xD);
         ml_cloud_show(who, 1);
+        guest_voice(0xFC, who);
         MBPlayerVibrate(who, 2);
         HuPrcSleep(20);
         ml_window(-1, 0xF7, who);
@@ -7000,6 +7050,7 @@ static void MlUfo(void) {
         HuVecCopy3F(&at, &me->coords);
         HuVecCopy3F(&from, &me->coords);
         sl_walk(ml_ufo, &at, 60);
+        guest_sound(0x3EF); // MP2's, as the UFO stops over the player
         pl_say(ML_ALIEN_SPEAKER, 0x6D0, 0);
         // The camera held where they stand: following them, it would climb with them up the beam.
         MBCameraFocusModeSet(2);
@@ -7304,6 +7355,7 @@ static void hl_turn(s32 night, s32 id) {
     hl_pieces();
     wl_camera_back();
     wl_fade_in();
+    guest_sound(night ? 0x3D2 : 0x3D1); // MP2's nightfall or daybreak, with its word of it
     wl_say(-1, id);
 }
 
@@ -7370,6 +7422,9 @@ static void HlWhomp(void) {
         return;
     }
     dk_turn_to(hl_whomp_place[w][blocked]);
+    if (!HL_NIGHT) {
+        guest_sound(0xEA); // the Whomp's voice, as MP2's speaks
+    }
     if (HL_NIGHT) {
         wl_say(-1, 0x1F);
     } else if (me->coin < HL_WHOMP_FEE) {
@@ -7446,6 +7501,7 @@ static void HlMrI(void) {
         MBVecDirGet(&me->coords, &hl_mri->coords, &hl_mri->rot);
         MBModelDispOn(hl_mri);
     }
+    guest_sound(0x3D3); // MP2's Mr. I appearing
     if (GwPlayer[cur].coin < fee) {
         wl_say(HL_MRI_SPEAKER, 0xE7);
     } else if ((ret = wl_ask(HL_MRI_SPEAKER, HL_NIGHT ? 0xE6 : 0xE5, hl_mri_cpu(n))) != 0) {
@@ -7464,6 +7520,7 @@ static void HlMrI(void) {
         MBPlayerMotionSet(-1, 1, 2);
         MBCameraFocusModeSet(4);
         MBCameraFocusVecSet(&me->coords);
+        guest_sound(0x3E1); // MP2's lift-off
         // Up, over each space of his way in turn, and down onto the other side.
         HuVecCopy3F(&to, &me->coords);
         to.y += 60.0f * WL_UNIT;
@@ -7483,11 +7540,13 @@ static void HlMrI(void) {
         MBMoveMasuSet(cur, link, at);
         MBPlayerPosFixSet(cur, 0);
         combined_board_trace(64, space, hl_mri_land[n], MBMasuCurGet());
+        guest_sound(0x3DD); // MP2's Mr. I going, once the player is down
         wl_camera_back();
     } else {
         if (hl_mri != NULL) {
             MBModelDispOff(hl_mri);
         }
+        guest_sound(0x3DD);
         dk_turn_back();
     }
 }
@@ -7520,6 +7579,7 @@ static void HlMansion(void) {
         MBCoinTakeCreate(cur, -HL_LAMP_FEE);
         HuPrcSleep(30);
         wl_say(HL_MANSION_SPEAKER, 0x43B);
+        guest_sound(0x379); // MP2's Darkness Lamp lit
         MBPlayerVibrate(cur, 2);
         HuPrcSleep(20);
         hl_turn(1, 0x43C);
@@ -7538,6 +7598,7 @@ static void hl_dance(void) {
 
     combined_board_trace(66, MBMasuCurGet(), GwPlayer[cur].coin, 0);
     dk_turn_to(HL_GRAVEYARD);
+    guest_sound(0xEB); // the ghosts' voice, as MP2's come out
     if (GwPlayer[cur].coin < HL_DANCE_FEE) {
         wl_say(HL_DANCE_SPEAKER, 0xEB);
     } else if ((ret = wl_ask(HL_DANCE_SPEAKER, 0xEA, hl_spend_cpu())) == 0) {
@@ -7545,6 +7606,7 @@ static void hl_dance(void) {
         MBCoinTakeCreate(cur, -HL_DANCE_FEE);
         HuPrcSleep(30);
         wl_say(HL_DANCE_SPEAKER, 0xED);
+        guest_sound(0x3E2); // MP2's dance
         MBPlayerMotionSet(-1, 1, 2);
         HuPrcSleep(30);
         MBPlayerMotionSet(-1, -1, 2);
@@ -9014,6 +9076,10 @@ static void bl_parade(void) {
         return;
     }
     wl_say(BL_OFFICE_SPEAKER, 0x503);
+    // MP2's parade song while the floats run, the board's again once they are gone (MP2's 0x8011087C, 0x801112B8).
+    if (guest_board() != NULL && guest_board()->eventSong >= 0) {
+        combined_board_trace(99, guest_board()->eventSong, HuAudSeqPlay(guest_board()->eventSong), 1);
+    }
     for (i = 0; i < 7; i++) {
         model[i] = guest_model(i == 0 ? BL_FLOAT : bl_lineup[lineup][i - 1]);
         if (model[i] != NULL) {
@@ -9063,7 +9129,7 @@ static void bl_parade(void) {
                 if (on[p] == passed || (passed == 1 && on[p] == 0)) {
                     owe[p] = 1;
                     riders[n++] = p;
-                    HuAudFXPlay(0x111);
+                    guest_voice(0x111, p);
                     MBPlayerVibrate(p, 2);
                     on[p] = -1;
                 }
@@ -9117,6 +9183,9 @@ static void bl_parade(void) {
         }
     }
     wl_say(BL_OFFICE_SPEAKER, last ? 0x505 : 0x504);
+    if (guest_board() != NULL && guest_board()->eventSong >= 0) {
+        combined_board_trace(99, D_800CE198_main, HuAudSeqPlay(D_800CE198_main), 2);
+    }
     GwSystem.boardData.bytes[13] = BL_LINEUP + 1;
 }
 

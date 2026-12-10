@@ -40,6 +40,7 @@
 //   COMBINED_MP1_OPTIONS, COMBINED_EVENT_BLOCK, COMBINED_MP1_BLOCK  an MP1 board's party options (mp1_options)
 
 #include <algorithm>
+#include <chrono>
 #include <cinttypes>
 #include <cstdio>
 #include <cstdlib>
@@ -499,6 +500,8 @@ namespace {
     }
 
     bool tracing = false;
+    // The program's start, near enough, for the time on a guest board's sound in the trace.
+    const auto started = std::chrono::steady_clock::now();
 
 #if defined(__linux__)
     // A crash's backtrace (COMBINED_BOARD_TRACE), with where the program is loaded, for addr2line or nm.
@@ -534,6 +537,12 @@ namespace {
     // table covers) goes past the end of the cartridge space.
     constexpr uint32_t MP3_MBF0 = 0x01881C40, MP2_MBF0 = 0x01750450;
     int16_t guest_songs[16]; // MP3's song of each board's (boards[]), -1 without
+    // The songs a board's event plays besides the board's own, added after the boards' (guest_event_songs: MP3's, -1
+    // without): MP2's Bowser Land's parade, 0x3E, which its overlay plays as the parade starts and swaps back for the
+    // board's 0xD at its end.
+    struct EventSong { const char* board; uint16_t song; };
+    constexpr EventSong event_songs[] = { { "mp2-bowser-land", 0x3E } };
+    int16_t guest_event_songs[16];
 
     uint32_t get32(const std::vector<uint8_t>& v, uint32_t at) {
         return (uint32_t(v[at]) << 24) | (uint32_t(v[at + 1]) << 16) | (uint32_t(v[at + 2]) << 8) | v[at + 3];
@@ -654,6 +663,7 @@ namespace {
 
     void merge_music(std::vector<uint8_t>& rom) {
         for (auto& song : guest_songs) song = -1;
+        for (auto& song : guest_event_songs) song = -1;
         if (guests[G_MP2].rom.empty() && guests[G_MP1].rom.empty()) return;
         const uint32_t host = MP3_MBF0;
         if (get32(rom, host) != 0x4D424630) { // "MBF0"
@@ -675,15 +685,21 @@ namespace {
 
         // The songs added, each board's once, and the guests' instrument banks they play with (game, bank).
         std::vector<std::pair<int, uint32_t>> songs, banks;
-        for (int i = 0; i < board_count; i++) {
-            const GuestMusic& m = music[boards[i].game];
-            const std::pair<int, uint32_t> song{ boards[i].game, boards[i].music };
-            if (m.b1 == 0 || song.second >= m.songs.size()) continue;
+        auto add = [&](int game, uint32_t which) -> int16_t {
+            const GuestMusic& m = music[game];
+            const std::pair<int, uint32_t> song{ game, which };
+            if (m.b1 == 0 || song.second >= m.songs.size()) return -1;
             auto at = std::find(songs.begin(), songs.end(), song);
             if (at == songs.end()) at = songs.insert(songs.end(), song);
-            guest_songs[i] = (int16_t)(host_count + (at - songs.begin()));
             const std::pair<int, uint32_t> bank{ song.first, m.songs[song.second].head[2] };
             if (std::find(banks.begin(), banks.end(), bank) == banks.end()) banks.push_back(bank);
+            return (int16_t)(host_count + (at - songs.begin()));
+        };
+        for (int i = 0; i < board_count; i++) guest_songs[i] = add(boards[i].game, boards[i].music);
+        for (const EventSong& e : event_songs) {
+            for (int i = 0; i < board_count; i++) {
+                if (std::strcmp(boards[i].name, e.board) == 0) guest_event_songs[i] = add(boards[i].game, e.song);
+            }
         }
         if (songs.empty()) return;
 
@@ -736,6 +752,7 @@ namespace {
         if (host_tbl < new_end || host_b1 < new_end) {
             fprintf(stderr, "[combined] boards: MP3's music bank isn't laid out as expected, MP3's songs alone\n");
             for (auto& song : guest_songs) song = -1;
+            for (auto& song : guest_event_songs) song = -1;
             return;
         }
 
@@ -772,9 +789,13 @@ namespace {
         // Space Land: the countdown ticks and runs out; Bowser holds his fire, fires, laughs; the beam charges and
         // fires; the police car's siren, the Snifit's chase
         0x3BF, 0x3CB, 0x125, 0x123, 0x122, 0x3C0, 0x3C1, 0x3BA, 0x3B9,
-        // Mystery Land: a ? space's warp, the UFO's beam (its coins' sound isn't added yet)
+        // Mystery Land: a ? space's warp, the UFO's beam
         0x3EE, 0x3F4,
         0x408, 0x404, // Bowser Land: a pipe's jump in and out, an office's sign turning
+        0x3EF, // Mystery Land: the UFO stopping over the player
+        // Horror Land: daybreak and nightfall, a Whomp's voice, Mr. I appearing, lifting off and going, the Darkness
+        // Lamp lit, the ghosts' dance
+        0x3D1, 0x3D2, 0xEA, 0x3D3, 0x3E1, 0x3DD, 0x379, 0x3E2,
     };
     constexpr int guest_sound_count = sizeof(guest_sounds) / sizeof(guest_sounds[0]);
     int sfx_base = -1; // MP3's effect of guest_sounds[0], -1 without
@@ -1411,6 +1432,10 @@ extern "C" void combined_board_sound(uint8_t* rdram, recomp_context* ctx) {
     }
     if ((int64_t)ctx->r2 < 0 && sfx_base >= 0) {
         fprintf(stderr, "[combined] boards: MP2's sound effect 0x%X isn't one of src/boards.cpp's guest_sounds\n", fx);
+    } else if (tracing) {
+        const double at = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        fprintf(stderr, "[combined] %.3f s: board sound: MP2's 0x%X as MP3's 0x%X\n", at, fx, (int)(int64_t)ctx->r2);
+        fflush(stderr);
     }
 }
 
@@ -1521,6 +1546,7 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
         h(0x42 + i * 2, i < b.shop_count ? half(b.overlay_rom + b.shops_at + i * 2) : -1);
     }
     h(0x48, guest_songs[id - 1]);
+    h(0x65A, guest_event_songs[id - 1]);
     const char* start = std::getenv("COMBINED_BOARD_START"); // a test's: the players start one space before it
     const char* key = std::getenv("COMBINED_BOARD_KEY"); // and every player with a Skeleton Key
     const char* coins = std::getenv("COMBINED_BOARD_COINS"); // and 40 coins
