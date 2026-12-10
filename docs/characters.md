@@ -105,6 +105,14 @@ reads DK, WARIO, DAISY, WALUIGI, DAISY, WALUIGI. A stand-in never
 plays DK's slot, whose 4 bytes are too short: it takes the first of the six nobody has, and four players leave one of
 the first five free.
 
+Its blocks show each player's character as a flat icon: dir 0x44 file 2, one picture of seven 32x32 frames at 8 bits
+a pixel in one palette (Mario's to DK's, by the player's character, then Bowser's). MP3's blocks show its round faces,
+nothing of this kind, so src/combined.cpp (`chance_icons`) makes Waluigi's from Luigi's, his green turned violet, and
+Daisy's from Peach's, her pink turned orange, their colours added to the palette. The file goes after MP2's ROM
+uncompressed. As the scene starts, the stand-in's frame in it becomes its guest's and dir 0x44's entry points at it;
+both are put back as it ends. Its status boxes are pictures of a box with a character's face in it, guest_files' set
+of dir 0x0A (below).
+
 ## MP2's voices
 
 MP2 plays a character's voice line as one sound of a run of six in its sound bank, Mario's plus the character
@@ -242,6 +250,7 @@ The minigame's end puts the entry back.
 | 0x1E 0x12-0x17 | Bowl Over | a striped pin of each character's: one 16x64 texture of stripes shared by all six, each pin's UVs on its own character's stripe, and model colours | made the same way: Luigi's, its greens (stripe and model) violet, for Waluigi; Peach's, its pinks orange-yellow and its yellow hair auburn, for Daisy |
 | 0x2D 0x1B-0x20 | Speed Hockey | each character's car: a small posed body (head, torso, gloves, shoes) in their low model's textures | made at the ROM's load: Peach's car with MP3's Daisy's textures, Wario's with Waluigi's face, colours and cap |
 | 0x32 0x0C-0x11 | Shell Shocked | each character's shell, one colour ramp | made at the ROM's load for each slot: the slot's own shell with Mario's red ramp turned orange-yellow for Daisy, violet (bluer than Wario's purple) for Waluigi |
+| 0x0A 0x167, 0x16C-0x170 | Chance Time, Bowser's scenes (main's table at 0x800CCB84) | the status box: 112x38 at 8 bits a pixel, the box's frame with the character's face in a black square | made at the ROM's load (`portrait_with`): Luigi's box for Waluigi, Peach's for Daisy, with MP3's face from its own status box (dir 0x13 0x10D, 0x10E: 98x38, a frame of another shape) in place of theirs |
 
 Day at the Races' bubbles (`bubble_with`): a bubble's own colours are those of its top and bottom four rows. Its ring
 is what a flood from the clear border reaches through those colours; everything else, the old head, becomes the
