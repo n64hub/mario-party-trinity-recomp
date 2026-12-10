@@ -90,6 +90,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cinttypes>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <chrono>
@@ -137,6 +138,7 @@ size_t get_frames_remaining();
 void combined_boards_map_roms();
 uint32_t combined_boards_item_mask(uint8_t* rdram); // src/boards.cpp: the items (MP3's, a bit each) the board can't use
 int combined_boards_mp1_board(uint8_t* rdram); // src/boards.cpp: the party's MP1 board, MP1's number, -1 none
+int combined_boards_mp2_board(uint8_t* rdram); // src/boards.cpp: the party's MP2 board, MP2's number, -1 none
 
 namespace {
     const std::u8string mp2_game_id = u8"marioparty2.n64.us.1.0";
@@ -149,7 +151,7 @@ namespace {
     // (its id the overlay: Chance Time, the Bowser space, Boo, the Event Block's Koopa and Bowser).
     enum class Kind { None, FourPlayer, OneVsThree, TwoVsTwo, Battle, Item, Duel, ChanceTime, BowserSpace, Scene };
     constexpr const char* kind_names[] = { "none", "4-player", "1 vs 3", "2 vs 2", "Battle", "Item", "Duel",
-        "Chance Time", "Bowser space", "MP1 scene" };
+        "Chance Time", "Bowser space", "scene" };
 
     // The items an Item minigame gives, in MP2's numbering (its gPlayers' item).
     enum class Item { None = -1, Mushroom, SkeletonKey, PlunderChest, BowserBomb, DuelingGlove, WarpBlock,
@@ -246,6 +248,15 @@ namespace {
         // s16, set by the Appearing Act: Bowser walks from Baby Bowser's space at the turn's end, as for a Bowser Bomb
         // held (func_8004E94C reads both).
         constexpr gpr APPEARING_ACT = addr(0x800F8D16);
+        // A party's start, as MP2's board's event 0 goes there: 0x3D's event 0 (current_board_index the board, 0 to 5:
+        // Western, Pirate, Horror, Space, Mystery and Bowser Land) queues the board's event 1 (its players' setup),
+        // the opening (0x55: the land's story, the dice for the turn order, which move gPlayers' whole structs into
+        // it, and 10 coins each) and the board's event 4, and its event 1 plays them in turn, each leaving by
+        // omOvlReturnEx(1). Flag 0x41 (a party resumed) leaves the first two out.
+        constexpr int32_t BOARD_START = 0x3D;
+        constexpr int32_t OPENING = 0x55;
+        constexpr int32_t OPENING_STAT = 0x192;
+        constexpr int FLAG_RESUMED = 0x41;
         constexpr gpr MINIGAME_TABLE = addr(0x800CAD90); // D_800CAD90, 8 bytes an ID from 1: s32 overlay, u8 type
         constexpr int MINIGAME_SIZE = 0x08;
         constexpr int TYPE_4P = 0, TYPE_1V3 = 1, TYPE_2V2 = 2, TYPE_BATTLE = 3, TYPE_ITEM = 4, TYPE_DUEL = 7;
@@ -328,11 +339,40 @@ namespace {
         // request), and leaves by omOvlReturnEx(1) to the board. The Bowser space's goes on to Chance Time
         // (omOvlGotoEx) or to a minigame's explanation (omOvlCallEx), which comes back to it (event 1) to pay out.
         constexpr int32_t CHANCE_TIME = 0x01, BOWSER_SPACE = 0x46, BOO = 0x65, KOOPA = 0x60, BOWSER = 0x45;
+        // Koopa at the start (its first pass and every tenth: 10 coins, or 10 for every ten passes, at most 50, by
+        // START_PASSES), and Bowser's visits: DK's (10 coins), Peach's detour's (20), Yoshi's island's (30), Wario's
+        // cannon's (20), Luigi's (20), Magma Mountain's (his Roulette of Fate: coins or a Star), Mario's castle top's
+        // (40: the scene is Toad's or Bowser's by CASTLE_TOP, Bowser's here).
+        constexpr int32_t KOOPA_START = 0x5F, BOWSER_DK = 0x48, BOWSER_PEACH = 0x49, BOWSER_YOSHI = 0x4F,
+            BOWSER_WARIO = 0x53, BOWSER_LUIGI = 0x54, BOWSER_MAGMA = 0x5B, BOWSER_MARIO = 0x57;
+        constexpr gpr CASTLE_TOP = addr(0x800ED154);     // s16, GwCommon's boardWork[0]: Mario's castle's, 1 Bowser
+        // Magma Mountain's roulettes: its course's (which of two roads) and its shortcuts' (10 coins to try for the
+        // shortcut at one of three forks, ROULETTE_AT, whose look it is). Each leaves its result in ROULETTE_WON: not 0,
+        // the course's second road, or the shortcut won.
+        constexpr int32_t ROULETTE_COURSE = 0x59, ROULETTE_FORK = 0x5A;
+        constexpr gpr ROULETTE_AT = addr(0x800ED154);    // s16, GwCommon's boardWork[0]
+        constexpr gpr ROULETTE_WON = addr(0x800ED156);   // s16, boardWork[1]
+        // Eternal Star's: its ? spaces' happening (everyone back to its start), Bowser's visit (a Star, else 20 coins)
+        // and a star keeper's (20 coins for a dice duel: a Star won or one lost). The keeper's View map leaves with
+        // STAR_ES_MAP set (its own data, 0 as it loads), which MP3 shows and comes back from.
+        constexpr int32_t HAPPENING_ES = 0x5C, BOWSER_ES = 0x5D, STAR_ES = 0x5E;
+        constexpr gpr STAR_ES_MAP = addr(0x800F7DC8);
+        // Its party's opening (ovl_62_BoardIntro): the board's logo, Koopa's welcome and the dice blocks that pick the
+        // turn order, which swap the players' GwPlayer entries (func_800F6660). It gives no coins (the party's setup
+        // does) and leaves by omOvlReturnEx(1) to the board.
+        constexpr int32_t BOARD_INTRO = 0x62;
+        constexpr gpr START_PASSES = addr(0x800ED192);   // s16, GwCommon's boardWork[31]: the start's passes, everyone's
+        constexpr int FLAG_KOOPA_ALT = 0x2C;             // Koopa's other model and look, which MP1's boards clear
         constexpr int32_t BOARD_FIRST = 0x36;            // DK's Jungle Adventure's overlay, the others after it
         constexpr uint16_t SCENE_STAT = 0x92;            // as a board goes to them
         constexpr gpr MINIGAME_ID = addr(0x800ED5DE);    // s16, GwSystem's unk_1E: the explanation's minigame
         constexpr gpr SKIP_EXPLANATION = addr(0x800ED5E3); // s8, GwSystem's minigameExplanation: 1 skips it
         constexpr gpr CURRENT_PLAYER = addr(0x800ED5DC); // s16, GwSystem's curPlayerIndex
+        // Its sound set, s16 each: 1 the title's (an FX table of 0xA5 sounds, for 0x61, 0x63 to 0x68 and 0x81), 0 the
+        // main one (mp1_voices::COUNT). omOvlGotoEx sets SOUND_SET for the overlay it goes to (func_8005E044), and the
+        // overlay change (func_8005E3FC) reloads MP1's sounds by it (func_80060AF0) when it differs from
+        // SOUND_SET_LOADED. The boot (src/engine/gameman.c) loads the title's and sets both to 1 itself after its first trip.
+        constexpr gpr SOUND_SET = addr(0x800C599E), SOUND_SET_LOADED = addr(0x800C59A0);
         // GwCommon.mgRecord[8] (lib/marioparty's src/59E80.c; the defaults in src/engine/gameman.c): 0 Bobsled Run, 1-2
         // Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's (not a minigame's), 5-7 Bumper Ball Maze 1-3.
         constexpr gpr RECORDS = addr(0x800ED102);
@@ -1027,8 +1067,8 @@ namespace {
             }
         }
 
-        // An MP3 file (decoded size, compression, data) as one MP1 reads, or one made from it: its data decoded,
-        // compression 0. tools/mainfs.py has the same decoders. Empty if it does not decode.
+        // An MP3 file (decoded size, compression, data) as one MP1 reads, and as guest_files edits one: its data
+        // decoded, compression 0. tools/mainfs.py has the same decoders. Empty if it does not decode.
         std::vector<uint8_t> uncompressed(const std::vector<uint8_t>& file) {
             if (file.size() < 8) {
                 return {};
@@ -1246,6 +1286,7 @@ namespace {
             Character, // the file of the six of another character (MP2's numbering)
             Bubble,    // Day at the Races' bubble of another character, its head MP3's head picture
             Made,      // another character's model, textures of it MP3's (swaps) and colours of it turned (hues)
+            Car,       // Speed Hockey's car of another character made theirs with MP3's low model (daisy_car, waluigi_car)
         };
         // Made: the model's `texture`th texture (BMP1, in the file's order) is MP3's model's `mp3_texture`th, pixels
         // and colours (the two of one size and bits a pixel).
@@ -1256,8 +1297,8 @@ namespace {
         struct Hue { int texture, from, to, hue; float saturation, value; };
         struct Source {
             From from;
-            int character;              // Character, Bubble, Made: whose of the six
-            uint16_t mp3_dir, mp3_file; // Mp3, Bubble: MP3's file; Made: MP3's model of the swaps
+            int character;              // Character, Bubble, Made, Car: whose of the six
+            uint16_t mp3_dir, mp3_file; // Mp3, Bubble, Car: MP3's file; Made: MP3's model of the swaps
             std::span<const Swap> swaps{};
             std::span<const Hue> hues{};
         };
@@ -1319,6 +1360,9 @@ namespace {
                 { { From::Made, 1, 0, 0, {}, WALUIGI_PLAYER_PIN_HUES }, { From::Made, 2, 0, 0, {}, DAISY_PLAYER_PIN_HUES } } },
             { "Bowl Over (striped pins)", 0x1E, { 0x12, 0x13, 0x14, 0x15, 0x16, 0x17 },
                 { { From::Made, 1, 0, 0, {}, WALUIGI_PIN_HUES }, { From::Made, 2, 0, 0, {}, DAISY_PIN_HUES } } },
+            // Each character's car: Wario's with Waluigi's low model's face and colours, Peach's with Daisy's.
+            { "Speed Hockey (cars)", 0x2D, { 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20 },
+                { { From::Car, 4, 8, 0xA2 }, { From::Car, 2, 9, 0x03 } } },
         };
 
         // On MP3's thread, MP3's ROM in place: MP3's files of theirs.
@@ -1697,6 +1741,348 @@ namespace {
             put_u32(&out[0], (uint32_t)form.size());
             out.insert(out.end(), form.begin(), form.end());
             return out;
+
+        // A model (FORM "HBIN") as its chunks, in order: each a tag and its data, padded to an even size in the file.
+        // Empty if it is not one.
+        struct Chunk { std::string tag; std::vector<uint8_t> data; };
+        std::vector<Chunk> form_chunks(const std::vector<uint8_t>& form) {
+            if (form.size() < 12 || memcmp(form.data(), "FORM", 4) != 0 || memcmp(&form[8], "HBIN", 4) != 0) {
+                return {};
+            }
+            std::vector<Chunk> out;
+            for (size_t at = 12; at + 8 <= form.size();) {
+                const uint32_t size = rom_u32(form, at + 4);
+                if (at + 8 + size > form.size()) {
+                    return {};
+                }
+                out.push_back({ std::string((const char*)&form[at], 4),
+                    std::vector<uint8_t>(form.begin() + at + 8, form.begin() + at + 8 + size) });
+                at += 8 + size + (size & 1);
+            }
+            return out;
+        }
+        // The chunks as a model in a file of no compression.
+        std::vector<uint8_t> form_file(const std::vector<Chunk>& chunks) {
+            std::vector<uint8_t> out(8 + 12);
+            memcpy(&out[8], "FORM", 4);
+            memcpy(&out[16], "HBIN", 4);
+            for (const Chunk& c : chunks) {
+                const size_t at = out.size();
+                out.resize(at + 8 + c.data.size() + (c.data.size() & 1));
+                memcpy(&out[at], c.tag.data(), 4);
+                put_u32(&out[at + 4], (uint32_t)c.data.size());
+                std::copy(c.data.begin(), c.data.end(), out.begin() + at + 8);
+            }
+            put_u32(&out[0], (uint32_t)(out.size() - 8));
+            put_u32(&out[12], (uint32_t)(out.size() - 16));
+            return out;
+        }
+
+        // Speed Hockey's cars (dir 0x2D, 0x1B-0x20) are each character's low model's textures on a small posed body of
+        // their own (head, torso, gloves, shoes); Wario's even keeps Luigi's object names. A guest's is the car of the
+        // one who looks the most like them made theirs: Peach's with Daisy's low model's textures (MP3's, Peach's
+        // layout), or Wario's with Waluigi's face, his colours and his cap's emblem.
+        //
+        // A model's chunks, as MP2 and MP3 have them: BMP1 a texture (u16 id, u8 1, u8 format, 0x28 4 bits a pixel,
+        // u8 colours, u16 w, h, u16 its PAL1's id, u16 0, u32 pixel bytes, the pixels, the left one the high nibble);
+        // PAL1 a palette (u16 id, u16 count, RGBA8888 each); COL1 the materials' colours (u16 count, RGBA each); VTX1
+        // the vertices (u16 count, u16, f32 scale, 9 bytes each: s16 x, y, z, s8 a normal's); FAC1 the faces (u16
+        // count, 5 bytes, then each: u8, u8 kind, 0x16 three corners or 0x35 four, 12 bytes a corner: u16 vertex, u16
+        // colour, f32 u, v; then u16 material, s16 attribute (ATR1's, its texture), -1 none; one byte at the end).
+        struct Car {
+            std::vector<Chunk> chunks;
+            Chunk* chunk(const char* tag, int id = -1) {
+                for (Chunk& c : chunks) {
+                    if (c.tag == tag && (id < 0 || rom_u16(c.data, 0) == id)) {
+                        return &c;
+                    }
+                }
+                return nullptr;
+            }
+            // A texture's palette; null if there is none.
+            Chunk* palette(const Chunk& texture) { return chunk("PAL1", rom_u16(texture.data, 9)); }
+        };
+        bool four_bits(const Chunk* texture) {
+            return texture && texture->data.size() > 17 && texture->data[3] == 0x28
+                && texture->data.size() == 17 + (size_t)rom_u16(texture->data, 5) * rom_u16(texture->data, 7) / 2;
+        }
+        int pixel(const Chunk& texture, int i) { return texture.data[17 + i / 2] >> (i % 2 ? 0 : 4) & 15; }
+        void put_pixel(Chunk& texture, int i, int v) {
+            uint8_t& b = texture.data[17 + i / 2];
+            b = i % 2 ? (uint8_t)((b & 0xF0) | v) : (uint8_t)((b & 0x0F) | v << 4);
+        }
+        // A palette's entry of colour `rgb` (0xRRGGBB), or -1.
+        int entry(const Chunk& palette, uint32_t rgb) {
+            for (int i = 0; i < rom_u16(palette.data, 2) && 4 + 4 * (size_t)i + 4 <= palette.data.size(); i++) {
+                if (rom_u32(palette.data, 4 + 4 * i) >> 8 == rgb) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+        // Colours `from` made `to` (0xRRGGBB each), in a palette or (at = 2) COL1; how many.
+        int recolour(Chunk& colours, std::initializer_list<std::pair<uint32_t, uint32_t>> from_to, size_t at = 4) {
+            int n = 0;
+            const int count = rom_u16(colours.data, at == 4 ? 2 : 0);
+            for (int i = 0; i < count && at + 4 * (size_t)i + 4 <= colours.data.size(); i++) {
+                uint8_t* c = &colours.data[at + 4 * i];
+                for (const auto& [from, to] : from_to) {
+                    if ((uint32_t)(c[0] << 16 | c[1] << 8 | c[2]) == from) {
+                        c[0] = (uint8_t)(to >> 16);
+                        c[1] = (uint8_t)(to >> 8);
+                        c[2] = (uint8_t)to;
+                        n++;
+                        break;
+                    }
+                }
+            }
+            return n;
+        }
+        // A car's texture made a guest's of the same size: its pixels and its palette's colours, the car's ids kept.
+        bool put_texture(Car& car, Chunk& texture, Car& guest, const Chunk& theirs) {
+            Chunk* palette = car.palette(texture);
+            const Chunk* their_palette = guest.palette(theirs);
+            if (!palette || !their_palette || !four_bits(&texture) || !four_bits(&theirs)
+                || texture.data.size() != theirs.data.size() || rom_u32(texture.data, 5) != rom_u32(theirs.data, 5)) {
+                return false;
+            }
+            std::copy(theirs.data.begin() + 2, theirs.data.begin() + 9, texture.data.begin() + 2);
+            std::copy(theirs.data.begin() + 11, theirs.data.end(), texture.data.begin() + 11);
+            palette->data.resize(2);
+            palette->data.insert(palette->data.end(), their_palette->data.begin() + 2, their_palette->data.end());
+            return true;
+        }
+        struct Face { size_t corners; int count; uint16_t material; int16_t attribute; };
+        std::vector<Face> faces(const Chunk& fac) {
+            std::vector<Face> out;
+            size_t at = 7;
+            for (int i = 0; i < rom_u16(fac.data, 0); i++) {
+                const int count = at + 2 > fac.data.size() ? 0 : fac.data[at + 1] == 0x16 ? 3 : fac.data[at + 1] == 0x35 ? 4 : 0;
+                const size_t corners = at + 2;
+                at = corners + 12 * count + 4;
+                if (count == 0 || at > fac.data.size()) {
+                    return {};
+                }
+                out.push_back({ corners, count, rom_u16(fac.data, at - 4), (int16_t)rom_u16(fac.data, at - 2) });
+            }
+            return at + 1 == fac.data.size() ? out : std::vector<Face>{};
+        }
+        float corner_float(const Chunk& fac, size_t at) {
+            const uint32_t bits = rom_u32(fac.data, at);
+            float f;
+            memcpy(&f, &bits, 4);
+            return f;
+        }
+        void put_corner_float(Chunk& fac, size_t at, float f) {
+            uint32_t bits;
+            memcpy(&bits, &f, 4);
+            put_u32(&fac.data[at], bits);
+        }
+        int16_t vertex(const Chunk& vtx, int v, int axis) { return (int16_t)rom_u16(vtx.data, 8 + 9 * (size_t)v + 2 * axis); }
+
+        // Daisy's: Peach's car, each texture her low model's of its size (her face, crown, dress; the 4x32 strip, the
+        // gloves' and dress's, stays Peach's, her pink made Daisy's yellow: Daisy's has skin where the car has gloves).
+        // Its hair (material 2, of COL1's three yellows) her auburn, and cut to a bob: what of it hangs below the face
+        // (its lowest vertex, y -165) is pressed up to 15%.
+        std::vector<uint8_t> daisy_car(const std::vector<uint8_t>& peach, const std::vector<uint8_t>& daisy) {
+            Car car{ form_chunks(peach) }, guest{ form_chunks(daisy) };
+            Chunk *col = car.chunk("COL1"), *vtx = car.chunk("VTX1"), *fac = car.chunk("FAC1");
+            if (car.chunks.empty() || guest.chunks.empty() || !col || !vtx || !fac) {
+                return {};
+            }
+            std::set<const Chunk*> used;
+            for (Chunk& texture : car.chunks) {
+                if (texture.tag != "BMP1") {
+                    continue;
+                }
+                const Chunk* theirs = nullptr;
+                for (const Chunk& c : guest.chunks) {
+                    if (!theirs && c.tag == "BMP1" && !used.count(&c) && rom_u32(c.data, 5) == rom_u32(texture.data, 5)) {
+                        theirs = &c;
+                    }
+                }
+                if (!theirs) {
+                    return {};
+                }
+                used.insert(theirs);
+                Chunk* palette = car.palette(texture);
+                const bool strip = rom_u16(texture.data, 5) == 4 && rom_u16(texture.data, 7) == 32;
+                if (strip ? !palette || recolour(*palette, { { 0xFB93D1, 0xEFCA11 } }) == 0
+                    : !put_texture(car, texture, guest, *theirs)) {
+                    return {};
+                }
+            }
+            if (recolour(*col, { { 0x7F7F00, 0x5C2600 }, { 0xB2B200, 0xBB4800 }, { 0xFEFFA7, 0xE37B25 } }, 2) == 0) {
+                return {};
+            }
+            constexpr int HAIR = 2, CHIN = -165;
+            const std::vector<Face> all = faces(*fac);
+            std::set<int> hair, other;
+            for (const Face& f : all) {
+                for (int i = 0; i < f.count; i++) {
+                    (f.material == HAIR && f.attribute < 0 ? hair : other).insert(rom_u16(fac->data, f.corners + 12 * i));
+                }
+            }
+            int pressed = 0;
+            for (int v : hair) {
+                const int y = vertex(*vtx, v, 1);
+                if (!other.count(v) && y < CHIN && 8 + 9 * (size_t)v + 4 <= vtx->data.size()) {
+                    const int16_t to = (int16_t)(CHIN + (y - CHIN) * 0.15);
+                    vtx->data[8 + 9 * v + 2] = (uint8_t)(to >> 8);
+                    vtx->data[8 + 9 * v + 3] = (uint8_t)to;
+                    pressed++;
+                }
+            }
+            return all.empty() || pressed == 0 ? std::vector<uint8_t>{} : form_file(car.chunks);
+        }
+
+        // Waluigi's: Wario's car. Its face (texture 0xC) his (his low model's 0x1F), its rows stretched to put his eyes
+        // and teeth where Wario's are. Its body (0xB): Wario's yellow and purple his purples, his shoes orange, the
+        // gloves' marks white, and the cap's W his Γ. Both halves of the cap's front sample the same pixels, the W's
+        // right half mirrored: so those rows are copied up into the texture's free top and the front's right half
+        // made to sample the copy, and each half drawn his emblem's half (from his body texture, 0x1D), in palette
+        // entries the W and the gloves' marks had.
+        std::vector<uint8_t> waluigi_car(const std::vector<uint8_t>& wario, const std::vector<uint8_t>& waluigi) {
+            Car car{ form_chunks(wario) }, guest{ form_chunks(waluigi) };
+            Chunk *face = car.chunk("BMP1", 0xC), *body = car.chunk("BMP1", 0xB), *col = car.chunk("COL1");
+            Chunk *vtx = car.chunk("VTX1"), *fac = car.chunk("FAC1");
+            const Chunk *their_face = guest.chunk("BMP1", 0x1F), *their_body = guest.chunk("BMP1", 0x1D);
+            if (!face || !body || !col || !vtx || !fac || !their_body || !four_bits(body) || !four_bits(their_body)
+                || rom_u32(body->data, 5) != (64u << 16 | 64) || rom_u32(their_body->data, 5) != (64u << 16 | 64)
+                || !their_face || !put_texture(car, *face, guest, *their_face)) {
+                return {};
+            }
+            // The face's rows: (its row, his row) knots between which they are stretched.
+            const Chunk theirs = *face;
+            constexpr int KNOTS[][2] = { { 0, 0 }, { 19, 6 }, { 37, 22 }, { 45, 45 }, { 57, 56 }, { 63, 63 } };
+            for (int y = 0; y < 64; y++) {
+                int from = y;
+                for (int k = 0; k + 1 < (int)std::size(KNOTS); k++) {
+                    if (y >= KNOTS[k][0] && y <= KNOTS[k + 1][0]) {
+                        from = (int)std::nearbyint(KNOTS[k][1] + (double)(KNOTS[k + 1][1] - KNOTS[k][1])
+                            * (y - KNOTS[k][0]) / (KNOTS[k + 1][0] - KNOTS[k][0]));
+                        break;
+                    }
+                }
+                for (int x = 0; x < 64; x++) {
+                    put_pixel(*face, y * 64 + x, pixel(theirs, from * 64 + x));
+                }
+            }
+            Chunk *palette = car.palette(*body);
+            const Chunk* their_palette = guest.palette(*their_body);
+            if (!palette || !their_palette) {
+                return {};
+            }
+            const int w_light = entry(*palette, 0x0072FD), w_pale = entry(*palette, 0x83BCFD);
+            const int w_edge = entry(*palette, 0x827C6B), cap = entry(*palette, 0xFDBF00);
+            const int white = entry(*palette, 0xFDFDFD), mark = entry(*palette, 0x0080FD), mark_pale = entry(*palette, 0x80BFFD);
+            const int dark = entry(*palette, 0x3D006B);
+            if (std::min({ w_light, w_pale, w_edge, cap, white, mark, mark_pale, dark }) < 0) {
+                return {};
+            }
+            // The W's box: to the texture's right edge, where the cap's front meets in the middle.
+            int x0 = 64, y0 = 64, y1 = -1;
+            for (int i = 0; i < 64 * 64; i++) {
+                if (pixel(*body, i) == w_light || pixel(*body, i) == w_pale) {
+                    x0 = std::min(x0, i % 64);
+                    y0 = std::min(y0, i / 64);
+                    y1 = std::max(y1, i / 64);
+                }
+            }
+            constexpr int SHIFT = 19, TOP = 20, BOTTOM = 38, LEFT = 26; // the rows the front samples, and where
+            if (y1 < 0 || y0 < TOP || y1 >= BOTTOM || x0 < LEFT) {
+                return {};
+            }
+            for (int y = y0; y <= y1; y++) {
+                for (int x = x0; x < 64; x++) {
+                    const int v = pixel(*body, y * 64 + x);
+                    if (v == w_light || v == w_pale || v == w_edge) {
+                        put_pixel(*body, y * 64 + x, cap);
+                    }
+                }
+            }
+            for (int i = 0; i < 64 * 64; i++) {
+                if (pixel(*body, i) == mark || pixel(*body, i) == mark_pale) {
+                    put_pixel(*body, i, white);
+                }
+            }
+            for (int y = TOP; y < BOTTOM; y++) {
+                for (int x = LEFT; x < 64; x++) {
+                    put_pixel(*body, (y - SHIFT) * 64 + x, pixel(*body, y * 64 + x));
+                }
+            }
+            // His emblem: its colours' box in his body texture, and which of the car's entries each takes.
+            const std::pair<uint32_t, int> EMBLEM[] = { { 0xFDFF00, mark }, { 0x907959, mark_pale }, { 0x9CACD3, w_light },
+                { 0xFDFDFD, white }, { 0x6E48BA, w_pale }, { 0x110041, dark } };
+            int slot[16];
+            std::fill(std::begin(slot), std::end(slot), -1);
+            for (const auto& [rgb, to] : EMBLEM) {
+                const int e = entry(*their_palette, rgb);
+                if (e < 0 || e >= 16) {
+                    return {};
+                }
+                slot[e] = to;
+            }
+            int ex0 = 64, ex1 = -1, ey0 = 64, ey1 = -1;
+            for (int y = 40; y < 64; y++) {
+                for (int x = 22; x < 52; x++) {
+                    const int e = pixel(*their_body, y * 64 + x);
+                    if (slot[e] >= 0 && slot[e] != dark) {
+                        ex0 = std::min(ex0, x);
+                        ex1 = std::max(ex1, x);
+                        ey0 = std::min(ey0, y);
+                        ey1 = std::max(ey1, y);
+                    }
+                }
+            }
+            if (ex1 < 0) {
+                return {};
+            }
+            const int half = 64 - x0, rows = y1 - y0 + 1;
+            for (int y = y0; y <= y1; y++) {
+                for (int c = x0; c < 64; c++) {
+                    // The left half in the W's own rows, the right half in the copy: -1 at the cap's left edge to 1.
+                    for (const auto& [side, row] : { std::pair{ -1, y }, std::pair{ 1, y - SHIFT } }) {
+                        const double across = side * (63.5 - c) / half;
+                        const int sx = std::min(ex1, (int)(ex0 + (across + 1) / 2 * (ex1 - ex0 + 1)));
+                        const int sy = (int)(ey0 + (y - y0 + .5) / rows * (ey1 - ey0 + 1));
+                        const int to = slot[pixel(*their_body, sy * 64 + sx)];
+                        if (to >= 0) {
+                            put_pixel(*body, row * 64 + c, to);
+                        }
+                    }
+                }
+            }
+            // The cap front's right half (body texture, attribute 0; x >= 0) samples the copy.
+            int moved = 0;
+            const std::vector<Face> all = faces(*fac);
+            for (const Face& f : all) {
+                bool right = f.attribute == 0, inside = true;
+                bool off_middle = false;
+                for (int i = 0; i < f.count; i++) {
+                    const size_t at = f.corners + 12 * i;
+                    const int x = vertex(*vtx, rom_u16(fac->data, at), 0);
+                    const float u = corner_float(*fac, at + 4), v = corner_float(*fac, at + 8);
+                    right = right && x >= 0;
+                    off_middle = off_middle || x > 0;
+                    inside = inside && v >= TOP / 64.0f && v <= BOTTOM / 64.0f && u >= LEFT / 64.0f;
+                }
+                if (right && off_middle && inside) {
+                    for (int i = 0; i < f.count; i++) {
+                        const size_t at = f.corners + 12 * i + 8;
+                        put_corner_float(*fac, at, corner_float(*fac, at) - SHIFT / 64.0f);
+                    }
+                    moved++;
+                }
+            }
+            if (moved == 0) {
+                return {};
+            }
+            recolour(*palette, { { 0xFDBF00, 0x5A2AA8 }, { 0x9E6400, 0x2E0A6A }, { 0x7C00BC, 0x1E0A4A }, { 0x3D006B, 0x0C0426 },
+                { 0x0080FD, 0xFDFF00 }, { 0x80BFFD, 0x907959 }, { 0x0072FD, 0x9CACD3 }, { 0x83BCFD, 0x6E48BA },
+                { 0x007000, 0xE63300 } });
+            recolour(*col, { { 0x7F5F00, 0x2A0C5A }, { 0xFEBE00, 0x5A2AA8 } }, 2);
+            return form_file(car.chunks);
         }
 
         // MP2's ROM as it is loaded: their files after it.
@@ -1721,8 +2107,12 @@ namespace {
                     else if (ours && from.from == From::Bubble) {
                         file = bubble_with(mp2_file(rom, s.dir, s.files[from.character]), decoded(s.mp3[g]));
                     }
-                    else if (ours) {
+                    else if (ours && from.from == From::Made) {
                         file = made(mp2_file(rom, s.dir, s.files[from.character]), from, s.mp3[g]);
+                    }
+                    else if (ours && from.from == From::Car) {
+                        const std::vector<uint8_t> model = decoded(guest_dirs::uncompressed(s.mp3[g]));
+                        file = (g == 0 ? waluigi_car : daisy_car)(mp2_file(rom, s.dir, s.files[from.character]), model);
                     }
                     if (!file.empty()) {
                         rom.resize((rom.size() + 15) & ~(size_t)15);
@@ -2204,6 +2594,12 @@ namespace {
     enum class Guest { Off, Booting, Parked, Playing };
     Guest mp2_state = Guest::Off;
     Guest mp1_state = Guest::Off;
+    // MP1 sent on from its boot's trip, parked there (mp1_goto_hook), where it set its sound set for where it went, and
+    // its boot then set the title's over it (mp1::SOUND_SET): put back by MP1's next frame, before its overlay change
+    // reloads its sounds. Else a scene plays with the title's FX table and its sounds past that table's end do not
+    // play: Bowser's visit on Luigi's Engine Room (0x54) keeps the handle of its sound 0xD7, -1 then, and fades it at
+    // its end, which writes before MP1's sound slots, over its heap's next block, and MP1 crashed in its fade-out.
+    bool mp1_boot_sound_set = false;
     // The MP3 character (Waluigi, Daisy) each MP2 character's slot is played by in the minigame, -1 none.
     int stand_in[mp2::CHARACTERS]{ -1, -1, -1, -1, -1, -1 };
     const char* const mp3_names[] = { "MARIO", "LUIGI", "PEACH", "YOSHI", "WARIO", "DK", "WALUIGI", "DAISY" };
@@ -2589,6 +2985,12 @@ namespace {
         }
 #if COMBINED_WITH_MP1
         if (slot == mp1::SLOT) {
+            if (mp1_boot_sound_set && mp1_state == Guest::Playing && MEM_H(0, mp1::SOUND_SET) == 1) {
+                // Where MP1 went from its boot's trip is never the title's (a scene or an explanation): the main set.
+                mp1_boot_sound_set = false;
+                MEM_H(0, mp1::SOUND_SET) = 0;
+                fprintf(stderr, "[combined] %.3f s: MP1's sounds the main set's, not the title's its boot set\n", seconds());
+            }
             mp1_voices::apply(rdram);
         }
 #endif
@@ -2643,6 +3045,37 @@ namespace {
                 }
             }
         }
+    }
+
+    // Whose each of a guest's players is after its opening's dice put them in their turn order (whole structs moved):
+    // each one's character (no two have one, guest_characters) says whose, whose[n] the MP3 player now n-th. The
+    // order for MP3's board to take: 0x2000 with whose[n] in bits 16 + 2n, 0 (and whose[n] n) where a character
+    // matches none.
+    int32_t guest_turn_order(uint8_t* rdram, gpr players, int size, int character_at, int whose[4], const char* name) {
+        int characters[4];
+        guest_characters(characters);
+        unsigned seen = 0;
+        for (int j = 0; j < 4; j++) {
+            const int character = MEM_B(character_at, players + j * size);
+            whose[j] = -1;
+            for (int i = 0; i < 4 && whose[j] < 0; i++) {
+                if (characters[i] == character && (seen & (1u << i)) == 0) {
+                    whose[j] = i;
+                    seen |= 1u << i;
+                }
+            }
+        }
+        int32_t order = 0;
+        if (seen == 0xF) {
+            order = 0x2000;
+            for (int j = 0; j < 4; j++) order |= whose[j] << (16 + j * 2);
+        }
+        else {
+            for (int j = 0; j < 4; j++) whose[j] = j;
+        }
+        fprintf(stderr, "[combined] %.3f s: %s's turn order: players %d %d %d %d%s\n", seconds(), name, whose[0] + 1,
+            whose[1] + 1, whose[2] + 1, whose[3] + 1, seen == 0xF ? "" : " (its characters unknown)");
+        return order;
     }
 
     void set_flag(uint8_t* rdram, gpr flags, int flag, bool on) {
@@ -2953,6 +3386,17 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             }
             set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_BOWSER_CHANCE_TIME, false);
         }
+        if (minigame.kind == Kind::Scene) {
+            // The opening (mp2::OPENING): the turn order its dice picked. Its 10 coins each are MP3's own start's to
+            // give, so no coins or Stars come back.
+            int whose[4];
+            minigame.outcome = guest_turn_order(rdram, mp2::PLAYERS, mp2::PLAYER_SIZE, mp2::CHARACTER, whose,
+                "MP2's opening");
+            for (Player& p : minigame.players) {
+                p.coins_after = p.coins;
+                p.stars_after = p.stars;
+            }
+        }
         if (minigame.kind == Kind::Duel) {
             const int winner = (int32_t)MEM_W(0, mp2::DUEL_WINNER);
             minigame.winner = winner == minigame.player || winner == minigame.opponent ? winner : -1;
@@ -2988,6 +3432,9 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
     }
     else if (minigame.kind == Kind::BowserSpace) {
         playing = mp2::BOWSER_SPACE;
+    }
+    else if (minigame.kind == Kind::Scene) {
+        playing = mp2::OPENING;
     }
     else if (minigame.id < 1 || minigame.id > 0x48 || mp2::kind(MEM_B(4, row)) != minigame.kind) {
         fprintf(stderr, "[combined] MP2's minigame 0x%02X is not a %s one: mp3-patches/roulette.c's pools are wrong\n",
@@ -3068,10 +3515,19 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         *overlay = playing;
         *stat = mp2::BOWSER_SPACE_STAT;
         break;
+    case Kind::Scene:
+        // The opening, as a new party's board starts: by 0x3D, which has the board's event 1 set its players up
+        // before it (mp2::BOARD_START). Its return is where the trip ends.
+        MEM_H(0, mp2::CURRENT_BOARD) = (int16_t)minigame.pot;
+        set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_RESUMED, false);
+        *overlay = mp2::BOARD_START;
+        *stat = mp2::OPENING_STAT;
+        break;
     default:
         break;
     }
-    if (minigame.kind != Kind::Duel && minigame.kind != Kind::ChanceTime && minigame.kind != Kind::BowserSpace) {
+    if (minigame.kind != Kind::Duel && minigame.kind != Kind::ChanceTime && minigame.kind != Kind::BowserSpace &&
+        minigame.kind != Kind::Scene) {
         *overlay = mp2::explanation(minigame.id);
         *stat = mp2::EXPLANATION_STAT;
     }
@@ -3101,12 +3557,25 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
                 to);
             return;
         }
-        for (int i = 0; i < 4; i++) {
-            const gpr player = mp1::PLAYERS + i * mp1::PLAYER_SIZE;
-            Player& p = minigame.players[i];
+        // Whose each of MP1's players is: its own, but where the opening's dice put them in their turn order, each one's
+        // character (no two have one) says whose, and the order goes back in the outcome (0x2000, and the MP3 player
+        // now n-th in bits 16 + 2n).
+        int whose[4] = { 0, 1, 2, 3 };
+        if (minigame.id == mp1::BOARD_INTRO) {
+            minigame.outcome |= guest_turn_order(rdram, mp1::PLAYERS, mp1::PLAYER_SIZE, mp1::CHARACTER, whose,
+                "MP1's opening");
+        }
+        for (int j = 0; j < 4; j++) {
+            const gpr player = mp1::PLAYERS + j * mp1::PLAYER_SIZE;
+            Player& p = minigame.players[whose[j]];
             p.coins_after = (int16_t)MEM_H(mp1::COINS, player);
             p.stars_after = (int16_t)MEM_H(mp1::STARS, player);
         }
+        if ((minigame.id == mp1::ROULETTE_COURSE || minigame.id == mp1::ROULETTE_FORK) &&
+            (int16_t)MEM_H(0, mp1::ROULETTE_WON) != 0) {
+            minigame.outcome |= 0x800;
+        }
+        if (minigame.id == mp1::STAR_ES && MEM_W(0, mp1::STAR_ES_MAP) != 0) minigame.outcome |= 0x1000;
         set_flag(rdram, mp1::FEATURE_FLAGS, mp1::FLAG_BOWSER_CHANCE_TIME, false);
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X over after %.1f s, %ld frames, on to 0x%02X\n", seconds(),
             minigame.id, ms_since(mark) / 1000, frames[mp1::SLOT] - mark_frame, to);
@@ -3135,6 +3604,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         return;
     }
 
+    mp1_boot_sound_set = mp1_state == Guest::Booting;
     mp1_state = Guest::Parked;
     switch_slot(rdram, 0, "MP1 parked");
 
@@ -3176,6 +3646,13 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(0, mp1::CURRENT_TURN) = (int16_t)(minigame.stake >> 8);
         MEM_B(0, mp1::SKIP_EXPLANATION) = 0;
         set_flag(rdram, mp1::FEATURE_FLAGS, mp1::FLAG_BOWSER_CHANCE_TIME, false);
+        set_flag(rdram, mp1::FEATURE_FLAGS, mp1::FLAG_KOOPA_ALT, false);
+        MEM_H(0, mp1::START_PASSES) = (int16_t)minigame.opponent;
+        if (minigame.id == mp1::BOWSER_MARIO) MEM_H(0, mp1::CASTLE_TOP) = 1; // MP3 plays Toad's side (its Star)
+        if (minigame.id == mp1::ROULETTE_COURSE || minigame.id == mp1::ROULETTE_FORK) {
+            MEM_H(0, mp1::ROULETTE_AT) = (int16_t)minigame.opponent;
+            MEM_H(0, mp1::ROULETTE_WON) = 0;
+        }
         MEM_H(0, mp1::OMOVLHISIDX) = 1;
         MEM_W(0, mp1::OMOVLHIS) = mp1::BOARD_FIRST + minigame.pot;
         MEM_H(4, mp1::OMOVLHIS) = 0;
@@ -3671,26 +4148,55 @@ extern "C" void combined_bowser_space(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = (gpr)(0x100 | (minigame.outcome & 0xFF) | (minigame.appearing_act ? 0x200 : 0));
 }
 
+// mp3-patches/chance_time.c's native: an MP2 board's opening, a new party's start. combined_mp2_opening(changes): MP2's
+// own (mp2::OPENING, the land's story, the dice for the turn order), played in MP2 (play_guest_scene, mp2_goto_hook). 0
+// if it was not played (no MP2, or not on an MP2 board), else 0x100, with 0x2000 and the turn order the dice picked in
+// bits 16 + 2n (the MP3 player now n-th; guest_turn_order).
+extern "C" void combined_mp2_opening(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = 0;
+    const int board = combined_boards_mp2_board(rdram);
+    if (board < 0) {
+        fprintf(stderr, "[combined] %.3f s: MP2's opening: not on an MP2 board\n", seconds());
+        return;
+    }
+    const Minigame scene{ .kind = Kind::Scene, .game = 2, .id = mp2::OPENING, .pot = board, .player = 0, .outcome = 0 };
+    if (play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r4, "MP2's opening")) {
+        ctx->r2 = (gpr)(0x100 | minigame.outcome);
+    }
+}
+
 // mp3-patches/chance_time.c's native: one of an MP1 board's own scenes, played in MP1 (play_guest_scene, mp1_goto_hook).
 // combined_mp1_scene(scene, player, changes, turns): scene MP1's overlay (mp1::CHANCE_TIME, BOWSER_SPACE, BOO, KOOPA,
-// BOWSER), player the one on the space, turns the turn << 8 | the party's turns. 0 if it was not played (no MP1, or not
-// on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance Time and 0x400 with the minigame's
-// MP1 ID in the low byte where it went on to a minigame.
+// BOWSER, KOOPA_START, BOWSER_DK, BOWSER_PEACH, BOWSER_YOSHI, BOWSER_WARIO, BOWSER_LUIGI, BOWSER_MAGMA, BOWSER_MARIO,
+// ROULETTE_COURSE, ROULETTE_FORK, HAPPENING_ES, BOWSER_ES, STAR_ES, BOARD_INTRO), player the one on the space, turns the turn << 8 |
+// the party's turns, with the start's passes << 16 (KOOPA_START's count; for a roulette, its fork, ROULETTE_AT). 0 if
+// it was not played (no MP1, or not on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance
+// Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame, 0x800 where a roulette's result
+// was not 0 (ROULETTE_WON), 0x1000 where Eternal Star's keeper was asked for the map (STAR_ES_MAP), and 0x2000 with
+// the turn order the opening's dice picked (BOARD_INTRO: in bits 16 + 2n the MP3 player now n-th; mp1_goto_hook).
 extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 0;
 #if COMBINED_WITH_MP1
     const int32_t overlay = (int32_t)ctx->r4;
     const int board = combined_boards_mp1_board(rdram);
-    if (board < 0 || (overlay != mp1::CHANCE_TIME && overlay != mp1::BOWSER_SPACE && overlay != mp1::BOO &&
-                      overlay != mp1::KOOPA && overlay != mp1::BOWSER)) {
+    const char* name = overlay == mp1::CHANCE_TIME ? "MP1's Chance Time" : overlay == mp1::BOWSER_SPACE ?
+        "MP1's Bowser space" : overlay == mp1::BOO ? "MP1's Boo" : overlay == mp1::KOOPA ? "MP1's Koopa" :
+        overlay == mp1::BOWSER ? "MP1's Bowser" : overlay == mp1::KOOPA_START ? "MP1's Koopa at the start" :
+        overlay == mp1::BOWSER_DK || overlay == mp1::BOWSER_PEACH || overlay == mp1::BOWSER_YOSHI ||
+        overlay == mp1::BOWSER_WARIO || overlay == mp1::BOWSER_LUIGI || overlay == mp1::BOWSER_MAGMA ||
+        overlay == mp1::BOWSER_MARIO ?
+        "MP1's Bowser's visit" : overlay == mp1::ROULETTE_COURSE ? "MP1's course roulette" :
+        overlay == mp1::ROULETTE_FORK ? "MP1's shortcut roulette" : overlay == mp1::BOWSER_ES ? "MP1's Bowser's visit" :
+        overlay == mp1::HAPPENING_ES ? "MP1's happening" : overlay == mp1::STAR_ES ? "MP1's star keeper" :
+        overlay == mp1::BOARD_INTRO ? "MP1's opening" : nullptr;
+    if (board < 0 || name == nullptr) {
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X: not on an MP1 board (%d)\n", seconds(), overlay, board);
         return;
     }
-    // Its board's number and the turns ride in pot and stake, which a scene has no other use for.
+    // Its board's number, the turns and the start's passes ride in pot, stake and opponent, which a scene has no other
+    // use for.
     const Minigame scene{ .kind = Kind::Scene, .game = 1, .id = overlay, .pot = board, .player = (int32_t)ctx->r5,
-        .stake = (int32_t)ctx->r7 & 0xFFFF, .outcome = 0 };
-    const char* name = overlay == mp1::CHANCE_TIME ? "MP1's Chance Time" : overlay == mp1::BOWSER_SPACE ?
-        "MP1's Bowser space" : overlay == mp1::BOO ? "MP1's Boo" : overlay == mp1::KOOPA ? "MP1's Koopa" : "MP1's Bowser";
+        .opponent = (int32_t)(ctx->r7 >> 16) & 0x7FFF, .stake = (int32_t)ctx->r7 & 0xFFFF, .outcome = 0 };
     if (play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r6, name)) {
         ctx->r2 = (gpr)(0x100 | minigame.outcome);
     }
