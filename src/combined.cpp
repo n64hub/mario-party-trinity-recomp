@@ -1305,6 +1305,9 @@ namespace {
             uint16_t mp3_dir, mp3_file; // Mp3, Bubble, Car: MP3's file; Made: MP3's model of the swaps
             std::span<const Swap> swaps{};
             std::span<const Hue> hues{};
+            // Made: the last letter of its textures' and their palettes' names (STRG), if not 0. MP2 keeps one
+            // texture of a name: of the models loaded together, one's is drawn for all that name it.
+            char own_name = 0;
         };
         struct Set {
             const char* minigames;
@@ -1344,7 +1347,9 @@ namespace {
         // head's): model colours alone, Luigi's indigo with green bands, Peach's pinks. The striped one (0x12-0x17):
         // one texture (0) of every character's colours, each pin's UVs on its own character's stripe (Luigi's green and
         // indigo, Peach's two pinks), and model colours (Luigi's greens, Peach's yellow hair). Waluigi's are Luigi's with
-        // violet for green, Daisy's Peach's with orange-yellow for pink and auburn hair.
+        // violet for green, Daisy's Peach's with orange-yellow for pink and auburn hair. The six name their texture
+        // alike (114_pin0_DEF, its palette 114_pin0), so the guests' are named their own: else one pin's stripes are
+        // every pin's (the bowler's far view draws these pins).
         constexpr Hue WALUIGI_PIN_HUES[] = { { 0, 90, 150, 275, 1.0f, 0.9f }, { -1, 90, 150, 275, 1.0f, 0.9f } };
         constexpr Hue DAISY_PIN_HUES[] = { { 0, -40, 5, 40, 1.3f, 1.0f }, { -1, 42, 70, 20, 1.1f, 0.9f } };
         constexpr Hue WALUIGI_PLAYER_PIN_HUES[] = { { -1, 90, 150, 275, 1.0f, 0.9f } };
@@ -1367,7 +1372,7 @@ namespace {
             { "Bowl Over (players' pins)", 0x1E, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
                 { { From::Made, 1, 0, 0, {}, WALUIGI_PLAYER_PIN_HUES }, { From::Made, 2, 0, 0, {}, DAISY_PLAYER_PIN_HUES } } },
             { "Bowl Over (striped pins)", 0x1E, { 0x12, 0x13, 0x14, 0x15, 0x16, 0x17 },
-                { { From::Made, 1, 0, 0, {}, WALUIGI_PIN_HUES }, { From::Made, 2, 0, 0, {}, DAISY_PIN_HUES } } },
+                { { From::Made, 1, 0, 0, {}, WALUIGI_PIN_HUES, 'W' }, { From::Made, 2, 0, 0, {}, DAISY_PIN_HUES, 'D' } } },
             // Each character's car: Wario's with Waluigi's low model's face and colours, Peach's with Daisy's.
             { "Speed Hockey (cars)", 0x2D, { 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20 },
                 { { From::Car, 4, 8, 0xA2 }, { From::Car, 2, 9, 0x03 } } },
@@ -1825,6 +1830,49 @@ namespace {
             c[2] = (uint8_t)std::lround(channel(1) * 255);
         }
 
+        // `form`'s textures' and palettes' names (a BMP1's and a PAL1's first halfword, an index into STRG: u16 count,
+        // a length byte each, the strings) ending in `last`, as long as they were. False if a name is not there.
+        bool own_names(std::vector<uint8_t>& form, char last) {
+            if (form.size() < 12 || memcmp(form.data(), "FORM", 4) != 0) {
+                return false;
+            }
+            std::vector<uint16_t> names;
+            size_t strings = 0;
+            for (size_t at = 12; at + 8 <= form.size();) {
+                const uint32_t size = rom_u32(form, at + 4);
+                const size_t data = at + 8;
+                if (size > form.size() - data) {
+                    return false;
+                }
+                if ((memcmp(&form[at], "BMP1", 4) == 0 || memcmp(&form[at], "PAL1", 4) == 0) && size >= 2) {
+                    names.push_back(rom_u16(form, data));
+                }
+                if (memcmp(&form[at], "STRG", 4) == 0 && size >= 2) {
+                    strings = data;
+                }
+                at = data + size + (size & 1);
+            }
+            if (strings == 0 || names.empty()) {
+                return false;
+            }
+            const uint16_t count = rom_u16(form, strings);
+            for (uint16_t name : names) {
+                if (name >= count || form[strings + 2 + name] == 0) {
+                    return false;
+                }
+                size_t at = strings + 2 + count;
+                for (uint16_t i = 0; i < name; i++) {
+                    at += form[strings + 2 + i];
+                }
+                const size_t end = at + form[strings + 2 + name] - 1;
+                if (end >= form.size()) {
+                    return false;
+                }
+                form[end] = (uint8_t)last;
+            }
+            return true;
+        }
+
         // A Made or Recoloured file: `form` (an MP2 character's, decoded) with `from`'s swaps from `model` (decoded:
         // MP3's model, or another MP2 character's) and its hues, as a file of no compression; empty if a texture is
         // not as expected.
@@ -1852,6 +1900,9 @@ namespace {
                 for (int c = 0; c < count; c++) {
                     turn(&form[at + 4 * c], h);
                 }
+            }
+            if (from.own_name != 0 && !own_names(form, from.own_name)) {
+                return {};
             }
             std::vector<uint8_t> out(8);
             put_u32(&out[0], (uint32_t)form.size());
