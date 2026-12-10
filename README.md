@@ -72,7 +72,7 @@ from the three games' own recomps, each at its own pin.
 - **MP1's DK's Jungle Adventure as an MP3 board**, picked from board select's MP1 page. It plays as in MP1, on its own map, spaces, paths and background, read from MP1's ROM, with its
   Whomps, coin gates and boulder rebuilt as MP3 code with MP1's text. Its Mushroom spaces give MP3's Mushroom or Poison
   Mushroom item and its Mini-Game spaces play MP3's Item roulette. Its Boo (MP3's Boo Bell too), Bowser space, Koopa at
-  the start and Bowser's visit are MP1's own scenes, played in MP1. Its music and its spaces' own look are to come.
+  the start and Bowser's visit are MP1's own scenes, played in MP1. It plays its own MP1 song; its spaces' own look is to come.
 - **MP1's Wario's Battle Canyon as an MP3 board**, picked from board select's MP1 page, read from MP1's ROM as DK's
   Jungle Adventure is. Its cannons between the plateaus (the player picks where to land), Bowser's cannon, the Fly
   Guy's rides for 10 coins and its ? spaces' swap of the cannons' targets are rebuilt as MP3 code with MP1's text.

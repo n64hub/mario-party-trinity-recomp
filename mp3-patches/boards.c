@@ -51,6 +51,45 @@ __asm__(".globl combined_board_guest\n combined_board_guest = 0x8F000F40\n"
         ".globl combined_board_info\n combined_board_info = 0x8F000F44\n"
         ".globl combined_board_trace\n combined_board_trace = 0x8F000F48\n");
 
+// The sound driver's settings copied from its defaults (0x6C bytes), as MP3's boot (lib/marioparty3's src/gameman.c)
+// does just before it starts the driver (func_800007FC_main), with combined_boards_map first: the guest ROMs mapped and
+// their boards' songs merged into MP3's music bank (src/boards.cpp) before the driver reads the bank's header, whose
+// count of songs is the most it ever plays.
+void combined_boards_map(void);
+__asm__(".globl combined_boards_map\n combined_boards_map = 0x8F000F74\n");
+u32* func_80000E9C_main(void);
+
+RECOMP_PATCH void func_80000EA8_main(str800D5298* arg0) {
+    u32* from;
+    s32 i;
+
+    combined_boards_map();
+    from = func_80000E9C_main();
+    for (i = 0; i < 0x6C / 4; i++) {
+        ((u32*)arg0)[i] = from[i];
+    }
+}
+
+// libaudio's alHeapInit, which only the sound driver's start calls: its heap, which MP3 gives 512 KB at 0x802E0000
+// with little of it left once MP3's own banks are in, moved to 1 MB at 0x80400000 (MP3, a 4 MB game, never uses RDRAM
+// past it, and each game's slot keeps its own), so the guest boards' instrument banks and effects fit beside MP3's.
+#define AUDIO_HEAP 0x80400000
+#define AUDIO_HEAP_SIZE 0x100000
+
+RECOMP_PATCH void func_80077250_main(u32* heap, u8* base, s32 len) {
+    if ((u32)base == 0x802E0000 && len == 0x80000) {
+        base = (u8*)AUDIO_HEAP;
+        len = AUDIO_HEAP_SIZE;
+    }
+    if (((u32)base & 0xF) != 0) {
+        base += 0x10 - ((u32)base & 0xF);
+    }
+    heap[0] = (u32)base; // base
+    heap[2] = len;
+    heap[3] = 0; // count
+    heap[1] = (u32)base; // cur
+}
+
 enum { MERGE = 1, SPLIT = 2, STAR = 3, BOO = 4, BANK = 5, SHOP = 6, OWN = 7, GATE = 8 };
 
 typedef struct GuestEvent {
@@ -9222,7 +9261,7 @@ RECOMP_PATCH void MB1_Create(void) {
     // A guest board plays its own song, added after MP3's in MP3's music bank (src/boards.cpp).
     s16 song = (g != NULL && g->music >= 0) ? g->music : 0x18;
 
-    HuAudSeqPlay(song);
+    combined_board_trace(99, song, HuAudSeqPlay(song), 0); // the song and its play (-1: not in the driver's bank)
     D_800CE198_main = song;
     func_800F8D6C_shared_board(song);
     Hu3DCamInit(2);
