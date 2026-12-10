@@ -6,3 +6,4 @@
 - In Mario Party 1's and 2's minigames that put a player's head on something else (Tug o' War's Bowser suit, the bowling pins, the cars and tanks), Daisy and Waluigi wear their own heads in whatever character's place they play.
 - In Mario Party 1's and 2's minigames, Daisy's and Waluigi's footsteps are their own from Mario Party 3.
 - Mario Party 2's Bowser Land plays Mario Party 2's parade song while Bowser's Parade runs. On Space Land, the players hit by the beam cry out and the police car's riders cheer, each in their own voice; on Mystery Land, the cursed player cries out, and on Bowser Land the parade's riders cheer in their own voice, not a stray sound.
+- On the Mario Party 2 and Mario Party 1 boards, computer players decide in the boards' own events (tolls, rides, offices, curses, forks and the rest) as those games' own computers do, by where the Star is, their coins and the steps they have left.
