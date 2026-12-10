@@ -154,10 +154,17 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   item's hook: MP1's Boo scene for the player who rang it, trace 49), or nothing on a board with no Boo
   (`MBItemNullExec`). The Star's place shows the board's own game's Toad where MP3's shows the Millennium Star
   (`MB1_StarGuideCreate`, `guest_toad`): MP2's 0x17 on an MP2 board, MP1's 0x3A on an MP1 board, each at its own
-  game's size and standing still as in its game, where MP3's star bobs. The next Star's show after a purchase
+  game's size and standing in place as in its game, where MP3's star bobs (MP2's in his own idle motion, below). The next Star's show after a purchase
   (`MB1Ev_StarGuideIn`, MP3's guide pointing at the Star's new place) has that Toad grow in at the new place, in the
   light MP3's star appears in. On an MP2 board Boo (`MB1_TeresaGuideCreate`) is MP2's 0x8, one model where MP3's is
   two, which its fades (`teresa_alpha`) allow for. The bank and the shop are the board's own buildings.
+- **MP2's models' own motions.** MP2 starts a board model's built-in motion as it makes it, with `func_80043DAC`,
+  which is MP3's `MBModelTempAllocFree`, the same routine; `guest_model` calls it for the models MP2 starts it for
+  (`mp2_moving`, `guest_moving`): Toad 0x17, 0x18, the coin piles 0x6C, Western Land's train 0x74 and 0x75, Bowser
+  Land's parade floats (0x7B and the lineup's 0x91-0x9B) and its signs 0x90, Space Land's Snifit 0x84, police car 0x85
+  and beam 0x88, Pirate Land's Thwomp 0xB, 0xA4, and the fake Toad's Baby Bowser 0x1D and his smoke 0x6. MP2 starts
+  none for its Boo 0x8, which its events move by hand. The list is read from MP2's recompiled code: every
+  `func_80043DAC` that follows a model's creation, the model's number the argument of that creation.
 - **An MP1 board's figures** (`mp1_figures`), the ones every MP1 board's own setup makes, each MP1's model where MP1
   puts it, unturned as MP1 leaves them: Koopa with his flag at the start (0x39; not under No Koopa, not on Eternal
   Star), MP1's Boo at each Boo place (0x6A, its `boos_at` spaces, 0.6 the size, 0.8 on Yoshi's island, and marked on
@@ -281,8 +288,9 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   (Baby Bowser's, always another place), each on a Star space with a mark on the map, and Bowser says there are now
   two. The fake is MP2's Toad too (`MB1_StarGuideCreateAll` makes him after the real one, so MP3's star code and items
   still reach the real one in `D_8011FA70`). Both say "Are you calling me a fake?" first; the fake (`fake_toad_event`)
-  then offers his Star for 20 coins, and paid, goes up in smoke as MP2's Baby Bowser (model 0x1D), who says he tricked
-  you, and no Star is given. Buying the real Star clears the fake (`MB1Ev_StarNextPos`), as in MP2. boardData's byte 9
+  then offers his Star for 20 coins, and paid, goes up in smoke as MP2's Baby Bowser (model 0x1D, in his own motion),
+  who says he tricked you, and stands at the place till the camera is back on the player, as MP2's stands till its
+  event's scene ends; no Star is given. Buying the real Star clears the fake (`MB1Ev_StarNextPos`), as in MP2. boardData's byte 9
   on a guest board is the fake's place + 1, saved with the party. Traced (45: the fake's place, the Star's, the answer,
   -2 when Multiplying Toads lands).
 - **The game's own lines in MP3's events.** Where a board's character is MP3's routine with the guest's words, MP3's
