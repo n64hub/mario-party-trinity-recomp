@@ -196,13 +196,13 @@ of them, a pointer a character, Mario to DK:
 | 0x800C5218 | "Mario" ... "DK" | many minigames' overlays |
 | 0x800C5230 | "Mario " ... "DK    ", spaced to 6 letters | the same |
 
-Two minigames have their own names in their overlay's data, DK's first and then Wario's to Mario's: Crazy Cutter's
-uppercase names at ROM 0x131F00, and Memory Match's mixed-case ones at ROM 0xE0230. (Another set, "DONKEY" and "YOSI",
-is in the overlay at 0x31BF04, which the combined program never plays.) The message bank's names (ROM 0xFCB860,
-messages 0x2C + character and 0x32 + character) are read only by the board's code. src/combined.cpp (mp1_names) writes
-the stand-in's MP3 name over its slot's name in the three tables as the minigame starts. It also writes it into the
-two overlays' names in the ROM, which an overlay is loaded from after the handover. As the minigame ends it puts MP1's
-own names back.
+Two overlays have their own names in their read-only data, DK's first and then Wario's to Mario's: Face Lift's (overlay
+0x0E) uppercase names at ROM 0x131F00, and MP1's Chance Time's (overlay 0x01) mixed-case ones at ROM 0xE0230. (Another
+set, "DONKEY" and "YOSI", is in the overlay at 0x31BF04, which the combined program never plays.) The message bank's
+names (ROM 0xFCB860, messages 0x2C + character and 0x32 + character) are read only by the board's code. src/combined.cpp
+(mp1_names) writes the stand-in's MP3 name over its slot's name in the three tables as the minigame starts. It also
+writes it into the two overlays' names in the ROM, which an overlay is loaded from after the handover. As the minigame
+ends it puts MP1's own names back.
 
 ## MP1's voices
 

@@ -3138,16 +3138,16 @@ namespace {
     // player's MP3 name while the minigame plays, and MP1's own again after. Each name is 8 bytes, its NUL in them
     // (DK's 4, never a stand-in's). MP1's main code keeps three tables of them, each of pointers by character (Mario
     // to DK): UPPER ("MARIO", the "<name> WINS" banners'), MIXED ("Mario", which many minigames' overlays read) and
-    // PADDED ("Mario ", space to 6 letters). Two minigames keep their own in their overlay's data, DK first then
-    // Wario to Mario, the ROM's bytes, which the overlay is loaded from after the handover: Crazy Cutter's (upper) and
-    // Memory Match's (mixed).
+    // PADDED ("Mario ", space to 6 letters). Two overlays keep their own in their read-only data, DK first then
+    // Wario to Mario, the ROM's bytes, which the overlay is loaded from after the handover: Face Lift's (overlay
+    // 0x0E, upper) and MP1's Chance Time's (overlay 0x01, mixed).
     namespace mp1_names {
         constexpr gpr UPPER = (gpr)(int32_t)0x800C624Cu;
         constexpr gpr MIXED = (gpr)(int32_t)0x800C5218u;
         constexpr gpr PADDED = (gpr)(int32_t)0x800C5230u;
         constexpr int NAME_SIZE = 8;
         struct OverlayNames { const char* minigame; uint32_t dk; bool upper; };
-        constexpr OverlayNames OVERLAY_NAMES[] = { { "Crazy Cutter", 0x131F00, true }, { "Memory Match", 0xE0230, false } };
+        constexpr OverlayNames OVERLAY_NAMES[] = { { "Face Lift", 0x131F00, true }, { "Chance Time", 0xE0230, false } };
         // Where each of Mario to Wario's is from an overlay's DK.
         constexpr uint32_t OVERLAY_SLOT[] = { 0x24, 0x1C, 0x14, 0x0C, 0x04 };
 

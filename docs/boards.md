@@ -730,6 +730,19 @@ Bowser's minigame stops at its explanation (0x6F) for Start twice, and MP1's Cha
 walking under them. On an MP1 board the party's setup asks MP1's options after Bonus: the plan steps down to OK and
 presses A (`docs/menus.md`).
 
+A plan reaches a guest board from boot by MP3's overlay, the word at 0x800CE200: Start through the opening story
+(0x7A) to the title (0x79), A to the Party Mode hub (0x77), A four times through the Millennium Star's greeting, the
+stick left to Battle Royale (the hub's glove at 0x8010F730 goes from 0xAC, the middle, to 0x90; right, 0xAF, is the
+duel), then A until the party's setup (0x78) and its rows (the half at 0x8011A880 is 7). Bonus wants A twice, an MP1
+board's options the steps above, and A again until the board is up (0x48). The setup puts its own picks back over a
+character written into `GwPlayer` before then (a human's Mario, then Luigi, Peach and Daisy), so a test sets
+its players once the board is up: the byte at 3 is the character (6 Waluigi, 7 Daisy), the byte at 2 the controller,
+and bit 24 of the word at 4 a computer player. A human needs a controller the plan presses: a test with more than one
+gives them all controller 0, or the guest's opening waits for the others' dice forever. The opening's dice move the
+players' whole records into their turn order, so the stderr lines' "player 1" is the first to move, whoever it was at
+the setup. The board's song starts once the guest's opening is over, about a minute after the board is up (trace 99:
+the song and what `HuAudSeqPlay` returned); what plays before it is the opening's own music.
+
 ## Not done yet
 
 - MP1's sound effects in its boards' events.
