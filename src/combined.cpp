@@ -2996,19 +2996,6 @@ namespace {
         frames[slot]++;
         if (slot == 1) {
             guest_voices::apply(rdram);
-            if (frames[1] % 120 == 0 && !guest_dirs::dressed.empty()) { // TRACE (scratch, not to land)
-                const gpr table = (gpr)(int32_t)MEM_W(0, guest_dirs::DATA_DIR_TBL);
-                fprintf(stderr, "[trace] %.1f s frame %ld: tbl %08X dirs 2 %08X 3 %08X 4 %08X 7 %08X kept %08X base %08X"
-                    " chars %d %d %d %d rows %08X %08X %08X %08X\n", seconds(), frames[1], (uint32_t)table,
-                    (uint32_t)MEM_W(8, table), (uint32_t)MEM_W(12, table), (uint32_t)MEM_W(16, table),
-                    (uint32_t)MEM_W(28, table), (uint32_t)MEM_W(0, guest_dirs::DATA_FILE_ROM_ADDR),
-                    (uint32_t)MEM_W(0, guest_dirs::DATA_ROM_ADDR),
-                    MEM_B(mp2::CHARACTER, mp2::PLAYERS), MEM_B(mp2::CHARACTER, mp2::PLAYERS + mp2::PLAYER_SIZE),
-                    MEM_B(mp2::CHARACTER, mp2::PLAYERS + 2 * mp2::PLAYER_SIZE),
-                    MEM_B(mp2::CHARACTER, mp2::PLAYERS + 3 * mp2::PLAYER_SIZE),
-                    (uint32_t)MEM_W(0, addr(0x800CD43C)), (uint32_t)MEM_W(0x18, addr(0x800CD43C)),
-                    (uint32_t)MEM_W(0x30, addr(0x800CD43C)), (uint32_t)MEM_W(0x48, addr(0x800CD43C)));
-            }
         }
 #if COMBINED_WITH_MP1
         if (slot == mp1::SLOT) {
