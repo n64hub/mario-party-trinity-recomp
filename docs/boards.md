@@ -231,7 +231,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   alone, with a line on stderr, if the list would take more. An event plays
   MP2's effect with `guest_sound(fx)`, MP2's own number; a number that isn't listed plays nothing and says so on
   stderr. Each board adds the effects its events play to `guest_sounds`. Western Land's are 0x0C and 0x0D (the
-  direction block's forward and back). Pirate Land's are 0x36D and 0x36E (a Thwomp rises and sinks), 0x3AA and 0x3AB (a cannon fires and hits) and 0x3AD (Sushi's splash). Bowser Land's are 0x408 (a pipe, in and out) and 0x404 (an office's sign turning). Every MP2 board's are the voices of its Toad, Koopas and Boo (0x120, 0xE6, 0xEB) and Multiplying Toads' (0x11E the fake's offer, 0x332 Bowser's word, 0x36C the fake's smoke).
+  direction block's forward and back). Pirate Land's are 0x36D and 0x36E (a Thwomp rises and sinks), 0x3AA and 0x3AB (a cannon fires and hits) and 0x3AD (Sushi's splash). Bowser Land's are 0x408 (a pipe, in and out) and 0x404 (an office's sign turning). Mystery Land's are 0x3EE (a warp), 0x3F4 (the UFO's beam) and 0x3EF (the UFO stopping over the player, before the alien speaks). Horror Land's are 0x3D1 and 0x3D2 (daybreak and nightfall, with MP2's word of it: `hl_turn`, so at a ? space, the round's end, the dance and the Darkness Lamp), 0xEA (a Whomp's voice by day), 0x3D3, 0x3E1 and 0x3DD (Mr. I appearing, lifting the player off, going), 0x379 (the lamp lit) and 0x3E2 (the ghosts' dance, after the ghosts' 0xEB as they come out). MP2's Horror Land code has three more routines with sounds of its own (0x3D4 to 0x3D7, 0x3E8, 0x3EA, at 0x801158C0, 0x8011A7B4 and 0x8011AAE8) that nothing in its overlay calls or lists, so none of its events plays them. Every MP2 board's are the voices of its Toad, Koopas and Boo (0x120, 0xE6, 0xEB) and Multiplying Toads' (0x11E the fake's offer, 0x332 Bowser's word, 0x36C the fake's smoke).
 - **Portraits.** A board window shows MP2's speaker's portrait: the event passes the speaker number MP2's code passes
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,
@@ -491,8 +491,8 @@ a board model at a tenth of its scale, as MP2 does); a distance on the board is 
 
 MP2's own events, from its overlay after Mystery Land's, with MP2's text and portraits. Its Chance Time, Bowser, duel
 and Boos are MP2's as on Western Land. Its two gates (spaces 3 and 20) take a Skeleton Key, MP3's gate event
-(`GuestGate`); its forks at spaces 0 and 15 are MP3's. It adds no MP2 sounds of its own
-(none are in `guest_sounds` yet), and Big Boo's voice is the Boo's, which is there already.
+(`GuestGate`); its forks at spaces 0 and 15 are MP3's. Its events play MP2's sounds where MP2's Horror Land code
+plays them (Sound effects, above), and Big Boo's voice is the Boo's.
 
 - **Day and night**: MP2's clock (byte 12) moves on at each round's end, MP2's -3 event (`HlTime`), which MP3 calls
   after the last player's turn: two rounds of day, then two of night. As it turns, under a fade, the background swaps
@@ -747,8 +747,7 @@ presses A (`docs/menus.md`).
   path, not MP2's sweep. MP2's voices (the hit players', the riders') aren't played.
 - Mystery Land's gates are MP3's event with no gate model of MP2's (spaces 101 and 82), as on Space Land. MP2's
   voices (the shrine's, the cursed player's) aren't played.
-- Horror Land plays no MP2 sounds of its own (none are in `guest_sounds` yet) and keeps its day's music at night,
-  where MP2 plays a night song.
+- Horror Land keeps its day's music at night, where MP2 plays a night song.
 - Bowser Land's parade plays the board's song, not MP2's parade song, and its floats glide along the route without
   MP2's motions. The pipes don't rise out of the ground as MP2's do, and the Bowser Bank's banker figures
   aren't drawn.

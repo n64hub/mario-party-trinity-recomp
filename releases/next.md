@@ -1,3 +1,4 @@
 - The first release: Mario Party 3's party with every board of Mario Party 1, 2 and 3 and their minigames, in one program (the README's What works). It needs the US ROMs of all three games, picked in its launcher at the first start.
 - In Mario Party 2's Chance Time, Daisy and Waluigi have their own faces in the status boxes and their own icons on the blocks, not their stand-ins'.
 - In Mario Party 2's Bowl Over, Daisy's and Waluigi's pins in the bowler's far view wear their own colours, not those of another pin in the lane.
+- Mario Party 2's Horror Land plays its own sounds: daybreak and nightfall, the Whomps' voice, Mr. I, the Darkness Lamp and the ghosts' dance. Mystery Land's UFO plays its sound as it arrives.
