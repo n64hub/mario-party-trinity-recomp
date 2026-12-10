@@ -254,6 +254,8 @@ textures, PAL1 palettes, COL1 material colours). A Source's swaps put an MP3 mod
 its models are slide-compressed) in place of one of the same size and depth: its pixels as they are, its colours
 merged pairwise, the closest first, until they fit the target's palette. Its hues then turn a hue range in a
 texture's palette, or in COL1 (texture -1), to another hue, scaling saturation and brightness; greys are left alone.
+A COL1 colour draws about squared (its green to red 0.40 shows as 0.16), so a hue between red and yellow shows
+redder than it is: Daisy's hair is turned to 36 degrees to show MP3's auburn, about 22.
 The file is written uncompressed. The tank's UVs are the stand-in's, so a swapped face must share its layout: MP3's
 face textures are 64x64 like the tanks', and Waluigi's overalls texture has Luigi's layout. The shells are
 `Recoloured`, one file a guest for each slot: the minigame finds a shell's parts by names that are the slot's

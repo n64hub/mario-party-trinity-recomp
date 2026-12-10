@@ -1321,14 +1321,15 @@ namespace {
         // model colours (Peach's hair, yellow, and earrings, blue). Waluigi's is Luigi's with MP3's Waluigi's face and
         // overalls and cap (his model 8 0xA0's textures 0 and 1, MP3's of the same layout as MP2's), violet bricks;
         // Daisy's Peach's with MP3's Daisy's face (9 0's texture 0), orange bricks and dress, auburn hair and turquoise
-        // jewels (MP3's Daisy's colours).
+        // jewels (MP3's Daisy's colours). A model colour draws about squared (its green to red 0.40, at 22 degrees,
+        // shows 0.16, a red), so the hair is turned to 36 degrees to show MP3's auburn.
         constexpr Swap WALUIGI_TANK_SWAPS[] = { { 2, 0 }, { 3, 1 } }, DAISY_TANK_SWAPS[] = { { 2, 0 } };
         constexpr Hue WALUIGI_TANK_HUES[] = { { 0, 190, 240, 268, 1.0f, 0.85f } };
         constexpr Hue DAISY_TANK_HUES[] = {
             { 0, 290, 350, 33, 1.15f, 1.35f },
             { 3, 290, 355, 33, 1.15f, 1.3f },
             { 3, 200, 235, 174, 1.0f, 1.0f },
-            { -1, 50, 70, 22, 0.95f, 0.8f },
+            { -1, 50, 70, 36, 0.95f, 0.8f },
             { -1, 200, 240, 174, 0.9f, 1.0f },
         };
         // Its shells: a ball each, one texture (1) of a ramp of the player's colour, Mario's red the one turned.

@@ -7844,7 +7844,8 @@ static s32 bl_suit(s32 p) {
     return GwPlayer[p].itemTurn != 0;
 }
 
-// The office's sign turned to a new way (MP2's 80111300), without MP2's creak (the guest sounds' room is full).
+// The office's sign turned to a new way (MP2's 80111300), with MP2's creak (0x404, played by its office, 80111588, as
+// the sign starts to turn).
 static void bl_sign_turn(s32 s, s32 way) {
     Object* o = bl_sign[s];
     f32 from = bl_sign_angle[s][bl_sign_way(s)];
@@ -7860,6 +7861,7 @@ static void bl_sign_turn(s32 s, s32 way) {
     } else if (turn < -180.0f) {
         turn += 360.0f;
     }
+    guest_sound(0x404);
     for (k = 1; k <= 20; k++) {
         guest_face(o, from + turn * k / 20.0f);
         HuPrcVSleep();
@@ -8133,7 +8135,8 @@ static void BlShow(void) {
 }
 
 // A pipe (MP2's 8010ECC4): the lander, overcome by the urge, jumps into the pipe beside their ? space and comes out of
-// the one at another of the five places (not their own), where the turn ends.
+// the one at another of the five places (not their own), where the turn ends. MP2's pipe sound (0x408) as they jump
+// in and as they come out.
 static void bl_warp(s32 from, s32 pipe) {
     s32 cur = GwSystem.current_player_index;
     Object* me = GwPlayer[cur].player_obj;
@@ -8155,7 +8158,7 @@ static void bl_warp(s32 from, s32 pipe) {
     wl_say(-1, 0x356);
     HuVecCopy3F(&up, wl_space(bl_pipe_at[pipe]));
     up.y += 10.0f * WL_UNIT;
-    guest_sound(0x3EE);
+    guest_sound(0x408);
     wl_jump(me, &up, 20, 15.0f * WL_UNIT);
     for (k = 1; k <= 15; k++) {
         me->coords.y -= 1.0f * WL_UNIT;
@@ -8172,7 +8175,7 @@ static void bl_warp(s32 from, s32 pipe) {
     MBCameraPos3DSet(wl_space(bl_pipe_at[to]));
     HuPrcSleep(5);
     wl_fade_in();
-    guest_sound(0x3EE);
+    guest_sound(0x408);
     wl_player_shown(cur, 1);
     for (k = 1; k <= 15; k++) {
         ml_size(me, size * k / 15.0f);
