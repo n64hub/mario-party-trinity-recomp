@@ -312,5 +312,10 @@ is in dir order too, 0x12, 0x13, 0x15, 0x16, 0x17, 0x14: by character number, th
 Not a character's: Coffin Congestion's 0x13 0x05-0x0A, dirs 0x14, 0x21 and 0x28, and Face Lift's models
 (0x31 0x1F-0x26). The results screen's portraits are MP3's own. Bumper Balloon Cars, Look Away, Filet Relay, Sky
 Pilots, Magnet Carta, Crazy Cutters, Driver's Ed and Torpedo Targets have no table of six of their own. Rows of
-motions a character, not looked at here: the duels (Desert, Pirate), Rules Land, the Minigame Coaster (Bob-omb
-Barrage's were, in a frame dump, and are right).
+motions a character: the duels' (Desert's Quick Draw Corks, Pirate's Saber Swipes) were looked at in a frame dump
+from the Mini-Game Room and are right, as Bob-omb Barrage's are; Rules Land's and the Minigame Coaster's are never
+played here, as the program boots MP2 for its minigames and boards alone, never its menus' modes.
+
+A frame-dump plan to an MP2 duel: the room's (docs/menus.md, Testing) with `COMBINED_ROOM_ALL=1`, A about 17 times to
+open the Duel shelf, R to MP2's page, d for each book along, A, A (View Rules), then until MP2's omovl (0x800FA63C)
+is the duel's overlay (0x3F Quick Draw Corks, 0x42 Saber Swipes), Enter, and A every 2 s through its text.
