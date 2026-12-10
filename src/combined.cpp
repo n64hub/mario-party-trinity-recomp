@@ -1258,14 +1258,60 @@ namespace {
             return {};
         }
 
+        // A model's object names, as renamed reads them (a file of no compression, its STRG chunk); none if it is not
+        // one.
+        std::vector<std::string> object_names(const std::vector<uint8_t>& file) {
+            std::vector<std::string> names;
+            if (file.size() < 20 || be32(file, 4) != 0 || memcmp(&file[8], "FORM", 4) != 0) {
+                return names;
+            }
+            for (size_t at = 20; at + 8 <= file.size();) {
+                const uint32_t size = be32(file, at + 4);
+                if (at + 8 + size > file.size()) {
+                    break;
+                }
+                if (memcmp(&file[at], "STRG", 4) == 0 && size >= 2) {
+                    const uint8_t* data = &file[at + 8];
+                    const size_t count = (size_t)data[0] << 8 | data[1];
+                    for (size_t i = 0, p = 2 + count; i < count && 2 + i < size && p + data[2 + i] <= size; i++) {
+                        names.emplace_back((const char*)data + p, data[2 + i]);
+                        p += data[2 + i];
+                    }
+                    return names;
+                }
+                at += 8 + size + (size & 1);
+            }
+            return names;
+        }
+
+        // A model's body: the object its root group is named for ("Root_<body>_group", one of its objects). Empty if
+        // it has none.
+        std::string body_name(const std::vector<uint8_t>& file) {
+            const std::vector<std::string> names = object_names(file);
+            static const std::string ROOT = "Root_", GROUP = "_group";
+            for (const std::string& n : names) {
+                if (n.size() > ROOT.size() + GROUP.size() && n.starts_with(ROOT) && n.ends_with(GROUP)) {
+                    std::string body = n.substr(ROOT.size(), n.size() - ROOT.size() - GROUP.size());
+                    return std::find(names.begin(), names.end(), body) != names.end() ? body : std::string();
+                }
+            }
+            return {};
+        }
+
+        // The body's name each slot's character's model has, by the dir's file of the model; empty if not known. MP1's
+        // Grab Bag hangs each player's bag on the low model's body, found by its name as the head is (above): with no
+        // such name the bag's object is -1, and the bag is drawn by a matrix read from before the model's objects
+        // (MP1's func_800247FC, at a model flagged 0x4000), a null one with a guest's model, a crash.
+        using Bodies = std::function<std::string(int slot, uint32_t file)>;
+
         // A guest's dir in a ROM being made, at `at` (its file table there, its files after it), with room for SLOTS
         // tables of as many files at `tables`, before it: each slot's table the dir's, but for `models` (the dir's
         // files of the guest's models, decoded), which are after the ROM with the head (`head`) named as `heads` has
-        // the slot's. A model several files share is stored once a slot. `dirs` the tables, from the file system's
-        // start `fs`.
+        // the slot's, and its body as `bodies` has it. A model several files share is stored once a slot. `dirs` the
+        // tables, from the file system's start `fs`.
         void slot_dirs(std::vector<uint8_t>& rom, uint32_t fs, size_t tables, size_t at,
             const std::vector<std::pair<uint32_t, const std::vector<uint8_t>*>>& models, const char* head,
-            const Heads& heads, uint32_t (&dirs)[SLOTS], const char* name) {
+            const Heads& heads, uint32_t (&dirs)[SLOTS], const char* name, const Bodies& bodies = {}) {
             const uint32_t count = be32(rom, at);
             const size_t table_size = (4 + 4 * (size_t)count + 15) & ~(size_t)15;
             for (int s = 0; s < SLOTS; s++) {
@@ -1275,24 +1321,37 @@ namespace {
                     put_be32(rom, table + 4 + 4 * f, (uint32_t)(at + be32(rom, at + 4 + 4 * f) - table));
                 }
                 dirs[s] = (uint32_t)(table - fs);
-                if (strcmp(head, heads[s]) == 0) {
-                    continue;
-                }
-                std::vector<std::pair<const std::vector<uint8_t>*, uint32_t>> stored;
+                struct Stored { const std::vector<uint8_t>* model; std::string body; uint32_t offset; };
+                std::vector<Stored> stored;
                 for (const auto& [file, model] : models) {
-                    auto same = std::find_if(stored.begin(), stored.end(), [&](const auto& m) { return m.first == model; });
+                    const std::string to = bodies ? bodies(s, file) : std::string();
+                    auto same = std::find_if(stored.begin(), stored.end(),
+                        [&](const Stored& m) { return m.model == model && m.body == to; });
                     if (same == stored.end()) {
-                        const std::vector<uint8_t> named = renamed(*model, head, heads[s]);
+                        std::vector<uint8_t> named;
+                        auto rename = [&](const std::string& from, const std::string& as, const char* what) {
+                            if (from == as || as.empty()) {
+                                return;
+                            }
+                            std::vector<uint8_t> out = renamed(named.empty() ? *model : named, from, as);
+                            if (out.empty()) {
+                                fprintf(stderr, "[combined] %s's model in dir file 0x%X has no %s %s to name %s: in"
+                                    " that slot a minigame may not find it\n", name, file, what,
+                                    from.empty() ? "(none)" : from.c_str(), as.c_str());
+                                return;
+                            }
+                            named = std::move(out);
+                        };
+                        rename(head, heads[s], "head");
+                        rename(to.empty() ? std::string() : body_name(*model), to, "body");
                         if (named.empty()) {
-                            fprintf(stderr, "[combined] %s's model in dir file 0x%X has no head %s to name %s: in that"
-                                " slot a minigame may not find it\n", name, file, head, heads[s]);
                             continue;
                         }
                         rom.resize((rom.size() + 15) & ~(size_t)15);
-                        same = stored.insert(stored.end(), { model, (uint32_t)(rom.size() - table) });
+                        same = stored.insert(stored.end(), { model, to, (uint32_t)(rom.size() - table) });
                         rom.insert(rom.end(), named.begin(), named.end());
                     }
-                    put_be32(rom, table + 4 + 4 * file, same->second);
+                    put_be32(rom, table + 4 + 4 * file, same->offset);
                 }
             }
             rom.resize((rom.size() + 15) & ~(size_t)15);
@@ -2625,6 +2684,7 @@ namespace {
         constexpr int ROW_SIZE = 0x14, DIR = 0x04, SCALE = 0x10;
         constexpr uint32_t DIR_FILES = 163;
         constexpr uint16_t HIGH = 0x9E, LOW = 0x9F;
+        constexpr int SLOT_DIRS[SLOTS] = { 1, 2, 6, 3, 4, 5 }; // each slot's character's dir: Mario's to DK's
 
         // MP1's status box (its scenes' and its board's, func_80053D88) shows the face the table at 0x800C5680 names by
         // the player's character: dir 0x0A's 0x37-0x3C, Mario's to DK's.
@@ -2835,6 +2895,18 @@ namespace {
         // MP1's ROM as it is loaded: their dirs after it. COMBINED_GUEST_DIRS as MP2's: 0 none, else the models.
         void append_dirs(std::vector<uint8_t>& rom) {
             const int what = (int)env_or("COMBINED_GUEST_DIRS", 3);
+            // Each slot's character's body in its own high and low models (Wario's and DK's differ between the two),
+            // read before the ROM grows.
+            std::string bodies[SLOTS][2];
+            for (int s = 0; s < SLOTS; s++) {
+                for (int i = 0; i < 2; i++) {
+                    bodies[s][i] = guest_dirs::body_name(guest_dirs::uncompressed(
+                        guest_dirs::file_bytes(rom, MP1_FS, SLOT_DIRS[s], i == 0 ? HIGH : LOW)));
+                }
+            }
+            const guest_dirs::Bodies body = [&](int slot, uint32_t file) {
+                return file == HIGH ? bodies[slot][0] : file == LOW ? bodies[slot][1] : std::string();
+            };
             for (Guest& g : guests) {
                 std::fill(std::begin(g.dirs), std::end(g.dirs), 0);
                 if ((what & 2) == 0) {
@@ -2859,7 +2931,8 @@ namespace {
                     guest_dirs::put_be32(rom, at + 4 + 4 * file, (uint32_t)(rom.size() - at));
                     rom.insert(rom.end(), bytes->begin(), bytes->end());
                 }
-                guest_dirs::slot_dirs(rom, MP1_FS, tables, at, models, g.head, guest_dirs::MP1_HEADS, g.dirs, g.name);
+                guest_dirs::slot_dirs(rom, MP1_FS, tables, at, models, g.head, guest_dirs::MP1_HEADS, g.dirs, g.name,
+                    body);
                 g.high_bytes.clear();
                 g.low_bytes.clear();
                 fprintf(stderr, "[combined] MP1: %s's dirs at ROM 0x%zX, 0x%zX bytes\n", g.name, tables,

@@ -10,3 +10,4 @@
 - On a Mario Party 1 board, Daisy and Waluigi have their own faces in the status boxes of its Chance Time, Bowser, Boo and Koopa scenes, not their stand-ins' (Daisy showed Yoshi's).
 - In Mario Party 1's Chance Time, Daisy's and Waluigi's blocks show their own icons, Daisy's orange and Waluigi's violet, not their stand-ins' (Daisy showed Yoshi's, Waluigi Luigi's).
 - On Western Land, Pirate Land and Horror Land, the players cry out, cheer and jump in their own voices where Mario Party 2 has them do so: hit by the train or a cannon and landing back on the start, jumping onto and off the train's car and Sushi, at the Hootenanny, and as Mr. I lifts them off.
+- Mario Party 1's Grab Bag no longer crashes as it starts with Daisy or Waluigi in it: their bags hang on their backs in whatever character's place they play.
