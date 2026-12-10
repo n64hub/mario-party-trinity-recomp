@@ -13,14 +13,17 @@
 // offsets each board's entry below gives (the same ones Party Planner 64 reads), and handed to the patches by
 // combined_board_info.
 //
-// The guest boards' music and the sound effects their events play are MP2's, merged into MP3's banks at the ROM's load
-// (merge_sfx: only the effects guest_sounds lists, for the room MP3's audio heap has; combined_board_sound gives an
-// event MP3's number for MP2's effect).
+// The guest boards' music (each board's own game's song, MP2's or MP1's: merge_music) and the sound effects their
+// events play (MP2's) are merged into MP3's banks at the ROM's load (merge_sfx: only the effects guest_sounds lists,
+// for the room MP3's audio heap has; combined_board_sound gives an event MP3's number for MP2's effect).
 //
 //   COMBINED_BOARD   a guest board for every new party, for a test: its name (mp2-western-land,
 //                    mp1-dk-jungle-adventure, mp1-peachs-birthday-cake, mp1-yoshis-tropical-island,
-//                    mp2-pirate-land) or its number (1 to 5); a party resumed from a save plays the board it
-//                    saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
+//                    mp2-pirate-land, mp1-warios-battle-canyon, mp2-space-land, mp2-mystery-land,
+//                    mp2-horror-land, mp1-luigis-engine-room, mp1-bowsers-magma-mountain,
+//                    mp1-marios-rainbow-castle, mp1-eternal-star, mp2-bowser-land) or its number (1 to 14); a party
+//                    resumed from a save
+//                    plays the board it saved (mp3-patches/boards.c's GUEST_SAVE_BYTE)
 //   COMBINED_BOARD_START  and a space of it (0x5E), for a test: every player starts the party one space before
 //   COMBINED_BOARD_KEY    and with a Skeleton Key
 //   COMBINED_BOARD_COINS  and with 40 coins
@@ -32,6 +35,8 @@
 //   COMBINED_BOARD_BONUS  and MP3's Bonus on, so the board's hidden blocks are there
 //   COMBINED_BOARD_TOADS  and on an MP2 board, Bowser's Multiplying Toads' fake Toad at the start's Star place (with
 //                         COMBINED_BOARD_START there), the Star at the next place in the order
+//   COMBINED_BOARD_NIGHT  and on Horror Land, the party started at night (its day's two rounds past)
+//   COMBINED_BOARD_PARADE and on Bowser Land, Bowser's Parade at the first round's start (not the fifth's)
 //   COMBINED_MP1_OPTIONS, COMBINED_EVENT_BLOCK, COMBINED_MP1_BLOCK  an MP1 board's party options (mp1_options)
 
 #include <algorithm>
@@ -99,7 +104,7 @@ namespace {
         uint32_t boos_at, boo_count, banks_at, bank_coins_at, bank_count, shops_at, shop_count;
         // The overlay's routines for the events every board has.
         uint32_t star_fn, boo_fn, bank_fn, shop_fn;
-        uint16_t music;             // MP2's sequence (its overlay's HuAudSeqPlay), 0xFFFF none (MP1's are another kind)
+        uint16_t music;             // its game's song (its overlay's HuAudSeqPlay; MP1's, its song file's), 0xFFFF none
         // Its gates (Western Land's two), each its routine, the path it takes shut and the one through it open (MP2's
         // routine's own MBMoveNextMasuSet calls).
         uint32_t gate_fns[2];
@@ -119,22 +124,22 @@ namespace {
         { "mp1-dk-jungle-adventure", G_MP1, 0x2418A0, 0x800F65E0, 69, 0,
           { { 0x0BD0, 0x0BD8 }, { 0x0BEC, 0x0BF4 }, { 0x0C08, 0x0C10 }, { 0x0C24, 0x0C2C } },
           0x3320, 0x3330, 7, 0x33AC, 2, 0, 0, 0, 0, 0,
-          0x800F96A8, 0x800F9798, 0, 0, 0xFFFF,
+          0x800F96A8, 0x800F9798, 0, 0, 0x8,
           { 0, 0 }, { 0, 0 }, { 0, 0 } },
         // MP1's overlay after DK's. Its event tables: its spaces', its Koopa's and its Bowser's (its detour's). Its one star
         // is bought passing space 80, from Toad at 68 (where its routine turns the camera). It has no Boo, bank or shop.
         { "mp1-peachs-birthday-cake", G_MP1, 0x2455C0, 0x800F65E0, 70, 7,
           { { 0x06F4, 0x06FC }, { 0x0710, 0x0718 }, { 0x072C, 0x0734 }, { 0, 0 } },
           0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
-          0x800F76FC, 0, 0, 0, 0xFFFF,
+          0x800F76FC, 0, 0, 0, 0x9,
           { 0, 0 }, { 0, 0 }, { 0, 0 }, { 80 }, { 68 } },
-        // MP1's overlay 0x38. Its event tables: its spaces' and its Boo's (its Koopa's, a coin bonus, stays out, as
-        // DK's). Its star has two places, one on each island (its overlay sets their types itself; none in a list), each
+        // MP1's overlay 0x38. Its event tables: its spaces', its Koopa's and its Boo's (Bowser's is at its islands'
+        // places, its spaces'). Its star has two places, one on each island (its overlay sets their types itself; none in a list), each
         // with Toad's or Bowser's stand beside it (D_800F8058). Its Boo stands where its overlay draws it (an immediate).
         { "mp1-yoshis-tropical-island", G_MP1, 0x246DF0, 0x800F65E0, 71, 18,
-          { { 0x078C, 0x0794 }, { 0x07C4, 0x07CC }, { 0, 0 }, { 0, 0 } },
+          { { 0x078C, 0x0794 }, { 0x07A8, 0x07B0 }, { 0x07C4, 0x07CC }, { 0, 0 } },
           0, 0x1A78, 2, 0x0C1A, 1, 0, 0, 0, 0, 0,
-          0, 0x800F7EF4, 0, 0, 0xFFFF,
+          0, 0x800F7EF4, 0, 0, 0xA,
           { 0, 0 }, { 0, 0 }, { 0, 0 }, { 74, 76 } },
         // MP2's overlay 0x41. Its event tables: its spaces', its own events' and its Boo's. Its gates, as Western Land's.
         { "mp2-pirate-land", G_MP2, 0x2B10C0, 0x80102800, 65, 10,
@@ -142,6 +147,79 @@ namespace {
           0xE294, 0xE2A4, 7, 0xE364, 1, 0xE484, 0xE368, 2, 0xE488, 1,
           0x80107574, 0x8010A1B0, 0x80107DB4, 0x80108298, 9,
           { 0x80106C40, 0x80106F38 }, { 0x02, 0x04 }, { 0x0C, 0x08 } },
+        // MP1's overlay 0x39. Its event tables: its spaces', its Koopa's and its Boo's. Its star's seven places
+        // (D_800F9820) and their Toads (D_800F9830) are listed; its Boo stands at D_800F9870.
+        { "mp1-warios-battle-canyon", G_MP1, 0x248F00, 0x800F65E0, 72, 27,
+          { { 0x0BE4, 0x0BEC }, { 0x0C00, 0x0C08 }, { 0x0C1C, 0x0C24 }, { 0, 0 } },
+          0x3240, 0x3250, 7, 0x3290, 1, 0, 0, 0, 0, 0,
+          0x800F9664, 0x800F93C8, 0, 0, 0xB,
+          { 0, 0 }, { 0, 0 }, { 0, 0 } },
+        // MP2's overlay 0x45. Its event tables: its spaces', its own events' and its Boos'. Its Boos, banks and shop
+        // stand at the places its overlay draws them (D_80110E18, D_80110F38, D_80110F3C).
+        { "mp2-space-land", G_MP2, 0x2E0F30, 0x80102800, 67, 24,
+          { { 0x34D4, 0x34DC }, { 0x34E0, 0x34E8 }, { 0x34EC, 0x34F4 }, { 0, 0 } },
+          0xE534, 0xE544, 7, 0xE618, 2, 0xE738, 0xE61C, 2, 0xE73C, 1,
+          0x80107AE0, 0x8010A724, 0x80108320, 0x8010880C, 0xA,
+          { 0x80106EC8, 0x801072D8 }, { 0x05, 0x13 }, { 0x0B, 0x10 } },
+        // MP2's overlay after Space Land's. Its event tables: its spaces', its own events' and its Boo's. Its Boo, banks
+        // and shop stand at the places its overlay draws them. Its gates (spaces 107 and 110) open with a Skeleton Key.
+        { "mp2-mystery-land", G_MP2, 0x2F7100, 0x80102800, 68, 30,
+          { { 0x3484, 0x348C }, { 0x3490, 0x3498 }, { 0x349C, 0x34A4 }, { 0, 0 } },
+          0xE1B4, 0xE1C4, 7, 0xE28C, 1, 0xE3AC, 0xE290, 2, 0xE3B0, 1,
+          0x80107930, 0x8010A56C, 0x80108170, 0x80108654, 0xC,
+          { 0x80106EC0, 0x801071B8 }, { 0x0A, 0x0C }, { 0x04, 0x06 } },
+        // MP2's overlay 0x43. Its event tables: its spaces', its own events', its day's (the Boo's places then) and
+        // one of its night's two (the Boo's; the other, the night's dance, is its own code's: mp3-patches/boards.c).
+        // Its Boo stands at its day's places (its night's are boards.c's), its banks and shop where its overlay draws
+        // them. Its background is its day's (16; its night's, 21, is boards.c's). Its gates (spaces 3 and 20) open
+        // with a Skeleton Key.
+        { "mp2-horror-land", G_MP2, 0x2C7CF0, 0x80102800, 66, 16,
+          { { 0x3854, 0x385C }, { 0x3860, 0x3868 }, { 0x3884, 0x388C }, { 0x3898, 0x38A0 } },
+          0x11308, 0x11318, 7, 0x11544, 2, 0x11510, 0x113F4, 2, 0x11514, 1,
+          0x80107EFC, 0x8010FDE0, 0x8010873C, 0x80108C28, 0xB,
+          { 0x801072C0, 0x801075B8 }, { 0x05, 0x0E }, { 0x04, 0x0D } },
+        // MP1's overlay 0x3A. Its event tables: its spaces', its Koopa's (a coin bonus, which stays out, as DK's), its
+        // Boo's and its Bowser's. Its Boo stands where its overlay draws it (D_800F9610). It has no bank or shop.
+        { "mp1-luigis-engine-room", G_MP1, 0x24C390, 0x800F65E0, 73, 39,
+          { { 0x0BDC, 0x0BE4 }, { 0x0BF8, 0x0C00 }, { 0x0C14, 0x0C1C }, { 0x0C30, 0x0C38 } },
+          0x2F60, 0x2F70, 7, 0x3030, 1, 0, 0, 0, 0, 0,
+          0x800F8DA4, 0x800F8ADC, 0, 0, 0xC,
+          { 0, 0 }, { 0, 0 }, { 0, 0 } },
+        // MP1's overlay 0x3C. Its event tables: its spaces' (with its turn's two, the eruption's countdown, which
+        // mp3-patches/boards.c does at the turn's start), its Koopa's and its Boo's. Its star's seven places
+        // (D_800F8878) and their Toads (D_800F8888) are listed; its Boo stands at its Boo event's space (D_800F9150's
+        // first). It has no bank or shop.
+        { "mp1-bowsers-magma-mountain", G_MP1, 0x2518D0, 0x800F65E0, 75, 56,
+          { { 0x0AB0, 0x0AB8 }, { 0x0ACC, 0x0AD4 }, { 0x0AE8, 0x0AF0 }, { 0, 0 } },
+          0x2298, 0x22A8, 7, 0x2B70, 1, 0, 0, 0, 0, 0,
+          0x800F84FC, 0x800F84C8, 0, 0, 0xE,
+          { 0, 0 }, { 0, 0 }, { 0, 0 } },
+        // MP1's overlay 0x3B. Its event tables: its spaces', its Koopa's and its Boo's. Its one star is at the castle's
+        // top (space 60, where its spaces' table runs its routine), with Toad's or Bowser's stand beside it (space 2).
+        // Its Boo stands where its overlay draws it (D_800F7FA8). It has no bank or shop, as no MP1 board has.
+        { "mp1-marios-rainbow-castle", G_MP1, 0x24FA80, 0x800F65E0, 74, 47,
+          { { 0x0690, 0x0698 }, { 0x06AC, 0x06B4 }, { 0x06C8, 0x06D0 }, { 0, 0 } },
+          0, 0, 1, 0x19C8, 1, 0, 0, 0, 0, 0,
+          0, 0x800F7E60, 0, 0, 0xD,
+          { 0, 0 }, { 0, 0 }, { 0, 0 }, { 60 }, { 2 } },
+        // MP1's overlay 0x3D. Its event tables: its spaces' and its Boo's. Its seven Stars are its own, each at a star
+        // space with its keeper (mp3-patches/boards.c's), so MP3's one star place is the first keeper's (space 0x55, the
+        // keeper at space 1), its figure hidden. Its Boo stands where its overlay draws it (D_800F8C34). It has no
+        // Koopa, bank or shop.
+        { "mp1-eternal-star", G_MP1, 0x254450, 0x800F65E0, 76, 68,
+          { { 0x09AC, 0x09B4 }, { 0x09C8, 0x09D0 }, { 0, 0 }, { 0, 0 } },
+          0, 0, 1, 0x2654, 1, 0, 0, 0, 0, 0,
+          0, 0x800F89FC, 0, 0, 0xF,
+          { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0x55 }, { 1 } },
+        // MP2's overlay 0x49. Its event tables: its spaces', its own events' (the offices, the Bowser Bank, Bowser's
+        // Item Shop, the show and the ? spaces' pipes, mp3-patches/boards.c's) and its round start's (the parade's,
+        // boards.c's from MP3's round start). Its Boo stands at its two places, its regular shop (space 140) is MP3's;
+        // the Bowser Bank is its own, so MP3's bank is not used. Its gates (spaces 3 and 16) open with a Skeleton Key.
+        { "mp2-bowser-land", G_MP2, 0x30CCB0, 0x80102800, 69, 37,
+          { { 0x381C, 0x3824 }, { 0x3828, 0x3830 }, { 0x3834, 0x383C }, { 0, 0 } },
+          0x10458, 0x10468, 7, 0x10518, 2, 0, 0, 0, 0x1063C, 1,
+          0x80107E10, 0x8010ABC0, 0, 0x80108CA8, 0xD,
+          { 0x8010744C, 0x80107744 }, { 0x03, 0x10 }, { 0x05, 0x11 } },
     };
     constexpr int board_count = sizeof(boards) / sizeof(boards[0]);
 
@@ -341,13 +419,21 @@ namespace {
     };
 
     // A path's end joining another (MP2's and MP1's, 9 words): li a0,-1; li a1,path; jal (next space); li a2,index |
-    // move a2,zero.
+    // move a2,zero. MP1 has it with the current player's index in a0 too (jal, nop, sll, sra for li a0,-1: Wario's
+    // Battle Canyon's), three words longer.
     bool is_merge(const Guest& g, uint32_t at, int16_t& path, int16_t& index) {
         auto word = [&](uint32_t a) { return ::word(g, a); };
-        const uint32_t a1 = word(at + 0x0C), a2 = word(at + 0x14);
-        if (word(at) != 0x27BDFFE8 || word(at + 0x04) != 0xAFBF0010 || word(at + 0x08) != 0x2404FFFF ||
-            (word(at + 0x10) >> 26) != 3 || word(at + 0x18) != 0x8FBF0010 || word(at + 0x1C) != 0x03E00008 ||
-            word(at + 0x20) != 0x27BD0018) {
+        if (word(at) != 0x27BDFFE8 || word(at + 0x04) != 0xAFBF0010) return false;
+        uint32_t rest = at; // the words after a0's, less 0x0C
+        if ((word(at + 0x08) >> 26) == 3 && word(at + 0x0C) == 0 && word(at + 0x10) == 0x00021400 &&
+            word(at + 0x14) == 0x00022403) {
+            rest = at + 0x0C;
+        } else if (word(at + 0x08) != 0x2404FFFF) {
+            return false;
+        }
+        const uint32_t a1 = word(rest + 0x0C), a2 = word(rest + 0x14);
+        if ((word(rest + 0x10) >> 26) != 3 || word(rest + 0x18) != 0x8FBF0010 || word(rest + 0x1C) != 0x03E00008 ||
+            word(rest + 0x20) != 0x27BD0018) {
             return false;
         }
         if ((a1 >> 16) == 0x2405) path = (int16_t)(a1 & 0xFFFF);
@@ -359,15 +445,17 @@ namespace {
         return true;
     }
 
-    // A fork (MP2's): the player's choice of two paths, li a1,left at +0xE8, li a1,right at +0xEC, before the jal.
+    // A fork: the player's choice of two paths, li a1,left and li a1,right before the jal that sets the next path: MP2's
+    // at +0xE8 and +0xEC; MP1's (Mario's Rainbow Castle's) at +0xD8 and +0xDC, the first in a j's delay slot.
     bool is_split(const Guest& g, uint32_t at, int16_t& left, int16_t& right) {
         auto word = [&](uint32_t a) { return ::word(g, a); };
-        if (g.game != combined_roms::MP2) return false; // MP1's are of another shape, read when a board of it has one
-        const uint32_t l = word(at + 0xE8), r = word(at + 0xEC);
+        const uint32_t pick = g.game == combined_roms::MP2 ? 0xE8 : 0xD8;
+        const uint32_t l = word(at + pick), r = word(at + pick + 4);
         if (word(at) != 0x27BDFFD8 || word(at + 0x14) != 0x2404FFFF || word(at + 0x18) != 0x2405FFFF ||
-            (l >> 16) != 0x2405 || (r >> 16) != 0x2405 || (word(at + 0xF0) >> 26) != 3) {
+            (l >> 16) != 0x2405 || (r >> 16) != 0x2405 || (word(at + pick + 8) >> 26) != 3) {
             return false;
         }
+        if (g.game != combined_roms::MP2 && (word(at + pick - 4) >> 26) != 2) return false;
         left = (int16_t)(l & 0xFFFF);
         right = (int16_t)(r & 0xFFFF);
         return true;
@@ -437,13 +525,13 @@ namespace {
     // The music. MP3's sequence player reads its songs from one music bank (MBF0, at MP3_MBF0): a table of songs, each
     // its MIDI and which of the bank file's instrument banks it plays with, then the bank file (B1, libaudio's
     // ALBankFile, offsets from its start) and the wave table its samples are in (in ROM, read as they play). Its table and
-    // bank file are read once, at MP3's boot. So the guest boards' songs are made MP3's own here, before that: MP3's bank
+    // bank file are read once, as MP3 boots, and a song past the count it read then is never played (its play
+    // returns -1). So the guest boards' songs are made MP3's own here, before that (combined_boards_map): MP3's bank
     // is remade in its place with each guest board's song added after MP3's (guest_songs), and a bank file of MP3's
     // instrument banks and the ones those songs play with. A guest song's MIDI and samples stay in the guest's ROM, at
     // offsets from MP3's bank and wave table; what no longer fits in place (the bank file, and the MIDIs the longer
     // table covers) goes past the end of the cartridge space.
     constexpr uint32_t MP3_MBF0 = 0x01881C40, MP2_MBF0 = 0x01750450;
-    constexpr gpr MP3_MUSIC_STATE = (gpr)(int32_t)0x800A97B8; // the sequence player's state, once MP3 has read its bank
     int16_t guest_songs[16]; // MP3's song of each board's (boards[]), -1 without
 
     uint32_t get32(const std::vector<uint8_t>& v, uint32_t at) {
@@ -514,45 +602,101 @@ namespace {
         }
     };
 
+    // A guest's songs, each as MP3's table has it: its first 8 bytes (its volume at 1, its instrument bank at 2, its bank
+    // file at 3), its MIDI's place in the merged ROM and its size; and the bank file and wave table they play with.
+    // MP2's are its music bank's (MBF0, laid out as MP3's). MP1's are its song file's (S2, at MP1_S2): "S2", the song
+    // count, each song's MIDI's offset and size (from the file's start), then a 16-byte record each: its instrument
+    // bank, its volume, and the offsets of the bank file and wave table it plays with. Its MIDIs are libaudio's
+    // compressed ones and its bank file an ALBankFile, as MP3's; its song records leave out MP3's 7 at 4, which every
+    // MP3 song has.
+    constexpr uint32_t MP1_S2 = 0x015396A0;
+    struct GuestMusic {
+        uint32_t b1 = 0, tbl = 0, count = 0; // b1 0: none
+        struct Song { uint8_t head[8]; uint32_t midi, size; };
+        std::vector<Song> songs;
+    };
+
+    GuestMusic guest_music(const std::vector<uint8_t>& rom, int game) {
+        GuestMusic m;
+        if (guests[game].rom.empty()) return m;
+        const uint32_t at = guests[game].base + (game == G_MP2 ? MP2_MBF0 : MP1_S2);
+        if (game == G_MP2) {
+            if (get32(rom, at) != 0x4D424630) return m; // "MBF0"
+            const uint32_t count = get32(rom, at + 4), files = at + 0x40 + 16 * count;
+            for (uint32_t i = 0; i < count; i++) {
+                const uint32_t e = at + 0x40 + 16 * i;
+                if (rom[e + 3] != 0) return m; // one bank file, as MP3's
+                GuestMusic::Song s;
+                std::memcpy(s.head, rom.data() + e, 8);
+                s.midi = at + get32(rom, e + 8);
+                s.size = get32(rom, e + 12);
+                m.songs.push_back(s);
+            }
+            m.b1 = at + get32(rom, files);
+            m.tbl = at + get32(rom, files + 8);
+        } else {
+            if (rom[at] != 'S' || rom[at + 1] != '2') return m;
+            const uint32_t count = (rom[at + 2] << 8) | rom[at + 3], records = at + 4 + 8 * count;
+            for (uint32_t i = 0; i < count; i++) {
+                const uint32_t r = records + 16 * i;
+                const uint32_t b1 = at + get32(rom, r + 4), tbl = at + get32(rom, r + 12);
+                if (i == 0) { m.b1 = b1; m.tbl = tbl; }
+                if (b1 != m.b1 || tbl != m.tbl) { m.b1 = 0; return m; } // one bank file, as MP3's
+                GuestMusic::Song s{ { 0, rom[r + 1], rom[r], 0, 7, 0, 0, 0 }, at + get32(rom, at + 4 + 8 * i),
+                    get32(rom, at + 8 + 8 * i) };
+                m.songs.push_back(s);
+            }
+        }
+        if ((get32(rom, m.b1) >> 16) != 0x4231) m.b1 = 0; // "B1"
+        return m;
+    }
+
     void merge_music(std::vector<uint8_t>& rom) {
         for (auto& song : guest_songs) song = -1;
-        if (guests[G_MP2].rom.empty()) return;
-        const uint32_t host = MP3_MBF0, guest = guests[G_MP2].base + MP2_MBF0;
-        if (get32(rom, host) != 0x4D424630 || get32(rom, guest) != 0x4D424630) { // "MBF0"
-            fprintf(stderr, "[combined] boards: no music bank where MP3's or MP2's should be, MP3's songs alone\n");
+        if (guests[G_MP2].rom.empty() && guests[G_MP1].rom.empty()) return;
+        const uint32_t host = MP3_MBF0;
+        if (get32(rom, host) != 0x4D424630) { // "MBF0"
+            fprintf(stderr, "[combined] boards: no music bank where MP3's should be, MP3's songs alone\n");
             return;
         }
-        const uint32_t host_count = get32(rom, host + 4), guest_count = get32(rom, guest + 4);
+        GuestMusic music[2] = { guest_music(rom, G_MP2), guest_music(rom, G_MP1) };
+        for (int g = 0; g < 2; g++) {
+            if (!guests[g].rom.empty() && music[g].b1 == 0) {
+                fprintf(stderr, "[combined] boards: no music where %s's should be, its boards play MP3's song\n", guests[g].name);
+            }
+        }
+        const uint32_t host_count = get32(rom, host + 4);
         auto entry = [&](uint32_t bank, uint32_t i) { return bank + 0x40 + 16 * i; };
-        for (uint32_t i = 0; i < host_count; i++) if (rom[entry(host, i) + 3] != 0) return; // one bank file each, as both have
-        for (uint32_t i = 0; i < guest_count; i++) if (rom[entry(guest, i) + 3] != 0) return;
-        const uint32_t host_files = entry(host, host_count), guest_files = entry(guest, guest_count);
+        for (uint32_t i = 0; i < host_count; i++) if (rom[entry(host, i) + 3] != 0) return; // one bank file, as MP2's
+        const uint32_t host_files = entry(host, host_count);
         const uint32_t host_b1 = host + get32(rom, host_files), host_tbl = host + get32(rom, host_files + 8);
         const uint32_t host_b1_size = get32(rom, host_files + 4), host_tbl_size = get32(rom, host_files + 12);
-        const uint32_t guest_b1 = guest + get32(rom, guest_files), guest_tbl = guest + get32(rom, guest_files + 8);
 
-        // The songs added, each board's once, and the guest's instrument banks they play with.
-        std::vector<uint32_t> songs, banks;
+        // The songs added, each board's once, and the guests' instrument banks they play with (game, bank).
+        std::vector<std::pair<int, uint32_t>> songs, banks;
         for (int i = 0; i < board_count; i++) {
-            const uint32_t song = boards[i].music;
-            if (boards[i].game != G_MP2 || song >= guest_count) continue;
+            const GuestMusic& m = music[boards[i].game];
+            const std::pair<int, uint32_t> song{ boards[i].game, boards[i].music };
+            if (m.b1 == 0 || song.second >= m.songs.size()) continue;
             auto at = std::find(songs.begin(), songs.end(), song);
             if (at == songs.end()) at = songs.insert(songs.end(), song);
             guest_songs[i] = (int16_t)(host_count + (at - songs.begin()));
-            const uint32_t bank = rom[entry(guest, song) + 2];
+            const std::pair<int, uint32_t> bank{ song.first, m.songs[song.second].head[2] };
             if (std::find(banks.begin(), banks.end(), bank) == banks.end()) banks.push_back(bank);
         }
         if (songs.empty()) return;
 
-        // The new bank file: MP3's banks, then the guest's, past the end of the cartridge space.
+        // The new bank file: MP3's banks, then the guests', past the end of the cartridge space.
         const uint32_t host_banks = get32(rom, host_b1) & 0xFFFF;
         std::vector<uint8_t> b1(4 + 4 * (host_banks + banks.size()), 0);
         put32(b1, 0, 0x42310000 | (uint32_t)(host_banks + banks.size()));
         BankCopy host_copy{ rom, host_b1, 0, b1, {} };
         for (uint32_t i = 0; i < host_banks; i++) put32(b1, 4 + 4 * i, host_copy.bank(get32(rom, host_b1 + 4 + 4 * i)));
-        BankCopy guest_copy{ rom, guest_b1, guest_tbl - host_tbl, b1, {} };
+        BankCopy guest_copy[2] = { { rom, music[0].b1, music[0].tbl - host_tbl, b1, {} },
+                                   { rom, music[1].b1, music[1].tbl - host_tbl, b1, {} } };
         for (size_t i = 0; i < banks.size(); i++) {
-            put32(b1, 4 + 4 * (host_banks + i), guest_copy.bank(get32(rom, guest_b1 + 4 + 4 * banks[i])));
+            const auto [game, bank] = banks[i];
+            put32(b1, 4 + 4 * (host_banks + i), guest_copy[game].bank(get32(rom, music[game].b1 + 4 + 4 * bank)));
         }
 
         // The table, longer by the songs added: MP3's MIDIs it would cover go past the end too.
@@ -576,9 +720,12 @@ namespace {
         }
         for (size_t i = 0; i < songs.size(); i++) {
             const uint32_t at = 0x40 + 16 * (host_count + i);
-            std::memcpy(table.data() + at, rom.data() + entry(guest, songs[i]), 16);
-            table[at + 2] = (uint8_t)(host_banks + (std::find(banks.begin(), banks.end(), rom[entry(guest, songs[i]) + 2]) - banks.begin()));
-            put32(table, at + 8, guest + get32(rom, entry(guest, songs[i]) + 8) - host);
+            const GuestMusic::Song& song = music[songs[i].first].songs[songs[i].second];
+            std::memcpy(table.data() + at, song.head, 8);
+            const std::pair<int, uint32_t> bank{ songs[i].first, song.head[2] };
+            table[at + 2] = (uint8_t)(host_banks + (std::find(banks.begin(), banks.end(), bank) - banks.begin()));
+            put32(table, at + 8, song.midi - host);
+            put32(table, at + 12, song.size);
         }
         const uint32_t b1_at = past;
         put32(table, new_end - host - 16, b1_at - host);
@@ -595,7 +742,7 @@ namespace {
         for (const auto& [at, midi] : moved) std::memcpy(rom.data() + at, midi.data(), midi.size());
         std::memcpy(rom.data() + b1_at, b1.data(), b1.size());
         std::memcpy(rom.data() + host, table.data(), table.size());
-        fprintf(stderr, "[combined] boards: MP3's music with %zu of MP2's songs (%zu instrument banks, %zu MIDIs moved): "
+        fprintf(stderr, "[combined] boards: MP3's music with %zu of the guests' songs (%zu instrument banks, %zu MIDIs moved): "
             "a bank file of %zu bytes (MP3's %u)\n", songs.size(), banks.size(), moved.size(), b1.size(), host_b1_size);
     }
 
@@ -606,11 +753,12 @@ namespace {
     // offset in the bank's wave section, in ROM, read as they play. Its effects section starts with an offset per
     // effect, then their records (a count of layers at 0 and, from 8, each layer's 8 bytes: a word and its script's
     // offset at 4) and scripts, bytecode whose 0x92 and 0x93 name a sound and 0x83 and 0x84 jump and call (relative
-    // to the instruction). Both sections are read into MP3's audio heap when it boots, after this, and the heap has
-    // little room left then (0x2BD0 bytes of 0x80000), far from enough for all of MP2's. So the MP2 effects the guest
-    // boards' events play (guest_sounds) are made MP3's here: both sections are remade past the end of the cartridge
-    // space with them after MP3's, each with only the script it runs and the sounds those name, its waves read from
-    // MP2's wave section. An event plays guest_sounds[i] as MP3's effect sfx_base + i (combined_board_sound).
+    // to the instruction). Both sections are read into MP3's audio heap when it boots, after this. MP3's heap had little
+    // room left then (0x2BD0 bytes of 0x80000), far from enough for all of MP2's, and the merge is sized for that
+    // (mp3-patches/boards.c now gives the heap 1 MB). So the MP2 effects the guest boards' events play (guest_sounds)
+    // are made MP3's here: both sections are remade past the end of the cartridge space with them after MP3's, each
+    // with only the script it runs and the sounds those name, its waves read from MP2's wave section. An event plays
+    // guest_sounds[i] as MP3's effect sfx_base + i (combined_board_sound).
     constexpr uint32_t MP3_SBF0 = 0x01A56870, MP2_SBF0 = 0x0190A090;
     constexpr uint32_t SFX_ROOM = 0x2000; // what the sections may grow by: the heap's room, less a margin
     constexpr uint16_t guest_sounds[] = {
@@ -618,6 +766,11 @@ namespace {
         0x120, 0xE6, 0xEB, // an MP2 board's voices: Toad's, the Koopa bank's and shop's, Boo's (boards.c's guest_voices)
         0x11E, 0x332, 0x36C, // Multiplying Toads: the fake Toad's offer, Bowser's word on it, the fake's smoke
         0x36D, 0x36E, 0x3AA, 0x3AB, 0x3AD, // Pirate Land: a Thwomp comes and goes, a cannon fires and hits, Sushi's splash
+        // Space Land: the countdown ticks and runs out; Bowser holds his fire, fires, laughs; the beam charges and
+        // fires; the police car's siren, the Snifit's chase
+        0x3BF, 0x3CB, 0x125, 0x123, 0x122, 0x3C0, 0x3C1, 0x3BA, 0x3B9,
+        // Mystery Land: a ? space's warp, the UFO's beam (the room holds no more: its coins' sound is left out)
+        0x3EE, 0x3F4,
     };
     constexpr int guest_sound_count = sizeof(guest_sounds) / sizeof(guest_sounds[0]);
     int sfx_base = -1; // MP3's effect of guest_sounds[0], -1 without
@@ -900,7 +1053,7 @@ namespace {
         if (g.rom.empty()) return;
         auto w = [&](uint32_t at) { return word(g, at); };
         // MP1's decoder's memory, as the recompiled code reads it (0x80000000 at its start; words in the host's order).
-        constexpr uint32_t K0 = 0x80000000, CODE = 0x80400000, OUT = 0x80500000, WORK = 0x80510000, STACK = 0x807FFF00;
+        constexpr uint32_t K0 = 0x80000000, CODE = 0x80400000, PIC = 0x80500000, WORK = 0x80510000, STACK = 0x807FFF00;
         std::vector<uint8_t> mem(0x800000, 0);
         auto call = [&](void (*fn)(uint8_t*, recomp_context*), uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3) {
             recomp_context ctx{};
@@ -938,13 +1091,13 @@ namespace {
             for (uint32_t t = 0; t < tiles; t++) {
                 const uint32_t at = dir + w(dir + 8 + 4 * t), size = w(dir + 12 + 4 * t) - w(dir + 8 + 4 * t);
                 std::vector<uint8_t> pixels(0x1800, 0);
-                if (size >= 0x40 && size < OUT - CODE && at + size <= g.rom.size() && w(at) == 0x48565120 && // "HVQ "
+                if (size >= 0x40 && size < PIC - CODE && at + size <= g.rom.size() && w(at) == 0x48565120 && // "HVQ "
                     (w(at + 16) >> 16) == 64 && (w(at + 16) & 0xFFFF) == 48) {
                     for (uint32_t k = 0; k < size; k++) mem[(CODE - K0 + k) ^ 3] = g.rom[at + k];
-                    call(mp1_func_8007F54C, CODE, OUT, 64, WORK);
+                    call(mp1_func_8007F54C, CODE, PIC, 64, WORK);
                     for (uint32_t k = 0; k < 64 * 48; k++) {
                         // MP1 leaves the alpha bit clear (its background is drawn opaque); MP3's is set.
-                        const uint16_t c = *(uint16_t*)&mem[(OUT - K0 + 2 * k) ^ 2] | 1;
+                        const uint16_t c = *(uint16_t*)&mem[(PIC - K0 + 2 * k) ^ 2] | 1;
                         pixels[2 * k] = (uint8_t)(c >> 8);
                         pixels[2 * k + 1] = (uint8_t)c;
                     }
@@ -979,8 +1132,8 @@ namespace {
     }
 }
 
-// Maps MP2's and MP1's ROMs into MP3's cartridge space (on MP3's game thread, with MP3's slot in place, before any
-// board). A game whose ROM isn't here has no boards to play; the other's still play.
+// Maps MP2's and MP1's ROMs into MP3's cartridge space (on MP3's game thread, with MP3's slot in place, as it boots:
+// combined_boards_map). A game whose ROM isn't here has no boards to play; the other's still play.
 void combined_boards_map_roms() {
     if (mapped) return;
     mapped = true;
@@ -1073,6 +1226,27 @@ int combined_boards_mp1_board(uint8_t* rdram) {
         if (std::strcmp(boards[id - 1].name, mp1_names[i]) == 0) return i;
     }
     return -1;
+}
+
+// The party's MP2 board, MP2's number (GwSystem's current_board_index: 0 Western Land, 1 Pirate Land, 2 Horror Land,
+// 3 Space Land, 4 Mystery Land, 5 Bowser Land), -1 for none.
+int combined_boards_mp2_board(uint8_t* rdram) {
+    static const char* const mp2_numbers[] = { "mp2-western-land", "mp2-pirate-land", "mp2-horror-land",
+        "mp2-space-land", "mp2-mystery-land", "mp2-bowser-land" };
+    const int id = party_board(rdram);
+    if (id == 0 || boards[id - 1].game != G_MP2) return -1;
+    for (int i = 0; i < (int)(sizeof(mp2_numbers) / sizeof(mp2_numbers[0])); i++) {
+        if (std::strcmp(boards[id - 1].name, mp2_numbers[i]) == 0) return i;
+    }
+    return -1;
+}
+
+// combined_boards_map(): combined_boards_map_roms, from MP3's boot (mp3-patches/boards.c), before its sound driver
+// reads the music bank's and the effects' headers: what it reads then, the count of songs among them, is all it plays.
+extern "C" void combined_boards_map(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    (void)ctx;
+    combined_boards_map_roms();
 }
 
 // combined_board_trace(what, a, b, c): one line of the guest board's events on stderr, with COMBINED_BOARD_TRACE.
@@ -1339,7 +1513,11 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     h(0x64C, g.game == combined_roms::MP1 ? 2 : 1);
     h(0x64E, (int16_t)(mp1_options(g.game == combined_roms::MP1) |
         (std::getenv("COMBINED_BOARD_BONUS") != nullptr ? 0x4000 : 0) | // a test's: MP3's Bonus on
-        (std::getenv("COMBINED_BOARD_TOADS") != nullptr ? 0x8000 : 0))); // and MP2's fake Toad
+        (std::getenv("COMBINED_BOARD_TOADS") != nullptr ? 0x8000 : 0) | // and MP2's fake Toad
+        // and Horror Land's night, or Bowser Land's parade at the first round (MP1's test bits share it, on an MP1
+        // board alone)
+        (g.game != combined_roms::MP1 && (std::getenv("COMBINED_BOARD_NIGHT") != nullptr ||
+            std::getenv("COMBINED_BOARD_PARADE") != nullptr) ? 0x2000 : 0)));
     MEM_W(0x650, out) = g.base;
     MEM_W(0x654, out) = g.base + g.models;
     fprintf(stderr, "[combined] boards: %s: %zu events (%d joins, %d forks, %d stars, %d Boos, %d banks, %d shops, %d gates, %d its own)\n",

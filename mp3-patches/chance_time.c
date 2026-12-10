@@ -2,7 +2,8 @@
 // space's (mp3-patches/boards.c), and Bowser's, with Bowser hosting, as his Bowser space sends it there. And MP2's
 // Bowser space scene (its overlay 0x53), an MP2 board's Bowser space's, the same way (guest_scene_play). tools/build.sh adds
 // this file to MP3's patches for the combined program only. MP1's own scenes, an MP1 board's Chance Time, Bowser space,
-// Boo and the Event Block's Koopa and Bowser, are played in MP1 the same way (combined_mp1_play).
+// Boo, the Event Block's Koopa and Bowser, Koopa at the start and Bowser's visits, are played in MP1 the same way
+// (combined_mp1_play). So is a guest board's party opening, its own game's (combined_guest_opening).
 //
 // MP3's screen fades out, src/combined.cpp plays the scene in MP2 as it plays MP2's minigames (MP3's players, coins and
 // Stars in, the one who landed as the one on the space), and what it moved comes back as each player's change of coins
@@ -30,16 +31,19 @@ s32 combined_bowser_space(s32 player, s16* changes);
 __asm__(".globl combined_bowser_space\n combined_bowser_space = 0x8F000F60\n");
 
 // And MP1's: its scene overlay (0x01 Chance Time, 0x46 the Bowser space, 0x65 Boo, 0x60 the Event Block's Koopa,
-// 0x45 its Bowser) played on the party's MP1 board, player as the one on the space, turns the party's (current turn <<
-// 8 | its turns). 0 if it was not played (MP1 not there, or not an MP1 board), else 0x100, with 0x200 if the Bowser space
-// went on to Bowser's Chance Time, and 0x400 with MP1's minigame number in the low byte if to his minigame. Coins and
-// Stars as Chance Time's.
+// 0x45 its Bowser, 0x5F Koopa at the start, 0x48, 0x49, 0x4F, 0x53, 0x54, 0x5B, 0x57 and 0x5D Bowser's visits, 0x59 and
+// 0x5A Bowser's Magma Mountain's roulettes, 0x5C and 0x5E Eternal Star's happening and star keeper) played on the
+// party's MP1 board, player as the one on the space, turns the party's (current turn << 8 | its turns) with the times
+// the start was passed << 16 (what Koopa's scene counts; a roulette fork's index for 0x5A). 0 if it was not played (MP1
+// not there, or not an MP1 board), else 0x100, with 0x200 if the Bowser space went on to Bowser's Chance Time, 0x400
+// with MP1's minigame number in the low byte if to his minigame, 0x800 if a roulette was won, and 0x1000 if the star
+// keeper was asked for the map. Coins and Stars as Chance Time's.
 s32 combined_mp1_scene(s32 scene, s32 player, s16* changes, s32 turns);
 __asm__(".globl combined_mp1_scene\n combined_mp1_scene = 0x8F000F64\n");
 
 // MP2's Chance Time (scene 0) or Bowser space (1), or MP1's scene overlay (scene 0x100 | it), for player holder,
-// Bowser's Chance Time if bowser, from a board process: what the native returned, 0 if it was not played, and nothing
-// changed.
+// Bowser's Chance Time if bowser (for MP1's, the times the start was passed), from a board process: what the native
+// returned, 0 if it was not played, and nothing changed.
 static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
     s16 changes[8];
     s32 played;
@@ -48,7 +52,8 @@ static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
     WipeCreateOut(0, 0x10);
     HuPrcSleep(0x11);
     if (scene & 0x100) {
-        played = combined_mp1_scene(scene & 0xFF, holder, changes, (GwSystem.current_turn << 8) | GwSystem.total_turns);
+        played = combined_mp1_scene(scene & 0xFF, holder, changes,
+                                    (bowser << 16) | (GwSystem.current_turn << 8) | GwSystem.total_turns);
     } else {
         played = scene ? combined_bowser_space(holder, changes) : combined_chance_time(holder, changes, bowser);
     }
@@ -78,5 +83,65 @@ s32 combined_mp2_bowser_space(s32 player) {
 // MP1's scene overlay for player, from a board process on an MP1 board: combined_mp1_scene's value.
 s32 combined_mp1_play(s32 overlay, s32 player) {
     return guest_scene_play(0x100 | overlay, player, 0);
+}
+
+// An MP2 board's party opening: MP2's own (its overlay 0x55: the land's story, the dice blocks for the turn order),
+// played in MP2. 0 if it was not played, else 0x100, with 0x2000 and the turn order in bits 16 + 2n (the MP3 player
+// now n-th). Its coins are left for MP3's opening to give: changes are 0.
+s32 combined_mp2_opening(s16* changes);
+__asm__(".globl combined_mp2_opening\n combined_mp2_opening = 0x8F000F70\n");
+
+// A guest board's party opening, its own game's (game 1 MP2's, 2 MP1's, as GuestBoard's): MP1's overlay 0x62 (the
+// board's logo, Koopa's welcome, the dice blocks for the turn order) or MP2's 0x55, from MP3's party opening's process
+// (mp3-patches/boards.c) with MP3's screen black, which it leaves black: MP3's players put in the turn order the guest's
+// dice picked, GwPlayer's entries swapped as MP3's own opening swaps them. 0 if it was not played, and nothing changed.
+s32 combined_guest_opening(s32 game) {
+    s16 changes[8];
+    s32 played, i, j, k, w, want, stars;
+    s32 at[4]; // MP3's index, before, of the player at each place
+    u32* a;
+    u32* b;
+    u32 t;
+
+    played = game == 2 ? combined_mp1_scene(0x62, 0, changes, (GwSystem.current_turn << 8) | GwSystem.total_turns)
+                       : combined_mp2_opening(changes);
+    if (!played) {
+        return 0;
+    }
+    for (i = 0; i < 4; i++) {
+        MBPlayerCoinAdd(i, changes[i]);
+        stars = GwPlayer[i].star + changes[4 + i];
+        GwPlayer[i].star = stars < 0 ? 0 : stars > 99 ? 99 : stars;
+    }
+    if (played & 0x2000) {
+        for (i = 0; i < 4; i++) {
+            at[i] = i;
+        }
+        for (j = 0; j < 4; j++) {
+            want = (played >> (16 + j * 2)) & 3;
+            for (k = j; k < 4 && at[k] != want; k++) {
+            }
+            if (k == 4 || k == j) {
+                continue;
+            }
+            // Swapped a word at a time: no memcpy here for the compiler to call.
+            a = (u32*)&GwPlayer[j];
+            b = (u32*)&GwPlayer[k];
+            for (w = 0; w < (s32)(sizeof(GwPlayer[0]) / 4); w++) {
+                t = a[w];
+                a[w] = b[w];
+                b[w] = t;
+            }
+            at[k] = at[j];
+            at[j] = want;
+        }
+    }
+    return played;
+}
+
+// The same, with the times the start was passed (MP1's boardWork[31], which Koopa's scene reads), or a roulette fork's
+// index (boardWork[0], which Bowser's Magma Mountain's roulette reads).
+s32 combined_mp1_play_passes(s32 overlay, s32 player, s32 passes) {
+    return guest_scene_play(0x100 | overlay, player, passes & 0x7FFF);
 }
 
