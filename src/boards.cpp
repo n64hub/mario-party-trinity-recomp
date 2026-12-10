@@ -678,7 +678,6 @@ namespace {
             const GuestMusic& m = music[boards[i].game];
             const std::pair<int, uint32_t> song{ boards[i].game, boards[i].music };
             if (m.b1 == 0 || song.second >= m.songs.size()) continue;
-            if (const char* only = std::getenv("COMBINED_TEST_MUSIC_ONLY"); only && atoi(only) != boards[i].game) continue; // TEMP
             auto at = std::find(songs.begin(), songs.end(), song);
             if (at == songs.end()) at = songs.insert(songs.end(), song);
             guest_songs[i] = (int16_t)(host_count + (at - songs.begin()));
@@ -754,11 +753,12 @@ namespace {
     // offset in the bank's wave section, in ROM, read as they play. Its effects section starts with an offset per
     // effect, then their records (a count of layers at 0 and, from 8, each layer's 8 bytes: a word and its script's
     // offset at 4) and scripts, bytecode whose 0x92 and 0x93 name a sound and 0x83 and 0x84 jump and call (relative
-    // to the instruction). Both sections are read into MP3's audio heap when it boots, after this, and the heap has
-    // little room left then (0x2BD0 bytes of 0x80000), far from enough for all of MP2's. So the MP2 effects the guest
-    // boards' events play (guest_sounds) are made MP3's here: both sections are remade past the end of the cartridge
-    // space with them after MP3's, each with only the script it runs and the sounds those name, its waves read from
-    // MP2's wave section. An event plays guest_sounds[i] as MP3's effect sfx_base + i (combined_board_sound).
+    // to the instruction). Both sections are read into MP3's audio heap when it boots, after this. MP3's heap had little
+    // room left then (0x2BD0 bytes of 0x80000), far from enough for all of MP2's, and the merge is sized for that
+    // (mp3-patches/boards.c now gives the heap 1 MB). So the MP2 effects the guest boards' events play (guest_sounds)
+    // are made MP3's here: both sections are remade past the end of the cartridge space with them after MP3's, each
+    // with only the script it runs and the sounds those name, its waves read from MP2's wave section. An event plays
+    // guest_sounds[i] as MP3's effect sfx_base + i (combined_board_sound).
     constexpr uint32_t MP3_SBF0 = 0x01A56870, MP2_SBF0 = 0x0190A090;
     constexpr uint32_t SFX_ROOM = 0x2000; // what the sections may grow by: the heap's room, less a margin
     constexpr uint16_t guest_sounds[] = {
@@ -1246,7 +1246,6 @@ int combined_boards_mp2_board(uint8_t* rdram) {
 extern "C" void combined_boards_map(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     (void)ctx;
-    fprintf(stderr, "[combined] boards: MP3's audio init\n"); // TEMP
     combined_boards_map_roms();
 }
 
@@ -1488,7 +1487,6 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
         h(0x42 + i * 2, i < b.shop_count ? half(b.overlay_rom + b.shops_at + i * 2) : -1);
     }
     h(0x48, guest_songs[id - 1]);
-    if (const char* song = std::getenv("COMBINED_TEST_SONG")) h(0x48, (int)strtol(song, nullptr, 0)); // TEMP
     const char* start = std::getenv("COMBINED_BOARD_START"); // a test's: the players start one space before it
     const char* key = std::getenv("COMBINED_BOARD_KEY"); // and every player with a Skeleton Key
     const char* coins = std::getenv("COMBINED_BOARD_COINS"); // and 40 coins

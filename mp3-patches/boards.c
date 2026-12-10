@@ -70,6 +70,26 @@ RECOMP_PATCH void func_80000EA8_main(str800D5298* arg0) {
     }
 }
 
+// libaudio's alHeapInit, which only the sound driver's start calls: its heap, which MP3 gives 512 KB at 0x802E0000
+// with little of it left once MP3's own banks are in, moved to 1 MB at 0x80400000 (MP3, a 4 MB game, never uses RDRAM
+// past it, and each game's slot keeps its own), so the guest boards' instrument banks and effects fit beside MP3's.
+#define AUDIO_HEAP 0x80400000
+#define AUDIO_HEAP_SIZE 0x100000
+
+RECOMP_PATCH void func_80077250_main(u32* heap, u8* base, s32 len) {
+    if ((u32)base == 0x802E0000 && len == 0x80000) {
+        base = (u8*)AUDIO_HEAP;
+        len = AUDIO_HEAP_SIZE;
+    }
+    if (((u32)base & 0xF) != 0) {
+        base += 0x10 - ((u32)base & 0xF);
+    }
+    heap[0] = (u32)base; // base
+    heap[2] = len;
+    heap[3] = 0; // count
+    heap[1] = (u32)base; // cur
+}
+
 enum { MERGE = 1, SPLIT = 2, STAR = 3, BOO = 4, BANK = 5, SHOP = 6, OWN = 7, GATE = 8 };
 
 typedef struct GuestEvent {
@@ -9241,14 +9261,7 @@ RECOMP_PATCH void MB1_Create(void) {
     // A guest board plays its own song, added after MP3's in MP3's music bank (src/boards.cpp).
     s16 song = (g != NULL && g->music >= 0) ? g->music : 0x18;
 
-    s32 played = HuAudSeqPlay(song); // TEMP trace
-    combined_board_trace(100, song, played, 0);
-    {
-        u8* st = *(u8**)0x800A97B8; // TEMP: the sequence player's state: its count, the song's entry
-        u8* e = *(u8**)(st + 4) + song * 16;
-        combined_board_trace(101, *(s16*)(st + 0x1C), (e[0] << 24) | (e[1] << 16) | (e[2] << 8) | e[3], *(s32*)(e + 12));
-        combined_board_trace(102, (s32)st, *(s32*)(e + 8), *(s32*)(st + 0x10));
-    }
+    combined_board_trace(99, song, HuAudSeqPlay(song), 0); // the song and its play (-1: not in the driver's bank)
     D_800CE198_main = song;
     func_800F8D6C_shared_board(song);
     Hu3DCamInit(2);

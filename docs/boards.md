@@ -201,17 +201,26 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   `MBVecAngleGet(&rot)` from x and z (0 along +z, 90 along +x), so writing `rot.y`, as MP1 and MP2 turn theirs, or
   adding to `rot.x` turns nothing. `guest_face(o, yaw)` faces a model to an MP1 or MP2 yaw in degrees, and
   `MBVecDirGet(target, &o->coords, &o->rot)` to a place; a turn steps the yaw with `guest_face` (`wbc_happening`).
-- **Music.** The board plays its own game's song. At the ROM's load, `merge_music` (`src/boards.cpp`) adds the guest
+- **Music.** The board plays its own game's song. As MP3 boots, `merge_music` (`src/boards.cpp`) adds the guest
   boards' songs to MP3's music bank (MBF0), with the instrument banks they play on appended to MP3's bank file: MP2's
   are read from its own MBF0, MP1's from its song file (S2 at ROM 0x15396A0, 81 songs, each with its bank). The three
   games' songs and banks are of one kind (libaudio's compressed MIDI and `ALBankFile`), so they play in MP3's sound
   driver as they are; the songs' MIDI and the waves stay in the guest's ROM and are read from there as they play.
-  `guest_songs` maps a board to its song's new index, which `MB1_Create` plays (0x18 when a guest has none).
-- **Sound effects.** MP3 plays effects from one bank. At the ROM's load, `merge_sfx` (`src/boards.cpp`) adds to it the
+  `guest_songs` maps a board to its song's new index, which `MB1_Create` plays (0x18 when a guest has none; trace 99:
+  the song and what `HuAudSeqPlay` returned).
+- **When the banks are merged.** MP3's sound driver reads its music bank's header and table, its bank file and its
+  effects' sections once, as it starts at boot (`func_800007FC_main`), and plays no song past the count it read then
+  (`HuAudSeqPlay` returns -1). So the guest ROMs are mapped and merged (`combined_boards_map_roms`) from the patch of
+  `func_80000EA8_main`, which copies the driver's settings just before boot starts it, not at MP3's first frame. The
+  merged banks don't fit the driver's heap MP3 gives it (512 KB at 0x802E0000, 0x2BD0 bytes free with MP3's own banks;
+  MP1's and MP2's instrument banks add about 104 KB), so the patch of `func_80077250_main` (libaudio's `alHeapInit`,
+  called only by the driver's start) moves it to 1 MB at 0x80400000: MP3, a 4 MB game, never uses RDRAM past
+  0x80400000, and each game's slot swaps its own 16 MB. About 400 KB of it is free with all the merges in.
+- **Sound effects.** MP3 plays effects from one bank. As MP3 boots, `merge_sfx` (`src/boards.cpp`) adds to it the
   MP2 effects listed in `guest_sounds`, with only the scripts they run and the sounds those name; the waves are read
-  from MP2's ROM as they play. The bank's effect and sound sections are read into MP3's audio heap at boot, and only
-  0x2BD0 bytes of its 512 KB are free then, so all of MP2's effects (about 165 KB) can't fit. The merge stays within
-  `SFX_ROOM` (0x2000) and leaves MP3's bank alone, with a line on stderr, if the list would take more. An event plays
+  from MP2's ROM as they play. The bank's effect and sound sections are read into MP3's audio heap at boot. The merge
+  stays within `SFX_ROOM` (0x2000, from when the heap had 0x2BD0 bytes free; the moved heap has room for far more) and
+  leaves MP3's bank alone, with a line on stderr, if the list would take more. An event plays
   MP2's effect with `guest_sound(fx)`, MP2's own number; a number that isn't listed plays nothing and says so on
   stderr. Each board adds the effects its events play to `guest_sounds`. Western Land's are 0x0C and 0x0D (the
   direction block's forward and back). Pirate Land's are 0x36D and 0x36E (a Thwomp rises and sinks), 0x3AA and 0x3AB (a cannon fires and hits) and 0x3AD (Sushi's splash). Every MP2 board's are the voices of its Toad, Koopas and Boo (0x120, 0xE6, 0xEB) and Multiplying Toads' (0x11E the fake's offer, 0x332 Bowser's word, 0x36C the fake's smoke).
