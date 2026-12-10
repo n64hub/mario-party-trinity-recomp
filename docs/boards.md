@@ -242,7 +242,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   `guest_voices` pairs: MP2's 0xFC as MP3's 0x26B, 0x111 as 0x286) in the player's own voice, so no MP2 sound is merged
   for them. Space Land's beam's hit players cry 0xFC and its police car's riders 0x111 as it picks them up; Mystery
   Land's cursed player cries 0xFC as the curse lands (MP2's shrine has no voice of its own, and its cursed player's
-  turn says only its line); Bowser Land's parade riders 0x111.
+  turn says only its line); Bowser Land's parade riders 0x111. Trace 77: MP2's line, the player, and what
+  `CharFXPlay` returned.
 - **Portraits.** A board window shows MP2's speaker's portrait: the event passes the speaker number MP2's code passes
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,

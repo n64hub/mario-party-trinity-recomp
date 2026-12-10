@@ -2486,7 +2486,7 @@ static void guest_voice(s32 line, s32 player) {
 
     for (i = 0; i < ARRAY_COUNT(lines); i++) {
         if (lines[i][0] == line) {
-            CharFXPlay(lines[i][1], GwPlayer[player].chr);
+            combined_board_trace(77, line, player, CharFXPlay(lines[i][1], GwPlayer[player].chr));
             return;
         }
     }
