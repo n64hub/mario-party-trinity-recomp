@@ -147,6 +147,13 @@ repository's root. The program and what it reads beside it are staged in `build/
 Cross-built on Linux with clang-cl and lld-link, in the Windows image the games' own Windows builds are made in
 (the one with `xwin-build`), from the repository's root. The program and its DLLs are staged in `build/windows`.
 
+### Releases
+
+    tools/release.sh windows | linux | publish
+
+Each release is a GitHub prerelease with both builds, tagged `v<version>` (`COMBINED_VERSION` in
+`cmake/inject.cmake`, which the launcher shows) and its notes in `releases/`. The script's header says how.
+
 ## How it's built
 
 - `lib/mario-party-3-recomp`, `lib/mario-party-2-recomp`, `lib/mario-party-recomp`: the games' own recomps,
