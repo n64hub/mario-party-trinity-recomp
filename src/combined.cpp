@@ -2495,7 +2495,9 @@ namespace {
             for (Guest& g : guests) {
                 g.high_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.high));
                 g.low_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.low));
+                // its data alone, as decoded's: uncompressed keeps the file's 8 bytes of size and kind before it
                 g.box_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, MP3_BOXES, g.box));
+                g.box_bytes.erase(g.box_bytes.begin(), g.box_bytes.begin() + std::min<size_t>(8, g.box_bytes.size()));
             }
         }
 
