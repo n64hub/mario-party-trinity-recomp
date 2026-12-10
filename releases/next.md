@@ -2,3 +2,4 @@
 - In Mario Party 2's Chance Time, Daisy and Waluigi have their own faces in the status boxes and their own icons on the blocks, not their stand-ins'.
 - In Mario Party 2's Bowl Over, Daisy's and Waluigi's pins in the bowler's far view wear their own colours, not those of another pin in the lane.
 - Mario Party 2's Horror Land plays its own sounds: daybreak and nightfall, the Whomps' voice, Mr. I, the Darkness Lamp and the ghosts' dance. Mystery Land's UFO plays its sound as it arrives.
+- Mario Party 2's Bowser Land plays Mario Party 2's parade song while Bowser's Parade runs. On Space Land, the players hit by the beam cry out and the police car's riders cheer, each in their own voice; on Mystery Land, the cursed player cries out, and on Bowser Land the parade's riders cheer in their own voice, not a stray sound.

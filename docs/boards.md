@@ -214,7 +214,11 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   games' songs and banks are of one kind (libaudio's compressed MIDI and `ALBankFile`), so they play in MP3's sound
   driver as they are; the songs' MIDI and the waves stay in the guest's ROM and are read from there as they play.
   `guest_songs` maps a board to its song's new index, which `MB1_Create` plays (0x18 when a guest has none; trace 99:
-  the song and what `HuAudSeqPlay` returned).
+  the song and what `HuAudSeqPlay` returned, then 0). A song a board's event plays besides its own is added too
+  (`event_songs`, its new index in `guest_event_songs`, the event's `eventSong`): Bowser Land's parade plays MP2's
+  parade song (0x3E) from the line that it starts (0x503) to its last (0x504 or 0x505), and the board's song again after (trace 99 with 1
+  and 2). Horror Land has one song, day and night, in MP2 too: its overlay plays 0xB as it starts and no other song
+  when the time turns (the night version with a theremin is Mario Party Superstars' remake).
 - **When the banks are merged.** MP3's sound driver reads its music bank's header and table, its bank file and its
   effects' sections once, as it starts at boot (`func_800007FC_main`), and plays no song past the count it read then
   (`HuAudSeqPlay` returns -1). So the guest ROMs are mapped and merged (`combined_boards_map_roms`) from the patch of
@@ -232,6 +236,13 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   MP2's effect with `guest_sound(fx)`, MP2's own number; a number that isn't listed plays nothing and says so on
   stderr. Each board adds the effects its events play to `guest_sounds`. Western Land's are 0x0C and 0x0D (the
   direction block's forward and back). Pirate Land's are 0x36D and 0x36E (a Thwomp rises and sinks), 0x3AA and 0x3AB (a cannon fires and hits) and 0x3AD (Sushi's splash). Bowser Land's are 0x408 (a pipe, in and out) and 0x404 (an office's sign turning). Mystery Land's are 0x3EE (a warp), 0x3F4 (the UFO's beam) and 0x3EF (the UFO stopping over the player, before the alien speaks). Horror Land's are 0x3D1 and 0x3D2 (daybreak and nightfall, with MP2's word of it: `hl_turn`, so at a ? space, the round's end, the dance and the Darkness Lamp), 0xEA (a Whomp's voice by day), 0x3D3, 0x3E1 and 0x3DD (Mr. I appearing, lifting the player off, going), 0x379 (the lamp lit) and 0x3E2 (the ghosts' dance, after the ghosts' 0xEB as they come out). MP2's Horror Land code has three more routines with sounds of its own (0x3D4 to 0x3D7, 0x3E8, 0x3EA, at 0x801158C0, 0x8011A7B4 and 0x8011AAE8) that nothing in its overlay calls or lists, so none of its events plays them. Every MP2 board's are the voices of its Toad, Koopas and Boo (0x120, 0xE6, 0xEB) and Multiplying Toads' (0x11E the fake's offer, 0x332 Bowser's word, 0x36C the fake's smoke).
+- **Players' voices.** Where MP2's event has a player cry out, MP2 plays a line in that player's voice (its
+  `0x800797DC`: the line's Mario sound plus the character), which MP3 has in every character's voice too, Daisy's and
+  Waluigi's included. `guest_voice(line, player)` plays MP3's nearest line (`CharFXPlay`, from `src/combined.cpp`'s
+  `guest_voices` pairs: MP2's 0xFC as MP3's 0x26B, 0x111 as 0x286) in the player's own voice, so no MP2 sound is merged
+  for them. Space Land's beam's hit players cry 0xFC and its police car's riders 0x111 as it picks them up; Mystery
+  Land's cursed player cries 0xFC as the curse lands (MP2's shrine has no voice of its own, and its cursed player's
+  turn says only its line); Bowser Land's parade riders 0x111.
 - **Portraits.** A board window shows MP2's speaker's portrait: the event passes the speaker number MP2's code passes
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,
@@ -744,11 +755,8 @@ presses A (`docs/menus.md`).
   as it grows and jumps at the player it robs.
 - Space Land's gates are MP3's event with no gate model of MP2's (spaces 121 and 122): nothing closes or opens on
   the board. Its countdown's number isn't drawn on its model over the hub, and the beam is MP2's model moving along the
-  path, not MP2's sweep. MP2's voices (the hit players', the riders') aren't played.
-- Mystery Land's gates are MP3's event with no gate model of MP2's (spaces 101 and 82), as on Space Land. MP2's
-  voices (the shrine's, the cursed player's) aren't played.
-- Horror Land keeps its day's music at night, where MP2 plays a night song.
-- Bowser Land's parade plays the board's song, not MP2's parade song, and its floats glide along the route without
-  MP2's motions. The pipes don't rise out of the ground as MP2's do, and the Bowser Bank's banker figures
+  path, not MP2's sweep.
+- Mystery Land's gates are MP3's event with no gate model of MP2's (spaces 101 and 82), as on Space Land.
+- Bowser Land's parade floats glide along the route without MP2's motions. The pipes don't rise out of the ground as MP2's do, and the Bowser Bank's banker figures
   aren't drawn.
 - Pirate Land's splash when Sushi rises is only its sound: MP2's splash model draws as a grey square in MP3.
