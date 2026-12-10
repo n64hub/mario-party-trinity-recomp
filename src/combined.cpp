@@ -2827,11 +2827,13 @@ namespace {
 
     // Bowl Over (overlay 0x0E) puts each pin player's head on their pin: its table (ROM 0x143FC0, 72 bytes a dir, Mario's
     // dir 2 to Peach's 7: the dir, the pin's skeleton file, the name of the head's bone in the character's low model,
-    // 32 bytes, and the pin's face dummy's) is found by the character's row's dir, and the head joined to the pin by
-    // the two names. A guest's dir (guest_dirs) is MP3's model on Luigi's skeleton (Waluigi) or Peach's (Daisy), with
-    // their bones' names: so the stand-in's entry takes Luigi's or Peach's name, else the pin is drawn headless.
+    // 32 bytes, and the name of the face dummy in the pin's file, 32) is found by the character's row's dir, and the
+    // head joined to the pin by the two names. A guest's dir (guest_dirs) is MP3's model on Luigi's skeleton (Waluigi)
+    // or Peach's (Daisy), with their bones' names, and its pin (guest_files) is Luigi's or Peach's, with its dummy's
+    // name: so the stand-in's entry takes both of Luigi's or Peach's names, else the pin is drawn headless, its dummy
+    // a bare box.
     constexpr int BOWL_OVER = 0x0F; // MP2's minigame
-    constexpr uint32_t BOWL_OVER_HEADS = 0x143FC0, BOWL_OVER_ROW = 72, BOWL_OVER_BONE = 8, BOWL_OVER_NAME = 32;
+    constexpr uint32_t BOWL_OVER_HEADS = 0x143FC0, BOWL_OVER_ROW = 72, BOWL_OVER_NAMES = 8, BOWL_OVER_NAME = 32;
 
     template <typename Write> void bowl_over_heads(uint8_t* rdram, Write write) {
         if (BOWL_OVER_HEADS + 6 * BOWL_OVER_ROW > mp2_rom_size) {
@@ -2844,9 +2846,9 @@ namespace {
                 return;
             }
         }
-        char names[8][BOWL_OVER_NAME + 1]{}; // the ROM's own, as one stand-in's entry may be another's source
+        char names[8][2 * BOWL_OVER_NAME + 1]{}; // the ROM's own, as one stand-in's entry may be another's source
         for (int dir = 2; dir <= 7; dir++) {
-            memcpy(names[dir], &mp2_rom[row(dir) + BOWL_OVER_BONE], BOWL_OVER_NAME);
+            memcpy(names[dir], &mp2_rom[row(dir) + BOWL_OVER_NAMES], 2 * BOWL_OVER_NAME);
         }
         for (int c = 0; c < mp2::CHARACTERS; c++) {
             for (const guest_dirs::Guest& g : guest_dirs::guests) {
@@ -2857,11 +2859,11 @@ namespace {
                 if (dir < 2 || dir > 7 || dir == g.source_dir) {
                     continue;
                 }
-                for (uint32_t i = 0; i < BOWL_OVER_NAME; i++) {
-                    write(row(dir) + BOWL_OVER_BONE + i, (uint8_t)names[g.source_dir][i]);
+                for (uint32_t i = 0; i < 2 * BOWL_OVER_NAME; i++) {
+                    write(row(dir) + BOWL_OVER_NAMES + i, (uint8_t)names[g.source_dir][i]);
                 }
-                fprintf(stderr, "[combined] Bowl Over: dir %d's pin takes %s's head by its bone %s\n", dir, g.name,
-                    names[g.source_dir]);
+                fprintf(stderr, "[combined] Bowl Over: dir %d's pin takes %s's head by its bone %s, on its dummy %s\n",
+                    dir, g.name, names[g.source_dir], names[g.source_dir] + BOWL_OVER_NAME);
             }
         }
     }

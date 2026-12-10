@@ -288,8 +288,10 @@ Testing them (a frame dump with `COMBINED_CHARACTERS=6767,COMBINED_MP2=2`; stder
 A Bowl Over pin wears its player's head: the head of the character's own low model (its dir's 0xD3, so MP3's for a
 guest), joined to its pin (0x1E 0x0B-0x10, the pin's skeleton in it) by two names from a table in its overlay (ROM 0x143FC0, 72
 bytes a dir, Mario's 2 to Peach's 7: the dir, the pin's file, the head bone's name, the pin's face dummy's), found
-by the row's dir. MP3's Daisy and Waluigi have Peach's and Luigi's bones' names, so while Bowl Over plays a stand-in's
-entry takes Peach's or Luigi's name (`bowl_over_heads`), and the ROM's back after. Its pins' own table (ROM 0x144170)
+by the row's dir. MP3's Daisy and Waluigi have Peach's and Luigi's bones' names, and their pins are Peach's and Luigi's
+(each pin's dummy has a name of its own: Mario's `114_Bowring0-kaodamy_4`, Luigi's `114_Bowring1-kaodamy_2`), so
+while Bowl Over plays a stand-in's entry takes both of Peach's or Luigi's names (`bowl_over_heads`), and the ROM's
+back after. With the bone's name alone the head is not found, and the pin's face dummy is drawn as a bare box. Its pins' own table (ROM 0x144170)
 is in dir order too, 0x12, 0x13, 0x15, 0x16, 0x17, 0x14: by character number, the pins are 0x12-0x17 in order.
 
 Not a character's: Coffin Congestion's 0x13 0x05-0x0A, dirs 0x14, 0x21 and 0x28, and Face Lift's models
