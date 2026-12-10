@@ -1339,6 +1339,15 @@ namespace {
         constexpr Swap SHELL_SWAPS[] = { { 1, 1 } };
         constexpr Hue WALUIGI_SHELL_HUES[] = { { 1, -20, 20, 262, 1.0f, 0.95f } };
         constexpr Hue DAISY_SHELL_HUES[] = { { 1, -20, 20, 35, 1.15f, 1.3f } };
+        // Bowl Over's pins, each character's in two files. The pin a player stands as (0x0B-0x10, its skeleton the
+        // head's): model colours alone, Luigi's indigo with green bands, Peach's pinks. The striped one (0x12-0x17):
+        // one texture (0) of every character's colours, each pin's UVs on its own character's stripe (Luigi's green and
+        // indigo, Peach's two pinks), and model colours (Luigi's greens, Peach's yellow hair). Waluigi's are Luigi's with
+        // violet for green, Daisy's Peach's with orange-yellow for pink and auburn hair.
+        constexpr Hue WALUIGI_PIN_HUES[] = { { 0, 90, 150, 275, 1.0f, 0.9f }, { -1, 90, 150, 275, 1.0f, 0.9f } };
+        constexpr Hue DAISY_PIN_HUES[] = { { 0, -40, 5, 40, 1.3f, 1.0f }, { -1, 42, 70, 20, 1.1f, 0.9f } };
+        constexpr Hue WALUIGI_PLAYER_PIN_HUES[] = { { -1, 90, 150, 275, 1.0f, 0.9f } };
+        constexpr Hue DAISY_PLAYER_PIN_HUES[] = { { -1, -40, 5, 40, 1.3f, 1.0f } };
         Set sets[] = {
             { "Move to the Music, Toad Bandstand, Handcar Havoc (heads)", 0x2A, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
                 { WALUIGI_HEAD, DAISY_HEAD } },
@@ -1354,6 +1363,10 @@ namespace {
             { "Shell Shocked (shells)", 0x32, { 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11 },
                 { { From::Recoloured, 0, 0, 0, SHELL_SWAPS, WALUIGI_SHELL_HUES },
                   { From::Recoloured, 0, 0, 0, SHELL_SWAPS, DAISY_SHELL_HUES } } },
+            { "Bowl Over (players' pins)", 0x1E, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
+                { { From::Made, 1, 0, 0, {}, WALUIGI_PLAYER_PIN_HUES }, { From::Made, 2, 0, 0, {}, DAISY_PLAYER_PIN_HUES } } },
+            { "Bowl Over (striped pins)", 0x1E, { 0x12, 0x13, 0x14, 0x15, 0x16, 0x17 },
+                { { From::Made, 1, 0, 0, {}, WALUIGI_PIN_HUES }, { From::Made, 2, 0, 0, {}, DAISY_PIN_HUES } } },
             // Each character's car: Wario's with Waluigi's low model's face and colours, Peach's with Daisy's.
             { "Speed Hockey (cars)", 0x2D, { 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20 },
                 { { From::Car, 4, 8, 0xA2 }, { From::Car, 2, 9, 0x03 } } },
@@ -2122,7 +2135,8 @@ namespace {
                     }
                     else if (ours && from.from == From::Car) {
                         const std::vector<uint8_t> model = decoded(guest_dirs::uncompressed(s.mp3[g]));
-                        entry = put((g == 0 ? waluigi_car : daisy_car)(mp2_file(rom, s.dir, s.files[from.character]), model));
+                        entry = put((g == 0 ? waluigi_car : daisy_car)(mp2_file(rom, s.dir, s.files[from.character]),
+                            model));
                     }
                     bool all = true;
                     for (int c = 0; c < mp2::CHARACTERS; c++) {
@@ -2838,6 +2852,49 @@ namespace {
         }
     }
 
+    // Bowl Over (overlay 0x0E) puts each pin player's head on their pin: its table (ROM 0x143FC0, 72 bytes a dir, Mario's
+    // dir 2 to Peach's 7: the dir, the pin's skeleton file, the name of the head's bone in the character's low model,
+    // 32 bytes, and the name of the face dummy in the pin's file, 32) is found by the character's row's dir, and the
+    // head joined to the pin by the two names. A guest's dir (guest_dirs) is MP3's model on Luigi's skeleton (Waluigi)
+    // or Peach's (Daisy), with their bones' names, and its pin (guest_files) is Luigi's or Peach's, with its dummy's
+    // name: so the stand-in's entry takes both of Luigi's or Peach's names, else the pin is drawn headless, its dummy
+    // a bare box.
+    constexpr int BOWL_OVER = 0x0F; // MP2's minigame
+    constexpr uint32_t BOWL_OVER_HEADS = 0x143FC0, BOWL_OVER_ROW = 72, BOWL_OVER_NAMES = 8, BOWL_OVER_NAME = 32;
+
+    template <typename Write> void bowl_over_heads(uint8_t* rdram, Write write) {
+        if (BOWL_OVER_HEADS + 6 * BOWL_OVER_ROW > mp2_rom_size) {
+            return;
+        }
+        auto row = [](int dir) { return BOWL_OVER_HEADS + BOWL_OVER_ROW * (uint32_t)(dir - 2); };
+        for (int dir = 2; dir <= 7; dir++) {
+            if (guest_dirs::be32({ mp2_rom, mp2_rom_size }, row(dir)) != (uint32_t)dir) {
+                fprintf(stderr, "[combined] Bowl Over's pin heads are not at ROM 0x%X: left as they are\n", BOWL_OVER_HEADS);
+                return;
+            }
+        }
+        char names[8][2 * BOWL_OVER_NAME + 1]{}; // the ROM's own, as one stand-in's entry may be another's source
+        for (int dir = 2; dir <= 7; dir++) {
+            memcpy(names[dir], &mp2_rom[row(dir) + BOWL_OVER_NAMES], 2 * BOWL_OVER_NAME);
+        }
+        for (int c = 0; c < mp2::CHARACTERS; c++) {
+            for (const guest_dirs::Guest& g : guest_dirs::guests) {
+                if (g.mp3_character != stand_in[c] || g.dir == 0) {
+                    continue;
+                }
+                const int dir = (int)((uint32_t)MEM_W(0, guest_dirs::CHARACTER_TABLE + c * guest_dirs::ROW_SIZE) >> 16);
+                if (dir < 2 || dir > 7 || dir == g.source_dir) {
+                    continue;
+                }
+                for (uint32_t i = 0; i < 2 * BOWL_OVER_NAME; i++) {
+                    write(row(dir) + BOWL_OVER_NAMES + i, (uint8_t)names[g.source_dir][i]);
+                }
+                fprintf(stderr, "[combined] Bowl Over: dir %d's pin takes %s's head by its bone %s, on its dummy %s\n",
+                    dir, g.name, names[g.source_dir], names[g.source_dir] + BOWL_OVER_NAME);
+            }
+        }
+    }
+
     // The ROM's bytes stand_in_rom changed, each with its own, to be put back.
     std::vector<std::pair<uint32_t, uint8_t>> rom_kept;
 
@@ -2890,14 +2947,19 @@ namespace {
         if (theirs) {
             guest_files::dress(stand_in, write);
         }
+        if (theirs && minigame.kind == Kind::OneVsThree && minigame.id == BOWL_OVER) {
+            bowl_over_heads(rdram, write);
+        }
         // DataRead's kept file table (of dir 0, or of one guest_files changed), the ROM's as it is now: the whole of
-        // the kept dir's, when it has as many files as the table.
+        // the kept dir's, when it has as many files as the table. Not when none is kept yet: DataInit leaves the file
+        // system's own start kept, its table DataDirTbl itself, which holds guest_dirs' dirs and no entry of the ROM's
+        // to take (made the ROM's, the stand-ins would be themselves; MP2 parked from its boot keeps none).
         const uint32_t cached = (uint32_t)MEM_W(0, mp2::FS_DIR), base = (uint32_t)MEM_W(0, mp2::FS_BASE);
         const uint32_t files = (uint32_t)MEM_W(0, mp2::FS_FILES), count = (uint32_t)MEM_W(0, guest_dirs::FS_FILE_MAX);
         const size_t dir = mp2::FS + (size_t)(cached - base);
         const std::span<const uint8_t> rom(mp2_rom, mp2_rom_size);
         auto in_rdram = [](uint32_t at, uint32_t size) { return at >= 0x80000000u && at + size <= 0x80800000u; };
-        if (cached < base || count == 0 || count > 0x1000 || !in_rdram(files, 4 * count)
+        if (cached <= base || count == 0 || count > 0x1000 || !in_rdram(files, 4 * count)
             || dir + 4 + 4 * (size_t)count > mp2_rom_size || guest_dirs::be32(rom, dir) != count) {
             return;
         }
