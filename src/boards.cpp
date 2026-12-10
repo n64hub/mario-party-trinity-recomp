@@ -753,14 +753,16 @@ namespace {
     // offset in the bank's wave section, in ROM, read as they play. Its effects section starts with an offset per
     // effect, then their records (a count of layers at 0 and, from 8, each layer's 8 bytes: a word and its script's
     // offset at 4) and scripts, bytecode whose 0x92 and 0x93 name a sound and 0x83 and 0x84 jump and call (relative
-    // to the instruction). Both sections are read into MP3's audio heap when it boots, after this. MP3's heap had little
-    // room left then (0x2BD0 bytes of 0x80000), far from enough for all of MP2's, and the merge is sized for that
-    // (mp3-patches/boards.c now gives the heap 1 MB). So the MP2 effects the guest boards' events play (guest_sounds)
-    // are made MP3's here: both sections are remade past the end of the cartridge space with them after MP3's, each
+    // to the instruction). Both sections are read into MP3's audio heap when it boots, after this. The merge was made
+    // when MP3's heap had little room left (0x2BD0 bytes of 0x80000), far from enough for all of MP2's; mp3-patches/
+    // boards.c now gives the heap 1 MB, about 400 KB of it free with every merge in. Still only the MP2 effects the
+    // guest boards' events play (guest_sounds) are made MP3's here: both sections are remade past the end of the cartridge space with them after MP3's, each
     // with only the script it runs and the sounds those name, its waves read from MP2's wave section. An event plays
     // guest_sounds[i] as MP3's effect sfx_base + i (combined_board_sound).
     constexpr uint32_t MP3_SBF0 = 0x01A56870, MP2_SBF0 = 0x0190A090;
-    constexpr uint32_t SFX_ROOM = 0x2000; // what the sections may grow by: the heap's room, less a margin
+    // What the sections may grow by: 64 KB, about a sixth of the moved heap's ~400 KB free, so the instrument banks'
+    // merges keep their room, and eight times what guest_sounds takes now (0x2xxx), room for every board's effects.
+    constexpr uint32_t SFX_ROOM = 0x10000;
     constexpr uint16_t guest_sounds[] = {
         0x0C, 0x0D, // Western Land: the direction block's forward and back
         0x120, 0xE6, 0xEB, // an MP2 board's voices: Toad's, the Koopa bank's and shop's, Boo's (boards.c's guest_voices)
@@ -769,8 +771,9 @@ namespace {
         // Space Land: the countdown ticks and runs out; Bowser holds his fire, fires, laughs; the beam charges and
         // fires; the police car's siren, the Snifit's chase
         0x3BF, 0x3CB, 0x125, 0x123, 0x122, 0x3C0, 0x3C1, 0x3BA, 0x3B9,
-        // Mystery Land: a ? space's warp, the UFO's beam (the room holds no more: its coins' sound is left out)
+        // Mystery Land: a ? space's warp, the UFO's beam (its coins' sound isn't added yet)
         0x3EE, 0x3F4,
+        0x408, 0x404, // Bowser Land: a pipe's jump in and out, an office's sign turning
     };
     constexpr int guest_sound_count = sizeof(guest_sounds) / sizeof(guest_sounds[0]);
     int sfx_base = -1; // MP3's effect of guest_sounds[0], -1 without
