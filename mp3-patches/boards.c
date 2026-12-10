@@ -710,16 +710,18 @@ RECOMP_PATCH void MB1Ev_StarNextPos(void) {
     }
 }
 
-// ---- An MP2 board's Toad and Boo: MP2's models where Chilly's star and Boo stand.
+// ---- A guest board's Toad, and an MP2 board's Boo: the guest's models where Chilly's star and Boo stand.
 //
-// Chilly's Star place shows MP3's star figure (model 0x3A, floating on a bob process); an MP2 board's shows MP2's
-// Toad (its model 0x17, which MP2's boards make at the Star's place and leave standing, as func_80105DDC does), the
-// same Object in Chilly's tables (D_8011FA70, D_8011FA78), so MB1Ev_StarMasu and the items that reach it find it. No
-// motion of MP3's plays on it: the star event hides and shows it, and the item that sends the Star away spins it.
-// Its bob (D_8011FA98) stays empty, which MP3's code checks before it stops one.
+// Chilly's Star place shows MP3's star figure (model 0x3A, floating on a bob process); a guest board's shows its own
+// game's Toad, whom MP1's and MP2's boards make at the Star's place and leave standing (MP2's model 0x17, as its
+// func_80105DDC does; MP1's 0x3A, "kinopio" in its model table), the same Object in Chilly's tables (D_8011FA70,
+// D_8011FA78), so MB1Ev_StarMasu and the items that reach it find it. No motion of MP3's plays on it: the star event
+// hides and shows it, and the item that sends the Star away spins it. Its bob (D_8011FA98) stays empty, which MP3's
+// code checks before it stops one.
 // Boo: MB1Ev_Teresa makes the Boo it shows as a link of Chilly's first (D_8011FB08), and plays its default motion
 // (-1), so MP2's Boo (model 0x8) stands in for MP3's (0xA).
 #define MP2_TOAD_MODEL 0x17
+#define MP1_TOAD_MODEL 0x3A
 #define MP2_BOO_MODEL 0x8
 
 extern Object* D_8011FA70_ChillyWaters;
@@ -735,13 +737,29 @@ static s32 guest_mp2_board(void) {
     return g != NULL && g->game == GAME_MP2;
 }
 
+static s32 guest_mp1_board(void) {
+    GuestBoard* g = guest_board();
+
+    return g != NULL && g->game == GAME_MP1;
+}
+
+// The guest's Toad for a Star's place; NULL, MP3's star (no guest board, or its model not read).
+static Object* guest_toad(void) {
+    if (guest_mp2_board()) {
+        return guest_model(MP2_TOAD_MODEL);
+    }
+    return guest_mp1_board() ? guest_model(MP1_TOAD_MODEL) : NULL;
+}
+
 RECOMP_PATCH void MB1_StarGuideCreate(s16 i) {
     Object* o;
+    s32 toad;
 
     if (D_8011FA78_ChillyWaters[i] != NULL) {
         return;
     }
-    o = guest_mp2_board() ? guest_model(MP2_TOAD_MODEL) : NULL;
+    o = guest_toad();
+    toad = o != NULL;
     if (o == NULL) {
         o = MBModelCreate(0x3A, NULL);
         func_800461B4_main(o->omObj1->model[0]);
@@ -752,7 +770,7 @@ RECOMP_PATCH void MB1_StarGuideCreate(s16 i) {
     D_8011FA78_ChillyWaters[i] = o;
     o->flags |= 2;
     o->velocity.x = 10.0f;
-    if (guest_mp2_board()) {
+    if (toad) {
         D_8011FA98_ChillyWaters[i] = NULL;
     } else {
         HuVecCopyXYZ(&o->scale, 0.6f, 0.6f, 0.6f);
@@ -760,6 +778,115 @@ RECOMP_PATCH void MB1_StarGuideCreate(s16 i) {
     }
     HuVecCopy3F(&o->coords, &MBMasuGet(D_8011D37C_ChillyWaters[i])->coords);
     func_800D771C_shared_board(0xB, o, D_8011D334_ChillyWaters[i][0], D_8011D334_ChillyWaters[i][1]);
+}
+
+// The next Star's show (MB1Ev_StarMapView, after a Star is bought: MP3's guide Toad points the camera at the Star's
+// next place): MP3's star figure appears there in a light, grows, spins and settles. On a guest board its own Toad
+// appears there in its place, as MP1's and MP2's show him at the Star's new place: he grows from nothing to his size
+// in the same light (at the board's scale), and stands. MP3's star is still made, unseen, as D_8011FABC, which the
+// show's end takes down (its vertex process, func_80046558_main, which MP3's star has and Toad's model hasn't); Toad
+// goes with the board as it leaves.
+extern Process* D_8011FAB8_ChillyWaters;
+extern Object* D_8011FABC_ChillyWaters;
+
+static void star_show_toad(Object* toad, Vec* at, s16 light) {
+    f32 k = combined_board_scale();
+    f32 size = toad->scale.x;
+    f32 s;
+    s32 i;
+
+    HuVecCopy3F(&toad->coords, at);
+    toad->flags |= 2;
+    func_8000CFA4_main(light, at->x, at->y + 30.0f * k, at->z);
+    for (i = 0; i <= 12; i++) {
+        s = size * (i <= 8 ? i * 0.15f : 1.2f - (i - 8) * 0.05f);
+        HuVecCopyXYZ(&toad->scale, s, s, s);
+        func_8000D018_main(light, (i <= 8 ? i : 8) * 4.0f * k);
+        HuPrcVSleep();
+    }
+    HuPrcSleep(10);
+    for (i = 8; i >= 0; i--) {
+        func_8000D018_main(light, i * 4.0f * k);
+        HuPrcVSleep();
+    }
+}
+
+RECOMP_PATCH void MB1Ev_StarGuideIn(void) {
+    SpaceData* space = HuPrcCurrentGet()->user_data;
+    Object* toad = guest_toad();
+    Object* star;
+    s16 light;
+    f32 scale;
+    f32 angle;
+    s32 i;
+
+    HuAudFXPlay(0x11B);
+    star = D_8011FABC_ChillyWaters = MBModelCreate(0x3A, NULL);
+    func_800461B4_main(star->omObj1->model[0]);
+    star->flags |= 4;
+    func_800ECC54_shared_board(star);
+    HuVecCopy3F(&star->coords, &space->coords);
+    star->velocity.x = 50.0f;
+
+    light = func_8000CED8_main(0xB0004, 0xAA9);
+    func_8000CD00_main(light, 2.0f, 20.0f, 1.0f);
+    func_8000D018_main(light, 30.0f);
+    func_8000CFA4_main(light, star->coords.x, star->coords.y + star->velocity.x, star->coords.z);
+    func_8001C8A8_main(light, 1);
+
+    if (toad != NULL) {
+        MBModelDispOff(star);
+        star_show_toad(toad, &space->coords, light);
+        func_8000D044_main(light);
+        D_8011FAB8_ChillyWaters = NULL;
+        omDelPrcObj(NULL);
+        return;
+    }
+
+    scale = 0.0f;
+    for (i = 0; i < 6; i++) {
+        HuVecCopyXYZ(&star->scale, scale, scale, scale);
+        scale += 0.5f;
+        func_8000D018_main(light, scale * 30.0f);
+        HuPrcVSleep();
+    }
+    for (i = 0; i < 3; i++) {
+        HuVecCopyXYZ(&star->scale, scale, scale, scale);
+        scale -= 0.4f;
+        func_8000D018_main(light, scale * 30.0f);
+        HuPrcVSleep();
+    }
+    func_8000D018_main(light, scale * 30.0f);
+
+    HuPrcSleep(30);
+    HuAudFXPlay(0x132);
+
+    angle = 0.0f;
+    while (1) {
+        func_8008A2A0_main(HmfModelData[star->omObj1->model[0]].mtx, angle);
+        angle += 20.0f;
+        if (angle >= 360.0f) {
+            angle -= 360.0f;
+        }
+        if (scale > 0.6f) {
+            scale -= 0.04f;
+        }
+        HuVecCopyXYZ(&star->scale, scale, scale, scale);
+        if (star->velocity.x > 10.0f) {
+            star->velocity.x -= 1.2f;
+        }
+        func_8000D018_main(light, scale * 30.0f);
+        func_8000CFA4_main(light, star->coords.x, star->coords.y + star->velocity.x, star->coords.z);
+        if ((star->velocity.x <= 10.0f) && (scale <= 0.6f) && (angle == 0.0f)) {
+            break;
+        }
+        HuPrcVSleep();
+    }
+
+    func_8008A2A0_main(HmfModelData[star->omObj1->model[0]].mtx, 0.0f);
+    func_8000D044_main(light);
+    D_8011FAB8_ChillyWaters = NULL;
+    omDelPrcObj(NULL);
 }
 
 // ---- MP2's Bowser's Multiplying Toads (his Bowser space roulette's outcome 5): as MP2's, the Stars' order is shuffled,
@@ -1406,6 +1533,15 @@ static const u16 star_lines[][2] = {
     { 0x4803, 0x22A }, // declined
     { 0x4804, 0x22B }, // no room for another Star
 };
+// MP1's Toad, his Star's lines in its own game's words (a Star for 20 coins too; its offer's choices yes, no, the map,
+// in MP3's order). MP3's 0x4805 stays: MP1 has no items.
+static const u16 mp1_star_lines[][2] = {
+    { 0x4800, 0x119 }, // a Star for 20 coins?
+    { 0x4801, 0x118 }, // not enough coins
+    { 0x4802, 0x11B }, // here's your Star
+    { 0x4803, 0x11A }, // declined
+    { 0x4804, 0x11D }, // no room for another Star
+};
 // Koopa Bank: MP3's rules are MP2's (5 coins in passing, all of them for landing), its inserts the same (the coins
 // put in, the bank's total). MP3's Koopa Kard lines stay: MP2 has no Koopa Kard.
 static const u16 bank_lines[][2] = {
@@ -1426,6 +1562,7 @@ static const u16 shop_lines[][2] = {
 };
 #define MP3_TOAD_SPEAKER 0x16 // the Star's Toad: MP3's speaker 0x16, MP2's 3
 #define MP2_TOAD_SPEAKER 3
+#define MP3_TOAD_PORTRAIT 3 // MP3's own Toad (CHAR_TOAD), who stands in for MP1's
 #define MP3_SHOP_SPEAKER 3    // the shopkeeper: MP3's speaker 3, MP2's 1
 #define MP2_SHOP_SPEAKER 1
 static char line_text[256] __attribute__((aligned(8)));
@@ -1449,6 +1586,9 @@ static s32 guest_line(s32 msg) {
     GuestBoard* g = guest_board();
 
     line_swapped = 0;
+    if (g != NULL && g->game == GAME_MP1 && star_lines_on) {
+        return table_line(mp1_star_lines, ARRAY_COUNT(mp1_star_lines), msg);
+    }
     if (g == NULL || g->game != GAME_MP2) {
         return msg;
     }
@@ -1480,6 +1620,15 @@ static s32 line_portrait(s16 speaker) {
         return -1;
     }
     return (s32)rom_word(g->rom + MP2_PORTRAITS + speaker * 4);
+}
+
+// The speaker MP3's window is made for: on an MP1 board, the Star's Toad is MP3's Toad (CHARACTER_IMAGES' 3), MP1's
+// windows having no portraits (decision 34), not the Millennium Star.
+static s16 line_speaker(s16 speaker) {
+    if (star_lines_on && speaker == MP3_TOAD_SPEAKER && guest_mp1_board()) {
+        return MP3_TOAD_PORTRAIT;
+    }
+    return speaker;
 }
 
 extern s16 D_80101480_shared_board;
@@ -1559,7 +1708,7 @@ RECOMP_PATCH void MBDlgWinExecY(s16 arg0, s32 arg1, s32 arg2) {
     arg1 = guest_line(arg1);
     func_80060394_main(1, sp10, arg1);
     guest_portrait = line_portrait(arg0);
-    temp_v0 = MBWinCreate(arg0, sp10, arg2);
+    temp_v0 = MBWinCreate(line_speaker(arg0), sp10, arg2);
     guest_portrait = -1;
     mbDlgWinId = temp_v0;
     func_8005B43C_main(temp_v0, arg1, -1, -1);
@@ -1576,7 +1725,7 @@ RECOMP_PATCH void MBDlgWinCreate(s32 arg0, s32 arg1) {
     arg1 = guest_line(arg1);
     func_80060394_main(1, sp10, arg1);
     guest_portrait = line_portrait(arg0);
-    temp_v0 = MBWinCreate(arg0, sp10, -1);
+    temp_v0 = MBWinCreate(line_speaker(arg0), sp10, -1);
     guest_portrait = -1;
     mbDlgWinId = temp_v0;
     func_8005B43C_main(temp_v0, arg1, -1, -1);
@@ -1607,10 +1756,10 @@ RECOMP_PATCH void MBDlgWinInsertCreateY(s16 arg0, s32 arg1, u32 arg2, u32 arg3, 
     func_80060394_main(1, sp10, arg1);
     if (guest_portrait == -1) { // wl_window's own is set already
         guest_portrait = line_portrait(arg0);
-        temp_v0 = MBWinCreate(arg0, sp10, arg7);
+        temp_v0 = MBWinCreate(line_speaker(arg0), sp10, arg7);
         guest_portrait = -1;
     } else {
-        temp_v0 = MBWinCreate(arg0, sp10, arg7);
+        temp_v0 = MBWinCreate(line_speaker(arg0), sp10, arg7);
     }
     mbDlgWinId = temp_v0;
     if (arg2 != 0) {
@@ -2273,10 +2422,14 @@ static const s16 guest_voices[][3] = { // the event, MP3's effect, MP2's
     { 3, 0x257, 0xEB },  // Boo
 };
 
+// An MP1 board's Toad greets with MP3's own Toad's voice (his shop's welcome, 10AD50.c's), as he has MP3's Toad's
+// portrait (line_speaker): MP1's sounds are not MP3's to play.
+#define MP3_TOAD_VOICE 0x298
+
 extern u16 D_800A1902_main;
 s32 func_80007064_main(s32);
 
-// audio.c's, with an MP2 board's event voices swapped (guest_voices).
+// audio.c's, with a guest board's event voices swapped (guest_voices, MP3_TOAD_VOICE).
 RECOMP_PATCH s16 HuAudFXPlay(s16 seId) {
     s32 on[4] = { star_lines_on, bank_lines_on, shop_lines_on, boo_lines_on };
     s32 id;
@@ -2287,6 +2440,9 @@ RECOMP_PATCH s16 HuAudFXPlay(s16 seId) {
     }
     if (seId == 0) {
         return 0;
+    }
+    if (star_lines_on && seId == 0x159 && guest_mp1_board()) {
+        seId = MP3_TOAD_VOICE;
     }
     if ((on[0] | on[1] | on[2] | on[3]) && guest_mp2_board()) {
         if (star_fake_line && seId == 0x159) { // the real Toad greets (MB1Ev_StarMasu): his word on the fake first
@@ -3492,12 +3648,13 @@ static void YtiThwompClose(void) {
     }
 }
 
-// An island's place (passed): the star's, MP3's star there; else Bowser's visit, MP1's own (mp1_bowser_visit).
+// An island's place (passed): the star's, Toad's Star there (GuestStar); else Bowser's visit, MP1's own
+// (mp1_bowser_visit).
 static void YtiPlace(void) {
     s16 space = MBMasuCurGet();
 
     if (space == yti_place[YTI_STAR]) {
-        MB1Ev_StarMasu();
+        GuestStar();
         return;
     }
     mp1_bowser_visit(MP1_SCENE_BOWSER_YOSHI);
