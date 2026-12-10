@@ -1235,14 +1235,18 @@ static s32 distance(s16 from, s16 to) {
     return FAR;
 }
 
-// The computer's choice at a fork: the right path when it is the shorter way to the star (on Eternal Star, to the
-// nearest of its Stars not won yet).
+// The computer's choice at a fork: the one its event gives (fork_pick, guest_choose_cpu), else the right path when it
+// is the shorter way to the star (on Eternal Star, to the nearest of its Stars not won yet).
+static s32 fork_pick = -1;
 static s16 fork_left;
 static s16 fork_right;
 static s16 fork_left_at;
 static s16 fork_right_at;
 
 static s32 GuestForkRightIsShorter(void) {
+    if (fork_pick >= 0) {
+        return fork_pick;
+    }
     s16 star = mb1ev_StarMasu[GwSystem.star_spawn_indices[GwSystem.current_star_spawn]];
 
     if (guest_read == ETERNAL_STAR) {
@@ -1255,6 +1259,7 @@ static s32 GuestForkRightIsShorter(void) {
 
 // MBComTreeExec's nodes: the chance it is followed by difficulty (7 bits each, easy first), and its answer (bit 28).
 #define CHANCES ((70 << 0) | (85 << 7) | (95 << 14) | (100 << 21))
+#define CERTAIN ((100 << 0) | (100 << 7) | (100 << 14) | (100 << 21))
 static DecisionTreeNonLeafNode fork_tree[2];
 static DecisionTreeNonLeafNode* fork_trees[4];
 static s16 fork_masu[4][3];
@@ -1264,6 +1269,7 @@ static BranchLink fork_links[4][2];
 // path taken, which is the player's next too.
 static s32 guest_choose_at(s16 left, s16 left_at, s16 right, s16 right_at) {
     s32 row;
+    s32 chances = fork_pick >= 0 ? CERTAIN : CHANCES;
 
     fork_left = left;
     fork_right = right;
@@ -1271,10 +1277,10 @@ static s32 guest_choose_at(s16 left, s16 left_at, s16 right, s16 right_at) {
     fork_right_at = right_at;
     fork_tree[0].type = 6;
     fork_tree[0].node_data1.func = GuestForkRightIsShorter;
-    fork_tree[0].node_data2.data = CHANCES | (1 << 28);
+    fork_tree[0].node_data2.data = chances | (1 << 28);
     fork_tree[1].type = 0;
     fork_tree[1].node_data1.data = 0;
-    fork_tree[1].node_data2.data = CHANCES;
+    fork_tree[1].node_data2.data = chances;
     // One choice, in every row MB1Ev_BranchMain may pick (it skips a row holding the space the player came from).
     for (row = 0; row < 4; row++) {
         fork_masu[row][0] = MBMasuLinkMasuIdGet(left, left_at);
@@ -1295,6 +1301,16 @@ static s32 guest_choose_at(s16 left, s16 left_at, s16 right, s16 right_at) {
 // The same, each path from its first space.
 static s32 guest_choose(s16 left, s16 right) {
     return guest_choose_at(left, 0, right, 0);
+}
+
+// The same, a computer taking the path its event's own rule picks (0 the left, 1 the right), with no chance of its own.
+static s32 guest_choose_cpu(s16 left, s16 right, s32 pick) {
+    s32 ret;
+
+    fork_pick = pick;
+    ret = guest_choose(left, right);
+    fork_pick = -1;
+    return ret;
 }
 
 static void GuestFork(void) {
@@ -6885,8 +6901,23 @@ static void hl_happening(void) {
     hl_turn(!HL_NIGHT, HL_NIGHT ? 0x2F9 : 0x2F8);
 }
 
+// A computer's way at a Whomp's fork, MP2's (8010F548's 80113EB4, 80113ED8, 80113EFC, by the fork): toward the Star
+// at some places, certain (an easy one 7 times in 10), else the second way 7 times in 10, one time in 2 and 9 times in
+// 10 (6). MP2 has three more tables (by where the Whomps stand) for a fifth player, never there.
+static s32 hl_whomp_cpu(s32 w) {
+    switch (w) {
+    case 0:
+        return star_at(0x04) ? mp2_cpu(1, 100, 70) : star_at(0x08) ? mp2_cpu(0, 100, 70) : mp2_cpu(1, 70, 50);
+    case 1:
+        return star_at(0x20) ? mp2_cpu(0, 100, 70) : star_at(0x43) ? mp2_cpu(1, 100, 70) : mp2_cpu(1, 50, 50);
+    default:
+        return star_at(0x11) ? mp2_cpu(0, 100, 70) : star_at(0x02) ? mp2_cpu(0, 90, 60) : mp2_cpu(1, 90, 60);
+    }
+}
+
 // A Whomp's fork (passed, MP2's 8010F548): the player picks a way; the one the Whomp blocks it passes by day for 5
-// coins, the Whomp stepping aside to the other, and never at night (the other way then).
+// coins, the Whomp stepping aside to the other, and never at night (the other way then). A computer's way is MP2's
+// (hl_whomp_cpu), and on the blocked way it pays, as MP2's always does.
 static void HlWhomp(void) {
     s32 cur = GwSystem.current_player_index;
     GW_PLAYER* me = &GwPlayer[cur];
@@ -6909,7 +6940,7 @@ static void HlWhomp(void) {
     if (link[0] < 0 || link[1] < 0) {
         return;
     }
-    path = guest_choose(link[0], link[1]) == link[1];
+    path = guest_choose_cpu(link[0], link[1], me->stat & 1 ? hl_whomp_cpu(w) : 0) == link[1];
     if (path != blocked) {
         return;
     }
@@ -8071,11 +8102,37 @@ static s32 bl_office_cpu(s32 o, s32 way) {
     return way == o - 1 ? mp2_cpu(1, 90, 60) : mp2_cpu(0, 90, 60);
 }
 
+// A computer's way at the first office's fork, MP2's (80106FC4's 801130AC; 0 the first way, path 13, 1 the second,
+// 15). With the Star at places 1 to 4 the first way, certain (an easy one 7 times in 10), unless the parade is next
+// round and the sign points it the second way: then the first with many steps left (11 with the Star at 3, else 13),
+// else the second 9 times in 10 (6). Else, under 17 coins (29 with no item) the first 8 times in 10; else the second,
+// unless the parade is next round and points the third way: then the second with many steps left (8 with the Star at
+// 5, else 11), else the first 9 times in 10 (6).
+static s32 bl_fork_cpu(void) {
+    s32 cur = GwSystem.current_player_index;
+    s32 n = steps_left();
+    s32 next = BL_UNTIL == 1;
+
+    if (star_at(0x1E)) {
+        if (!next || bl_sign_way(0) != 1) {
+            return mp2_cpu(0, 100, 70);
+        }
+        return n >= (star_at(0x08) ? 11 : 13) ? mp2_cpu(0, 100, 70) : mp2_cpu(1, 90, 60);
+    }
+    if (GwPlayer[cur].coin < (GwPlayer[cur].itemNo[0] == ITEM_NONE ? 29 : 17)) {
+        return mp2_cpu(0, 80, 80);
+    }
+    if (!next || bl_sign_way(0) != 2) {
+        return mp2_cpu(1, 100, 70);
+    }
+    return n >= (star_at(0x20) ? 8 : 11) ? mp2_cpu(1, 100, 70) : mp2_cpu(0, 90, 60);
+}
+
 // A Parade Planning Office (passed, MP2's 80111588): for 5 coins (Bowser free) its sign turned to another way. The
 // first's turns to either of its two others, the player's pick of them shown as a fork's arrows at its first spaces,
 // a computer's either at random (as MP2's). The other two each turn to their other way. A computer's answer is MP2's
 // (bl_office_cpu). Not on the last turn, when no more parades come. Then, at the first office, the player's own way
-// (its fork, MP2's 80106FC4).
+// (its fork, MP2's 80106FC4, a computer's way MP2's: bl_fork_cpu).
 static void BlOffice(void) {
     s32 cur = GwSystem.current_player_index;
     s16 space = MBMasuCurGet();
@@ -8126,7 +8183,7 @@ static void BlOffice(void) {
     combined_board_trace(91, space, BL_SIGNS, ret);
     dk_turn_back();
     if (o == 0) {
-        guest_choose(0xD, 0xF);
+        guest_choose_cpu(0xD, 0xF, GwPlayer[cur].stat & 1 ? bl_fork_cpu() : 0);
     }
 }
 
