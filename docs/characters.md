@@ -183,6 +183,15 @@ MP3's square has its rim. Dir 0x0A is written again after MP1's ROM with the two
 compressed), the file system pointing at it, and while a scene plays the stand-in's entry of the table names theirs
 (`dress`, put back by `undress`).
 
+MP1's Chance Time (overlay 0x01) shows each player's character on its side blocks as MP2's does, from the same kind
+of file: dir 0x13 file 4, seven 32x32 frames at 8 bits a pixel in one palette of 229 colours, Mario's to DK's, then
+Bowser's (file 3 is the middle block's eleven, file 1 the block). So the stand-in's frame showed: Yoshi's lime for
+Daisy, Luigi's green for Waluigi. mp1_guest_dirs (`append_icons`) makes theirs with MP2's `chance_icons::make`, from
+Luigi's and Peach's frames, and writes dir 0x13 again after MP1's ROM with the file as one of its own (none
+compressed). Each turned colour is added to the palette while it has room for one (255 colours), and past that is the
+nearest of those it has. While a scene plays the stand-in's frame in it is its guest's and DataDirTbl's entry of dir
+0x13 names the copy; both are put back as it ends.
+
 A minigame with character files or tables of its own keeps the stand-in's there, as MP2's do, but for a head put on
 something else (below). Face Lift draws no character, only
 a glove each in the slot character's colour from its own table (0x800FC77C), so a Waluigi in Luigi's slot has
