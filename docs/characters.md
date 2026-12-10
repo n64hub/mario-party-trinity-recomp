@@ -240,8 +240,8 @@ The minigame's end puts the entry back.
 | 0x32 0x05-0x0A | Shell Shocked | each character's tank, the driver's face and clothes in its textures | made at the ROM's load: Peach's tank with MP3's Daisy face (9 0x00's texture 0), its pinks turned orange and its blues turquoise; Luigi's with MP3's Waluigi face and overalls (8 0xA0's textures 0 and 1), its blue bricks violet |
 | 0x1E 0x0B-0x10 | Bowl Over | the pin a player stands as, low-poly, in model colours alone, with the skeleton its head is put on | made at the ROM's load: Luigi's indigo pin, its green bands turned violet, for Waluigi; Peach's, its pinks orange-yellow, for Daisy |
 | 0x1E 0x12-0x17 | Bowl Over | a striped pin of each character's: one 16x64 texture of stripes shared by all six, each pin's UVs on its own character's stripe, and model colours | made the same way: Luigi's, its greens (stripe and model) violet, for Waluigi; Peach's, its pinks orange-yellow and its yellow hair auburn, for Daisy |
-| 0x32 0x0C-0x11 | Shell Shocked | each character's shell, one colour ramp | made at the ROM's load: Mario's red shell turned orange-yellow for Daisy, violet (bluer than Wario's purple) for Waluigi |
 | 0x2D 0x1B-0x20 | Speed Hockey | each character's car: a small posed body (head, torso, gloves, shoes) in their low model's textures | made at the ROM's load: Peach's car with MP3's Daisy's textures, Wario's with Waluigi's face, colours and cap |
+| 0x32 0x0C-0x11 | Shell Shocked | each character's shell, one colour ramp | made at the ROM's load for each slot: the slot's own shell with Mario's red ramp turned orange-yellow for Daisy, violet (bluer than Wario's purple) for Waluigi |
 
 Day at the Races' bubbles (`bubble_with`): a bubble's own colours are those of its top and bottom four rows. Its ring
 is what a flood from the clear border reaches through those colours; everything else, the old head, becomes the
@@ -255,7 +255,10 @@ its models are slide-compressed) in place of one of the same size and depth: its
 merged pairwise, the closest first, until they fit the target's palette. Its hues then turn a hue range in a
 texture's palette, or in COL1 (texture -1), to another hue, scaling saturation and brightness; greys are left alone.
 The file is written uncompressed. The tank's UVs are the stand-in's, so a swapped face must share its layout: MP3's
-face textures are 64x64 like the tanks', and Waluigi's overalls texture has Luigi's layout.
+face textures are 64x64 like the tanks', and Waluigi's overalls texture has Luigi's layout. The shells are
+`Recoloured`, one file a guest for each slot: the minigame finds a shell's parts by names that are the slot's
+(STRG's "ball1" in Mario's, "ball2" in Luigi's, and their groups'), and Mario's shell in Luigi's slot crashes as the
+minigame loads. So each slot keeps its own file, Mario's ramp texture (1) copied in and turned.
 
 Speed Hockey's cars (`daisy_car`, `waluigi_car`) are each character's MP2 low model's textures on a body of the car's
 own, so a guest's is the car of the one who looks the most like them, rebuilt chunk by chunk (FORM's layout is in the
