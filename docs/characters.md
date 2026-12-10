@@ -105,6 +105,14 @@ reads DK, WARIO, DAISY, WALUIGI, DAISY, WALUIGI. A stand-in never
 plays DK's slot, whose 4 bytes are too short: it takes the first of the six nobody has, and four players leave one of
 the first five free.
 
+Its blocks show each player's character as a flat icon: dir 0x44 file 2, one picture of seven 32x32 frames at 8 bits
+a pixel in one palette (Mario's to DK's, by the player's character, then Bowser's). MP3's blocks show its round faces,
+nothing of this kind, so src/combined.cpp (`chance_icons`) makes Waluigi's from Luigi's, his green turned violet, and
+Daisy's from Peach's, her pink turned orange, their colours added to the palette. The file goes after MP2's ROM
+uncompressed. As the scene starts, the stand-in's frame in it becomes its guest's and dir 0x44's entry points at it;
+both are put back as it ends. Its status boxes are pictures of a box with a character's face in it, guest_files' set
+of dir 0x0A (below).
+
 ## MP2's voices
 
 MP2 plays a character's voice line as one sound of a run of six in its sound bank, Mario's plus the character
@@ -239,9 +247,10 @@ The minigame's end puts the entry back.
 | 0x31 0x36-0x3B | Face Lift | each character's glove (Luigi's white, Peach's long) | Peach's glove for Daisy, Luigi's for Waluigi |
 | 0x32 0x05-0x0A | Shell Shocked | each character's tank, the driver's face and clothes in its textures | made at the ROM's load: Peach's tank with MP3's Daisy face (9 0x00's texture 0), its pinks turned orange and its blues turquoise; Luigi's with MP3's Waluigi face and overalls (8 0xA0's textures 0 and 1), its blue bricks violet |
 | 0x1E 0x0B-0x10 | Bowl Over | the pin a player stands as, low-poly, in model colours alone, with the skeleton its head is put on | made at the ROM's load: Luigi's indigo pin, its green bands turned violet, for Waluigi; Peach's, its pinks orange-yellow, for Daisy |
-| 0x1E 0x12-0x17 | Bowl Over | a striped pin of each character's: one 16x64 texture of stripes shared by all six, each pin's UVs on its own character's stripe, and model colours | made the same way: Luigi's, its greens (stripe and model) violet, for Waluigi; Peach's, its pinks orange-yellow and its yellow hair auburn, for Daisy |
+| 0x1E 0x12-0x17 | Bowl Over | a striped pin of each character's, drawn in the bowler's far view in place of the pin a player stands as: one 16x64 texture of stripes shared by all six, each pin's UVs on its own character's stripe, and model colours | made the same way: Luigi's, its greens (stripe and model) violet, for Waluigi; Peach's, its pinks orange-yellow and its yellow hair auburn, for Daisy. All six name the texture alike (`114_pin0_DEF`, its palette `114_pin0`), and of the models loaded together MP2 draws one's texture for all of a name, so the made ones' names end in a letter of their own (W, D) |
 | 0x2D 0x1B-0x20 | Speed Hockey | each character's car: a small posed body (head, torso, gloves, shoes) in their low model's textures | made at the ROM's load: Peach's car with MP3's Daisy's textures, Wario's with Waluigi's face, colours and cap |
 | 0x32 0x0C-0x11 | Shell Shocked | each character's shell, one colour ramp | made at the ROM's load for each slot: the slot's own shell with Mario's red ramp turned orange-yellow for Daisy, violet (bluer than Wario's purple) for Waluigi |
+| 0x0A 0x167, 0x16C-0x170 | Chance Time, Bowser's scenes (main's table at 0x800CCB84) | the status box: 112x38 at 8 bits a pixel, the box's frame with the character's face in a black square | made at the ROM's load (`portrait_with`): Luigi's box for Waluigi, Peach's for Daisy, with MP3's face from its own status box (dir 0x13 0x10D, 0x10E: 98x38, a frame of another shape) in place of theirs |
 
 Day at the Races' bubbles (`bubble_with`): a bubble's own colours are those of its top and bottom four rows. Its ring
 is what a flood from the clear border reaches through those colours; everything else, the old head, becomes the
@@ -296,10 +305,17 @@ bytes a dir, Mario's 2 to Peach's 7: the dir, the pin's file, the head bone's na
 by the row's dir. MP3's Daisy and Waluigi have Peach's and Luigi's bones' names, and their pins are Peach's and Luigi's
 (each pin's dummy has a name of its own: Mario's `114_Bowring0-kaodamy_4`, Luigi's `114_Bowring1-kaodamy_2`), so
 while Bowl Over plays a stand-in's entry takes both of Peach's or Luigi's names (`bowl_over_heads`), and the ROM's
-back after. With the bone's name alone the head is not found, and the pin's face dummy is drawn as a bare box. Its pins' own table (ROM 0x144170)
+back after. With the bone's name alone the head is not found, and the pin's face dummy is drawn as a bare box. A head
+lags its pin as the pin moves, MP2's own characters' as much as the guests'. Its pins' own table (ROM 0x144170)
 is in dir order too, 0x12, 0x13, 0x15, 0x16, 0x17, 0x14: by character number, the pins are 0x12-0x17 in order.
 
 Not a character's: Coffin Congestion's 0x13 0x05-0x0A, dirs 0x14, 0x21 and 0x28, and Face Lift's models
 (0x31 0x1F-0x26). The results screen's portraits are MP3's own. Bumper Balloon Cars, Look Away, Filet Relay, Sky
 Pilots, Magnet Carta, Crazy Cutters, Driver's Ed and Torpedo Targets have no table of six of their own. Rows of
-motions a character, not looked at here: Bob-omb Barrage, the duels (Desert, Pirate), Rules Land, the Minigame Coaster.
+motions a character: the duels' (Desert's Quick Draw Corks, Pirate's Saber Swipes) were looked at in a frame dump
+from the Mini-Game Room and are right, as Bob-omb Barrage's are; Rules Land's and the Minigame Coaster's are never
+played here, as the program boots MP2 for its minigames and boards alone, never its menus' modes.
+
+A frame-dump plan to an MP2 duel: the room's (docs/menus.md, Testing) with `COMBINED_ROOM_ALL=1`, A about 17 times to
+open the Duel shelf, R to MP2's page, d for each book along, A, A (View Rules), then until MP2's omovl (0x800FA63C)
+is the duel's overlay (0x3F Quick Draw Corks, 0x42 Saber Swipes), Enter, and A every 2 s through its text.
