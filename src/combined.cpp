@@ -2817,13 +2817,15 @@ namespace {
         struct Face { gpr at; uint32_t entry; };
         std::vector<Face> faces;
 
-        // MP1's character `stand_in` played by MP3's `character`.
-        void dress(uint8_t* rdram, int stand_in, int character) {
+        // MP1's character `stand_in` played by MP3's `character`: its models, and in a board scene (`scene`) its face,
+        // which only those scenes' status boxes read by its file number (a minigame's own tables of the faces are left
+        // the stand-in's).
+        void dress(uint8_t* rdram, int stand_in, int character, bool scene) {
             for (const Guest& g : guests) {
                 if (g.mp3_character != character || stand_in < 0 || stand_in >= SLOTS) {
                     continue;
                 }
-                if (g.face != 0) {
+                if (g.face != 0 && scene) {
                     const gpr at = FACES + 4 * stand_in;
                     faces.push_back({ at, (uint32_t)MEM_W(0, at) });
                     MEM_W(0, at) = (int32_t)g.face;
@@ -4195,7 +4197,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_B(mp1::CPU_DIFFICULTY_COPY, player) = p.difficulty;
         MEM_B(mp1::PORT, player) = p.port;
         if (characters[i] != p.character && characters[i] < mp1::CHARACTERS) {
-            mp1_guest_dirs::dress(rdram, characters[i], p.character);
+            mp1_guest_dirs::dress(rdram, characters[i], p.character, minigame.kind == Kind::Scene);
             mp1_names::dress(rdram, characters[i], p.character);
             mp1_voices::dress(characters[i], p.character);
         }
