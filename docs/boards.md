@@ -45,6 +45,7 @@ They are the same ones Party Planner 64 reads.
 | `game` | Its game, `G_MP2` or `G_MP1`. |
 | `overlay_rom`, `overlay_vram` | Where the board's overlay is in the ROM and where it runs. |
 | `board_file`, `bg` | Its spaces' file (in its game's directory 10) and its background. |
+| `map_bg` | Its whole-board picture, the Board view's (a background of its game's, the third number its board's setup passes as MP3's `MBObjectSetup` does), -1 none. |
 | `table_refs` | The `lui`/`addiu` pairs where the overlay loads its event tables, up to four (MP1's boards have four). |
 | `stars_at`, `toads_at`, `boos_at`, `banks_at`, `bank_coins_at`, `shops_at` | Its star, Toad, Boo, bank and shop space lists, with their counts. |
 | `star_fn`, `boo_fn`, `bank_fn`, `shop_fn` | The overlay's routines for those events. They are known by address and replaced with MP3's own. |
@@ -107,7 +108,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   the guest game has no picture for (MP3's bank, Battle or arrow on an MP1 board) keeps MP3's. Both games draw a
   picture whole on a quad half as wide as MP3's, at their boards' scale times MP2's 2.0 or MP1's 1.0: an MP2 space is
   MP3's size, an MP1 one half of it. MP3's whole-board view (Board, Z at a turn's start) switches to the small set,
-  the guest's own (MP2's and MP1's 8x8 ones); its backdrop is still Chilly Waters' map. The pictures are freed with
+  the guest's own (MP2's and MP1's 8x8 ones). The pictures are freed with
   MP3's at the board's end (`func_800EA694_shared_board`).
 - **Background.** The guest's background, through MP3's own streaming. MP2's is HVQ-MPS, as MP3's, and is read where
   it is. MP1's tiles are HVQ 2.0, which MP3's decoder doesn't read, but MP3's board also takes a tile as a picture
@@ -116,9 +117,15 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   recompiled decoder (`func_8007FAC0`, `func_8007F54C`, which `tools/build.sh` exports as `mp1_func_...`, the names the
   Windows build gives them too), run on a memory of its own since its globals sit where MP3's code is, and writes them
   that way into a background directory after the guest ROMs: MP1's file 0, MP3's own HVQ-MPS tables, then the tiles.
+- **Board view picture.** MP3's Board view (`MBMapFullMain`) swaps the background for the one `MBObjectSetup` was
+  given (Chilly Waters' 5, its whole-board picture), and its camera with it. On a guest board that slot points at the
+  guest's own whole-board picture (`map_bg`, `GuestBoard`'s `mapBg`): MP2's are 8 (Western Land), 15, 22 (Horror Land
+  by day; 23 at night), 29, 35 and 42, MP1's 4 (DK's Jungle Adventure), 14, 25, 36, 44, 53, 64 and 72, each its own
+  board's setup's choice. An MP1 one is converted with its background, as the directory after it. MP1 draws its map
+  picture see-through (alpha 150); here it is drawn whole, as MP3's and MP2's are.
 - **Camera clip.** MP2's backgrounds look from about five times as far as MP3's. At that distance a term of the board
   camera's projection overflows a matrix's 16.16, and every model in that camera draws nowhere. `guest_clip_set`
-  halves the near distance.
+  halves the near distance, after every background MP3 loads (`MBBackLoad`): a load resets the clip.
 - **Board scale.** MP3 draws its board models at the background's scale (`MBBackMdlScaleGet`): 0.1 on MP3's and
   MP2's boards, 1.0 on MP1's, whose world is ten times as big. That is right for models on the board, but MP3's guide
   Toad (`MBGuideCreate`: the party's opening, the Star's map) is a board model in a camera of its own, made for 0.1. On
@@ -726,7 +733,6 @@ presses A (`docs/menus.md`).
 ## Not done yet
 
 - MP1's sound effects in its boards' events.
-- A guest board's spaces drawn as in its own game (they are drawn as MP3's of the type they play as).
 - Computer players' choices in the events are simpler than MP2's.
 - On an MP2 board, Toad, Boo and the Koopas speak MP2's lines in MP3's events with MP3's motions: MP2's Toad stands
   still, and MP2's Boo floats in and fades as MP3's does.
