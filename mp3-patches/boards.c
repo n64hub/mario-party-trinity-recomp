@@ -2213,6 +2213,42 @@ static s32 steps_in(u32 mask) {
     return n >= 1 && n <= 32 && (mask >> (n - 1) & 1);
 }
 
+// MP1's computers, in their boards' own events: a draw of 0 to 99; a table's leaf, its answer at its chance in 100 (an
+// easy computer's beside the others'), the other answer when the draw fails; the same by the player's place; and the
+// place itself, 0 the leader, else how many are ahead by stars, then coins.
+static s32 mp1_roll(void) {
+    return rand8() * 100 >> 8;
+}
+
+static s32 mp1_cpu(s32 answer, s32 chance, s32 easy) {
+    s32 c = GwPlayer[GwSystem.current_player_index].cpu_difficulty == 0 ? easy : chance;
+
+    return mp1_roll() < c ? answer : !answer;
+}
+
+static s32 mp1_rank(s32 p) {
+    s32 me = GwPlayer[p].star * 1000 + GwPlayer[p].coin;
+    s32 n = 0;
+    s32 i;
+
+    for (i = 0; i < 4; i++) {
+        n += GwPlayer[i].star * 1000 + GwPlayer[i].coin > me;
+    }
+    return n;
+}
+
+// chances: each place's (0 to 3), the others' then an easy computer's.
+static s32 mp1_cpu_by_rank(s32 answer, const u8* chances) {
+    s32 r = mp1_rank(GwSystem.current_player_index);
+
+    return mp1_cpu(answer, chances[r * 2], chances[r * 2 + 1]);
+}
+
+// The Star's place as MP1's computers number it, 1 for the board's first.
+static s32 mp1_star(void) {
+    return GwSystem.star_spawn_indices[GwSystem.current_star_spawn] + 1;
+}
+
 // MP2's message in a board window, the current player's name its insert (MP2's 0x11), with MP2's speaker's portrait
 // (speaker as MP2's code passes it, -1 none), and the answer when it asks (0 yes, 1 no, 2 the map; cpu, a computer
 // player's). MP3's window is made for its speaker 0, which only sizes it for a portrait, and shows the guest's
@@ -3378,6 +3414,118 @@ static void dk_turn_back(void) {
     HuPrcChildWait();
 }
 
+// A computer player's way at a Whomp's fork, MP1's (its tables at 0x800F8ADC, 0x800F8C74 and 0x800F8D7C): by where the
+// Whomp stands, where the Star is (by its place's number), their coins and the steps left; the answer is MP1's way, 0
+// or 1, which for the third Whomp is dk_whomp_paths' other. Taking the blocked way, it pays, as MP1's do.
+static s32 dk_whomp_cpu(s32 w) {
+    s32 coins = GwPlayer[GwSystem.current_player_index].coin;
+    s32 right = (DK_WHOMPS >> w) & 1;
+
+    if (w == 0) {
+        if (!right) {
+            if (star_at(0x7E)) {
+                return mp1_cpu(1, 100, 90);
+            }
+            if (coins >= 30) {
+                return mp1_cpu(0, 95, 80);
+            }
+            if (coins >= 20) {
+                return steps_in(0xF) ? mp1_cpu(0, 95, 80) : mp1_cpu(0, 60, 60);
+            }
+            return steps_in(0xF) ? mp1_cpu(0, 70, 70) : mp1_cpu(0, 20, 40);
+        }
+        if (star_at(0x01)) {
+            return mp1_cpu(0, 100, 80);
+        }
+        if (star_at(0x02)) {
+            if (coins >= 40) {
+                return mp1_cpu(1, 100, 80);
+            }
+            if (coins >= 30) {
+                return mp1_cpu(1, 95, 70);
+            }
+            if (coins >= 20) {
+                return steps_in(0x3F) ? mp1_cpu(1, 80, 60) : mp1_cpu(1, 30, 50);
+            }
+            return steps_in(0x3F) ? mp1_cpu(1, 70, 50) : mp1_cpu(1, 30, 40);
+        }
+        if (star_at(0x04)) {
+            if (coins >= 40) {
+                return mp1_cpu(1, 100, 90);
+            }
+            if (coins >= 30) {
+                return mp1_cpu(1, 95, 80);
+            }
+            if (coins >= 20) {
+                return steps_in(0x1F) ? mp1_cpu(1, 80, 60) : mp1_cpu(1, 40, 50);
+            }
+            return steps_in(0x1F) ? mp1_cpu(1, 70, 50) : mp1_cpu(1, 30, 50);
+        }
+        return coins >= 20 ? mp1_cpu(1, 95, 70) : mp1_cpu(1, 80, 60);
+    }
+    if (w == 1) {
+        if (right) {
+            if (star_at(0x04)) {
+                if (coins >= 30) {
+                    return steps_in(0x18) ? mp1_cpu(1, 20, 30) : mp1_cpu(1, 100, 80);
+                }
+                return steps_in(0x7) ? mp1_cpu(1, 95, 80) : mp1_cpu(1, 30, 40);
+            }
+            if (star_at(0x02)) {
+                return mp1_cpu(0, 100, 80);
+            }
+            if (star_at(0x01)) {
+                return steps_in(0x118) ? mp1_cpu(1, 50, 50) : mp1_cpu(1, 0, 40);
+            }
+            return steps_in(0x200) ? mp1_cpu(1, 70, 60) : mp1_cpu(1, 0, 40);
+        }
+        if (star_at(0x04)) {
+            if (coins >= 20) {
+                return mp1_cpu(1, 100, 80);
+            }
+            return steps_in(0x7) ? mp1_cpu(1, 100, 80) : mp1_cpu(1, 40, 70);
+        }
+        if (star_at(0x02)) {
+            if (coins >= 30) {
+                return mp1_cpu(0, 100, 80);
+            }
+            if (coins >= 20) {
+                return steps_in(0xF) ? mp1_cpu(0, 100, 70) : mp1_cpu(0, 40, 60);
+            }
+            return steps_in(0xF) ? mp1_cpu(0, 90, 70) : mp1_cpu(0, 30, 50);
+        }
+        if (star_at(0x01)) {
+            return steps_in(0x1FF) ? mp1_cpu(0, 5, 20) : mp1_cpu(0, 50, 50);
+        }
+        return steps_in(0x118) ? mp1_cpu(0, 80, 70) : mp1_cpu(0, 5, 20);
+    }
+    if (!right) {
+        if (star_at(0x20)) {
+            return mp1_cpu(0, 95, 80);
+        }
+        if (star_at(0x40)) {
+            if (coins >= 30) {
+                return mp1_cpu(1, 100, 80);
+            }
+            if (coins >= 20) {
+                return steps_in(0x7F) ? mp1_cpu(1, 100, 80) : mp1_cpu(1, 30, 50);
+            }
+            return steps_in(0x7F) ? mp1_cpu(1, 100, 80) : mp1_cpu(1, 20, 40);
+        }
+        return coins >= 55 ? mp1_cpu(1, 70, 60) : coins >= 30 ? mp1_cpu(1, 50, 40) : mp1_cpu(1, 20, 30);
+    }
+    if (star_at(0x20)) {
+        if (coins >= 30) {
+            return mp1_cpu(0, 100, 80);
+        }
+        if (coins >= 20) {
+            return steps_in(0x3) ? mp1_cpu(0, 100, 80) : mp1_cpu(0, 20, 40);
+        }
+        return steps_in(0x3) ? mp1_cpu(0, 95, 80) : mp1_cpu(0, 10, 30);
+    }
+    return star_at(0x40) ? mp1_cpu(1, 95, 80) : mp1_cpu(0, 20, 40);
+}
+
 // A Whomp's fork (passed): its free path, or with 10 coins the path it blocks, paid for, the Whomp stepping aside.
 static void DkWhomp(void) {
     s32 cur = GwSystem.current_player_index;
@@ -3403,7 +3551,8 @@ static void DkWhomp(void) {
         MBMoveNextMasuSet(-1, free, 0);
         return;
     }
-    path = guest_choose(dk_whomp_paths[w][0], dk_whomp_paths[w][1]);
+    path = guest_choose_cpu(dk_whomp_paths[w][0], dk_whomp_paths[w][1],
+                            me->stat & 1 ? dk_whomp_cpu(w) ^ (w == 2) : 0);
     if (path != blocked) {
         return;
     }
@@ -3706,9 +3855,82 @@ static void yti_window(s32 id, s32 n) {
     MBDlgWinInsertCreate(CHAR_THWOMP, (s32)wl_text, (s32)yti_number, 0, 0, 0, 0);
 }
 
+// A computer player's way at a Thwomp's fork (0 the free path, 1 the bridge), MP1's (its tables at 0x800F83A0 and
+// 0x800F84C0): by the steps left, the Star's island, their coins over the toll and their place. Each row of chances is
+// by place, the others' then an easy computer's.
+#define YTI_LEFT(n) (1u << ((n) - 1))
+#define YTI_BY(answer, ...) mp1_cpu_by_rank(answer, (const u8[]){ __VA_ARGS__ })
+
+static s32 yti_thwomp_cpu(s32 t) {
+    s32 over = GwPlayer[GwSystem.current_player_index].coin - YTI_TOLL(t);
+    s32 star = YTI_STAR;
+
+    if (t == 1) {
+        if (steps_in(YTI_LEFT(5))) {
+            return star != 0 ? YTI_BY(0, 50, 70, 60, 70, 70, 70, 80, 70) : YTI_BY(0, 40, 30, 50, 40, 70, 60, 80, 60);
+        }
+        if (star != 0) {
+            return mp1_cpu(0, 95, 95);
+        }
+        return over >= 10 ? YTI_BY(1, 95, 90, 90, 90, 80, 90, 70, 90) : YTI_BY(1, 95, 90, 90, 90, 70, 90, 60, 90);
+    }
+    if (steps_in(YTI_LEFT(2))) {
+        return star == 0 ? mp1_cpu(0, 10, 30) : YTI_BY(0, 50, 30, 60, 40, 90, 60, 100, 70);
+    }
+    if (steps_in(YTI_LEFT(4))) {
+        return star != 0 ? YTI_BY(0, 20, 30, 10, 20, 0, 10, 0, 10) : YTI_BY(0, 50, 50, 40, 50, 30, 50, 30, 50);
+    }
+    if (steps_in(YTI_LEFT(6))) {
+        if (star != 0) {
+            return YTI_BY(0, 60, 50, 70, 60, 90, 70, 100, 90);
+        }
+        return over >= 20   ? YTI_BY(1, 70, 60, 80, 70, 90, 70, 100, 80)
+               : over >= 10 ? YTI_BY(1, 60, 80, 70, 60, 70, 70, 80, 70)
+                            : YTI_BY(1, 60, 60, 60, 50, 50, 50, 50, 50);
+    }
+    if (steps_in(YTI_LEFT(10))) {
+        if (star == 0) {
+            return YTI_BY(0, 85, 85, 90, 90, 95, 90, 100, 95);
+        }
+        return over >= 40   ? YTI_BY(1, 90, 90, 80, 80, 70, 70, 65, 70)
+               : over >= 20 ? YTI_BY(1, 90, 90, 80, 80, 60, 60, 50, 60)
+               : over >= 10 ? YTI_BY(1, 80, 80, 70, 70, 60, 60, 50, 60)
+                            : YTI_BY(1, 70, 60, 50, 40, 40, 30, 45, 30);
+    }
+    if (star == 0) {
+        return mp1_cpu(0, 100, 100);
+    }
+    return over >= 20   ? YTI_BY(1, 95, 95, 100, 90, 100, 100, 100, 100)
+           : over >= 10 ? YTI_BY(1, 90, 90, 95, 90, 95, 90, 95, 90)
+                        : YTI_BY(1, 90, 90, 90, 90, 90, 90, 95, 90);
+}
+
+// What a computer player pays to cross, MP1's (overlay 0x4D's): the toll and 1 to 4 more, more the more coins it has
+// over the toll, an easy computer less; 50 at most, and no more than it has.
+static s32 yti_pay_cpu(s32 t) {
+    s32 toll = YTI_TOLL(t);
+    s32 coins = GwPlayer[GwSystem.current_player_index].coin;
+    s32 r = mp1_roll();
+    s32 pay;
+
+    if (GwPlayer[GwSystem.current_player_index].cpu_difficulty == 0) {
+        pay = coins > toll + 20 ? (r < 80 ? 1 : r < 95 ? 2 : 3) : 1;
+    } else if (coins > toll + 40) {
+        pay = r < 60 ? 1 : r < 80 ? 2 : r < 90 ? 3 : 4;
+    } else if (coins > toll + 20) {
+        pay = r < 70 ? 1 : r < 90 ? 2 : 3;
+    } else {
+        pay = r < 80 ? 1 : r < 95 ? 2 : 3;
+    }
+    pay += toll;
+    pay = pay < YTI_TOLL_MAX ? pay : YTI_TOLL_MAX;
+    return pay < coins ? pay : coins;
+}
+
 // A Thwomp's fork (passed): its free path, or with more coins than its toll, its bridge, paid for. MP1 has the player
 // pick how much (more than the toll, 50 at most), and the toll is that from then on; MP3 has no such picker, so the
-// least is paid, the toll one more each crossing (MP1's 50 its most).
+// least is paid, the toll one more each crossing (MP1's 50 its most). A computer player picks its way and its amount as
+// MP1's do (yti_thwomp_cpu, yti_pay_cpu).
 static void YtiThwomp(void) {
     s32 cur = GwSystem.current_player_index;
     GW_PLAYER* me = &GwPlayer[cur];
@@ -3732,8 +3954,12 @@ static void YtiThwomp(void) {
         MBMoveNextMasuSet(-1, yti_paths[t][0], 0);
         return;
     }
-    if (guest_choose(yti_paths[t][0], yti_paths[t][1]) != yti_paths[t][1]) {
+    if (guest_choose_cpu(yti_paths[t][0], yti_paths[t][1], me->stat & 1 ? yti_thwomp_cpu(t) != 0 : 0) !=
+        yti_paths[t][1]) {
         return;
+    }
+    if (me->stat & 1) {
+        pay = yti_pay_cpu(t);
     }
     dk_turn_to(yti_thwomp_at[t]);
     while (1) {
@@ -3979,6 +4205,38 @@ static void peach_spot_show(s32 spot) {
 }
 
 // A Piranha Plant's spot (a ? space, landed on): with no plant, 30 coins plant one; on another's, it takes a star.
+// A computer player's answer at a free spot (0 plants, 1 not), MP1's (overlay 0x4A's): two turns or more from the
+// end, by the player's place, where the spot is and their coins; on the second-last turn, only when the richest rival
+// is 40 coins behind or 50 ahead; on the last, never.
+static const u8 peach_plant_chance[2][18] = {
+    { 60, 70, 70, 95, 80, 80, 60, 70, 80, 60, 70, 70, 70, 80, 80, 60, 70, 80 }, // an easy computer's
+    { 70, 85, 95, 50, 60, 70, 80, 90, 100, 80, 90, 100, 70, 80, 90, 85, 95, 100 },
+};
+
+static s32 peach_plant_cpu(s32 spot) {
+    s32 cur = GwSystem.current_player_index;
+    s32 coins = GwPlayer[cur].coin;
+    s32 left = GwSystem.total_turns - GwSystem.current_turn;
+    s32 rank;
+    s32 rich = 0;
+    s32 i;
+
+    if (left >= 2) {
+        rank = mp1_rank(cur);
+        i = (rank == 0 ? 0 : rank <= 2 ? 1 : 2) + (spot < 5 ? 0 : spot < 9 ? 3 : 6) + (coins >= 60 ? 9 : 0);
+        return mp1_roll() < peach_plant_chance[GwPlayer[cur].cpu_difficulty != 0][i] ? 0 : 1;
+    }
+    if (left == 1) {
+        for (i = 0; i < 4; i++) {
+            if (i != cur && GwPlayer[i].coin > rich) {
+                rich = GwPlayer[i].coin;
+            }
+        }
+        return rich <= coins - 40 || rich >= coins + 50 ? 0 : 1;
+    }
+    return 1;
+}
+
 static void peach_happening(void) {
     s32 cur = GwSystem.current_player_index;
     GW_PLAYER* me = &GwPlayer[cur];
@@ -3998,7 +4256,7 @@ static void peach_happening(void) {
     if (owner < 0) {
         if (me->coin < 30) {
             wl_say(-1, 0x1A4);
-        } else if (wl_ask(-1, 0x1A3, 0) == 0) {
+        } else if (wl_ask(-1, 0x1A3, me->stat & 1 ? peach_plant_cpu(spot) : 0) == 0) {
             MBCoinChangeCreate(cur, -30);
             MBCoinTakeCreate(cur, -30);
             HuPrcSleep(30);
@@ -4476,9 +4734,90 @@ static s32 wbc_ask(s32 cpu, s32 ins0, s32 ins1, s32 ins2) {
     return ret;
 }
 
+// A computer player's choice at the Fly Guy, MP1's (overlay 0x52's): 0 the ride, 1 a player brought (*who), 2 nothing.
+// By the cannons' targets, where the Star is (by its place's number), its coins, its place and the steps left. A player
+// brought is one of the place it aims at (the next lower one with anybody in it), drawn among them, and only one on
+// path 3; else it takes nothing. (MP1 divides by none when the only player of that place is itself; nothing here.)
+static const u8 wbc_bring_chance[2][2][4][4] = {
+    { // an easy computer's: with 40 coins or more, with 20 or more; each place's
+        { { 0, 20, 90, 0 }, { 0, 20, 100, 0 }, { 0, 10, 90, 100 }, { 0, 10, 90, 100 } },
+        { { 0, 20, 100, 0 }, { 0, 20, 100, 0 }, { 0, 10, 90, 100 }, { 0, 10, 90, 100 } },
+    },
+    {
+        { { 0, 40, 90, 0 }, { 0, 40, 100, 0 }, { 0, 30, 90, 100 }, { 0, 30, 90, 100 } },
+        { { 0, 30, 100, 0 }, { 0, 30, 100, 0 }, { 0, 20, 90, 100 }, { 0, 20, 90, 100 } },
+    },
+};
+static const u8 wbc_ride_rich[2][4] = { { 80, 90, 90, 100 }, { 100, 100, 100, 100 } }; // with 40 coins or more
+static const u8 wbc_ride[2][4][2] = { { { 70, 50 }, { 60, 20 }, { 60, 20 }, { 40, 0 } },  // with 20 or more: under
+                                      { { 80, 40 }, { 70, 10 }, { 70, 10 }, { 30, 0 } } }; // 3 steps left, 3 or more
+
+static s32 wbc_fly_guy_cpu(s32* who) {
+    s32 cur = GwSystem.current_player_index;
+    s32 coins = GwPlayer[cur].coin;
+    s32 hard = GwPlayer[cur].cpu_difficulty != 0;
+    s32 star = mp1_star();
+    s32 rank = mp1_rank(cur);
+    s32 aim = -1;
+    const u8* b;
+    s32 r;
+    s32 n;
+    s32 p;
+    s32 k;
+
+    if (coins < 20) {
+        return 2;
+    }
+    if (star == 7) {
+        if (coins >= 40) {
+            return mp1_roll() < wbc_ride_rich[hard][rank] ? 0 : 2;
+        }
+        return mp1_roll() < wbc_ride[hard][rank][steps_left() >= 3] ? 0 : 2;
+    }
+    if (WBC_SET ? star != 1 : star != 2 && star != 4) {
+        return 2;
+    }
+    b = wbc_bring_chance[hard][coins < 40][rank];
+    r = mp1_roll();
+    if (r < b[0]) {
+        return 0;
+    }
+    if (r >= b[1]) {
+        return 2;
+    }
+    r = mp1_roll();
+    aim = r < b[2] ? (rank == 0 ? 1 : 0) : r < b[3] ? 2 : -1;
+    if (aim < 0) {
+        return 2;
+    }
+    for (;; aim--) {
+        for (n = p = 0; p < 4; p++) {
+            n += mp1_rank(p) == aim;
+        }
+        if (n != 0 || aim == 0) {
+            break;
+        }
+    }
+    n -= rank == aim;
+    if (n <= 0) {
+        return 2;
+    }
+    k = rand8() % n;
+    for (p = 0; p < 4; p++) {
+        if (p != cur && mp1_rank(p) == aim && k-- == 0) {
+            break;
+        }
+    }
+    if (p == 4 || GwPlayer[p].clink != 3) {
+        return 2;
+    }
+    *who = p;
+    return 1;
+}
+
 // The Fly Guy (space 89, passed): for 10 coins, a ride to Bowser's plateau, set down where the player sets the target,
 // or another player brought to the space before this one. MP3's window can't grey a choice out, so without 10 coins
-// the paid ones are left out of the list. A computer player takes nothing, as MP1's does.
+// the paid ones are left out of the list. A computer player chooses as MP1's do (wbc_fly_guy_cpu).
 static void WbcFlyGuy(void) {
     s32 cur = GwSystem.current_player_index;
     GW_PLAYER* me = &GwPlayer[cur];
@@ -4487,16 +4826,20 @@ static void WbcFlyGuy(void) {
     s32 others[3];
     s32 n = 0;
     s32 ret;
-    s32 who;
+    s32 who = -1;
+    s32 cpu = nothing;
     s32 p;
 
     if (cur >= 4) {
         return;
     }
+    if ((me->stat & 1) && paid) {
+        cpu = wbc_fly_guy_cpu(&who);
+    }
     dk_turn_to(WBC_FLY_GUY_STAND);
     while (1) {
         wbc_choices_text(0x1C7, paid ? 0xF : 0xC);
-        ret = wbc_ask(nothing, me->chr + 0x1C00, 0, 0);
+        ret = wbc_ask(cpu, me->chr + 0x1C00, 0, 0);
         if (ret != nothing + 1) {
             break;
         }
@@ -4524,12 +4867,14 @@ static void WbcFlyGuy(void) {
     }
     for (p = 0; p < 4; p++) {
         if (p != cur) {
+            cpu = p == who ? n : cpu;
             others[n++] = p;
         }
     }
+    cpu = who >= 0 ? cpu : rand8() % 3;
     while (1) {
         combined_board_message(0x1C9 | 0x10000, wl_text);
-        who = wbc_ask(rand8() % 3, GwPlayer[others[0]].chr + 0x1C00, GwPlayer[others[1]].chr + 0x1C00,
+        who = wbc_ask(cpu, GwPlayer[others[0]].chr + 0x1C00, GwPlayer[others[1]].chr + 0x1C00,
                       GwPlayer[others[2]].chr + 0x1C00);
         if (who != 3) {
             break;
@@ -4656,6 +5001,7 @@ static void wario_setup(GuestBoard* g) {
 #define LUIGI_ENGINE 10 // its boards[] number (src/boards.cpp)
 #define LUIGI_UNIT 5.0f
 #define LUIGI_DOORS ((u8)GwSystem.boardData.bytes[16] & 1) // the colour shut: 0 red, 1 blue
+#define LUIGI_TURNED 2 // in the same byte: the doors have turned over this party (MP1's count of them past 1)
 #define LUIGI_DOOR_COUNT 11
 #define LUIGI_DOORS_SEEN 0x67 // where the camera looks at the doors from (MP1's)
 #define LUIGI_PIPE_OUT 0x62   // the pipes' end, the start of path 5
@@ -4685,7 +5031,7 @@ static void luigi_doors_switch(void) {
     s32 d;
     s32 k;
 
-    GwSystem.boardData.bytes[16] ^= 1;
+    GwSystem.boardData.bytes[16] = (GwSystem.boardData.bytes[16] ^ 1) | LUIGI_TURNED;
     for (d = 0; d < LUIGI_DOOR_COUNT; d++) {
         from[d] = luigi_door[d] != NULL ? luigi_door[d]->scale.y : 0.0f;
     }
@@ -4827,8 +5173,87 @@ static void LuigiPipe(void) {
     HuVecCopy3F(&o->coords, out);
 }
 
+// A computer player's answer at a door switch (0 pays, 1 not), MP1's (overlay 0x55's): by the switch, whether the
+// doors have turned over yet, where the Star is, the steps left, their coins and their place, a chance in 100 from
+// its tables (the others' then an easy computer's for each case).
+static const u8 luigi_switch_chance[8][24] = {
+    { 0, 50, 80, 5, 90, 5, 50, 90, 5, 90, 5, 50, 80, 90, 5, 80, 75, 90, 100, 80, 75, 90, 100, 5 },
+    { 5, 60, 60, 30, 60, 20, 60, 60, 30, 60, 20, 60, 60, 60, 20, 60, 60, 70, 80, 60, 60, 70, 80, 10 },
+    { 50, 80, 0, 50, 80, 90, 0, 70, 80, 0, 0, 80, 75, 90, 100, 0, 80, 75, 90, 100, 15, 5, 0, 0 },
+    { 60, 60, 5, 60, 60, 60, 5, 60, 70, 5, 5, 60, 60, 70, 80, 5, 60, 60, 70, 80, 30, 20, 10, 0 },
+    { 5, 40, 75, 90, 100, 5, 5 },
+    { 20, 60, 60, 70, 80, 10, 10 },
+    { 60, 75, 90, 100, 5, 60, 75, 90, 100, 5 },
+    { 40, 60, 70, 80, 10, 40, 60, 70, 80, 10 },
+};
+
+static s32 luigi_switch_cpu(s16 space) {
+    s32 cur = GwSystem.current_player_index;
+    s32 coins = GwPlayer[cur].coin;
+    s32 easy = GwPlayer[cur].cpu_difficulty == 0;
+    s32 fresh = !(GwSystem.boardData.bytes[16] & LUIGI_TURNED);
+    s32 left = steps_left();
+    s32 star = mp1_star();
+    s32 rank = mp1_rank(cur);
+    s32 r = rank == 0 ? 0 : rank == 3 ? 2 : 1; // the leader, the last, the others
+    s32 t;
+    s32 k;
+
+    if (space == 0x71 && fresh) {
+        t = easy;
+        switch (star) {
+            case 1:
+                k = left < 5 ? 0 : left < 8 ? (coins >= 40 ? 2 : 1) : (coins >= 40 ? 4 : 3);
+                break;
+            case 3:
+                k = left < 5 ? 5 : left < 7 ? (coins >= 40 ? 7 : 6) : (coins >= 40 ? 9 : 8);
+                break;
+            case 4:
+                k = left < 5 ? 10 : coins < 40 ? 11 : coins >= 59 ? 13 : 12;
+                break;
+            case 6:
+                k = left < 5 ? 14 : coins < 40 ? 15 : 16 + r;
+                break;
+            default:
+                k = left >= 5 ? 23 : coins < 40 ? 19 : 20 + r;
+                break;
+        }
+    } else if (space == 0x71) {
+        t = 2 + easy;
+        switch (star) {
+            case 1:
+            case 3:
+                k = left >= 5 ? 2 : coins >= 40 ? 1 : 0;
+                break;
+            case 4:
+                k = left >= 5 ? 6 : coins < 40 ? 3 : coins >= 59 ? 5 : 4;
+                break;
+            case 6:
+                k = left >= 5 ? 9 : coins >= 40 ? 8 : 7;
+                break;
+            case 2:
+                k = left < 5 ? 10 : coins < 40 ? 11 : 12 + r;
+                break;
+            case 5:
+            case 7:
+                k = left < 5 ? 15 : left >= 9 ? 20 + r : coins < 40 ? 16 : 17 + r;
+                break;
+            default:
+                k = 0;
+                break;
+        }
+    } else if (fresh) {
+        t = 4 + easy;
+        k = star != 6 ? 6 : left < 2 ? 0 : left >= 4 ? 5 : coins < 40 ? 1 : 2 + r;
+    } else {
+        t = 6 + easy;
+        k = star != 6 ? 9 : left < 2 ? (coins < 40 ? 0 : 1 + r) : left < 4 ? 4 : coins < 40 ? 5 : 6 + r;
+    }
+    return mp1_roll() < luigi_switch_chance[t][k] ? 0 : 1;
+}
+
 // A door switch (passed; spaces 0x71 and 0x6D, facing the switch at 0x57 or 0x54): 20 coins to turn the doors over.
-// MP1's "See Map" answer shows the map and asks again; a computer player pays one time in two.
+// MP1's "See Map" answer shows the map and asks again; a computer player answers as MP1's do (luigi_switch_cpu).
 static void LuigiDoorSwitch(void) {
     s32 cur = GwSystem.current_player_index;
     GW_PLAYER* me = &GwPlayer[cur];
@@ -4842,7 +5267,7 @@ static void LuigiDoorSwitch(void) {
     if (me->coin < 20) {
         wl_say(-1, 0x1D8);
     } else {
-        answer = wl_ask(-1, 0x1D5, MBRand(2.0f) != 0);
+        answer = wl_ask(-1, 0x1D5, me->stat & 1 ? luigi_switch_cpu(space) : 0);
         if (answer != 0) {
             wl_say(-1, 0x1D7);
         } else {

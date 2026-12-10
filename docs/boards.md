@@ -366,6 +366,8 @@ MP1's own, played in MP1 (above), and so are its Koopa at the start (passing spa
 - **Whomps** (`DkWhomp`): three, each standing on one of a fork's two paths (spaces 116, 126 and 133). With 10 coins
   the player picks a path (`guest_choose`); on the Whomp's, the Whomp asks for 10 coins to step aside, and without
   them the player takes the other path. Passing the Whomp's path (`DkWhompPass`) moves it to the path just taken.
+  A computer player takes MP1's way (`dk_whomp_cpu`, a table for each Whomp): by the path it blocks, where the star is,
+  its coins and its steps left; on the Whomp's path, it pays.
 - **Gates** (`DkGate`): two, at 122 and 123. With 20 coins the gate sinks and the player picks a path, through it or
   past it; with fewer, past it.
 - **The boulder** (`dk_happening`): on a ? space, the boulder rolls down its track, and the players on the path below
@@ -380,7 +382,9 @@ played in MP1, as on DK's.
 
 - **Piranha Plants** (`peach_happening`): its 14 ? spaces each have a pot beside them (`peach_spot_at`,
   `peach_pot_at`). Landing on one with no plant, a player with 30 coins is asked to plant one (MP1's "See Map" choice
-  answers no). Landing on another player's plant, the plant takes one of the lander's stars and gives it to its
+  answers no; a computer player plants as MP1's, `peach_plant_cpu`: two turns or more from the end by its place, the
+  pot and its coins, on the second-last only when the richest rival is 40 coins behind it or 50 ahead, on the last
+  never). Landing on another player's plant, the plant takes one of the lander's stars and gives it to its
   owner. On one's own plant, or with no stars, nothing happens. The owners are kept 3 bits a pot (from bit 3 * pot) in bytes 10 to 15
   (the player plus one, 0 for none), and the plants are shown again when the board is set up.
 - **The Flower Lottery** (`PeachLottery`): passing space 81, the Goomba takes 10 coins (all of them under 10, none at
@@ -397,7 +401,9 @@ Its Koopa at the start is MP1's own, and Bowser's place is his visit, MP1's own 
 
 - **Thwomps** (`YtiThwomp`): two, each at a fork (72 and 77) whose second path crosses a bridge to the other island.
   The player crosses paying more than the Thwomp's toll, which is then what was paid. MP1 lets the player pick how
-  much, up to 50; MP3 has no such picker, so the least is paid, and the toll rises by one each crossing. Without
+  much, up to 50; MP3 has no such picker, so the least is paid, and the toll rises by one each crossing. A computer
+  player takes MP1's way (`yti_thwomp_cpu`: by its steps left, the star's island, its coins over the toll and its
+  place) and pays MP1's amount (`yti_pay_cpu`: 1 to 4 over the toll, more the more coins it has). Without
   enough coins the Thwomp sends the player along the island. The Thwomp rises while the player crosses and comes down
   behind them on the bridge's first space (`YtiThwompClose`).
 - **The star** (`YtiPlace`): bought at its place, MP3's star event. It stays where it is when bought:
@@ -440,7 +446,9 @@ Bowser takes at his cannon are MP1's own, played in MP1 (above).
   20 coins, all the player has where that is fewer), then the cannon fires the player to any of the four.
 - **The Fly Guy** (`WbcFlyGuy`): passing 89, a player with 10 coins can pay him to fly them to Bowser's plateau, or to
   bring another player to their space (trace 35: the player, the choice). MP3's window can't grey a choice out, so
-  without 10 coins the paid ones are left out of the list. A computer player says no.
+  without 10 coins the paid ones are left out of the list. A computer player chooses as MP1's (`wbc_fly_guy_cpu`):
+  the ride only with the star at its place 7, a rival brought (one of the place it aims at, on path 3) only with the
+  star at its place 2 or 4, or 1 once the targets are swapped, by its coins, its place and its steps left; else nothing.
 - **The target swap** (`wbc_happening`): on a ? space, the four cannons turn to their other targets (trace 29). MP1
   shows it in a scene of its own (overlay 0x51: one cannon close up, then another); here the camera goes to each cannon
   in turn and it turns there, over 30 frames, MP1's orders (0x1C4, 0x1C5) said at the first two.
@@ -545,7 +553,9 @@ Bowser spaces, its Boo, its Koopa at the start (passing space 94) and Bowser's v
 - **Door ways** (`LuigiDoorWay`): five forks (107, 104, 106, 111 and 103) whose way is the door's: open, the player
   goes through it, shut, the other way. At 103 with its door open, the player picks a path.
 - **Door switches** (`LuigiDoorSwitch`): passing 113 or 109, the player is asked to pay 20 coins to turn the doors
-  over. MP1's "See Map" choice shows the map and asks again; a computer player pays one time in two.
+  over. MP1's "See Map" choice shows the map and asks again; a computer player answers as MP1's (`luigi_switch_cpu`):
+  by the switch, whether the doors have turned over yet this party (bit 1 of byte 16), where the star is, its steps
+  left, its coins and its place.
 - **The pipe** (`LuigiPipe`): the player sinks into it and comes up at space 98, the start of the board's path 5.
 - **The warp pipes**: MP1's five (model 0x16) at spaces 98 to 102, on the floor as MP1 sets them.
 - **The steam** (`luigi_happening`): on its ? spaces 62 and 61, the steam blows the lander up onto the upper path's
@@ -746,7 +756,6 @@ presses A (`docs/menus.md`).
 ## Not done yet
 
 - MP1's sound effects in its boards' events.
-- Computer players' choices in the events are simpler than MP2's.
 - On an MP2 board, Toad, Boo and the Koopas speak MP2's lines in MP3's events with MP3's motions: MP2's Toad stands
   still, and MP2's Boo floats in and fades as MP3's does.
 - Baby Bowser isn't drawn on an MP2 board (Bowser appears on his space when a Bomb goes off); the fake Toad's Baby
