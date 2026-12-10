@@ -131,6 +131,7 @@ typedef struct GuestBoard {
                                // Block and dice blocks (MP1_TEST_*), and a test's Bonus (TEST_BONUS, any guest board)
     /* 0x650 */ u32 rom;       // its game's ROM's place in MP3's cartridge space
     /* 0x654 */ u32 models;    // its game's board models' table: {data number, its shadow's, scale, shadow's}
+    /* 0x658 */ s16 mapBg;     // its board's whole-board picture, the Board view's (in hvq, as bg), -1 none
 } GuestBoard;
 
 #define GAME_MP2 1
@@ -140,6 +141,7 @@ typedef struct GuestBoard {
 #define HOST_BOARD 0
 #define HOST_SPACES ((0x13 << 16) | 0x23A)
 #define HOST_BG 3
+#define HOST_MAP_BG 5 // Chilly's Board view picture (MBObjectSetup's, which MBMapFullMain loads)
 
 extern s16 mb1ev_StarGuideMasu[];
 extern s16 D_8011D38C_ChillyWaters[8];
@@ -660,12 +662,36 @@ RECOMP_PATCH s32 MBMasuCreate(s32 arg0, s32 arg1) {
     return 0;
 }
 
-// The guest's board background (Horror Land's: MP2's night one at night).
+// The guest's board background and its Board view's picture (Horror Land's: MP2's night ones at night).
 #define HORROR_LAND 9 // its boards[] number (src/boards.cpp)
 static s32 guest_bg(GuestBoard* g);
+static s32 guest_map_bg(GuestBoard* g);
 
-// FA250.c's: the backgrounds' table, but for the host's board background, the guest's while it plays (an offset from
-// MP3's backgrounds to the guest's, u32 arithmetic as MBBackCreate's own).
+// The backgrounds' table's entries for Chilly's board background and Board view picture, the guest's (offsets from
+// base, MP3's backgrounds, to the guest's, u32 arithmetic as MBBackCreate's own). A guest without a picture of its
+// own keeps Chilly's.
+static void guest_backs_set(GuestBoard* g, u32 base) {
+    if (D_80102DB4_shared_board > HOST_BG) {
+        D_80101240_shared_board[HOST_BG] = g->hvq + rom_word(g->hvq + 4 + guest_bg(g) * 4) - base;
+    }
+    if (D_80102DB4_shared_board > HOST_MAP_BG && guest_map_bg(g) >= 0) {
+        D_80101240_shared_board[HOST_MAP_BG] = g->hvq + rom_word(g->hvq + 4 + guest_map_bg(g) * 4) - base;
+    }
+}
+
+static void guest_clip_set(void);
+
+// MBBackLoad, and on a guest board the camera's near and far for the guest's background (guest_clip_set): the Board
+// view (MBMapFullMain) loads its picture, and back the board's, by it.
+RECOMP_PATCH void MBBackLoad(s32 arg0) {
+    MBBackCreate(arg0, 1);
+    if (guest_board() != NULL) {
+        guest_clip_set();
+    }
+}
+
+// FA250.c's: the backgrounds' table, but for the host's board background and Board view picture, the guest's while it
+// plays (guest_backs_set).
 RECOMP_PATCH void func_800E6630_shared_board(u32 arg0) {
     u32 buf[4] __attribute__((aligned(8)));
     GuestBoard* g;
@@ -678,8 +704,8 @@ RECOMP_PATCH void func_800E6630_shared_board(u32 arg0) {
     D_80102DCC_shared_board = HuMemMemoryAllocTemp(0x300);
     D_80101248_shared_board = NULL;
 
-    if ((g = guest_board()) != NULL && D_80102DB4_shared_board > HOST_BG) {
-        D_80101240_shared_board[HOST_BG] = g->hvq + rom_word(g->hvq + 4 + guest_bg(g) * 4) - arg0;
+    if ((g = guest_board()) != NULL) {
+        guest_backs_set(g, arg0);
     }
 }
 
@@ -6534,6 +6560,7 @@ static void mystery_land_setup(GuestBoard* g) {
 #define HL_NIGHT (HL_TIME >= 2)
 #define HL_WHOMPS ((u8)GwSystem.boardData.bytes[13]) // bit w: Whomp w blocks its fork's second way (MP2's 800F8CE4[2+w])
 #define HL_BG_NIGHT 21                               // MP2's night background (its day's is the board's, 16)
+#define HL_MAP_BG_NIGHT 23                           // its night Board view picture (MP2 sets it up with 21; its day's is 22)
 #define HL_WHOMP_SPEAKER 0x27
 #define HL_MRI_SPEAKER 0x26
 #define HL_MANSION_SPEAKER 0x22
@@ -6571,6 +6598,10 @@ s32 MB1Ev_TeresaSteal(s32 victim);
 
 static s32 guest_bg(GuestBoard* g) {
     return guest_read == HORROR_LAND && HL_NIGHT ? HL_BG_NIGHT : g->bg;
+}
+
+static s32 guest_map_bg(GuestBoard* g) {
+    return guest_read == HORROR_LAND && HL_NIGHT ? HL_MAP_BG_NIGHT : g->mapBg;
 }
 
 static Vec* hl_whomp_to(s32 w) {
@@ -6677,8 +6708,6 @@ static void hl_pieces(void) {
     }
 }
 
-static void guest_clip_set(void);
-
 // Day to night or night to day: under a fade, the board's background MP2's of that time (MBBackCreate's, which
 // resets the camera's zoom and speed: kept; and its near and far, which MP2's far camera needs set again, or every
 // model on the board draws nowhere), and its pieces; then MP2's word of it (its message id).
@@ -6697,11 +6726,10 @@ static void hl_turn(s32 night, s32 id) {
         zoom = MBCameraZoomGet();
         speed = MBCameraSpeedGet();
         MBBackKill();
-        D_80101240_shared_board[HOST_BG] = g->hvq + rom_word(g->hvq + 4 + guest_bg(g) * 4) - D_80102DB0_shared_board;
+        guest_backs_set(g, D_80102DB0_shared_board);
         MBBackLoad(HOST_BG);
         MBCameraZoomSet(zoom);
         MBCameraSpeedSet(speed);
-        guest_clip_set();
     }
     hl_pieces();
     wl_camera_back();

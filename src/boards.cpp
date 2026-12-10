@@ -99,6 +99,7 @@ namespace {
         int game;                   // its game's place in guests[]
         uint32_t overlay_rom, overlay_vram;
         uint16_t board_file, bg;
+        int16_t map_bg;             // its whole-board picture, its Board view's (in its game's backgrounds, as bg), -1 none
         uint32_t table_refs[4][2];  // where the overlay loads each event table's address (lui, addiu), {0, 0} none
         uint32_t stars_at, toads_at, star_count;
         uint32_t boos_at, boo_count, banks_at, bank_coins_at, bank_count, shops_at, shop_count;
@@ -114,21 +115,21 @@ namespace {
     };
 
     const BoardEntry boards[] = {
-        { "mp2-western-land", G_MP2, 0x297AD0, 0x80102800, 64, 2,
+        { "mp2-western-land", G_MP2, 0x297AD0, 0x80102800, 64, 2, 8,
           { { 0x33EC, 0x33F4 }, { 0x33F8, 0x3400 }, { 0x3404, 0x340C }, { 0, 0 } },
           0xF184, 0xF194, 7, 0xF268, 2, 0xF388, 0xF26C, 2, 0xF38C, 1,
           0x80108E0C, 0x8010BA48, 0x8010964C, 0x80109B30, 8,
           { 0x80108424, 0x8010871C }, { 0x0E, 0x11 }, { 0x0F, 0x12 } },
         // MP1's overlay 0x36. Its event tables: its spaces', its Koopa's, its Boos' and its Bowser's. Its Boos stand
         // where its overlay draws them (D_800F998C). It has no bank or shop, as no MP1 board has.
-        { "mp1-dk-jungle-adventure", G_MP1, 0x2418A0, 0x800F65E0, 69, 0,
+        { "mp1-dk-jungle-adventure", G_MP1, 0x2418A0, 0x800F65E0, 69, 0, 4,
           { { 0x0BD0, 0x0BD8 }, { 0x0BEC, 0x0BF4 }, { 0x0C08, 0x0C10 }, { 0x0C24, 0x0C2C } },
           0x3320, 0x3330, 7, 0x33AC, 2, 0, 0, 0, 0, 0,
           0x800F96A8, 0x800F9798, 0, 0, 0x8,
           { 0, 0 }, { 0, 0 }, { 0, 0 } },
         // MP1's overlay after DK's. Its event tables: its spaces', its Koopa's and its Bowser's (its detour's). Its one star
         // is bought passing space 80, from Toad at 68 (where its routine turns the camera). It has no Boo, bank or shop.
-        { "mp1-peachs-birthday-cake", G_MP1, 0x2455C0, 0x800F65E0, 70, 7,
+        { "mp1-peachs-birthday-cake", G_MP1, 0x2455C0, 0x800F65E0, 70, 7, 14,
           { { 0x06F4, 0x06FC }, { 0x0710, 0x0718 }, { 0x072C, 0x0734 }, { 0, 0 } },
           0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
           0x800F76FC, 0, 0, 0, 0x9,
@@ -136,34 +137,34 @@ namespace {
         // MP1's overlay 0x38. Its event tables: its spaces', its Koopa's and its Boo's (Bowser's is at its islands'
         // places, its spaces'). Its star has two places, one on each island (its overlay sets their types itself; none in a list), each
         // with Toad's or Bowser's stand beside it (D_800F8058). Its Boo stands where its overlay draws it (an immediate).
-        { "mp1-yoshis-tropical-island", G_MP1, 0x246DF0, 0x800F65E0, 71, 18,
+        { "mp1-yoshis-tropical-island", G_MP1, 0x246DF0, 0x800F65E0, 71, 18, 25,
           { { 0x078C, 0x0794 }, { 0x07A8, 0x07B0 }, { 0x07C4, 0x07CC }, { 0, 0 } },
           0, 0x1A78, 2, 0x0C1A, 1, 0, 0, 0, 0, 0,
           0, 0x800F7EF4, 0, 0, 0xA,
           { 0, 0 }, { 0, 0 }, { 0, 0 }, { 74, 76 } },
         // MP2's overlay 0x41. Its event tables: its spaces', its own events' and its Boo's. Its gates, as Western Land's.
-        { "mp2-pirate-land", G_MP2, 0x2B10C0, 0x80102800, 65, 10,
+        { "mp2-pirate-land", G_MP2, 0x2B10C0, 0x80102800, 65, 10, 15,
           { { 0x3438, 0x3440 }, { 0x3444, 0x344C }, { 0x3450, 0x3458 }, { 0, 0 } },
           0xE294, 0xE2A4, 7, 0xE364, 1, 0xE484, 0xE368, 2, 0xE488, 1,
           0x80107574, 0x8010A1B0, 0x80107DB4, 0x80108298, 9,
           { 0x80106C40, 0x80106F38 }, { 0x02, 0x04 }, { 0x0C, 0x08 } },
         // MP1's overlay 0x39. Its event tables: its spaces', its Koopa's and its Boo's. Its star's seven places
         // (D_800F9820) and their Toads (D_800F9830) are listed; its Boo stands at D_800F9870.
-        { "mp1-warios-battle-canyon", G_MP1, 0x248F00, 0x800F65E0, 72, 27,
+        { "mp1-warios-battle-canyon", G_MP1, 0x248F00, 0x800F65E0, 72, 27, 36,
           { { 0x0BE4, 0x0BEC }, { 0x0C00, 0x0C08 }, { 0x0C1C, 0x0C24 }, { 0, 0 } },
           0x3240, 0x3250, 7, 0x3290, 1, 0, 0, 0, 0, 0,
           0x800F9664, 0x800F93C8, 0, 0, 0xB,
           { 0, 0 }, { 0, 0 }, { 0, 0 } },
         // MP2's overlay 0x45. Its event tables: its spaces', its own events' and its Boos'. Its Boos, banks and shop
         // stand at the places its overlay draws them (D_80110E18, D_80110F38, D_80110F3C).
-        { "mp2-space-land", G_MP2, 0x2E0F30, 0x80102800, 67, 24,
+        { "mp2-space-land", G_MP2, 0x2E0F30, 0x80102800, 67, 24, 29,
           { { 0x34D4, 0x34DC }, { 0x34E0, 0x34E8 }, { 0x34EC, 0x34F4 }, { 0, 0 } },
           0xE534, 0xE544, 7, 0xE618, 2, 0xE738, 0xE61C, 2, 0xE73C, 1,
           0x80107AE0, 0x8010A724, 0x80108320, 0x8010880C, 0xA,
           { 0x80106EC8, 0x801072D8 }, { 0x05, 0x13 }, { 0x0B, 0x10 } },
         // MP2's overlay after Space Land's. Its event tables: its spaces', its own events' and its Boo's. Its Boo, banks
         // and shop stand at the places its overlay draws them. Its gates (spaces 107 and 110) open with a Skeleton Key.
-        { "mp2-mystery-land", G_MP2, 0x2F7100, 0x80102800, 68, 30,
+        { "mp2-mystery-land", G_MP2, 0x2F7100, 0x80102800, 68, 30, 35,
           { { 0x3484, 0x348C }, { 0x3490, 0x3498 }, { 0x349C, 0x34A4 }, { 0, 0 } },
           0xE1B4, 0xE1C4, 7, 0xE28C, 1, 0xE3AC, 0xE290, 2, 0xE3B0, 1,
           0x80107930, 0x8010A56C, 0x80108170, 0x80108654, 0xC,
@@ -173,14 +174,14 @@ namespace {
         // Its Boo stands at its day's places (its night's are boards.c's), its banks and shop where its overlay draws
         // them. Its background is its day's (16; its night's, 21, is boards.c's). Its gates (spaces 3 and 20) open
         // with a Skeleton Key.
-        { "mp2-horror-land", G_MP2, 0x2C7CF0, 0x80102800, 66, 16,
+        { "mp2-horror-land", G_MP2, 0x2C7CF0, 0x80102800, 66, 16, 22,
           { { 0x3854, 0x385C }, { 0x3860, 0x3868 }, { 0x3884, 0x388C }, { 0x3898, 0x38A0 } },
           0x11308, 0x11318, 7, 0x11544, 2, 0x11510, 0x113F4, 2, 0x11514, 1,
           0x80107EFC, 0x8010FDE0, 0x8010873C, 0x80108C28, 0xB,
           { 0x801072C0, 0x801075B8 }, { 0x05, 0x0E }, { 0x04, 0x0D } },
         // MP1's overlay 0x3A. Its event tables: its spaces', its Koopa's (a coin bonus, which stays out, as DK's), its
         // Boo's and its Bowser's. Its Boo stands where its overlay draws it (D_800F9610). It has no bank or shop.
-        { "mp1-luigis-engine-room", G_MP1, 0x24C390, 0x800F65E0, 73, 39,
+        { "mp1-luigis-engine-room", G_MP1, 0x24C390, 0x800F65E0, 73, 39, 44,
           { { 0x0BDC, 0x0BE4 }, { 0x0BF8, 0x0C00 }, { 0x0C14, 0x0C1C }, { 0x0C30, 0x0C38 } },
           0x2F60, 0x2F70, 7, 0x3030, 1, 0, 0, 0, 0, 0,
           0x800F8DA4, 0x800F8ADC, 0, 0, 0xC,
@@ -189,7 +190,7 @@ namespace {
         // mp3-patches/boards.c does at the turn's start), its Koopa's and its Boo's. Its star's seven places
         // (D_800F8878) and their Toads (D_800F8888) are listed; its Boo stands at its Boo event's space (D_800F9150's
         // first). It has no bank or shop.
-        { "mp1-bowsers-magma-mountain", G_MP1, 0x2518D0, 0x800F65E0, 75, 56,
+        { "mp1-bowsers-magma-mountain", G_MP1, 0x2518D0, 0x800F65E0, 75, 56, 64,
           { { 0x0AB0, 0x0AB8 }, { 0x0ACC, 0x0AD4 }, { 0x0AE8, 0x0AF0 }, { 0, 0 } },
           0x2298, 0x22A8, 7, 0x2B70, 1, 0, 0, 0, 0, 0,
           0x800F84FC, 0x800F84C8, 0, 0, 0xE,
@@ -197,7 +198,7 @@ namespace {
         // MP1's overlay 0x3B. Its event tables: its spaces', its Koopa's and its Boo's. Its one star is at the castle's
         // top (space 60, where its spaces' table runs its routine), with Toad's or Bowser's stand beside it (space 2).
         // Its Boo stands where its overlay draws it (D_800F7FA8). It has no bank or shop, as no MP1 board has.
-        { "mp1-marios-rainbow-castle", G_MP1, 0x24FA80, 0x800F65E0, 74, 47,
+        { "mp1-marios-rainbow-castle", G_MP1, 0x24FA80, 0x800F65E0, 74, 47, 53,
           { { 0x0690, 0x0698 }, { 0x06AC, 0x06B4 }, { 0x06C8, 0x06D0 }, { 0, 0 } },
           0, 0, 1, 0x19C8, 1, 0, 0, 0, 0, 0,
           0, 0x800F7E60, 0, 0, 0xD,
@@ -206,7 +207,7 @@ namespace {
         // space with its keeper (mp3-patches/boards.c's), so MP3's one star place is the first keeper's (space 0x55, the
         // keeper at space 1), its figure hidden. Its Boo stands where its overlay draws it (D_800F8C34). It has no
         // Koopa, bank or shop.
-        { "mp1-eternal-star", G_MP1, 0x254450, 0x800F65E0, 76, 68,
+        { "mp1-eternal-star", G_MP1, 0x254450, 0x800F65E0, 76, 68, 72,
           { { 0x09AC, 0x09B4 }, { 0x09C8, 0x09D0 }, { 0, 0 }, { 0, 0 } },
           0, 0, 1, 0x2654, 1, 0, 0, 0, 0, 0,
           0, 0x800F89FC, 0, 0, 0xF,
@@ -215,7 +216,7 @@ namespace {
         // Item Shop, the show and the ? spaces' pipes, mp3-patches/boards.c's) and its round start's (the parade's,
         // boards.c's from MP3's round start). Its Boo stands at its two places, its regular shop (space 140) is MP3's;
         // the Bowser Bank is its own, so MP3's bank is not used. Its gates (spaces 3 and 16) open with a Skeleton Key.
-        { "mp2-bowser-land", G_MP2, 0x30CCB0, 0x80102800, 69, 37,
+        { "mp2-bowser-land", G_MP2, 0x30CCB0, 0x80102800, 69, 37, 42,
           { { 0x381C, 0x3824 }, { 0x3828, 0x3830 }, { 0x3834, 0x383C }, { 0, 0 } },
           0x10458, 0x10468, 7, 0x10518, 2, 0, 0, 0, 0x1063C, 1,
           0x80107E10, 0x8010ABC0, 0, 0x80108CA8, 0xD,
@@ -986,6 +987,7 @@ namespace {
     // camera and tile counts, the format MP3's is), MP3's own HVQ-MPS tables (which its decoder sets up from whatever
     // tile is drawn), then the tiles in MP1's order, which is MP3's.
     uint32_t board_bg[sizeof(boards) / sizeof(boards[0])]; // a board's own background directory's file system, 0 none
+    bool board_map_in_bg[sizeof(boards) / sizeof(boards[0])]; // and its Board view picture in it, its directory 1
     constexpr uint32_t MP3_HVQ_FS = 0x0128CC60; // MP3's hvq_data_ROM_START
 
     // MP3's slide compression of data (a back reference is 2 bytes: its length - 2 in 4 bits, or 0 and a byte of
@@ -1073,18 +1075,18 @@ namespace {
             fprintf(stderr, "[combined] boards: MP3's HVQ-MPS tables aren't where expected; MP1's backgrounds not drawn\n");
             return;
         }
-        for (int i = 0; i < board_count; i++) {
-            const BoardEntry& b = boards[i];
-            if (b.game != G_MP1) continue;
-            const uint32_t dir = g.hvqfs + w(g.hvqfs + 4 + 4 * b.bg);
+        // One directory of MP3's kind (its metadata, MP3's HVQ-MPS tables, each tile decoded and slid) from MP1's
+        // background bg; empty when it isn't MP1's kind.
+        auto convert = [&](const BoardEntry& b, int bg, const char* what) {
+            std::vector<std::vector<uint8_t>> files;
+            const uint32_t dir = g.hvqfs + w(g.hvqfs + 4 + 4 * bg);
             const uint32_t meta = dir + w(dir + 4), meta_size = w(dir + 8) - w(dir + 4);
             const uint32_t tiles = w(meta + 8) * w(meta + 12);
             if (meta_size < 0x30 || meta_size > 0x100 || w(meta) != 64 || w(meta + 4) != 48 || tiles == 0 ||
                 tiles > 1024 || w(dir) < tiles + 2) {
-                fprintf(stderr, "[combined] boards: %s's background isn't MP1's kind; not drawn\n", b.name);
-                continue;
+                fprintf(stderr, "[combined] boards: %s's %s isn't MP1's kind; not drawn\n", b.name, what);
+                return files;
             }
-            std::vector<std::vector<uint8_t>> files;
             files.emplace_back(g.rom.begin() + meta, g.rom.begin() + meta + meta_size);
             files.emplace_back(rom.begin() + mps, rom.begin() + mps + mps_size);
             int odd = 0;
@@ -1109,25 +1111,53 @@ namespace {
                 file.insert(file.end(), packed.begin(), packed.end());
                 files.push_back(std::move(file));
             }
-            // The file system (one directory), the directory (its count, then each file's offset and the end's).
-            const uint32_t fs = (uint32_t)((rom.size() + 15) & ~size_t(15));
-            const uint32_t count = (uint32_t)files.size();
-            uint32_t at = (16 + 4 * (count + 2) + 15) & ~15u;
-            std::vector<uint32_t> offsets;
-            for (const auto& f : files) {
-                offsets.push_back(at);
-                at = (at + (uint32_t)f.size() + 15) & ~15u;
+            fprintf(stderr, "[combined] boards: %s's %s: %u tiles decoded (%d not MP1's kind)\n", b.name, what, tiles, odd);
+            return files;
+        };
+        for (int i = 0; i < board_count; i++) {
+            const BoardEntry& b = boards[i];
+            if (b.game != G_MP1) continue;
+            // Its directories: the board's background (0), then its Board view's picture (1, map_bg).
+            std::vector<std::vector<std::vector<uint8_t>>> dirs;
+            dirs.push_back(convert(b, b.bg, "background"));
+            if (dirs[0].empty()) continue;
+            if (b.map_bg >= 0) {
+                auto map = convert(b, b.map_bg, "Board view picture");
+                if (!map.empty()) dirs.push_back(std::move(map));
             }
-            offsets.push_back(at);
-            rom.resize(fs + 16 + at, 0);
-            put32(rom, fs, 1);
-            put32(rom, fs + 4, 16);
-            put32(rom, fs + 16, count + 1); // as the games count: the files and the end
-            for (uint32_t k = 0; k <= count; k++) put32(rom, fs + 16 + 4 + 4 * k, offsets[k]);
-            for (uint32_t k = 0; k < count; k++) std::memcpy(rom.data() + fs + 16 + offsets[k], files[k].data(), files[k].size());
+            // The file system (its count, each directory's offset), then each directory (its count, then each file's
+            // offset from it and the end's, then the files).
+            const uint32_t fs = (uint32_t)((rom.size() + 15) & ~size_t(15));
+            uint32_t dir_at = (4 + 4 * (uint32_t)dirs.size() + 15) & ~15u;
+            std::vector<uint32_t> dir_offsets;
+            std::vector<std::vector<uint32_t>> file_offsets;
+            for (const auto& files : dirs) {
+                const uint32_t count = (uint32_t)files.size();
+                uint32_t at = (4 + 4 * (count + 1) + 15) & ~15u;
+                std::vector<uint32_t> offsets;
+                for (const auto& f : files) {
+                    offsets.push_back(at);
+                    at = (at + (uint32_t)f.size() + 15) & ~15u;
+                }
+                offsets.push_back(at);
+                dir_offsets.push_back(dir_at);
+                file_offsets.push_back(std::move(offsets));
+                dir_at += at;
+            }
+            rom.resize(fs + dir_at, 0);
+            put32(rom, fs, (uint32_t)dirs.size());
+            for (size_t d = 0; d < dirs.size(); d++) {
+                const uint32_t at = fs + dir_offsets[d];
+                const auto& files = dirs[d];
+                const auto& offsets = file_offsets[d];
+                put32(rom, fs + 4 + 4 * (uint32_t)d, dir_offsets[d]);
+                put32(rom, at, (uint32_t)files.size() + 1); // as the games count: the files and the end
+                for (size_t k = 0; k <= files.size(); k++) put32(rom, at + 4 + 4 * (uint32_t)k, offsets[k]);
+                for (size_t k = 0; k < files.size(); k++) std::memcpy(rom.data() + at + offsets[k], files[k].data(), files[k].size());
+            }
             board_bg[i] = fs;
-            fprintf(stderr, "[combined] boards: %s's background: %u tiles decoded (%d not MP1's kind), %u bytes at 0x%08X\n",
-                b.name, tiles, odd, at, fs);
+            board_map_in_bg[i] = dirs.size() > 1;
+            fprintf(stderr, "[combined] boards: %s's backgrounds: %zu, %u bytes at 0x%08X\n", b.name, dirs.size(), dir_at, fs);
         }
     }
 }
@@ -1470,6 +1500,7 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(0x00, out) = own_bg != 0 ? own_bg : g.base + g.hvqfs;
     MEM_W(0x04, out) = g.base + g.mainfs;
     h(0x08, own_bg != 0 ? 0 : b.bg);
+    h(0x658, own_bg != 0 ? (board_map_in_bg[id - 1] ? 1 : -1) : b.game == G_MP1 ? -1 : b.map_bg);
     h(0x0A, g.board_dir);
     h(0x0C, b.board_file);
     h(0x0E, b.star_count);
