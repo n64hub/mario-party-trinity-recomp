@@ -170,6 +170,16 @@ minigame. So the copy keeps Peach's or Luigi's there, and no minigame reads them
 stand-in's DataDirTbl entry is that dir, its row's scale 1.0, and the kept file table the new dir's if it held the
 old one's, as in MP2. All of it is put back as the minigame ends.
 
+The status boxes of MP1's board scenes (Chance Time, the Bowser space, Boo, Koopa; main's func_80053D88) draw a
+player's face from a table of six file numbers by character (0x800C5680, `0x0A << 16 | 0x37` Mario to 0x3C DK): 30x30
+pictures at 8 bits a pixel in dir 0x0A, LZSS, over the box's frame 0xA001F. The stand-in's character is the one the
+scene reads, so its face showed: Yoshi's for Daisy. mp1_guest_dirs (`append_faces`) makes one for each from MP3's
+status box of theirs (dir 0x13, 0x10D and 0x10E): the 30x30 square inside its frame (the colours that are not those
+of its top and bottom four rows), in Mario's face's header, clear where his is clear and black where his is drawn and
+MP3's square has its rim. Dir 0x0A is written again after MP1's ROM with the two as files of its own (none
+compressed), the file system pointing at it, and while a scene plays the stand-in's entry of the table names theirs
+(`dress`, put back by `undress`).
+
 A minigame with character files or tables of its own keeps the stand-in's there, as MP2's do. Tug o' War's Bowser
 suit has the slot character's head on it (Mario's for a Waluigi in Mario's slot). Face Lift draws no character, only
 a glove each in the slot character's colour from its own table (0x800FC77C), so a Waluigi in Luigi's slot has
