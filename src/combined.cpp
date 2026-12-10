@@ -1747,6 +1747,7 @@ namespace {
             put_u32(&out[0], (uint32_t)form.size());
             out.insert(out.end(), form.begin(), form.end());
             return out;
+        }
 
         // A model (FORM "HBIN") as its chunks, in order: each a tag and its data, padded to an even size in the file.
         // Empty if it is not one.
