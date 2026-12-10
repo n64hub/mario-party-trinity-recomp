@@ -1,5 +1,5 @@
 diff --git a/src/main/main.cpp b/src/main/main.cpp
-index 67db5ca..75d606b 100644
+index 67db5ca..f356bd6 100644
 --- a/src/main/main.cpp
 +++ b/src/main/main.cpp
 @@ -120,9 +120,44 @@ SDL_Window* window;
@@ -67,7 +67,7 @@ index 67db5ca..75d606b 100644
      mp_launcher_background::set(menu, std::span<const char>(launcher_background_bytes));
  }
  
-@@ -443,6 +487,9 @@ int main(int argc, char** argv) {
+@@ -443,9 +487,16 @@ int main(int argc, char** argv) {
          }
          else if (strcmp(argv[i], "--window") == 0 && i + 1 < argc) {
              sscanf(argv[++i], "%dx%d", &window_width, &window_height);
@@ -77,3 +77,10 @@ index 67db5ca..75d606b 100644
          }
      }
  
++#ifdef COMBINED_VERSION
++    // The combined program's own version (cmake/inject.cmake), in place of MP3's: the launcher shows it.
++    const std::string version_string = COMBINED_VERSION;
++#endif
+     recomp::Version project_version{};
+     if (!recomp::Version::from_string(version_string, project_version)) {
+         ultramodern::error_handling::message_box(("Invalid version string: " + version_string).c_str());

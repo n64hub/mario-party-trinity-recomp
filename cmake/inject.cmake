@@ -2,13 +2,16 @@
 # adds the guest games, their names kept apart from MP3's (on Linux each one object linked privately, mp2_all.o and
 # mp1_all.o; on Windows each guest's objects with every name renamed mp2_* or mp1_*, listed in its game's order in
 # COMBINED_MP2_OBJECTS and COMBINED_MP1_OBJECTS), src/combined.cpp, which switches between them, and src/boards.cpp, other games' boards in MP3, to MP3's program once MP3's CMakeLists.txt has made it.
-# It also gives the program its own name (COMBINED_PROGRAM_NAME, below).
+# It also gives the program its own name and version (COMBINED_PROGRAM_NAME and COMBINED_VERSION, below).
 set(COMBINED_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/..")
 
 # The program's name, said only here: its window title and the launcher's. Its id, the name's letters and digits, names
 # the executable and the folder of its config and saves (%LOCALAPPDATA%\<id>, ~/.config/<id>), which are its own, apart
 # from MP3's. Both reach MP3's main.cpp through its include/marioparty3.h (MP_PROGRAM_NAME, MP_PROGRAM_ID).
 set(COMBINED_PROGRAM_NAME "Mario Party Trinity: Recompiled")
+# The program's version, its own and not MP3's: the launcher shows it (runtime-patches/launcher.patch), and a release
+# is tagged v<it> (tools/release.sh). A release bumps it.
+set(COMBINED_VERSION "0.1.0")
 set(COMBINED_REPO "n64hub/mario-party-trinity-recomp")
 string(REGEX REPLACE "[^A-Za-z0-9]" "" COMBINED_PROGRAM_ID "${COMBINED_PROGRAM_NAME}")
 # For the build scripts' staging, beside the program in the build folder: its id, and MP3's recomplauncher.json (the
@@ -30,7 +33,8 @@ function(combined_add_guest)
         "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp"
         "${COMBINED_SOURCE_DIR}/src/logos.cpp")
     # MP3's main.cpp calls src/launcher.cpp's options in place of its own (runtime-patches/launcher.patch).
-    set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/main/main.cpp" APPEND PROPERTY COMPILE_DEFINITIONS COMBINED_LAUNCHER=1)
+    set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/main/main.cpp" APPEND PROPERTY COMPILE_DEFINITIONS COMBINED_LAUNCHER=1
+        "COMBINED_VERSION=\"${COMBINED_VERSION}\"")
     set_source_files_properties("${COMBINED_SOURCE_DIR}/src/combined.cpp" PROPERTIES COMPILE_DEFINITIONS COMBINED_WITH_MP1=1)
     # MP3's hook at omOvlGotoEx's start (its src/game/survey.cpp) reaches combined.cpp's __wrap_mp_survey_goto first,
     # which calls MP3's own as __real_mp_survey_goto: where a board's minigame goes to MP2 or MP1 instead.
