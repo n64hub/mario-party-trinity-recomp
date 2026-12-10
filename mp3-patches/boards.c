@@ -2373,6 +2373,8 @@ static Vec wl_fly_from[4];
 static Vec wl_fly_to[4];
 static s8 wl_fly_frame[4];
 
+static void guest_voice(s32 line, s32 player);
+
 static void wl_fly_step(void) {
     s32 p;
 
@@ -2467,6 +2469,7 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
                     }
                     mask |= 1 << p;
                     MBPlayerVibrate(p, 3);
+                    guest_voice(0x111, p);
                     // Knocked away from the train, then gone until it is over; sent to the start.
                     dx = o->coords.x - lead->coords.x;
                     dz = o->coords.z - lead->coords.z;
@@ -2504,9 +2507,9 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
     return mask;
 }
 
-// The players knocked off (the train's, Pirate Land's cannon's), at the start (a space): shown falling onto it, then the
-// camera back.
-static void guest_show_hits(u32 mask, s16 at) {
+// The players knocked off (the train's, Pirate Land's cannon's), at the start (a space): shown falling onto it, each
+// crying MP2's line (a guest_voice line, 0 for none) as it lands, then the camera back.
+static void guest_show_hits(u32 mask, s16 at, s32 cry) {
     Vec* start = wl_space(at);
     s32 p;
     s32 k;
@@ -2538,6 +2541,9 @@ static void guest_show_hits(u32 mask, s16 at) {
                 o->coords.x = wl_fly_to[p].x;
                 o->coords.y = wl_fly_to[p].y + 120.0f * WL_UNIT * fall * fall;
                 o->coords.z = wl_fly_to[p].z;
+                if (k == 20 && cry != 0) {
+                    guest_voice(cry, p);
+                }
                 if (k == 1 || k == 40) {
                     combined_board_trace(20, p * 100 + k, (s32)(o->coords.x - start->x), (s32)(o->coords.z - start->z));
                     combined_board_trace(21, p, o->flags, (s32)(o->coords.y - start->y));
@@ -2557,7 +2563,7 @@ static void guest_show_hits(u32 mask, s16 at) {
 }
 
 static void wl_show_hits(u32 mask) {
-    guest_show_hits(mask, WL_START);
+    guest_show_hits(mask, WL_START, 0xFC);
 }
 
 // The direction block, MP2's (its func_80048860's): MP3's own block over the player (EE660.c's star block, the model
@@ -2591,9 +2597,11 @@ static void guest_sound(s32 fx) {
 
 // A player's voice where MP2's event plays one (its 0x800797DC: the line's Mario's sound plus the character), as MP3's
 // nearest line in the player's own voice (MP3's CharFXPlay: the line plus the character plus 1). MP2's lines and
-// MP3's are src/combined.cpp's guest_voices' pairs: 0xFC a hurt cry, 0x111 a cheer.
+// MP3's are src/combined.cpp's guest_voices' pairs: 0xFC a glum cry, 0x111 a hurt one, 0x103 a cheer. 0x42 is the
+// boards' own: not a voice but the character's jump, MP2's as its player leaves the ground, MP3's 0x3A as its board
+// walk's jump does (10C230.c).
 static void guest_voice(s32 line, s32 player) {
-    static const s16 lines[][2] = { { 0x0FC, 0x26B }, { 0x111, 0x286 } };
+    static const s16 lines[][2] = { { 0x0FC, 0x26B }, { 0x111, 0x286 }, { 0x103, 0x2BD }, { 0x042, 0x03A } };
     s32 i;
 
     for (i = 0; i < ARRAY_COUNT(lines); i++) {
@@ -3239,6 +3247,7 @@ static void WlStation(void) {
         to.x = wl_car->coords.x;
         to.y = wl_car->coords.y + 7.0f * WL_UNIT;
         to.z = wl_car->coords.z;
+        guest_voice(0x42, cur);
         wl_jump(me->player_obj, &to, 20, 15.0f * WL_UNIT);
         HuPrcSleep(10);
         wl_say(WL_STATION_SPEAKER, 0x671);
@@ -3252,6 +3261,7 @@ static void WlStation(void) {
         }
         wl_say(WL_STATION_SPEAKER, 0x674);
         stop = WL_STOP;
+        guest_voice(0x42, cur);
         wl_jump(me->player_obj, wl_space(wl_stations[stop]), 20, 15.0f * WL_UNIT);
         MBMoveMasuSet(cur, wl_station_at[stop][0], wl_station_at[stop][1]);
     }
@@ -3325,7 +3335,19 @@ static void WlHootenanny(void) {
         wl_fade_in();
         combined_board_trace(19, cur, me->clink, me->cidx);
         wl_say(WL_HOOTENANNY_SPEAKER, 0xF3);
-        HuPrcSleep(30);
+        // MP2's (its 8011025C on): everyone cheers, then the one who paid is left glum.
+        for (p = 0; p < 4; p++) {
+            MBPlayerMotionSet(p, 5, 2);
+            guest_voice(0x103, p);
+        }
+        HuPrcSleep(60);
+        for (p = 0; p < 4; p++) {
+            MBPlayerMotionSet(p, p == cur ? 4 : -1, 2);
+        }
+        HuPrcSleep(15);
+        guest_voice(0xFC, cur);
+        HuPrcSleep(60);
+        MBPlayerMotionSet(cur, -1, 2);
     }
     func_800DB884_shared_board(cur);
     proc = HuPrcCurrentGet();
@@ -5962,6 +5984,7 @@ static void pl_ride(s32 ride) {
     to.x = pl_sushi->coords.x;
     to.y = pl_sushi->coords.y + 10.0f * PL_UNIT;
     to.z = pl_sushi->coords.z;
+    guest_voice(0x42, cur);
     wl_jump(o, &to, 20, 15.0f * PL_UNIT);
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(&pl_sushi->coords);
@@ -5981,6 +6004,7 @@ static void pl_ride(s32 ride) {
         HuVecCopy3F(&o->rot, &pl_sushi->rot);
         HuPrcVSleep();
     }
+    guest_voice(0x42, cur);
     wl_jump(o, wl_space(pl_ride_shore[ride][1]), 20, 15.0f * PL_UNIT);
     pl_sushi_rise(0);
     wl_jump(o, wl_space(pl_ride_to[ride]), 20, 15.0f * PL_UNIT);
@@ -6051,6 +6075,7 @@ static void pl_cannon(s32 c) {
                 continue;
             }
             MBPlayerVibrate(p, 3);
+            guest_voice(0x111, p);
             HuVecCopy3F(&wl_fly_from[p], &o->coords);
             wl_fly_to[p].x = o->coords.x + (o->coords.x - gun->x) * 0.3f;
             wl_fly_to[p].y = o->coords.y;
@@ -6070,7 +6095,7 @@ static void pl_cannon(s32 c) {
     }
     combined_board_trace(43, c, mask, MBMasuLinkMasuIdGet(0, 0));
     if (mask != 0) {
-        guest_show_hits(mask, MBMasuLinkMasuIdGet(0, 0));
+        guest_show_hits(mask, MBMasuLinkMasuIdGet(0, 0), 0xFC);
     } else {
         wl_fade_out();
         wl_camera_back();
@@ -6503,7 +6528,7 @@ static void sl_police(s32 t) {
     }
     combined_board_trace(54, sl_let_off[r], mask, SL_TRAP(t));
     if (mask != 0) {
-        guest_show_hits(mask, sl_let_off[r]);
+        guest_show_hits(mask, sl_let_off[r], 0); // MP2's riders say nothing as they get off
     } else {
         wl_fade_out();
         wl_camera_back();
@@ -7517,6 +7542,7 @@ static void HlMrI(void) {
         if (hl_mri != NULL) {
             MBModelDispOff(hl_mri);
         }
+        guest_voice(0x111, cur); // as he takes hold (MP2's 801109A4)
         MBPlayerMotionSet(-1, 1, 2);
         MBCameraFocusModeSet(4);
         MBCameraFocusVecSet(&me->coords);
