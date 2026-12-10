@@ -6461,6 +6461,7 @@ static void MlUfo(void) {
         HuVecCopy3F(&at, &me->coords);
         HuVecCopy3F(&from, &me->coords);
         sl_walk(ml_ufo, &at, 60);
+        guest_sound(0x3EF); // MP2's, as the UFO stops over the player
         pl_say(ML_ALIEN_SPEAKER, 0x6D0, 0);
         // The camera held where they stand: following them, it would climb with them up the beam.
         MBCameraFocusModeSet(2);
@@ -6765,6 +6766,7 @@ static void hl_turn(s32 night, s32 id) {
     hl_pieces();
     wl_camera_back();
     wl_fade_in();
+    guest_sound(night ? 0x3D2 : 0x3D1); // MP2's nightfall or daybreak, with its word of it
     wl_say(-1, id);
 }
 
@@ -6816,6 +6818,9 @@ static void HlWhomp(void) {
         return;
     }
     dk_turn_to(hl_whomp_place[w][blocked]);
+    if (!HL_NIGHT) {
+        guest_sound(0xEA); // the Whomp's voice, as MP2's speaks
+    }
     if (HL_NIGHT) {
         wl_say(-1, 0x1F);
     } else if (me->coin < HL_WHOMP_FEE) {
@@ -6882,6 +6887,7 @@ static void HlMrI(void) {
         MBVecDirGet(&me->coords, &hl_mri->coords, &hl_mri->rot);
         MBModelDispOn(hl_mri);
     }
+    guest_sound(0x3D3); // MP2's Mr. I appearing
     if (GwPlayer[cur].coin < fee) {
         wl_say(HL_MRI_SPEAKER, 0xE7);
     } else if ((ret = wl_ask(HL_MRI_SPEAKER, HL_NIGHT ? 0xE6 : 0xE5, GwPlayer[cur].coin < fee + 10)) != 0) {
@@ -6900,6 +6906,7 @@ static void HlMrI(void) {
         MBPlayerMotionSet(-1, 1, 2);
         MBCameraFocusModeSet(4);
         MBCameraFocusVecSet(&me->coords);
+        guest_sound(0x3E1); // MP2's lift-off
         // Up, over each space of his way in turn, and down onto the other side.
         HuVecCopy3F(&to, &me->coords);
         to.y += 60.0f * WL_UNIT;
@@ -6919,11 +6926,13 @@ static void HlMrI(void) {
         MBMoveMasuSet(cur, link, at);
         MBPlayerPosFixSet(cur, 0);
         combined_board_trace(64, space, hl_mri_land[n], MBMasuCurGet());
+        guest_sound(0x3DD); // MP2's Mr. I going, once the player is down
         wl_camera_back();
     } else {
         if (hl_mri != NULL) {
             MBModelDispOff(hl_mri);
         }
+        guest_sound(0x3DD);
         dk_turn_back();
     }
 }
@@ -6948,6 +6957,7 @@ static void HlMansion(void) {
         MBCoinTakeCreate(cur, -HL_LAMP_FEE);
         HuPrcSleep(30);
         wl_say(HL_MANSION_SPEAKER, 0x43B);
+        guest_sound(0x379); // MP2's Darkness Lamp lit
         MBPlayerVibrate(cur, 2);
         HuPrcSleep(20);
         hl_turn(1, 0x43C);
@@ -6966,6 +6976,7 @@ static void hl_dance(void) {
 
     combined_board_trace(66, MBMasuCurGet(), GwPlayer[cur].coin, 0);
     dk_turn_to(HL_GRAVEYARD);
+    guest_sound(0xEB); // the ghosts' voice, as MP2's come out
     if (GwPlayer[cur].coin < HL_DANCE_FEE) {
         wl_say(HL_DANCE_SPEAKER, 0xEB);
     } else if ((ret = wl_ask(HL_DANCE_SPEAKER, 0xEA, GwPlayer[cur].coin < HL_DANCE_FEE + 10)) == 0) {
@@ -6973,6 +6984,7 @@ static void hl_dance(void) {
         MBCoinTakeCreate(cur, -HL_DANCE_FEE);
         HuPrcSleep(30);
         wl_say(HL_DANCE_SPEAKER, 0xED);
+        guest_sound(0x3E2); // MP2's dance
         MBPlayerMotionSet(-1, 1, 2);
         HuPrcSleep(30);
         MBPlayerMotionSet(-1, -1, 2);
