@@ -751,7 +751,11 @@ MP1's scene by its overlay at 0x800F09F4 (0x01 Chance Time, 0x46 the Bowser spac
 Magma Mountain's and Mario's boards, 0x59 and 0x5A Magma Mountain's roulettes, 0x62 the party's opening; MP2's is 0x55 at MP2's 0x800FA63C);
 Bowser's minigame stops at its explanation (0x6F) for Start twice, and MP1's Chance Time blocks, as MP2's, are hit by
 walking under them. On an MP1 board the party's setup asks MP1's options after Bonus: the plan steps down to OK and
-presses A (`docs/menus.md`).
+presses A (`docs/menus.md`). The setup's mode, the low half of the word at 0x8011A880, is 7 while Bonus asks and 0 once
+it is answered, when the options' rows come up: a plan waits for 7 and then 0 pressing A, then presses the stick down
+(the keyboard's `s`, held 200 ms, half a second apart; the arrow keys don't move the rows' cursor) eight times to OK. A
+on a row turns its option on or off, so A pressed on through the rows never leaves them. And a frame dump's `--env`
+takes its variables comma-separated.
 
 ## Not done yet
 
