@@ -108,15 +108,16 @@ to. Leaving board select, a board picked or B, turns it back to MP3's: the setup
 
 ## Party setup: a board's own game's options
 
-On an MP1 board the party has MP1's options (decision 37): the Event Block, on by default, and the Speed and Slow
-blocks, the Warp, Plus and Minus blocks, No Koopa and No Boo, off. They are kept in the party's `boardData`
-(`mp3-patches/boards.c`'s `MP1_OPTIONS`, from `GuestBoard`'s `options`, which `src/boards.cpp`'s `mp1_options`
+On an MP1 board the party has MP1's options (decision 37): the Event Block and the Speed and Slow blocks, the Warp,
+Plus and Minus blocks, all on by default (MP1's No Koopa and No Boo are left out). MP1 switches them in its village's
+item room; here they stay rows in MP3's choice window, so the setup reads as MP3's. They are kept in the party's
+`boardData` (`mp3-patches/boards.c`'s `MP1_OPTIONS`, from `GuestBoard`'s `options`, which `src/boards.cpp`'s `mp1_options`
 fills) and played as docs/boards.md's "MP1's party options" says.
 
 They are rows on the party's setup, after Bonus, only where the board picked is an MP1 board. MP3 asks its rules one
 at a time (msetup, overlay 0x78: the number of turns, the Mini-Game option, Bonus, each a step of
 `func_80107FB4_msetup`'s table), so `mp3-patches/mp1_options.c` patches Bonus's step (`func_80107E48_msetup`) to ask
-them after it: Tumble says "Choose this board's Mario Party options.", and an MP3 window beside him lists the eight,
+them after it: Tumble says "Choose this board's Mario Party options.", and an MP3 window beside him lists the six,
 each with On or Off, and OK. A on a row turns it on or off, OK goes on to MP3's "Are these settings OK?", B goes back
 to Bonus. On MP2's and MP3's boards there are no rows: Bonus goes straight to "Are these settings OK?". The rows keep
 their choice in `src/boards.cpp` (`combined_mp1_options`, 0x8F000F78), which `mp1_options` starts from, and the

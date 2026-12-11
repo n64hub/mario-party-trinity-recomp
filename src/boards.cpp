@@ -1821,9 +1821,9 @@ extern "C" void combined_board_pick(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// The player's MP1 party options, as party setup's rows set them (mp3-patches/mp1_options.c): MP1's defaults, the
-// Event Block alone, until they are changed, and kept for the next party.
-static int mp1_chosen = 0x01;
+// The player's MP1 party options, as party setup's rows set them (mp3-patches/mp1_options.c): all six on until they
+// are changed, and kept for the next party.
+static int mp1_chosen = 0x3F;
 
 // combined_mp1_options(set): the MP1 party options party setup shows, set to set first where set is 0 or more; -1,
 // and nothing set, where the board picked is not an MP1 board.
@@ -1834,23 +1834,22 @@ extern "C" void combined_mp1_options(uint8_t* rdram, recomp_context* ctx) {
         ctx->r2 = (gpr)(int64_t)-1;
         return;
     }
-    if (set >= 0 && (set & 0xFF) != mp1_chosen) {
-        mp1_chosen = set & 0xFF;
+    if (set >= 0 && (set & 0x3F) != mp1_chosen) {
+        mp1_chosen = set & 0x3F;
         fprintf(stderr, "[combined] boards: MP1's options set to 0x%X at party setup\n", mp1_chosen);
     }
     ctx->r2 = (gpr)mp1_chosen;
 }
 
 // An MP1 board's party options, as mp3-patches/boards.c's GuestBoard options: MP1's Event Block (0x01), its Speed
-// (0x02) and Slow (0x04) blocks, Warp (0x08), Plus (0x10) and Minus (0x20) blocks, and No Koopa (0x40) and No Boo
-// (0x80), as party setup's rows have them (mp1_chosen: the Event Block on, the others off, until the player changes
-// them). A test's (COMBINED_MP1_OPTIONS, names among event, speed, slow, warp, plus, minus, nokoopa and noboo, each
-// with a - before it to turn it off) changes them, and COMBINED_EVENT_BLOCK (koopa, boo or bowser) has the Event Block
+// (0x02) and Slow (0x04) blocks, Warp (0x08), Plus (0x10) and Minus (0x20) blocks, as party setup's rows have them
+// (mp1_chosen: all on, until the player changes them). A test's (COMBINED_MP1_OPTIONS, names among event, speed,
+// slow, warp, plus and minus, each with a - before it to turn it off) changes them, and COMBINED_EVENT_BLOCK (koopa, boo or bowser) has the Event Block
 // found at every landing, with that outcome (0x100, and the outcome's number, 1 to 3, at 0x200), and
 // COMBINED_MP1_BLOCK (plus, minus, speed, slow or warp) makes every roll that block, where the options have it (its
 // number, 1 to 5, at 0x800).
 static int mp1_options(bool mp1) {
-    static const char* const names[] = { "event", "speed", "slow", "warp", "plus", "minus", "nokoopa", "noboo" };
+    static const char* const names[] = { "event", "speed", "slow", "warp", "plus", "minus" };
     if (!mp1) return 0;
     int options = mp1_chosen;
     if (const char* test = std::getenv("COMBINED_MP1_OPTIONS")) {
@@ -1862,7 +1861,7 @@ static int mp1_options(bool mp1) {
             std::string name = list.substr(at, end - at);
             const bool off = !name.empty() && name[0] == '-';
             if (off) name.erase(0, 1);
-            for (int i = 0; i < 8; i++) {
+            for (int i = 0; i < 6; i++) {
                 if (name == names[i]) options = off ? options & ~(1 << i) : options | (1 << i);
             }
             at = end + 1;

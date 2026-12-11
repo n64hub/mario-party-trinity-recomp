@@ -1,0 +1,1 @@
+- On a Mario Party board, the party setup's Mario Party options are the Event, Speed, Slow, Warp, Plus and Minus blocks, all on to start with: No Koopa and No Boo are gone, so Koopa and Boo are always on the board, as in Mario Party 2 and 3.
