@@ -2677,7 +2677,7 @@ static void guest_sound(s32 fx) {
 // the camera back and the zoom out. The lines are MP2's where MP2 has them (boo_lines). Traced (37: his place, the
 // player's space, the coins; 38: the choice (0 coins, 1 a Star, 2 declined, -1 none), the player robbed, the coins or
 // Star taken, -2 for none).
-omObjData* func_800D9F5C_name_81(Object* obj, Vec* at, s32 frames);
+void func_800D9F5C_shared_board(Object* obj, Vec* at, s32 frames);
 s32 MB1_ComTeresaTypeChoice(u8* choices);
 s32 MB1_ComTeresaPlayerChoice(u8* choices);
 void MB1_MapScrollCancel(void);
@@ -2717,7 +2717,7 @@ static void mp2_boo_event(Object* boo, s16 place) {
     MBPlayerMotionSet(-1, -1, 2);
     guest_sound(0xEB);
     func_8010C914_ChillyWaters(boo);
-    func_800D9F5C_name_81(boo, &MBMasuGet(MBMasuCurGet())->coords, 10);
+    func_800D9F5C_shared_board(boo, &MBMasuGet(MBMasuCurGet())->coords, 10);
     func_800ED20C_shared_board(-1, 8, place);
     HuPrcSleep(10);
     proc = HuPrcCurrentGet();
