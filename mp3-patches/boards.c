@@ -5033,6 +5033,7 @@ static s32 peach_plant_cpu(s32 spot) {
 #define MP1_SCENE_PEACH_STEAL 0x4C
 #define MP1_PEACH_PLANTED 0x800 // combined_mp1_scene's: the pot was planted
 #define MP1_PEACH_MAP 0x1000    // and: the planting was asked for the map
+void scene_map(void);
 
 
 // One of them for the one on the space at spot, owner the pot's (-1 none): combined_mp1_play_passes's value, 0 if it
@@ -5045,7 +5046,7 @@ static s32 peach_scene(s32 scene, s32 spot, s32 owner) {
         if (!(played & MP1_PEACH_MAP) || scene != MP1_SCENE_PEACH_PLANT) {
             return played;
         }
-        MB1_MapScroll();
+        scene_map();
     }
 }
 
@@ -8882,7 +8883,7 @@ static void mrc_stand_set(void) {
     }
 }
 
-static void guest_wipe(s32 pic, s32 out, s32 frames);
+void guest_wipe(s32 pic, s32 out, s32 frames);
 
 // MP1's wipes here are irises through its 64x64 masks (its fade types 1 to 4, pictures 0/44 to 0/47), drawn by MP3's
 // shape wipe (guest_wipe); wl_fade_out/in's MP3 stripes tore these frames into black bands. Lakitu's ride (800F7774)
@@ -9259,7 +9260,7 @@ static void EsStar(void) {
         if (!(played & MP1_STAR_MAP)) {
             break;
         }
-        MB1_MapScroll();
+        scene_map();
     }
     dk_turn_back();
     if (GwPlayer[cur].star > stars) {
@@ -9394,19 +9395,13 @@ static void EsBowser(void) {
     combined_board_trace(87, MBMasuCurGet(), old, now);
 }
 
-// A ? space (landed on; MP1's 800F8514 and 800F8588): MP1's own scene (0x5C), then everyone at the start's path's
-// space 1.
-static void es_happening(void) {
+// Everyone at the start's path's space 1, the camera on the current player there: MP1's 800F8514, as its happening's
+// scene ends. The screen is black: guest_scene_play (mp3-patches/chance_time.c) calls it before it opens the board.
+void es_happening_moved(void) {
     s32 cur = GwSystem.current_player_index;
-    s32 played;
     s32 p;
 
-    if (cur >= 4) {
-        return;
-    }
-    played = combined_mp1_play(MP1_SCENE_HAPPENING_ES, cur);
-    combined_board_trace(88, MBMasuCurGet(), cur, played);
-    wl_fade_out();
+    combined_board_trace(88, MBMasuCurGet(), cur, 0);
     for (p = 0; p < 4; p++) {
         MBMoveMasuSet(p, ES_START_PATH, 1);
     }
@@ -9414,7 +9409,19 @@ static void es_happening(void) {
         MBPlayerPosFixSet(p, 0);
     }
     wl_camera_back();
-    wl_fade_in();
+}
+
+// A ? space (landed on; MP1's 800F8514 and 800F8588): MP1's own scene (0x5C), everyone moved at its end
+// (es_happening_moved), and the board opens on them there.
+static void es_happening(void) {
+    s32 cur = GwSystem.current_player_index;
+    s32 played;
+
+    if (cur >= 4) {
+        return;
+    }
+    played = combined_mp1_play(MP1_SCENE_HAPPENING_ES, cur);
+    combined_board_trace(88, MBMasuCurGet(), cur, played);
     mp1_sound_or(0x47, ES_LAND_SOUND);
 }
 
@@ -10155,7 +10162,8 @@ RECOMP_PATCH void* func_800635F4_main(s32 id) {
 }
 
 // A wipe, frames long, through the guest's picture pic (its data number): MP3's shape wipe with the guest's own mask.
-static void guest_wipe(s32 pic, s32 out, s32 frames) {
+// The guest's scenes are played between two of them too (mp3-patches/chance_time.c's guest_scene_play).
+void guest_wipe(s32 pic, s32 out, s32 frames) {
     bl_wipe_pic = pic;
     if (out) {
         WipeCreateOut(BL_WIPE_SHAPE, frames);
@@ -10164,6 +10172,65 @@ static void guest_wipe(s32 pic, s32 out, s32 frames) {
     }
     HuPrcSleep(frames + 1);
     bl_wipe_pic = -1;
+}
+
+// The map asked for from a guest's scene (MP1's star keeper and planting). MP3's map view ends with its blinds, opens on
+// the board and is done (WipeCreateOut and WipeCreateIn(0, 4) in func_8010024C_shared_board); MP1 leaves its map for the
+// scene in one wipe, its type 6 over 8 frames. So while it is up for a scene, those blinds are that wipe and the screen
+// stays closed for the scene, which takes that as its own closing (scene_map_closed_take).
+#define SCENE_MAP_WIPE (43 + 6)
+#define SCENE_MAP_FRAMES 8
+static s32 scene_map_up = 0;
+static s32 scene_map_closed = 0;
+
+void scene_map(void) {
+    scene_map_up = 1;
+    MB1_MapScroll();
+    scene_map_up = 0;
+}
+
+// Whether the board is closed for a scene already, from its map; asked once.
+s32 scene_map_closed_take(void) {
+    s32 closed = scene_map_closed;
+
+    scene_map_closed = 0;
+    return closed;
+}
+
+// wipe.c's, which only set the next wipe going: nothing while one runs, the type 0xFF the last one's.
+#define WIPE_RUNNING (*(u8*)0x800CCF84)
+#define WIPE_WAY (*(u8*)0x800CC0BA) // 1 in, 2 out
+#define WIPE_TYPE (*(u8*)0x800A26D0)
+#define WIPE_FRAMES_ALL (*(f32*)0x800D0A3C)
+#define WIPE_FRAME (*(s32*)0x800D51F4)
+
+static void wipe_start(s32 way, s32 type, s32 frames) {
+    if (WIPE_RUNNING) {
+        return;
+    }
+    WIPE_WAY = way;
+    WIPE_RUNNING = 1;
+    if ((s16)type != 0xFF) {
+        WIPE_TYPE = type;
+    }
+    WIPE_FRAMES_ALL = (s16)frames;
+    WIPE_FRAME = 0;
+}
+
+RECOMP_PATCH s32 WipeCreateOut(s32 type, s32 frames) {
+    if (scene_map_up && type == 0) {
+        scene_map_closed = 1;
+        guest_wipe(SCENE_MAP_WIPE, 1, SCENE_MAP_FRAMES);
+    } else {
+        wipe_start(2, type, frames);
+    }
+    return 0;
+}
+
+RECOMP_PATCH void WipeCreateIn(s32 type, s32 frames) {
+    if (!scene_map_up) {
+        wipe_start(1, type, frames);
+    }
 }
 
 // A wipe of the parade's, frames long: Bowser's face, or a cut (one frame) where MP2 cuts (its InitFadeOut/In(0xFF, 1)).

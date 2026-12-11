@@ -330,9 +330,28 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   same trip. The coins and Stars a scene moves come back and are given or taken by MP3's rules; the Bowser space's
   outcome comes back with them, and the Appearing Act's Bowser walks at the turn's end as a Bomb's does (boardData's
   byte 15, `guest_appearing_act_take`). Each is traced (40: the scene, the player, what it returned).
+- **The wipes around a scene.** A board closes for a scene, and opens after it, with the wipe its own game uses there:
+  a shape (`guest_wipe`, the guest's own 64x64 mask drawn by MP3's shape wipe), not MP3's stripes, which tore these
+  frames into black bands. `scene_wipe_type` (`mp3-patches/chance_time.c`) has each scene's type, read from both games'
+  code: MP1 hands it to its `func_800587EC` as it calls the scene, and opens with the last type used, the one its scene
+  ended on. MP1's type n is its data 0/(43 + n), MP2's 0/(20 + n). Each takes 16 frames.
+
+  | Scene | Type, MP1 | Type, MP2 |
+  |---|---|---|
+  | Chance Time | 5 | 5 (3 with Bowser hosting) |
+  | Bowser's: his space, the Event Block's, his visits | 3, his face | 3, his face |
+  | Koopa, Boo, Magma Mountain's roulettes | 1, a circle | |
+  | Eternal Star's star keeper | 2, a star | |
+  | Eternal Star's happening | 4, a question mark | |
+  | The planting and the robbing on Peach's Birthday Cake | 4 out, 1 back | |
+  | To the map from the planting or the star keeper, and from it again | 6, 8 frames | |
+
+  MP3's map view ends with its own blinds and opens on the board; MP1 goes from its map to the scene in one wipe. So
+  while the map is up for a scene (`scene_map`), `WipeCreateOut` draws MP1's there, the opening after it is left out,
+  and the scene plays from the closed screen (`scene_map_closed_take`).
 - **MP1's own scenes.** An MP1 board's ! and Bowser spaces are ? spaces of its own (above), so MP3 sets no scene going
   there: their happening plays MP1's (`guest_mp1_space`), and its Boo places and the Event Block play theirs the same
-  way. `combined_mp1_play(overlay, player)` (`mp3-patches/chance_time.c`) fades out, and the native
+  way. `combined_mp1_play(overlay, player)` (`mp3-patches/chance_time.c`) closes the board (the wipes, above), and the native
   `combined_mp1_scene` (`src/combined.cpp`) plays the overlay in MP1 as its minigames are played: MP3's players,
   coins and Stars go in, with the party's board in MP1's numbering (`combined_boards_mp1_board`), its turns and the
   lander as MP1's current player, and MP1's overlay history set as if its board had called the scene, so that the
@@ -398,7 +417,8 @@ translated line by line. MP3 calls worth knowing:
 | `MBDlgWinInsertCreate(speaker, text, …)` | Takes a message pointer as well as an id, so `combined_board_message`'s text can be shown. |
 | `MBModelDispOn` / `MBModelDispOff(Object*)` | Show and hide a model. An object's `flags & 8` is only a state bit and hides nothing. |
 | `MBMoveMasuSet` + `MBPlayerPosFixSet(p, 0)` | Put players on a space as MP3 lays out players sharing one. |
-| `WipeCreateOut` / `WipeCreateIn(0, 16)` | Fades, as MP3's own events use them. |
+| `WipeCreateOut` / `WipeCreateIn(0, 16)` | Fades, as MP3's own events use them: its stripes. |
+| `guest_wipe(picture, out, frames)` | A wipe through one of the guest's own masks (its data number), as its own events use them. |
 
 The guest's text is read from its ROM at run time: `guest_message` reads the game's message table and maps the few
 bytes where its window codes differ from MP3's. A 0x11 in MP2's text is MP3's insert 0, so the caller passes the
@@ -715,7 +735,7 @@ kept in byte 14.
 - **Bowser's visit** (`EsBowser`): passing space 87, MP1's own scene (0x5D) plays; then Bowser sends the player back
   to the start's path, and the warps change to another layout, which he tells with MP1's line.
 - **The ? spaces** (`es_happening`, 14, 26, 42 and 52): MP1's own scene (0x5C) plays, and every player is set down at
-  the start's path's space after the start (space 10).
+  the start's path's space after the start (space 10) before the board opens again, as in MP1 (`es_happening_moved`).
 
 ### Bowser Land
 
@@ -810,7 +830,7 @@ returned (0x800 won, 0 not played); 84 the road roulette: its space, the way (1 
 MP1's returned; on Eternal Star 85 a Star: its space, the player, the Stars won times 65536 plus the coins, then its
 space, what MP1's scene returned, the Stars won times 65536 plus 256 and the Stars gained; 86 a warp: its space, the
 layout, the path it sends the player to; 87 Bowser's visit: the space after, the layout before, the layout after; 88 a
-? space: its space, the player, what MP1's scene returned; 89 a fork: its space, the fork, the way picked; on Bowser Land 90 a pipe: its ? space, the pipe (-1 a test's), where it sends the
+? space: its space before the move, the player, 0, then its space after it, the player, what MP1's scene returned; 89 a fork: its space, the fork, the way picked; on Bowser Land 90 a pipe: its ? space, the pipe (-1 a test's), where it sends the
 player, then the space they are on, its path and place; 91 an office: its space, the signs' byte, the rounds to the
 parade plus 256 for Bowser, then its space, the signs' byte, the answer (0 changed, -1 none asked); 92 the bank: its
 space, the debt, landed (1) plus 2 for Bowser, then its space, the debt after, the coins paid (less than 0, given); 93
@@ -858,7 +878,7 @@ Bowser's minigame stops at its explanation (0x6F) for Start twice, and MP1's Cha
 walking under them. On an MP1 board the party's setup asks MP1's options after Bonus: the plan steps down to OK and
 presses A (`docs/menus.md`). The setup's mode, the low half of the word at 0x8011A880, is 7 while Bonus asks and 0 once
 it is answered, when the options' rows come up: a plan waits for 7 and then 0 pressing A, then presses the stick down
-(the keyboard's `s`, held 200 ms, half a second apart; the arrow keys don't move the rows' cursor) eight times to OK. A
+(the keyboard's `s`, held 200 ms, half a second apart; the arrow keys don't move the rows' cursor) six times to OK. A
 on a row turns its option on or off, so A pressed on through the rows never leaves them. And a frame dump's `--env`
 takes its variables comma-separated.
 
