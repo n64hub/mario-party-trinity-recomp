@@ -1565,13 +1565,150 @@ static s32 star_lines_on;
 static s32 bank_lines_on;
 static s32 shop_lines_on;
 
+// Chilly's bank event's own (MB1Ev_BankMasu's) helpers and data.
+extern DecisionTreeNonLeafNode D_8011E058_ChillyWaters; // the Koopa Kard's yes/no
+extern const char D_8011F8D4_ChillyWaters[];            // "%d"
+void func_80112FA8_ChillyWaters(void);                  // the Koopa Kard: the bank's coins to the player
+void func_80109EF8_ChillyWaters(void);                  // the event's end
+void func_800EC6A8_shared_board(void);
+void MB1_BankCoinHide(void);
+s32 MB1Ev_YesNoChoiceGet(DecisionTreeNonLeafNode* arg0, s32 arg1);
+void MB1_MapScroll(void);
+
+// The Koopa Bank on an MP2 board: MB1Ev_BankMasu's port without its two models. MP3's grows its shell house (0x32)
+// with a Koopa carrying the coins (0x35) at the bank and shrinks it away after; MP2 draws no figure at its bank, its
+// Koopa speaks with his portrait only, so here the camera goes to the board's own bank and he speaks. The rules, the
+// Koopa Kard and the lines are MB1Ev_BankMasu's (MP2's text through guest_line).
+static void mp2_bank_event(void) {
+    s32 cur = GwSystem.current_player_index;
+    s32 passing = func_800DCD9C_shared_board(cur) > 0;
+    s16 masu = MBMasuCurGet();
+    s32 useItem = 0;
+    char sp20[16];
+    char sp30[16];
+    s32 ret;
+    s32 idx;
+    s16 coin;
+
+    if (!passing) {
+        MBPlayerVibrate(-1, 3);
+    }
+    MBPlayerMotionSet(-1, -1, 2);
+    func_800ED20C_shared_board(-1, 8, masu == 0x37 ? 0x71 : 0x6F);
+    HuPrcSleep(8);
+    if (passing) {
+        func_800DBEC0_shared_board(cur);
+    }
+    HuPrcSleep(20);
+
+    if (MBItemFind(-1, 0xF) != -1) {
+        for (;;) {
+            MBDlgWinInsertCreate(-1, 0x3A1D, 0, 0, 0, 0, 0);
+            ret = MB1Ev_YesNoChoiceGet(&D_8011E058_ChillyWaters, 0);
+            MBDlgWinClose();
+            MBDlgWinKill();
+            if (ret != 2) {
+                break;
+            }
+            MB1_MapScroll();
+        }
+        useItem = ret == 0;
+    }
+    HuAudFXPlay(0x259); // the Koopa's voice (MP2's 0xE6, HuAudFXPlay)
+
+    if (useItem) {
+        sprintf(sp20, D_8011F8D4_ChillyWaters, GwSystem.bank_coins);
+        if (GwSystem.bank_coins != 0) {
+            MBDlgWinInsertCreate(2, 0x3A1E, (s32)sp20, 0, 0, 0, 0);
+        } else {
+            MBDlgWinInsertCreate(2, 0x3A1F, 0, 0, 0, 0, 0);
+        }
+        func_800EC9DC_shared_board();
+        MBDlgWinClose();
+        MBDlgWinKill();
+        if (GwSystem.bank_coins != 0) {
+            mbItemBtnF = 0;
+            func_80112FA8_ChillyWaters();
+            mbItemBtnF = 1;
+        } else {
+            MBDlgWinInsertCreate(2, 0x3A21, 0, 0, 0, 0, 0);
+            func_800EC9DC_shared_board();
+            MBDlgWinClose();
+            MBDlgWinKill();
+            idx = MBItemFind(-1, 0xF);
+            GwPlayer[cur].itemNo[idx] = -1;
+            MBItemRemoveEmpty(cur);
+            MBStatusItemIconSprReinit(cur);
+        }
+        if (passing) {
+            func_800DB884_shared_board(cur);
+        }
+    } else if (passing) {
+        coin = GwPlayer[cur].coin;
+        if ((coin != 0) & (coin < 5)) {
+            sprintf(sp20, D_8011F8D4_ChillyWaters, coin);
+            sprintf(sp30, D_8011F8D4_ChillyWaters, GwSystem.bank_coins + coin);
+            MBDlgWinInsertCreate(2, 0x1201, (s32)sp20, (s32)sp30, 0, 0, 0);
+            MBDlgWinClose();
+            GwSystem.bank_coins += coin;
+            MB1_BankCoinHide();
+            MBCoinChangeCreate(cur, -coin);
+            MBCoinTakeCreate(cur, -coin);
+            HuPrcSleep(30);
+            func_800EC6A8_shared_board();
+        } else if (coin == 0) {
+            sprintf(sp20, D_8011F8D4_ChillyWaters, GwSystem.bank_coins);
+            MBDlgWinInsertCreate(2, 0x1202, (s32)sp20, 0, 0, 0, 0);
+        } else {
+            sprintf(sp20, D_8011F8D4_ChillyWaters, GwSystem.bank_coins + 5);
+            MBDlgWinInsertCreate(2, 0x1200, (s32)sp20, 0, 0, 0, 0);
+            MBDlgWinClose();
+            GwSystem.bank_coins += 5;
+            MB1_BankCoinHide();
+            MBCoinChangeCreate(cur, -5);
+            MBCoinTakeCreate(cur, -5);
+            HuPrcSleep(30);
+            func_800EC6A8_shared_board();
+        }
+        func_800EC9DC_shared_board();
+        MBDlgWinClose();
+        MBDlgWinKill();
+        func_800DB884_shared_board(cur);
+        HuPrcSleep(10);
+    } else if (GwSystem.bank_coins != 0) {
+        sprintf(sp20, D_8011F8D4_ChillyWaters, GwSystem.bank_coins);
+        MBDlgWinInsertCreate(2, 0x1203, (s32)sp20, 0, 0, 0, 0);
+        func_800EC9DC_shared_board();
+        MBDlgWinClose();
+        MBCoinChangeCreate(cur, GwSystem.bank_coins);
+        MBCoinTakeCreate(cur, GwSystem.bank_coins);
+        GwSystem.bank_coins = 0;
+        MB1_BankCoinHide();
+        MBVecForwardSet(&MBPlayerGet(-1)->player_obj->rot);
+        MBPlayerMotionSet(-1, 5, 0);
+        func_8004ACE0_main(0x274, cur);
+        HuPrcSleep(30);
+        MBPlayerMotionSet(-1, -1, 2);
+        func_800EC6A8_shared_board();
+        func_800EC9DC_shared_board();
+        MBDlgWinClose();
+        MBDlgWinKill();
+    } else {
+        MBDlgWinExec(2, 0x1204);
+    }
+    combined_board_trace(39, cur, masu, GwSystem.bank_coins);
+    func_80109EF8_ChillyWaters();
+}
+
 static void GuestBank(void) {
     GuestBoard* g = guest_board();
     s32 i = nearest(MBMasuCurGet(), g->bankMasu, g->banks);
 
     // Chilly's banks: space 0x37 with its bank at 0x71, 0x17 with 0x6F; their coins at D_8011D3A0's, the guest's.
+    // An MP2 board's (all guest banks are MP2's) without MP3's shell house and Koopa (mp2_bank_event).
     bank_lines_on = 1;
-    host_event(i == 0 ? 0x37 : 0x17, i == 0 ? 0x71 : 0x6F, g->bankMasu[i], MB1Ev_BankMasu);
+    host_event(i == 0 ? 0x37 : 0x17, i == 0 ? 0x71 : 0x6F, g->bankMasu[i],
+               guest_mp2_board() ? mp2_bank_event : MB1Ev_BankMasu);
     bank_lines_on = 0;
 }
 
