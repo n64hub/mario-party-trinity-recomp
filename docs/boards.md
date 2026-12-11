@@ -686,6 +686,11 @@ board ends at the castle's top (space 60), its one Star's place, where Toad or B
   board's exit, held in `D_80105664_shared_board` and `D_800D530C_main`): `MrcTop` holds it until Lakitu has set the
   player down, so the show plays after the ride, its board reloaded (setup's trace 13 twice), and points at the top
   again, Bowser there now. MP1 shows no such show: its one star place never moves.
+  Lakitu's ride (`mrc_ride_down`) closes and opens as MP1's does (its fade type 1, 8 frames): an iris through MP1's
+  circle, its data 0/44, drawn by MP3's shape wipe as the parade's Bowser face is (`guest_wipe`), not MP3's stripes.
+  The swap's wipes are MP1's too (its fade types 2 to 4, 16 frames, the masks 0/45 to 0/47): the board closes on a
+  star (its ? space event, 800F68B0), the swap opens through a question mark (its scene 0x56's fade in), and closes on
+  Bowser's face where Bowser is left at the stand, else on the star, the board opening again through the star.
 - **The swap** (`mrc_happening`): on a ? space, Toad and Bowser trade places, each spinning away and back in as MP1's
   scene 0x56 does, with the Star's figure going and coming with Toad.
 
@@ -849,7 +854,7 @@ writing 11 (MP3's Boo Bell) into their first item slot once the board is up (`Gw
 its items at 0x18). A plan waits for
 MP1's scene by its overlay at 0x800F09F4 (0x01 Chance Time, 0x46 the Bowser space, 0x65 Boo, 0x60 Koopa, 0x45 Bowser,
 0x5F Koopa at the start, 0x48, 0x49, 0x4F, 0x53, 0x54, 0x5B and 0x57 Bowser's visits on DK's, Peach's, Yoshi's, Wario's, Luigi's,
-Magma Mountain's and Mario's boards, 0x59 and 0x5A Magma Mountain's roulettes, 0x62 the party's opening; MP2's is 0x55 at MP2's 0x800FA63C);
+Magma Mountain's and Mario's boards, 0x59 and 0x5A Magma Mountain's roulettes, 0x62 the party's opening; MP2's opening is 0x55 and its Chance Time 0x34, at MP2's 0x800FA63C);
 Bowser's minigame stops at its explanation (0x6F) for Start twice, and MP1's Chance Time blocks, as MP2's, are hit by
 walking under them. On an MP1 board the party's setup asks MP1's options after Bonus: the plan steps down to OK and
 presses A (`docs/menus.md`). The setup's mode, the low half of the word at 0x8011A880, is 7 while Bonus asks and 0 once

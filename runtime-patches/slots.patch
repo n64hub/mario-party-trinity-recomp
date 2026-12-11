@@ -311,7 +311,7 @@ index 1cb3f6a..632aa80 100644
  uint16_t rspReciprocals[512];
  uint16_t rspInverseSquareRoots[512];
 diff --git a/ultramodern/include/ultramodern/ultramodern.hpp b/ultramodern/include/ultramodern/ultramodern.hpp
-index da24a61..47a3569 100644
+index 864b399..637332a 100644
 --- a/ultramodern/include/ultramodern/ultramodern.hpp
 +++ b/ultramodern/include/ultramodern/ultramodern.hpp
 @@ -8,6 +8,7 @@
@@ -322,7 +322,7 @@ index da24a61..47a3569 100644
  
  #undef MOODYCAMEL_DELETE_FUNCTION
  #define MOODYCAMEL_DELETE_FUNCTION = delete
-@@ -171,6 +172,31 @@ void set_callbacks(
+@@ -179,6 +180,31 @@ void set_callbacks(
      const error_handling::callbacks_t& error_handling_callbacks,
      const threads::callbacks_t& threads_callbacks
  );
@@ -387,7 +387,7 @@ index 212234e..2386b5e 100644
  void ultramodern::set_audio_callbacks(const ultramodern::audio_callbacks_t& callbacks) {
      audio_callbacks = callbacks;
 diff --git a/ultramodern/src/events.cpp b/ultramodern/src/events.cpp
-index 7fa71dd..f38b8f9 100644
+index 7a58fb0..d6833f0 100644
 --- a/ultramodern/src/events.cpp
 +++ b/ultramodern/src/events.cpp
 @@ -43,7 +43,12 @@ struct PrepareForGameAction {
@@ -404,7 +404,7 @@ index 7fa71dd..f38b8f9 100644
  
  struct ViState {
      const OSViMode* mode = nullptr;
-@@ -463,15 +468,22 @@ void vi_thread_func() {
+@@ -486,15 +491,22 @@ void vi_thread_func() {
          // The screen update shows the framebuffer this VI swaps in, queued right behind the workloads that drew it and
          // before the next frame's. Queued before the swap, it showed the one swapped in at the VI before: a VI late, after
          // the next frame's first workloads, where RT64_GAME_FRAME_WORKLOADS ends a game frame at its framebuffer's present.
@@ -432,7 +432,7 @@ index 7fa71dd..f38b8f9 100644
  #endif
  
          // If the game has started, handle sending VI and AI events.
-@@ -524,6 +536,9 @@ void dp_complete() {
+@@ -547,6 +559,9 @@ void dp_complete() {
      ultramodern::enqueue_external_message_src(events_context.dp.mq, events_context.dp.msg, false, ultramodern::EventMessageSource::Dp);
  }
  
@@ -442,7 +442,7 @@ index 7fa71dd..f38b8f9 100644
  void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_ready) {
      ultramodern::set_native_thread_name("SP Task Thread");
      ultramodern::set_native_thread_priority(ultramodern::ThreadPriority::Normal);
-@@ -547,6 +562,7 @@ void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_r
+@@ -570,6 +585,7 @@ void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_r
  
          // Tell the game that the RSP has completed
          sp_complete();
@@ -450,7 +450,7 @@ index 7fa71dd..f38b8f9 100644
      }
  }
  
-@@ -668,6 +684,9 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
+@@ -691,6 +707,9 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
                  renderer_context->prepare_for_game();
                  prepare_action->done->signal();
              }
@@ -460,8 +460,8 @@ index 7fa71dd..f38b8f9 100644
          }
      }
  
-@@ -727,7 +746,94 @@ void set_dummy_vi(bool odd) {
-     }
+@@ -756,7 +775,94 @@ void ultramodern::set_present_at_swap(bool present_at_swap_) {
+     present_at_swap.store(present_at_swap_, std::memory_order_relaxed);
  }
  
 +static ultramodern::slots::frame_hook_t* frame_hook = nullptr;
@@ -554,8 +554,8 @@ index 7fa71dd..f38b8f9 100644
 +    }
      std::lock_guard lock{ events_context.message_mutex };
      events_context.vi.get_next_state()->framebuffer = frameBufPtr;
- }
-@@ -839,6 +945,7 @@ void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_) {
+ #if ULTRAMODERN_SCREEN_UPDATE_AFTER_VI
+@@ -881,6 +987,7 @@ void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_) {
      }
      // Set all other tasks as the RSP task
      else {
