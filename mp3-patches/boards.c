@@ -320,8 +320,11 @@ RECOMP_PATCH void MBGuideCameraCreate_000F9960(void) {
 // call func_80043DAC (MP3's MBModelTempAllocFree, the same routine) right after func_80043510 on these, and on no
 // other. Toad (0x17) idles, as MP2's does at a Star's place; Baby Bowser (0x1D) and his puff (0x6); the Thwomps (0xB),
 // the coins' piles (0x6C), the train (0x74, 0x75), the parade's floats (0x7B, 0x91 to 0x9B), the Snifits (0x84), the
-// police car (0x85), the beam (0x88), the signs (0x90), and 0x18 and 0xA4. MP2's Boo (0x8) is not one of them.
-static const u8 mp2_moving[] = { 0x06, 0x0B, 0x17, 0x18, 0x1D, 0x6C, 0x74, 0x75, 0x7B, 0x84, 0x85, 0x88, 0x90, 0xA4 };
+// police car (0x85), the beam (0x88), the signs (0x90), and 0x18 and 0xA4. MP2's Boo (0x8) is not one of them. And the
+// Skeleton Key gates (0x73, 0x7C, 0x80 to 0x83, a board's own each), whose number MP2's shared gate code reads from a
+// table by the board (guest_gates), its motion paused shut until the gate opens.
+static const u8 mp2_moving[] = { 0x06, 0x0B, 0x17, 0x18, 0x1D, 0x6C, 0x73, 0x74, 0x75, 0x7B, 0x7C, 0x80, 0x81, 0x82,
+                                 0x83, 0x84, 0x85, 0x88, 0x90, 0xA4 };
 
 static s32 guest_moving(s32 index) {
     u32 i;
@@ -1923,6 +1926,7 @@ static event_table_entry guest_table[GUEST_EVENTS + 1];
 // player is asked, and opening it spends the key and takes the path through it; without, or keeping it, the path past it.
 s32 MB1Ev_YesNoChoiceGet(DecisionTreeNonLeafNode* arg0, s32 arg1);
 void MB1_MapScroll(void);
+static void guest_gate_open(s16 space);
 
 static void GuestGate(void) {
     GW_SYSTEM* system = &GwSystem;
@@ -1964,6 +1968,7 @@ static void GuestGate(void) {
             MBItemRemoveEmpty(system->current_player_index);
             MBStatusItemIconSprReinit(-1);
             path = e->b;
+            guest_gate_open(MBMasuCurGet());
             vib = MBPlayerVibrateObjCreate(-1, 2, 5);
             HuPrcSleep(0x14);
             MBPlayerVibrateObjKill(vib);
@@ -5720,6 +5725,7 @@ static f32 pl_thwomp_size[2]; // its model's own scale
 static s8 pl_thwomp_up[2];
 static Object* pl_sushi;
 static Object* pl_ball;
+static Object* pl_mask;
 
 static s32 space_place(s16 space, s32* link, s32* i);
 
@@ -5936,9 +5942,14 @@ static void PlThwompGone(void) {
 static void pl_sushi_rise(s32 up) {
     s32 k;
 
-    // MP2's splash (its board model 0x7D) draws as a grey square here, so only its sound plays.
+    // MP2's splash is its sound; its board model 0x7D (pl_mask) is a plane at the water line that draws nothing,
+    // set at the surfaced Sushi's place and carried with him (MP2's 8010F448).
     guest_sound(0x3AD);
     if (up) {
+        if (pl_mask != NULL) {
+            HuVecCopy3F(&pl_mask->coords, &pl_sushi->coords);
+            MBModelDispOn(pl_mask);
+        }
         pl_sushi->coords.y -= 25.0f * PL_UNIT;
         MBModelDispOn(pl_sushi);
     }
@@ -5948,6 +5959,9 @@ static void pl_sushi_rise(s32 up) {
     }
     if (!up) {
         MBModelDispOff(pl_sushi);
+        if (pl_mask != NULL) {
+            MBModelDispOff(pl_mask);
+        }
     }
 }
 
@@ -5998,6 +6012,9 @@ static void pl_ride(s32 ride) {
         pl_sushi->coords.x = from.x + (to.x - from.x) * t;
         pl_sushi->coords.y = from.y + (to.y - from.y) * t;
         pl_sushi->coords.z = from.z + (to.z - from.z) * t;
+        if (pl_mask != NULL) {
+            HuVecCopy3F(&pl_mask->coords, &pl_sushi->coords);
+        }
         o->coords.x = pl_sushi->coords.x;
         o->coords.y = pl_sushi->coords.y + 10.0f * PL_UNIT;
         o->coords.z = pl_sushi->coords.z;
@@ -6172,6 +6189,13 @@ static void pirate_land_setup(GuestBoard* g) {
     if ((pl_ball = guest_model(0x7F)) != NULL) {
         MBModelDispOff(pl_ball);
     }
+    // MP2's 0x7D is an untextured grey plane; MP2 sets its model attribute 0x80000, which makes its material draw
+    // nothing (colour and alpha 0), before it shows it. Without that it is a grey square on the sea.
+    if ((pl_mask = guest_model(0x7D)) != NULL) {
+        func_8001C258_main(pl_mask->omObj1->model[0], 0x80000, 0x80000);
+        func_8001C448_main(pl_mask->omObj1->model[0]);
+        MBModelDispOff(pl_mask);
+    }
     guest_happening = pl_happening;
     combined_board_trace(13, PL_TOLL(0) | PL_TOLL(1) << 8, pl_thwomp[0] != NULL && pl_thwomp[1] != NULL,
                          pl_sushi != NULL && pl_ball != NULL);
@@ -6222,6 +6246,67 @@ static Object* sl_snifit[2];
 static Object* sl_car[2]; // the car, and the car with its siren on, chased (MP2's 0x85, 0x86)
 static Object* sl_count;  // the countdown over the hub (0x87)
 static Object* sl_beam;   // the beam (0x88)
+static void* sl_count_data; // the countdown's number: its texture animation (MP2's file 0xA/0x1E8, "b004_0400_DEF")
+static s16 sl_count_anim = -1;
+static Vec sl_beam_from; // where the beam fires from: the station's gun, by space 112 (MP2's 801130D0)
+
+// The countdown's number on its model, the passes left to fire: MP2's 801069D8, its texture's frame (MP3's
+// func_80032FF8_main, as Woody Woods' count, w06's func_801088B4).
+static void sl_count_show(void) {
+    if (sl_count != NULL && sl_count_anim != -1) {
+        func_80032FF8_main(sl_count_anim, (u8)(5 - SL_PASSES));
+        func_8001C448_main(sl_count->omObj1->model[0]);
+    }
+}
+
+// The board's end (MBExit's hook, after the Star guides' own, which MB1_StarGuideCreateAll set): the number's animation
+// and its file let go, as Woody Woods' (w06's func_801088F4).
+void MB1_StarGuideKill(void);
+
+static void sl_exit(void) {
+    MB1_StarGuideKill();
+    if (sl_count_anim != -1) {
+        func_80033430_main(sl_count_anim);
+        sl_count_anim = -1;
+    }
+    if (sl_count_data != NULL) {
+        HuMemMemoryFreePerm(sl_count_data);
+        sl_count_data = NULL;
+    }
+}
+
+// The beam's length each frame: from the gun to its tip (its coords), MP2's 8010E9D0, its model 6 wide and a sixth of
+// the distance long, in MP2's units.
+static void sl_beam_stretch(void) {
+    while (1) {
+        if (sl_beam != NULL) {
+            sl_beam->scale.z = HuVecDistance(&sl_beam_from, &sl_beam->coords) / PL_UNIT / 6.0f;
+        }
+        HuPrcVSleep();
+    }
+}
+
+// The beam's tip moved to a place at a speed (MP2's units a frame), as MP2's 80057150 does.
+static void sl_beam_move(Vec* to, f32 speed) {
+    Vec d;
+    f32 dist;
+
+    while (1) {
+        d.x = to->x - sl_beam->coords.x;
+        d.y = to->y - sl_beam->coords.y;
+        d.z = to->z - sl_beam->coords.z;
+        dist = HuVecDistance(to, &sl_beam->coords);
+        if (dist <= speed * PL_UNIT) {
+            HuVecCopy3F(&sl_beam->coords, to);
+            HuPrcVSleep();
+            return;
+        }
+        sl_beam->coords.x += d.x / dist * speed * PL_UNIT;
+        sl_beam->coords.y += d.y / dist * speed * PL_UNIT;
+        sl_beam->coords.z += d.z / dist * speed * PL_UNIT;
+        HuPrcVSleep();
+    }
+}
 
 // The camera on a space, faded to.
 static void sl_look(s16 space) {
@@ -6296,6 +6381,10 @@ static void sl_beam_fire(void) {
     combined_board_trace(52, hit, broke, 0);
     guest_sound(0x3CB);
     sl_look(SL_STATION);
+    HuVecCopy3F(&sl_beam_from, wl_space(SL_STATION));
+    sl_beam_from.x -= 10.0f * PL_UNIT;
+    sl_beam_from.y += 5.0f * PL_UNIT;
+    sl_beam_from.z += 10.0f * PL_UNIT;
     if (hit == 0) {
         guest_sound(0x125);
         pl_say(SL_BOWSER_SPEAKER, broke != 0 ? 0x257 : 0x256, 0);
@@ -6305,34 +6394,46 @@ static void sl_beam_fire(void) {
     pl_say(SL_BOWSER_SPEAKER, 0x253, 0);
     guest_sound(0x3C0);
     HuPrcSleep(40);
-    // The beam sweeps its path from the station, each player on it hit as it passes.
+    // The beam sweeps its path from the station's gun, MP2's (8010F0CC on): its model aimed from the gun at the hub's
+    // side of the path (space 141) and stretched each frame from the gun to its tip, the tip run along the path at 3 a
+    // frame, the camera on it, each player on it hit as it passes, then on past the path's end.
     guest_sound(0x3C1);
-    wl_fade_out();
-    MBCameraFocusModeSet(2);
-    MBCameraFocusStaticPosSet(wl_space(sl_beam_path[n / 2]));
-    MBCameraPos3DSet(wl_space(sl_beam_path[n / 2]));
-    HuPrcSleep(5);
     if (sl_beam != NULL) {
-        HuVecCopy3F(&sl_beam->coords, wl_space(SL_STATION));
+        Process* stretch;
+        Vec to;
+
+        HuVecCopy3F(&sl_beam->coords, &sl_beam_from);
+        sl_beam->coords.z -= 3.0f * PL_UNIT;
+        sl_beam->scale.x = sl_beam->scale.y = 6.0f;
+        sl_beam->scale.z = 0.0f;
+        MBVecDirGet(wl_space(sl_beam_path[10]), &sl_beam_from, &sl_beam->rot);
         MBModelDispOn(sl_beam);
-    }
-    wl_fade_in();
-    for (j = 0; j < n; j++) {
-        if (sl_beam != NULL) {
-            sl_walk(sl_beam, wl_space(sl_beam_path[j]), 6);
-        }
-        for (p = 0; p < 4; p++) {
-            if ((hit & (1 << p)) && sl_at(p) == sl_beam_path[j]) {
-                guest_voice(0xFC, p);
-                MBPlayerVibrate(p, 3);
+        stretch = omAddPrcObj(sl_beam_stretch, 0x3000, 0, 0);
+        MBCameraFocusModeSet(4);
+        MBCameraFocusVecSet(&sl_beam->coords);
+        for (j = 0; j < n; j++) {
+            HuVecCopy3F(&to, wl_space(sl_beam_path[j]));
+            to.z -= 3.0f * PL_UNIT;
+            sl_beam_move(&to, 3.0f);
+            for (p = 0; p < 4; p++) {
+                if ((hit & (1 << p)) && sl_at(p) == sl_beam_path[j]) {
+                    guest_voice(0xFC, p);
+                    MBPlayerVibrate(p, 3);
+                }
             }
         }
-    }
-    for (k = 0; k < 20; k++) {
-        HuPrcVSleep();
-    }
-    if (sl_beam != NULL) {
+        MBCameraFocusModeSet(3);
+        to.x = sl_beam->coords.x - 160.0f * PL_UNIT;
+        to.y = sl_beam->coords.y;
+        to.z = sl_beam->coords.z + 165.0f * PL_UNIT;
+        sl_beam_move(&to, 5.0f);
+        wl_fade_out();
+        omDelPrcObj(stretch);
         MBModelDispOff(sl_beam);
+    } else {
+        for (k = 0; k < 20; k++) {
+            HuPrcVSleep();
+        }
     }
     sl_look(SL_STATION);
     guest_sound(0x122);
@@ -6358,14 +6459,16 @@ static void SlLaser(void) {
     sl_look(SL_HUB);
     guest_sound(0x3BF);
     HuPrcSleep(30);
+    GwSystem.boardData.bytes[14] = passes;
+    sl_count_show(); // 0 as it fires
+    HuPrcSleep(20);
     if (passes >= 5) {
-        GwSystem.boardData.bytes[14] = 0;
         sl_beam_fire();
         sl_look(SL_HUB);
         guest_sound(0x3BF);
-        HuPrcSleep(20);
-    } else {
-        GwSystem.boardData.bytes[14] = passes;
+        GwSystem.boardData.bytes[14] = 0;
+        sl_count_show();
+        HuPrcSleep(10);
     }
     wl_fade_out();
     wl_camera_back();
@@ -6641,11 +6744,20 @@ static void space_land_setup(GuestBoard* g) {
             MBModelDispOff(sl_car[t]);
         }
     }
+    // The countdown over the hub, MP2's 80106A74: at 0.6 its size, its y -5, its number its texture's frame.
+    sl_count_anim = -1;
+    sl_count_data = NULL;
     if ((sl_count = guest_model(0x87)) != NULL) {
+        sl_count->flags |= 2;
         HuVecCopy3F(&sl_count->coords, wl_space(SL_HUB));
-        sl_count->scale.x *= 0.6f;
-        sl_count->scale.y *= 0.6f;
-        sl_count->scale.z *= 0.6f;
+        sl_count->coords.y = -5.0f * PL_UNIT;
+        sl_count->scale.x = sl_count->scale.y = sl_count->scale.z = 0.6f;
+        if ((sl_count_data = guest_file(g->fs, 0xA, 0x1E8)) != NULL) {
+            sl_count_anim = HmfAnimCreate(HmfModelData[sl_count->omObj1->model[0]].hmf, sl_count_data, 0,
+                                          "b004_0400_DEF");
+        }
+        sl_count_show();
+        MBKinokoEffKillHookSet(&sl_exit);
     }
     if ((sl_beam = guest_model(0x88)) != NULL) {
         MBModelDispOff(sl_beam);
@@ -6656,7 +6768,7 @@ static void space_land_setup(GuestBoard* g) {
     guest_happening = sl_happening;
     combined_board_trace(13, SL_PASSES | SL_TRAP(0) << 8 | SL_TRAP(1) << 9,
                          sl_snifit[0] != NULL && sl_snifit[1] != NULL && sl_car[0] != NULL && sl_car[1] != NULL,
-                         sl_count != NULL && sl_beam != NULL);
+                         (sl_count != NULL && sl_beam != NULL) | (sl_count_anim != -1) << 1);
 }
 
 // ---- Mystery Land's own (MP2's, its board's overlay): its ? spaces' zone warps, each of its five zones' ? spaces
@@ -7191,6 +7303,113 @@ static void mystery_land_setup(GuestBoard* g) {
     omAddPrcObj(ml_cloud_mover, 0x4800, 0, 0);
     guest_happening = ml_happening;
     combined_board_trace(13, ML_CURSED, ml_cloud[0] != NULL && ml_ufo != NULL, ml_beam != NULL);
+}
+
+// ---- MP2's Skeleton Key gates, drawn: MP2's gate code, shared by its boards (Space Land's 80106444 on), makes each
+// board's own gate model at its two gates' places, MP3's Chilly Waters' as (31B9F0.c's func_80108748 on, from it): the
+// second a link of the first, its motion paused at its first frame (shut). The gate event (GuestGate) opens it, its
+// motion played forward once, and a player passing its place closes it behind them, played back (MP2's events at the
+// places, GuestGatePass). MP2's own sounds, from its tables by the board. A board not here draws none.
+typedef struct {
+    s16 board;    // its boards[] number
+    s16 model;    // its gate model (MP2's 0x80110E9D[board * 2] on Space Land)
+    s16 ev[2];    // each gate's event space (BoardEntry's gate_fns')
+    s16 at[2];    // where each gate stands
+    s16 from[2];  // each gate faces from this space ...
+    s16 to[2];    // ... toward this one
+    s16 open_fx;  // its sound as it opens, and a second after some frames (-1 none)
+    s16 open_fx2;
+    s16 open_fx2_wait;
+    s16 close_fx; // its sound as it shuts (-1 none)
+} GuestGateModel;
+
+static const GuestGateModel guest_gate_models[] = {
+    { WESTERN_LAND, 0x73, { 169, 170 }, { 148, 149 }, { 169, 170 }, { 49, 41 }, 0x39B, -1, 0, 0x39C },
+    { PIRATE_LAND, 0x7C, { 119, 121 }, { 93, 94 }, { 119, 121 }, { 84, 86 }, 0x3B0, -1, 0, -1 },
+    { HORROR_LAND, 0x80, { 3, 20 }, { 130, 131 }, { 3, 20 }, { 74, 61 }, 0x3CF, -1, 0, 0x3D0 },
+    { BOWSER_LAND, 0x83, { 148, 132 }, { 113, 114 }, { 148, 132 }, { 74, 51 }, 0x405, -1, 0, -1 },
+    { SPACE_LAND, 0x81, { 4, 1 }, { 121, 122 }, { 4, 135 }, { 81, 103 }, 0x3CA, -1, 0, -1 },
+    { MYSTERY_LAND, 0x82, { 107, 110 }, { 101, 82 }, { 107, 110 }, { 35, 38 }, 0x3F0, 0x3F1, 40, -1 },
+};
+
+static const GuestGateModel* guest_gates_of;
+static Object* guest_gate[2];
+
+static void guest_gates_make(void) {
+    const GuestGateModel* m = NULL;
+    u32 i;
+
+    guest_gate[0] = guest_gate[1] = NULL;
+    for (i = 0; i < ARRAY_COUNT(guest_gate_models); i++) {
+        if (guest_gate_models[i].board == guest_read) {
+            m = &guest_gate_models[i];
+        }
+    }
+    guest_gates_of = m;
+    if (m == NULL) {
+        return;
+    }
+    for (i = 0; i < 2; i++) {
+        Object* o = i == 0 ? guest_model(m->model) : guest_gate[0] != NULL ? MBModelLinkCreate(guest_gate[0]) : NULL;
+
+        guest_gate[i] = o;
+        if (o == NULL) {
+            continue;
+        }
+        o->flags |= 2;
+        func_8001C814_main(o->omObj1->model[0], 2, 1);
+        HuVecCopy3F(&o->coords, wl_space(m->at[i]));
+        MBVecDirGet(wl_space(m->to[i]), wl_space(m->from[i]), &o->rot);
+    }
+    combined_board_trace(14, m->model, guest_gate[0] != NULL, guest_gate[1] != NULL);
+}
+
+static void guest_gate_fx2(void) {
+    HuPrcSleep(guest_gates_of->open_fx2_wait);
+    guest_sound(guest_gates_of->open_fx2);
+    omDelPrcObj(NULL);
+}
+
+// The gate at the event's space opens (MP2's 8010665C on Space Land).
+static void guest_gate_open(s16 space) {
+    const GuestGateModel* m = guest_gates_of;
+    s32 i;
+
+    if (m == NULL) {
+        return;
+    }
+    for (i = 0; i < 2 && m->ev[i] != space; i++) {
+    }
+    if (i == 2 || guest_gate[i] == NULL) {
+        return;
+    }
+    combined_board_trace(14, space, i, 1);
+    func_8001C814_main(guest_gate[i]->omObj1->model[0], 5, 0);
+    guest_sound(m->open_fx);
+    if (m->open_fx2 >= 0) {
+        omAddPrcObj(guest_gate_fx2, 0x1000, 0, 0);
+    }
+}
+
+// A player passing a gate's place: it shuts behind them (MP2's 80106700 on Space Land, from its events at the places).
+static void GuestGatePass(void) {
+    const GuestGateModel* m = guest_gates_of;
+    s16 space = MBMasuCurGet();
+    s32 i;
+
+    if (m == NULL) {
+        return;
+    }
+    for (i = 0; i < 2 && m->at[i] != space; i++) {
+    }
+    if (i == 2 || guest_gate[i] == NULL) {
+        return;
+    }
+    combined_board_trace(14, space, i, 0);
+    func_8001C814_main(guest_gate[i]->omObj1->model[0], 1, 4);
+    if (m->close_fx >= 0) {
+        guest_sound(m->close_fx);
+    }
 }
 
 // ---- Horror Land's own (MP2's, its board's overlay): day and night, the time moving on at each round's end (two
@@ -8493,8 +8712,10 @@ static const s16 bl_walk_out[5][5] = { { 93, 94, 63, -1, -1 }, { 94, 63, -1, -1,
                                        { 136, 94, 63, -1, -1 }, { 95, 136, 94, 63, -1 } };
 // The ? spaces (landed on: MP2's 8010F320 to 8010F3E0), the place each warps from (-1, none: any of the five), the pipe
 // beside each (MP2's 801137C8, by its pipe number: the background's pipe there) and the five places a warp comes out
-// at (801137D8), each by its own pipe. MP2 raises its pipe model (0x8C, 0x8D) out of the background's; in MP3 its
-// body, below the ground in MP2, draws grey above it, so the background's pipe is the one jumped into.
+// at (801137D8), each by its own pipe. The background's pipe is the one jumped into; MP2's pipe model by its kind
+// (801137E4, 80113804: 0x8C, 0x8D) is set in it while a player is in it and draws nothing but its depth (attribute
+// 0x80000), hiding the player below its top.
+static const s8 bl_pipe_kind[8] = { 0, 1, 1, 0, 1, 0, 0, 0 };
 static const s16 bl_qspace[7] = { 0, 5, 65, 46, 86, 84, 82 };
 static const s8 bl_qspace_from[7] = { 0, 1, 2, 4, -1, -1, -1 };
 static const s8 bl_qspace_pipe[7] = { 0, 1, 2, 4, 5, 6, 7 };
@@ -8904,18 +9125,42 @@ static void BlShow(void) {
     wl_camera_back();
 }
 
-// A pipe (MP2's 8010ECC4): the lander, overcome by the urge, jumps into the pipe beside their ? space and comes out of
-// the one at another of the five places (not their own), where the turn ends. MP2's pipe sound (0x408) as they jump
-// in and as they come out.
+// A pipe's mask (MP2's 8010EDA4): its model by the pipe's kind at the pipe's space, drawing nothing but its depth.
+static Object* bl_pipe_mask(s32 pipe) {
+    Object* o = guest_model(0x8C + bl_pipe_kind[pipe]);
+
+    if (o != NULL) {
+        func_8001C258_main(o->omObj1->model[0], 0x80000, 0x80000);
+        func_8001C448_main(o->omObj1->model[0]);
+        HuVecCopy3F(&o->coords, wl_space(bl_pipe_at[pipe]));
+    }
+    return o;
+}
+
+// The player sunk into or risen out of a pipe, over 20 frames, shaking (MP2's 8010EF18, 8010F1F0).
+static void bl_pipe_slide(Object* me, f32 to) {
+    UnkVibrateProcess* vib = MBPlayerVibrateObjCreate(-1, 2, 5);
+    f32 from = me->coords.y;
+    s32 k;
+
+    for (k = 1; k <= 20; k++) {
+        me->coords.y = from + (to - from) * k / 20.0f;
+        HuPrcVSleep();
+    }
+    MBPlayerVibrateObjKill(vib);
+}
+
+// A pipe (MP2's 8010ECC4): the lander, overcome by the urge, hops onto the pipe beside their ? space and sinks into it,
+// and comes up out of the one at another of the five places (not their own) and hops down to it, where the turn ends.
+// MP2's pipe sound (0x408) as they sink and as they rise; its hop is 20 high (25 on a tall pipe), its sink to 0.
 static void bl_warp(s32 from, s32 pipe) {
     s32 cur = GwSystem.current_player_index;
     Object* me = GwPlayer[cur].player_obj;
-    f32 size = me->scale.x;
+    Object* mask;
     Vec up;
     s32 to;
     s32 link;
     s32 at;
-    s32 k;
 
     do {
         to = MBRand(5.0f);
@@ -8926,34 +9171,42 @@ static void bl_warp(s32 from, s32 pipe) {
     }
     MBPlayerMotionSet(-1, -1, 2);
     wl_say(-1, 0x356);
+    mask = bl_pipe_mask(pipe);
     HuVecCopy3F(&up, wl_space(bl_pipe_at[pipe]));
-    up.y += 10.0f * WL_UNIT;
-    guest_sound(0x408);
+    up.y += (20 + 5 * bl_pipe_kind[pipe]) * WL_UNIT;
+    MBPlayerMotionSet(-1, 2, 0);
+    guest_voice(0x42, cur);
     wl_jump(me, &up, 20, 15.0f * WL_UNIT);
-    for (k = 1; k <= 15; k++) {
-        me->coords.y -= 1.0f * WL_UNIT;
-        ml_size(me, size * (1.0f - k / 15.0f));
-        HuPrcVSleep();
-    }
+    MBPlayerMotionSet(-1, -1, 2);
+    guest_sound(0x408);
+    bl_pipe_slide(me, 0.0f);
     wl_player_shown(cur, 0);
     wl_fade_out();
+    if (mask != NULL) {
+        MBModelKill(mask);
+    }
     MBMoveMasuSet(cur, link, at);
     MBPlayerPosFixSet(cur, 0);
+    mask = bl_pipe_mask(to);
     HuVecCopy3F(&me->coords, wl_space(bl_pipe_at[to]));
+    HuVecCopy3F(&up, &me->coords);
+    up.y += (20 + 5 * bl_pipe_kind[to]) * WL_UNIT;
+    me->coords.y = 0.0f;
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(wl_space(bl_pipe_at[to]));
     MBCameraPos3DSet(wl_space(bl_pipe_at[to]));
     HuPrcSleep(5);
     wl_fade_in();
-    guest_sound(0x408);
     wl_player_shown(cur, 1);
-    for (k = 1; k <= 15; k++) {
-        ml_size(me, size * k / 15.0f);
-        me->coords.y += 1.0f * WL_UNIT;
-        HuPrcVSleep();
+    guest_sound(0x408);
+    bl_pipe_slide(me, up.y);
+    if (mask != NULL) {
+        MBModelKill(mask);
     }
-    ml_size(me, size);
+    MBPlayerMotionSet(-1, 2, 0);
+    guest_voice(0x42, cur);
     wl_jump(me, wl_space(bl_warp_to[to]), 20, 15.0f * WL_UNIT);
+    MBPlayerMotionSet(-1, -1, 2);
     MBPlayerPosFixSet(cur, 0);
     wl_camera_back();
     HuPrcSleep(5);
@@ -9071,6 +9324,7 @@ static s32 bl_counted(s16 space) {
 // its end. With nobody on its way it is called off. The next is in five rounds, none after the last turn.
 static void bl_parade(void) {
     Object* model[7];
+    Object* mask[2];
     Vec ahead;
     s32 riders[4];
     s32 owe[4];
@@ -9105,6 +9359,15 @@ static void bl_parade(void) {
     // MP2's parade song while the floats run, the board's again once they are gone (MP2's 0x8011087C, 0x801112B8).
     if (guest_board() != NULL && guest_board()->eventSong >= 0) {
         combined_board_trace(99, guest_board()->eventSong, HuAudSeqPlay(guest_board()->eventSong), 1);
+    }
+    // MP2's two masks the floats come out of and go into (80110D64, 80110DBC): 0x8E at the castle's door (space 145),
+    // 0x8F at the pipe they leave by (104), drawing nothing but their depth, as the pipes' (bl_pipe_mask).
+    for (i = 0; i < 2; i++) {
+        if ((mask[i] = guest_model(0x8E + i)) != NULL) {
+            func_8001C258_main(mask[i]->omObj1->model[0], 0x80000, 0x80000);
+            func_8001C448_main(mask[i]->omObj1->model[0]);
+            HuVecCopy3F(&mask[i]->coords, wl_space(i == 0 ? 145 : 104));
+        }
     }
     for (i = 0; i < 7; i++) {
         model[i] = guest_model(i == 0 ? BL_FLOAT : bl_lineup[lineup][i - 1]);
@@ -9176,6 +9439,11 @@ static void bl_parade(void) {
     for (i = 0; i < 7; i++) {
         if (model[i] != NULL) {
             MBModelKill(model[i]);
+        }
+    }
+    for (i = 0; i < 2; i++) {
+        if (mask[i] != NULL) {
+            MBModelKill(mask[i]);
         }
     }
     for (i = 0; i < n; i++) {
@@ -9274,9 +9542,12 @@ static void bowser_land_setup(GuestBoard* g) {
 // The guest's own events that are ported, by the guest's routine's address: MP3's in their place.
 static void (*guest_own_event(u32 fn))(void) {
     if (guest_read == BOWSER_LAND) {
-        // Its parade (MP2's 8011056C, the round's start) runs from combined_round_start; its spaces 113 and 114's
-        // routines (8010B5C0, 8010B5DC) and the banker's figures are left out.
+        // Its parade (MP2's 8011056C, the round's start) runs from combined_round_start; 8010B5C0 and 8010B5DC (spaces
+        // 113 and 114, the gates' places) shut the gates behind a player.
         switch (fn) {
+            case 0x8010B5C0:
+            case 0x8010B5DC:
+                return GuestGatePass;
             case 0x80111A78:
             case 0x80111A94:
             case 0x80111AB0:
@@ -9305,7 +9576,11 @@ static void (*guest_own_event(u32 fn))(void) {
         }
     }
     if (guest_read == WESTERN_LAND) {
+        // 8010C44C and 8010C468 (spaces 148 and 149, the gates' places) shut the gates behind a player.
         switch (fn) {
+            case 0x8010C44C:
+            case 0x8010C468:
+                return GuestGatePass;
             case 0x80110794:
                 return WlStation;
             case 0x8010FD84:
@@ -9344,8 +9619,12 @@ static void (*guest_own_event(u32 fn))(void) {
         }
     }
     if (guest_read == PIRATE_LAND) {
-        // Its gates are BoardEntry's (GATE events).
+        // Its gates are BoardEntry's (GATE events); 8010AB8C and 8010ABA8 (spaces 93 and 94, the gates' places) shut
+        // them behind a player.
         switch (fn) {
+            case 0x8010AB8C:
+            case 0x8010ABA8:
+                return GuestGatePass;
             case 0x8010EADC:
                 return PlThwomp;
             case 0x8010F33C:
@@ -9357,8 +9636,11 @@ static void (*guest_own_event(u32 fn))(void) {
     }
     if (guest_read == MYSTERY_LAND) {
         // Its gates are BoardEntry's (GATE events), its fork MP3's (SPLIT). The turn's start (8010E64C) is
-        // guest_turn_start; 8010AF48 and 8010AF64 (spaces 101 and 82, past the gates) only draw MP2's gates.
+        // guest_turn_start; 8010AF48 and 8010AF64 (spaces 101 and 82, the gates' places) shut the gates behind a player.
         switch (fn) {
+            case 0x8010AF48:
+            case 0x8010AF64:
+                return GuestGatePass;
             case 0x8010EA94:
             case 0x8010EAB0:
             case 0x8010EACC:
@@ -9375,8 +9657,11 @@ static void (*guest_own_event(u32 fn))(void) {
         // Its gates are BoardEntry's (GATE events), its two forks MP3's (SPLIT). Its ? spaces' (8010F2B4 and 8010F26C)
         // are hl_happening; 80112248 (space 14, landed on) only words the lamp's nightfall, its event's here; 80111528
         // (space 19, landed on) is the dance's, which plays where MP3's Boo event would (hl_boo); 8010B9F8 and
-        // 8010BA14 (spaces 130 and 131) only draw.
+        // 8010BA14 (spaces 130 and 131, the gates' places) shut the gates behind a player.
         switch (fn) {
+            case 0x8010B9F8:
+            case 0x8010BA14:
+                return GuestGatePass;
             case 0x8010F23C:
                 return HlTime;
             case 0x8010FAD0:
@@ -9409,8 +9694,12 @@ static void (*guest_own_event(u32 fn))(void) {
         }
     }
     if (guest_read == SPACE_LAND) {
-        // Its gates are BoardEntry's (GATE events), its three two-way forks MP3's (SPLIT).
+        // Its gates are BoardEntry's (GATE events), its three two-way forks MP3's (SPLIT). 8010B124 and 8010B140 (spaces
+        // 121 and 122, the gates' places) shut the gates behind a player.
         switch (fn) {
+            case 0x8010B124:
+            case 0x8010B140:
+                return GuestGatePass;
             case 0x8010E828:
                 return SlFork4;
             case 0x8010EA40:
@@ -9974,6 +10263,7 @@ static void guest_object_setup(GuestBoard* g) {
     if (guest_read == BOWSER_LAND) {
         bowser_land_setup(g);
     }
+    guest_gates_make();
     mp1_figures(g);
     test_happen(g);
     test_start(g);
