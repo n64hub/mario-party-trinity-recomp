@@ -359,6 +359,14 @@ namespace {
         // STAR_ES_MAP set (its own data, 0 as it loads), which MP3 shows and comes back from.
         constexpr int32_t HAPPENING_ES = 0x5C, BOWSER_ES = 0x5D, STAR_ES = 0x5E;
         constexpr gpr STAR_ES_MAP = addr(0x800F7DC8);
+        // Peach's Birthday Cake's Piranha Plants: a pot's planting (30 coins, or the See Map answer, which leaves with
+        // PEACH_MAP set, its own data, 0 as it loads) and a planted pot's robbing (a Star to its owner). Both read the pot
+        // from PEACH_POT and its owner from PEACH_POTS[pot] (-1 none), which planting sets to the one on the space.
+        constexpr int32_t PEACH_PLANT = 0x4A, PEACH_STEAL = 0x4C;
+        constexpr int PEACH_POT_COUNT = 14;
+        constexpr gpr PEACH_POTS = addr(0x800ED154);     // s16[14], GwCommon's boardWork[0..13]
+        constexpr gpr PEACH_POT = addr(0x800ED170);      // s16, boardWork[14]
+        constexpr gpr PEACH_MAP = addr(0x800F7B00);
         // Its party's opening (ovl_62_BoardIntro): the board's logo, Koopa's welcome and the dice blocks that pick the
         // turn order, which swap the players' GwPlayer entries (func_800F6660). It gives no coins (the party's setup
         // does) and leaves by omOvlReturnEx(1) to the board.
@@ -4319,6 +4327,14 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             minigame.outcome |= 0x800;
         }
         if (minigame.id == mp1::STAR_ES && MEM_W(0, mp1::STAR_ES_MAP) != 0) minigame.outcome |= 0x1000;
+        if (minigame.id == mp1::PEACH_PLANT) {
+            if (MEM_W(0, mp1::PEACH_MAP) != 0) minigame.outcome |= 0x1000;
+            const int pot = (int16_t)MEM_H(0, mp1::PEACH_POT);
+            if (pot >= 0 && pot < mp1::PEACH_POT_COUNT &&
+                (int16_t)MEM_H(pot * 2, mp1::PEACH_POTS) == (int16_t)minigame.player) {
+                minigame.outcome |= 0x800;
+            }
+        }
         set_flag(rdram, mp1::FEATURE_FLAGS, mp1::FLAG_BOWSER_CHANCE_TIME, false);
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X over after %.1f s, %ld frames, on to 0x%02X\n", seconds(),
             minigame.id, ms_since(mark) / 1000, frames[mp1::SLOT] - mark_frame, to);
@@ -4390,7 +4406,16 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_B(0, mp1::SKIP_EXPLANATION) = 0;
         set_flag(rdram, mp1::FEATURE_FLAGS, mp1::FLAG_BOWSER_CHANCE_TIME, false);
         set_flag(rdram, mp1::FEATURE_FLAGS, mp1::FLAG_KOOPA_ALT, false);
-        MEM_H(0, mp1::START_PASSES) = (int16_t)minigame.opponent;
+        if (minigame.id == mp1::PEACH_PLANT || minigame.id == mp1::PEACH_STEAL) {
+            // Its pot (opponent's low four bits) and the pot's owner (bits 4 to 6, the player + 1, 0 none).
+            const int pot = minigame.opponent & 0xF;
+            for (int i = 0; i < mp1::PEACH_POT_COUNT; i++) MEM_H(i * 2, mp1::PEACH_POTS) = (int16_t)-1;
+            MEM_H(pot * 2, mp1::PEACH_POTS) = (int16_t)(((minigame.opponent >> 4) & 7) - 1);
+            MEM_H(0, mp1::PEACH_POT) = (int16_t)pot;
+        }
+        else {
+            MEM_H(0, mp1::START_PASSES) = (int16_t)minigame.opponent;
+        }
         if (minigame.id == mp1::BOWSER_MARIO) MEM_H(0, mp1::CASTLE_TOP) = 1; // MP3 plays Toad's side (its Star)
         if (minigame.id == mp1::ROULETTE_COURSE || minigame.id == mp1::ROULETTE_FORK) {
             MEM_H(0, mp1::ROULETTE_AT) = (int16_t)minigame.opponent;
@@ -4911,11 +4936,13 @@ extern "C" void combined_mp2_opening(uint8_t* rdram, recomp_context* ctx) {
 // mp3-patches/chance_time.c's native: one of an MP1 board's own scenes, played in MP1 (play_guest_scene, mp1_goto_hook).
 // combined_mp1_scene(scene, player, changes, turns): scene MP1's overlay (mp1::CHANCE_TIME, BOWSER_SPACE, BOO, KOOPA,
 // BOWSER, KOOPA_START, BOWSER_DK, BOWSER_PEACH, BOWSER_YOSHI, BOWSER_WARIO, BOWSER_LUIGI, BOWSER_MAGMA, BOWSER_MARIO,
-// ROULETTE_COURSE, ROULETTE_FORK, HAPPENING_ES, BOWSER_ES, STAR_ES, BOARD_INTRO), player the one on the space, turns the turn << 8 |
-// the party's turns, with the start's passes << 16 (KOOPA_START's count; for a roulette, its fork, ROULETTE_AT). 0 if
+// ROULETTE_COURSE, ROULETTE_FORK, HAPPENING_ES, BOWSER_ES, STAR_ES, BOARD_INTRO, PEACH_PLANT, PEACH_STEAL), player the
+// one on the space, turns the turn << 8 | the party's turns, with the start's passes << 16 (KOOPA_START's count; for a
+// roulette, its fork, ROULETTE_AT; for Peach's plants, the pot | its owner + 1 << 4). 0 if
 // it was not played (no MP1, or not on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance
 // Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame, 0x800 where a roulette's result
-// was not 0 (ROULETTE_WON), 0x1000 where Eternal Star's keeper was asked for the map (STAR_ES_MAP), and 0x2000 with
+// was not 0 (ROULETTE_WON) or a pot was planted (PEACH_PLANT), 0x1000 where Eternal Star's keeper or Peach's planting
+// was asked for the map (STAR_ES_MAP, PEACH_MAP), and 0x2000 with
 // the turn order the opening's dice picked (BOARD_INTRO: in bits 16 + 2n the MP3 player now n-th; mp1_goto_hook).
 extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 0;
@@ -4931,7 +4958,8 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
         "MP1's Bowser's visit" : overlay == mp1::ROULETTE_COURSE ? "MP1's course roulette" :
         overlay == mp1::ROULETTE_FORK ? "MP1's shortcut roulette" : overlay == mp1::BOWSER_ES ? "MP1's Bowser's visit" :
         overlay == mp1::HAPPENING_ES ? "MP1's happening" : overlay == mp1::STAR_ES ? "MP1's star keeper" :
-        overlay == mp1::BOARD_INTRO ? "MP1's opening" : nullptr;
+        overlay == mp1::BOARD_INTRO ? "MP1's opening" : overlay == mp1::PEACH_PLANT ? "MP1's planting" :
+        overlay == mp1::PEACH_STEAL ? "MP1's Piranha Plant" : nullptr;
     if (board < 0 || name == nullptr) {
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X: not on an MP1 board (%d)\n", seconds(), overlay, board);
         return;

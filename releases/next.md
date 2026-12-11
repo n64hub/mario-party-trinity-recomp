@@ -1,2 +1,3 @@
 - On Mario Party 2's boards, Baby Bowser stands at his place beside the Star spaces, as in Mario Party 2, moving on as the Stars do; the fake Toad's Baby Bowser stays standing after his trick, and Bowser comes out of him when a Bowser Bomb goes off.
 - On Mario Party 2's boards, Boo comes out beside his house as the player reaches him and the camera goes to him, as in Mario Party 2; before, he came out somewhere off camera.
+- On Mario Party 2's boards, the Koopa Bank speaks with his portrait only, as in Mario Party 2, without Mario Party 3's shell house and coin-carrying Koopa.
