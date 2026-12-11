@@ -1,0 +1,3 @@
+- On Mario's Rainbow Castle, Lakitu's ride down closes and opens with Mario Party's round iris, and Toad's and Bowser's swap with its star, question mark and Bowser's face, as in Mario Party, in place of black stripes across the screen.
+- A wipe through a shape (Lakitu's iris, the Bowser Land parade's Bowser face) covers a wide window to its edges, no longer cut off at the screen's old 4:3 edge for a frame (Mario Party 3's recomp v0.2.53).
+- In a wide window, a Mario Party board's opening scenes fill the screen, where they kept to the middle 4:3 with black at the sides (Mario Party's recomp v0.2.79).
