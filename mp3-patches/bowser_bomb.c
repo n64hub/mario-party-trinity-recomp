@@ -58,6 +58,9 @@ void guest_turn_start(void);
 // mp3-patches/boards.c's: Baby Bowser's space on the board played, -1 on a board without him.
 s16 combined_baby_bowser_space(void);
 
+// mp3-patches/boards.c's: Baby Bowser's figure at his place shown (1) or hidden (0), where there is one.
+void combined_baby_bowser_show(s32 on);
+
 // F5E80.c's.
 typedef struct Unk3 Unk3;
 extern s32 D_80101040_shared_board[];
@@ -268,6 +271,7 @@ static void bomb_go_off(void) {
     }
     HuVecCopyXYZ(&obj->scale, 0.0f, 0.0f, 0.0f);
     MBModelDispOn(obj);
+    combined_baby_bowser_show(0); // he turns into Bowser
     HuAudFXPlay(0x143);
     bowser_scale(obj, 0.0f, 1.0f, 15);
     MBDlgWinExec(CHAR_BOWSER, (s32)(u32)bomb_bowser);
@@ -359,6 +363,7 @@ static void bomb_go_off(void) {
     MBKSuitKill();
     bowser->player_obj = NULL;
     GwSystem.current_player_index = saved_player;
+    combined_baby_bowser_show(1);
     HuPrcChildLink(HuPrcCurrentGet(), func_800F29EC_shared_board());
     HuPrcChildWait();
     HuPrcSleep(10);

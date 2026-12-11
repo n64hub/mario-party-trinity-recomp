@@ -991,9 +991,9 @@ RECOMP_PATCH void MB1Ev_StarGuideIn(void) {
 // another; both stand on a Star space, and the map shows both. Bowser says there are now two (0x27A). The real Toad says
 // "Are you calling me a fake?" (0x22C) before his offer while the fake is out; the fake says it too, and offers his Star
 // for 20 coins (0x227): paid, he says "here's your Star" (0x22D) and goes up in smoke as MP2's Baby Bowser (its model
-// 0x1D, in his own motion), who says he tricked them (0x22E, his speaker 5), and gives no Star. He stands at the place
-// till the camera is back on the player, as MP2's stands till its event's scene ends, and is gone then. Buying the real Star clears the fake (MB1Ev_StarNextPos),
-// as MP2's. One fake at a time; a second Multiplying Toads moves both again. boardData's byte 9 on a guest board: the
+// 0x1D, in his own motion), who says he tricked them (0x22E, his speaker 5), and gives no Star. He stays standing at
+// the place, his own (baby_bowser_stand), as MP2's smoke makes him again there (its func_80108C0C). Buying the real
+// Star clears the fake (MB1Ev_StarNextPos), as MP2's. One fake at a time; a second Multiplying Toads moves both again. boardData's byte 9 on a guest board: the
 // fake's place + 1, 0 none, saved with the party. Traced (45: the fake's place, the Star's, the answer).
 #define FAKE_TOAD (GwSystem.boardData.bytes[9])
 #define MP2_MULTIPLYING_TOADS 5
@@ -1044,8 +1044,78 @@ static void star_figure_kill(s32 i) {
     }
 }
 
+// ---- MP2's Baby Bowser at his place. Every MP2 board's setup makes him (Western Land's func_80105DDC, its other
+// boards' alike): MP2's model 0x1D in his own motion, standing where Toad stands at a Star's place, the place in
+// 0x800F93C4, which is the order's last at the party's start (func_80102A44) and each bought Star's place after
+// (func_80102AB0). While the Multiplying Toads' fake is out the figure at that place is the fake Toad instead (its flag
+// 0x800F8D12), and Baby Bowser again once the fake is found out. Here: the place combined_baby_bowser_space() is on
+// (the Star's before the current one in the party's order), made with the board's Stars (MB1_StarGuideCreateAll), so a
+// bought Star's place has him at the board's next setup; not while the fake stands there. The Bowser Bomb's Bowser
+// comes out of him (mp3-patches/bowser_bomb.c, combined_baby_bowser_show): hidden while Bowser is out. MP2 marks him
+// on its map too (its mark 0xB, the picture 0xA00AD), which MP3's Board view can't show: its marks are MP3's files.
+static Object* baby_bowser;
+
+// Baby Bowser's place, an index in the Stars' tables (mb1ev_StarMasu's, D_8011D37C's), or -1 (no MP2 board, or no
+// place but the current Star's).
+static s32 baby_bowser_place(void) {
+    GuestBoard* g = guest_board();
+    s16 now;
+    s32 at;
+    s32 i;
+
+    if (g == NULL || g->game == GAME_MP1) {
+        return -1;
+    }
+    now = mb1ev_StarMasu[GwSystem.star_spawn_indices[GwSystem.current_star_spawn]];
+    for (i = 1; i < g->stars; i++) { // the board's Stars' order (MB1Ev_StarShuffle's), the slots past it not in it
+        at = GwSystem.star_spawn_indices[(GwSystem.current_star_spawn - i + g->stars) % g->stars];
+        if (mb1ev_StarMasu[at] != now) {
+            return at;
+        }
+    }
+    return -1;
+}
+
+static void baby_bowser_kill(void) {
+    if (baby_bowser != NULL) {
+        MBModelKill(baby_bowser);
+        baby_bowser = NULL;
+    }
+}
+
+// Made at his place, unless the fake Toad stands there. The board's setup's (the old one went with the board's last).
+static void baby_bowser_stand(void) {
+    s32 at = baby_bowser_place();
+    Object* o;
+
+    baby_bowser = NULL;
+    if (!guest_mp2_board() || at < 0 || at == fake_toad_place()) {
+        return;
+    }
+    o = guest_model(MP2_BABY_BOWSER_MODEL);
+    if (o == NULL) {
+        return;
+    }
+    o->flags |= 2;
+    HuVecCopy3F(&o->coords, &MBMasuGet(D_8011D37C_ChillyWaters[at])->coords);
+    baby_bowser = o;
+    combined_board_trace(36, at, D_8011D37C_ChillyWaters[at], 1);
+}
+
+// mp3-patches/bowser_bomb.c's: Baby Bowser hidden while the Bomb's Bowser is out, and back after.
+void combined_baby_bowser_show(s32 on) {
+    if (baby_bowser == NULL) {
+        return;
+    }
+    if (on) {
+        MBModelDispOn(baby_bowser);
+    } else {
+        MBModelDispOff(baby_bowser);
+    }
+}
+
 // Chilly's, and the fake Toad where one is out: on a Star space of its own, after the real one's (D_8011FA70, the one
-// MP3's star code and items reach, stays the real Toad).
+// MP3's star code and items reach, stays the real Toad). On an MP2 board, Baby Bowser at his place (baby_bowser_stand).
 RECOMP_PATCH void MB1_StarGuideCreateAll(void) {
     s32 fake = fake_toad_place();
     s32 i;
@@ -1063,6 +1133,7 @@ RECOMP_PATCH void MB1_StarGuideCreateAll(void) {
         MBMasuTypeSet(mb1ev_StarMasu[fake], 0xE);
         MB1_StarGuideCreate(fake);
     }
+    baby_bowser_stand();
 }
 
 // The Stars' places made again where they are now, on the board as it plays: every figure and Star space gone, then
@@ -1074,6 +1145,7 @@ static void stars_rebuild(void) {
         star_figure_kill(i);
         MBMasuTypeSet(mb1ev_StarMasu[i], 0);
     }
+    baby_bowser_kill();
     MB1Ev_StarMasuInit();
     MB1_StarGuideCreateAll();
     func_800EBDAC_shared_board(); // the spaces drawn by their types again
@@ -2718,7 +2790,10 @@ static void fake_toad_event(s32 fake) {
     proc = HuPrcCurrentGet();
     HuPrcChildLink(proc, MBCameraZoomMotStart(1.3f));
     HuPrcChildWait();
-    if (baby != NULL) {
+    if (baby != NULL && baby_bowser_place() == fake) { // found out, he stays at his place (baby_bowser_stand)
+        baby_bowser_kill();
+        baby_bowser = baby;
+    } else if (baby != NULL) {
         MBModelKill(baby);
     }
 }
@@ -9541,22 +9616,9 @@ static s32 space_place(s16 space, s32* link, s32* i) {
 // any that is this Star's own: its Star space, the path beside his place that Bowser walks from. -1 off an MP2 board
 // (MP1's and MP3's boards: Bowser's Chance Time instead).
 s16 combined_baby_bowser_space(void) {
-    GuestBoard* g = guest_board();
-    s16 now;
-    s16 at;
-    s32 i;
+    s32 at = baby_bowser_place();
 
-    if (g == NULL || g->game == GAME_MP1) {
-        return -1;
-    }
-    now = mb1ev_StarMasu[GwSystem.star_spawn_indices[GwSystem.current_star_spawn]];
-    for (i = 1; i < g->stars; i++) { // the board's Stars' order (MB1Ev_StarShuffle's), the slots past it not in it
-        at = mb1ev_StarMasu[GwSystem.star_spawn_indices[(GwSystem.current_star_spawn - i + g->stars) % g->stars]];
-        if (at != now) {
-            return at;
-        }
-    }
-    return -1;
+    return at < 0 ? -1 : mb1ev_StarMasu[at];
 }
 
 // A test's ? spaces (COMBINED_BOARD_HAPPEN): the blue spaces ? ones, and of the start space's MP1 kind where it is a
