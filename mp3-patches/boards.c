@@ -7124,17 +7124,18 @@ static void sl_exit(void) {
 }
 
 // The beam's length each frame: from the gun to its tip (its coords), MP2's 8010E9D0, its model 6 wide and a sixth of
-// the distance long, in MP2's units.
+// the distance long. The beam's numbers are MP2's as they are: MP2 places its spaces as we do (five times their file's
+// coordinates, at the board's scale: its 8005485C), so its distances need no PL_UNIT.
 static void sl_beam_stretch(void) {
     while (1) {
         if (sl_beam != NULL) {
-            sl_beam->scale.z = HuVecDistance(&sl_beam_from, &sl_beam->coords) / PL_UNIT / 6.0f;
+            sl_beam->scale.z = HuVecDistance(&sl_beam_from, &sl_beam->coords) / 6.0f;
         }
         HuPrcVSleep();
     }
 }
 
-// The beam's tip moved to a place at a speed (MP2's units a frame), as MP2's 80057150 does.
+// The beam's tip moved to a place at a speed a frame, as MP2's 80057150 does.
 static void sl_beam_move(Vec* to, f32 speed) {
     Vec d;
     f32 dist;
@@ -7144,14 +7145,14 @@ static void sl_beam_move(Vec* to, f32 speed) {
         d.y = to->y - sl_beam->coords.y;
         d.z = to->z - sl_beam->coords.z;
         dist = HuVecDistance(to, &sl_beam->coords);
-        if (dist <= speed * PL_UNIT) {
+        if (dist <= speed) {
             HuVecCopy3F(&sl_beam->coords, to);
             HuPrcVSleep();
             return;
         }
-        sl_beam->coords.x += d.x / dist * speed * PL_UNIT;
-        sl_beam->coords.y += d.y / dist * speed * PL_UNIT;
-        sl_beam->coords.z += d.z / dist * speed * PL_UNIT;
+        sl_beam->coords.x += d.x / dist * speed;
+        sl_beam->coords.y += d.y / dist * speed;
+        sl_beam->coords.z += d.z / dist * speed;
         HuPrcVSleep();
     }
 }
@@ -7271,9 +7272,9 @@ static void sl_beam_fire(void) {
     combined_board_trace(52, hit, broke, 0);
     guest_sound(0x3CB);
     HuVecCopy3F(&sl_beam_from, wl_space(SL_STATION));
-    sl_beam_from.x -= 10.0f * PL_UNIT;
-    sl_beam_from.y += 5.0f * PL_UNIT;
-    sl_beam_from.z += 10.0f * PL_UNIT;
+    sl_beam_from.x -= 10.0f;
+    sl_beam_from.y += 5.0f;
+    sl_beam_from.z += 10.0f;
     sl_look_at(&sl_beam_from); // the charge's pictures are over the gun in this view
     if (hit == 0) {
         guest_sound(0x125);
@@ -7293,7 +7294,7 @@ static void sl_beam_fire(void) {
         Vec to;
 
         HuVecCopy3F(&sl_beam->coords, &sl_beam_from);
-        sl_beam->coords.z -= 3.0f * PL_UNIT;
+        sl_beam->coords.z -= 3.0f;
         sl_beam->scale.x = sl_beam->scale.y = 6.0f;
         sl_beam->scale.z = 0.0f;
         MBVecDirGet(wl_space(sl_beam_path[10]), &sl_beam_from, &sl_beam->rot);
@@ -7303,7 +7304,7 @@ static void sl_beam_fire(void) {
         MBCameraFocusVecSet(&sl_beam->coords);
         for (j = 0; j < n; j++) {
             HuVecCopy3F(&to, wl_space(sl_beam_path[j]));
-            to.z -= 3.0f * PL_UNIT;
+            to.z -= 3.0f;
             sl_beam_move(&to, 3.0f);
             for (p = 0; p < 4; p++) {
                 if ((hit & (1 << p)) && sl_at(p) == sl_beam_path[j]) {
@@ -7313,9 +7314,9 @@ static void sl_beam_fire(void) {
             }
         }
         MBCameraFocusModeSet(3);
-        to.x = sl_beam->coords.x - 160.0f * PL_UNIT;
+        to.x = sl_beam->coords.x - 160.0f;
         to.y = sl_beam->coords.y;
-        to.z = sl_beam->coords.z + 165.0f * PL_UNIT;
+        to.z = sl_beam->coords.z + 165.0f;
         sl_beam_move(&to, 5.0f);
         wl_fade_out();
         omDelPrcObj(stretch);
