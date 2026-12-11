@@ -1606,25 +1606,20 @@ static void GuestStar(void) {
 
 static s32 hl_boo(void);
 
+static void mp2_boo_event(Object* boo, s16 place);
+
+// Boo's event at the guest's Boo nearest the player (mp2_boo_event, below), with MP2's lines.
 static void GuestBoo(void) {
     GuestBoard* g = guest_board();
     s32 i = nearest(MBMasuCurGet(), g->booMasu, g->boos);
-    Object* first = D_8011FB0C_ChillyWaters[0];
+    Object* boo = i == 1 && guest_boo2 != NULL ? guest_boo2 : D_8011FB0C_ChillyWaters[0];
 
     if (hl_boo()) {
         return; // Horror Land's Boo isn't here at this time
     }
-
-    // Chilly's Boo: space 0x92, the Boo at 0x6A (D_8011D39C's), its model D_8011FB0C's.
-    if (i == 1 && guest_boo2 != NULL) {
-        D_8011FB0C_ChillyWaters[0] = guest_boo2;
-    }
-    D_8011D39C_ChillyWaters[0] = 0x6A;
     boo_lines_on = 1;
-    host_event(0x92, 0x6A, g->booMasu[i], MB1Ev_Teresa);
+    mp2_boo_event(boo, g->booMasu[i]);
     boo_lines_on = 0;
-    D_8011D39C_ChillyWaters[0] = g->booMasu[0];
-    D_8011FB0C_ChillyWaters[0] = first;
 }
 
 // MP1's Boo, at an MP1 board's Boo place, as a player passes: MP1's own Boo scene (its overlay 0x65, which its boards'
@@ -2672,8 +2667,6 @@ static void guest_sound(s32 fx) {
     }
 }
 
-// WIP, not built or wired yet: GuestBoo is to call mp2_boo_event(its house Boo, g->booMasu[i]) in place of host_event.
-#if 0
 // Boo's event on an MP2 board, at the board's own Boo by its house (D_8011FB0C's, MB1_TeresaGuideCreate's, at the
 // guest's Boo place), not through Chilly's: MB1Ev_Teresa finds its Boo by the space the player's path is on, not the
 // one host_event swaps in, so on a guest board it took the guest's own space for one with no Boo, made a new Boo where
@@ -2903,7 +2896,6 @@ finish:
     HuPrcChildLink(proc, MBCameraZoomMotStart(1.3f));
     HuPrcChildWait();
 }
-#endif
 
 // A player's voice where MP2's event plays one (its 0x800797DC: the line's Mario's sound plus the character), as MP3's
 // nearest line in the player's own voice (MP3's CharFXPlay: the line plus the character plus 1). MP2's lines and
