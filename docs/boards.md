@@ -206,8 +206,9 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   Boo, off. They are rows on the party's setup after Bonus, on an MP1 board only (`docs/menus.md`);
   `COMBINED_MP1_OPTIONS` sets them for a test. What they do, from MP1's own code:
   - The **Event Block** (`mp1_event_block_land`) is hidden on a blue or red space at random, and found when a player
-    lands there, after the space's own event. It is MP3's hidden block, hit as Western Land's direction block is, with
-    MP1's text. Each of its three is MP1's own scene, played in MP1 (A board's own scenes, below): Koopa gives 20
+    lands there, after the space's own event. It is MP1's Event Block model (MP1's data 0xA0003), hit as Western
+    Land's direction block is (MP3's hidden block where MP1's file can't be read), and what it gave is shown over it,
+    MP1's picture of Koopa, Boo or Bowser's shell (0xA000F, 0xA000E and 0xA0010), as MP1's text says it. Each of its three is MP1's own scene, played in MP1 (A board's own scenes, below): Koopa gives 20
     coins (MP1's overlay 0x60); Boo steals coins or a Star (0x65, as at a Boo place); Bowser takes 20 coins, all of them
     where fewer, and nothing at none (0x45). Each is a 1 in 3, and the block then hides again on another space. Without
     MP1 there to play them, Koopa's and Bowser's are played on the board with MP1's words, and Boo is a stand-in that
@@ -217,7 +218,12 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
     and what the block does is done after the roll and before the walk (`MBMasuEventCall`'s activation 9,
     `mp1_block_after`). Speed rolls 8 to 10 and Slow 1 to 3; Plus gives as many coins as the roll and Minus takes as
     many; Warp swaps the player with another at random on another space (MP3's Warp Block's swap), and the player
-    doesn't move after it. With nobody on another space a Warp is a plain roll.
+    doesn't move after it. With nobody on another space a Warp is a plain roll. The block is chosen as it is made,
+    once a turn (`mp1_block_choose`), so the player sees which it is before the hit: `func_800DC128_shared_board`
+    (EE660.c) is patched to make MP1's own block (`mp1_block_model`), MP1's model (data 0xA0000, the Warp's 0xA0001)
+    with its kind's animated faces (0xA0004 plain, then Plus, Minus, Speed and Slow), turning as MP1's do (plain, Plus
+    and Minus), and the Warp's own motion. MP1's blocks are MP3's size and height there (`board_scale.c`); MP3's own
+    hidden blocks on a guest board are made at the board's scale's height too (`block_create`).
   - No Boo leaves MP1's Boo out of its places (`mp1_no_boo`), and the Boo Bell's. No Koopa leaves out Koopa at the
     start (`GuestMp1Koopa`), as in MP1.
 - **Models.** The guest's own models load by its game's data number. `func_8000B108_main` is patched so that a number
@@ -301,7 +307,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   pay him 10 to 50 coins, and where nobody loses he takes from the lander or everyone, as MP1's code does (a lander
   with no coins he gives some); Boo
   (0x65), passed at a Boo place: his offer to steal coins from a rival or, for 50 coins, a Star; and the Event Block's
-  Koopa (0x60), Boo (0x65 too) and Bowser (0x45). It returns 0 where it wasn't played (MP1 not there), else 0x100, with 0x200 where the
+  Koopa (0x60), Boo (0x65 too) and Bowser (0x45); Peach's Birthday Cake's planting (0x4A) and its Piranha Plant robbing
+  (0x4C), below. It returns 0 where it wasn't played (MP1 not there), else 0x100, with 0x200 where the
   Bowser space went on to Chance Time, and 0x400 with MP1's minigame number where it went to his minigame. Traced:
   27 a ! or Bowser space (the space, the player, its MP1 kind << 12 and what it returned), 46 a Boo place (the space,
   the player, what it returned, -1 under No Boo).
@@ -420,11 +427,14 @@ bank or Boo. Its Chance Time and Bowser spaces, its Koopa at the start and Bowse
 played in MP1, as on DK's.
 
 - **Piranha Plants** (`peach_happening`): its 14 ? spaces each have a pot beside them (`peach_spot_at`,
-  `peach_pot_at`). Landing on one with no plant, a player with 30 coins is asked to plant one (MP1's "See Map" choice
-  answers no; a computer player plants as MP1's, `peach_plant_cpu`: two turns or more from the end by its place, the
+  `peach_pot_at`, MP1's own pot order). Landing on one with no plant, a player with 30 coins is asked to plant one in
+  MP1's own scene (0x4A, played in MP1 with the pot as its current pot, `peach_scene`): the seed planted and the plant
+  growing in it, MP1's own motions. Its "See Map" answer comes back as 0x1000 and shows MP3's map, then the scene asks
+  again, as in MP1; a plant comes back as 0x800 with the pot's owner (`combined_mp1_scene`). Without MP1 there, MP3's
+  window asks on the board (a computer player plants as MP1's, `peach_plant_cpu`: two turns or more from the end by its place, the
   pot and its coins, on the second-last only when the richest rival is 40 coins behind it or 50 ahead, on the last
   never). Landing on another player's plant, the plant takes one of the lander's stars and gives it to its
-  owner. On one's own plant, or with no stars, nothing happens. The owners are kept 3 bits a pot (from bit 3 * pot) in bytes 10 to 15
+  owner, in MP1's own scene (0x4C: the plant bites, and the Star goes to the owner), or on the board without MP1. On one's own plant, or with no stars, nothing happens. The owners are kept 3 bits a pot (from bit 3 * pot) in bytes 10 to 15
   (the player plus one, 0 for none), and the plants are shown again when the board is set up.
 - **The Flower Lottery** (`PeachLottery`): passing space 81, the Goomba takes 10 coins (all of them under 10, none at
   0) and the player picks one of the seeds left. Four seeds, one of them Bowser's, drawn again once all four are taken
@@ -647,7 +657,8 @@ Its own events, as in MP1, with MP1's text. It has no shop or bank. Its seven St
 own (79 to 85), with its keeper beside it. Its Bowser spaces (19, 23 and 32), its Mushroom spaces (30, 57 and 63) and
 its Boo (86) are MP1's own, played in MP1 (above); its Mini-Game spaces (18, 20 and 56) are MP3's Item spaces, as on
 every MP1 board. MP3's one star place (the `BoardEntry`'s) is the first Star's (85), its figure hidden and its star
-event never played; the party's opening star show, every guest board's, points at it. The board's layout, which way its warps send the walk, is one of three, chosen at the party's start and
+event never played. The party's opening star show, which on every other guest board points at its star place, is
+left out (`MB1Ev_OpStarMapView`), as MP1 has none: Eternal Star's seven Stars are all there from the start. The board's layout, which way its warps send the walk, is one of three, chosen at the party's start and
 kept in byte 14.
 
 - **A Star** (`EsStar`): passing a star space whose Star isn't won, the camera turns to its keeper, and MP1's own
@@ -747,7 +758,10 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus`, `nokoopa` and `noboo`, separated by spaces (`-event` turns the Event Block off). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing on an MP1 board, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_MP1_BLOCK=plus` | Every plain roll on an MP1 board that block, where the options have it: `plus`, `minus`, `speed`, `slow` or `warp`. |
-| `COMBINED_BOARD_TRACE=1` | A line with the time for each of MP2's sounds a guest board's event plays (`combined_board_sound`), and `combined_board_trace` lines on stderr (14 an MP2 board's Skeleton Key gates: as they're made their model and whether each was, then as one opens or shuts its space, the gate, 1 opened or 0 shut; 27 an MP1 ! or Bowser space, 30 the Event Block hidden, 31 found, 32 a dice block rolled, 33 done, 34 the Event Block's Boo where MP1's own can't play, MP3's stand-in: player, rival, coins; 40 a scene in `guest_scene`; on Pirate Land 41 a Thwomp: its fork, the coins asked, the player's coins, then its fork, the answer (0 paid), the toll, and its space, -1 and whether it stood when it goes; 42 Sushi's ride: its space, the ride times 1000 plus the fee, the distance to its shore, then the space it put the player on; 43 a cannon: which, the players hit, the start; 44 a ? space: the space, the board's own it plays, the player; on an MP2 board 45 the fake Toad (Multiplying Toads, above); 46 an MP1 Boo place; 47 an MP1 board's Koopa at the start, 48 its Bowser's visit, 49 its Boo Bell: A board's own scenes, above; on Space Land 51 the countdown passed: its space, the passes left to fire (0: it fires), the player; 52 the beam: the players hit and those there without coins, then the players hit and the coins after; 53 the Patrol: its space, its trap, the coins, then its space, its trap, the answer; 54 the police car: the space landed on, the route (the road times 2 plus its trap), the player, then where it let the riders off, the riders, the trap; 55 a rider picked up: the player, the space, the step; 56 the hub's fork: its space, the way taken, the computer's way; on Mystery Land 57 a warp: the space it leaves, the zone, its warp space, then the space landed on, its path and place; 58 the curse: the shrine, the players cursed already (a bit each), the coins, then the shrine, the answer, the target (-1 none); 59 a cursed player's turn start: the player, the cursed players; 60 the UFO: the relic, the coins, then the relic, the space it set them down on and whether the ride went wrong; on Horror Land 61 the time turning: its space (-3 at a round's end), the time before, the time after (the space's time alone when nothing turns); 62 a Whomp: its fork, the way blocked, its two ways (the first times 65536 plus the second), then its fork, the answer (0 paid), the coins after; 63 a Whomp moved by a pass: its space, the Whomp, the Whomps' byte after; 64 Mr. I: its space, the coins, the fee, then its space, the space it set the player down on, the space they are on; 65 the Mansion: its door, whether it is night, the coins, then its door, the answer, the time after; 66 the dance: its space, the coins, then its space, the answer, the time after; 67 Big Boo: his statue, whether it is night, the coins, then his statue, the choice (0 coins, 1 Stars, -1 none), the coins or Stars taken; 68 a Boo space without the Boo: its space, whether it is night, 0 from MP3's Boo event, 1 from MP2's hint; 69 a ? space: its space, the time, the player; on Luigi's Engine Room 70 the doors turned over: why (0 the round's start, 1 a ? space, 2 paid), the colour shut, the space; 71 a door way: space, colour shut, path (-2 picked); 72 the pipe: space, player, where it comes up; 73 a door switch: space, coins, answer; 74 the steam: space, player, where it lands; on Mario's Rainbow Castle 75 the castle's top: its space, Bowser there (1) or Toad (0), the coins, then the same after the visit; 76 Toad and Bowser trading places: its space, Bowser there before, whether it is shown; on Bowser's Magma Mountain 80 a ?
+| `COMBINED_BOARD_TRACE=1` | A line with the time for each of MP2's sounds a guest board's event plays (`combined_board_sound`), and `combined_board_trace` lines on stderr (14 an MP2 board's Skeleton Key gates: as they're made their model and whether each was, then as one opens or shuts its space, the gate, 1 opened or 0 shut; 27 an MP1 ! or Bowser space, 29 a board's own event's step (on Peach's Birthday Cake, a Piranha Plant robbing in MP1: its space, what MP1's scene returned, the owner), 30 the
+Event Block hidden, 31 found, 32 a dice block rolled, 33 done, 34 the Event Block's Boo where MP1's own can't play, MP3's stand-in: player, rival, coins; 36 an MP1 dice block made:
+the player, its MP1 kind (0 plain, 1 Plus, 2 Minus, 3 Speed, 4 Slow, 5 Warp); 37 a planting in MP1: its space, what
+MP1's scene returned, the pot; 40 a scene in `guest_scene`; on Pirate Land 41 a Thwomp: its fork, the coins asked, the player's coins, then its fork, the answer (0 paid), the toll, and its space, -1 and whether it stood when it goes; 42 Sushi's ride: its space, the ride times 1000 plus the fee, the distance to its shore, then the space it put the player on; 43 a cannon: which, the players hit, the start; 44 a ? space: the space, the board's own it plays, the player; on an MP2 board 45 the fake Toad (Multiplying Toads, above); 46 an MP1 Boo place; 47 an MP1 board's Koopa at the start, 48 its Bowser's visit, 49 its Boo Bell: A board's own scenes, above; on Space Land 51 the countdown passed: its space, the passes left to fire (0: it fires), the player; 52 the beam: the players hit and those there without coins, then the players hit and the coins after; 53 the Patrol: its space, its trap, the coins, then its space, its trap, the answer; 54 the police car: the space landed on, the route (the road times 2 plus its trap), the player, then where it let the riders off, the riders, the trap; 55 a rider picked up: the player, the space, the step; 56 the hub's fork: its space, the way taken, the computer's way; on Mystery Land 57 a warp: the space it leaves, the zone, its warp space, then the space landed on, its path and place; 58 the curse: the shrine, the players cursed already (a bit each), the coins, then the shrine, the answer, the target (-1 none); 59 a cursed player's turn start: the player, the cursed players; 60 the UFO: the relic, the coins, then the relic, the space it set them down on and whether the ride went wrong; on Horror Land 61 the time turning: its space (-3 at a round's end), the time before, the time after (the space's time alone when nothing turns); 62 a Whomp: its fork, the way blocked, its two ways (the first times 65536 plus the second), then its fork, the answer (0 paid), the coins after; 63 a Whomp moved by a pass: its space, the Whomp, the Whomps' byte after; 64 Mr. I: its space, the coins, the fee, then its space, the space it set the player down on, the space they are on; 65 the Mansion: its door, whether it is night, the coins, then its door, the answer, the time after; 66 the dance: its space, the coins, then its space, the answer, the time after; 67 Big Boo: his statue, whether it is night, the coins, then his statue, the choice (0 coins, 1 Stars, -1 none), the coins or Stars taken; 68 a Boo space without the Boo: its space, whether it is night, 0 from MP3's Boo event, 1 from MP2's hint; 69 a ? space: its space, the time, the player; on Luigi's Engine Room 70 the doors turned over: why (0 the round's start, 1 a ? space, 2 paid), the colour shut, the space; 71 a door way: space, colour shut, path (-2 picked); 72 the pipe: space, player, where it comes up; 73 a door switch: space, coins, answer; 74 the steam: space, player, where it lands; on Mario's Rainbow Castle 75 the castle's top: its space, Bowser there (1) or Toad (0), the coins, then the same after the visit; 76 Toad and Bowser trading places: its space, Bowser there before, whether it is shown; on Bowser's Magma Mountain 80 a ?
 space: its space, the player, the eruption's byte (16); 81 the eruption: the lander, the byte after; 82 its turn
 counted down: the player, the byte after; 83 a roulette fork: its space, the way (0 or 1), what MP1's roulette
 returned (0x800 won, 0 not played); 84 the road roulette: its space, the way (1 the other, 0 the Bowser Course), what
@@ -826,8 +840,5 @@ the song and what `HuAudSeqPlay` returned); what plays before it is the opening'
   fades as MP3's does (MP2 moves its Boo by hand in its events, never with the model's own motion).
 - Baby Bowser isn't drawn standing on an MP2 board (Bowser appears on his space when a Bomb goes off). MP2's code
   makes his model 0x1D only in the fake Toad's event.
-- MP1's party options' rows are MP3's choice window, not MP1's options screen. The Event
-  Block and the dice blocks look like MP3's blocks, not MP1's.
-- Peach's Birthday Cake's plants are MP1's model with no growing or biting motion of its own: the plant is scaled up
-  as it grows and jumps at the player it robs.
+- MP1's party options' rows are MP3's choice window, not MP1's options screen.
 - Space Land's beam is charged without MP2's two charging sprites (2D, over the station's gun).
