@@ -255,9 +255,9 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 - **Sound effects.** MP3 plays effects from one bank. As MP3 boots, `merge_sfx` (`src/boards.cpp`) adds to it the
   MP2 effects listed in `guest_sounds`, with only the scripts they run and the sounds those name; the waves are read
   from MP2's ROM as they play. The bank's effect and sound sections are read into MP3's audio heap at boot. The merge
-  stays within `SFX_ROOM` (64 KB: about a sixth of the ~400 KB the moved heap has free with every merge in, and eight
-  times the 0x2xxx bytes the list takes now; it was 0x2000 when the heap had 0x2BD0 bytes free) and leaves MP3's bank
-  alone, with a line on stderr, if the list would take more. An event plays
+  stays within `SFX_ROOM` (64 KB: about a sixth of the ~400 KB the moved heap has free with every merge in, and three
+  times the 0x4F43 bytes MP2's and MP1's lists take now; it was 0x2000 when the heap had 0x2BD0 bytes free) and leaves
+  MP3's bank alone, with a line on stderr, if the lists would take more. An event plays
   MP2's effect with `guest_sound(fx)`, MP2's own number; a number that isn't listed plays nothing and says so on
   stderr. Each board adds the effects its events play to `guest_sounds`. Western Land's are 0x0C and 0x0D (the
   direction block's forward and back). Pirate Land's are 0x36D and 0x36E (a Thwomp rises and sinks), 0x3AA and 0x3AB (a cannon fires and hits) and 0x3AD (Sushi's splash). Bowser Land's are 0x408 (a pipe, in and out) and 0x404 (an office's sign turning). Mystery Land's are 0x3EE (a warp), 0x3F4 (the UFO's beam) and 0x3EF (the UFO stopping over the player, before the alien speaks). Horror Land's are 0x3D1 and 0x3D2 (daybreak and nightfall, with MP2's word of it: `hl_turn`, so at a ? space, the round's end, the dance and the Darkness Lamp), 0xEA (a Whomp's voice by day), 0x3D3, 0x3E1 and 0x3DD (Mr. I appearing, lifting the player off, going), 0x379 (the lamp lit) and 0x3E2 (the ghosts' dance, after the ghosts' 0xEB as they come out). MP2's Horror Land code has three more routines with sounds of its own (0x3D4 to 0x3D7, 0x3E8, 0x3EA, at 0x801158C0, 0x8011A7B4 and 0x8011AAE8) that nothing in its overlay calls or lists, so none of its events plays them. Every MP2 board's are the voices of its Toad, Koopas and Boo (0x120, 0xE6, 0xEB) and Multiplying Toads' (0x11E the fake's offer, 0x332 Bowser's word, 0x36C the fake's smoke).
@@ -279,14 +279,17 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
     drops and lands in the barrel, 0xBE and 0xC6 for the shot and the flight (Bowser's cannon too); the target's hops
     0xC1 and its stop 0xC8; 0xCF as the Fly Guy brings a player down on Bowser's plateau;
   - Luigi's Engine Room: 0xD5 and 0xD6 as the doors move and stop, 0xDA at a door switch without the coins, 0xD4
-    into the pipe and out, 0xDF for the steam;
+    into the pipe and out, 0xDF for the steam, with the player's cry (MP1's 0x45E, another take of 0x45F: `guest_voice`'s
+    0x111);
   - Mario's Rainbow Castle: 0xE5, Lakitu's ride down;
   - Bowser's Magma Mountain: 0xE8 and 0xEE (the eruption and Bowser's voice) as its scene opens, and 0xEB, 0xEC and
     0xED in turn, one for each rock;
   - Eternal Star: 0x47, the smoke a warp (and Bowser's send) leaves and arrives in, and at a ? space; 0x4D, Bowser's
     laugh before he sends the player off.
   MP1's star show (0x6D, 0x44 and Toad's 0x465) is MP3's own here, and Eternal Star's Baby Bowser announcement (0xF0)
-  isn't rebuilt, so none of those is merged. MP1's own scenes (its Koopa, Boo and Bowser, a door switch paid for)
+  isn't rebuilt, so none of those is merged; nor are the space sounds Eternal Star's overlay plays by a space's type as
+  it moves a player over spaces (0x2F to 0x61, at 0x800F9CEC and 0x800F9F40), no event's. Peach's
+  Birthday Cake's and Yoshi's Tropical Island's overlays play only the Koopa's 0x432 and the star show's. MP1's own scenes (its Koopa, Boo and Bowser, a door switch paid for)
   play in MP1, with its sounds.
 - **Players' voices.** Where MP2's event has a player cry out, MP2 plays a line in that player's voice (its
   `0x800797DC`: the line's Mario sound plus the character), which MP3 has in every character's voice too, Daisy's and

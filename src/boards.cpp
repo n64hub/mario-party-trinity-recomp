@@ -774,13 +774,15 @@ namespace {
     // offset at 4) and scripts, bytecode whose 0x92 and 0x93 name a sound and 0x83 and 0x84 jump and call (relative
     // to the instruction). Both sections are read into MP3's audio heap when it boots, after this. The merge was made
     // when MP3's heap had little room left (0x2BD0 bytes of 0x80000), far from enough for all of MP2's; mp3-patches/
-    // boards.c now gives the heap 1 MB, about 400 KB of it free with every merge in. Still only the MP2 effects the
-    // guest boards' events play (guest_sounds) are made MP3's here: both sections are remade past the end of the cartridge space with them after MP3's, each
-    // with only the script it runs and the sounds those name, its waves read from MP2's wave section. An event plays
-    // guest_sounds[i] as MP3's effect sfx_base + i (combined_board_sound).
+    // boards.c now gives the heap 1 MB, about 400 KB of it free with every merge in. Still only the effects the guest
+    // boards' events play are made MP3's here: both sections are remade past the end of the cartridge space with them
+    // after MP3's, MP2's (guest_sounds, each with only the script it runs and the sounds those name, its waves read
+    // from MP2's wave section) and then MP1's (mp1_sounds, MP1's FX IDs made MP3's effects by mp1_effects, their waves
+    // read from MP1's ROM). An event plays guest_sounds[i] as MP3's effect sfx_base + i and mp1_sounds[i] as
+    // mp1_sfx_base + i (combined_board_sound).
     constexpr uint32_t MP3_SBF0 = 0x01A56870, MP2_SBF0 = 0x0190A090;
     // What the sections may grow by: 64 KB, about a sixth of the moved heap's ~400 KB free, so the instrument banks'
-    // merges keep their room, and eight times what guest_sounds takes now (0x2xxx), room for every board's effects.
+    // merges keep their room, and three times what both lists take now (0x4F43), room for more boards' effects.
     constexpr uint32_t SFX_ROOM = 0x10000;
     constexpr uint16_t guest_sounds[] = {
         0x0C, 0x0D, // Western Land: the direction block's forward and back

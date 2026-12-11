@@ -5717,6 +5717,7 @@ static void luigi_happening(void) {
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(&o->coords);
     mp1_sound_or(0xDF, 0xB2);
+    guest_voice(0x111, cur); // MP1's cry as the steam takes the player (its 0x45E, 0x45F's other take: MP3's nearest)
     HuPrcSleep(10);
     wl_jump(o, wl_space(to), 30, 60.0f * LUIGI_UNIT);
     mp3_sound(0xAC);
