@@ -9399,19 +9399,13 @@ static void EsBowser(void) {
     combined_board_trace(87, MBMasuCurGet(), old, now);
 }
 
-// A ? space (landed on; MP1's 800F8514 and 800F8588): MP1's own scene (0x5C), then everyone at the start's path's
-// space 1.
-static void es_happening(void) {
+// Everyone at the start's path's space 1, the camera on the current player there: MP1's 800F8514, as its happening's
+// scene ends. The screen is black: guest_scene_play (mp3-patches/chance_time.c) calls it before it opens the board.
+void es_happening_moved(void) {
     s32 cur = GwSystem.current_player_index;
-    s32 played;
     s32 p;
 
-    if (cur >= 4) {
-        return;
-    }
-    played = combined_mp1_play(MP1_SCENE_HAPPENING_ES, cur);
-    combined_board_trace(88, MBMasuCurGet(), cur, played);
-    wl_fade_out();
+    combined_board_trace(88, MBMasuCurGet(), cur, 0);
     for (p = 0; p < 4; p++) {
         MBMoveMasuSet(p, ES_START_PATH, 1);
     }
@@ -9419,7 +9413,19 @@ static void es_happening(void) {
         MBPlayerPosFixSet(p, 0);
     }
     wl_camera_back();
-    wl_fade_in();
+}
+
+// A ? space (landed on; MP1's 800F8514 and 800F8588): MP1's own scene (0x5C), everyone moved at its end
+// (es_happening_moved), and the board opens on them there.
+static void es_happening(void) {
+    s32 cur = GwSystem.current_player_index;
+    s32 played;
+
+    if (cur >= 4) {
+        return;
+    }
+    played = combined_mp1_play(MP1_SCENE_HAPPENING_ES, cur);
+    combined_board_trace(88, MBMasuCurGet(), cur, played);
     mp1_sound_or(0x47, ES_LAND_SOUND);
 }
 

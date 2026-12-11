@@ -732,7 +732,7 @@ kept in byte 14.
 - **Bowser's visit** (`EsBowser`): passing space 87, MP1's own scene (0x5D) plays; then Bowser sends the player back
   to the start's path, and the warps change to another layout, which he tells with MP1's line.
 - **The ? spaces** (`es_happening`, 14, 26, 42 and 52): MP1's own scene (0x5C) plays, and every player is set down at
-  the start's path's space after the start (space 10).
+  the start's path's space after the start (space 10) before the board opens again, as in MP1 (`es_happening_moved`).
 
 ### Bowser Land
 
@@ -827,7 +827,7 @@ returned (0x800 won, 0 not played); 84 the road roulette: its space, the way (1 
 MP1's returned; on Eternal Star 85 a Star: its space, the player, the Stars won times 65536 plus the coins, then its
 space, what MP1's scene returned, the Stars won times 65536 plus 256 and the Stars gained; 86 a warp: its space, the
 layout, the path it sends the player to; 87 Bowser's visit: the space after, the layout before, the layout after; 88 a
-? space: its space, the player, what MP1's scene returned; 89 a fork: its space, the fork, the way picked; on Bowser Land 90 a pipe: its ? space, the pipe (-1 a test's), where it sends the
+? space: its space before the move, the player, 0, then its space after it, the player, what MP1's scene returned; 89 a fork: its space, the fork, the way picked; on Bowser Land 90 a pipe: its ? space, the pipe (-1 a test's), where it sends the
 player, then the space they are on, its path and place; 91 an office: its space, the signs' byte, the rounds to the
 parade plus 256 for Bowser, then its space, the signs' byte, the answer (0 changed, -1 none asked); 92 the bank: its
 space, the debt, landed (1) plus 2 for Bowser, then its space, the debt after, the coins paid (less than 0, given); 93

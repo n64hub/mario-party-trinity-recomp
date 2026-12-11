@@ -46,12 +46,14 @@ __asm__(".globl combined_mp1_scene\n combined_mp1_scene = 0x8F000F64\n");
 // 0/(20 + n). MP1 picks one per scene (its func_800587EC's last argument) and opens its board again with the type last
 // used, the scene's own as it ends; so does MP2. All take 16 frames but the map's, 8.
 void guest_wipe(s32 pic, s32 out, s32 frames);
+void es_happening_moved(void);
 #define MP1_WIPE(type) (43 + (type))
 #define MP2_WIPE(type) (20 + (type))
 #define WIPE_FRAMES 16
 #define MP1_MAP_WIPE 6
 #define WIPE_MAP_FRAMES 8
 #define MP1_SCENE_MAP 0x1000 // combined_mp1_scene's: the scene was left for the map
+#define MP1_HAPPENING_ES 0x15C // Eternal Star's happening: everyone is moved at its end
 
 // The type of both games' wipes for a scene (guest_scene_play's numbers), out to it or back from it.
 static s32 scene_wipe_type(s32 scene, s32 out, s32 bowser) {
@@ -68,7 +70,7 @@ static s32 scene_wipe_type(s32 scene, s32 out, s32 bowser) {
             return 1;
         case 0x15E: // Eternal Star's star keeper
             return 2;
-        case 0x15C: // Eternal Star's happening
+        case MP1_HAPPENING_ES:
             return 4;
         case 0x14A: // Peach's Birthday Cake's planting and its plant's robbing: a ? space's out, the circle back
         case 0x14C:
@@ -113,6 +115,9 @@ static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
             stars = GwPlayer[i].star + changes[4 + i];
             GwPlayer[i].star = stars < 0 ? 0 : stars > 99 ? 99 : stars;
         }
+    }
+    if (scene == MP1_HAPPENING_ES) {
+        es_happening_moved();
     }
     from_map = (scene & 0x100) && (played & MP1_SCENE_MAP);
     scene_wipe(scene, 0, bowser, from_map);
