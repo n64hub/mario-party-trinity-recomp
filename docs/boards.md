@@ -873,7 +873,7 @@ Bowser's minigame stops at its explanation (0x6F) for Start twice, and MP1's Cha
 walking under them. On an MP1 board the party's setup asks MP1's options after Bonus: the plan steps down to OK and
 presses A (`docs/menus.md`). The setup's mode, the low half of the word at 0x8011A880, is 7 while Bonus asks and 0 once
 it is answered, when the options' rows come up: a plan waits for 7 and then 0 pressing A, then presses the stick down
-(the keyboard's `s`, held 200 ms, half a second apart; the arrow keys don't move the rows' cursor) eight times to OK. A
+(the keyboard's `s`, held 200 ms, half a second apart; the arrow keys don't move the rows' cursor) six times to OK. A
 on a row turns its option on or off, so A pressed on through the rows never leaves them. And a frame dump's `--env`
 takes its variables comma-separated.
 
