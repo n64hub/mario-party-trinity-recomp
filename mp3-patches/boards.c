@@ -994,9 +994,9 @@ RECOMP_PATCH void MB1Ev_StarGuideIn(void) {
 // another; both stand on a Star space, and the map shows both. Bowser says there are now two (0x27A). The real Toad says
 // "Are you calling me a fake?" (0x22C) before his offer while the fake is out; the fake says it too, and offers his Star
 // for 20 coins (0x227): paid, he says "here's your Star" (0x22D) and goes up in smoke as MP2's Baby Bowser (its model
-// 0x1D, in his own motion), who says he tricked them (0x22E, his speaker 5), and gives no Star. He stands at the place
-// till the camera is back on the player, as MP2's stands till its event's scene ends, and is gone then. Buying the real Star clears the fake (MB1Ev_StarNextPos),
-// as MP2's. One fake at a time; a second Multiplying Toads moves both again. boardData's byte 9 on a guest board: the
+// 0x1D, in his own motion), who says he tricked them (0x22E, his speaker 5), and gives no Star. He stays standing at
+// the place, his own (baby_bowser_stand), as MP2's smoke makes him again there (its func_80108C0C). Buying the real
+// Star clears the fake (MB1Ev_StarNextPos), as MP2's. One fake at a time; a second Multiplying Toads moves both again. boardData's byte 9 on a guest board: the
 // fake's place + 1, 0 none, saved with the party. Traced (45: the fake's place, the Star's, the answer).
 #define FAKE_TOAD (GwSystem.boardData.bytes[9])
 #define MP2_MULTIPLYING_TOADS 5
@@ -1047,8 +1047,78 @@ static void star_figure_kill(s32 i) {
     }
 }
 
+// ---- MP2's Baby Bowser at his place. Every MP2 board's setup makes him (Western Land's func_80105DDC, its other
+// boards' alike): MP2's model 0x1D in his own motion, standing where Toad stands at a Star's place, the place in
+// 0x800F93C4, which is the order's last at the party's start (func_80102A44) and each bought Star's place after
+// (func_80102AB0). While the Multiplying Toads' fake is out the figure at that place is the fake Toad instead (its flag
+// 0x800F8D12), and Baby Bowser again once the fake is found out. Here: the place combined_baby_bowser_space() is on
+// (the Star's before the current one in the party's order), made with the board's Stars (MB1_StarGuideCreateAll), so a
+// bought Star's place has him at the board's next setup; not while the fake stands there. The Bowser Bomb's Bowser
+// comes out of him (mp3-patches/bowser_bomb.c, combined_baby_bowser_show): hidden while Bowser is out. MP2 marks him
+// on its map too (its mark 0xB, the picture 0xA00AD), which MP3's Board view can't show: its marks are MP3's files.
+static Object* baby_bowser;
+
+// Baby Bowser's place, an index in the Stars' tables (mb1ev_StarMasu's, D_8011D37C's), or -1 (no MP2 board, or no
+// place but the current Star's).
+static s32 baby_bowser_place(void) {
+    GuestBoard* g = guest_board();
+    s16 now;
+    s32 at;
+    s32 i;
+
+    if (g == NULL || g->game == GAME_MP1) {
+        return -1;
+    }
+    now = mb1ev_StarMasu[GwSystem.star_spawn_indices[GwSystem.current_star_spawn]];
+    for (i = 1; i < g->stars; i++) { // the board's Stars' order (MB1Ev_StarShuffle's), the slots past it not in it
+        at = GwSystem.star_spawn_indices[(GwSystem.current_star_spawn - i + g->stars) % g->stars];
+        if (mb1ev_StarMasu[at] != now) {
+            return at;
+        }
+    }
+    return -1;
+}
+
+static void baby_bowser_kill(void) {
+    if (baby_bowser != NULL) {
+        MBModelKill(baby_bowser);
+        baby_bowser = NULL;
+    }
+}
+
+// Made at his place, unless the fake Toad stands there. The board's setup's (the old one went with the board's last).
+static void baby_bowser_stand(void) {
+    s32 at = baby_bowser_place();
+    Object* o;
+
+    baby_bowser = NULL;
+    if (!guest_mp2_board() || at < 0 || at == fake_toad_place()) {
+        return;
+    }
+    o = guest_model(MP2_BABY_BOWSER_MODEL);
+    if (o == NULL) {
+        return;
+    }
+    o->flags |= 2;
+    HuVecCopy3F(&o->coords, &MBMasuGet(D_8011D37C_ChillyWaters[at])->coords);
+    baby_bowser = o;
+    combined_board_trace(36, at, D_8011D37C_ChillyWaters[at], 1);
+}
+
+// mp3-patches/bowser_bomb.c's: Baby Bowser hidden while the Bomb's Bowser is out, and back after.
+void combined_baby_bowser_show(s32 on) {
+    if (baby_bowser == NULL) {
+        return;
+    }
+    if (on) {
+        MBModelDispOn(baby_bowser);
+    } else {
+        MBModelDispOff(baby_bowser);
+    }
+}
+
 // Chilly's, and the fake Toad where one is out: on a Star space of its own, after the real one's (D_8011FA70, the one
-// MP3's star code and items reach, stays the real Toad).
+// MP3's star code and items reach, stays the real Toad). On an MP2 board, Baby Bowser at his place (baby_bowser_stand).
 RECOMP_PATCH void MB1_StarGuideCreateAll(void) {
     s32 fake = fake_toad_place();
     s32 i;
@@ -1066,6 +1136,7 @@ RECOMP_PATCH void MB1_StarGuideCreateAll(void) {
         MBMasuTypeSet(mb1ev_StarMasu[fake], 0xE);
         MB1_StarGuideCreate(fake);
     }
+    baby_bowser_stand();
 }
 
 // The Stars' places made again where they are now, on the board as it plays: every figure and Star space gone, then
@@ -1077,6 +1148,7 @@ static void stars_rebuild(void) {
         star_figure_kill(i);
         MBMasuTypeSet(mb1ev_StarMasu[i], 0);
     }
+    baby_bowser_kill();
     MB1Ev_StarMasuInit();
     MB1_StarGuideCreateAll();
     func_800EBDAC_shared_board(); // the spaces drawn by their types again
@@ -1493,13 +1565,149 @@ static s32 star_lines_on;
 static s32 bank_lines_on;
 static s32 shop_lines_on;
 
+// Chilly's bank event's own (MB1Ev_BankMasu's) helpers and data.
+extern DecisionTreeNonLeafNode D_8011E058_ChillyWaters; // the Koopa Kard's yes/no
+extern const char D_8011F8D4_ChillyWaters[];            // "%d"
+void func_80112FA8_ChillyWaters(void);                  // the Koopa Kard: the bank's coins to the player
+void func_800EC6A8_shared_board(void);
+void MB1_BankCoinHide(void);
+s32 MB1Ev_YesNoChoiceGet(DecisionTreeNonLeafNode* arg0, s32 arg1);
+void MB1_MapScroll(void);
+
+// The Koopa Bank on an MP2 board: MB1Ev_BankMasu's port without its two models. MP3's grows its shell house (0x32)
+// with a Koopa carrying the coins (0x35) at the bank and shrinks it away after; MP2 draws no figure at its bank, its
+// Koopa speaks with his portrait only, so here the camera goes to the board's own bank and he speaks. The rules, the
+// Koopa Kard and the lines are MB1Ev_BankMasu's (MP2's text through guest_line).
+static void mp2_bank_event(void) {
+    s32 cur = GwSystem.current_player_index;
+    s32 passing = func_800DCD9C_shared_board(cur) > 0;
+    s16 masu = MBMasuCurGet();
+    s32 useItem = 0;
+    char sp20[16];
+    char sp30[16];
+    s32 ret;
+    s32 idx;
+    s16 coin;
+
+    if (!passing) {
+        MBPlayerVibrate(-1, 3);
+    }
+    MBPlayerMotionSet(-1, -1, 2);
+    func_800ED20C_shared_board(-1, 8, masu == 0x37 ? 0x71 : 0x6F);
+    HuPrcSleep(8);
+    if (passing) {
+        func_800DBEC0_shared_board(cur);
+    }
+    HuPrcSleep(20);
+
+    if (MBItemFind(-1, 0xF) != -1) {
+        for (;;) {
+            MBDlgWinInsertCreate(-1, 0x3A1D, 0, 0, 0, 0, 0);
+            ret = MB1Ev_YesNoChoiceGet(&D_8011E058_ChillyWaters, 0);
+            MBDlgWinClose();
+            MBDlgWinKill();
+            if (ret != 2) {
+                break;
+            }
+            MB1_MapScroll();
+        }
+        useItem = ret == 0;
+    }
+    HuAudFXPlay(0x259); // the Koopa's voice (MP2's 0xE6, HuAudFXPlay)
+
+    if (useItem) {
+        sprintf(sp20, D_8011F8D4_ChillyWaters, GwSystem.bank_coins);
+        if (GwSystem.bank_coins != 0) {
+            MBDlgWinInsertCreate(2, 0x3A1E, (s32)sp20, 0, 0, 0, 0);
+        } else {
+            MBDlgWinInsertCreate(2, 0x3A1F, 0, 0, 0, 0, 0);
+        }
+        func_800EC9DC_shared_board();
+        MBDlgWinClose();
+        MBDlgWinKill();
+        if (GwSystem.bank_coins != 0) {
+            mbItemBtnF = 0;
+            func_80112FA8_ChillyWaters();
+            mbItemBtnF = 1;
+        } else {
+            MBDlgWinInsertCreate(2, 0x3A21, 0, 0, 0, 0, 0);
+            func_800EC9DC_shared_board();
+            MBDlgWinClose();
+            MBDlgWinKill();
+            idx = MBItemFind(-1, 0xF);
+            GwPlayer[cur].itemNo[idx] = -1;
+            MBItemRemoveEmpty(cur);
+            MBStatusItemIconSprReinit(cur);
+        }
+        if (passing) {
+            func_800DB884_shared_board(cur);
+        }
+    } else if (passing) {
+        coin = GwPlayer[cur].coin;
+        if ((coin != 0) & (coin < 5)) {
+            sprintf(sp20, D_8011F8D4_ChillyWaters, coin);
+            sprintf(sp30, D_8011F8D4_ChillyWaters, GwSystem.bank_coins + coin);
+            MBDlgWinInsertCreate(2, 0x1201, (s32)sp20, (s32)sp30, 0, 0, 0);
+            MBDlgWinClose();
+            GwSystem.bank_coins += coin;
+            MB1_BankCoinHide();
+            MBCoinChangeCreate(cur, -coin);
+            MBCoinTakeCreate(cur, -coin);
+            HuPrcSleep(30);
+            func_800EC6A8_shared_board();
+        } else if (coin == 0) {
+            sprintf(sp20, D_8011F8D4_ChillyWaters, GwSystem.bank_coins);
+            MBDlgWinInsertCreate(2, 0x1202, (s32)sp20, 0, 0, 0, 0);
+        } else {
+            sprintf(sp20, D_8011F8D4_ChillyWaters, GwSystem.bank_coins + 5);
+            MBDlgWinInsertCreate(2, 0x1200, (s32)sp20, 0, 0, 0, 0);
+            MBDlgWinClose();
+            GwSystem.bank_coins += 5;
+            MB1_BankCoinHide();
+            MBCoinChangeCreate(cur, -5);
+            MBCoinTakeCreate(cur, -5);
+            HuPrcSleep(30);
+            func_800EC6A8_shared_board();
+        }
+        func_800EC9DC_shared_board();
+        MBDlgWinClose();
+        MBDlgWinKill();
+        func_800DB884_shared_board(cur);
+        HuPrcSleep(10);
+    } else if (GwSystem.bank_coins != 0) {
+        sprintf(sp20, D_8011F8D4_ChillyWaters, GwSystem.bank_coins);
+        MBDlgWinInsertCreate(2, 0x1203, (s32)sp20, 0, 0, 0, 0);
+        func_800EC9DC_shared_board();
+        MBDlgWinClose();
+        MBCoinChangeCreate(cur, GwSystem.bank_coins);
+        MBCoinTakeCreate(cur, GwSystem.bank_coins);
+        GwSystem.bank_coins = 0;
+        MB1_BankCoinHide();
+        MBVecForwardSet(&MBPlayerGet(-1)->player_obj->rot);
+        MBPlayerMotionSet(-1, 5, 0);
+        func_8004ACE0_main(0x274, cur);
+        HuPrcSleep(30);
+        MBPlayerMotionSet(-1, -1, 2);
+        func_800EC6A8_shared_board();
+        func_800EC9DC_shared_board();
+        MBDlgWinClose();
+        MBDlgWinKill();
+    } else {
+        MBDlgWinExec(2, 0x1204);
+    }
+    // MB1Ev_BankMasu ends with Chilly's own turn of a reversed walk at its space 0x17 (func_80109EF8): not a guest's.
+    combined_board_trace(39, cur, masu, GwSystem.bank_coins);
+}
+
 static void GuestBank(void) {
     GuestBoard* g = guest_board();
     s32 i = nearest(MBMasuCurGet(), g->bankMasu, g->banks);
 
     // Chilly's banks: space 0x37 with its bank at 0x71, 0x17 with 0x6F; their coins at D_8011D3A0's, the guest's.
+    // An MP2 board's (all guest banks are MP2's) without MP3's shell house and Koopa (mp2_bank_event).
     bank_lines_on = 1;
-    host_event(i == 0 ? 0x37 : 0x17, i == 0 ? 0x71 : 0x6F, g->bankMasu[i], MB1Ev_BankMasu);
+    host_event(i == 0 ? 0x37 : 0x17, i == 0 ? 0x71 : 0x6F, g->bankMasu[i],
+               guest_mp2_board() ? mp2_bank_event : MB1Ev_BankMasu);
     bank_lines_on = 0;
 }
 
@@ -1534,25 +1742,20 @@ static void GuestStar(void) {
 
 static s32 hl_boo(void);
 
+static void mp2_boo_event(Object* boo, s16 place);
+
+// Boo's event at the guest's Boo nearest the player (mp2_boo_event, below), with MP2's lines.
 static void GuestBoo(void) {
     GuestBoard* g = guest_board();
     s32 i = nearest(MBMasuCurGet(), g->booMasu, g->boos);
-    Object* first = D_8011FB0C_ChillyWaters[0];
+    Object* boo = i == 1 && guest_boo2 != NULL ? guest_boo2 : D_8011FB0C_ChillyWaters[0];
 
     if (hl_boo()) {
         return; // Horror Land's Boo isn't here at this time
     }
-
-    // Chilly's Boo: space 0x92, the Boo at 0x6A (D_8011D39C's), its model D_8011FB0C's.
-    if (i == 1 && guest_boo2 != NULL) {
-        D_8011FB0C_ChillyWaters[0] = guest_boo2;
-    }
-    D_8011D39C_ChillyWaters[0] = 0x6A;
     boo_lines_on = 1;
-    host_event(0x92, 0x6A, g->booMasu[i], MB1Ev_Teresa);
+    mp2_boo_event(boo, g->booMasu[i]);
     boo_lines_on = 0;
-    D_8011D39C_ChillyWaters[0] = g->booMasu[0];
-    D_8011FB0C_ChillyWaters[0] = first;
 }
 
 // MP1's Boo, at an MP1 board's Boo place, as a player passes: MP1's own Boo scene (its overlay 0x65, which its boards'
@@ -1610,8 +1813,8 @@ static void GuestMp1BowserLuigi(void) {
 // ---- MP2's lines on an MP2 board, for what MP3's code plays there with MP2's rules: Boo and the duel.
 //
 // Boo: its rules are MP3's, which are MP2's (5 coins to steal coins from a rival, 50 to steal a Star, the rival
-// pressing ! to pull Boo away), so Chilly's Boo plays it (MB1Ev_Teresa), with MP2's lines and Boo's portrait, and MP2's
-// Boo model (MB1_TeresaGuideCreate, above).
+// pressing ! to pull Boo away), so MP3's event plays it (mp2_boo_event, MB1Ev_Teresa's port), with MP2's lines and Boo's
+// portrait, and MP2's Boo model (MB1_TeresaGuideCreate, above).
 // The duel: MP3's board starts one as MP2's does, in the last five turns, when a player stops on a space (not a
 // happening one) another is on (10C230.c's MBKettouPlayerBitGet), for coins the player picks; it says MP2's lines.
 //
@@ -2629,6 +2832,236 @@ static void mp1_sound_stop(s32* handle) {
     }
 }
 
+// Boo's event on an MP2 board, at the board's own Boo by its house (D_8011FB0C's, MB1_TeresaGuideCreate's, at the
+// guest's Boo place), not through Chilly's: MB1Ev_Teresa finds its Boo by the space the player's path is on, not the
+// one host_event swaps in, so on a guest board it took the guest's own space for one with no Boo, made a new Boo where
+// that space's swapped data put it (elsewhere on the board), and never moved the camera there: nobody saw a Boo. This
+// is MP3's event (the decompiled w06's func_8010F20C_w06, Chilly's line for line, with Chilly's helpers) with MP2's
+// coming and going (its 8010BA48): no house door of MP3's (model 0x33), Boo's MP2 sound as he fades in, a turn to the
+// player over 10 frames, the camera to him over 8, a wait of 10 and the zoom in; at the end, out of sight as he came,
+// the camera back and the zoom out. The lines are MP2's where MP2 has them (boo_lines). Traced (37: his place, the
+// player's space, the coins; 38: the choice (0 coins, 1 a Star, 2 declined, -1 none), the player robbed, the coins or
+// Star taken, -2 for none).
+void func_800D9F5C_shared_board(Object* obj, Vec* at, s32 frames);
+s32 MB1_ComTeresaTypeChoice(u8* choices);
+s32 MB1_ComTeresaPlayerChoice(u8* choices);
+void MB1_MapScrollCancel(void);
+void MB1_MapScroll(void);
+void MB1Ev_TeresaCoinCreate(Object* boo);
+s32 MB1Ev_TeresaSteal(s32 victim);
+s32 func_8010CA54_ChillyWaters(s32 victim);
+void func_80106EEC_ChillyWaters(Object* boo);
+extern Object* D_8011FB58_ChillyWaters;
+extern s32 D_8011D308_ChillyWaters;
+
+static const u8 boo_turns[6][3] = { { 1, 5, 15 }, { 6, 15, 25 }, { 16, 25, 27 }, { 26, 35, 30 }, { 36, 45, 32 }, { 46, 50, 35 } };
+static const u8 boo_short[4] = { 9, 7, 4, 1 };
+static const s32 boo_odds[3] = { 50, 80, 100 };
+
+static void mp2_boo_event(Object* boo, s16 place) {
+    s32 cur = GwSystem.current_player_index;
+    char inserts[4][16];
+    u8 choices[8];
+    s32 ranked[3];
+    s32 camera = func_800DBEC0_shared_board(cur);
+    s32 result = 0;
+    s32 estimate = 0;
+    s32 cpu = 0;
+    s16 menu = 0;
+    s16 target = -1;
+    s32 taken = -2;
+    s32 i;
+    s32 j;
+    s32 n;
+    f32 rate;
+    f32 due;
+    UnkVibrateProcess* shake;
+    Process* proc;
+
+    combined_board_trace(37, place, MBMasuCurGet(), GwPlayer[cur].coin);
+    MBPlayerMotionSet(-1, -1, 2);
+    guest_sound(0xEB);
+    func_8010C914_ChillyWaters(boo);
+    func_800D9F5C_shared_board(boo, &MBMasuGet(MBMasuCurGet())->coords, 10);
+    func_800ED20C_shared_board(-1, 8, place);
+    HuPrcSleep(10);
+    proc = HuPrcCurrentGet();
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.6f));
+    HuPrcChildWait();
+
+    if (GwPlayer[cur].coin < 5) {
+        MBDlgWinExec(BOO_SPEAKER, 0x6201);
+        goto finish;
+    }
+again:
+    for (i = 0; i < 4; i++) {
+        if (i != cur && (GwPlayer[i].coin != 0 || GwPlayer[i].star != 0)) {
+            break;
+        }
+    }
+    if (i >= 4) {
+        MBDlgWinExec(BOO_SPEAKER, 0x6202);
+        goto finish;
+    }
+    for (i = 0; i < 4 && (i == cur || GwPlayer[i].coin == 0); i++) {
+    }
+    inserts[0][0] = i == 4 ? 1 : 8; // greyed or not
+    choices[0] = i != 4;
+    inserts[0][1] = 0;
+    for (i = 0; i < 4 && (i == cur || GwPlayer[i].star == 0); i++) {
+    }
+    choices[1] = i != 4 && GwPlayer[cur].coin >= 50 && GwPlayer[cur].star < 99;
+    inserts[1][0] = choices[1] ? 8 : 1;
+    inserts[1][1] = 0;
+    choices[2] = 1;
+    choices[3] = 1;
+    MBDlgWinInsertCreate(BOO_SPEAKER, 0x6200, (s32)inserts[0], (s32)inserts[1], 0, 0, 0);
+    menu = MB1_ComTeresaTypeChoice(choices);
+    MBDlgWinClose();
+    MBDlgWinKill();
+    if (menu == 2) {
+        func_8010C9B4_ChillyWaters(boo);
+        MBDlgWinExec(BOO_SPEAKER, 0x6203);
+        goto finish;
+    }
+    if (menu == 3) {
+        MB1_MapScroll();
+        goto again;
+    }
+    if (menu != 0 && menu != 1) {
+        goto finish;
+    }
+    while (1) {
+        for (i = 0; i < 4; i++) {
+            choices[i] = i != cur && (menu == 0 ? GwPlayer[i].coin : GwPlayer[i].star) != 0;
+            inserts[i][0] = choices[i] ? 8 : 1;
+            func_800E2260_shared_board(i, &inserts[i][1]);
+        }
+        choices[4] = 1;
+        choices[5] = 1;
+        MBDlgWinInsertCreate(BOO_SPEAKER, 0x5C02, (s32)inserts[0], (s32)inserts[1], (s32)inserts[2], (s32)inserts[3], 0);
+        target = MB1_ComTeresaPlayerChoice(choices);
+        MBDlgWinClose();
+        MBDlgWinKill();
+        if (target != 5) {
+            break;
+        }
+        MB1_MapScroll();
+    }
+    if (target == -1) {
+        goto again;
+    }
+    if (target == 4) { // the computer's pick: by rank, the leaders likelier
+        for (i = 0, n = 0; i < 4; i++) {
+            for (j = 0; j < 4; j++) {
+                if (i == BoardPlayerRankCalc(j) && j != cur) {
+                    ranked[n++] = j;
+                }
+            }
+        }
+        j = MBRand(100.0f);
+        for (i = 0; i < 2 && j >= boo_odds[i]; i++) {
+        }
+        if (menu != 0) {
+            while (i > 0 && GwPlayer[ranked[i]].star == 0) {
+                i--;
+            }
+        } else {
+            for (i = 2; i > 0 && GwPlayer[ranked[i]].coin == 0; i--) {
+            }
+        }
+        target = ranked[i];
+        cpu = 1;
+    }
+    MBCoinChangeCreate(cur, menu == 0 ? -5 : -50);
+    MBCoinTakeCreate(cur, menu == 0 ? -5 : -50);
+    HuPrcSleep(30);
+    if (menu == 1) {
+        if (cpu) {
+            MBDlgWinExec(BOO_SPEAKER, 0x6206);
+        }
+    } else {
+        for (i = 0; i < 5 && !(GwSystem.current_turn >= boo_turns[i][0] && GwSystem.current_turn <= boo_turns[i][1]);
+             i++) {
+        }
+        estimate = boo_turns[i][2];
+        MBDlgWinExec(BOO_SPEAKER, cpu ? 0x620D : 0x6207 + MBRand(6.0f));
+    }
+    func_8010C9B4_ChillyWaters(boo);
+    if (menu == 0) {
+        result = MB1Ev_TeresaSteal(target);
+        func_8010C914_ChillyWaters(boo);
+        if (result != -2) {
+            if (result == -1) {
+                result = GwPlayer[target].coin;
+                sprintf(inserts[0], "%d", result);
+                MBDlgWinInsertCreate(BOO_SPEAKER, 0x6214, (s32)inserts[0], 0, 0, 0, 0);
+            } else {
+                sprintf(inserts[0], "%d", result);
+                for (i = 0; i < 4 && estimate - result < boo_short[i]; i++) {
+                }
+                MBDlgWinInsertCreate(BOO_SPEAKER, 0x6210 + i, (s32)inserts[0], 0, 0, 0, 0);
+            }
+            MBDlgWinClose();
+            MBDlgWinKill();
+            taken = result;
+            mbItemBtnF = 0;
+            rate = (f32)result / 90.0f;
+            due = 0.0f;
+            D_8011FB58_ChillyWaters = MBModelCreate(0x19, NULL); // the coins flying from Boo to the player
+            MBModelTempAllocFree(D_8011FB58_ChillyWaters);
+            MBModelDispOff(D_8011FB58_ChillyWaters);
+            shake = MBPlayerVibrateObjCreate(target, 3, 5);
+            while (result != 0) {
+                due += rate;
+                if (due >= 1.0f) {
+                    due -= 1.0f;
+                    MB1Ev_TeresaCoinCreate(boo);
+                    MBCoinTakeCreate(cur, 1);
+                    MBCoinTakeCreateSound(target, -1, 0);
+                    result--;
+                }
+                HuPrcVSleep();
+            }
+            MBPlayerVibrateObjKill(shake);
+            HuPrcSleep(20);
+            MBModelKill(D_8011FB58_ChillyWaters);
+            MBVecForwardSet(&MBPlayerGet(-1)->player_obj->rot);
+            MBPlayerMotionSet(-1, 5, 0);
+            HuPrcSleep(5);
+            func_8004ACE0_main(0x274, cur);
+            HuPrcSleep(45);
+            mbItemBtnF = 1;
+        }
+    } else if (func_8010CA54_ChillyWaters(target) != 0) {
+        func_8010C914_ChillyWaters(boo);
+        MBDlgWinExec(BOO_SPEAKER, 0x6205);
+        D_8011D308_ChillyWaters = 1;
+        func_80106EEC_ChillyWaters(boo);
+        D_8011D308_ChillyWaters = 0;
+        taken = 1;
+    } else {
+        func_8010C914_ChillyWaters(boo);
+        result = -2;
+    }
+    if (result == -2) {
+        HuPrcSleep(30);
+        MBDlgWinExec(BOO_SPEAKER, 0x6215);
+    }
+finish:
+    combined_board_trace(38, target >= 0 ? menu : menu == 2 ? 2 : -1, target, taken);
+    if (menu != 2) {
+        func_8010C9B4_ChillyWaters(boo);
+    }
+    MBVecForwardSet(&boo->rot);
+    if (camera != 0) {
+        func_800DB884_shared_board(cur);
+    }
+    proc = HuPrcCurrentGet();
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.3f));
+    HuPrcChildWait();
+}
+
 // A player's voice where MP2's event plays one (its 0x800797DC: the line's Mario's sound plus the character), as MP3's
 // nearest line in the player's own voice (MP3's CharFXPlay: the line plus the character plus 1). MP2's lines and
 // MP3's are src/combined.cpp's guest_voices' pairs: 0xFC a glum cry, 0x111 a hurt one, 0x103 a cheer. 0x42 is the
@@ -2752,7 +3185,10 @@ static void fake_toad_event(s32 fake) {
     proc = HuPrcCurrentGet();
     HuPrcChildLink(proc, MBCameraZoomMotStart(1.3f));
     HuPrcChildWait();
-    if (baby != NULL) {
+    if (baby != NULL && baby_bowser_place() == fake) { // found out, he stays at his place (baby_bowser_stand)
+        baby_bowser_kill();
+        baby_bowser = baby;
+    } else if (baby != NULL) {
         MBModelKill(baby);
     }
 }
@@ -10235,22 +10671,9 @@ static s32 space_place(s16 space, s32* link, s32* i) {
 // any that is this Star's own: its Star space, the path beside his place that Bowser walks from. -1 off an MP2 board
 // (MP1's and MP3's boards: Bowser's Chance Time instead).
 s16 combined_baby_bowser_space(void) {
-    GuestBoard* g = guest_board();
-    s16 now;
-    s16 at;
-    s32 i;
+    s32 at = baby_bowser_place();
 
-    if (g == NULL || g->game == GAME_MP1) {
-        return -1;
-    }
-    now = mb1ev_StarMasu[GwSystem.star_spawn_indices[GwSystem.current_star_spawn]];
-    for (i = 1; i < g->stars; i++) { // the board's Stars' order (MB1Ev_StarShuffle's), the slots past it not in it
-        at = mb1ev_StarMasu[GwSystem.star_spawn_indices[(GwSystem.current_star_spawn - i + g->stars) % g->stars]];
-        if (at != now) {
-            return at;
-        }
-    }
-    return -1;
+    return at < 0 ? -1 : mb1ev_StarMasu[at];
 }
 
 // A test's ? spaces (COMBINED_BOARD_HAPPEN): the blue spaces ? ones, and of the start space's MP1 kind where it is a

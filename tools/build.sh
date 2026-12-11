@@ -16,6 +16,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
+# MP3's Linux image is the one with the SDL2 the stage carries (built from source into /usr/local/lib): in another
+# image the whole build ran only to fail at the stage, and its CMake folders were left pointing at that image's tools.
+[ -e /usr/local/lib/libSDL2-2.0.so.0 ] || { echo "build.sh: not MP3's Linux image (no /usr/local/lib/libSDL2-2.0.so.0):" \
+    "run it in lib/mario-party-3-recomp/tools/docker/Dockerfile.linux (remote_build.sh -d)"; exit 1; }
 git config --global --add safe.directory '*'
 mkdir -p build
 # The runtimes patched here, in the image (cmake): the build host runs this script before it, where it may have none.
