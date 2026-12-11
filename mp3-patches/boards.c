@@ -2667,6 +2667,239 @@ static void guest_sound(s32 fx) {
     }
 }
 
+// WIP, not built or wired yet: GuestBoo is to call mp2_boo_event(its house Boo, g->booMasu[i]) in place of host_event.
+#if 0
+// Boo's event on an MP2 board, at the board's own Boo by its house (D_8011FB0C's, MB1_TeresaGuideCreate's, at the
+// guest's Boo place), not through Chilly's: MB1Ev_Teresa finds its Boo by the space the player's path is on, not the
+// one host_event swaps in, so on a guest board it took the guest's own space for one with no Boo, made a new Boo where
+// that space's swapped data put it (elsewhere on the board), and never moved the camera there: nobody saw a Boo. This
+// is MP3's event (the decompiled w06's func_8010F20C_w06, Chilly's line for line, with Chilly's helpers) with MP2's
+// coming and going (its 8010BA48): no house door of MP3's (model 0x33), Boo's MP2 sound as he fades in, a turn to the
+// player over 10 frames, the camera to him over 8, a wait of 10 and the zoom in; at the end, out of sight as he came,
+// the camera back and the zoom out. The lines are MP2's where MP2 has them (boo_lines). Traced (37: his place, the
+// player's space, the coins; 38: the choice (0 coins, 1 a Star, 2 declined, -1 none), the player robbed, the coins or
+// Star taken, -2 for none).
+omObjData* func_800D9F5C_name_81(Object* obj, Vec* at, s32 frames);
+s32 MB1_ComTeresaTypeChoice(u8* choices);
+s32 MB1_ComTeresaPlayerChoice(u8* choices);
+void MB1_MapScrollCancel(void);
+void MB1_MapScroll(void);
+void MB1Ev_TeresaCoinCreate(Object* boo);
+s32 MB1Ev_TeresaSteal(s32 victim);
+s32 func_8010CA54_ChillyWaters(s32 victim);
+void func_80106EEC_ChillyWaters(Object* boo);
+extern Object* D_8011FB58_ChillyWaters;
+extern s32 D_8011D308_ChillyWaters;
+
+static const u8 boo_turns[6][3] = { { 1, 5, 15 }, { 6, 15, 25 }, { 16, 25, 27 }, { 26, 35, 30 }, { 36, 45, 32 }, { 46, 50, 35 } };
+static const u8 boo_short[4] = { 9, 7, 4, 1 };
+static const s32 boo_odds[3] = { 50, 80, 100 };
+
+static void mp2_boo_event(Object* boo, s16 place) {
+    s32 cur = GwSystem.current_player_index;
+    char inserts[4][16];
+    u8 choices[8];
+    s32 ranked[3];
+    s32 camera = func_800DBEC0_shared_board(cur);
+    s32 result = 0;
+    s32 estimate = 0;
+    s32 cpu = 0;
+    s16 menu = 0;
+    s16 target = -1;
+    s32 taken = -2;
+    s32 i;
+    s32 j;
+    s32 n;
+    f32 rate;
+    f32 due;
+    UnkVibrateProcess* shake;
+    Process* proc;
+
+    combined_board_trace(37, place, MBMasuCurGet(), GwPlayer[cur].coin);
+    MBPlayerMotionSet(-1, -1, 2);
+    guest_sound(0xEB);
+    func_8010C914_ChillyWaters(boo);
+    func_800D9F5C_name_81(boo, &MBMasuGet(MBMasuCurGet())->coords, 10);
+    func_800ED20C_shared_board(-1, 8, place);
+    HuPrcSleep(10);
+    proc = HuPrcCurrentGet();
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.6f));
+    HuPrcChildWait();
+
+    if (GwPlayer[cur].coin < 5) {
+        MBDlgWinExec(BOO_SPEAKER, 0x6201);
+        goto finish;
+    }
+again:
+    for (i = 0; i < 4; i++) {
+        if (i != cur && (GwPlayer[i].coin != 0 || GwPlayer[i].star != 0)) {
+            break;
+        }
+    }
+    if (i >= 4) {
+        MBDlgWinExec(BOO_SPEAKER, 0x6202);
+        goto finish;
+    }
+    for (i = 0; i < 4 && (i == cur || GwPlayer[i].coin == 0); i++) {
+    }
+    inserts[0][0] = i == 4 ? 1 : 8; // greyed or not
+    choices[0] = i != 4;
+    inserts[0][1] = 0;
+    for (i = 0; i < 4 && (i == cur || GwPlayer[i].star == 0); i++) {
+    }
+    choices[1] = i != 4 && GwPlayer[cur].coin >= 50 && GwPlayer[cur].star < 99;
+    inserts[1][0] = choices[1] ? 8 : 1;
+    inserts[1][1] = 0;
+    choices[2] = 1;
+    choices[3] = 1;
+    MBDlgWinInsertCreate(BOO_SPEAKER, 0x6200, (s32)inserts[0], (s32)inserts[1], 0, 0, 0);
+    menu = MB1_ComTeresaTypeChoice(choices);
+    MBDlgWinClose();
+    MBDlgWinKill();
+    if (menu == 2) {
+        func_8010C9B4_ChillyWaters(boo);
+        MBDlgWinExec(BOO_SPEAKER, 0x6203);
+        goto finish;
+    }
+    if (menu == 3) {
+        MB1_MapScroll();
+        goto again;
+    }
+    if (menu != 0 && menu != 1) {
+        goto finish;
+    }
+    while (1) {
+        for (i = 0; i < 4; i++) {
+            choices[i] = i != cur && (menu == 0 ? GwPlayer[i].coin : GwPlayer[i].star) != 0;
+            inserts[i][0] = choices[i] ? 8 : 1;
+            func_800E2260_shared_board(i, &inserts[i][1]);
+        }
+        choices[4] = 1;
+        choices[5] = 1;
+        MBDlgWinInsertCreate(BOO_SPEAKER, 0x5C02, (s32)inserts[0], (s32)inserts[1], (s32)inserts[2], (s32)inserts[3], 0);
+        target = MB1_ComTeresaPlayerChoice(choices);
+        MBDlgWinClose();
+        MBDlgWinKill();
+        if (target != 5) {
+            break;
+        }
+        MB1_MapScroll();
+    }
+    if (target == -1) {
+        goto again;
+    }
+    if (target == 4) { // the computer's pick: by rank, the leaders likelier
+        for (i = 0, n = 0; i < 4; i++) {
+            for (j = 0; j < 4; j++) {
+                if (i == BoardPlayerRankCalc(j) && j != cur) {
+                    ranked[n++] = j;
+                }
+            }
+        }
+        j = MBRand(100.0f);
+        for (i = 0; i < 2 && j >= boo_odds[i]; i++) {
+        }
+        if (menu != 0) {
+            while (i > 0 && GwPlayer[ranked[i]].star == 0) {
+                i--;
+            }
+        } else {
+            for (i = 2; i > 0 && GwPlayer[ranked[i]].coin == 0; i--) {
+            }
+        }
+        target = ranked[i];
+        cpu = 1;
+    }
+    MBCoinChangeCreate(cur, menu == 0 ? -5 : -50);
+    MBCoinTakeCreate(cur, menu == 0 ? -5 : -50);
+    HuPrcSleep(30);
+    if (menu == 1) {
+        if (cpu) {
+            MBDlgWinExec(BOO_SPEAKER, 0x6206);
+        }
+    } else {
+        for (i = 0; i < 5 && !(GwSystem.current_turn >= boo_turns[i][0] && GwSystem.current_turn <= boo_turns[i][1]);
+             i++) {
+        }
+        estimate = boo_turns[i][2];
+        MBDlgWinExec(BOO_SPEAKER, cpu ? 0x620D : 0x6207 + MBRand(6.0f));
+    }
+    func_8010C9B4_ChillyWaters(boo);
+    if (menu == 0) {
+        result = MB1Ev_TeresaSteal(target);
+        func_8010C914_ChillyWaters(boo);
+        if (result != -2) {
+            if (result == -1) {
+                result = GwPlayer[target].coin;
+                sprintf(inserts[0], "%d", result);
+                MBDlgWinInsertCreate(BOO_SPEAKER, 0x6214, (s32)inserts[0], 0, 0, 0, 0);
+            } else {
+                sprintf(inserts[0], "%d", result);
+                for (i = 0; i < 4 && estimate - result < boo_short[i]; i++) {
+                }
+                MBDlgWinInsertCreate(BOO_SPEAKER, 0x6210 + i, (s32)inserts[0], 0, 0, 0, 0);
+            }
+            MBDlgWinClose();
+            MBDlgWinKill();
+            taken = result;
+            mbItemBtnF = 0;
+            rate = (f32)result / 90.0f;
+            due = 0.0f;
+            D_8011FB58_ChillyWaters = MBModelCreate(0x19, NULL); // the coins flying from Boo to the player
+            MBModelTempAllocFree(D_8011FB58_ChillyWaters);
+            MBModelDispOff(D_8011FB58_ChillyWaters);
+            shake = MBPlayerVibrateObjCreate(target, 3, 5);
+            while (result != 0) {
+                due += rate;
+                if (due >= 1.0f) {
+                    due -= 1.0f;
+                    MB1Ev_TeresaCoinCreate(boo);
+                    MBCoinTakeCreate(cur, 1);
+                    MBCoinTakeCreateSound(target, -1, 0);
+                    result--;
+                }
+                HuPrcVSleep();
+            }
+            MBPlayerVibrateObjKill(shake);
+            HuPrcSleep(20);
+            MBModelKill(D_8011FB58_ChillyWaters);
+            MBVecForwardSet(&MBPlayerGet(-1)->player_obj->rot);
+            MBPlayerMotionSet(-1, 5, 0);
+            HuPrcSleep(5);
+            func_8004ACE0_main(0x274, cur);
+            HuPrcSleep(45);
+            mbItemBtnF = 1;
+        }
+    } else if (func_8010CA54_ChillyWaters(target) != 0) {
+        func_8010C914_ChillyWaters(boo);
+        MBDlgWinExec(BOO_SPEAKER, 0x6205);
+        D_8011D308_ChillyWaters = 1;
+        func_80106EEC_ChillyWaters(boo);
+        D_8011D308_ChillyWaters = 0;
+        taken = 1;
+    } else {
+        func_8010C914_ChillyWaters(boo);
+        result = -2;
+    }
+    if (result == -2) {
+        HuPrcSleep(30);
+        MBDlgWinExec(BOO_SPEAKER, 0x6215);
+    }
+finish:
+    combined_board_trace(38, target >= 0 ? menu : menu == 2 ? 2 : -1, target, taken);
+    if (menu != 2) {
+        func_8010C9B4_ChillyWaters(boo);
+    }
+    MBVecForwardSet(&boo->rot);
+    if (camera != 0) {
+        func_800DB884_shared_board(cur);
+    }
+    proc = HuPrcCurrentGet();
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.3f));
+    HuPrcChildWait();
+}
+#endif
+
 // A player's voice where MP2's event plays one (its 0x800797DC: the line's Mario's sound plus the character), as MP3's
 // nearest line in the player's own voice (MP3's CharFXPlay: the line plus the character plus 1). MP2's lines and
 // MP3's are src/combined.cpp's guest_voices' pairs: 0xFC a glum cry, 0x111 a hurt one, 0x103 a cheer. 0x42 is the
