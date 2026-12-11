@@ -8887,6 +8887,18 @@ static void mrc_stand_set(void) {
     }
 }
 
+static void guest_wipe(s32 pic, s32 out, s32 frames);
+
+// MP1's wipes here are irises through its 64x64 masks (its fade types 1 to 4, pictures 0/44 to 0/47), drawn by MP3's
+// shape wipe (guest_wipe); wl_fade_out/in's MP3 stripes tore these frames into black bands. Lakitu's ride (800F7774)
+// closes and opens with the circle over 8 frames. A ? space's swap (800F68B0) closes the board with the star over 16;
+// the swap's own scene (overlay 0x56) opens with the question mark and closes with Bowser's face where Bowser is
+// left at the stand (its boardWork[0], MRC_BOWSER), else the star; the board opens again with the star.
+#define MRC_IRIS 44
+#define MRC_WIPE_STAR 45
+#define MRC_WIPE_BOWSER 46
+#define MRC_WIPE_WHAT 47
+
 // The swap: the one at the stand spins away and the other spins in (MP1's turntable, its overlay 0x56). The camera is
 // on the stand where shown; else the swap is only made (after Bowser's own scene, which shows it in MP1).
 static void mrc_swap(s32 shown) {
@@ -8902,12 +8914,12 @@ static void mrc_swap(s32 shown) {
         mrc_stand_set();
         return;
     }
-    wl_fade_out();
+    guest_wipe(MRC_WIPE_STAR, 1, 16);
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(wl_space(MRC_STAND));
     MBCameraPos3DSet(wl_space(MRC_STAND));
     HuPrcSleep(5);
-    wl_fade_in();
+    guest_wipe(MRC_WIPE_WHAT, 0, 16);
     HuPrcSleep(20);
     HuVecCopy3F(&out_scale, &out->scale);
     HuVecCopy3F(&in_scale, &in->scale);
@@ -8940,6 +8952,7 @@ static void mrc_swap(s32 shown) {
     HuPrcSleep(30);
 }
 
+
 // Lakitu's ride down from the top to the start, the player under him, and the walk on from there (path 8).
 static void mrc_ride_down(void) {
     s32 cur = GwSystem.current_player_index;
@@ -8967,15 +8980,15 @@ static void mrc_ride_down(void) {
         }
         HuPrcVSleep();
     }
-    wl_fade_out();
+    guest_wipe(MRC_IRIS, 1, 8);
     if (mrc_lift != NULL) {
         HuVecCopy3F(&mrc_lift->coords, wl_space(MRC_LIFT));
     }
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(to);
     MBCameraPos3DSet(to);
-    HuPrcSleep(5);
-    wl_fade_in();
+    HuPrcSleep(8);
+    guest_wipe(MRC_IRIS, 0, 8);
     for (k = 0; k <= 40; k++) {
         f32 t = k / 40.0f;
 
@@ -8997,9 +9010,9 @@ static void mrc_ride_down(void) {
         MBModelDispOff(mrc_lakitu);
     }
     MBMoveMasuSet(cur, MRC_DOWN_PATH, 0);
-    wl_fade_out();
+    guest_wipe(MRC_IRIS, 1, 8);
     wl_camera_back();
-    wl_fade_in();
+    guest_wipe(MRC_IRIS, 0, 8);
 }
 
 // The top (space 60, passed): the lift up, then Toad's Star (MP3's, GuestStar) or Bowser's visit (MP1's own scene,
@@ -9061,9 +9074,9 @@ static void MrcTop(void) {
 // The swap (every ? space's, landed on), with no words, as MP1's.
 static void mrc_happening(void) {
     mrc_swap(1);
-    wl_fade_out();
+    guest_wipe(MRC_BOWSER ? MRC_WIPE_BOWSER : MRC_WIPE_STAR, 1, 16);
     wl_camera_back();
-    wl_fade_in();
+    guest_wipe(MRC_WIPE_STAR, 0, 16);
 }
 
 static void mario_castle_setup(GuestBoard* g) {
@@ -10147,9 +10160,9 @@ RECOMP_PATCH void* func_800635F4_main(s32 id) {
     return data;
 }
 
-// A wipe of the parade's, frames long: Bowser's face, or a cut (one frame) where MP2 cuts (its InitFadeOut/In(0xFF, 1)).
-static void bl_wipe(s32 out, s32 frames) {
-    bl_wipe_pic = BL_WIPE_PIC;
+// A wipe, frames long, through the guest's picture pic (its data number): MP3's shape wipe with the guest's own mask.
+static void guest_wipe(s32 pic, s32 out, s32 frames) {
+    bl_wipe_pic = pic;
     if (out) {
         WipeCreateOut(BL_WIPE_SHAPE, frames);
     } else {
@@ -10157,6 +10170,11 @@ static void bl_wipe(s32 out, s32 frames) {
     }
     HuPrcSleep(frames + 1);
     bl_wipe_pic = -1;
+}
+
+// A wipe of the parade's, frames long: Bowser's face, or a cut (one frame) where MP2 cuts (its InitFadeOut/In(0xFF, 1)).
+static void bl_wipe(s32 out, s32 frames) {
+    guest_wipe(BL_WIPE_PIC, out, frames);
 }
 
 // Bowser's Parade (the round's start, MP2's 8011056C): every fifth round, its floats run their route, and every player
