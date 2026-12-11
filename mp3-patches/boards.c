@@ -2886,7 +2886,7 @@ static s32 wl_direction_block(s32 p) {
 #define MP1_TEST_OUTCOME(o) (((o) >> 9) & 3) // 1 Koopa, 2 Boo, 3 Bowser; 0 the die's
 #define MP3_HIDDEN_BLOCK 0x1301FB // MP3's hidden block's model (EE660.c's func_800DC9F8_shared_board)
 #define MP1_EVENT_BLOCK_MODEL (GUEST_DATA | 0x000A0003) // MP1's Event Block (its func_80041F24's)
-#define MP1_EVENT_PICTURE (GUEST_DATA | 0x000A000E)     // and what it gave, over the player: Koopa's, Boo's, Bowser's
+#define MP1_EVENT_PICTURE(what) (GUEST_DATA | ((what) == 1 ? 0x000A000E : (what) == 0 ? 0x000A000F : 0x000A0010)) // and what it gave, over the player: Boo's, Koopa's, Bowser's shell
 #define MP1_EVENT_FOUND 0x180 // MP1's messages: the block found; Koopa's 20 coins and after; Bowser's
 #define MP1_KOOPA 0x382
 #define MP1_KOOPA_AFTER 0x383
@@ -3043,7 +3043,7 @@ void mp1_event_block_land(s16 space) {
         HuPrcVSleep();
     }
     D_8010570F_shared_board = 0;
-    guest_sign_shown(cur, MP1_EVENT_PICTURE + what); // what it gave, as MP1 shows it where the block was
+    guest_sign_shown(cur, MP1_EVENT_PICTURE(what)); // what it gave, as MP1 shows it where the block was
     MBPlayerMotionSet(cur, -1, 2);
     HuPrcSleep(30);
     mp1_say(-1, MP1_EVENT_FOUND);

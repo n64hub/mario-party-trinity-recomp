@@ -208,7 +208,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   - The **Event Block** (`mp1_event_block_land`) is hidden on a blue or red space at random, and found when a player
     lands there, after the space's own event. It is MP1's Event Block model (MP1's data 0xA0003), hit as Western
     Land's direction block is (MP3's hidden block where MP1's file can't be read), and what it gave is shown over it,
-    MP1's picture of Koopa, Boo or Bowser (0xA000E to 0xA0010), as MP1's text says it. Each of its three is MP1's own scene, played in MP1 (A board's own scenes, below): Koopa gives 20
+    MP1's picture of Koopa, Boo or Bowser's shell (0xA000F, 0xA000E and 0xA0010), as MP1's text says it. Each of its three is MP1's own scene, played in MP1 (A board's own scenes, below): Koopa gives 20
     coins (MP1's overlay 0x60); Boo steals coins or a Star (0x65, as at a Boo place); Bowser takes 20 coins, all of them
     where fewer, and nothing at none (0x45). Each is a 1 in 3, and the block then hides again on another space. Without
     MP1 there to play them, Koopa's and Bowser's are played on the board with MP1's words, and Boo is a stand-in that
