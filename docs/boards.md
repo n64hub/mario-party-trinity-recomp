@@ -825,8 +825,8 @@ the song and what `HuAudSeqPlay` returned); what plays before it is the opening'
 ## Not done yet
 
 - MP1's sound effects in its boards' events.
-- On an MP2 board, Boo and the Koopas speak MP2's lines in MP3's events with MP3's motions: MP2's Boo floats in and
-  fades as MP3's does (MP2 moves its Boo by hand in its events, never with the model's own motion).
+- On an MP2 board, the Koopas (the bank's and the shopkeeper) speak MP2's lines in MP3's events with MP3's figures and
+  motions.
 - Baby Bowser isn't marked on an MP2 board's map: MP2 marks his place with its own icon (file 0xA00AD), and MP3's
   map draws only its own marks' pictures (`D_801007A0`).
 - MP1's party options' rows are MP3's choice window, not MP1's options screen. The Event
