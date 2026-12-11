@@ -3210,6 +3210,9 @@ static s32 mp1_block_model(s32 p, UnkDiceRelated* entry) {
 
 extern u8 D_800CC0C0_main;
 extern u8 D_8010570E_shared_board;
+extern s32 D_80100D60_shared_board[6]; // the block models, by MP3's kind
+extern s32 D_80100D78_shared_board[6]; // their tile animations
+extern s32 D_80100D90_shared_board;    // a block made before: its sound plays
 
 RECOMP_PATCH s16 func_800DC128_shared_board(s32 arg0) {
     UnkDiceRelated* entry;
