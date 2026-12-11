@@ -249,13 +249,31 @@ of them, a pointer a character, Mario to DK:
 | 0x800C5218 | "Mario" ... "DK" | many minigames' overlays |
 | 0x800C5230 | "Mario " ... "DK    ", spaced to 6 letters | the same |
 
-Two overlays have their own names in their read-only data, DK's first and then Wario's to Mario's: Face Lift's (overlay
-0x0E) uppercase names at ROM 0x131F00, and MP1's Chance Time's (overlay 0x01) mixed-case ones at ROM 0xE0230. (Another
-set, "DONKEY" and "YOSI", is in the overlay at 0x31BF04, which the combined program never plays.) The message bank's
-names (ROM 0xFCB860, messages 0x2C + character and 0x32 + character) are read only by the board's code. src/combined.cpp
-(mp1_names) writes the stand-in's MP3 name over its slot's name in the three tables as the minigame starts. It also
-writes it into the two overlays' names in the ROM, which an overlay is loaded from after the handover. As the minigame
-ends it puts MP1's own names back.
+MP1's Chance Time's overlay (0x01) has its own mixed-case names in its read-only data at ROM 0xE0230, DK's first and
+then Wario's to Mario's. (Another set, "DONKEY" and "YOSI", is in the overlay at 0x31BF04, which the combined program
+never plays.) The message bank's names (ROM 0xFCB860, messages 0x2C + character and 0x32 + character) are read only by
+the board's code. src/combined.cpp (mp1_names) writes the stand-in's MP3 name over its slot's name in the three tables
+as the minigame starts. It also writes it into Chance Time's names in the ROM, which an overlay is loaded from after
+the handover. As the minigame ends it puts MP1's own names back.
+
+Face Lift (overlay 0x0E, ROM 0x12BC20 at 0x800F65E0) draws each player's name in their quarter of the screen, in
+full-width Shift-JIS ("ＭＡＲＩＯ", ROM 0x131F2C, DK's 4 bytes then 12 each), through a table of pointers by character
+at 0x800FC7AC (ROM 0x131DEC; its code at 0x800F83E4). A full-width WALUIGI and its NUL are 15 bytes, more than a slot,
+so the stand-in's pointer is made one to a full-width name of the player's, written over the overlay's uppercase ASCII
+names (ROM 0x131F00, 44 bytes, Waluigi's at 0 and Daisy's at 16). Nothing in the overlay reads those, nor their
+pointers at 0x800FC794.
+
+Some minigames draw the names as pictures, 60x12 in purple and yellow letters, as MP2's (`mp2::NAME_PICTURES`): MP1's
+dir 0 files 0x6E + character, Mario to DK, read by the player's character. MP1's own letters make WALUIGI and DAISY
+(W, A, L, U, G, I, Y, S and D from MARIO, LUIGI, YOSHI, WARIO and DK), which go after the ROM as it is loaded, and the
+stand-in's entry in dir 0's file table points at its player's while the minigame plays, in the ROM and in the copy of
+dir 0's table DataRead keeps in RAM (0x800D1304) when dir 0 is the one it keeps. Their readers in MP1's code:
+
+| reader | reads |
+|---|---|
+| Bash 'n' Cash (overlay 0x10), Grab Bag (0x1C), Crane Game (0x23), Piranha's Pursuit (0x31): the corners' names | file 0x6E + `GwPlayer.character` |
+| Mini-Game House (overlay 0x6B), never played in the combined program | the same |
+| the results scenes (overlays 0x40 and 0x64), main's 0x8003CAB4 and 0x80051AE0 | a table of 0x6E to 0x73 by character: theirs only while a minigame's swap is in |
 
 ## MP1's voices
 
