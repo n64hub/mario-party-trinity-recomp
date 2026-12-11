@@ -1770,14 +1770,32 @@ static void GuestBank(void) {
     bank_lines_on = 0;
 }
 
+// Who keeps the shop (GwSystem.forceShopHost, 0 a roll of MB1Ev_ShopMasu's).
+#define SHOP_KOOPA 1
+#define SHOP_BABY_BOWSER 2
+
+// The board's own item shop, as MP2 plays its shops (Western Land's func_80109B30): the camera goes to the shop, its
+// keeper greets in his voice and speaks with his portrait, and no figure is drawn. MB1Ev_ShopMasu turns to the shop,
+// grows its house and keeper there and has him greet only where it finds the player on one of Chilly's two shop
+// spaces, by the number on their path: no guest's shop has either number, so the rest of it plays alone (the lines,
+// MP2's, the items and the coins), and the turn and the greeting are here. The keeper is rolled here as it rolls him,
+// so he who greets is he who speaks.
 static void GuestShop(void) {
     GuestBoard* g = guest_board();
     s32 i = nearest(MBMasuCurGet(), g->shopMasu, g->shops);
+    s16 asked = GwSystem.forceShopHost;
+    s16 keeper = asked != 0 ? asked : MBRandCheck100(66) ? SHOP_KOOPA : SHOP_BABY_BOWSER;
 
-    // Chilly's shops: space 0x77 with its shopkeeper at 0x73, 0x7C with 0x6E.
     shop_lines_on = 1;
+    MBPlayerMotionSet(-1, -1, 2);
+    func_800ED20C_shared_board(-1, 8, g->shopMasu[i]);
+    HuPrcSleep(8);
+    HuAudFXPlay(keeper == SHOP_KOOPA ? 0x298 : 0x2A0); // the Koopa's is MP2's 0xE6 on an MP2 board (HuAudFXPlay)
+    GwSystem.forceShopHost = keeper;
     host_event(i == 0 ? 0x77 : 0x7C, i == 0 ? 0x73 : 0x6E, g->shopMasu[i], MB1Ev_ShopMasu);
+    GwSystem.forceShopHost = asked;
     shop_lines_on = 0;
+    combined_board_trace(35, g->shopMasu[i], keeper, GwPlayer[GwSystem.current_player_index].coin);
 }
 
 static s32 star_fake_line; // the real Toad's "calling me a fake?" due, while a fake is out (HuAudFXPlay, his voice)
