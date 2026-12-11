@@ -2446,10 +2446,11 @@ u32 combined_item_mask(void) {
 
 // ---- Western Land's own (MP2's overlay 0x3E, its board's): the train, at one of its three stations, and its events,
 // MP2's as MP3 code on MP3's rules, their text MP2's own (src/boards.cpp reads it from MP2's ROM). Each station's track
-// is a path the engine stands at the start of, facing along it, its car behind. Distances are MP2's in its units, five
-// to MP3's on a guest board (MP3 places spaces at five times their file's coordinates, MP2 at once).
+// is a path the engine stands at the start of, facing along it, its car behind. Distances are MP2's as they are: MP2
+// places a board's spaces as MP3 does on a guest board, at five times their file's coordinates and the board's scale
+// (MP2's 8005485C, MP3's MBMasuCreate; MP1's LoadBoardSpaces at five times, on its boards drawn at 1.0), so an MP2 or
+// MP1 board's own events need no unit of their own.
 #define WESTERN_LAND 1
-#define WL_UNIT 5.0f
 #define WL_STOP ((u8)GwSystem.boardData.bytes[16] % 3) // the train's station (0 to 2): saved with the party, cleared at
                                                         // its start with the rest of boardData (Chilly uses [0] to [3])
 #define WL_START 165                                    // the board's start (path 0's first space)
@@ -2494,7 +2495,7 @@ static void wl_train_place(void) {
     Vec* at = wl_space(MBMasuLinkMasuIdGet(track, 0));
     Vec* next = wl_space(MBMasuLinkMasuIdGet(track, 1));
     f32 d = HuVecDistance(next, at);
-    f32 back = (d > 0.0f) ? 24.0f * WL_UNIT / d : 0.0f;
+    f32 back = (d > 0.0f) ? 24.0f / d : 0.0f;
 
     HuVecCopy3F(&wl_engine->coords, at);
     MBVecDirGet(next, at, &wl_engine->rot);
@@ -2675,7 +2676,7 @@ static void wl_fly_step(void) {
         }
         t = (30 - --wl_fly_frame[p]) / 30.0f;
         o->coords.x = wl_fly_from[p].x + (wl_fly_to[p].x - wl_fly_from[p].x) * t;
-        o->coords.y = wl_fly_from[p].y + 4.0f * t * (1.0f - t) * 40.0f * WL_UNIT;
+        o->coords.y = wl_fly_from[p].y + 4.0f * t * (1.0f - t) * 40.0f;
         o->coords.z = wl_fly_from[p].z + (wl_fly_to[p].z - wl_fly_from[p].z) * t;
         if (wl_fly_frame[p] == 0) {
             wl_player_shown(p, 0);
@@ -2690,7 +2691,7 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
     s32 n = D_80105218_shared_board[track].chainIndicies;
     Object* lead = forward ? wl_engine : wl_car;
     Object* follow = forward ? wl_car : wl_engine;
-    f32 radius = (forward ? 20.0f : 15.0f) * WL_UNIT;
+    f32 radius = (forward ? 20.0f : 15.0f);
     u32 mask = 0;
     s32 ring = 0;
     s32 i;
@@ -2719,10 +2720,10 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
         HuVecCopy3F(&from, &lead->coords);
         HuVecCopy3F(&end, wl_space(to));
         if (!forward && i == n - 1) {
-            end.x += wl_back_end[leg][0] * WL_UNIT;
-            end.z += wl_back_end[leg][1] * WL_UNIT;
+            end.x += wl_back_end[leg][0];
+            end.z += wl_back_end[leg][1];
         }
-        steps = (s32)(HuVecDistance(&end, &from) / (2.0f * WL_UNIT));
+        steps = (s32)(HuVecDistance(&end, &from) / 2.0f);
         if (steps < 1) {
             steps = 1;
         }
@@ -2768,9 +2769,9 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
                         d = 1.0f;
                     }
                     HuVecCopy3F(&wl_fly_from[p], &o->coords);
-                    wl_fly_to[p].x = o->coords.x + dx / d * 100.0f * WL_UNIT;
+                    wl_fly_to[p].x = o->coords.x + dx / d * 100.0f;
                     wl_fly_to[p].y = o->coords.y;
-                    wl_fly_to[p].z = o->coords.z + dz / d * 100.0f * WL_UNIT;
+                    wl_fly_to[p].z = o->coords.z + dz / d * 100.0f;
                     wl_fly_frame[p] = 30;
                     MBMoveMasuSet(p, 0, 0);
                 }
@@ -2780,7 +2781,7 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
                 Object* o = GwPlayer[rider].player_obj;
 
                 o->coords.x = wl_car->coords.x;
-                o->coords.y = wl_car->coords.y + 7.0f * WL_UNIT;
+                o->coords.y = wl_car->coords.y + 7.0f;
                 o->coords.z = wl_car->coords.z;
                 HuVecCopy3F(&o->rot, &wl_car->rot);
             }
@@ -2814,7 +2815,7 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry) {
 
             MBPlayerPosFixSet(p, 0);
             HuVecCopy3F(&wl_fly_to[p], &o->coords);
-            o->coords.y += 120.0f * WL_UNIT;
+            o->coords.y += 120.0f;
             wl_player_shown(p, 1);
         }
     }
@@ -2827,7 +2828,7 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry) {
                 Object* o = GwPlayer[p].player_obj;
 
                 o->coords.x = wl_fly_to[p].x;
-                o->coords.y = wl_fly_to[p].y + 120.0f * WL_UNIT * fall * fall;
+                o->coords.y = wl_fly_to[p].y + 120.0f * fall * fall;
                 o->coords.z = wl_fly_to[p].z;
                 if (k == 20 && cry != 0) {
                     guest_voice(cry, p);
@@ -4013,10 +4014,10 @@ static void WlStation(void) {
         MBCoinTakeCreate(cur, -5);
         HuPrcSleep(30);
         to.x = wl_car->coords.x;
-        to.y = wl_car->coords.y + 7.0f * WL_UNIT;
+        to.y = wl_car->coords.y + 7.0f;
         to.z = wl_car->coords.z;
         guest_voice(0x42, cur);
-        wl_jump(me->player_obj, &to, 20, 15.0f * WL_UNIT);
+        wl_jump(me->player_obj, &to, 20, 15.0f);
         HuPrcSleep(10);
         wl_say(WL_STATION_SPEAKER, 0x671);
         forward = wl_direction_block(cur);
@@ -4030,7 +4031,7 @@ static void WlStation(void) {
         wl_say(WL_STATION_SPEAKER, 0x674);
         stop = WL_STOP;
         guest_voice(0x42, cur);
-        wl_jump(me->player_obj, wl_space(wl_stations[stop]), 20, 15.0f * WL_UNIT);
+        wl_jump(me->player_obj, wl_space(wl_stations[stop]), 20, 15.0f);
         MBMoveMasuSet(cur, wl_station_at[stop][0], wl_station_at[stop][1]);
     }
     func_800DB884_shared_board(cur);
@@ -4128,7 +4129,6 @@ static void WlHootenanny(void) {
 // which runs down whoever stands on its path. MP1's as MP3 code on MP3's rules, their text MP1's own. Its Koopa (a
 // coin bonus at the start, GuestMp1Koopa) and Bowser's visit (GuestMp1BowserDk) are MP1's own.
 #define DK_JUNGLE 2
-#define DK_UNIT 5.0f
 #define DK_WHOMPS ((u8)GwSystem.boardData.bytes[16]) // each Whomp's place (bit w): 1 blocking its fork's right path
 
 static const s16 dk_whomp_at[3] = { 116, 126, 133 };                // its fork's space, which it faces
@@ -4184,7 +4184,7 @@ static void dk_mover(void) {
             }
             d = HuVecDistance(to, &o->coords);
             if (d > 0.5f) {
-                f32 step = 2.0f * DK_UNIT;
+                f32 step = 2.0f;
 
                 MBVecDirGet(to, &o->coords, &o->rot);
                 if (step > d) {
@@ -4545,7 +4545,7 @@ static void dk_happening(void) {
         s32 steps;
 
         HuVecCopy3F(&from, &boulder->coords);
-        steps = (s32)(HuVecDistance(to, &from) / (2.5f * DK_UNIT));
+        steps = (s32)(HuVecDistance(to, &from) / 2.5f);
         if (steps < 1) {
             steps = 1;
         }
@@ -4557,7 +4557,7 @@ static void dk_happening(void) {
         for (k = 1; k <= steps; k++) {
             f32 t = (f32)k / steps;
             // From its next-to-last place it bounds to its last.
-            f32 hop = i == left - 1 ? 4.0f * t * (1.0f - t) * 38.0f * DK_UNIT : 0.0f;
+            f32 hop = i == left - 1 ? 4.0f * t * (1.0f - t) * 38.0f : 0.0f;
 
             boulder->coords.x = from.x + (to->x - from.x) * t;
             boulder->coords.y = from.y + (to->y - from.y) * t + hop;
@@ -4568,14 +4568,14 @@ static void dk_happening(void) {
             boulder->omObj1->rot.x += 12.0f;
             for (p = 0; p < 4; p++) {
                 if ((mask & ~running & (1 << p)) &&
-                    HuVecDistance(&boulder->coords, &GwPlayer[p].player_obj->coords) < 310.0f * DK_UNIT) {
+                    HuVecDistance(&boulder->coords, &GwPlayer[p].player_obj->coords) < 310.0f) {
                     running |= 1 << p;
                     guest_voice(0x111, p); // MP1's cry as the boulder nears (its 0x45F, MP3's nearest)
                     MBPlayerVibrate(p, 3);
                     MBPlayerMotionSet(p, 1, 2);
                 }
             }
-            dk_run_step(running, 3.0f * DK_UNIT);
+            dk_run_step(running, 3.0f);
             HuPrcVSleep();
         }
         if (i == left - 1) {
@@ -4593,7 +4593,7 @@ static void dk_happening(void) {
     for (k = 0; k < 600; k++) {
         s32 busy = 0;
 
-        dk_run_step(mask, 3.0f * DK_UNIT);
+        dk_run_step(mask, 3.0f);
         for (p = 0; p < 4; p++) {
             busy |= dk_runner[p] >= 0 && dk_runner[p] < n - 1;
         }
@@ -4648,7 +4648,6 @@ static void dk_setup(GuestBoard* g) {
 // paying more than its toll (the toll then what was paid); and the swap (its ? spaces), Toad and Bowser trading islands,
 // which is the only way the star moves (MP1's: buying it leaves it where it is). MP1's as MP3 code on MP3's rules, their
 // text MP1's own. Its Koopa (a coin bonus at the start, GuestMp1Koopa), its Boo and Bowser's place are MP1's own. (YOSHI_ISLAND, its guest_read, is defined at MB1Ev_StarNextPos.)
-#define YTI_UNIT 5.0f
 // The star's place (0: the left island's, space 74; 1: the right's, 76), MP1's island state, which starts at 1: kept
 // flipped in boardData (cleared at the party's start; Chilly uses [0] to [3], Western Land [16], DK [17]).
 #define YTI_STAR ((GwSystem.boardData.bytes[14] & 1) ^ 1)
@@ -4686,10 +4685,10 @@ static void yti_mover(void) {
             }
             to = wl_space(yti_thwomp_at[t])->y + yti_thwomp_to[t];
             if (o->coords.y < to) {
-                o->coords.y = o->coords.y + 4.0f * YTI_UNIT < to ? o->coords.y + 4.0f * YTI_UNIT : to;
+                o->coords.y = o->coords.y + 4.0f < to ? o->coords.y + 4.0f : to;
                 busy = 1;
             } else if (o->coords.y > to) {
-                o->coords.y = o->coords.y - 8.0f * YTI_UNIT > to ? o->coords.y - 8.0f * YTI_UNIT : to;
+                o->coords.y = o->coords.y - 8.0f > to ? o->coords.y - 8.0f : to;
                 busy = 1;
             }
         }
@@ -4841,7 +4840,7 @@ static void YtiThwomp(void) {
         HuPrcSleep(30);
         wl_say(CHAR_THWOMP, 0x1B1);
         GwSystem.boardData.bytes[12 + t] = pay < YTI_TOLL_MAX ? pay : YTI_TOLL_MAX - 1;
-        yti_thwomp_to[t] = 60.0f * YTI_UNIT;
+        yti_thwomp_to[t] = 60.0f;
         yti_move_wait(1);
         MBMoveNextMasuSet(-1, yti_paths[t][1], 0);
     } else {
@@ -4925,7 +4924,7 @@ static void yti_happening(void) {
     }
     for (k = 1; k <= 90; k++) {
         f32 t = k / 90.0f;
-        f32 hop = 4.0f * t * (1.0f - t) * 150.0f * YTI_UNIT;
+        f32 hop = 4.0f * t * (1.0f - t) * 150.0f;
 
         if (toad != NULL) {
             toad->coords.x = toad_at.x + (toad_to->x - toad_at.x) * t;
@@ -5006,7 +5005,6 @@ static void yoshi_island_setup(GuestBoard* g) {
 // use [0] to [3], GUEST_SAVE_BYTE is 17, and Western Land's and DK's byte 16 is free here, as one guest board plays a
 // party.
 #define PEACH_CAKE 3
-#define PEACH_UNIT 5.0f
 #define PEACH_SPOTS 14
 #define PEACH_LOTTERY_AT 81
 #define PEACH_GOOMBA_AT 69
@@ -5059,9 +5057,9 @@ static void peach_spot_show(s32 spot) {
         peach_flower[spot] = o;
     }
     if (peach_plant[spot] == NULL && (o = dk_model(peach_plant_model[GwPlayer[owner].chr & 7], 0.8f)) != NULL) {
-        o->coords.x = pot->x + peach_plant_x[spot] * PEACH_UNIT;
+        o->coords.x = pot->x + peach_plant_x[spot];
         o->coords.y = pot->y;
-        o->coords.z = pot->z + 70.0f * PEACH_UNIT;
+        o->coords.z = pot->z + 70.0f;
         MBVecDirGet(wl_space(peach_spot_at[spot]), &o->coords, &o->rot);
         peach_plant[spot] = o;
     }
@@ -5189,11 +5187,11 @@ static void peach_happening(void) {
             to.x = home.x + (at->x - home.x) * 0.6f;
             to.y = home.y;
             to.z = home.z + (at->z - home.z) * 0.6f;
-            wl_jump(o, &to, 12, 20.0f * PEACH_UNIT);
+            wl_jump(o, &to, 12, 20.0f);
             MBPlayerVibrate(cur, 3);
             MBPlayerMotionSet(-1, 1, 2);
             HuPrcSleep(20);
-            wl_jump(o, &home, 12, 20.0f * PEACH_UNIT);
+            wl_jump(o, &home, 12, 20.0f);
             MBVecDirGet(wl_space(space), &o->coords, &o->rot);
             MBPlayerMotionSet(-1, -1, 2);
         }
@@ -5336,7 +5334,7 @@ static void PeachLottery(void) {
     shown = guest_model(won ? 0x82 : 0x81);
     if (shown != NULL) {
         HuVecCopy3F(&shown->coords, peach_goomba != NULL ? &peach_goomba->coords : wl_space(PEACH_GOOMBA_AT));
-        shown->coords.y += 60.0f * PEACH_UNIT;
+        shown->coords.y += 60.0f;
     }
     HuPrcSleep(30);
     wl_say(CHAR_GOOMBA, won ? 0x1AB : 0x1AC);
@@ -5372,7 +5370,6 @@ static void peach_setup(GuestBoard* g) {
 // bonus at the start) and Bowser's visit (his fare at his cannon) are hooks, not yet MP1's scenes as DK's are; its Boo and
 // its Chance Time and Bowser spaces are MP1's own (Bowser's fare's hook is trace 30).
 #define WARIO_CANYON 6 // its boards[] number (src/boards.cpp)
-#define WBC_UNIT 5.0f
 // bit 0, the cannons' targets (MP1's GwCommon 0x72: 0 as at the start, 1 swapped); bit 1, a cannon fired this party
 // (MP1's flag 0x4F, its first firing's longer order). Cleared at the party's start with the rest of boardData.
 #define WBC_STATE ((u8)GwSystem.boardData.bytes[16])
@@ -5508,10 +5505,10 @@ static void wbc_fly(s32 plateau, Object* carrier) {
     HuVecCopy3F(&wbc_from, &o->coords);
     wl_player_shown(cur, 1);
     for (k = 1; k <= 20; k++) {
-        o->coords.y = wbc_from.y + k * (carrier != NULL ? 4.0f : 12.0f) * WBC_UNIT;
+        o->coords.y = wbc_from.y + k * (carrier != NULL ? 4.0f : 12.0f);
         if (carrier != NULL) {
             HuVecCopy3F(&carrier->coords, &o->coords);
-            carrier->coords.y += 25.0f * WBC_UNIT;
+            carrier->coords.y += 25.0f;
         }
         HuPrcVSleep();
     }
@@ -5538,11 +5535,11 @@ static void wbc_fly(s32 plateau, Object* carrier) {
         f32 t = k / 25.0f;
 
         o->coords.x = to->x;
-        o->coords.y = to->y + (1.0f - t * t) * 150.0f * WBC_UNIT;
+        o->coords.y = to->y + (1.0f - t * t) * 150.0f;
         o->coords.z = to->z;
         if (carrier != NULL) {
             HuVecCopy3F(&carrier->coords, &o->coords);
-            carrier->coords.y += 25.0f * WBC_UNIT;
+            carrier->coords.y += 25.0f;
         }
         HuPrcVSleep();
     }
@@ -5550,7 +5547,7 @@ static void wbc_fly(s32 plateau, Object* carrier) {
     MBPlayerVibrate(cur, 3);
     if (carrier != NULL) {
         for (k = 1; k <= 20; k++) {
-            carrier->coords.y += 8.0f * WBC_UNIT;
+            carrier->coords.y += 8.0f;
             HuPrcVSleep();
         }
         HuVecCopy3F(&carrier->coords, &wbc_fly_guy_home);
@@ -5585,10 +5582,10 @@ static void WbcCannon(void) {
     wl_say(-1, (WBC_STATE & WBC_FIRED) ? 0x1CE : 0x1CC);
     GwSystem.boardData.bytes[16] = WBC_STATE | WBC_FIRED;
     mp1_sound_or(0xC4, WBC_JUMP_SOUND);
-    wl_jump(o, wl_space(wbc_load[c]), 15, 10.0f * WBC_UNIT);
+    wl_jump(o, wl_space(wbc_load[c]), 15, 10.0f);
     HuVecCopy3F(&in, wbc_barrel[c] != NULL ? &wbc_barrel[c]->coords : wl_space(wbc_barrel_at[c]));
     mp1_sound(0xC5);
-    wl_jump(o, &in, 15, 15.0f * WBC_UNIT);
+    wl_jump(o, &in, 15, 15.0f);
     mp1_sound(0xC2);
     wl_player_shown(cur, 0);
     HuPrcSleep(20);
@@ -5775,8 +5772,8 @@ static void WbcFlyGuy(void) {
             Vec above;
 
             HuVecCopy3F(&above, &me->player_obj->coords);
-            above.y += 25.0f * WBC_UNIT;
-            wl_jump(wbc_fly_guy, &above, 20, 10.0f * WBC_UNIT);
+            above.y += 25.0f;
+            wl_jump(wbc_fly_guy, &above, 20, 10.0f);
         }
         wbc_fly(WBC_BOWSER_PLATEAU, wbc_fly_guy);
         dk_turn_back();
@@ -5806,7 +5803,7 @@ static void WbcFlyGuy(void) {
     wl_say(-1, 0x1CA);
     if (wbc_fly_guy != NULL) {
         for (p = 1; p <= 20; p++) {
-            wbc_fly_guy->coords.y += 8.0f * WBC_UNIT;
+            wbc_fly_guy->coords.y += 8.0f;
             HuPrcVSleep();
         }
     }
@@ -5916,7 +5913,6 @@ static void wario_setup(GuestBoard* g) {
 // The doors are MP1's door state's low bit (MP1 counts the turnovers from 1), kept flipped in boardData's byte 16 so
 // the party's cleared byte is MP1's start: the red doors shut, the blue open.
 #define LUIGI_ENGINE 10 // its boards[] number (src/boards.cpp)
-#define LUIGI_UNIT 5.0f
 #define LUIGI_DOORS ((u8)GwSystem.boardData.bytes[16] & 1) // the colour shut: 0 red, 1 blue
 #define LUIGI_TURNED 2 // in the same byte: the doors have turned over this party (MP1's count of them past 1)
 #define LUIGI_DOOR_COUNT 11
@@ -6073,19 +6069,19 @@ static void LuigiPipe(void) {
     combined_board_trace(72, MBMasuCurGet(), cur, LUIGI_PIPE_OUT);
     mp1_sound_or(0xD4, 0xB2);
     for (k = 0; k < 20; k++) {
-        o->coords.y -= 2.0f * LUIGI_UNIT;
+        o->coords.y -= 2.0f;
         HuPrcVSleep();
     }
     wl_fade_out();
     o->coords.x = out->x;
-    o->coords.y = out->y - 40.0f * LUIGI_UNIT;
+    o->coords.y = out->y - 40.0f;
     o->coords.z = out->z;
     MBMoveMasuSet(cur, LUIGI_PIPE_PATH, 0);
     wl_camera_back();
     wl_fade_in();
     mp1_sound(0xD4);
     for (k = 0; k < 20; k++) {
-        o->coords.y += 2.0f * LUIGI_UNIT;
+        o->coords.y += 2.0f;
         HuPrcVSleep();
     }
     HuVecCopy3F(&o->coords, out);
@@ -6225,7 +6221,7 @@ static void luigi_happening(void) {
     mp1_sound_or(0xDF, 0xB2);
     guest_voice(0x111, cur); // MP1's cry as the steam takes the player (its 0x45E, 0x45F's other take: MP3's nearest)
     HuPrcSleep(10);
-    wl_jump(o, wl_space(to), 30, 60.0f * LUIGI_UNIT);
+    wl_jump(o, wl_space(to), 30, 60.0f);
     mp3_sound(0xAC);
     MBMoveMasuSet(cur, LUIGI_STEAM_PATH, i);
     MBPlayerPosFixSet(cur, 0);
@@ -6275,7 +6271,6 @@ static void luigi_setup(GuestBoard* g) {
 //
 // The eruption's state is boardData's byte 16, as MP1 keeps it (its boardWork[2] to [4]): the lander's turns left until
 // the spaces are blue again (bits 0-1), and the lander (bits 2-3). 0, the party's cleared byte, is none.
-#define MAGMA_UNIT 5.0f
 #define MAGMA_STATE ((u8)GwSystem.boardData.bytes[16])
 #define MAGMA_TURNS (MAGMA_STATE & 3)
 #define MAGMA_ERUPTER ((MAGMA_STATE >> 2) & 3)
@@ -6379,7 +6374,7 @@ static void magma_rocks(void) {
             }
             at = wl_space(MBMasuLinkMasuIdGet(MAGMA_ROCKS, j % n));
             o->coords.x = at->x;
-            o->coords.y = at->y + (MAGMA_ROCK_FALL - 1 - t) * 10.0f * MAGMA_UNIT;
+            o->coords.y = at->y + (MAGMA_ROCK_FALL - 1 - t) * 10.0f;
             o->coords.z = at->z;
             if (t == 0) {
                 MBModelDispOn(o);
@@ -6426,7 +6421,7 @@ static void magma_happening(void) {
         for (t = 1; t <= 20; t++) {
             f32 u = t / 20.0f;
 
-            magma_bowser->coords.y = base + 4.0f * u * (1.0f - u) * 30.0f * MAGMA_UNIT;
+            magma_bowser->coords.y = base + 4.0f * u * (1.0f - u) * 30.0f;
             HuPrcVSleep();
         }
         magma_bowser->coords.y = base;
@@ -6546,7 +6541,6 @@ static void magma_setup(GuestBoard* g) {
 // below them, knocked back to the start. MP2's as MP3 code on MP3's rules, their text MP2's own. Its gates are
 // BoardEntry's (src/boards.cpp), as Western Land's.
 #define PIRATE_LAND 5 // its boards[] number (src/boards.cpp)
-#define PL_UNIT 5.0f
 #define PL_TOLL(t) ((u8)GwSystem.boardData.bytes[12 + (t)]) // each Thwomp's toll, MP2's 800F8CE4[t]: 0 at the start
 #define PL_TOLL_MAX 254                                      // a byte's: MP2's own stops at 999
 #define PL_THWOMP_SPEAKER 0x18
@@ -6799,11 +6793,11 @@ static void pl_sushi_rise(s32 up) {
             HuVecCopy3F(&pl_mask->coords, &pl_sushi->coords);
             MBModelDispOn(pl_mask);
         }
-        pl_sushi->coords.y -= 25.0f * PL_UNIT;
+        pl_sushi->coords.y -= 25.0f;
         MBModelDispOn(pl_sushi);
     }
     for (k = 0; k < 25; k++) {
-        pl_sushi->coords.y += (up ? 1.0f : -1.0f) * PL_UNIT;
+        pl_sushi->coords.y += (up ? 1.0f : -1.0f);
         HuPrcVSleep();
     }
     if (!up) {
@@ -6834,7 +6828,7 @@ static void pl_ride(s32 ride) {
         return;
     }
     dk_turn_to(pl_ride_shore[ride][0]);
-    wl_jump(o, wl_space(pl_ride_shore[ride][0]), 20, 15.0f * PL_UNIT);
+    wl_jump(o, wl_space(pl_ride_shore[ride][0]), 20, 15.0f);
     HuVecCopy3F(&pl_sushi->coords, wl_space(pl_ride_sea[ride][0]));
     MBVecDirGet(wl_space(pl_ride_sea[ride][1]), &pl_sushi->coords, &pl_sushi->rot);
     pl_sushi_rise(1);
@@ -6845,15 +6839,15 @@ static void pl_ride(s32 ride) {
         HuPrcSleep(30);
     }
     to.x = pl_sushi->coords.x;
-    to.y = pl_sushi->coords.y + 10.0f * PL_UNIT;
+    to.y = pl_sushi->coords.y + 10.0f;
     to.z = pl_sushi->coords.z;
     guest_voice(0x42, cur);
-    wl_jump(o, &to, 20, 15.0f * PL_UNIT);
+    wl_jump(o, &to, 20, 15.0f);
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(&pl_sushi->coords);
     HuVecCopy3F(&from, &pl_sushi->coords);
     HuVecCopy3F(&to, wl_space(pl_ride_sea[ride][1]));
-    steps = (s32)(HuVecDistance(&to, &from) / (3.0f * PL_UNIT));
+    steps = (s32)(HuVecDistance(&to, &from) / 3.0f);
     steps = steps < 1 ? 1 : steps;
     for (k = 1; k <= steps; k++) {
         f32 t = (f32)k / steps;
@@ -6865,15 +6859,15 @@ static void pl_ride(s32 ride) {
             HuVecCopy3F(&pl_mask->coords, &pl_sushi->coords);
         }
         o->coords.x = pl_sushi->coords.x;
-        o->coords.y = pl_sushi->coords.y + 10.0f * PL_UNIT;
+        o->coords.y = pl_sushi->coords.y + 10.0f;
         o->coords.z = pl_sushi->coords.z;
         HuVecCopy3F(&o->rot, &pl_sushi->rot);
         HuPrcVSleep();
     }
     guest_voice(0x42, cur);
-    wl_jump(o, wl_space(pl_ride_shore[ride][1]), 20, 15.0f * PL_UNIT);
+    wl_jump(o, wl_space(pl_ride_shore[ride][1]), 20, 15.0f);
     pl_sushi_rise(0);
-    wl_jump(o, wl_space(pl_ride_to[ride]), 20, 15.0f * PL_UNIT);
+    wl_jump(o, wl_space(pl_ride_to[ride]), 20, 15.0f);
     if (space_place(pl_ride_to[ride], &link, &at)) {
         MBMoveMasuSet(cur, link, at);
     }
@@ -6928,9 +6922,9 @@ static void pl_cannon(s32 c) {
         guest_sound(0x3AA);
         if (pl_ball != NULL) {
             HuVecCopy3F(&pl_ball->coords, gun);
-            pl_ball->coords.y += 20.0f * PL_UNIT;
+            pl_ball->coords.y += 20.0f;
             MBModelDispOn(pl_ball);
-            wl_jump(pl_ball, wl_space(space), 40, 80.0f * PL_UNIT);
+            wl_jump(pl_ball, wl_space(space), 40, 80.0f);
             MBModelDispOff(pl_ball);
         }
         guest_sound(0x3AB);
@@ -7125,8 +7119,7 @@ static void sl_exit(void) {
 }
 
 // The beam's length each frame: from the gun to its tip (its coords), MP2's 8010E9D0, its model 6 wide and a sixth of
-// the distance long. The beam's numbers are MP2's as they are: MP2 places its spaces as we do (five times their file's
-// coordinates, at the board's scale: its 8005485C), so its distances need no PL_UNIT.
+// the distance long.
 static void sl_beam_stretch(void) {
     while (1) {
         if (sl_beam != NULL) {
@@ -7430,7 +7423,7 @@ static void sl_police(s32 t) {
     const s16* road = sl_roads[r];
     Object* car = sl_car[SL_TRAP(t)];
     Object* chaser = SL_TRAP(t) ? sl_snifit[t] : NULL;
-    f32 speed = (SL_TRAP(t) ? 3.0f : 2.5f) * PL_UNIT;
+    f32 speed = (SL_TRAP(t) ? 3.0f : 2.5f);
     s8 seat[4] = { -1, -1, -1, -1 };
     s32 riders = 0;
     u32 mask = 0;
@@ -7473,9 +7466,9 @@ static void sl_police(s32 t) {
                 if (seat[p] < 0) {
                     continue;
                 }
-                o->coords.x = car->coords.x + sl_ride_x[seat[p]] * PL_UNIT;
+                o->coords.x = car->coords.x + sl_ride_x[seat[p]];
                 o->coords.y = car->coords.y;
-                o->coords.z = car->coords.z + sl_ride_x[seat[p]] * PL_UNIT;
+                o->coords.z = car->coords.z + sl_ride_x[seat[p]];
                 HuVecCopy3F(&o->rot, &car->rot);
             }
             if (chaser != NULL && j > SL_CHASE_STEP) {
@@ -7641,7 +7634,7 @@ static void space_land_setup(GuestBoard* g) {
     if ((sl_count = guest_model(0x87)) != NULL) {
         sl_count->flags |= 2;
         HuVecCopy3F(&sl_count->coords, wl_space(SL_HUB));
-        sl_count->coords.y = -5.0f * PL_UNIT;
+        sl_count->coords.y = -5.0f;
         sl_count->scale.x = sl_count->scale.y = sl_count->scale.z = 0.6f;
         if ((sl_count_data = guest_file(g->fs, 0xA, 0x1E8)) != NULL) {
             sl_count_anim = HmfAnimCreate(HmfModelData[sl_count->omObj1->model[0]].hmf, sl_count_data, 0,
@@ -7691,8 +7684,8 @@ static const s16 ml_relic[2] = { 103, 109 };
 static const s16 ml_relic_pad[2] = { 89, 88 };
 
 // The event models are MP2's, drawn at its size: MP3 draws a board model at a tenth of its scale as MP2 does, so an
-// offset from a player (the cloud's height, the beam's drop, a ride into it) is MP2's own; a distance on the board is
-// WL_UNIT times it.
+// offset from a player (the cloud's height, the beam's drop, a ride into it) is MP2's own, as is a distance on the
+// board (Western Land's, above).
 static Object* ml_cloud[4]; // the curse over each cursed player (MP2's 0x8A)
 static Object* ml_ufo;      // the UFO's shadow (0x89, MP2's ufo_kage: MP2 never shows the saucer itself)
 static Object* ml_beam;     // its beam (0x8B)
@@ -8072,8 +8065,8 @@ static void MlUfo(void) {
         HuPrcSleep(30);
         // In from beside the player, over them.
         HuVecCopy3F(&ml_ufo->coords, &me->coords);
-        ml_ufo->coords.x += 100.0f * WL_UNIT;
-        ml_ufo->coords.z -= 100.0f * WL_UNIT;
+        ml_ufo->coords.x += 100.0f;
+        ml_ufo->coords.z -= 100.0f;
         MBModelDispOn(ml_ufo);
         HuVecCopy3F(&at, &me->coords);
         HuVecCopy3F(&from, &me->coords);
@@ -8095,7 +8088,7 @@ static void MlUfo(void) {
         if (space_place(to, &link, &at_link)) {
             // Away to the other relic's pad (or the far corner), the camera after it.
             Vec* land = wl_space(fail ? ML_FAR_CORNER : ml_relic_pad[r ^ 1]);
-            s32 frames = (s32)(HuVecDistance(land, &ml_ufo->coords) / (6.0f * WL_UNIT));
+            s32 frames = (s32)(HuVecDistance(land, &ml_ufo->coords) / 6.0f);
 
             MBCameraFocusModeSet(4);
             MBCameraFocusVecSet(&ml_ufo->coords);
@@ -8396,7 +8389,7 @@ static void hl_mover(void) {
                 }
                 d = HuVecDistance(to, &o->coords);
                 if (d > 0.5f) {
-                    f32 step = 2.0f * WL_UNIT;
+                    f32 step = 2.0f;
 
                     MBVecDirGet(to, &o->coords, &o->rot);
                     if (step > d) {
@@ -8659,16 +8652,16 @@ static void HlMrI(void) {
         guest_sound(0x3E1); // MP2's lift-off
         // Up, over each space of his way in turn, and down onto the other side.
         HuVecCopy3F(&to, &me->coords);
-        to.y += 60.0f * WL_UNIT;
+        to.y += 60.0f;
         sl_walk(me, &to, 20);
         for (i = 1; i < count; i++) {
             Vec* over = wl_space(hl_mri_route[n ? count - 1 - i : i]);
             s32 frames;
 
             to.x = over->x;
-            to.y = over->y + 60.0f * WL_UNIT;
+            to.y = over->y + 60.0f;
             to.z = over->z;
-            frames = (s32)(HuVecDistance(&to, &me->coords) / (8.0f * WL_UNIT));
+            frames = (s32)(HuVecDistance(&to, &me->coords) / 8.0f);
             sl_walk(me, &to, frames < 4 ? 4 : frames);
         }
         sl_walk(me, wl_space(hl_mri_land[n]), 20);
@@ -8951,7 +8944,6 @@ static void horror_land_setup(GuestBoard* g) {
 // Bowser at the top (MP1's overlay 0x57, mp1_bowser_visit) are MP1's own. Toad is the star's guide MP3 puts at his stand
 // (MB1_StarGuideCreate's), hidden while Bowser is there.
 #define MARIO_CASTLE 12 // its boards[] number (src/boards.cpp)
-#define MRC_UNIT 5.0f
 // Who is at the top: 1 Bowser, MP1's GwCommon 0x54, which starts at 0 (Toad). Kept in boardData (cleared at the
 // party's start; Chilly uses [0] to [3], Western Land [16], DK [17]).
 #define MRC_BOWSER (GwSystem.boardData.bytes[14] & 1)
@@ -9076,18 +9068,18 @@ static void mrc_ride_down(void) {
     HuVecCopy3F(&from, &o->coords);
     if (mrc_lakitu != NULL) {
         HuVecCopy3F(&mrc_lakitu->coords, &from);
-        mrc_lakitu->coords.y += 120.0f * MRC_UNIT;
+        mrc_lakitu->coords.y += 120.0f;
         MBModelDispOn(mrc_lakitu);
         HuVecCopy3F(&above, &from);
-        above.y += 25.0f * MRC_UNIT;
+        above.y += 25.0f;
         wl_jump(mrc_lakitu, &above, 25, 0.0f);
     }
     mp1_sound_or(0xE5, MRC_JUMP_SOUND);
     for (k = 1; k <= 20; k++) {
-        o->coords.y = from.y + k * 4.0f * MRC_UNIT;
+        o->coords.y = from.y + k * 4.0f;
         if (mrc_lakitu != NULL) {
             HuVecCopy3F(&mrc_lakitu->coords, &o->coords);
-            mrc_lakitu->coords.y += 25.0f * MRC_UNIT;
+            mrc_lakitu->coords.y += 25.0f;
         }
         HuPrcVSleep();
     }
@@ -9104,18 +9096,18 @@ static void mrc_ride_down(void) {
         f32 t = k / 40.0f;
 
         o->coords.x = to->x;
-        o->coords.y = to->y + (1.0f - t) * 150.0f * MRC_UNIT;
+        o->coords.y = to->y + (1.0f - t) * 150.0f;
         o->coords.z = to->z;
         if (mrc_lakitu != NULL) {
             HuVecCopy3F(&mrc_lakitu->coords, &o->coords);
-            mrc_lakitu->coords.y += 25.0f * MRC_UNIT;
+            mrc_lakitu->coords.y += 25.0f;
         }
         HuPrcVSleep();
     }
     HuAudFXPlay(MRC_LAND_SOUND);
     if (mrc_lakitu != NULL) {
         for (k = 1; k <= 20; k++) {
-            mrc_lakitu->coords.y += 8.0f * MRC_UNIT;
+            mrc_lakitu->coords.y += 8.0f;
             HuPrcVSleep();
         }
         MBModelDispOff(mrc_lakitu);
@@ -9142,7 +9134,7 @@ static void MrcTop(void) {
     }
     combined_board_trace(75, MBMasuCurGet(), bowser, GwPlayer[cur].coin);
     HuAudFXPlay(MRC_JUMP_SOUND);
-    wl_jump(o, foot, 12, 10.0f * MRC_UNIT);
+    wl_jump(o, foot, 12, 10.0f);
     HuPrcSleep(10);
     HuVecCopy3F(&from, &o->coords);
     for (k = 1; k <= MRC_LIFT_FRAMES; k++) {
@@ -10007,7 +9999,7 @@ static void bl_walk(const s16* to, s32 n) {
     for (i = 0; i < n && to[i] >= 0; i++) {
         Vec* v = wl_space(to[i]);
 
-        sl_walk(me, v, (s32)(HuVecDistance(v, &me->coords) / (2.0f * WL_UNIT)) + 1);
+        sl_walk(me, v, (s32)(HuVecDistance(v, &me->coords) / 2.0f) + 1);
         last = to[i];
     }
     MBPlayerMotionSet(-1, 0, 2);
@@ -10086,10 +10078,10 @@ static void bl_warp(s32 from, s32 pipe) {
     wl_say(-1, 0x356);
     mask = bl_pipe_mask(pipe);
     HuVecCopy3F(&up, wl_space(bl_pipe_at[pipe]));
-    up.y += (20 + 5 * bl_pipe_kind[pipe]) * WL_UNIT;
+    up.y += (20 + 5 * bl_pipe_kind[pipe]);
     MBPlayerMotionSet(-1, 2, 0);
     guest_voice(0x42, cur);
-    wl_jump(me, &up, 20, 15.0f * WL_UNIT);
+    wl_jump(me, &up, 20, 15.0f);
     MBPlayerMotionSet(-1, -1, 2);
     guest_sound(0x408);
     bl_pipe_slide(me, 0.0f);
@@ -10103,7 +10095,7 @@ static void bl_warp(s32 from, s32 pipe) {
     mask = bl_pipe_mask(to);
     HuVecCopy3F(&me->coords, wl_space(bl_pipe_at[to]));
     HuVecCopy3F(&up, &me->coords);
-    up.y += (20 + 5 * bl_pipe_kind[to]) * WL_UNIT;
+    up.y += (20 + 5 * bl_pipe_kind[to]);
     me->coords.y = 0.0f;
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(wl_space(bl_pipe_at[to]));
@@ -10118,7 +10110,7 @@ static void bl_warp(s32 from, s32 pipe) {
     }
     MBPlayerMotionSet(-1, 2, 0);
     guest_voice(0x42, cur);
-    wl_jump(me, wl_space(bl_warp_to[to]), 20, 15.0f * WL_UNIT);
+    wl_jump(me, wl_space(bl_warp_to[to]), 20, 15.0f);
     MBPlayerMotionSet(-1, -1, 2);
     MBPlayerPosFixSet(cur, 0);
     wl_camera_back();
@@ -10419,10 +10411,10 @@ static void bl_parade(void) {
     MBCameraFocusVecSet(model[0] != NULL ? &model[0]->coords : wl_space(bl_route[0]));
     MBCameraPos3DSet(model[0] != NULL ? &model[0]->coords : wl_space(bl_route[0]));
     n = 0;
-    while (d < total + 6 * BL_GAP * WL_UNIT) {
-        d += 2.0f * WL_UNIT;
+    while (d < total + 6 * BL_GAP) {
+        d += 2.0f;
         for (i = 0; i < 7; i++) {
-            f32 back = d - i * BL_GAP * WL_UNIT;
+            f32 back = d - i * BL_GAP;
 
             if (model[i] == NULL) {
                 continue;
@@ -10463,9 +10455,9 @@ static void bl_parade(void) {
             Object* me = GwPlayer[riders[i]].player_obj;
 
             if (d <= total && model[0] != NULL) {
-                me->coords.x = model[0]->coords.x + bl_drop_off[i][0] * WL_UNIT;
-                me->coords.y = model[0]->coords.y + 10.0f * WL_UNIT;
-                me->coords.z = model[0]->coords.z + bl_drop_off[i][1] * WL_UNIT;
+                me->coords.x = model[0]->coords.x + bl_drop_off[i][0];
+                me->coords.y = model[0]->coords.y + 10.0f;
+                me->coords.z = model[0]->coords.z + bl_drop_off[i][1];
             }
         }
         HuPrcVSleep();
@@ -10491,8 +10483,8 @@ static void bl_parade(void) {
             MBMoveMasuSet(p, link, idx);
         }
         MBPlayerPosFixSet(p, 0);
-        GwPlayer[p].player_obj->coords.x = wl_space(drop)->x + bl_drop_off[i][0] * WL_UNIT;
-        GwPlayer[p].player_obj->coords.z = wl_space(drop)->z + bl_drop_off[i][1] * WL_UNIT;
+        GwPlayer[p].player_obj->coords.x = wl_space(drop)->x + bl_drop_off[i][0];
+        GwPlayer[p].player_obj->coords.z = wl_space(drop)->z + bl_drop_off[i][1];
     }
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(wl_space(BL_DROP));
@@ -10564,9 +10556,9 @@ static void bowser_land_setup(GuestBoard* g) {
 
         for (i = 0; i < 5; i++) {
             if ((bl_pile[b][i] = guest_model(0x6C)) != NULL) {
-                bl_pile[b][i]->coords.x = at->x + bl_pile_off[i][0] * WL_UNIT;
-                bl_pile[b][i]->coords.y = at->y + bl_pile_off[i][1] * WL_UNIT;
-                bl_pile[b][i]->coords.z = at->z + bl_pile_off[i][2] * WL_UNIT;
+                bl_pile[b][i]->coords.x = at->x + bl_pile_off[i][0];
+                bl_pile[b][i]->coords.y = at->y + bl_pile_off[i][1];
+                bl_pile[b][i]->coords.z = at->z + bl_pile_off[i][2];
             }
         }
     }

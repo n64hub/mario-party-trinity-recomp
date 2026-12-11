@@ -92,10 +92,10 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 ## What the patch does with it
 
 - **Spaces.** `MBMasuCreate` reads the guest's board file in place of the host's. Space types MP3 hasn't become blank
-  ones (`guest_space_types`). MP3 places spaces at five times their file's coordinates and MP2 and MP1 at once, so a
-  guest's distances are multiplied by five on a guest board (`WL_UNIT`, `DK_UNIT`). For MP2 that is in doubt: its own
-  loader (8005485C) multiplies by five too, and Space Land's beam came right only with MP2's distances as they are
-  (`sl_beam_move`). MP1's board file has a longer
+  ones (`guest_space_types`). MP3 places spaces at five times their file's coordinates and the board's scale
+  (`MBBackMdlScaleGet`: 0.1 on MP3's and MP2's boards, 1.0 on MP1's), and so do the guests: MP2's loader (8005485C)
+  at five times and its board's scale, MP1's (`LoadBoardSpaces`) at five times on a board drawn at 1.0. So a guest
+  board's events use their game's distances and speeds as they are. MP1's board file has a longer
   header, made MP3's, and space types of its own: its Mini-Game spaces are MP3's Item spaces (where MP1's 1-player
   minigames play), and its Mushroom spaces ? spaces that give MP3's Mushroom or Poison Mushroom item
   (`guest_mushroom`), not counted for the ? space star; MP3's message for an item handed over calls it a very rare item,
@@ -624,7 +624,7 @@ Boo and duel are MP2's as on Western Land. Its two gates (spaces 107 and 110) ta
   (space 72), with the alien's line for each.
 
 The curse's figure, the shadow and the beam are MP2's models at MP2's size, at MP2's offsets from the player (MP3 draws
-a board model at a tenth of its scale, as MP2 does); a distance on the board is five times MP2's, as the spaces' are.
+a board model at a tenth of its scale, as MP2 does); a distance on the board is MP2's too, as the spaces' are.
 
 ### Horror Land
 
