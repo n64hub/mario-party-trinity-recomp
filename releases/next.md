@@ -1,0 +1,1 @@
+- In Mario Party's minigames, Daisy's and Waluigi's names are theirs where a minigame draws names as pictures (Bash 'n' Cash's, Grab Bag's, Crane Game's and Piranha's Pursuit's corners) and in Face Lift, where they said the character they stand in for.
