@@ -1,0 +1,1 @@
+- In Mario Party's scenes and minigames, Waluigi and Daisy move as themselves: Luigi's and Peach's motions no longer land on the wrong joints, so Waluigi no longer folds into a ball in Mario Party's Chance Time.
