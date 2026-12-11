@@ -1569,7 +1569,6 @@ static s32 shop_lines_on;
 extern DecisionTreeNonLeafNode D_8011E058_ChillyWaters; // the Koopa Kard's yes/no
 extern const char D_8011F8D4_ChillyWaters[];            // "%d"
 void func_80112FA8_ChillyWaters(void);                  // the Koopa Kard: the bank's coins to the player
-void func_80109EF8_ChillyWaters(void);                  // the event's end
 void func_800EC6A8_shared_board(void);
 void MB1_BankCoinHide(void);
 s32 MB1Ev_YesNoChoiceGet(DecisionTreeNonLeafNode* arg0, s32 arg1);
@@ -1696,8 +1695,8 @@ static void mp2_bank_event(void) {
     } else {
         MBDlgWinExec(2, 0x1204);
     }
+    // MB1Ev_BankMasu ends with Chilly's own turn of a reversed walk at its space 0x17 (func_80109EF8): not a guest's.
     combined_board_trace(39, cur, masu, GwSystem.bank_coins);
-    func_80109EF8_ChillyWaters();
 }
 
 static void GuestBank(void) {
