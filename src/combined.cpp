@@ -2712,15 +2712,53 @@ namespace {
             uint16_t high, low;  // MP3's files for MP1's 0x9E and 0x9F
             const char* head;    // their models' head's name (guest_dirs::slot_dirs)
             uint16_t box;        // MP3's status box of theirs, in MP3_BOXES
+            std::vector<uint8_t> joints; // MP3's joint of each joint MP1's motions name (remap_motions)
             std::vector<uint8_t> high_bytes, low_bytes, box_bytes;
             uint32_t dirs[SLOTS]{}; // the made-up dir of each slot, from MP1's file system's start; 0 none
             uint32_t face = 0;   // their face's file (FACE_DIR << 16 | file); 0 none
         };
         // MP3's models: Waluigi's 0xA0 high, 0xA2 low; Daisy's 0 high, 3 low (her 1 and 2 are medium ones).
         Guest guests[] = {
-            { "Waluigi", 6, 2, 8, 0xA0, 0xA2, "c001_000-atama_2", 0x10D },
-            { "Daisy", 7, 6, 9, 0x00, 0x03, "C002_000b-bmerge10_1", 0x10E },
+            { "Waluigi", 6, 2, 8, 0xA0, 0xA2, "c001_000-atama_2", 0x10D, { 0, 12, 9, 10, 11, 6, 7, 8, 3, 4, 5, 1, 2 } },
+            { "Daisy", 7, 6, 9, 0x00, 0x03, "C002_000b-bmerge10_1", 0x10E,
+                { 0, 13, 14, 15, 10, 11, 12, 8, 9, 5, 6, 7, 2, 3, 4, 1 } },
         };
+
+        // A motion (MTNX) names each track's joint by number: the joint is the model's Nth group object, in its OBJ1's
+        // order. MP1's models list the skeleton depth first, children in order; MP3's list it depth first, children
+        // reversed (high and low models alike, the same names). So Luigi's motions on MP3's Waluigi, and Peach's on
+        // MP3's Daisy, would drive the wrong joints: in MP1's Chance Time Waluigi's head would take his hand's pitch
+        // and he folds into a ball. Waluigi's joints (MP1 order: root, head, left leg, shin, foot, right leg, shin,
+        // foot, left arm, hand, item hook, right arm, hand), Daisy's (cone7_1, bmerge10, cone7_2, cone7_3, bmerge13,
+        // bmerge14, item_hook, bmerge15, bmerge16, cyl1_1, cyl1_5, octa2_1, cyl1_2_1, cyl2, octa3_1, skirt) as MP3's
+        // models number them. Every motion of the dir copied at `at` (MP1's are stored uncompressed: a file's size,
+        // compression 0, its data) gets its tracks' joints so; a track is 16 bytes, its joint the byte at +9 after
+        // 0x80. A motion not so is left. The count rewritten.
+        int remap_motions(std::vector<uint8_t>& rom, size_t at, const std::vector<uint8_t>& joints) {
+            int done = 0;
+            for (uint32_t f = 0; f < DIR_FILES; f++) {
+                const size_t file = at + be32(rom, at + 4 + 4 * f), data = file + 8;
+                if (f == HIGH || f == LOW || data + 0x18 > rom.size() || be32(rom, file + 4) != 0
+                    || be32(rom, data) != 0x4D544E58) { // "MTNX"
+                    continue;
+                }
+                const uint32_t size = be32(rom, file), tracks = rom_u16(rom, data + 8);
+                bool ok = data + size <= rom.size() && 0x18 + 4 * (size_t)tracks <= size;
+                for (uint32_t t = 0; ok && t < tracks; t++) {
+                    const uint32_t track = be32(rom, data + 0x18 + 4 * t);
+                    ok = track + 16 <= size && rom[data + track + 8] == 0x80 && rom[data + track + 9] < joints.size();
+                }
+                if (!ok) {
+                    continue;
+                }
+                for (uint32_t t = 0; t < tracks; t++) {
+                    uint8_t& joint = rom[data + be32(rom, data + 0x18 + 4 * t) + 9];
+                    joint = joints[joint];
+                }
+                done++;
+            }
+            return done;
+        }
 
         // On MP3's thread, MP3's ROM in place: their models and status boxes, decoded.
         void take_mp3_files() {
@@ -2936,6 +2974,7 @@ namespace {
                 rom.resize(tables + SLOTS * ((4 + 4 * DIR_FILES + 15) & ~15u));
                 const size_t at = rom.size();
                 rom.insert(rom.end(), copy.begin(), copy.end());
+                const int motions = remap_motions(rom, at, g.joints);
                 const std::vector<std::pair<uint32_t, const std::vector<uint8_t>*>> models = { { HIGH, &g.high_bytes },
                     { LOW, &g.low_bytes } };
                 for (const auto& [file, bytes] : models) {
@@ -2947,8 +2986,8 @@ namespace {
                     body);
                 g.high_bytes.clear();
                 g.low_bytes.clear();
-                fprintf(stderr, "[combined] MP1: %s's dirs at ROM 0x%zX, 0x%zX bytes\n", g.name, tables,
-                    rom.size() - tables);
+                fprintf(stderr, "[combined] MP1: %s's dirs at ROM 0x%zX, 0x%zX bytes, %d motions on MP3's joints\n",
+                    g.name, tables, rom.size() - tables, motions);
             }
         }
 

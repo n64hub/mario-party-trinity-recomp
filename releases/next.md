@@ -1,4 +1,5 @@
 - On Mario's Rainbow Castle, Lakitu's ride down closes and opens with Mario Party's round iris, and Toad's and Bowser's swap with its star, question mark and Bowser's face, as in Mario Party, in place of black stripes across the screen.
 - A wipe through a shape (Lakitu's iris, the Bowser Land parade's Bowser face) covers a wide window to its edges, no longer cut off at the screen's old 4:3 edge for a frame (Mario Party 3's recomp v0.2.53).
 - In a wide window, a Mario Party board's opening scenes fill the screen, where they kept to the middle 4:3 with black at the sides (Mario Party's recomp v0.2.79).
+- In Mario Party's scenes and minigames, Waluigi and Daisy move as themselves: Luigi's and Peach's motions no longer land on the wrong joints, so Waluigi no longer folds into a ball in Mario Party's Chance Time.
 - In Mario Party's minigames, Daisy's and Waluigi's names are theirs where a minigame draws names as pictures (Bash 'n' Cash's, Grab Bag's, Crane Game's and Piranha's Pursuit's corners) and in Face Lift, where they said the character they stand in for.

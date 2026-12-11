@@ -8952,7 +8952,6 @@ static void mrc_swap(s32 shown) {
     HuPrcSleep(30);
 }
 
-
 // Lakitu's ride down from the top to the start, the player under him, and the walk on from there (path 8).
 static void mrc_ride_down(void) {
     s32 cur = GwSystem.current_player_index;
