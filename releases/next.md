@@ -1,0 +1,1 @@
+- On a guest board, going to one of its game's own scenes and coming back (Chance Time, Bowser, Boo, Koopa, a planting, a Star) wipes through that game's own shape, such as Bowser's face, a circle or a star, as in Mario Party and Mario Party 2, in place of black stripes across the screen.

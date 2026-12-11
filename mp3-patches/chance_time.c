@@ -5,10 +5,10 @@
 // Boo, the Event Block's Koopa and Bowser, Koopa at the start and Bowser's visits, are played in MP1 the same way
 // (combined_mp1_play). So is a guest board's party opening, its own game's (combined_guest_opening).
 //
-// MP3's screen fades out, src/combined.cpp plays the scene in MP2 as it plays MP2's minigames (MP3's players, coins and
-// Stars in, the one who landed as the one on the space), and what it moved comes back as each player's change of coins
-// and Stars, given or taken here by MP3's own rules: coins by MBPlayerCoinAdd (0 to 999, the coin record), Stars 0 to
-// 99. The status boxes read both from GwPlayer each frame.
+// MP3's screen closes with the guest's own wipe for the scene, src/combined.cpp plays the scene in MP2 as it plays MP2's
+// minigames (MP3's players, coins and Stars in, the one who landed as the one on the space), and what it moved comes
+// back as each player's change of coins and Stars, given or taken here by MP3's own rules: coins by MBPlayerCoinAdd (0
+// to 999, the coin record), Stars 0 to 99. The status boxes read both from GwPlayer each frame.
 
 #include "patches.h"
 #include "game/board.h"
@@ -41,16 +41,66 @@ __asm__(".globl combined_bowser_space\n combined_bowser_space = 0x8F000F60\n");
 s32 combined_mp1_scene(s32 scene, s32 player, s16* changes, s32 turns);
 __asm__(".globl combined_mp1_scene\n combined_mp1_scene = 0x8F000F64\n");
 
+// The wipe a guest's board closes with for a scene and opens with after it, as its own game's: a 64x64 mask among that
+// game's pictures, drawn by MP3's shape wipe (mp3-patches/boards.c). MP1's wipe type n is its data 0/(43 + n), MP2's
+// 0/(20 + n). MP1 picks one per scene (its func_800587EC's last argument) and opens its board again with the type last
+// used, the scene's own as it ends; so does MP2. All take 16 frames but the map's, 8.
+void guest_wipe(s32 pic, s32 out, s32 frames);
+#define MP1_WIPE(type) (43 + (type))
+#define MP2_WIPE(type) (20 + (type))
+#define WIPE_FRAMES 16
+#define MP1_MAP_WIPE 6
+#define WIPE_MAP_FRAMES 8
+#define MP1_SCENE_MAP 0x1000 // combined_mp1_scene's: the scene was left for the map
+
+// The type of both games' wipes for a scene (guest_scene_play's numbers), out to it or back from it.
+static s32 scene_wipe_type(s32 scene, s32 out, s32 bowser) {
+    switch (scene) {
+        case 0: // MP2's Chance Time, or Bowser's
+            return bowser ? 3 : 5;
+        case 0x101: // MP1's Chance Time
+            return 5;
+        case 0x160: // Koopa on the Event Block
+        case 0x15F: // Koopa at the start
+        case 0x165: // Boo
+        case 0x159: // Bowser's Magma Mountain's roulettes
+        case 0x15A:
+            return 1;
+        case 0x15E: // Eternal Star's star keeper
+            return 2;
+        case 0x15C: // Eternal Star's happening
+            return 4;
+        case 0x14A: // Peach's Birthday Cake's planting and its plant's robbing: a ? space's out, the circle back
+        case 0x14C:
+            return out ? 4 : 1;
+        default: // Bowser's face: MP2's Bowser space (1), and MP1's, his Event Block and his visits
+            return 3;
+    }
+}
+
+// That wipe, out to the scene or back from it; the map's where the scene is left for the map or asked for again after it.
+static void scene_wipe(s32 scene, s32 out, s32 bowser, s32 map) {
+    s32 type = scene_wipe_type(scene, out, bowser);
+
+    if (map) {
+        guest_wipe(MP1_WIPE(MP1_MAP_WIPE), out, WIPE_MAP_FRAMES);
+    } else {
+        guest_wipe(scene & 0x100 ? MP1_WIPE(type) : MP2_WIPE(type), out, WIPE_FRAMES);
+    }
+}
+
 // MP2's Chance Time (scene 0) or Bowser space (1), or MP1's scene overlay (scene 0x100 | it), for player holder,
 // Bowser's Chance Time if bowser (for MP1's, the times the start was passed), from a board process: what the native
 // returned, 0 if it was not played, and nothing changed.
 static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
+    // The scene before was left for the map: its caller has shown it and asks for the same scene again. MP1 opens and
+    // closes its map with a wipe of its own.
+    static s32 from_map = 0;
     s16 changes[8];
     s32 played;
     s32 i, stars;
 
-    WipeCreateOut(0, 0x10);
-    HuPrcSleep(0x11);
+    scene_wipe(scene, 1, bowser, from_map);
     if (scene & 0x100) {
         played = combined_mp1_scene(scene & 0xFF, holder, changes,
                                     (bowser << 16) | (GwSystem.current_turn << 8) | GwSystem.total_turns);
@@ -64,8 +114,8 @@ static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
             GwPlayer[i].star = stars < 0 ? 0 : stars > 99 ? 99 : stars;
         }
     }
-    WipeCreateIn(0, 0x10);
-    HuPrcSleep(0x11);
+    from_map = (scene & 0x100) && (played & MP1_SCENE_MAP);
+    scene_wipe(scene, 0, bowser, from_map);
     return played;
 }
 

@@ -8887,7 +8887,7 @@ static void mrc_stand_set(void) {
     }
 }
 
-static void guest_wipe(s32 pic, s32 out, s32 frames);
+void guest_wipe(s32 pic, s32 out, s32 frames);
 
 // MP1's wipes here are irises through its 64x64 masks (its fade types 1 to 4, pictures 0/44 to 0/47), drawn by MP3's
 // shape wipe (guest_wipe); wl_fade_out/in's MP3 stripes tore these frames into black bands. Lakitu's ride (800F7774)
@@ -10160,7 +10160,8 @@ RECOMP_PATCH void* func_800635F4_main(s32 id) {
 }
 
 // A wipe, frames long, through the guest's picture pic (its data number): MP3's shape wipe with the guest's own mask.
-static void guest_wipe(s32 pic, s32 out, s32 frames) {
+// The guest's scenes are played between two of them too (mp3-patches/chance_time.c's guest_scene_play).
+void guest_wipe(s32 pic, s32 out, s32 frames) {
     bl_wipe_pic = pic;
     if (out) {
         WipeCreateOut(BL_WIPE_SHAPE, frames);

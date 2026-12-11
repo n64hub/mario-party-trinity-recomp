@@ -331,9 +331,24 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   same trip. The coins and Stars a scene moves come back and are given or taken by MP3's rules; the Bowser space's
   outcome comes back with them, and the Appearing Act's Bowser walks at the turn's end as a Bomb's does (boardData's
   byte 15, `guest_appearing_act_take`). Each is traced (40: the scene, the player, what it returned).
+- **The wipes around a scene.** A board closes for a scene, and opens after it, with the wipe its own game uses there:
+  a shape (`guest_wipe`, the guest's own 64x64 mask drawn by MP3's shape wipe), not MP3's stripes, which tore these
+  frames into black bands. `scene_wipe_type` (`mp3-patches/chance_time.c`) has each scene's type, read from both games'
+  code: MP1 hands it to its `func_800587EC` as it calls the scene, and opens with the last type used, the one its scene
+  ended on. MP1's type n is its data 0/(43 + n), MP2's 0/(20 + n). Each takes 16 frames.
+
+  | Scene | Type, MP1 | Type, MP2 |
+  |---|---|---|
+  | Chance Time | 5 | 5 (3 with Bowser hosting) |
+  | Bowser's: his space, the Event Block's, his visits | 3, his face | 3, his face |
+  | Koopa, Boo, Magma Mountain's roulettes | 1, a circle | |
+  | Eternal Star's star keeper | 2, a star | |
+  | Eternal Star's happening | 4, a question mark | |
+  | The planting and the robbing on Peach's Birthday Cake | 4 out, 1 back | |
+  | To the map from the planting or the star keeper, and from it again | 6, 8 frames | |
 - **MP1's own scenes.** An MP1 board's ! and Bowser spaces are ? spaces of its own (above), so MP3 sets no scene going
   there: their happening plays MP1's (`guest_mp1_space`), and its Boo places and the Event Block play theirs the same
-  way. `combined_mp1_play(overlay, player)` (`mp3-patches/chance_time.c`) fades out, and the native
+  way. `combined_mp1_play(overlay, player)` (`mp3-patches/chance_time.c`) closes the board (the wipes, above), and the native
   `combined_mp1_scene` (`src/combined.cpp`) plays the overlay in MP1 as its minigames are played: MP3's players,
   coins and Stars go in, with the party's board in MP1's numbering (`combined_boards_mp1_board`), its turns and the
   lander as MP1's current player, and MP1's overlay history set as if its board had called the scene, so that the
@@ -399,7 +414,8 @@ translated line by line. MP3 calls worth knowing:
 | `MBDlgWinInsertCreate(speaker, text, …)` | Takes a message pointer as well as an id, so `combined_board_message`'s text can be shown. |
 | `MBModelDispOn` / `MBModelDispOff(Object*)` | Show and hide a model. An object's `flags & 8` is only a state bit and hides nothing. |
 | `MBMoveMasuSet` + `MBPlayerPosFixSet(p, 0)` | Put players on a space as MP3 lays out players sharing one. |
-| `WipeCreateOut` / `WipeCreateIn(0, 16)` | Fades, as MP3's own events use them. |
+| `WipeCreateOut` / `WipeCreateIn(0, 16)` | Fades, as MP3's own events use them: its stripes. |
+| `guest_wipe(picture, out, frames)` | A wipe through one of the guest's own masks (its data number), as its own events use them. |
 
 The guest's text is read from its ROM at run time: `guest_message` reads the game's message table and maps the few
 bytes where its window codes differ from MP3's. A 0x11 in MP2's text is MP3's insert 0, so the caller passes the
