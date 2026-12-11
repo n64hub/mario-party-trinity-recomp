@@ -714,14 +714,17 @@ static void guest_backs_set(GuestBoard* g, u32 base) {
 }
 
 static void guest_clip_set(void);
+static void baby_bowser_mark(s32 on);
 
 // MBBackLoad, and on a guest board the camera's near and far for the guest's background (guest_clip_set): the Board
-// view (MBMapFullMain) loads its picture, and back the board's, by it.
+// view (MBMapFullMain) loads its picture, and back the board's, by it. Baby Bowser's mark is on the Board view's alone
+// (baby_bowser_mark): it loads the picture with the screen wiped, its camera set, just before it places its own marks.
 RECOMP_PATCH void MBBackLoad(s32 arg0) {
     MBBackCreate(arg0, 1);
     if (guest_board() != NULL) {
         guest_clip_set();
     }
+    baby_bowser_mark(guest_board() != NULL && arg0 == HOST_MAP_BG);
 }
 
 // FA250.c's: the backgrounds' table, but for the host's board background and Board view picture, the guest's while it
@@ -1055,8 +1058,60 @@ static void star_figure_kill(s32 i) {
 // (the Star's before the current one in the party's order), made with the board's Stars (MB1_StarGuideCreateAll), so a
 // bought Star's place has him at the board's next setup; not while the fake stands there. The Bowser Bomb's Bowser
 // comes out of him (mp3-patches/bowser_bomb.c, combined_baby_bowser_show): hidden while Bowser is out. MP2 marks him
-// on its map too (its mark 0xB, the picture 0xA00AD), which MP3's Board view can't show: its marks are MP3's files.
+// on its map too (baby_bowser_mark).
 static Object* baby_bowser;
+
+// A picture of the guest's, as the one sprite of a group of its own (HuSprGrpCreate's priority); -1, it hasn't it.
+typedef struct {
+    s16 group;
+    s16 sprite;
+} GuestSprite;
+
+static s32 guest_sprite_make(GuestSprite* it, s32 data_num, u16 prio) {
+    GuestBoard* g = guest_board();
+    void* data = g != NULL ? guest_file(g->fs, (data_num >> 16) & 0x3FFF, data_num & 0xFFFF) : NULL;
+
+    it->group = -1;
+    if (data == NULL) {
+        return 0;
+    }
+    it->sprite = func_80055810_main(data);
+    DataClose(data);
+    it->group = HuSprGrpCreate(1, prio);
+    func_80055024_main(it->group, 0, it->sprite, 0);
+    return 1;
+}
+
+static void guest_sprite_kill(GuestSprite* it) {
+    if (it->group >= 0) {
+        HuSprGrpKill(it->group);
+        HuSprKill(it->sprite);
+        it->group = -1;
+    }
+}
+
+// Baby Bowser's mark on the Board view of an MP2 board: MP2's map's own (its mark 0xB), where he stands, drawn as
+// MBMapFullMain draws MP3's marks. MP3's are its own files (D_801007A0), so it is a sprite beside them. None while the
+// fake Toad is at his place: he has a Star's mark there (MB1_StarGuideCreate), as on MP2's map.
+#define MP2_BABY_BOWSER_MARK 0xA00AD
+static GuestSprite baby_bowser_sprite = { -1, -1 };
+
+static void baby_bowser_mark(s32 on) {
+    f32 pos2d[2];
+    s16 y;
+
+    guest_sprite_kill(&baby_bowser_sprite);
+    if (!on || !guest_mp2_board() || baby_bowser == NULL ||
+        !guest_sprite_make(&baby_bowser_sprite, MP2_BABY_BOWSER_MARK, 0)) {
+        return;
+    }
+    HuSprAttrSet(baby_bowser_sprite.group, 0, 0x01001000);
+    MBCamera3Dto2D(&baby_bowser->coords, pos2d);
+    y = pos2d[1];
+    func_80054904_main(baby_bowser_sprite.group, 0, pos2d[0], y);
+    HuSprPriSet(baby_bowser_sprite.group, 0, ~y);
+    combined_board_trace(36, pos2d[0], y, 2);
+}
 
 // Baby Bowser's place, an index in the Stars' tables (mb1ev_StarMasu's, D_8011D37C's), or -1 (no MP2 board, or no
 // place but the current Star's).
@@ -7132,6 +7187,46 @@ static s16 sl_at(s32 p) {
     return MBMasuLinkMasuIdGet(GwPlayer[p].clink, GwPlayer[p].cidx);
 }
 
+// The beam charging, MP2's (8010EA40): two of its pictures over the station's gun, one swelling from nothing, the other
+// closing in on it from twice its size over and over, faster each time, to the beam's sound.
+#define SL_CHARGE_GLOW 0xA01EC
+#define SL_CHARGE_RING 0xA01EB
+
+static void sl_beam_charge(void) {
+    GuestSprite charge[2];
+    f32 glow = 0.0f;
+    f32 ring = 2.0f;
+    s32 i;
+
+    for (i = 0; i < 2; i++) {
+        if (guest_sprite_make(&charge[i], i == 0 ? SL_CHARGE_GLOW : SL_CHARGE_RING, 5)) {
+            HuSprPriSet(charge[i].group, 0, 10);
+            func_800550F4_main(charge[i].group, 0, 0);
+            HuSprAttrSet(charge[i].group, 0, 0x1000);
+            func_80054904_main(charge[i].group, 0, 150, 145);
+            func_80055420_main(charge[i].group, 0, 255, 180, 0);
+            HuSprScaleSet(charge[i].group, 0, i == 0 ? glow : ring, i == 0 ? glow : ring);
+        }
+    }
+    guest_sound(0x3C0);
+    do {
+        if (ring <= 0.0f) {
+            ring = 2.0f;
+        }
+        if (charge[0].group >= 0) {
+            HuSprScaleSet(charge[0].group, 0, glow, glow);
+        }
+        if (charge[1].group >= 0) {
+            HuSprScaleSet(charge[1].group, 0, ring, ring);
+        }
+        HuPrcVSleep();
+        glow += 0.02f;
+        ring -= glow;
+    } while (glow < 2.0f);
+    guest_sprite_kill(&charge[0]);
+    guest_sprite_kill(&charge[1]);
+}
+
 // The beam fires (the countdown at 0): at every player on its path with coins, who loses them all to Bowser. With
 // nobody there, or nobody there with coins, Bowser holds his fire.
 static void sl_beam_fire(void) {
@@ -7167,8 +7262,7 @@ static void sl_beam_fire(void) {
     }
     guest_sound(0x123);
     pl_say(SL_BOWSER_SPEAKER, 0x253, 0);
-    guest_sound(0x3C0);
-    HuPrcSleep(40);
+    sl_beam_charge();
     // The beam sweeps its path from the station's gun, MP2's (8010F0CC on): its model aimed from the gun at the hub's
     // side of the path (space 141) and stretched each frame from the gun to its tip, the tip run along the path at 3 a
     // frame, the camera on it, each player on it hit as it passes, then on past the path's end.
