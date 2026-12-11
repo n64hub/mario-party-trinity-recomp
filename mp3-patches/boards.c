@@ -11332,6 +11332,6 @@ RECOMP_PATCH void func_80108C0C_opboard(omObjData* o) {
             WipeCreateOut(2, 20);
         }
         HuAudSeqFadeOut(60);
-        o->func_ptr = (void*)func_80108BB0_opboard;
+        o->func = func_80108BB0_opboard;
     }
 }
