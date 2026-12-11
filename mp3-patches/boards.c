@@ -715,14 +715,17 @@ static void guest_backs_set(GuestBoard* g, u32 base) {
 }
 
 static void guest_clip_set(void);
+static void baby_bowser_mark(s32 on);
 
 // MBBackLoad, and on a guest board the camera's near and far for the guest's background (guest_clip_set): the Board
-// view (MBMapFullMain) loads its picture, and back the board's, by it.
+// view (MBMapFullMain) loads its picture, and back the board's, by it. Baby Bowser's mark is on the Board view's alone
+// (baby_bowser_mark): it loads the picture with the screen wiped, its camera set, just before it places its own marks.
 RECOMP_PATCH void MBBackLoad(s32 arg0) {
     MBBackCreate(arg0, 1);
     if (guest_board() != NULL) {
         guest_clip_set();
     }
+    baby_bowser_mark(guest_board() != NULL && arg0 == HOST_MAP_BG);
 }
 
 // FA250.c's: the backgrounds' table, but for the host's board background and Board view picture, the guest's while it
@@ -1056,8 +1059,60 @@ static void star_figure_kill(s32 i) {
 // (the Star's before the current one in the party's order), made with the board's Stars (MB1_StarGuideCreateAll), so a
 // bought Star's place has him at the board's next setup; not while the fake stands there. The Bowser Bomb's Bowser
 // comes out of him (mp3-patches/bowser_bomb.c, combined_baby_bowser_show): hidden while Bowser is out. MP2 marks him
-// on its map too (its mark 0xB, the picture 0xA00AD), which MP3's Board view can't show: its marks are MP3's files.
+// on its map too (baby_bowser_mark).
 static Object* baby_bowser;
+
+// A picture of the guest's, as the one sprite of a group of its own (HuSprGrpCreate's priority); -1, it hasn't it.
+typedef struct {
+    s16 group;
+    s16 sprite;
+} GuestSprite;
+
+static s32 guest_sprite_make(GuestSprite* it, s32 data_num, u16 prio) {
+    GuestBoard* g = guest_board();
+    void* data = g != NULL ? guest_file(g->fs, (data_num >> 16) & 0x3FFF, data_num & 0xFFFF) : NULL;
+
+    it->group = -1;
+    if (data == NULL) {
+        return 0;
+    }
+    it->sprite = func_80055810_main(data);
+    DataClose(data);
+    it->group = HuSprGrpCreate(1, prio);
+    func_80055024_main(it->group, 0, it->sprite, 0);
+    return 1;
+}
+
+static void guest_sprite_kill(GuestSprite* it) {
+    if (it->group >= 0) {
+        HuSprGrpKill(it->group);
+        HuSprKill(it->sprite);
+        it->group = -1;
+    }
+}
+
+// Baby Bowser's mark on the Board view of an MP2 board: MP2's map's own (its mark 0xB), where he stands, drawn as
+// MBMapFullMain draws MP3's marks. MP3's are its own files (D_801007A0), so it is a sprite beside them. None while the
+// fake Toad is at his place: he has a Star's mark there (MB1_StarGuideCreate), as on MP2's map.
+#define MP2_BABY_BOWSER_MARK 0xA00AD
+static GuestSprite baby_bowser_sprite = { -1, -1 };
+
+static void baby_bowser_mark(s32 on) {
+    f32 pos2d[2];
+    s16 y;
+
+    guest_sprite_kill(&baby_bowser_sprite);
+    if (!on || !guest_mp2_board() || baby_bowser == NULL ||
+        !guest_sprite_make(&baby_bowser_sprite, MP2_BABY_BOWSER_MARK, 0)) {
+        return;
+    }
+    HuSprAttrSet(baby_bowser_sprite.group, 0, 0x01001000);
+    MBCamera3Dto2D(&baby_bowser->coords, pos2d);
+    y = pos2d[1];
+    func_80054904_main(baby_bowser_sprite.group, 0, pos2d[0], y);
+    HuSprPriSet(baby_bowser_sprite.group, 0, ~y);
+    combined_board_trace(36, pos2d[0], y, 2);
+}
 
 // Baby Bowser's place, an index in the Stars' tables (mb1ev_StarMasu's, D_8011D37C's), or -1 (no MP2 board, or no
 // place but the current Star's).
@@ -1716,14 +1771,32 @@ static void GuestBank(void) {
     bank_lines_on = 0;
 }
 
+// Who keeps the shop (GwSystem.forceShopHost, 0 a roll of MB1Ev_ShopMasu's).
+#define SHOP_KOOPA 1
+#define SHOP_BABY_BOWSER 2
+
+// The board's own item shop, as MP2 plays its shops (Western Land's func_80109B30): the camera goes to the shop, its
+// keeper greets in his voice and speaks with his portrait, and no figure is drawn. MB1Ev_ShopMasu turns to the shop,
+// grows its house and keeper there and has him greet only where it finds the player on one of Chilly's two shop
+// spaces, by the number on their path: no guest's shop has either number, so the rest of it plays alone (the lines,
+// MP2's, the items and the coins), and the turn and the greeting are here. The keeper is rolled here as it rolls him,
+// so he who greets is he who speaks.
 static void GuestShop(void) {
     GuestBoard* g = guest_board();
     s32 i = nearest(MBMasuCurGet(), g->shopMasu, g->shops);
+    s16 asked = GwSystem.forceShopHost;
+    s16 keeper = asked != 0 ? asked : MBRandCheck100(66) ? SHOP_KOOPA : SHOP_BABY_BOWSER;
 
-    // Chilly's shops: space 0x77 with its shopkeeper at 0x73, 0x7C with 0x6E.
     shop_lines_on = 1;
+    MBPlayerMotionSet(-1, -1, 2);
+    func_800ED20C_shared_board(-1, 8, g->shopMasu[i]);
+    HuPrcSleep(8);
+    HuAudFXPlay(keeper == SHOP_KOOPA ? 0x298 : 0x2A0); // the Koopa's is MP2's 0xE6 on an MP2 board (HuAudFXPlay)
+    GwSystem.forceShopHost = keeper;
     host_event(i == 0 ? 0x77 : 0x7C, i == 0 ? 0x73 : 0x6E, g->shopMasu[i], MB1Ev_ShopMasu);
+    GwSystem.forceShopHost = asked;
     shop_lines_on = 0;
+    combined_board_trace(35, g->shopMasu[i], keeper, GwPlayer[GwSystem.current_player_index].coin);
 }
 
 static s32 star_fake_line; // the real Toad's "calling me a fake?" due, while a fake is out (HuAudFXPlay, his voice)
@@ -7052,17 +7125,18 @@ static void sl_exit(void) {
 }
 
 // The beam's length each frame: from the gun to its tip (its coords), MP2's 8010E9D0, its model 6 wide and a sixth of
-// the distance long, in MP2's units.
+// the distance long. The beam's numbers are MP2's as they are: MP2 places its spaces as we do (five times their file's
+// coordinates, at the board's scale: its 8005485C), so its distances need no PL_UNIT.
 static void sl_beam_stretch(void) {
     while (1) {
         if (sl_beam != NULL) {
-            sl_beam->scale.z = HuVecDistance(&sl_beam_from, &sl_beam->coords) / PL_UNIT / 6.0f;
+            sl_beam->scale.z = HuVecDistance(&sl_beam_from, &sl_beam->coords) / 6.0f;
         }
         HuPrcVSleep();
     }
 }
 
-// The beam's tip moved to a place at a speed (MP2's units a frame), as MP2's 80057150 does.
+// The beam's tip moved to a place at a speed a frame, as MP2's 80057150 does.
 static void sl_beam_move(Vec* to, f32 speed) {
     Vec d;
     f32 dist;
@@ -7072,28 +7146,30 @@ static void sl_beam_move(Vec* to, f32 speed) {
         d.y = to->y - sl_beam->coords.y;
         d.z = to->z - sl_beam->coords.z;
         dist = HuVecDistance(to, &sl_beam->coords);
-        if (dist <= speed * PL_UNIT) {
+        if (dist <= speed) {
             HuVecCopy3F(&sl_beam->coords, to);
             HuPrcVSleep();
             return;
         }
-        sl_beam->coords.x += d.x / dist * speed * PL_UNIT;
-        sl_beam->coords.y += d.y / dist * speed * PL_UNIT;
-        sl_beam->coords.z += d.z / dist * speed * PL_UNIT;
+        sl_beam->coords.x += d.x / dist * speed;
+        sl_beam->coords.y += d.y / dist * speed;
+        sl_beam->coords.z += d.z / dist * speed;
         HuPrcVSleep();
     }
 }
 
-// The camera on a space, faded to.
-static void sl_look(s16 space) {
-    Vec* at = wl_space(space);
-
+// The camera on a place, or a space, faded to.
+static void sl_look_at(Vec* at) {
     wl_fade_out();
     MBCameraFocusModeSet(2);
     MBCameraFocusStaticPosSet(at);
     MBCameraPos3DSet(at);
     HuPrcSleep(5);
     wl_fade_in();
+}
+
+static void sl_look(s16 space) {
+    sl_look_at(wl_space(space));
 }
 
 // A model's walk from where it stands to a space, over some frames, facing its way.
@@ -7133,6 +7209,46 @@ static s16 sl_at(s32 p) {
     return MBMasuLinkMasuIdGet(GwPlayer[p].clink, GwPlayer[p].cidx);
 }
 
+// The beam charging, MP2's (8010EA40): two of its pictures over the station's gun, one swelling from nothing, the other
+// closing in on it from twice its size over and over, faster each time, to the beam's sound.
+#define SL_CHARGE_GLOW 0xA01EC
+#define SL_CHARGE_RING 0xA01EB
+
+static void sl_beam_charge(void) {
+    GuestSprite charge[2];
+    f32 glow = 0.0f;
+    f32 ring = 2.0f;
+    s32 i;
+
+    for (i = 0; i < 2; i++) {
+        if (guest_sprite_make(&charge[i], i == 0 ? SL_CHARGE_GLOW : SL_CHARGE_RING, 5)) {
+            HuSprPriSet(charge[i].group, 0, 10);
+            func_800550F4_main(charge[i].group, 0, 0);
+            HuSprAttrSet(charge[i].group, 0, 0x1000);
+            func_80054904_main(charge[i].group, 0, 150, 145);
+            func_80055420_main(charge[i].group, 0, 255, 180, 0);
+            HuSprScaleSet(charge[i].group, 0, i == 0 ? glow : ring, i == 0 ? glow : ring);
+        }
+    }
+    guest_sound(0x3C0);
+    do {
+        if (ring <= 0.0f) {
+            ring = 2.0f;
+        }
+        if (charge[0].group >= 0) {
+            HuSprScaleSet(charge[0].group, 0, glow, glow);
+        }
+        if (charge[1].group >= 0) {
+            HuSprScaleSet(charge[1].group, 0, ring, ring);
+        }
+        HuPrcVSleep();
+        glow += 0.02f;
+        ring -= glow;
+    } while (glow < 2.0f);
+    guest_sprite_kill(&charge[0]);
+    guest_sprite_kill(&charge[1]);
+}
+
 // The beam fires (the countdown at 0): at every player on its path with coins, who loses them all to Bowser. With
 // nobody there, or nobody there with coins, Bowser holds his fire.
 static void sl_beam_fire(void) {
@@ -7156,20 +7272,20 @@ static void sl_beam_fire(void) {
     }
     combined_board_trace(52, hit, broke, 0);
     guest_sound(0x3CB);
-    sl_look(SL_STATION);
     HuVecCopy3F(&sl_beam_from, wl_space(SL_STATION));
-    sl_beam_from.x -= 10.0f * PL_UNIT;
-    sl_beam_from.y += 5.0f * PL_UNIT;
-    sl_beam_from.z += 10.0f * PL_UNIT;
+    sl_beam_from.x -= 10.0f;
+    sl_beam_from.y += 5.0f;
+    sl_beam_from.z += 10.0f;
+    sl_look_at(&sl_beam_from); // the charge's pictures are over the gun in this view
     if (hit == 0) {
         guest_sound(0x125);
         pl_say(SL_BOWSER_SPEAKER, broke != 0 ? 0x257 : 0x256, 0);
+        sl_look(SL_HUB);
         return;
     }
     guest_sound(0x123);
     pl_say(SL_BOWSER_SPEAKER, 0x253, 0);
-    guest_sound(0x3C0);
-    HuPrcSleep(40);
+    sl_beam_charge();
     // The beam sweeps its path from the station's gun, MP2's (8010F0CC on): its model aimed from the gun at the hub's
     // side of the path (space 141) and stretched each frame from the gun to its tip, the tip run along the path at 3 a
     // frame, the camera on it, each player on it hit as it passes, then on past the path's end.
@@ -7179,7 +7295,7 @@ static void sl_beam_fire(void) {
         Vec to;
 
         HuVecCopy3F(&sl_beam->coords, &sl_beam_from);
-        sl_beam->coords.z -= 3.0f * PL_UNIT;
+        sl_beam->coords.z -= 3.0f;
         sl_beam->scale.x = sl_beam->scale.y = 6.0f;
         sl_beam->scale.z = 0.0f;
         MBVecDirGet(wl_space(sl_beam_path[10]), &sl_beam_from, &sl_beam->rot);
@@ -7189,7 +7305,7 @@ static void sl_beam_fire(void) {
         MBCameraFocusVecSet(&sl_beam->coords);
         for (j = 0; j < n; j++) {
             HuVecCopy3F(&to, wl_space(sl_beam_path[j]));
-            to.z -= 3.0f * PL_UNIT;
+            to.z -= 3.0f;
             sl_beam_move(&to, 3.0f);
             for (p = 0; p < 4; p++) {
                 if ((hit & (1 << p)) && sl_at(p) == sl_beam_path[j]) {
@@ -7199,9 +7315,9 @@ static void sl_beam_fire(void) {
             }
         }
         MBCameraFocusModeSet(3);
-        to.x = sl_beam->coords.x - 160.0f * PL_UNIT;
+        to.x = sl_beam->coords.x - 160.0f;
         to.y = sl_beam->coords.y;
-        to.z = sl_beam->coords.z + 165.0f * PL_UNIT;
+        to.z = sl_beam->coords.z + 165.0f;
         sl_beam_move(&to, 5.0f);
         wl_fade_out();
         omDelPrcObj(stretch);
@@ -7211,7 +7327,7 @@ static void sl_beam_fire(void) {
             HuPrcVSleep();
         }
     }
-    sl_look(SL_STATION);
+    sl_look(SL_HUB);
     guest_sound(0x122);
     pl_say(SL_BOWSER_SPEAKER, 0x254, 0);
     for (p = 0; p < 4; p++) {
@@ -7239,8 +7355,7 @@ static void SlLaser(void) {
     sl_count_show(); // 0 as it fires
     HuPrcSleep(20);
     if (passes >= 5) {
-        sl_beam_fire();
-        sl_look(SL_HUB);
+        sl_beam_fire(); // back at the hub as it ends
         guest_sound(0x3BF);
         GwSystem.boardData.bytes[14] = 0;
         sl_count_show();
