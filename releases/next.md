@@ -1,0 +1,3 @@
+- On a Mario Party 2 board, the view turns to the item shop and its shopkeeper greets you as you come in.
+- On a Mario Party 2 board, the map shows where Baby Bowser stands, with Mario Party 2's own icon.
+- On Space Land, the Bowser Coin Beam charges up over the station's gun before it fires, as in Mario Party 2.
