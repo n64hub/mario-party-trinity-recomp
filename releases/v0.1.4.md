@@ -1,0 +1,1 @@
+- On Mario Party's boards, the boards' own events play Mario Party's own sounds: DK's Jungle Adventure's boulder, gates and Whomps, Wario's Battle Canyon's cannons and target, Luigi's Engine Room's doors, pipe and steam, Lakitu's ride on Mario's Rainbow Castle, Bowser's Magma Mountain's eruption and Eternal Star's warps and Bowser.
