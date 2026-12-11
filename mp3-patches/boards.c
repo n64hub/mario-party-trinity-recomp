@@ -2600,6 +2600,35 @@ static void guest_sound(s32 fx) {
     }
 }
 
+// MP1's sound effect fx (its FX ID), played as MP3's (src/boards.cpp's merge_sfx, its mp1_sounds), where an MP1 board's
+// event plays it in MP1: what HuAudFXPlay returns (for HuAudFXStop), or -1 without MP1's sounds. mp1_sound_or plays
+// MP3's sound mp3 instead without them, and mp3_sound MP3's alone, where MP1 plays nothing.
+#define MP1_FX 0x10000
+static s32 mp1_sound(s32 fx) {
+    s32 id = combined_board_sound(MP1_FX | fx);
+
+    return id >= 0 ? HuAudFXPlay(id) : -1;
+}
+
+static void mp1_sound_or(s32 fx, s32 mp3) {
+    if (mp1_sound(fx) < 0) {
+        HuAudFXPlay(mp3);
+    }
+}
+
+static void mp3_sound(s32 mp3) {
+    if (combined_board_sound(MP1_FX) < 0) {
+        HuAudFXPlay(mp3);
+    }
+}
+
+static void mp1_sound_stop(s32* handle) {
+    if (*handle >= 0) {
+        HuAudFXStop(*handle);
+        *handle = -1;
+    }
+}
+
 // A player's voice where MP2's event plays one (its 0x800797DC: the line's Mario's sound plus the character), as MP3's
 // nearest line in the player's own voice (MP3's CharFXPlay: the line plus the character plus 1). MP2's lines and
 // MP3's are src/combined.cpp's guest_voices' pairs: 0xFC a glum cry, 0x111 a hurt one, 0x103 a cheer. 0x42 is the
@@ -2974,6 +3003,7 @@ static void GuestMp1Koopa(void) {
     }
     combined_board_trace(47, passes, p, played);
     if (!played) {
+        mp1_sound(0x432);
         mp1_say(CHAR_RED_KOOPA, last ? MP1_KOOPA_LAST : MP1_KOOPA_10);
         mp1_coins(p, last ? 20 : 10);
     }
@@ -3613,6 +3643,7 @@ static Object* dk_whomp[3];
 static Object* dk_gate[2];
 static f32 dk_gate_full[2];
 static f32 dk_gate_to[2];
+static s32 dk_gate_sound[2] = { -1, -1 }; // a moving gate's MP1 sound (a loop, mp1_sound), -1 none
 static s32 dk_moving;
 
 // A guest model at a scale of its own (MP1 sets its pieces' after making them).
@@ -3673,6 +3704,10 @@ static void dk_mover(void) {
                 o->scale.y = o->scale.y + step < dk_gate_to[w] ? o->scale.y + step : dk_gate_to[w];
             } else {
                 o->scale.y = o->scale.y - step > dk_gate_to[w] ? o->scale.y - step : dk_gate_to[w];
+            }
+            if (o->scale.y == dk_gate_to[w]) { // MP1's gate stops with 0x93 (its move's 0x92 loops till then)
+                mp1_sound_stop(&dk_gate_sound[w]);
+                mp1_sound(0x93);
             }
             busy = 1;
         }
@@ -3848,6 +3883,7 @@ static void DkWhomp(void) {
     combined_board_trace(22, space, blocked, me->coin);
     if (me->coin < 10) {
         dk_turn_to(dk_whomp_place[w][(DK_WHOMPS >> w) & 1]);
+        mp1_sound(0x8F);
         wl_say(CHAR_WHOMP, 0x18B);
         dk_turn_back();
         MBMoveNextMasuSet(-1, free, 0);
@@ -3890,6 +3926,14 @@ static void DkWhompPass(void) {
     }
 }
 
+// A gate's move to its height: MP1's sound for it, 5 frames in, as MP1's (0x800F8DC8, 0x800F8EBC).
+static void dk_gate_move(s32 g, f32 to) {
+    HuPrcSleep(5);
+    mp1_sound_stop(&dk_gate_sound[g]);
+    dk_gate_sound[g] = mp1_sound(0x92);
+    dk_gate_to[g] = to;
+}
+
 // A gate (the space before it, passed): with 20 coins it opens and the player picks a way, through it or past it;
 // without, the way past it. Nothing is paid.
 static void DkGate(void) {
@@ -3908,10 +3952,10 @@ static void DkGate(void) {
         MBMoveNextMasuSet(-1, dk_gate_paths[g][1], 0);
         return;
     }
-    dk_gate_to[g] = 0.0f;
+    dk_gate_move(g, 0.0f);
     dk_move_wait();
     guest_choose(dk_gate_paths[g][0], dk_gate_paths[g][1]);
-    dk_gate_to[g] = dk_gate_full[g];
+    dk_gate_move(g, dk_gate_full[g]);
     dk_move();
 }
 
@@ -3953,6 +3997,7 @@ static void dk_happening(void) {
     Object* boulder;
     u32 mask = 0;
     u32 running = 0;
+    s32 roll;
     s32 left;
     s32 i;
     s32 k;
@@ -3987,6 +4032,7 @@ static void dk_happening(void) {
     HuPrcSleep(5);
     wl_fade_in();
     HuPrcSleep(30);
+    roll = mp1_sound(0x8B); // MP1's roll, a loop, cut for its last bound (0x8D as it leaves the ground and lands)
     left = D_80105218_shared_board[DK_BOULDER_TRACK].chainIndicies;
     for (i = 1; i < left; i++) {
         Vec from;
@@ -3999,6 +4045,10 @@ static void dk_happening(void) {
             steps = 1;
         }
         MBVecDirGet(to, &from, &boulder->rot);
+        if (i == left - 1) {
+            mp1_sound_stop(&roll);
+            mp1_sound(0x8D);
+        }
         for (k = 1; k <= steps; k++) {
             f32 t = (f32)k / steps;
             // From its next-to-last place it bounds to its last.
@@ -4015,6 +4065,7 @@ static void dk_happening(void) {
                 if ((mask & ~running & (1 << p)) &&
                     HuVecDistance(&boulder->coords, &GwPlayer[p].player_obj->coords) < 310.0f * DK_UNIT) {
                     running |= 1 << p;
+                    guest_voice(0x111, p); // MP1's cry as the boulder nears (its 0x45F, MP3's nearest)
                     MBPlayerVibrate(p, 3);
                     MBPlayerMotionSet(p, 1, 2);
                 }
@@ -4022,7 +4073,11 @@ static void dk_happening(void) {
             dk_run_step(running, 3.0f * DK_UNIT);
             HuPrcVSleep();
         }
+        if (i == left - 1) {
+            mp1_sound(0x8D);
+        }
     }
+    mp1_sound_stop(&roll);
     MBModelKill(boulder);
     // Whoever it hasn't reached runs too, and all on to the path's end.
     for (p = 0; p < 4; p++) {
@@ -4072,6 +4127,7 @@ static void dk_setup(GuestBoard* g) {
     for (w = 0; w < 2; w++) {
         dk_gate[w] = guest_model(0x29);
         dk_gate_full[w] = dk_gate_to[w] = dk_gate[w] != NULL ? dk_gate[w]->scale.y : 0.0f;
+        dk_gate_sound[w] = -1;
         if (dk_gate[w] != NULL) {
             HuVecCopy3F(&dk_gate[w]->coords, wl_space(dk_gate_stand[w]));
             MBVecDirGet(wl_space(dk_gate_at[w]), &dk_gate[w]->coords, &dk_gate[w]->rot);
@@ -4889,10 +4945,14 @@ static s32 wbc_target(s32 plateau) {
     marker = guest_model(0x4B);
     at = MBRand((f32)count);
     wl_window(-1, 0x1CD);
+    mp1_sound(0xC1);
     for (k = 0;; k++) {
         if (k % 3 == 0 && count > 1) {
             next = MBRand((f32)(count - 1));
             at = next >= at ? next + 1 : next;
+            if (k > 0) {
+                mp1_sound(0xC1); // MP1's at each hop of the target
+            }
         }
         if (marker != NULL) {
             HuVecCopy3F(&marker->coords, wl_space(MBMasuLinkMasuIdGet(path, ok[at])));
@@ -4904,7 +4964,7 @@ static s32 wbc_target(s32 plateau) {
     }
     MBDlgWinClose();
     MBDlgWinKill();
-    HuAudFXPlay(WBC_JUMP_SOUND);
+    mp1_sound_or(0xC8, WBC_JUMP_SOUND);
     if (marker != NULL) {
         HuVecCopy3F(&scale, &marker->scale);
         for (k = 0; k < 40; k++) {
@@ -4918,6 +4978,15 @@ static s32 wbc_target(s32 plateau) {
         MBModelKill(marker);
     }
     return ok[at];
+}
+
+// A cannon's shot, MP1's boom and the flight's whoosh (0x800F88A0's).
+static void wbc_shot(void) {
+    if (mp1_sound(0xBE) < 0) {
+        HuAudFXPlay(WBC_SHOT_SOUND);
+        return;
+    }
+    mp1_sound(0xC6);
 }
 
 // The current player's flight to a plateau: up from where they are (a barrel, or Bowser's cannon) with carrier (the
@@ -4951,6 +5020,9 @@ static void wbc_fly(s32 plateau, Object* carrier) {
     HuPrcSleep(5);
     wl_fade_in();
     i = wbc_target(plateau);
+    if (carrier != NULL) {
+        mp1_sound(0xCF); // MP1's as the Fly Guy brings the player down to Bowser's plateau
+    }
     to = wl_space(MBMasuLinkMasuIdGet(path, i));
     wl_player_shown(cur, 1);
     if (carrier != NULL) {
@@ -5001,15 +5073,20 @@ static void WbcCannon(void) {
         return;
     }
     dk_turn_to(wbc_cannon_stand[c]);
+    if (WBC_STATE & WBC_FIRED) {
+        mp1_sound(0xCB);
+    }
     wl_say(-1, (WBC_STATE & WBC_FIRED) ? 0x1CE : 0x1CC);
     GwSystem.boardData.bytes[16] = WBC_STATE | WBC_FIRED;
-    HuAudFXPlay(WBC_JUMP_SOUND);
+    mp1_sound_or(0xC4, WBC_JUMP_SOUND);
     wl_jump(o, wl_space(wbc_load[c]), 15, 10.0f * WBC_UNIT);
     HuVecCopy3F(&in, wbc_barrel[c] != NULL ? &wbc_barrel[c]->coords : wl_space(wbc_barrel_at[c]));
+    mp1_sound(0xC5);
     wl_jump(o, &in, 15, 15.0f * WBC_UNIT);
+    mp1_sound(0xC2);
     wl_player_shown(cur, 0);
     HuPrcSleep(20);
-    HuAudFXPlay(WBC_SHOT_SOUND);
+    wbc_shot();
     MBPlayerVibrate(cur, 3);
     wbc_fly(wbc_targets[WBC_SET][c], NULL);
     dk_turn_back();
@@ -5026,7 +5103,7 @@ static void WbcBowser(void) {
     mp1_bowser_visit(MP1_SCENE_BOWSER_WARIO);
     dk_turn_to(WBC_BOWSER_STAND);
     mp1_say(CHAR_BOWSER, 0x1D4);
-    HuAudFXPlay(WBC_SHOT_SOUND);
+    wbc_shot();
     MBPlayerVibrate(cur, 3);
     wbc_fly(rand8() & 3, NULL);
     dk_turn_back();
@@ -5369,7 +5446,7 @@ static void luigi_doors_switch(void) {
     for (d = 0; d < LUIGI_DOOR_COUNT; d++) {
         from[d] = luigi_door[d] != NULL ? luigi_door[d]->scale.y : 0.0f;
     }
-    HuAudFXPlay(0xB2);
+    mp1_sound_or(0xD5, 0xB2);
     for (k = 1; k <= 10; k++) {
         for (d = 0; d < LUIGI_DOOR_COUNT; d++) {
             if (luigi_door[d] != NULL) {
@@ -5378,7 +5455,7 @@ static void luigi_doors_switch(void) {
         }
         HuPrcVSleep();
     }
-    HuAudFXPlay(0xAC);
+    mp1_sound_or(0xD6, 0xAC);
     HuPrcSleep(12);
     wl_say(-1, LUIGI_DOORS ? 0x1DF : 0x1E0); // "Blue Doors closed, Red Doors opened", or the other way
     HuPrcSleep(5);
@@ -5488,7 +5565,7 @@ static void LuigiPipe(void) {
     }
     o = GwPlayer[cur].player_obj;
     combined_board_trace(72, MBMasuCurGet(), cur, LUIGI_PIPE_OUT);
-    HuAudFXPlay(0xB2);
+    mp1_sound_or(0xD4, 0xB2);
     for (k = 0; k < 20; k++) {
         o->coords.y -= 2.0f * LUIGI_UNIT;
         HuPrcVSleep();
@@ -5500,6 +5577,7 @@ static void LuigiPipe(void) {
     MBMoveMasuSet(cur, LUIGI_PIPE_PATH, 0);
     wl_camera_back();
     wl_fade_in();
+    mp1_sound(0xD4);
     for (k = 0; k < 20; k++) {
         o->coords.y += 2.0f * LUIGI_UNIT;
         HuPrcVSleep();
@@ -5599,6 +5677,7 @@ static void LuigiDoorSwitch(void) {
     }
     dk_turn_to(space == 0x71 ? 0x57 : 0x54);
     if (me->coin < 20) {
+        mp1_sound(0xDA);
         wl_say(-1, 0x1D8);
     } else {
         answer = wl_ask(-1, 0x1D5, me->stat & 1 ? luigi_switch_cpu(space) : 0);
@@ -5637,10 +5716,10 @@ static void luigi_happening(void) {
     combined_board_trace(74, space, cur, to);
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(&o->coords);
-    HuAudFXPlay(0xB2);
+    mp1_sound_or(0xDF, 0xB2);
     HuPrcSleep(10);
     wl_jump(o, wl_space(to), 30, 60.0f * LUIGI_UNIT);
-    HuAudFXPlay(0xAC);
+    mp3_sound(0xAC);
     MBMoveMasuSet(cur, LUIGI_STEAM_PATH, i);
     MBPlayerPosFixSet(cur, 0);
     HuPrcSleep(20);
@@ -5797,7 +5876,7 @@ static void magma_rocks(void) {
             o->coords.z = at->z;
             if (t == 0) {
                 MBModelDispOn(o);
-                if (j % 4 == 0) {
+                if (mp1_sound(0xEB + j % 3) < 0 && j % 4 == 0) { // MP1's three in turn, a rock each
                     HuAudFXPlay(WBC_LAND_SOUND);
                 }
             }
@@ -5828,12 +5907,15 @@ static void magma_happening(void) {
     MBCameraPos3DSet(wl_space(MAGMA_VOLCANO));
     HuPrcSleep(5);
     wl_fade_in();
+    if (mp1_sound(0xE8) >= 0) { // MP1's eruption and Bowser's voice, as its scene opens
+        mp1_sound(0xEE);
+    }
     if (magma_bowser != NULL) {
         // A leap on his place: straight up and down (wl_jump turns him toward where he lands).
         f32 base = magma_bowser->coords.y;
         s32 t;
 
-        HuAudFXPlay(WBC_JUMP_SOUND);
+        mp3_sound(WBC_JUMP_SOUND);
         for (t = 1; t <= 20; t++) {
             f32 u = t / 20.0f;
 
@@ -5841,14 +5923,14 @@ static void magma_happening(void) {
             HuPrcVSleep();
         }
         magma_bowser->coords.y = base;
-        HuAudFXPlay(WBC_LAND_SOUND);
+        mp3_sound(WBC_LAND_SOUND);
     }
     HuPrcSleep(10);
     fire = guest_model(0x56);
     if (fire != NULL) {
         HuVecCopy3F(&fire->coords, wl_space(MAGMA_CRATER));
     }
-    HuAudFXPlay(WBC_SHOT_SOUND);
+    mp3_sound(WBC_SHOT_SOUND);
     HuPrcSleep(20);
     MBCameraFocusStaticPosSet(wl_space(MAGMA_CRATER));
     magma_rocks();
@@ -8439,7 +8521,7 @@ static void mrc_ride_down(void) {
         above.y += 25.0f * MRC_UNIT;
         wl_jump(mrc_lakitu, &above, 25, 0.0f);
     }
-    HuAudFXPlay(MRC_JUMP_SOUND);
+    mp1_sound_or(0xE5, MRC_JUMP_SOUND);
     for (k = 1; k <= 20; k++) {
         o->coords.y = from.y + k * 4.0f * MRC_UNIT;
         if (mrc_lakitu != NULL) {
@@ -8756,7 +8838,7 @@ static void es_send(s32 cur, s32 path) {
     s32 k;
 
     HuVecCopy3F(&scale, &o->scale);
-    HuAudFXPlay(ES_JUMP_SOUND);
+    mp1_sound_or(0x47, ES_JUMP_SOUND);
     for (k = 1; k <= ES_SHRINK_FRAMES; k++) {
         f32 s = 1.0f - (f32)k / ES_SHRINK_FRAMES;
 
@@ -8778,6 +8860,7 @@ static void es_send(s32 cur, s32 path) {
     }
     MBMoveMasuSet(cur, path, 0);
     HuVecCopy3F(&o->coords, to);
+    mp1_sound(0x47);
     wl_player_shown(cur, 1);
     for (k = 1; k <= ES_SHRINK_FRAMES; k++) {
         f32 s = (f32)k / ES_SHRINK_FRAMES;
@@ -8789,7 +8872,7 @@ static void es_send(s32 cur, s32 path) {
         HuPrcVSleep();
     }
     HuVecCopy3F(&o->scale, &scale);
-    HuAudFXPlay(ES_LAND_SOUND);
+    mp3_sound(ES_LAND_SOUND);
 }
 
 // A warp (passed; a path's end): the walk on along the path the layout gives it.
@@ -8835,6 +8918,9 @@ static void EsBowser(void) {
         MBVecDirGet(&es_bowser->coords, &o->coords, &es_bowser->rot);
     }
     HuPrcSleep(30);
+    if (mp1_sound(0x4D) >= 0) { // MP1's laugh as he sends the player off
+        HuPrcSleep(30);
+    }
     es_send(cur, ES_BOWSER_WAY);
     HuVecCopy3F(&from, &o->coords);
     MBVecDirGet(&o->coords, to, &o->rot);
@@ -8885,7 +8971,7 @@ static void es_happening(void) {
     }
     wl_camera_back();
     wl_fade_in();
-    HuAudFXPlay(ES_LAND_SOUND);
+    mp1_sound_or(0x47, ES_LAND_SOUND);
 }
 
 static void es_setup(GuestBoard* g) {
