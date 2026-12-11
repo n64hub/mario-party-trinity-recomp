@@ -404,3 +404,23 @@ played here, as the program boots MP2 for its minigames and boards alone, never 
 A frame-dump plan to an MP2 duel: the room's (docs/menus.md, Testing) with `COMBINED_ROOM_ALL=1`, A about 17 times to
 open the Duel shelf, R to MP2's page, d for each book along, A, A (View Rules), then until MP2's omovl (0x800FA63C)
 is the duel's overlay (0x3F Quick Draw Corks, 0x42 Saber Swipes), Enter, and A every 2 s through its text.
+
+### MP1's motions on MP3's models: the joints are numbered the other way round
+
+A motion (MTNX: u16 track count at +8, frame count at +0xA, key frames at the offset at +0x10, key values at +0x14,
+track offsets from +0x18; a track is 16 bytes, its joint the byte at +9 after 0x80) names its joint by number, and
+joint N is the Nth group object (`..._group`, type 0x3D) in its model's OBJ1 in file order. MP1's models list the
+skeleton depth first, children in order; MP3's (MP2's) list it depth first with the children reversed, high and low
+models alike. So an MP1 Luigi motion on MP3's Waluigi, or an MP1 Peach motion on MP3's Daisy, would drive the wrong
+joints: in MP1's Chance Time Waluigi's head took his right hand's -40 degree pitch and he folded into a ball. Every one
+of Luigi's 158 MP1 motions (his dir's files 0-0x9D, all stored uncompressed) has the same 13 joints in the same order,
+and Peach's the same 16.
+
+`mp1_guest_dirs::remap_motions` rewrites the joint of every track of every motion in a guest's copied dir as it is
+made, by the guest's `joints` (MP1 joint -> MP3 joint). Luigi's (MP1's order: root, head, l. leg, shin, foot, r. leg,
+shin, foot, l. arm, hand, item hook, r. arm, hand): `0 12 9 10 11 6 7 8 3 4 5 1 2`. Peach's 16 (MP1 order: root,
+bmerge10, cone7_2, cone7_3, bmerge13, bmerge14, item_hook, bmerge15, bmerge16, cyl1_1, cyl1_5, octa2_1, cyl1_2_1, cyl2,
+octa3_1, skirt; MP3's: root, skirt, cyl1_2_1, cyl2, octa3_1, cyl1_1, cyl1_5, octa2_1, bmerge15, bmerge16, bmerge13,
+bmerge14, item_hook, bmerge10, cone7_2, cone7_3): `0 13 14 15 10 11 12 8 9 5 6 7 2 3 4 1`. MP3's Waluigi keeps
+Luigi's joint names, so the two lists can be read side by side. Stderr's "Waluigi's dirs ... 158 motions on MP3's
+joints" says it ran. Other MP1 dirs hold a few motions of 13 or 16 joints (dirs 9, 10 and 48), left as they are.
