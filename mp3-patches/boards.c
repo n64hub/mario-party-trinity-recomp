@@ -13,6 +13,7 @@
 #include "game/hmfman.h"
 #include "game/util.h"
 #include "game/wipe.h"
+#include "game/audio.h"
 #include "game/window.h"
 #include "game/sprite.h"
 #include "math.h"
@@ -11403,16 +11404,22 @@ RECOMP_PATCH void MB1Ev_OpStarMapView(void) {
 s32 combined_guest_opening(s32 game);
 void func_801066F0_opboard(void);
 void func_80107E58_opboard(void);
+void func_80108BB0_opboard(omObjData* o);
+
+// Whether the guest's opening played, leaving MP3's screen closed.
+static s32 opboard_guest_played = 0;
 
 RECOMP_PATCH void func_80108B3C_opboard(void) {
     GuestBoard* g = guest_board();
     Process* p;
     s32 i;
 
+    opboard_guest_played = 0;
     if (g != NULL && (g->game == GAME_MP1 || g->game == GAME_MP2) && combined_guest_opening(g->game)) {
         for (i = 0; i < 4; i++) {
             MBPlayerCoinAdd(i, 10);
         }
+        opboard_guest_played = 1;
         D_800D530C_main = 1;
         while (1) {
             HuPrcVSleep();
@@ -11426,5 +11433,20 @@ RECOMP_PATCH void func_80108B3C_opboard(void) {
     D_800D530C_main = 1;
     while (1) {
         HuPrcVSleep();
+    }
+}
+
+// opboard's watcher: once that flag is set, MP3's star grid closes the screen over 20 frames (its wipe 2), the music
+// fades and it leaves for the board when the wipe is done (func_80108BB0_opboard). A wipe out starts from an open
+// screen, so after a guest's opening, with MP3's screen closed all along (MP3's own opening, which opens it, never
+// ran), it showed the board without its players at full brightness and closed it again. There the screen is closed
+// already, and it stays so until the board's own opening.
+RECOMP_PATCH void func_80108C0C_opboard(omObjData* o) {
+    if (D_800D530C_main != 0) {
+        if (!opboard_guest_played) {
+            WipeCreateOut(2, 20);
+        }
+        HuAudSeqFadeOut(60);
+        o->func = func_80108BB0_opboard;
     }
 }

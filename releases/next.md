@@ -13,3 +13,4 @@
 - Texture Filtering now defaults to sharp (Nearest), and only the settings you changed are saved, so later changes to a default reach you. If you had chosen Original, choose it again on the Graphics tab. A launcher that reads the program's settings list can set every option its own menu has.
 - Mario Party's Bash 'n' Cash opening circles the Bowser suit evenly, and Desert Dash's finish line no longer disappears as the winner's camera swings.
 - On Windows, a crash shows a box and saves a report to attach to a bug report, instead of closing without a word.
+- On a Mario Party or Mario Party 2 board, the screen stays black from the end of the board's party opening until the board itself fades in: the board no longer flashes up without its players and fades out again through a grid of stars.
