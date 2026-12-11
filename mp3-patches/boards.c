@@ -7156,16 +7156,18 @@ static void sl_beam_move(Vec* to, f32 speed) {
     }
 }
 
-// The camera on a space, faded to.
-static void sl_look(s16 space) {
-    Vec* at = wl_space(space);
-
+// The camera on a place, or a space, faded to.
+static void sl_look_at(Vec* at) {
     wl_fade_out();
     MBCameraFocusModeSet(2);
     MBCameraFocusStaticPosSet(at);
     MBCameraPos3DSet(at);
     HuPrcSleep(5);
     wl_fade_in();
+}
+
+static void sl_look(s16 space) {
+    sl_look_at(wl_space(space));
 }
 
 // A model's walk from where it stands to a space, over some frames, facing its way.
@@ -7268,14 +7270,15 @@ static void sl_beam_fire(void) {
     }
     combined_board_trace(52, hit, broke, 0);
     guest_sound(0x3CB);
-    sl_look(SL_STATION);
     HuVecCopy3F(&sl_beam_from, wl_space(SL_STATION));
     sl_beam_from.x -= 10.0f * PL_UNIT;
     sl_beam_from.y += 5.0f * PL_UNIT;
     sl_beam_from.z += 10.0f * PL_UNIT;
+    sl_look_at(&sl_beam_from); // the charge's pictures are over the gun in this view
     if (hit == 0) {
         guest_sound(0x125);
         pl_say(SL_BOWSER_SPEAKER, broke != 0 ? 0x257 : 0x256, 0);
+        sl_look(SL_HUB);
         return;
     }
     guest_sound(0x123);
@@ -7322,7 +7325,7 @@ static void sl_beam_fire(void) {
             HuPrcVSleep();
         }
     }
-    sl_look(SL_STATION);
+    sl_look(SL_HUB);
     guest_sound(0x122);
     pl_say(SL_BOWSER_SPEAKER, 0x254, 0);
     for (p = 0; p < 4; p++) {
@@ -7350,8 +7353,7 @@ static void SlLaser(void) {
     sl_count_show(); // 0 as it fires
     HuPrcSleep(20);
     if (passes >= 5) {
-        sl_beam_fire();
-        sl_look(SL_HUB);
+        sl_beam_fire(); // back at the hub as it ends
         guest_sound(0x3BF);
         GwSystem.boardData.bytes[14] = 0;
         sl_count_show();

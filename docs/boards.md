@@ -583,7 +583,8 @@ two-way forks are MP3's.
   on past its end; every player standing on it with coins loses them all. With nobody on it, or nobody on it with
   coins, he holds his fire, with MP2's line for each. Before it fires it charges as MP2's does (`sl_beam_charge`):
   two of MP2's pictures over the gun, a glow (0xA01EC) growing from nothing and a ring (0xA01EB) closing in on it again
-  and again, faster each time, for 100 frames. The countdown is kept as the passes so far in byte 14.
+  and again, faster each time, for 100 frames. As in MP2 the camera is on the gun itself meanwhile (not on space 112), and
+  the hub (space 120) is back in view for his line and the coins lost. The countdown is kept as the passes so far in byte 14.
 - **The Snifit Patrol** (`SlPatrol`): passing space 7 or 3, the Patrol's Snifit offers to set a speed trap on that
   road for 5 coins; set, it walks out to its trap (space 133 or 136) and stays there until the police car runs. A
   computer player answers as MP2's (`sl_patrol_cpu`), by where the star is and its coins. The traps are bytes 12 and
