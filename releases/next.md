@@ -1,0 +1,1 @@
+- On Mario Party 2's boards, Baby Bowser stands at his place beside the Star spaces, as in Mario Party 2, moving on as the Stars do; the fake Toad's Baby Bowser stays standing after his trick, and Bowser comes out of him when a Bowser Bomb goes off.
