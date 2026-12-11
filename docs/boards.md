@@ -181,9 +181,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   none for its Boo 0x8, which its events move by hand. The list is read from MP2's recompiled code: every
   `func_80043DAC` that follows a model's creation, the model's number the argument of that creation.
 - **An MP1 board's figures** (`mp1_figures`), the ones every MP1 board's own setup makes, each MP1's model where MP1
-  puts it, unturned as MP1 leaves them: Koopa with his flag at the start (0x39; not under No Koopa, not on Eternal
-  Star), MP1's Boo at each Boo place (0x6A, its `boos_at` spaces, 0.6 the size, 0.8 on Yoshi's island, and marked on
-  the map as MP3's Boo is; not under No Boo), and Bowser at his place on DK's (space 112), Peach's (67) and Luigi's
+  puts it, unturned as MP1 leaves them: Koopa with his flag at the start (0x39; not on Eternal Star), MP1's Boo at each Boo place (0x6A, its `boos_at` spaces, 0.6 the size, 0.8 on Yoshi's island, and marked on
+  the map as MP3's Boo is), and Bowser at his place on DK's (space 112), Peach's (67) and Luigi's
   (72) boards. MP1 leaves that Bowser out under its flag 0xD, which nothing in a party sets. The other boards' Bowser
   is drawn with their own events (Yoshi's, Wario's, Magma Mountain's, Eternal Star's); Rainbow Castle's is the
   castle top's.
@@ -209,8 +208,9 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   are MP2's two (20 coins, a Star), hidden only while Bonus is on, as MP3 hides them; not MP3's Item block. An MP1
   board has none of MP3's: it has MP1's Event Block (below).
 - **MP1's party options.** An MP1 board's party has MP1's options (`GuestBoard`'s `options`, kept in the party's
-  `boardData` as `MP1_OPTIONS`): the Event Block, on, and the Speed, Slow, Warp, Plus and Minus blocks, No Koopa and No
-  Boo, off. They are rows on the party's setup after Bonus, on an MP1 board only (`docs/menus.md`);
+  `boardData` as `MP1_OPTIONS`): the Event Block and the Speed, Slow, Warp, Plus and Minus blocks, all on until the
+  player turns one off. MP1's No Koopa and No Boo are left out (decision 37): Koopa and Boo are always there. They
+  are rows in MP3's choice window on the party's setup after Bonus, on an MP1 board only (`docs/menus.md`);
   `COMBINED_MP1_OPTIONS` sets them for a test. What they do, from MP1's own code:
   - The **Event Block** (`mp1_event_block_land`) is hidden on a blue or red space at random, and found when a player
     lands there, after the space's own event. It is MP1's Event Block model (MP1's data 0xA0003), hit as Western
@@ -231,8 +231,6 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
     with its kind's animated faces (0xA0004 plain, then Plus, Minus, Speed and Slow), turning as MP1's do (plain, Plus
     and Minus), and the Warp's own motion. MP1's blocks are MP3's size and height there (`board_scale.c`); MP3's own
     hidden blocks on a guest board are made at the board's scale's height too (`block_create`).
-  - No Boo leaves MP1's Boo out of its places (`mp1_no_boo`), and the Boo Bell's. No Koopa leaves out Koopa at the
-    start (`GuestMp1Koopa`), as in MP1.
 - **Models.** The guest's own models load by its game's data number. `func_8000B108_main` is patched so that a number
   with `GUEST_DATA` (0x40000000) set is read from the guest's file system. `guest_model(index)` reads the game's board
   model table (MP2's `func_80043510`'s, MP1's `MBModelCreate`'s) for a board piece.
@@ -363,7 +361,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   (0x4C), below. It returns 0 where it wasn't played (MP1 not there), else 0x100, with 0x200 where the
   Bowser space went on to Chance Time, and 0x400 with MP1's minigame number where it went to his minigame. Traced:
   27 a ! or Bowser space (the space, the player, its MP1 kind << 12 and what it returned), 46 a Boo place (the space,
-  the player, what it returned, -1 under No Boo).
+  the player, what it returned).
 - **Koopa at the start and Bowser's visits on an MP1 board** (`GuestMp1Koopa`, `mp1_bowser_visit`), as MP1's own
   events at their spaces (`guest_own_event`). Koopa counts the times the start is passed (`boardData` bytes 4-5, bit
   15 once his scene has been shown), and as MP1 does: in the last five turns he gives 20 coins on the board, and
@@ -372,8 +370,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   Koopa portrait. Without MP1 there to play the scene he gives 10 on the board. Bowser's visit is his scene of the board:
   DK's (0x48, 10 coins), Peach's detour (0x49, 20), Yoshi's island place (0x4F, 30), Wario's cannon (0x53, 20) and Luigi's (0x54, 20), each taking all the player has
   where that is fewer, and on Bowser's Magma Mountain his Roulette of Fate (0x5B), which takes coins or a Star as it
-  stops. Traced: 47 Koopa (the passes, the player, what the scene returned, 0 on the board, -1 under No
-  Koopa), 48 a Bowser visit (the space, the player, the scene << 12 | what it returned).
+  stops. Traced: 47 Koopa (the passes, the player, what the scene returned, 0 on the board), 48 a Bowser
+  visit (the space, the player, the scene << 12 | what it returned).
 - **Bowser's Multiplying Toads** (the Bowser space roulette's outcome 5) does what it does in MP2, on the board as it
   plays (`multiply_toads`): the Stars' order is shuffled, the Star at its first place and a fake Toad at its last
   (Baby Bowser's, always another place), each on a Star space with a mark on the map, and Bowser says there are now
@@ -814,7 +812,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_TOADS=1` | On an MP2 board, Bowser's Multiplying Toads' fake Toad at the Star place `COMBINED_BOARD_START` names, the Star at the next place in the order. |
 | `COMBINED_BOARD_NIGHT=1` | On Horror Land, the party starts at night, its day's two rounds past. |
 | `COMBINED_BOARD_PARADE=1` | On Bowser Land, Bowser's Parade comes at the first round's start, not the fifth's. |
-| `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus`, `nokoopa` and `noboo`, separated by spaces (`-event` turns the Event Block off). |
+| `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus` and `minus`, separated by spaces (`-event` turns the Event Block off). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing on an MP1 board, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_MP1_BLOCK=plus` | Every plain roll on an MP1 board that block, where the options have it: `plus`, `minus`, `speed`, `slow` or `warp`. |
 | `COMBINED_BOARD_TRACE=1` | A line with the time for each of MP2's or MP1's sounds a guest board's event plays (`combined_board_sound`), and `combined_board_trace` lines on stderr (14 an MP2 board's Skeleton Key gates: as they're made their model and whether each was, then as one opens or shuts its space, the gate, 1 opened or 0 shut; 27 an MP1 ! or Bowser space, 29 a board's own event's step (on Peach's Birthday Cake, a Piranha Plant robbing in MP1: its space, what MP1's scene returned, the owner), 30 the
@@ -897,5 +895,4 @@ the song and what `HuAudSeqPlay` returned); what plays before it is the opening'
 - On an MP2 board, the Koopa shopkeeper speaks MP2's lines in MP3's shop event with MP3's figure and motions.
 - Baby Bowser isn't marked on an MP2 board's map: MP2 marks his place with its own icon (file 0xA00AD), and MP3's
   map draws only its own marks' pictures (`D_801007A0`).
-- MP1's party options' rows are MP3's choice window, not MP1's options screen.
 - Space Land's beam is charged without MP2's two charging sprites (2D, over the station's gun).

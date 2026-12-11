@@ -1760,14 +1760,13 @@ static void GuestBoo(void) {
 
 // MP1's Boo, at an MP1 board's Boo place, as a player passes: MP1's own Boo scene (its overlay 0x65, which its boards'
 // Boo events go to), played in MP1 (mp3-patches/chance_time.c): Boo's own offer, to steal coins from a rival or, for 50
-// coins, a Star, MP1's way. Not where the party has No Boo (mp1_no_boo). Traced (46: the space, the player, what the
-// scene returned, 0 if MP1 was not there and nothing happened, -1 for No Boo).
-static s32 mp1_no_boo(void);
+// coins, a Star, MP1's way. Traced (46: the space, the player, what the scene returned, 0 if MP1 was not there and
+// nothing happened).
 
 static void GuestMp1Boo(void) {
     s32 p = GwSystem.current_player_index;
 
-    combined_board_trace(46, MBMasuCurGet(), p, mp1_no_boo() ? -1 : combined_mp1_play(MP1_SCENE_BOO, p));
+    combined_board_trace(46, MBMasuCurGet(), p, combined_mp1_play(MP1_SCENE_BOO, p));
 }
 
 // The Boo Bell on an MP1 board with a Boo (MBItemHookSet's item 0, guest_object_setup): MP1's own Boo scene, as at its
@@ -3345,8 +3344,6 @@ static s32 wl_direction_block(s32 p) {
 #define MP1_WARP_BLOCK 0x08
 #define MP1_PLUS_BLOCK 0x10
 #define MP1_MINUS_BLOCK 0x20
-#define MP1_NO_KOOPA 0x40 // MP1's Koopa is not at the start (GuestMp1Koopa)
-#define MP1_NO_BOO 0x80 // MP1's Boo is not at its places (GuestMp1Boo)
 #define MP1_TEST_ANY 0x100 // a test's (COMBINED_EVENT_BLOCK): the Event Block found at every landing, with this outcome
 #define MP1_TEST_OUTCOME(o) (((o) >> 9) & 3) // 1 Koopa, 2 Boo, 3 Bowser; 0 the die's
 #define MP3_HIDDEN_BLOCK 0x1301FB // MP3's hidden block's model (EE660.c's func_800DC9F8_shared_board)
@@ -3358,10 +3355,6 @@ static s32 wl_direction_block(s32 p) {
 #define MP1_BOWSER_20 0x182
 #define MP1_BOWSER_ALL 0x184
 #define MP1_BOWSER_NONE 0x185
-
-static s32 mp1_no_boo(void) {
-    return (MP1_OPTIONS & MP1_NO_BOO) != 0;
-}
 
 // MP1's message in a board window, with MP3's speaker's portrait (CHARACTER_IMAGES, -1 none).
 static void mp1_say(s32 speaker, s32 id) {
@@ -3412,8 +3405,7 @@ static void mp1_coins(s32 p, s32 n) {
 // and the first pass and every tenth go to MP1's own Koopa scene (its overlay 0x5F, played in MP1 with the count: 10
 // coins, or at a tenth pass 10 for every ten passes, at most 50). The others, and every pass in the last five turns,
 // are Koopa's on the board, with MP1's words: 10 coins, 20 in the last five turns. Where MP1 isn't there to play the
-// scene, it is the board's 10. Not where the party has No Koopa (MP1_NO_KOOPA). Traced (47: the passes, the player,
-// what the scene returned, 0 on the board, -1 for No Koopa).
+// scene, it is the board's 10. Traced (47: the passes, the player, what the scene returned, 0 on the board).
 s32 combined_mp1_play_passes(s32 overlay, s32 player, s32 passes);
 #define MP1_KOOPA_PASSES (GwSystem.boardData.halfWordBytes[2])
 #define MP1_KOOPA_SHOWN 0x8000
@@ -3428,10 +3420,6 @@ static void GuestMp1Koopa(void) {
     s32 passes = (had & 0x7FFF) + 1;
     s32 played = 0;
 
-    if (MP1_OPTIONS & MP1_NO_KOOPA) {
-        combined_board_trace(47, had & 0x7FFF, p, -1);
-        return;
-    }
     MP1_KOOPA_PASSES = (s16)((had & MP1_KOOPA_SHOWN) | (passes & 0x7FFF));
     if (!last && (passes % 10 == 0 || !(had & MP1_KOOPA_SHOWN))) {
         MP1_KOOPA_PASSES = (s16)((u16)MP1_KOOPA_PASSES | MP1_KOOPA_SHOWN);
@@ -10964,9 +10952,8 @@ static void guest_clip_set(void) {
     }
 }
 
-// MP1's figures every MP1 board's setup makes, each its own model where MP1 puts it: Koopa at the start (model 0x39,
-// not under No Koopa), Bowser at his place (0x3B) and Boo at each Boo place (0x6A, its boos_at spaces, not under No
-// Boo), all unturned as MP1 leaves them. Boo is MP1's 0.6 the size, 0.8 on Yoshi's island, and marked on the map as
+// MP1's figures every MP1 board's setup makes, each its own model where MP1 puts it: Koopa at the start (model 0x39),
+// Bowser at his place (0x3B) and Boo at each Boo place (0x6A, its boos_at spaces), all unturned as MP1 leaves them. Boo is MP1's 0.6 the size, 0.8 on Yoshi's island, and marked on the map as
 // MP3's Boo is. Bowser's own boards draw their Bowser with their events (yti_bowser, Wario's cannon, magma_bowser,
 // es_bowser), so only DK's, Peach's and Luigi's are here; MP1 leaves his out there under its flag 0xD, which no party
 // sets. Rainbow Castle has no Bowser here, Eternal Star no Koopa. Traced (97: Koopa made, Bowser made, Boos made).
@@ -10986,7 +10973,7 @@ static void mp1_figures(GuestBoard* g) {
     if (g->game != GAME_MP1 || guest_read < 0 || guest_read >= 15) {
         return;
     }
-    if (mp1_koopa_at[guest_read] >= 0 && !(MP1_OPTIONS & MP1_NO_KOOPA)) {
+    if (mp1_koopa_at[guest_read] >= 0) {
         koopa = guest_model(MP1_KOOPA_MODEL);
         if (koopa != NULL) {
             HuVecCopy3F(&koopa->coords, wl_space(mp1_koopa_at[guest_read]));
@@ -10998,7 +10985,7 @@ static void mp1_figures(GuestBoard* g) {
             HuVecCopy3F(&bowser->coords, wl_space(mp1_bowser_at[guest_read]));
         }
     }
-    for (i = 0; i < g->boos && i < 2 && !mp1_no_boo(); i++) {
+    for (i = 0; i < g->boos && i < 2; i++) {
         boo = guest_model(MP1_BOO_MODEL);
         if (boo == NULL) {
             continue;
@@ -11031,7 +11018,7 @@ static void guest_object_setup(GuestBoard* g) {
     }
     combined_items_setup();
     item_hooks_set();
-    if (g->game == GAME_MP1 && g->boos > 0 && !mp1_no_boo()) {
+    if (g->game == GAME_MP1 && g->boos > 0) {
         MBItemHookSet(0, GuestMp1BooBell); // the Boo Bell: MP1's own Boo
     } else if (!guest_mp3_boo(g)) {
         MBItemHookSet(0, (void (*)())MBItemNullExec); // the Boo Bell: no Boo here
