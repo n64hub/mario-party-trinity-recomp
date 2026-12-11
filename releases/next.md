@@ -1,0 +1,1 @@
+- On Bowser Land, the parade opens and closes through Bowser's face, as Mario Party 2's does, in place of black bands across the screen.
