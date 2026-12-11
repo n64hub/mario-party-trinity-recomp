@@ -344,6 +344,10 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   | Eternal Star's happening | 4, a question mark | |
   | The planting and the robbing on Peach's Birthday Cake | 4 out, 1 back | |
   | To the map from the planting or the star keeper, and from it again | 6, 8 frames | |
+
+  MP3's map view ends with its own blinds and opens on the board; MP1 goes from its map to the scene in one wipe. So
+  while the map is up for a scene (`scene_map`), `WipeCreateOut` draws MP1's there, the opening after it is left out,
+  and the scene plays from the closed screen (`scene_map_closed_take`).
 - **MP1's own scenes.** An MP1 board's ! and Bowser spaces are ? spaces of its own (above), so MP3 sets no scene going
   there: their happening plays MP1's (`guest_mp1_space`), and its Boo places and the Event Block play theirs the same
   way. `combined_mp1_play(overlay, player)` (`mp3-patches/chance_time.c`) closes the board (the wipes, above), and the native

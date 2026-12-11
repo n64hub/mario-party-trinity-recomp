@@ -5026,6 +5026,7 @@ static s32 peach_plant_cpu(s32 spot) {
 #define MP1_SCENE_PEACH_STEAL 0x4C
 #define MP1_PEACH_PLANTED 0x800 // combined_mp1_scene's: the pot was planted
 #define MP1_PEACH_MAP 0x1000    // and: the planting was asked for the map
+void scene_map(void);
 
 
 // One of them for the one on the space at spot, owner the pot's (-1 none): combined_mp1_play_passes's value, 0 if it
@@ -5038,7 +5039,7 @@ static s32 peach_scene(s32 scene, s32 spot, s32 owner) {
         if (!(played & MP1_PEACH_MAP) || scene != MP1_SCENE_PEACH_PLANT) {
             return played;
         }
-        MB1_MapScroll();
+        scene_map();
     }
 }
 
@@ -9252,7 +9253,7 @@ static void EsStar(void) {
         if (!(played & MP1_STAR_MAP)) {
             break;
         }
-        MB1_MapScroll();
+        scene_map();
     }
     dk_turn_back();
     if (GwPlayer[cur].star > stars) {
@@ -10164,6 +10165,65 @@ void guest_wipe(s32 pic, s32 out, s32 frames) {
     }
     HuPrcSleep(frames + 1);
     bl_wipe_pic = -1;
+}
+
+// The map asked for from a guest's scene (MP1's star keeper and planting). MP3's map view ends with its blinds, opens on
+// the board and is done (WipeCreateOut and WipeCreateIn(0, 4) in func_8010024C_shared_board); MP1 leaves its map for the
+// scene in one wipe, its type 6 over 8 frames. So while it is up for a scene, those blinds are that wipe and the screen
+// stays closed for the scene, which takes that as its own closing (scene_map_closed_take).
+#define SCENE_MAP_WIPE (43 + 6)
+#define SCENE_MAP_FRAMES 8
+static s32 scene_map_up = 0;
+static s32 scene_map_closed = 0;
+
+void scene_map(void) {
+    scene_map_up = 1;
+    MB1_MapScroll();
+    scene_map_up = 0;
+}
+
+// Whether the board is closed for a scene already, from its map; asked once.
+s32 scene_map_closed_take(void) {
+    s32 closed = scene_map_closed;
+
+    scene_map_closed = 0;
+    return closed;
+}
+
+// wipe.c's, which only set the next wipe going: nothing while one runs, the type 0xFF the last one's.
+#define WIPE_RUNNING (*(u8*)0x800CCF84)
+#define WIPE_WAY (*(u8*)0x800CC0BA) // 1 in, 2 out
+#define WIPE_TYPE (*(u8*)0x800A26D0)
+#define WIPE_FRAMES_ALL (*(f32*)0x800D0A3C)
+#define WIPE_FRAME (*(s32*)0x800D51F4)
+
+static void wipe_start(s32 way, s32 type, s32 frames) {
+    if (WIPE_RUNNING) {
+        return;
+    }
+    WIPE_WAY = way;
+    WIPE_RUNNING = 1;
+    if ((s16)type != 0xFF) {
+        WIPE_TYPE = type;
+    }
+    WIPE_FRAMES_ALL = (s16)frames;
+    WIPE_FRAME = 0;
+}
+
+RECOMP_PATCH s32 WipeCreateOut(s32 type, s32 frames) {
+    if (scene_map_up && type == 0) {
+        scene_map_closed = 1;
+        guest_wipe(SCENE_MAP_WIPE, 1, SCENE_MAP_FRAMES);
+    } else {
+        wipe_start(2, type, frames);
+    }
+    return 0;
+}
+
+RECOMP_PATCH void WipeCreateIn(s32 type, s32 frames) {
+    if (!scene_map_up) {
+        wipe_start(1, type, frames);
+    }
 }
 
 // A wipe of the parade's, frames long: Bowser's face, or a cut (one frame) where MP2 cuts (its InitFadeOut/In(0xFF, 1)).

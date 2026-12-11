@@ -47,6 +47,7 @@ __asm__(".globl combined_mp1_scene\n combined_mp1_scene = 0x8F000F64\n");
 // used, the scene's own as it ends; so does MP2. All take 16 frames but the map's, 8.
 void guest_wipe(s32 pic, s32 out, s32 frames);
 void es_happening_moved(void);
+s32 scene_map_closed_take(void);
 #define MP1_WIPE(type) (43 + (type))
 #define MP2_WIPE(type) (20 + (type))
 #define WIPE_FRAMES 16
@@ -80,7 +81,7 @@ static s32 scene_wipe_type(s32 scene, s32 out, s32 bowser) {
     }
 }
 
-// That wipe, out to the scene or back from it; the map's where the scene is left for the map or asked for again after it.
+// That wipe, out to the scene or back from it; back from it, the map's where the scene was left for the map.
 static void scene_wipe(s32 scene, s32 out, s32 bowser, s32 map) {
     s32 type = scene_wipe_type(scene, out, bowser);
 
@@ -95,14 +96,14 @@ static void scene_wipe(s32 scene, s32 out, s32 bowser, s32 map) {
 // Bowser's Chance Time if bowser (for MP1's, the times the start was passed), from a board process: what the native
 // returned, 0 if it was not played, and nothing changed.
 static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
-    // The scene before was left for the map: its caller has shown it and asks for the same scene again. MP1 opens and
-    // closes its map with a wipe of its own.
-    static s32 from_map = 0;
     s16 changes[8];
     s32 played;
     s32 i, stars;
 
-    scene_wipe(scene, 1, bowser, from_map);
+    // Asked again after its map (scene_map), the map's own wipe has closed the board for it.
+    if (!scene_map_closed_take()) {
+        scene_wipe(scene, 1, bowser, 0);
+    }
     if (scene & 0x100) {
         played = combined_mp1_scene(scene & 0xFF, holder, changes,
                                     (bowser << 16) | (GwSystem.current_turn << 8) | GwSystem.total_turns);
@@ -119,8 +120,7 @@ static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
     if (scene == MP1_HAPPENING_ES) {
         es_happening_moved();
     }
-    from_map = (scene & 0x100) && (played & MP1_SCENE_MAP);
-    scene_wipe(scene, 0, bowser, from_map);
+    scene_wipe(scene, 0, bowser, (scene & 0x100) && (played & MP1_SCENE_MAP));
     return played;
 }
 
