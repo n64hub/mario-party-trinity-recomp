@@ -4311,12 +4311,36 @@ static s32 peach_plant_cpu(s32 spot) {
     return 1;
 }
 
+// MP1's own scenes for a pot (combined_mp1_play_passes, its pot's index and owner + 1 << 4): its planting, where the
+// plant grows (its See Map answer shows MP3's map and it asks again, as MP1's), and its robbing, where the owner's plant
+// bites the one on the space for a Star. Each pot's index is MP1's (boardWork[14]).
+#define MP1_SCENE_PEACH_PLANT 0x4A
+#define MP1_SCENE_PEACH_STEAL 0x4C
+#define MP1_PEACH_PLANTED 0x800 // combined_mp1_scene's: the pot was planted
+#define MP1_PEACH_MAP 0x1000    // and: the planting was asked for the map
+
+
+// One of them for the one on the space at spot, owner the pot's (-1 none): combined_mp1_play_passes's value, 0 if it
+// was not played.
+static s32 peach_scene(s32 scene, s32 spot, s32 owner) {
+    s32 played;
+
+    while (1) {
+        played = combined_mp1_play_passes(scene, GwSystem.current_player_index, spot | (owner + 1) << 4);
+        if (!(played & MP1_PEACH_MAP) || scene != MP1_SCENE_PEACH_PLANT) {
+            return played;
+        }
+        MB1_MapScroll();
+    }
+}
+
 static void peach_happening(void) {
     s32 cur = GwSystem.current_player_index;
     GW_PLAYER* me = &GwPlayer[cur];
     s16 space = MBMasuCurGet();
     s32 spot;
     s32 owner;
+    s32 played;
 
     for (spot = 0; spot < PEACH_SPOTS && peach_spot_at[spot] != space; spot++) {
     }
@@ -4330,6 +4354,12 @@ static void peach_happening(void) {
     if (owner < 0) {
         if (me->coin < 30) {
             wl_say(-1, 0x1A4);
+        } else if ((played = peach_scene(MP1_SCENE_PEACH_PLANT, spot, -1)) != 0) {
+            if (played & MP1_PEACH_PLANTED) {
+                peach_owner_set(spot, cur);
+                peach_spot_show(spot);
+            }
+            combined_board_trace(29, space, played, -1);
         } else if (wl_ask(-1, 0x1A3, me->stat & 1 ? peach_plant_cpu(spot) : 0) == 0) {
             MBCoinChangeCreate(cur, -30);
             MBCoinTakeCreate(cur, -30);
@@ -4354,8 +4384,10 @@ static void peach_happening(void) {
         wl_say(-1, 0x1A6);
     } else if (me->star <= 0) {
         wl_say(-1, 0x1A5);
+    } else if ((played = peach_scene(MP1_SCENE_PEACH_STEAL, spot, owner)) != 0) {
+        combined_board_trace(29, space, played, owner);
     } else {
-        // MP1's steal, which says nothing: the plant snaps at the player and the star is its owner's.
+        // Without MP1, on the board: the plant snaps at the player and the star is its owner's.
         Object* o = peach_plant[spot];
 
         if (o != NULL) {
@@ -10349,6 +10381,26 @@ RECOMP_PATCH void MB1_Create(void) {
     MBMasuEventTblAdd(mb1_TeresaEventTbl);
     MBMasuEventTblAdd(mb1_TurnStatusEventTbl);
     MBStart(0);
+}
+
+// The party's first Star's show, after its opening (the board's entry 4, MB1Ev_StarMapView: MP3's guide Toad points
+// the camera at the first Star's place). Eternal Star has no one place: its seven Stars are all there from the start,
+// each with its keeper (EsStar), and MP1 shows none of them as its party starts, so on it the show is left out and the
+// board's entry goes straight back, as the show's end does (its flag D_800A12D4_main set as the show leaves it).
+extern RectF D_8011E8B8_ChillyWaters;
+void MB1Ev_StarMapView(void);
+
+RECOMP_PATCH void MB1Ev_OpStarMapView(void) {
+    if (guest_board() != NULL && guest_read == ETERNAL_STAR) {
+        D_800A12D4_main = 1;
+        omOvlReturnEx(1);
+        return;
+    }
+    Hu3DCamInit(2);
+    CameraScissorSet(1, &D_8011E8B8_ChillyWaters);
+    MB1_ObjectSetup();
+    MBStart(2);
+    omAddPrcObj(MB1Ev_StarMapView, 0x1005, 0x1000, 0);
 }
 
 // MP3's party opening (overlay opboard), its process: on a guest board, the board's own game's opening in place of
