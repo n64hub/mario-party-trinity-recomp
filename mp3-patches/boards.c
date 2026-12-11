@@ -9319,6 +9319,63 @@ static s32 bl_counted(s16 space) {
     return t == 1 || t == 2 || t == 4 || t == 5 || t == 6 || t == 7 || t == 9 || t == 12;
 }
 
+// ---- The parade's own wipe. MP2 opens and closes it with its wipe type 3 (InitFadeIn/InitFadeOut(3, 16)): an iris in
+// the shape of Bowser's face, its data 0/0x17, a 64x64 mask in the same format as MP3's shape wipes' (a circle, a burst,
+// a Boo, ...), with no Bowser among them. MP3's shape wipe (type 0xC) reads its picture, a Boo, with wipe.c's
+// func_800635F4_main(0x18); while bl_wipe_pic is a guest data number (dir << 16 | file), it reads that from the guest
+// instead. wl_fade_out/in's type 0, MP3's stripes, closed the parade in black bands across the screen.
+#define BL_WIPE_SHAPE 0xC
+#define BL_WIPE_PIC 0x17
+static s32 bl_wipe_pic = -1;
+
+void* WipeMalloc(s32 size);
+#define WIPE_SHAPE_SIZE ((s16*)0x800D1F5C) // the shape's width and height, then its pixels (WipeMalloc's)
+
+RECOMP_PATCH void* func_800635F4_main(s32 id) {
+    GuestBoard* g = guest_board();
+    u8* data = NULL;
+    u8* at;
+    u8* pixels;
+    s16* size = WIPE_SHAPE_SIZE;
+    s32 guest = 0;
+    s32 i;
+
+    if (bl_wipe_pic >= 0 && g != NULL) {
+        data = guest_file(g->fs, bl_wipe_pic >> 16, bl_wipe_pic & 0xFFFF);
+        guest = data != NULL;
+    }
+    if (data == NULL) {
+        data = DataRead(id);
+    }
+    at = data + (data[2] << 8) + data[3];
+    size[0] = (at[4] << 8) | at[5];
+    size[1] = (at[6] << 8) | at[7];
+    at = data + (at[2] << 8) + at[3];
+    pixels = WipeMalloc(size[0] * size[1]);
+    *(u8**)&size[2] = pixels;
+    for (i = 0; i < size[0] * size[1]; i++) {
+        pixels[i] = at[i];
+    }
+    if (guest) {
+        HuMemMemoryFreePerm(data);
+    } else {
+        DataClose(data);
+    }
+    return data;
+}
+
+// A wipe of the parade's, frames long: Bowser's face, or a cut (one frame) where MP2 cuts (its InitFadeOut/In(0xFF, 1)).
+static void bl_wipe(s32 out, s32 frames) {
+    bl_wipe_pic = BL_WIPE_PIC;
+    if (out) {
+        WipeCreateOut(BL_WIPE_SHAPE, frames);
+    } else {
+        WipeCreateIn(BL_WIPE_SHAPE, frames);
+    }
+    HuPrcSleep(frames + 1);
+    bl_wipe_pic = -1;
+}
+
 // Bowser's Parade (the round's start, MP2's 8011056C): every fifth round, its floats run their route, and every player
 // standing on it rides along, a coin owed for each space it carries them over (one more for the ride), and set down at
 // its end. With nobody on its way it is called off. The next is in five rounds, none after the last turn.
@@ -9435,7 +9492,7 @@ static void bl_parade(void) {
         }
         HuPrcVSleep();
     }
-    wl_fade_out();
+    bl_wipe(1, 16);
     for (i = 0; i < 7; i++) {
         if (model[i] != NULL) {
             MBModelKill(model[i]);
@@ -9463,7 +9520,7 @@ static void bl_parade(void) {
     MBCameraFocusVecSet(wl_space(BL_DROP));
     MBCameraPos3DSet(wl_space(BL_DROP));
     HuPrcSleep(5);
-    wl_fade_in();
+    bl_wipe(0, 16);
     for (i = 0; i < n; i++) {
         p = riders[i];
         if (owe[p] > GwPlayer[p].coin) {
@@ -9497,16 +9554,17 @@ static void bl_round_start(void) {
     while (WipeStatGet() != 0) {
         HuPrcVSleep();
     }
-    wl_fade_out();
+    // MP2's: a cut to black and Bowser's face opening on the parade, and Bowser's face closing and a cut back after it.
+    bl_wipe(1, 1);
     func_800F27D0_shared_board();
-    wl_fade_in();
+    bl_wipe(0, 16);
     bl_parade();
-    wl_fade_out();
+    bl_wipe(1, 16);
     func_800F2834_shared_board();
     if (cur >= 0 && cur < 4) {
         wl_camera_back();
     }
-    wl_fade_in();
+    bl_wipe(0, 1);
 }
 
 static void bowser_land_setup(GuestBoard* g) {
