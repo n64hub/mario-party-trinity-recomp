@@ -1432,12 +1432,14 @@ static void GuestFork(void) {
 
 // An MP1 Mushroom space, MP3's way: MP3's Mushroom or Poison Mushroom item, one or the other at even
 // odds as MP1's two chests are, handed over as Toad hands an item space's (shared board's func_800F76A4, its item
-// list D_80105630 ended at one, its name for the message in D_8010565C). A full hand gets MP3's item space's "no room"
-// message. MP3 counted the landing for the ? space star, as a ? space; it is not one, so the count is taken back.
+// list D_80105630 ended at one). What it says there, 0x3C0D, is "You got a <name>, a very rare item!", with names for
+// MP3's four rare items alone: guest_line gives it mushroom_line instead, that line's start with the mushroom named and
+// coloured as MP3's lines have it (0x3A06). A full hand gets MP3's item space's "no room" message. MP3 counted the
+// landing for the ? space star, as a ? space; it is not one, so the count is taken back.
 extern s32 D_80105630_shared_board[3];
-extern s32 D_8010565C_shared_board;
 void func_800F76A4_shared_board(s32 arg0);
 void MBDlgResultWinExec(s32 arg0);
+static const char* mushroom_line; // what 0x3C0D says while a Mushroom space hands its item over, else NULL
 
 static void guest_mushroom(void) {
     s32 p = GwSystem.current_player_index;
@@ -1453,8 +1455,10 @@ static void guest_mushroom(void) {
     }
     D_80105630_shared_board[0] = item;
     D_80105630_shared_board[1] = -1;
-    D_8010565C_shared_board = item;
+    mushroom_line = item == ITEM_MUSHROOM ? "\x0BYou\x10" "got\x10" "a\x10" "\x05\x0FMushroom\x16\x19\xC2\x19\xFF"
+                                          : "\x0BYou\x10" "got\x10" "a\x10" "\x03\x0FPoison\x10Mushroom\x16\x19\xC2\x19\xFF";
     func_800F76A4_shared_board(1);
+    mushroom_line = NULL;
 }
 
 // An MP1 Chance Time or Bowser space: MP1's own Chance Time or Bowser space scene (its overlay 0x01 or 0x46), played
@@ -1904,6 +1908,9 @@ static s32 guest_line(s32 msg) {
     GuestBoard* g = guest_board();
 
     line_swapped = 0;
+    if (msg == 0x3C0D && mushroom_line != NULL) {
+        return (s32)mushroom_line;
+    }
     if (g != NULL && g->game == GAME_MP1 && star_lines_on) {
         return table_line(mp1_star_lines, ARRAY_COUNT(mp1_star_lines), msg);
     }

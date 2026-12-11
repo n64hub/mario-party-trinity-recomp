@@ -1,1 +1,2 @@
 - The first scene played in Mario Party's own game has its music and sounds from its start: a Mario Party board's opening was silent until the star wipe before Koopa's welcome, and a minigame's rules screen went silent after some seconds.
+- On a Mario Party board, a Mushroom space's message says which mushroom you got, a Mushroom or a Poison Mushroom; it left the name out and called it a very rare item.
