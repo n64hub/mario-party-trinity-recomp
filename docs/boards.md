@@ -93,7 +93,9 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 
 - **Spaces.** `MBMasuCreate` reads the guest's board file in place of the host's. Space types MP3 hasn't become blank
   ones (`guest_space_types`). MP3 places spaces at five times their file's coordinates and MP2 and MP1 at once, so a
-  guest's distances are multiplied by five on a guest board (`WL_UNIT`, `DK_UNIT`). MP1's board file has a longer
+  guest's distances are multiplied by five on a guest board (`WL_UNIT`, `DK_UNIT`). For MP2 that is in doubt: its own
+  loader (8005485C) multiplies by five too, and Space Land's beam came right only with MP2's distances as they are
+  (`sl_beam_move`). MP1's board file has a longer
   header, made MP3's, and space types of its own: its Mini-Game spaces are MP3's Item spaces (where MP1's 1-player
   minigames play), and its Mushroom spaces ? spaces that give MP3's Mushroom or Poison Mushroom item
   (`guest_mushroom`), not counted for the ? space star; MP3's message for an item handed over calls it a very rare item,
@@ -579,8 +581,8 @@ two-way forks are MP3's.
   hub (space 120) goes down one, with MP2's sound; its number is its model's texture's frame (MP2's animation file
   0xA/0x1E8, `b004_0400_DEF`, as Woody Woods' count shows its number). At 0 it starts again at 5, and Bowser fires from
   his station's gun (by space 112) along the beam's path (MP2's 22 spaces, `sl_beam_path`): MP2's beam model, aimed
-  from the gun at the path and stretched each frame from the gun to its tip, sweeps the path with the camera on it and
-  on past its end; every player standing on it with coins loses them all. With nobody on it, or nobody on it with
+  from the gun at the path and stretched each frame from the gun to its tip, sweeps the path at MP2's speed (3 a frame)
+  with the camera on it and on past its end; every player standing on it with coins loses them all. With nobody on it, or nobody on it with
   coins, he holds his fire, with MP2's line for each. Before it fires it charges as MP2's does (`sl_beam_charge`):
   two of MP2's pictures over the gun, a glow (0xA01EC) growing from nothing and a ring (0xA01EB) closing in on it again
   and again, faster each time, for 100 frames. As in MP2 the camera is on the gun itself meanwhile (not on space 112), and

@@ -1,6 +1,6 @@
 - On a Mario Party 2 board, the view turns to the item shop and its shopkeeper greets you as you come in.
 - On a Mario Party 2 board, the map shows where Baby Bowser stands, with Mario Party 2's own icon.
-- On Space Land, the Bowser Coin Beam charges up over the station's gun before it fires, and the view is back at the hub as the coins are lost, as in Mario Party 2.
+- On Space Land, the Bowser Coin Beam charges up over the station's gun before it fires, reaches from the gun all along its path at Mario Party 2's speed, where it was a short, fast streak, and the view is back at the hub as the coins are lost.
 - Mario Party, Mario Party 2 and Mario Party 3 move to their newest releases, so what each fixed since reaches their minigames, boards and scenes here:
 - Mario Party 2's Torpedo Targets, Bobsled Run, Bowl Over and Honeycomb Havoc fill a wide window and see further to the sides, where they sat at 4:3 with black bars, and Crazy Cutters spreads across it without stretching: each player's paper widens, and the ground and barbed wire run out to the window's sides.
 - Mario Party 2's minigames leave no black gaps or bright strips at a wide window's edges (Lava Tile Isle, Day at the Races, Mecha-Marathon, Totem Pole Pound, Abandon Ship, Sky Pilots, Tile Driver, Bowl Over, Rainbow Run), and what moves at the sides goes past them: Shy Guy Says' Lakitu, Bombs Away's Blooper, Honeycomb Havoc's caught player. Lights Out's room lines up with the players, Sky Pilots' heads ride on their carts and Filet Relay's banner stays whole.
