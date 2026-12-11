@@ -216,7 +216,7 @@ namespace {
         // MP2's overlay 0x49. Its event tables: its spaces', its own events' (the offices, the Bowser Bank, Bowser's
         // Item Shop, the show and the ? spaces' pipes, mp3-patches/boards.c's) and its round start's (the parade's,
         // boards.c's from MP3's round start). Its Boo stands at its two places, its regular shop (space 140) is MP3's;
-        // the Bowser Bank is its own, so MP3's bank is not used. Its gates (spaces 3 and 16) open with a Skeleton Key.
+        // the Bowser Bank is its own, so MP3's bank is not used. Its gates (spaces 148 and 132) open with a Skeleton Key.
         { "mp2-bowser-land", G_MP2, 0x30CCB0, 0x80102800, 69, 37, 42,
           { { 0x381C, 0x3824 }, { 0x3828, 0x3830 }, { 0x3834, 0x383C }, { 0, 0 } },
           0x10458, 0x10468, 7, 0x10518, 2, 0, 0, 0, 0x1063C, 1,
