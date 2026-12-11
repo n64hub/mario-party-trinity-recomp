@@ -687,6 +687,9 @@ board. A player in the Bowser Suit (MP3's, `itemTurn`) is Bowser to its events, 
   the three signs set, from the castle (space 130) home past the end's spaces. Every player standing on its way rides
   along, owing a coin for the ride and one for each space it carries them over of a kind a player stops on, and is
   set down at space 128, where they pay what they owe or all they have. With nobody on its way it is called off.
+  It opens and closes as MP2's does (its wipe type 3): a cut to black, an iris in the shape of Bowser's face (MP2's
+  data 0/0x17, drawn by MP3's shape wipe, type 0xC, in place of its Boo: `bl_wipe`), and that iris closing and a cut
+  back after it.
 - **The Parade Planning Offices** (`BlOffice`, passed: spaces 130, 150 and 152): for 5 coins (Bowser free) the
   office's sign turns to another way (byte 12). The first's has three ways, the player's pick of the
   other two shown as a fork's arrows at their first spaces (39, 60 and 40); the other two each have two. Not on the
