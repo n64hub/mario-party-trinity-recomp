@@ -382,7 +382,13 @@ namespace {
         // main one (mp1_voices::COUNT). omOvlGotoEx sets SOUND_SET for the overlay it goes to (func_8005E044), and the
         // overlay change (func_8005E3FC) reloads MP1's sounds by it (func_80060AF0) when it differs from
         // SOUND_SET_LOADED. The boot (src/engine/gameman.c) loads the title's and sets both to 1 itself after its first trip.
+        // Each set has its songs too (an 'S2' table: the title's 7, the main one's 0x51), and a song past the loaded
+        // table's count is no song (func_8000BEEC): with the title's, every song a scene asks for is silence.
         constexpr gpr SOUND_SET = addr(0x800C599E), SOUND_SET_LOADED = addr(0x800C59A0);
+        // s16: the size of sound heap loaded, beside the one the overlay asks for (0x800C599A, which func_8005E044 sets
+        // with SOUND_SET). The change of overlay (omMain) reloads the sounds, over a few frames of its own (its music
+        // stopped, func_8000B198, then func_80060AF0 by SOUND_SET), when either pair differs (func_80060AB4).
+        constexpr gpr SOUND_SIZE_LOADED = addr(0x800C599C);
         // GwCommon.mgRecord[8] (lib/marioparty's src/59E80.c; the defaults in src/engine/gameman.c): 0 Bobsled Run, 1-2
         // Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's (not a minigame's), 5-7 Bumper Ball Maze 1-3.
         constexpr gpr RECORDS = addr(0x800ED102);
@@ -3405,10 +3411,13 @@ namespace {
     Guest mp2_state = Guest::Off;
     Guest mp1_state = Guest::Off;
     // MP1 sent on from its boot's trip, parked there (mp1_goto_hook), where it set its sound set for where it went, and
-    // its boot then set the title's over it (mp1::SOUND_SET): put back by MP1's next frame, before its overlay change
-    // reloads its sounds. Else a scene plays with the title's FX table and its sounds past that table's end do not
-    // play: Bowser's visit on Luigi's Engine Room (0x54) keeps the handle of its sound 0xD7, -1 then, and fades it at
-    // its end, which writes before MP1's sound slots, over its heap's next block, and MP1 crashed in its fade-out.
+    // its boot then set the title's over it (mp1::SOUND_SET), loaded it, and called it loaded, all in the frame its
+    // overlay changes in, which so has nothing to reload. So the trip marks the loaded size stale (mp1::SOUND_SIZE_LOADED)
+    // for that change to reload them, and MP1's next frame, before that reload's call, puts the set back. Else a scene
+    // plays with the title's songs, none of the scene's (MP1's party opening, a minigame's explanation silent), and
+    // the title's FX table, its sounds past its end not played: Bowser's visit on Luigi's Engine Room (0x54) keeps the
+    // handle of its sound 0xD7, -1 then, and fades it at its end, which writes before MP1's sound slots, over its
+    // heap's next block, and MP1 crashed in its fade-out.
     bool mp1_boot_sound_set = false;
     // The MP3 character (Waluigi, Daisy) each MP2 character's slot is played by in the minigame, -1 none.
     int stand_in[mp2::CHARACTERS]{ -1, -1, -1, -1, -1, -1 };
@@ -4518,6 +4527,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
 
     // MP3 asked for a minigame: this trip goes to its explanation instead, with MP3's players and the teams of its kind.
     mp1_state = Guest::Playing;
+    if (mp1_boot_sound_set) {
+        MEM_H(0, mp1::SOUND_SIZE_LOADED) = (int16_t)-1; // no overlay's: its change reloads (mp1_boot_sound_set)
+    }
     const double resumed_ms = ms_since(mark);
     mark = std::chrono::steady_clock::now();
     mark_frame = frames[mp1::SLOT];

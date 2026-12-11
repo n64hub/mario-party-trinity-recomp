@@ -1,0 +1,1 @@
+- The first scene played in Mario Party's own game has its music and sounds from its start: a Mario Party board's opening was silent until the star wipe before Koopa's welcome, and a minigame's rules screen went silent after some seconds.
