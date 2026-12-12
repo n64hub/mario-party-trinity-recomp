@@ -250,6 +250,30 @@ namespace {
     const Guest& game_of(const BoardEntry& b) { return guests[b.game]; }
     bool playable(int guest) { return guest >= 1 && guest <= board_count && !game_of(boards[guest - 1]).rom.empty(); }
 
+    // A board's Results picture, in its game's backgrounds as bg: the one its own game draws the standings over after a
+    // minigame (MP2's overlay 0x70, its table at 0x801077A8, each board's background + 2; MP1's overlay 0x7C, which
+    // func_8005049C loads from the table at 0x800C5270 by board, not 0x40's at 0x800FC09C, the end of the game's),
+    // which MP3's own Results, Battle results and Last 5 Turns draw in place of Chilly's. -1 none. MP1 picks Peach's
+    // and Wario's by the chain the player is on (Peach's 12 on chain 2; Wario's 30, 32, 29, 33 on chains 0-3 and 31 on
+    // 8); a slot here holds one, the one its first chain gets.
+    struct ResultsPicture {
+        const char* name;
+        int16_t bg;
+    };
+    constexpr ResultsPicture results_pictures[] = {
+        { "mp2-western-land", 4 }, { "mp2-pirate-land", 12 }, { "mp2-horror-land", 18 }, { "mp2-space-land", 26 },
+        { "mp2-mystery-land", 32 }, { "mp2-bowser-land", 39 },
+        { "mp1-dk-jungle-adventure", 2 }, { "mp1-peachs-birthday-cake", 9 }, { "mp1-yoshis-tropical-island", 20 },
+        { "mp1-warios-battle-canyon", 30 }, { "mp1-luigis-engine-room", 41 }, { "mp1-marios-rainbow-castle", 49 },
+        { "mp1-bowsers-magma-mountain", 58 }, { "mp1-eternal-star", 71 },
+    };
+    int results_bg(const BoardEntry& b) {
+        for (const ResultsPicture& r : results_pictures) {
+            if (std::strcmp(b.name, r.name) == 0) return r.bg;
+        }
+        return -1;
+    }
+
     uint32_t word(const Guest& g, uint32_t at) {
         const auto& rom = g.rom;
         if (at + 4 > rom.size()) return 0;
@@ -389,7 +413,8 @@ namespace {
         return mainfs::sprite_file(W, H, rgba);
     }
 
-    // MP1's boards' texts and pictures, read from its ROM at their first use (where its boot reads it), the ROM let go.
+    // MP1's boards' texts and pictures, read at their first use from its ROM as MP3's boot keeps it (combined_boards_map_roms:
+    // not read again from where its boot reads it, a whole ROM on the game thread as board select opens).
     struct Mp1Boards {
         bool read = false;
         std::string text[MP1_BOARDS];
@@ -398,13 +423,12 @@ namespace {
     const Mp1Boards& mp1_boards() {
         static Mp1Boards mp1;
         static bool tried = false;
-        if (!tried) {
+        if (!tried && mapped) {
             tried = true;
-            std::string error;
-            const std::vector<uint8_t> rom = combined_roms::read_guest(combined_roms::MP1, &error);
+            const auto start = std::chrono::steady_clock::now();
+            const std::vector<uint8_t>& rom = guests[G_MP1].rom;
             if (rom.empty()) {
-                fprintf(stderr, "[combined] boards: MP1's ROM: %s; no MP1 boards on board select\n", error.c_str());
-                return mp1;
+                return mp1; // why in the log, from combined_boards_map_roms
             }
             mp1.read = true;
             for (int i = 0; i < MP1_BOARDS; i++) {
@@ -414,6 +438,8 @@ namespace {
                     fprintf(stderr, "[combined] boards: MP1's board picture %d could not be read\n", mp1_pictures[i]);
                 }
             }
+            fprintf(stderr, "[combined] boards: MP1's boards' texts and pictures read in %.1f ms\n",
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
         }
         return mp1;
     }
@@ -1492,7 +1518,8 @@ namespace {
     // camera and tile counts, the format MP3's is), MP3's own HVQ-MPS tables (which its decoder sets up from whatever
     // tile is drawn), then the tiles in MP1's order, which is MP3's.
     uint32_t board_bg[sizeof(boards) / sizeof(boards[0])]; // a board's own background directory's file system, 0 none
-    bool board_map_in_bg[sizeof(boards) / sizeof(boards[0])]; // and its Board view picture in it, its directory 1
+    int8_t board_map_in_bg[sizeof(boards) / sizeof(boards[0])]; // and its Board view picture's directory in it, -1 none
+    int8_t board_results_in_bg[sizeof(boards) / sizeof(boards[0])]; // and its Results picture's (results_bg), -1 none
     constexpr uint32_t MP3_HVQ_FS = 0x0128CC60; // MP3's hvq_data_ROM_START
 
     // MP3's slide compression of data (a back reference is 2 bytes: its length - 2 in 4 bits, or 0 and a byte of
@@ -1622,14 +1649,20 @@ namespace {
         for (int i = 0; i < board_count; i++) {
             const BoardEntry& b = boards[i];
             if (b.game != G_MP1) continue;
-            // Its directories: the board's background (0), then its Board view's picture (1, map_bg).
+            // Its directories: the board's background (0), then its Board view's picture (map_bg) and its Results
+            // picture (results_bg), each where it converts.
             std::vector<std::vector<std::vector<uint8_t>>> dirs;
             dirs.push_back(convert(b, b.bg, "background"));
             if (dirs[0].empty()) continue;
-            if (b.map_bg >= 0) {
-                auto map = convert(b, b.map_bg, "Board view picture");
-                if (!map.empty()) dirs.push_back(std::move(map));
-            }
+            auto add = [&](int bg, const char* what) -> int8_t {
+                if (bg < 0) return -1;
+                auto files = convert(b, bg, what);
+                if (files.empty()) return -1;
+                dirs.push_back(std::move(files));
+                return (int8_t)(dirs.size() - 1);
+            };
+            const int8_t map_dir = add(b.map_bg, "Board view picture");
+            const int8_t results_dir = add(results_bg(b), "Results picture");
             // The file system (its count, each directory's offset), then each directory (its count, then each file's
             // offset from it and the end's, then the files).
             const uint32_t fs = (uint32_t)((rom.size() + 15) & ~size_t(15));
@@ -1661,10 +1694,17 @@ namespace {
                 for (size_t k = 0; k < files.size(); k++) std::memcpy(rom.data() + at + offsets[k], files[k].data(), files[k].size());
             }
             board_bg[i] = fs;
-            board_map_in_bg[i] = dirs.size() > 1;
+            board_map_in_bg[i] = map_dir;
+            board_results_in_bg[i] = results_dir;
             fprintf(stderr, "[combined] boards: %s's backgrounds: %zu, %u bytes at 0x%08X\n", b.name, dirs.size(), dir_at, fs);
         }
     }
+}
+
+// A guest's ROM as MP3's boot read it (combined_boards_map_roms), kept for board select's and the logos' reads; empty
+// before that, or if it has none.
+const std::vector<uint8_t>& combined_boards_guest_rom(combined_roms::Game game) {
+    return guests[game == combined_roms::MP1 ? G_MP1 : G_MP2].rom;
 }
 
 // Maps MP2's and MP1's ROMs into MP3's cartridge space (on MP3's game thread, with MP3's slot in place, as it boots:
@@ -2018,7 +2058,8 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(0x00, out) = own_bg != 0 ? own_bg : g.base + g.hvqfs;
     MEM_W(0x04, out) = g.base + g.mainfs;
     h(0x08, own_bg != 0 ? 0 : b.bg);
-    h(0x658, own_bg != 0 ? (board_map_in_bg[id - 1] ? 1 : -1) : b.game == G_MP1 ? -1 : b.map_bg);
+    h(0x658, own_bg != 0 ? board_map_in_bg[id - 1] : b.game == G_MP1 ? -1 : b.map_bg);
+    h(0x65C, own_bg != 0 ? board_results_in_bg[id - 1] : b.game == G_MP1 ? -1 : results_bg(b));
     h(0x0A, g.board_dir);
     h(0x0C, b.board_file);
     h(0x0E, b.star_count);

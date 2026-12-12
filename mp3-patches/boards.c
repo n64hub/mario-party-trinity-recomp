@@ -134,6 +134,7 @@ typedef struct GuestBoard {
     /* 0x654 */ u32 models;    // its game's board models' table: {data number, its shadow's, scale, shadow's}
     /* 0x658 */ s16 mapBg;     // its board's whole-board picture, the Board view's (in hvq, as bg), -1 none
     /* 0x65A */ s16 eventSong; // the song its event plays besides its own (Bowser Land's parade), -1 none
+    /* 0x65C */ s16 resultsBg; // its game's Results picture of its board, after a minigame (in hvq, as bg), -1 none
 } GuestBoard;
 
 #define GAME_MP2 1
@@ -144,6 +145,7 @@ typedef struct GuestBoard {
 #define HOST_SPACES ((0x13 << 16) | 0x23A)
 #define HOST_BG 3
 #define HOST_MAP_BG 5 // Chilly's Board view picture (MBObjectSetup's, which MBMapFullMain loads)
+#define HOST_RESULTS_BG 4 // Chilly's Results picture: its minigame's and Battle's results and Last 5 Turns are drawn over it
 
 extern s16 mb1ev_StarGuideMasu[];
 extern s16 D_8011D38C_ChillyWaters[8];
@@ -704,15 +706,18 @@ RECOMP_PATCH s32 MBMasuCreate(s32 arg0, s32 arg1) {
 static s32 guest_bg(GuestBoard* g);
 static s32 guest_map_bg(GuestBoard* g);
 
-// The backgrounds' table's entries for Chilly's board background and Board view picture, the guest's (offsets from
-// base, MP3's backgrounds, to the guest's, u32 arithmetic as MBBackCreate's own). A guest without a picture of its
-// own keeps Chilly's.
+// The backgrounds' table's entries for Chilly's board background, Board view picture and Results picture, the
+// guest's (offsets from base, MP3's backgrounds, to the guest's, u32 arithmetic as MBBackCreate's own). A guest
+// without a picture of its own keeps Chilly's.
 static void guest_backs_set(GuestBoard* g, u32 base) {
     if (D_80102DB4_shared_board > HOST_BG) {
         D_80101240_shared_board[HOST_BG] = g->hvq + rom_word(g->hvq + 4 + guest_bg(g) * 4) - base;
     }
     if (D_80102DB4_shared_board > HOST_MAP_BG && guest_map_bg(g) >= 0) {
         D_80101240_shared_board[HOST_MAP_BG] = g->hvq + rom_word(g->hvq + 4 + guest_map_bg(g) * 4) - base;
+    }
+    if (D_80102DB4_shared_board > HOST_RESULTS_BG && g->resultsBg >= 0) {
+        D_80101240_shared_board[HOST_RESULTS_BG] = g->hvq + rom_word(g->hvq + 4 + g->resultsBg * 4) - base;
     }
 }
 
