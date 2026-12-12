@@ -25,6 +25,24 @@ for f in mp3-patches/*.c; do
         changed=1
     fi
 done
+
+patched=" $(grep -ho 'RECOMP_PATCH [^(]*(' mp3-patches/*.c | sed 's/($//' | awk '{print $NF}' | sort -u | paste -sd' ') "
+# MP3's own patches of a function a combined patch replaces (MP3's patches/backdrops.c and mp3-patches/boards.c both
+# patch func_8000B108_main, which the link refuses as a duplicate): for the combined build MP3's is renamed mp3_<name>,
+# a plain function, which the combined patch calls for what it leaves to MP3. out puts MP3's files back.
+for f in $mp3/patches/*.c; do
+    case $(basename "$f") in combined_*) continue ;; esac
+    for fn in $patched; do
+        if [ "$1" = in ] && grep -q "^RECOMP_PATCH [^(]* $fn(" "$f"; then
+            sed -i "s/^RECOMP_PATCH \([^(]*\) $fn(/ mp3_$fn(/" "$f"
+            changed=1
+        fi
+    done
+    if [ "$1" != in ] && grep -q '^[^(]* mp3_func_[0-9A-Fa-f]*_[a-z0-9_]*(' "$f"; then
+        git -C $mp3 checkout -q -- "patches/$(basename "$f")"
+        changed=1
+    fi
+done
 if [ $changed = 1 ]; then rm -f $mp3/patches/patches.elf; fi
 
 if [ "$1" != in ]; then
@@ -33,7 +51,6 @@ if [ "$1" != in ]; then
     exit 0
 fi
 mkdir -p build
-patched=" $(grep -ho 'RECOMP_PATCH [^(]*(' mp3-patches/*.c | sed 's/($//' | awk '{print $NF}' | sort -u | paste -sd' ') "
 rm -f build/combined_hooks.txt
 # A table ([[...]] or [...]) and the lines up to the next one go together, dropped together where it is a hook of a
 # patched function (the comments heading the table after it with it: this copy is only read for the check).
