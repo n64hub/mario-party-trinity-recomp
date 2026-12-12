@@ -437,12 +437,13 @@ the motion's row). Peach's cheer on Daisy is 70 frames, so in Yoshi's slot (dir 
 arms in her body, the wait never ended, and the game hung (issue #30).
 
 So `mp1_guest_dirs::fit_motions` gives each slot's table, for each of the guest's motions longer than the slot's
-character's own (230 of a motion and a slot, Peach's and Luigi's motions on the other five slots), a copy retimed to that length:
-every key's time scaled by (to - 1) / (from - 1), each track's first frame and length with it, and a Hermite key's two
-slopes (they are a frame's) by the inverse, so the motion plays whole in the stand-in's frames. A key's time is a
-signed halfword from the file's +0x10, a value a float from +0x14; a track's interpolation (+2) is Hermite (0x23CD:
-value and two slopes a key, one float with a single key) or linear (0x4954: the value). Four don't fit (two keys would
-fall on one frame: Peach's and Luigi's 0x27, 48 frames, on DK's 2, Luigi's 0x81 on Peach's 16, Luigi's 0 on Yoshi's
-40): those only have their frame count cut to the stand-in's, so they stop short but end. A guest's motion shorter
-than the stand-in's is left as it is: the wait reads its own, shorter, count. Stderr's "... motions on MP3's
-joints, N retimed to a slot's length and M cut to it" says it ran.
+character's own (230 of a motion and a slot, Peach's and Luigi's motions on the other five slots), a copy retimed to
+that length: every key's time scaled by (to - 1) / (from - 1), each track's first frame and length with it, and a
+Hermite key's two slopes (they are a frame's) by the inverse, so the motion plays whole in the stand-in's frames. A
+key's time is a signed halfword from the file's +0x10, a value a float from +0x14; a track's interpolation (+2) is
+Hermite (0x23CD: value and two slopes a key, one float with a single key) or linear (0x4954: the value). Five don't fit
+(two keys would fall on one frame, rounding half away from zero: Peach's and Luigi's 0x27, 48 frames, on DK's 2,
+Luigi's 0x81 on Peach's 16, Luigi's 0, 79 frames, on Yoshi's 40 and DK's 70): those only have their frame count cut to
+the stand-in's, so they stop short but end. A guest's motion shorter than the stand-in's is left as it is: the wait
+reads its own, shorter, count. Stderr's "... motions on MP3's joints, N retimed to a slot's length and M cut to it"
+says it ran.
