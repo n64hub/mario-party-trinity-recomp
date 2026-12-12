@@ -1,53 +1,8 @@
 diff --git a/src/main/main.cpp b/src/main/main.cpp
-index 67db5ca..f356bd6 100644
+index a83cdb2..94cfa0c 100644
 --- a/src/main/main.cpp
 +++ b/src/main/main.cpp
-@@ -120,9 +120,44 @@ SDL_Window* window;
- // --window <w>x<h>: the size the window opens at.
- static int window_width = 1600;
- static int window_height = 1200;
-+#ifdef COMBINED_LAUNCHER
-+static bool window_size_given = false;
-+
-+// The size the window opens at when no --window gave one. Aspect Ratio Expand widens the picture to the window, so a
-+// 4:3 window showed a 4:3 picture whatever it said: under Expand the window opens at the screen's own shape (16:9 on
-+// a 16:9 screen), under Original at 4:3, as tall as 1200 at most and inside the screen's usable area either way
-+// (1600x1200 ran past a 1080p screen's bottom).
-+static void combined_window_size() {
-+    SDL_Rect usable;
-+    SDL_DisplayMode desktop;
-+    if (SDL_GetDisplayUsableBounds(0, &usable) != 0 || SDL_GetDesktopDisplayMode(0, &desktop) != 0 ||
-+        usable.w <= 0 || usable.h <= 0 || desktop.w <= 0 || desktop.h <= 0) {
-+        return;
-+    }
-+    const float original = 4.0f / 3.0f;
-+    const bool expand = ultramodern::renderer::get_graphics_config().ar_option != ultramodern::renderer::AspectRatio::Original;
-+    const float aspect = expand ? std::max(static_cast<float>(desktop.w) / desktop.h, original) : original;
-+    // Room for the title bar and the window's frame.
-+    float height = std::min(1200.0f, usable.h * 0.85f);
-+    float width = height * aspect;
-+    if (width > usable.w * 0.95f) {
-+        width = usable.w * 0.95f;
-+        height = width / aspect;
-+    }
-+    window_width = static_cast<int>(width + 0.5f);
-+    window_height = static_cast<int>(height + 0.5f);
-+    fprintf(stderr, "[combined] window %dx%d (Aspect Ratio %s, screen %dx%d)\n", window_width, window_height,
-+        expand ? "Expand" : "Original", desktop.w, desktop.h);
-+}
-+#endif
- 
- ultramodern::renderer::WindowHandle create_window(ultramodern::gfx_callbacks_t::gfx_data_t) {
-     uint32_t flags = SDL_WINDOW_RESIZABLE;
-+#ifdef COMBINED_LAUNCHER
-+    if (!window_size_given) {
-+        combined_window_size();
-+    }
-+#endif
- 
- #if defined(__APPLE__)
-     flags |= SDL_WINDOW_METAL;
-@@ -417,10 +452,19 @@ void on_launcher_update(recompui::LauncherMenu*) {
+@@ -425,10 +425,19 @@ void on_launcher_update(recompui::LauncherMenu*) {
      recompui::hide_all_contexts();
  }
  
@@ -67,13 +22,7 @@ index 67db5ca..f356bd6 100644
      mp_launcher_background::set(menu, std::span<const char>(launcher_background_bytes));
  }
  
-@@ -443,9 +487,16 @@ int main(int argc, char** argv) {
-         }
-         else if (strcmp(argv[i], "--window") == 0 && i + 1 < argc) {
-             sscanf(argv[++i], "%dx%d", &window_width, &window_height);
-+#ifdef COMBINED_LAUNCHER
-+            window_size_given = true;
-+#endif
+@@ -455,6 +464,10 @@ int main(int argc, char** argv) {
          }
      }
  
