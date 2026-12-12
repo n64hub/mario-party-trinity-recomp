@@ -260,6 +260,9 @@ RECOMP_PATCH s16 func_8005B7B8_main(s16 win_id, u32 spriteMainFsPair, s16 arg2, 
 // The setup screens' backdrop (msetup's), a model whose colours each game's page of board select turns to its own.
 #define MENU_BACKDROP 0x140004
 void combined_menu_colour(s32 game, void* form);
+// MP3's own patch of this function (its patches/backdrops.c: a minigame's ground or sky drawn out past a wide window's
+// sides as it loads), renamed for the combined build by tools/mp3_patches.sh: MP3's other files go through it.
+u16 mp3_func_8000B108_main(s32 arg0, s32 arg1);
 
 RECOMP_PATCH u16 func_8000B108_main(s32 arg0, s32 arg1) {
     GuestBoard* g;
@@ -269,14 +272,13 @@ RECOMP_PATCH u16 func_8000B108_main(s32 arg0, s32 arg1) {
     if ((arg0 & GUEST_DATA) && (g = guest_board()) != NULL) {
         return Hu3DModelCreate(guest_file(g->fs, (arg0 >> 16) & 0x3FFF, arg0 & 0xFFFF), arg1);
     }
+    if (arg0 != MENU_BACKDROP) {
+        return mp3_func_8000B108_main(arg0, arg1);
+    }
     data = DataRead(arg0);
-    if (arg0 == MENU_BACKDROP) {
-        combined_menu_colour(0, data); // its palettes read before the loader makes them its own
-    }
+    combined_menu_colour(0, data); // its palettes read before the loader makes them its own
     model = Hu3DModelCreate(data, arg1);
-    if (arg0 == MENU_BACKDROP) {
-        combined_menu_colour(3, NULL); // MP3's own colours until a page says otherwise
-    }
+    combined_menu_colour(3, NULL); // MP3's own colours until a page says otherwise
     return model;
 }
 
