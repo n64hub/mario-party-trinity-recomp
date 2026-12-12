@@ -135,6 +135,11 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   Wario's by the chain the player is on; the slot holds the one the board's first chain gets. Each is a 320x240
   picture, 5x5 tiles, as MP3's is. An MP1 one is converted as its background and Board view picture are, into the
   directory after theirs.
+- **Pause screen's logo.** MP3's board pause screen (`MBPauseTurnNumCreate`) shows the board's logo over the game's
+  length and turn, read by board (Chilly Waters' 0x13/0x7D). On a guest board it shows its own game's logo of the board
+  (`board_logo`, `GuestBoard`'s `logo`), read from that game's file system: MP2's 10/380 to 10/385 (its table at
+  0x800CC640, Western Land to Bowser Land), MP1's 10/276 to 10/283 (51200.c's D_800C52D0, DK's Jungle Adventure to
+  Eternal Star). Each is an ordinary sprite file, which MP3's loader takes as its own.
 - **Camera clip.** MP2's backgrounds look from about five times as far as MP3's. At that distance a term of the board
   camera's projection overflows a matrix's 16.16, and every model in that camera draws nowhere. `guest_clip_set`
   halves the near distance, after every background MP3 loads (`MBBackLoad`): a load resets the clip.
