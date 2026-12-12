@@ -1934,9 +1934,9 @@ static void GuestMp1BooBell(void) {
 
 // MP1's Bowser's visits, as a player passes his place (DK's, its space 130; Peach's, 85 on the lottery's detour; Yoshi's,
 // the island's place the star isn't at, YtiPlace; Wario's, his cannon at 94, WbcBowser; Luigi's, its space 96;
-// Mario's castle's top while he stands there, MrcTop): MP1's own scene of each (its overlay 0x48, 0x49, 0x4F, 0x53,
-// 0x54 or 0x57), played in MP1 (mp3-patches/chance_time.c), MP1's way: he takes 10 coins (DK's), 20 (Peach's,
-// Wario's and Luigi's), 30 (Yoshi's) or 40 (Mario's), all of them where the player has fewer, none where none.
+// Mario's castle's top while he stands there, which MrcTop plays itself): MP1's own scene of each (its overlay 0x48,
+// 0x49, 0x4F, 0x53, 0x54 or 0x57), played in MP1 (mp3-patches/chance_time.c), MP1's way: he takes 10 coins (DK's), 20
+// (Peach's, Wario's and Luigi's), 30 (Yoshi's) or 40 (Mario's), all of them where the player has fewer, none where none.
 // Nothing where MP1 isn't there. Traced (48: the space, the player, the
 // scene << 12 | what it returned).
 #define MP1_SCENE_BOWSER_DK 0x48
@@ -1944,7 +1944,7 @@ static void GuestMp1BooBell(void) {
 #define MP1_SCENE_BOWSER_YOSHI 0x4F
 #define MP1_SCENE_BOWSER_WARIO 0x53
 #define MP1_SCENE_BOWSER_LUIGI 0x54
-#define MP1_SCENE_BOWSER_MARIO 0x57
+#define MP1_SCENE_TOP_MARIO 0x57 // Mario's castle's top: Bowser's visit or Toad's Star, by the passes (MrcTop)
 
 static void mp1_bowser_visit(s32 scene) {
     s32 p = GwSystem.current_player_index;
@@ -9234,8 +9234,12 @@ static void mrc_ride_down(void) {
     guest_wipe(MRC_IRIS, 0, 8);
 }
 
-// The top (space 60, passed): the lift up, then Toad's Star (MP3's, GuestStar) or Bowser's visit (MP1's own scene,
-// 0x57: 40 coins, all of them where the player has fewer), the two swapping after, and Lakitu's ride down to the start.
+// The top (space 60, passed): the lift up, then MP1's own scene of the top (0x57, played in MP1 with the one at the
+// stand, MRC_BOWSER, as its CASTLE_TOP): Toad's, close up on him, the Star for 20 coins (the fanfare with the song held,
+// as MP1's), or Bowser's visit (40 coins, all of them where the player has fewer); the castle top's spin bringing the
+// other round after it, as MP1's scene shows, and Lakitu's ride down to the start. Where MP1 can't play it, Toad's Star
+// is MP3's (GuestStar) and the swap is drawn on the board (mrc_swap). Traced (75 before and after: the space, who is at
+// the stand, the coins; 48: the space, the player, the scene << 12 | what it returned).
 static void MrcTop(void) {
     s32 cur = GwSystem.current_player_index;
     Object* o = GwPlayer[cur].player_obj;
@@ -9243,6 +9247,7 @@ static void MrcTop(void) {
     Vec from;
     Vec* foot = wl_space(MRC_LIFT);
     Vec* top = wl_space(MRC_SPOT);
+    s32 played;
     s32 k;
 
     if (cur >= 4) {
@@ -9266,8 +9271,9 @@ static void MrcTop(void) {
     }
     MBVecDirGet(&o->coords, wl_space(MRC_STAND), &o->rot);
     HuPrcSleep(15);
-    if (bowser) {
-        mp1_bowser_visit(MP1_SCENE_BOWSER_MARIO);
+    played = combined_mp1_play_passes(MP1_SCENE_TOP_MARIO, cur, bowser);
+    combined_board_trace(48, MBMasuCurGet(), cur, (MP1_SCENE_TOP_MARIO << 12) | played);
+    if (played || bowser) {
         mrc_swap(0);
         mrc_ride_down();
     } else {
