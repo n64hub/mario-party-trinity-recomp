@@ -811,7 +811,10 @@ RECOMP_PATCH UnkBoard8* MBPauseTurnNumCreate_00102FDC(void) {
     pause_number(p, 2, GwSystem.total_turns, 0xCB, 0x90);
     pause_number(p, 4, GwSystem.current_turn, 0xA1, 0x90);
     if (g != NULL && g->logo != 0 && (data = guest_file(g->fs, g->logo >> 16, g->logo & 0xFFFF)) != NULL) {
-        pause_sprite(p, 6, data, 0, 0xA0, 0x3C, 0x1000, 0);
+        // Centred where MP3's is, but MP1's logos are up to 88 high (MP3's 50), so a tall one is lifted to end at
+        // y 97, clear of the game length's box below (its top at about 104). Its height is its sprite file's at 0x16.
+        s16 y = 97 - ((u16*)data)[0x16 / 2] / 2;
+        pause_sprite(p, 6, data, 0, 0xA0, y < 0x3C ? y : 0x3C, 0x1000, 0);
         HuMemMemoryFreePerm(data);
     } else {
         data = DataRead(D_801014D0_shared_board[GwSystem.current_board_index]);

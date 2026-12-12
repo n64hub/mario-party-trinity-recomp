@@ -139,7 +139,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   length and turn, read by board (Chilly Waters' 0x13/0x7D). On a guest board it shows its own game's logo of the board
   (`board_logo`, `GuestBoard`'s `logo`), read from that game's file system: MP2's 10/380 to 10/385 (its table at
   0x800CC640, Western Land to Bowser Land), MP1's 10/276 to 10/283 (51200.c's D_800C52D0, DK's Jungle Adventure to
-  Eternal Star). Each is an ordinary sprite file, which MP3's loader takes as its own.
+  Eternal Star). Each is an ordinary sprite file, which MP3's loader takes as its own. MP1's are up to 88 high (MP3's
+  50), so one taller than 74 is lifted to end at y 97, clear of the game length's box below.
 - **Camera clip.** MP2's backgrounds look from about five times as far as MP3's. At that distance a term of the board
   camera's projection overflows a matrix's 16.16, and every model in that camera draws nowhere. `guest_clip_set`
   halves the near distance, after every background MP3 loads (`MBBackLoad`): a load resets the clip.
