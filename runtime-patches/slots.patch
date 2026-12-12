@@ -1,8 +1,8 @@
 diff --git a/librecomp/include/librecomp/game.hpp b/librecomp/include/librecomp/game.hpp
-index da87827..83013b6 100644
+index da87827..a9d4a10 100644
 --- a/librecomp/include/librecomp/game.hpp
 +++ b/librecomp/include/librecomp/game.hpp
-@@ -139,6 +139,22 @@ namespace recomp {
+@@ -139,6 +139,30 @@ namespace recomp {
      void start(const Configuration& cfg);
  
      SaveType get_save_type();
@@ -18,6 +18,14 @@ index da87827..83013b6 100644
 +        void switch_to(uint8_t* rdram, int to);
 +        // How long the last switch held the runtime, in microseconds.
 +        uint64_t last_switch_us();
++        // A parked slot's RDRAM, for running a little of its game's own code (its sound) while another plays: nullptr
++        // for the slot running and for one not booted yet. switch_to swaps it only once no RSP task is in flight, so
++        // inside one (a microcode the running slot's RSP callbacks return) it stays put.
++        uint8_t* parked_rdram(int slot);
++        // This thread runs a parked slot's code, till set back to -1, the running game's: its calls by address
++        // (get_function) find that slot's functions, and its PI reads come from that slot's ROM and send no completion
++        // message (it would go to the running game's queue at that address).
++        void set_thread_slot(int slot);
 +    }
 +    // Called by slots::switch_to only.
 +    void swap_pi_slot(int from, int to);
@@ -26,16 +34,18 @@ index da87827..83013b6 100644
      bool sram_allowed();
      bool flashram_allowed();
 diff --git a/librecomp/include/librecomp/overlays.hpp b/librecomp/include/librecomp/overlays.hpp
-index 35703bd..cc254e3 100644
+index 35703bd..159ff60 100644
 --- a/librecomp/include/librecomp/overlays.hpp
 +++ b/librecomp/include/librecomp/overlays.hpp
-@@ -58,6 +58,9 @@ namespace recomp {
+@@ -58,6 +58,11 @@ namespace recomp {
          bool get_patch_func_entry_by_section_index_function_offset(uint16_t code_section_index, uint32_t function_offset, FuncEntry& func_out);
          std::span<const RelocEntry> get_patch_section_relocs(uint16_t patch_code_section_index);
          std::span<const uint8_t> get_patch_binary();
 +
 +        // Keeps the active game slot's overlays, patches and exports aside and takes up another slot's.
 +        void swap_slot(int from, int to);
++        // Calls by address on this thread find a parked slot's functions, -1 the running game's (slots::set_thread_slot).
++        void set_thread_slot(int slot);
      }
  };
  
@@ -53,7 +63,7 @@ index 075a601..5ad6c67 100644
          void constants_init();
  
 diff --git a/librecomp/src/overlays.cpp b/librecomp/src/overlays.cpp
-index 68771e8..6afb494 100644
+index 68771e8..47d3124 100644
 --- a/librecomp/src/overlays.cpp
 +++ b/librecomp/src/overlays.cpp
 @@ -46,6 +46,45 @@ extern "C" {
@@ -102,11 +112,64 @@ index 68771e8..6afb494 100644
  void recomp::overlays::register_overlays(const overlay_section_table_data_t& sections, const overlays_by_index_t& overlays) {
      sections_info = sections;
      overlays_info = overlays;
+@@ -362,9 +401,17 @@ recomp_func_t* recomp::overlays::get_func_by_section_rom_function_vram(uint32_t
+     return get_func_by_section_index_function_offset(find_section_it->second, func_offset);
+ }
+ 
++// The parked slot whose functions this thread calls by address (recomp::slots::set_thread_slot), -1 the running game's.
++static thread_local int thread_func_slot = -1;
++
++void recomp::overlays::set_thread_slot(int slot) {
++    thread_func_slot = slot;
++}
++
+ extern "C" recomp_func_t * get_function(int32_t addr) {
+-    auto func_find = func_map.find(addr);
+-    if (func_find == func_map.end()) {
++    const auto& funcs = thread_func_slot < 0 ? func_map : overlay_slots[thread_func_slot].func_map;
++    auto func_find = funcs.find(addr);
++    if (func_find == funcs.end()) {
+         fprintf(stderr, "Failed to find function at 0x%08X\n", addr);
+         assert(false);
+         std::exit(EXIT_FAILURE);
 diff --git a/librecomp/src/pi.cpp b/librecomp/src/pi.cpp
-index 71ee4d9..2d2baa0 100644
+index 71ee4d9..d3a7980 100644
 --- a/librecomp/src/pi.cpp
 +++ b/librecomp/src/pi.cpp
-@@ -240,6 +240,40 @@ void read_save_file() {
+@@ -8,10 +8,14 @@
+ #include "librecomp/addresses.hpp"
+ #include "librecomp/game.hpp"
+ #include "librecomp/files.hpp"
++#include "librecomp/overlays.hpp"
+ #include <ultramodern/ultra64.h>
+ #include <ultramodern/ultramodern.hpp>
+ 
+ static std::vector<uint8_t> rom;
++// The parked slot whose ROM this thread reads (recomp::slots::set_thread_slot), -1 the running game's.
++static thread_local int thread_rom_slot = -1;
++static const std::vector<uint8_t>& thread_rom();
+ 
+ bool recomp::is_rom_loaded() {
+     return !rom.empty();
+@@ -67,7 +71,7 @@ void recomp::do_rom_read(uint8_t* rdram, gpr ram_address, uint32_t physical_addr
+     // TODO handle misaligned DMA
+     assert((physical_addr & 0x1) == 0 && "Only PI DMA from aligned ROM addresses is currently supported");
+     assert((ram_address & 0x7) == 0 && "Only PI DMA to aligned RDRAM addresses is currently supported");
+-    uint8_t* rom_addr = rom.data() + physical_addr - recomp::rom_base;
++    const uint8_t* rom_addr = thread_rom().data() + physical_addr - recomp::rom_base;
+     for (size_t i = 0; i < num_bytes; i++) {
+         MEM_B(i, ram_address) = *rom_addr;
+         rom_addr++;
+@@ -77,7 +81,7 @@ void recomp::do_rom_read(uint8_t* rdram, gpr ram_address, uint32_t physical_addr
+ void recomp::do_rom_pio(uint8_t* rdram, gpr ram_address, uint32_t physical_addr) {
+     assert((physical_addr & 0x3) == 0 && "PIO not 4-byte aligned in device, currently unsupported");
+     assert((ram_address & 0x3) == 0 && "PIO not 4-byte aligned in RDRAM, currently unsupported");
+-    uint8_t* rom_addr = rom.data() + physical_addr - recomp::rom_base;
++    const uint8_t* rom_addr = thread_rom().data() + physical_addr - recomp::rom_base;
+     MEM_B(0, ram_address) = *rom_addr++;
+     MEM_B(1, ram_address) = *rom_addr++;
+     MEM_B(2, ram_address) = *rom_addr++;
+@@ -240,6 +244,49 @@ void read_save_file() {
      }
  }
  
@@ -118,6 +181,15 @@ index 71ee4d9..2d2baa0 100644
 +};
 +
 +static PiSlot pi_slots[ultramodern::slots::max_slots];
++
++void recomp::slots::set_thread_slot(int slot) {
++    thread_rom_slot = slot;
++    recomp::overlays::set_thread_slot(slot);
++}
++
++static const std::vector<uint8_t>& thread_rom() {
++    return thread_rom_slot < 0 ? rom : pi_slots[thread_rom_slot].rom;
++}
 +
 +void recomp::swap_pi_slot(int from, int to) {
 +    std::swap(rom, pi_slots[from].rom);
@@ -147,8 +219,19 @@ index 71ee4d9..2d2baa0 100644
  void ultramodern::init_saving(RDRAM_ARG1) {
      set_save_file_path(u8"", recomp::current_game_id());
  
+@@ -277,7 +324,9 @@ void do_dma(RDRAM_ARG PTR(OSMesgQueue) mq, gpr rdram_address, uint32_t physical_
+             recomp::do_rom_read(rdram, rdram_address, physical_addr, size);
+ 
+             // Send a message to the mq to indicate that the transfer completed
+-            ultramodern::enqueue_external_message_src(mq, 0, false, ultramodern::EventMessageSource::Pi);
++            if (thread_rom_slot < 0) {
++                ultramodern::enqueue_external_message_src(mq, 0, false, ultramodern::EventMessageSource::Pi);
++            }
+         } else if (physical_addr >= recomp::sram_base) {
+             if (!recomp::sram_allowed()) {
+                 ultramodern::error_handling::message_box("Attempted to use SRAM saving with other save type");
 diff --git a/librecomp/src/recomp.cpp b/librecomp/src/recomp.cpp
-index f5df252..b17b878 100644
+index f5df252..3965c5e 100644
 --- a/librecomp/src/recomp.cpp
 +++ b/librecomp/src/recomp.cpp
 @@ -14,6 +14,8 @@
@@ -160,7 +243,7 @@ index f5df252..b17b878 100644
  
  #include "recomp.h"
  #include "librecomp/overlays.hpp"
-@@ -874,6 +876,123 @@ bool wait_for_game_started(uint8_t* rdram, recomp_context* context) {
+@@ -874,6 +876,128 @@ bool wait_for_game_started(uint8_t* rdram, recomp_context* context) {
      }
  }
  
@@ -216,6 +299,11 @@ index f5df252..b17b878 100644
 +
 +uint64_t recomp::slots::last_switch_us() {
 +    return last_switch_time_us.load();
++}
++
++uint8_t* recomp::slots::parked_rdram(int slot) {
++    std::vector<uint8_t>& parked = host_slots[slot].parked_rdram;
++    return parked.empty() ? nullptr : parked.data();
 +}
 +
 +void recomp::slots::switch_to(uint8_t* rdram, int to) {
@@ -311,7 +399,7 @@ index 1cb3f6a..632aa80 100644
  uint16_t rspReciprocals[512];
  uint16_t rspInverseSquareRoots[512];
 diff --git a/ultramodern/include/ultramodern/ultramodern.hpp b/ultramodern/include/ultramodern/ultramodern.hpp
-index 864b399..637332a 100644
+index 864b399..25f051c 100644
 --- a/ultramodern/include/ultramodern/ultramodern.hpp
 +++ b/ultramodern/include/ultramodern/ultramodern.hpp
 @@ -8,6 +8,7 @@
@@ -322,7 +410,7 @@ index 864b399..637332a 100644
  
  #undef MOODYCAMEL_DELETE_FUNCTION
  #define MOODYCAMEL_DELETE_FUNCTION = delete
-@@ -179,6 +180,31 @@ void set_callbacks(
+@@ -179,6 +180,37 @@ void set_callbacks(
      const error_handling::callbacks_t& error_handling_callbacks,
      const threads::callbacks_t& threads_callbacks
  );
@@ -348,6 +436,12 @@ index 864b399..637332a 100644
 +    // audio manager keeps a margin of its own: nullptr for the one the host registered. And the game's audio rate.
 +    void set_frames_remaining(int slot, audio_callbacks_t::get_samples_remaining_t* frames_remaining);
 +    uint32_t audio_frequency();
++    // A parked slot's audio rate, as it last set it.
++    uint32_t slot_audio_frequency(int slot);
++    // Called with each buffer of samples the running game queues (16-bit, its channels in order, as in RDRAM), on a
++    // copy, before it is queued: where a host mixes in sound of its own. nullptr none.
++    using audio_mix_t = void(int16_t* samples, size_t sample_count);
++    void set_audio_mix(audio_mix_t* mix);
 +    void timer_switch_begin(int from, int to);
 +    void timer_switch_end();
 +}
@@ -355,10 +449,15 @@ index 864b399..637332a 100644
  
  #define MIN(a, b) ((a) < (b) ? (a) : (b))
 diff --git a/ultramodern/src/audio.cpp b/ultramodern/src/audio.cpp
-index 212234e..2386b5e 100644
+index 212234e..46d3518 100644
 --- a/ultramodern/src/audio.cpp
 +++ b/ultramodern/src/audio.cpp
-@@ -6,6 +6,27 @@
+@@ -2,10 +2,42 @@
+ #include "ultramodern/ultramodern.hpp"
+ #include <cassert>
+ #include <cstdio>
++#include <vector>
+ 
  static uint32_t sample_rate = 48000;
  
  static ultramodern::audio_callbacks_t audio_callbacks;
@@ -375,6 +474,16 @@ index 212234e..2386b5e 100644
 +    return sample_rate;
 +}
 +
++uint32_t ultramodern::slots::slot_audio_frequency(int slot) {
++    return sample_rate_slots[slot];
++}
++
++static ultramodern::slots::audio_mix_t* audio_mix = nullptr;
++
++void ultramodern::slots::set_audio_mix(audio_mix_t* mix) {
++    audio_mix = mix;
++}
++
 +void ultramodern::slots::swap_audio(int from, int to) {
 +    sample_rate_slots[from] = sample_rate;
 +    ultramodern::set_audio_frequency(sample_rate_slots[to]);
@@ -386,6 +495,24 @@ index 212234e..2386b5e 100644
  
  void ultramodern::set_audio_callbacks(const ultramodern::audio_callbacks_t& callbacks) {
      audio_callbacks = callbacks;
+@@ -46,7 +78,16 @@ void ultramodern::queue_audio_buffer(RDRAM_ARG PTR(int16_t) audio_data_, uint32_
+ 
+     // Queue the swapped audio data.
+     if (sample_count > 0 && audio_callbacks.queue_samples) {
+-        audio_callbacks.queue_samples(TO_PTR(int16_t, audio_data_), sample_count);
++        if (audio_mix != nullptr) {
++            thread_local std::vector<int16_t> mixed;
++            const int16_t* samples = TO_PTR(int16_t, audio_data_);
++            mixed.assign(samples, samples + sample_count);
++            audio_mix(mixed.data(), sample_count);
++            audio_callbacks.queue_samples(mixed.data(), sample_count);
++        }
++        else {
++            audio_callbacks.queue_samples(TO_PTR(int16_t, audio_data_), sample_count);
++        }
+     }
+ }
+ 
 diff --git a/ultramodern/src/events.cpp b/ultramodern/src/events.cpp
 index 7a58fb0..d6833f0 100644
 --- a/ultramodern/src/events.cpp

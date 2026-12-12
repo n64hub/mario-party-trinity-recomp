@@ -50,6 +50,7 @@
 #include <fstream>
 #include <map>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "recomp.h"
@@ -896,12 +897,14 @@ namespace {
     // pitch, and what its script does to them when it does), to be laid out as MP3's effects (merge_sfx).
     namespace mp1_effects {
         constexpr uint32_t FX = 0x01832AE0, COUNT = 0x4AE, DESC = FX + 8 + 8 * COUNT;
-        constexpr uint8_t JUMP = 0; // a jump back to the instruction before it, forever (MP3's 0x83)
+        constexpr uint8_t JUMP = 0; // a jump back to the instruction to, forever (MP3's 0x83)
 
-        // An instruction of an MP3 script: its opcode, operands and the frames it waits after them.
+        // An instruction of an MP3 script: its opcode, operands and the frames it waits after them; a JUMP's, the
+        // instruction it goes back to.
         struct Op {
             uint8_t op, n, arg[2];
             uint32_t wait;
+            size_t to = 0;
             bool operator==(const Op& o) const {
                 return op == o.op && n == o.n && arg[0] == o.arg[0] && arg[1] == o.arg[1] && wait == o.wait;
             }
@@ -924,7 +927,7 @@ namespace {
         // MP1's ROM where the image has it (guests[G_MP1].base), its reads 0 past the end, which bad tells.
         struct Mp1 {
             const std::vector<uint8_t>& rom;
-            uint32_t base, scripts = 0, table = 0, extra = 0, blob = 0, waves = 0;
+            uint32_t base, scripts = 0, table = 0, curves = 0, extra = 0, blob = 0, waves = 0;
             mutable bool bad = false;
             uint8_t b(uint32_t at) const {
                 if ((uint64_t)base + at >= rom.size()) { bad = true; return 0; }
@@ -962,22 +965,74 @@ namespace {
             put(0x9B, 1, m.b(m.extra + 8 * fx));
             put(0x94, 1, scripted ? 0x7F : m.b(e + 1) & 0x7F);
             int64_t t = t0, stopped = -1;
-            int16_t pitch = 0; // cents, as both drivers have it
+            int16_t pitch = 0; // cents, as both drivers have it: the script's (MP1's 0xA0 and 0xA1)
+            int16_t sounding = 0; // what the MP3 voice has
             bool on = false;
-            // The note starts when the script first waits, with what it set before.
-            auto note = [&] {
-                if (!on) put(0x90, 2, (uint16_t)pitch);
-                on = true;
+            // MP1's pitch curve (its 0xA4, func_80010148 at 0x80010558): steps of a table, one a frame, added to the
+            // script's pitch, after a delay. A step is a count and a change (times the scale, 0xA5): a count below 0
+            // adds the change each frame for that many, one above 0 holds the base plus the change for that many, -128
+            // holds the sum forever, and 0 starts the table again.
+            struct {
+                bool on = false;
+                uint32_t start = 0, at = 0;
+                int16_t delay = 0, base = 0, count = 0, change = 0, sum = 0;
+                float scale = 1;
+            } curve;
+            int16_t bent = 0; // the curve's part of the pitch this frame
+            auto bend = [&] {
+                if (!curve.on) return;
+                if (curve.delay != 0) {
+                    curve.delay--;
+                    bent = 0;
+                    return;
+                }
+                if (curve.count == 0) {
+                    if (m.b(curve.at) == 0) curve.at = curve.start;
+                    curve.count = (int8_t)m.b(curve.at);
+                    curve.change = (int16_t)((float)(int16_t)m.h(curve.at + 1) * curve.scale);
+                    curve.at += 3;
+                }
+                if (curve.count == -128) {
+                } else if (curve.count > 0) {
+                    curve.count--;
+                    curve.sum = curve.change;
+                } else {
+                    curve.count++;
+                    curve.sum = (int16_t)(curve.sum + curve.change);
+                }
+                bent = (int16_t)(curve.base + curve.sum);
             };
+            // The voice made to sound at the script's pitch and the curve's, no higher than 1200 cents (MP1's cap):
+            // its note started when the script first waits, with what it set before, a change of pitch after it.
+            auto voice = [&] {
+                const int16_t v = (int16_t)std::min(pitch + bent, 1200);
+                if (!on) put(0x90, 2, (uint16_t)v);
+                else if (v != sounding) put(0x9A, 2, (uint16_t)(v - sounding));
+                on = true;
+                sounding = v;
+            };
+            auto note = [&] {
+                if (!on) voice();
+            };
+            // d frames on: with a curve, one at a time, each with its pitch.
             auto wait = [&](int64_t d) {
                 if (d <= 0) return;
-                note();
                 if (cap >= 0 && t + d > cap) d = cap - t;
-                ops.back().wait += (uint32_t)d;
-                t += d;
+                if (!curve.on || d <= 0) {
+                    voice();
+                    ops.back().wait += (uint32_t)std::max<int64_t>(d, 0);
+                    t += std::max<int64_t>(d, 0);
+                    return;
+                }
+                for (int64_t i = 0; i < d; i++) {
+                    bend();
+                    voice();
+                    ops.back().wait++;
+                    t++;
+                }
             };
             auto end = [&](bool stop) {
-                note();
+                voice();
                 if (stop) put(0x91, 0, 0);
                 put(0x80, 0, 0);
                 if (stop) stopped = t;
@@ -1012,14 +1067,17 @@ namespace {
                     case 0x90: put(0x94, 1, m.b(a)); break; // volume
                     case 0x91: put(0x95, 1, m.b(a)); break; // volume, by
                     case 0xA8: put(0x9B, 1, m.b(a)); break; // reverb
-                    case 0xA0: // pitch
-                        pitch = (int16_t)m.h(a);
-                        if (on) put(0x99, 2, m.h(a));
+                    case 0xA0: pitch = (int16_t)m.h(a); break; // pitch, made the voice's as it waits (voice)
+                    case 0xA1: pitch = (int16_t)(pitch + (int16_t)m.h(a)); break; // pitch, by
+                    case 0xA4: // a pitch curve: its table, the delay, the base
+                        curve.on = true;
+                        curve.start = curve.at = m.curves + m.h(m.curves + 2 * m.b(a));
+                        curve.delay = (int16_t)m.h(a + 1);
+                        curve.base = (int16_t)m.h(a + 3);
+                        curve.count = curve.sum = 0;
                         break;
-                    case 0xA1: // pitch, by
-                        pitch = (int16_t)(pitch + (int16_t)m.h(a));
-                        if (on) put(0x9A, 2, m.h(a));
-                        break;
+                    case 0xA5: curve.scale = (float)(int16_t)m.h(a) / 100.0f; break; // the curve's scale, in percent
+                    case 0xA6: curve.on = false, bent = 0; break; // the curve stopped
                     case 0x83: started.emplace_back(t, m.h(a)); break; // another ID, a voice of its own
                     case 0x84: // a loop: its count once more, back by the offset (as MP3's 0x82)
                         if (loop == 1) {
@@ -1042,9 +1100,32 @@ namespace {
                             if (held <= 0) return false;
                             wait(delay);
                             note();
-                            put(0x81, 0, 0);
-                            ops.back().wait = (uint32_t)held;
-                            put(JUMP, 0, 0);
+                            if (!curve.on) {
+                                put(0x81, 0, 0);
+                                ops.back().wait = (uint32_t)held;
+                                put(JUMP, 0, 0);
+                                ops.back().to = ops.size() - 2;
+                                done = true;
+                                break;
+                            }
+                            // Held under a curve: its frames played until it comes back to a frame it was at, and
+                            // the frames since then looped, each its own instruction (a pitch change or none).
+                            std::map<std::tuple<uint32_t, int16_t, int16_t, int16_t, int16_t>, size_t> seen;
+                            for (int frames = 0;; frames++) {
+                                const auto at = std::make_tuple(curve.at, curve.delay, curve.count, curve.sum, sounding);
+                                if (auto s = seen.find(at); s != seen.end()) {
+                                    put(JUMP, 0, 0);
+                                    ops.back().to = s->second;
+                                    break;
+                                }
+                                if (frames > 4096) return false;
+                                seen.emplace(at, ops.size());
+                                bend();
+                                const int16_t was = sounding;
+                                voice();
+                                if (sounding == was) put(0x81, 0, 0);
+                                ops.back().wait = 1;
+                            }
                             done = true;
                         } else {
                             next = p + (int16_t)m.h(a);
@@ -1052,7 +1133,9 @@ namespace {
                         break;
                     case 0x80: wait(delay); end(true); done = true; break;
                     case 0x81: wait(delay); end(false); done = true; break;
-                    default: break; // 0x82 waits; the rest sway a voice's pitch or volume (vibrato), left out
+                    // 0x82 waits; the rest (0x88, 0x89, 0x9A, 0xA2, 0xA3) sway a voice's pitch or volume in other ways,
+                    // left out: of the effects merged, only Magma Mountain's eruption has any (0xE9's 0x88 and 0xA2)
+                    default: break;
                     }
                     if (done) break;
                     wait(delay);
@@ -1088,14 +1171,20 @@ namespace {
             out.insert(out.end(), o.arg, o.arg + o.n);
         }
         // A layer's script, a run of the same instructions again (MP1's loops, run out) made a loop of MP3's (0x82: a
-        // count once more, back by the offset), the longest saving.
+        // count once more, back by the offset), the longest saving. What a JUMP goes back over is left as it is.
         std::vector<uint8_t> script(const Layer& ops) {
             std::vector<uint8_t> out;
-            auto fixed = [&](size_t j) { return ops[j].op == JUMP || (j + 1 < ops.size() && ops[j + 1].op == JUMP); };
+            size_t held = ops.size();
+            for (const Op& o : ops) {
+                if (o.op == JUMP) held = std::min(held, o.to);
+            }
+            std::vector<size_t> at(ops.size());
+            auto fixed = [&](size_t j) { return j >= held; };
             for (size_t i = 0; i < ops.size();) {
+                at[i] = out.size();
                 if (ops[i].op == JUMP) {
                     out.push_back(0x83);
-                    const uint32_t back = (uint32_t)-(int32_t)size(ops[i - 1]);
+                    const uint32_t back = (uint32_t)((int32_t)at[ops[i].to] - (int32_t)at[i]);
                     for (int s = 24; s >= 0; s -= 8) out.push_back((uint8_t)(back >> s));
                     i++;
                     continue;
@@ -1230,6 +1319,7 @@ namespace {
             m.waves = FX + m.w(DESC + 12);
             m.scripts = FX + m.w(DESC + 20);
             m.table = m.scripts + m.w(m.scripts);
+            m.curves = m.scripts + m.w(m.scripts + 4);
             m.extra = FX + m.w(DESC + 28);
             for (int i = 0; i < mp1_sound_count; i++) {
                 if (!run(m, mp1_sounds[i], 0, -1, mp1_layers[i], mp1_rates)) {

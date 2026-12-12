@@ -146,7 +146,9 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   small on MP1's boards too: `combined_board_scale()` (10 on MP1's, 1 on MP2's and MP3's own) multiplies them, in
   `mp3-patches/board_scale.c`: the dice block's size and height over the player, the hop that hits it, players sharing
   a space standing apart (`MBPlayerPosFixSet`), a fork's arrows, the point the board camera looks at
-  (`MBCameraPos3DSet`) and the coins number over a player (`MBCoinChangeCreate`). A new piece of MP3's on a guest board
+  (`MBCameraPos3DSet`), the coins number over a player (`MBCoinChangeCreate`) and the height of the Toad who pops up
+  over the player as an Item space's minigame is called and of Tumble over the camera's point as the round's is (the
+  ITEM GAME book's process `func_800E0C94` and `MBMgCallExec`). A new piece of MP3's on a guest board
   with a number for a size or distance multiplies it the same way.
 - **The party's opening.** MP3's (overlay `opboard`: the Millennium Star's welcome and the dice for the turn order,
   over the host's background and badge, which it loads by the board's number) gives way to the guest game's own,
@@ -267,6 +269,17 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   parade song (0x3E) from the line that it starts (0x503) to its last (0x504 or 0x505), and the board's song again after (trace 99 with 1
   and 2). Horror Land has one song, day and night, in MP2 too: its overlay plays 0xB as it starts and no other song
   when the time turns (the night version with a theremin is Mario Party Superstars' remake).
+  Under MP1's own scenes (A board's own scenes, below) only MP1 runs, so MP3's song goes on there as MP3's own sound
+  made on its parked RDRAM: `mp3_music` (`src/combined.cpp`), on from `mp1_goto_hook`'s start of a scene to its end,
+  has each of MP1's audio tasks first run MP3's audio manager's frame (its DMA buffers aged, `func_80008BAC`;
+  `n_alAudioFrame`, `func_8006BA3C`; its microcode, `n_aspMain`) into a place of combined.cpp's own in MP3's RDRAM
+  (0x80FF0000 to 0x80FFFFFF: the command list, the samples, a stack), the runtime's calls by address and PI reads on
+  that thread MP3's (`recomp::slots::set_thread_slot`). MP1's audio queue mixes the samples in
+  (`ultramodern::slots::set_audio_mix`), from MP3's rate to MP1's, scaled by MP1's music level (0x800CDB00) against
+  its highest in the scene: Boo's and Koopa's scenes take it from 127 to 97 over their first second (about 2 dB down,
+  as in MP1), and it is MP3's own again as the scene ends. A scene's own song (0x800C5996 not below 0: Bowser's) holds MP3's where it is. The song is never stopped or
+  started over; `mp1_goto_hook` stops MP1's music as the scene ends (`func_80060198`), so its next trip starts with
+  none. The board's opening (`BOARD_INTRO`, 0x62) is left as it was: MP1 plays it before its board starts its song.
 - **When the banks are merged.** MP3's sound driver reads its music bank's header and table, its bank file and its
   effects' sections once, as it starts at boot (`func_800007FC_main`), and plays no song past the count it read then
   (`HuAudSeqPlay` returns -1). So the guest ROMs are mapped and merged (`combined_boards_map_roms`) from the patch of
@@ -290,8 +303,12 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   bank and room: it plays the ID's script through as MP1's driver would, and writes what that does as MP3's script
   ops (sound, rate, pan, volume, reverb, note on, pitch, release, waits), MP1's loops unrolled and repeats folded back
   into MP3's loop op, a script that never ends (DK's boulder's roll, a gate's move) as MP3's jump back to its wait, and
-  each child voice MP1's script starts as a layer of its own, starting after its wait. MP1's vibrato ops have no MP3
-  op and are left out. The sounds the scripts name are added as MP2's are, their waves read from MP1's ROM as they
+  each child voice MP1's script starts as a layer of its own, starting after its wait. MP1's pitch curve (0xA4, with
+  its scale 0xA5 and stop 0xA6: a table of steps, one a frame, added to the script's pitch, func_80010148) has no MP3
+  op, so it is played out frame by frame as pitch changes (0x9A), a held voice's frames until the curve comes back to
+  where it was looped with the jump: Lakitu's ride's warble (0xE5, 1500 cents down and up twice a second) and the
+  boulder's roll (0x8B). MP1's other sways (0x88, 0x89, 0x9A, 0xA2, 0xA3) are left out; of the effects merged,
+  only Magma Mountain's eruption has any. The sounds the scripts name are added as MP2's are, their waves read from MP1's ROM as they
   play. An event plays one with `mp1_sound(fx)`, MP1's own FX ID; `mp1_sound_or(fx, mp3)` plays MP3's mp3 instead
   without MP1's, and `mp3_sound(mp3)` plays MP3's only then, where MP1's event plays nothing. The boards' are:
   - every MP1 board: 0x432, the on-board Koopa's voice as he gives coins where MP1's own scene doesn't play;
@@ -838,7 +855,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_START=<space>` | Every player starts one space before that space. |
 | `COMBINED_BOARD_KEY=1` | Everyone starts holding a Skeleton Key. |
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |
-| `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces, all but one in eight, or more where that would leave fewer than 13 blue (MP3's three hidden blocks each need a blue space other than the others' and its own last ten), and look it (on an MP1 board, its marked kind's picture). On an MP1 board, when the start space is a Mushroom, Chance Time or Bowser space, they become that kind: `COMBINED_BOARD_START=45` on DK's Jungle Adventure makes them Mushroom spaces. On an MP2 board, when it is a !, Battle or Bowser space, they become that: `COMBINED_BOARD_START=44` on Western Land makes them ! spaces, `COMBINED_BOARD_START=42` Battle spaces, `COMBINED_BOARD_START=39` Bowser spaces. |
+| `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces, all but one in eight, or more where that would leave fewer than 13 blue (MP3's three hidden blocks each need a blue space other than the others' and its own last ten), and look it (on an MP1 board, its marked kind's picture). On an MP1 board, when the start space is a Mushroom, Chance Time or Bowser space, they become that kind, and when it is a Mini-Game space, Mini-Game spaces: `COMBINED_BOARD_START=45` on DK's Jungle Adventure makes them Mushroom spaces, `COMBINED_BOARD_START=39` on Mario's Rainbow Castle Mini-Game spaces. On an MP2 board, when it is a !, Battle or Bowser space, they become that: `COMBINED_BOARD_START=44` on Western Land makes them ! spaces, `COMBINED_BOARD_START=42` Battle spaces, `COMBINED_BOARD_START=39` Bowser spaces. |
 | `COMBINED_BOARD_BOMB=1` | The first player starts holding a Bowser Bomb, which goes off at the first round's end. |
 | `COMBINED_BOARD_BONUS=1` | MP3's Bonus on, so an MP2 board's hidden blocks are there. |
 | `COMBINED_BOARD_TOADS=1` | On an MP2 board, Bowser's Multiplying Toads' fake Toad at the Star place `COMBINED_BOARD_START` names, the Star at the next place in the order. |

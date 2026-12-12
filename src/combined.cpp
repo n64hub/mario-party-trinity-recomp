@@ -89,6 +89,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
 #include <cinttypes>
 #include <climits>
@@ -103,6 +104,7 @@
 #include <functional>
 #include <iterator>
 #include <map>
+#include <mutex>
 #include <set>
 #include <span>
 #include <string>
@@ -132,6 +134,13 @@ extern "C" void mp1_recomp_entrypoint(uint8_t* rdram, recomp_context* ctx);
 extern "C" gpr mp1_get_entrypoint_address();
 extern "C" RspExitReason mp1_aspMain_run(uint8_t* rdram, uint32_t ucode_addr);
 extern "C" void mp1_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat);
+// MP1's music stopped. tools/build.sh names it so.
+extern "C" void mp1_func_80060198(uint8_t* rdram, recomp_context* ctx);
+// MP3's own sound, which mp3_music runs on its parked RDRAM under MP1's board scenes: its audio manager's ageing of its
+// DMA buffers (lib/marioparty3's __clearAudioDMA), n_audio's frame (n_alAudioFrame) and its audio microcode.
+extern "C" void func_80008BAC_main(uint8_t* rdram, recomp_context* ctx);
+extern "C" void func_8006BA3C_main(uint8_t* rdram, recomp_context* ctx);
+extern RspUcodeFunc n_aspMain_run;
 #endif
 extern "C" void __real_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat);
 // MP3's main.cpp's reading of the audio queue (osAiGetLength's): the frames queued less a retrace.
@@ -393,6 +402,14 @@ namespace {
         // with SOUND_SET). The change of overlay (omMain) reloads the sounds, over a few frames of its own (its music
         // stopped, func_8000B198, then func_80060AF0 by SOUND_SET), when either pair differs (func_80060AB4).
         constexpr gpr SOUND_SIZE_LOADED = addr(0x800C599C);
+        // s16, the song playing (func_80060128 sets it, func_80060198 and the change's reload -1), -1 none.
+        constexpr gpr SONG = addr(0x800C5996);
+        // s16, the music's level times 256 (func_8000C4A0 reads it, func_8000C390 sets it): what the Boo's and Koopa's
+        // scenes lower while they talk (func_800500A4, a fifteenth of it a frame) and bring back up after
+        // (func_80050160, over 75 frames).
+        constexpr gpr MUSIC_LEVEL = addr(0x800CDB00);
+        // The top of a stack of combined.cpp's own for its calls of MP1's code, in MP1's RDRAM past the 4 MB it uses.
+        constexpr gpr CALL_STACK = addr(0x807FFF00);
         // GwCommon.mgRecord[8] (lib/marioparty's src/59E80.c; the defaults in src/engine/gameman.c): 0 Bobsled Run, 1-2
         // Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's (not a minigame's), 5-7 Bumper Ball Maze 1-3.
         constexpr gpr RECORDS = addr(0x800ED102);
@@ -3471,9 +3488,192 @@ namespace {
         void append_pictures(std::vector<uint8_t>& rom);
     }
 
+    // MP3's music under MP1's board scenes (Boo's, Koopa's, the Event Block's), as MP1's board's plays on under them:
+    // MP3's own sound goes on from where it was, not stopped or started over, mixed into MP1's, at the level MP1's
+    // scene sets its music to. Only the game playing runs, so MP3's sound is made here, on its parked RDRAM, a frame
+    // at a time: each of MP1's audio tasks (its microcode, mp1_audio_task) first runs MP3's audio manager's frame (its
+    // __amHandleFrameMsg's n_audio part: its DMA buffers aged, n_alAudioFrame, its microcode) into a buffer of
+    // combined.cpp's own, and MP1's audio queue mixes it in (mix). The slots' switch waits for the RSP's tasks, so
+    // MP3's RDRAM stays parked while one runs.
+    namespace mp3_music {
+        // MP3's audio manager (lib/marioparty3's, libultra's n_audio one; func_8000889C is its frame): the DMAs its last
+        // frame made (dmaCallBack counts them, __clearAudioDMA takes as many messages off DMA_QUEUE, where each one's
+        // completion goes), and its frame's sample count.
+        constexpr gpr NEXT_DMA = addr(0x800ABA7C);
+        constexpr gpr DMA_QUEUE = addr(0x800ABDA0);
+        constexpr int QUEUE_VALID_COUNT = 0x08;          // OSMesgQueue's
+        constexpr gpr FRAME_SAMPLES = addr(0x800ABA96);  // u16
+        // Its audio task's (func_80008D28's): its microcode, boot and data.
+        constexpr uint32_t UCODE_BOOT = 0x8008F0F0, UCODE_BOOT_SIZE = 0xD0, UCODE = 0x800954C0, UCODE_DATA = 0x800A6050,
+            UCODE_DATA_SIZE = 0x800;
+        // combined.cpp's own, in MP3's RDRAM past its patches' (which end before 0x80B00000) and below the mods' and
+        // the heap's (0x81000000): the command list, the samples made, the list's length and a stack.
+        constexpr uint32_t LIST = 0x80FF0000, OUTPUT = 0x80FF8000, MAX_SAMPLES = 0x800, CMD_LEN = 0x80FFFF80,
+            STACK = 0x80FFFF00;
+        // Frames of MP3's samples kept made ahead of MP1's queue, at most, and made at most in one of MP1's tasks.
+        constexpr int FRAMES_AHEAD = 3, FRAMES_AT_ONCE = 4;
+
+        // On from MP1's start of a board scene to its end (start, stop). MP1's own song playing (Bowser's) holds MP3's
+        // where it is, as MP1's board's gives way to it.
+        std::atomic<bool> on{ false };
+        std::mutex mutex;
+        std::vector<int16_t> made;   // MP3's samples made and not yet mixed, two channels as RDRAM holds them
+        double read_at = 0;          // in made, in sample pairs, between two of them
+        float level = 1, level_was = 1;
+        int level_top = 0;           // MP1's music level's highest in the scene: the level its board's song plays at
+
+        void start() {
+            std::lock_guard lock{ mutex };
+            made.clear();
+            read_at = 0;
+            level = level_was = 1;
+            level_top = 0;
+            on = true;
+        }
+
+        void stop() {
+            on = false;
+            std::lock_guard lock{ mutex };
+            made.clear();
+        }
+
+        size_t frame_samples(uint8_t* rdram) {
+            return MEM_HU(0, FRAME_SAMPLES);
+        }
+
+        // One frame of MP3's sound (samples pairs), made on its parked RDRAM (rdram here): false if its synthesizer
+        // made none.
+        bool make_frame(uint8_t* rdram, uint32_t ucode_addr, size_t samples, std::vector<int16_t>& out) {
+            // The completions of the DMAs it made are no messages of ours (the PI sends none on this thread), so none
+            // waits; and the ones left from before its park are old.
+            MEM_W(0, NEXT_DMA) = 0;
+            MEM_W(QUEUE_VALID_COUNT, DMA_QUEUE) = 0;
+            recomp_context ctx{};
+            ctx.f_odd = &ctx.f0.u32h;
+            ctx.r29 = addr(STACK);
+            func_80008BAC_main(rdram, &ctx);
+            ctx = recomp_context{};
+            ctx.f_odd = &ctx.f0.u32h;
+            ctx.r29 = addr(STACK);
+            ctx.r4 = addr(LIST);
+            ctx.r5 = addr(CMD_LEN);
+            ctx.r6 = OUTPUT & 0x1FFFFFFF;
+            ctx.r7 = samples;
+            func_8006BA3C_main(rdram, &ctx);
+            const uint32_t list_end = (uint32_t)ctx.r2;
+            if (MEM_W(0, addr(CMD_LEN)) == 0 || list_end <= LIST || list_end - LIST > OUTPUT - LIST) {
+                return false;
+            }
+
+            // The task, as librecomp's run_task loads it.
+            OSTask task{};
+            task.t.type = M_AUDTASK;
+            task.t.ucode_boot = (PTR(u64))UCODE_BOOT;
+            task.t.ucode_boot_size = UCODE_BOOT_SIZE;
+            task.t.ucode = (PTR(u64))UCODE;
+            task.t.ucode_data = (PTR(u64))UCODE_DATA;
+            task.t.ucode_data_size = UCODE_DATA_SIZE;
+            task.t.data_ptr = (PTR(u64))LIST;
+            task.t.data_size = (list_end - LIST) & ~7u;
+            memcpy(&dmem[0xFC0], &task, sizeof(OSTask));
+            dma_rdram_to_dmem(rdram, 0x0000, task.t.ucode_data, 0xF80 - 1);
+            n_aspMain_run(rdram, ucode_addr);
+
+            const int16_t* from = reinterpret_cast<const int16_t*>(rdram + (OUTPUT - 0x80000000));
+            out.insert(out.end(), from, from + samples * 2);
+            return true;
+        }
+
+        // Before each of MP1's audio tasks (rdram MP1's), on the RSP's thread: MP3's frames made, enough to stay ahead.
+        void feed(uint8_t* rdram) {
+            if (!on || (int16_t)MEM_H(0, mp1::SONG) >= 0) {
+                return;
+            }
+            uint8_t* mp3 = recomp::slots::parked_rdram(0);
+            if (mp3 == nullptr) {
+                return;
+            }
+            const int now = (int16_t)MEM_H(0, mp1::MUSIC_LEVEL) >> 8;
+            const size_t samples = frame_samples(mp3);
+            size_t have;
+            {
+                std::lock_guard lock{ mutex };
+                level_top = std::max(level_top, now);
+                level = level_top > 0 ? std::clamp((float)now / level_top, 0.0f, 1.0f) : 1.0f;
+                have = made.size() / 2;
+            }
+            if (samples == 0 || samples > MAX_SAMPLES || have >= samples * FRAMES_AHEAD) {
+                return;
+            }
+
+            // MP3's task in librecomp's RSP memory and the data ultramodern copied of MP1's, which MP1's runs from after.
+            static uint8_t mp1_dmem[0x1000];
+            memcpy(mp1_dmem, dmem, sizeof(mp1_dmem));
+            const ultramodern::rsp::SubmittedData mp1_data = ultramodern::rsp::submitted_data;
+            ultramodern::rsp::submitted_data = {};
+            recomp::slots::set_thread_slot(0);
+            thread_local std::vector<int16_t> out;
+            out.clear();
+            for (int i = 0; i < FRAMES_AT_ONCE && have + out.size() / 2 < samples * FRAMES_AHEAD; i++) {
+                if (!make_frame(mp3, UCODE, samples, out)) {
+                    out.resize(out.size() + samples * 2, 0);
+                }
+            }
+            recomp::slots::set_thread_slot(-1);
+            ultramodern::rsp::submitted_data = mp1_data;
+            memcpy(dmem, mp1_dmem, sizeof(mp1_dmem));
+
+            std::lock_guard lock{ mutex };
+            if (on) {
+                made.insert(made.end(), out.begin(), out.end());
+            }
+        }
+
+        // Each buffer MP1 queues (ultramodern::slots::set_audio_mix): MP3's samples mixed in, from MP3's rate to MP1's,
+        // at MP1's music level, eased across the buffer.
+        void mix(int16_t* samples, size_t sample_count) {
+            if (!on) {
+                return;
+            }
+            const uint32_t to_rate = ultramodern::slots::audio_frequency();
+            const uint32_t from_rate = ultramodern::slots::slot_audio_frequency(0);
+            if (to_rate == 0 || from_rate == 0) {
+                return;
+            }
+            const double step = (double)from_rate / to_rate;
+            std::lock_guard lock{ mutex };
+            const size_t pairs = sample_count / 2, have = made.size() / 2;
+            size_t i = 0;
+            for (; i < pairs; i++) {
+                const size_t at = (size_t)read_at;
+                if (at + 1 >= have) {
+                    break;
+                }
+                const float frac = (float)(read_at - at);
+                const float gain = level_was + (level - level_was) * (float)i / pairs;
+                for (int c = 0; c < 2; c++) {
+                    const float a = made[at * 2 + c], b = made[at * 2 + 2 + c];
+                    const float v = samples[i * 2 + c] + (a + (b - a) * frac) * gain;
+                    samples[i * 2 + c] = (int16_t)std::clamp(v, -32768.0f, 32767.0f);
+                }
+                read_at += step;
+            }
+            level_was = level;
+            const size_t used = std::min((size_t)read_at, have);
+            made.erase(made.begin(), made.begin() + used * 2);
+            read_at -= used;
+        }
+    }
+
+    // MP1's audio microcode, with MP3's sound's frames made first under its board scenes (mp3_music).
+    RspExitReason mp1_audio_task(uint8_t* rdram, uint32_t ucode_addr) {
+        mp3_music::feed(rdram);
+        return mp1_aspMain_run(rdram, ucode_addr);
+    }
+
     RspUcodeFunc* mp1_get_rsp_microcode(const OSTask* task) {
         if (task->t.type == M_AUDTASK) {
-            return mp1_aspMain_run;
+            return mp1_audio_task;
         }
         fprintf(stderr, "[combined] MP1: unknown task %" PRIu32 "\n", task->t.type);
         return nullptr;
@@ -3485,6 +3685,7 @@ namespace {
         mp1_register_overlays();
         mp1_register_patches();
         recomp::rsp::set_callbacks({ .get_rsp_microcode = mp1_get_rsp_microcode });
+        ultramodern::slots::set_audio_mix(mp3_music::mix);
 
         std::vector<uint8_t> rom = combined_roms::read_guest_or_quit(combined_roms::MP1);
         mp1_guest_dirs::append_dirs(rom);
@@ -3548,6 +3749,16 @@ namespace {
     // handle of its sound 0xD7, -1 then, and fades it at its end, which writes before MP1's sound slots, over its
     // heap's next block, and MP1 crashed in its fade-out.
     bool mp1_boot_sound_set = false;
+#if COMBINED_WITH_MP1
+    // One of MP1's music calls (mp1_func_80060198), from combined.cpp, on MP1's stack of its own.
+    void mp1_music(uint8_t* rdram, void (*fn)(uint8_t*, recomp_context*), int32_t a0) {
+        recomp_context ctx{};
+        ctx.f_odd = &ctx.f0.u32h;
+        ctx.r29 = mp1::CALL_STACK;
+        ctx.r4 = (gpr)a0;
+        fn(rdram, &ctx);
+    }
+#endif
     // The MP3 character (Waluigi, Daisy) each MP2 character's slot is played by in the minigame, -1 none.
     int stand_in[mp2::CHARACTERS]{ -1, -1, -1, -1, -1, -1 };
     const char* const mp3_names[] = { "MARIO", "LUIGI", "PEACH", "YOSHI", "WARIO", "DK", "WALUIGI", "DAISY" };
@@ -4626,6 +4837,10 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X over after %.1f s, %ld frames, on to 0x%02X\n", seconds(),
             minigame.id, ms_since(mark) / 1000, frames[mp1::SLOT] - mark_frame, to);
         records::take_out(rdram, 1);
+        // MP3's music back in its own hands, and MP1's stopped where it parks (the scene's own song): MP1's next trip
+        // starts with none, not the rest of this one's.
+        mp3_music::stop();
+        mp1_music(rdram, mp1_func_80060198, 0);
     }
     else if (mp1_state == Guest::Playing && from != mp1::INSTRUCTIONS && to != mp1::INSTRUCTIONS) {
         // The minigame leaving (its omOvlReturnEx), not the explanation leaving for it: each one's coins_mg, as MP1's
@@ -4718,6 +4933,10 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_W(mp1::OMOVLHIS_SIZE, mp1::OMOVLHIS) = minigame.id;
         MEM_H(mp1::OMOVLHIS_SIZE + 4, mp1::OMOVLHIS) = 0;
         MEM_H(mp1::OMOVLHIS_SIZE + 6, mp1::OMOVLHIS) = mp1::SCENE_STAT;
+        // MP3's board song plays on under it (mp3_music), but the opening's, which MP1 plays before a board has a song.
+        if (minigame.id != mp1::BOARD_INTRO) {
+            mp3_music::start();
+        }
         *overlay = minigame.id;
         *event = 0;
         *stat = mp1::SCENE_STAT;
