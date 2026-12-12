@@ -15,12 +15,14 @@
 // PARTY lettering without the 3, a 1 2 3 in the three games' colours and a TRINITY ribbon, the lettering drawn from
 // strokes in this file, no font.
 //
-// Each is read once, at its first use, then kept. The guests' ROMs are read where their boots read them
-// (src/roms.h's read_guest: the stored copies the launcher keeps); MP3's is the running one.
+// Each is read once, at its first use, then kept. The guests' ROMs are the ones MP3's boot keeps (src/boards.cpp's
+// combined_boards_guest_rom), read where their boots read them (src/roms.h's read_guest) only if it has none; MP3's
+// is the running one. Neither is copied: a whole ROM read or copied on the game thread, at board select, is a hitch.
 // COMBINED_LOGO_DUMP=<dir> writes each logo read there as a .tga (title_logo.tga game 0's), and MP2's whole title
 // picture, to check them by.
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -41,6 +43,7 @@ extern "C" void mp2_func_80096C10_97810(uint8_t* rdram, recomp_context* ctx);
 extern "C" void mp2_func_80096708_97308(uint8_t* rdram, recomp_context* ctx);
 extern "C" void mp2_func_80096188_96D88(uint8_t* rdram, recomp_context* ctx);
 bool combined_with_mp2_tables(const std::function<void()>& f); // src/combined.cpp's
+const std::vector<uint8_t>& combined_boards_guest_rom(combined_roms::Game game); // src/boards.cpp's
 
 namespace {
     // A picture, its pixels' colours straight (not multiplied by their alpha), RGBA in rows.
@@ -60,8 +63,12 @@ namespace {
     using mainfs::Reader;
     using mainfs::held;
 
-    // A guest's ROM, where its boot reads it from (src/roms.h), or why not in the log.
+    // A guest's ROM, as MP3's boot keeps it, else where its boot reads it from (src/roms.h), or why not in the log.
     Reader guest_rom(combined_roms::Game game) {
+        const std::vector<uint8_t>& kept = combined_boards_guest_rom(game);
+        if (!kept.empty()) {
+            return mainfs::viewed(kept);
+        }
         std::string error;
         std::vector<uint8_t> rom = combined_roms::read_guest(game, &error);
         if (rom.empty()) {
@@ -70,9 +77,15 @@ namespace {
         return held(std::move(rom));
     }
 
+    // The running ROM (MP3's, with the guests' mapped past it), viewed where it is: a copy would be 70 MB.
     Reader running_rom() {
         const std::span<const uint8_t> rom = recomp::get_rom();
-        return held(std::vector<uint8_t>(rom.begin(), rom.end()));
+        return [rom](size_t at, size_t n) {
+            if (at >= rom.size()) {
+                return std::vector<uint8_t>{};
+            }
+            return std::vector<uint8_t>(rom.begin() + at, rom.begin() + std::min(at + n, rom.size()));
+        };
     }
 
     // A sprite file's first image (the games' format: +0x14 u16 width, height, +0x18 u16 format, +0x20 u32 the pixels'
@@ -433,9 +446,11 @@ namespace {
 
     // Paints colour over `image` where `outside(x, y)` (its distance past the shape's edge, in pixels: 0 or less is
     // inside) says, with half a pixel of antialiasing, straight alpha over straight alpha.
-    void paint(Image& image, const std::function<float(float, float)>& outside, const uint8_t colour[4]) {
-        for (int y = 0; y < image.h; y++) {
-            for (int x = 0; x < image.w; x++) {
+    // Only the pixels in [x0, x1) x [y0, y1) are looked at, the whole image by default.
+    struct Box { int x0 = 0, y0 = 0, x1 = 1 << 30, y1 = 1 << 30; };
+    void paint(Image& image, const std::function<float(float, float)>& outside, const uint8_t colour[4], Box box = {}) {
+        for (int y = std::max(box.y0, 0); y < std::min(box.y1, image.h); y++) {
+            for (int x = std::max(box.x0, 0); x < std::min(box.x1, image.w); x++) {
                 const float cover = std::clamp(0.5f - outside(x + 0.5f, y + 0.5f), 0.0f, 1.0f);
                 if (cover <= 0) {
                     continue;
@@ -493,6 +508,22 @@ namespace {
         return d;
     }
 
+    // Paints colour over `image` within `width` pixels of `strokes`, looking only at the pixels around them: each pixel
+    // measures its distance to every stroke, which over the whole title logo took 30-75 ms on the game thread.
+    void paint_strokes(Image& image, const std::vector<Segment>& strokes, float width, const uint8_t colour[4]) {
+        if (strokes.empty()) {
+            return;
+        }
+        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        for (const Segment& s : strokes) {
+            x0 = std::min({ x0, s.x0, s.x1 }), y0 = std::min({ y0, s.y0, s.y1 });
+            x1 = std::max({ x1, s.x0, s.x1 }), y1 = std::max({ y1, s.y0, s.y1 });
+        }
+        const float pad = width + 1;
+        paint(image, [&](float x, float y) { return nearest(strokes, x, y) - width; }, colour,
+              Box{ (int)std::floor(x0 - pad), (int)std::floor(y0 - pad), (int)std::ceil(x1 + pad) + 1, (int)std::ceil(y1 + pad) + 1 });
+    }
+
     // A rounded box's distance outside its edge, centred on (cx, cy), half w by half h, its corners of radius r.
     float box_outside(float x, float y, float cx, float cy, float hw, float hh, float r) {
         const float qx = std::abs(x - cx) - hw + r, qy = std::abs(y - cy) - hh + r;
@@ -532,10 +563,10 @@ namespace {
             }
         }
         const float dr = dh * 0.14f; // the digits' strokes' half width
-        paint(out, [&](float x, float y) { return nearest(all_digits, x, y) - dr - 3.2f; }, edge);
-        paint(out, [&](float x, float y) { return nearest(all_digits, x, y) - dr - 2.2f; }, white);
+        paint_strokes(out, all_digits, dr + 3.2f, edge);
+        paint_strokes(out, all_digits, dr + 2.2f, white);
         for (int i = 0; i < 3; i++) {
-            paint(out, [&](float x, float y) { return nearest(digits[i], x, y) - dr; }, digit[i]);
+            paint_strokes(out, digits[i], dr, digit[i]);
         }
         // The ribbon: a red band with a gold edge, its tails' notched ends behind it, and TRINITY in gold on it.
         const float rh = 17, rgap = 4, rw = text_width("TRINITY", rh, rgap);
@@ -555,8 +586,8 @@ namespace {
         paint(out, [&](float x, float y) { return box_outside(x, y, rcx, rcy, hw - 2, hh - 2, 4); }, band);
         const std::vector<Segment> letters = text_strokes("TRINITY", rcx - rw / 2, rcy - rh / 2, rh, rgap);
         const float lr = rh * 0.15f;
-        paint(out, [&](float x, float y) { return nearest(letters, x, y) - lr - 1.4f; }, dark);
-        paint(out, [&](float x, float y) { return nearest(letters, x, y) - lr; }, ink);
+        paint_strokes(out, letters, lr + 1.4f, dark);
+        paint_strokes(out, letters, lr, ink);
         // The shadow: the whole picture's alpha, blurred and moved down, under it.
         std::vector<float> a((size_t)W * H), b((size_t)W * H);
         for (size_t i = 0; i < a.size(); i++) {
@@ -608,11 +639,14 @@ namespace {
         }
         if (!read[game]) {
             read[game] = true;
+            const auto start = std::chrono::steady_clock::now();
             logos[game] = game == 0 ? title_logo(logo(3)) : game == 1 ? mp1_logo() : game == 2 ? mp2_logo() : mp3_logo();
             if (logos[game].empty()) {
                 fprintf(stderr, "[combined] MP%d's logo could not be read from its ROM: none drawn\n", game == 0 ? 3 : game);
             }
             const char* names[] = { "title_logo", "mp1_logo", "mp2_logo", "mp3_logo" };
+            fprintf(stderr, "[combined] %s made in %.1f ms\n", names[game],
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
             dump(logos[game], names[game]);
         }
         return logos[game];
@@ -857,7 +891,7 @@ namespace {
             const char* letter = kind == 4 ? "L" : "R";
             const float height = 8 * d, x = (image.w - text_width(letter, height, 0)) / 2, y = (image.h - height) / 2;
             const std::vector<Segment> strokes = text_strokes(letter, x, y, height, 0);
-            paint(image, [&](float px, float py) { return nearest(strokes, px, py) - 0.85f * d; }, white);
+            paint_strokes(image, strokes, 0.85f * d, white);
             return image;
         }
         const Image& whole = logo(kind);

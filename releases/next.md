@@ -1,0 +1,1 @@
+- Party Mode setup no longer pauses on its way to Board Select: confirming the handicap and the star opening Board Select run smoothly, where each held the picture for a moment on the first visit after every boot, as the game read whole Mario Party and Mario Party 2 ROMs again to draw the logos and board pictures.
