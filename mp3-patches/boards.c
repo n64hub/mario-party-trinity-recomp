@@ -10327,7 +10327,20 @@ static void wipe_start(s32 way, s32 type, s32 frames) {
     WIPE_FRAME = 0;
 }
 
+// The overlay running (omovl), and MP3's minigames' own, 0x01 to 0x46 (lib/marioparty3's ovl_table.h, hand_line_sinker
+// to dizzy_dinghies).
+#define OMOVL (*(s32*)0x800CE200)
+#define OVL_MINIGAME_FIRST 0x01
+#define OVL_MINIGAME_LAST 0x46
+#define WIPE_FADE 0xB
+
 RECOMP_PATCH s32 WipeCreateOut(s32 type, s32 frames) {
+    // A minigame closes with a fade to black, whatever wipe it asks for (its stripes, mostly: WipeCreateOut(0, 20)), and
+    // its results, which open with the type the last wipe left (WipeCreateIn(0xFF, 0x10)), fade in: one look after
+    // every minigame, as after a guest's, which fades out itself (src/combined.cpp's mp3_wipe_after_guest).
+    if (OMOVL >= OVL_MINIGAME_FIRST && OMOVL <= OVL_MINIGAME_LAST && (s16)type != 0xFF) {
+        type = WIPE_FADE;
+    }
     if (scene_map_up && type == 0) {
         scene_map_closed = 1;
         guest_wipe(SCENE_MAP_WIPE, 1, SCENE_MAP_FRAMES);
