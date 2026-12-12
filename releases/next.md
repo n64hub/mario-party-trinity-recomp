@@ -3,3 +3,4 @@
 - Mario Party and Mario Party 2 boards' music fades its instruments as in their own games: Mario's Rainbow Castle's opening drum roll dies away under the tune instead of ringing out loud, and every fading note in a guest board's song (and its event sounds) rings no longer than it did there.
 - On Mario Party 1's boards, the Toad who pops up as an Item Mini-Game or the round's minigame is called stands over the player's head, as on Mario Party 3's boards, rather than inside the player and under the ITEM GAME book.
 - On a Mario Party board, a character's portrait no longer covers the start of their words: Koopa's coin bonus and every other line said beside a portrait now begin right of it, as in Mario Party 3.
+- On Mario's Rainbow Castle, Lakitu's flight back to START plays Mario Party's smooth, warbling flight sound again instead of a harsh, steady buzz, and DK's boulder rumbles up and down in pitch as it rolls, as in Mario Party.
