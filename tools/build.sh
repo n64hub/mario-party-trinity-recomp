@@ -87,8 +87,8 @@ guest() {
 # MP2's picture decoder (HVQ: its colour tables, its start and a tile's), which src/logos.cpp runs to draw MP2's title picture.
 guest mario-party-2-recomp MarioParty2Recompiled mp2 MP2 "func_80096C10_97810 func_80096708_97308 func_80096188_96D88"
 # MP1's background decoder (HVQ 2.0), which src/boards.cpp runs to draw an MP1 board's background in MP3, and its
-# music's start and stop, which src/combined.cpp calls for the board's song under MP1's own board scenes.
-guest mario-party-recomp MarioPartyRecompiled mp1 MP1 "func_8007FAC0 func_8007F54C func_80060128 func_80060198"
+# music's stop, which src/combined.cpp calls as one of its own board scenes ends.
+guest mario-party-recomp MarioPartyRecompiled mp1 MP1 "func_8007FAC0 func_8007F54C func_80060198"
 
 step "MP3: recompile"
 mp3=lib/mario-party-3-recomp

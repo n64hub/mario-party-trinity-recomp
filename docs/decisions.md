@@ -55,6 +55,7 @@ group.
 36. Hidden blocks are each board's own game's. MP1's boards: MP1's Event Block, hidden on a blue or red space (Koopa gives 20 coins, Boo steals coins or a Star, Bowser takes 20 coins, all where fewer, none at none: MP1's code), each of the three MP1's own scene, played in MP1. MP2's boards: MP2's two (20 coins, a Star) when Bonus is on. The block itself looks like MP3's hidden block.
 37. Party setup, beside the number of rounds and Bonus, has a board's own game's extras. On MP1's boards: the Event Block, the Speed and Slow blocks, and the Warp, Plus and Minus blocks, all on by default. MP1's No Koopa and No Boo are left out, so Koopa and Boo are always there, as in MP2 and MP3, which have no way to remove them (2026-12-11). MP1 sold these at its village shop; MP3 has no shop outside a party, so here they are options. As in MP1's code, each block the party has comes at random, 1 roll in 32, rather than being a die a player picks. They are rows on the setup after Bonus, on an MP1 board only (`docs/menus.md`).
 38. Every board is open from the start: none of MP1's or MP2's unlocks (100 Stars, 980 coins, play every other board first).
+52. On an MP1 board, the board's song plays on under MP1's own board scenes (Boo, Koopa, the Event Block's), as in MP1: never stopped or started over, lowered while they talk and brought back up after, by MP1's own scene code. A scene with its own song (Bowser's) plays that song, the board's held where it was till it ends (`docs/boards.md`, Music).
 
 ## Menus
 
@@ -76,7 +77,6 @@ group.
 48. Mystery Land's Slow Curse is MP3's slow dice (1 to 3, as MP2's) at the cursed player's next turn, with MP2's text; the players cursed already are left out of the curse's list, not shown greyed as in MP2.
 49. Horror Land's day and night are MP2's clock (two rounds each, turned at a round's end, by a ? space, the Mansion's lamp or the dance), with MP2's night background swapped in under a fade. Big Boo steals coins from every rival, each in turn with MP3's Boo's mash (A pressed fast keeps coins back), for 15 coins; a Star from each rival who has one costs 150.
 50. A computer player's choice in a guest board's own event is the guest's own rule, read from its code: MP2's decision tables (their first passing row, its chance drawn as MP2 draws it, an easy computer's beside the others'), MP1's tables and rules alike. A test the guest never passes stays never passing, so a choice the guest's computers never make isn't made here either (Mystery Land's curse, the Hootenanny's and the curse's rows for a rival near the Star). The steps a computer has left are MP3's walk's, read where MP2 reads its own.
-51. On an MP1 board, the board's song keeps playing under MP1's own board scenes (Boo, Koopa, the Event Block's), as in MP1. MP1's scene code lowers it while they talk and brings it back up after. A scene with its own song (Bowser's) plays that song instead. For now MP1 plays the song itself, from its beginning, and MP3's copy carries on from where it paused once the board is back (`docs/boards.md`, Music).
 
 ## Open questions
 
