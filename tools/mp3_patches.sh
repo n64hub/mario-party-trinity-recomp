@@ -34,7 +34,7 @@ for f in $mp3/patches/*.c; do
     case $(basename "$f") in combined_*) continue ;; esac
     for fn in $patched; do
         if [ "$1" = in ] && grep -q "^RECOMP_PATCH [^(]* $fn(" "$f"; then
-            sed -i "s/^RECOMP_PATCH \([^(]*\) $fn(/\1 mp3_$fn(/" "$f"
+            sed -i "s/^RECOMP_PATCH \([^(]*\) $fn(/\1 mp3_$fn(/" "$f"
             changed=1
         fi
     done
