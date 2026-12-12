@@ -2032,6 +2032,42 @@ static s16 line_speaker(s16 speaker) {
     return speaker;
 }
 
+// The room a portrait takes at the start of each line: MP3's and MP2's lines for a window with a portrait begin every
+// line with four 0x1A (MP2's bank's "<0B><1A><1A><1A><1A>This is Koopa Bank"), and the window (window.c's
+// func_80061188_main) puts the portrait over them, its text starting at its edge either way. MP1's lines have none,
+// MP1's windows having no portraits, so on an MP1 board a window that shows one of MP3's portraits (line_speaker's, an
+// MP1 board's speakers' in mp1_say and wl_window) with MP1's text (a text, not an id: above 0x80000000, as window.c
+// tells them) gets it here, at the text's start, each line's (after 0x0A) and each page's (after 0xFF, past its
+// 0x0B), where a line hasn't it already. Without it the portrait covers each line's first letters.
+#define PORTRAIT_ROOM 4
+static char room_text[256 + 64] __attribute__((aligned(8)));
+
+static s32 portrait_room(s16 speaker, s32 msg) {
+    const u8* in = (const u8*)msg;
+    u8* out = (u8*)room_text;
+    u32 n = 0;
+    s32 line_start = 1;
+    s32 i;
+
+    if (speaker == -1 || (u32)msg <= 0x80000000 || !guest_mp1_board()) {
+        return msg;
+    }
+    for (; *in != 0 && n < sizeof(room_text) - PORTRAIT_ROOM - 1; in++) {
+        if (line_start && *in != 0x0B) {
+            if (*in != 0x1A) {
+                for (i = 0; i < PORTRAIT_ROOM; i++) {
+                    out[n++] = 0x1A;
+                }
+            }
+            line_start = 0;
+        }
+        out[n++] = *in;
+        line_start |= *in == 0x0A || *in == 0xFF;
+    }
+    out[n] = 0;
+    return (s32)room_text;
+}
+
 extern s16 D_80101480_shared_board;
 extern s16 D_80101482_shared_board;
 s16 MBWinCreate(s16 arg0, s16* arg1, s16 arg2);
@@ -2106,7 +2142,7 @@ RECOMP_PATCH void MBDlgWinExecY(s16 arg0, s32 arg1, s32 arg2) {
     s16 sp10[2];
     s16 temp_v0;
 
-    arg1 = guest_line(arg1);
+    arg1 = portrait_room(line_speaker(arg0), guest_line(arg1));
     func_80060394_main(1, sp10, arg1);
     guest_portrait = line_portrait(arg0);
     temp_v0 = MBWinCreate(line_speaker(arg0), sp10, arg2);
@@ -2123,7 +2159,7 @@ RECOMP_PATCH void MBDlgWinCreate(s32 arg0, s32 arg1) {
     s16 sp10[2];
     s16 temp_v0;
 
-    arg1 = guest_line(arg1);
+    arg1 = portrait_room(line_speaker(arg0), guest_line(arg1));
     func_80060394_main(1, sp10, arg1);
     guest_portrait = line_portrait(arg0);
     temp_v0 = MBWinCreate(line_speaker(arg0), sp10, -1);
@@ -2138,7 +2174,7 @@ RECOMP_PATCH void MBDlgWinInsertCreateY(s16 arg0, s32 arg1, u32 arg2, u32 arg3, 
     s16 sp10[2];
     s16 temp_v0;
 
-    arg1 = guest_line(arg1);
+    arg1 = portrait_room(line_speaker(arg0), guest_line(arg1));
     if (arg2 != 0) {
         func_8006022C_main(arg2, 0);
     }
