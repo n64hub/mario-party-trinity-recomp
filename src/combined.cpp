@@ -2766,6 +2766,129 @@ namespace {
             return done;
         }
 
+        // An MTNX's tracks (16 bytes: kind, interpolation, first frame (signed), frames, 0x80, joint, its keys' first
+        // time and first value, key count) keep their keys' times (signed halfwords) from the file's +0x10 and their
+        // values (floats) from +0x14: a Hermite key (0x23CD) the value and its two slopes a frame, three floats (one
+        // with a single key), a linear one (0x4954) the value alone.
+        constexpr uint16_t HERMITE = 0x23CD, LINEAR = 0x4954;
+
+        // A motion (as the file system holds it: its size, compression 0, its data) retimed from its frames (+0xA) to
+        // `to`, fewer: each key's time scaled, each Hermite slope by the inverse, so it plays whole in that many
+        // frames. Empty if a track is of another kind or two of a track's keys would fall on one frame.
+        std::vector<uint8_t> retimed(const std::vector<uint8_t>& file, uint16_t to) {
+            constexpr size_t DATA = 8;
+            const uint32_t size = rom_u32(file, 0);
+            if (file.size() < DATA + 0x18 || rom_u32(file, 4) != 0 || rom_u32(file, DATA) != 0x4D544E58
+                || DATA + size > file.size()) {
+                return {};
+            }
+            std::vector<uint8_t> out = file;
+            const uint16_t from = rom_u16(out, DATA + 0xA), tracks = rom_u16(out, DATA + 8);
+            const uint32_t times = rom_u32(out, DATA + 0x10), values = rom_u32(out, DATA + 0x14);
+            if (to < 1 || to >= from || times > values || values > size || 0x18 + 4 * (size_t)tracks > size) {
+                return {};
+            }
+            const double k = (double)(to - 1) / (from - 1);
+            auto scaled = [&](uint16_t t) { return (uint16_t)(int16_t)std::lround((int16_t)t * k); };
+            std::vector<bool> time_done((values - times) / 2), value_done((size - values) / 4);
+            for (uint32_t t = 0; t < tracks; t++) {
+                const size_t track = DATA + rom_u32(out, DATA + 0x18 + 4 * (size_t)t);
+                if (track + 16 > DATA + size) {
+                    return {};
+                }
+                const uint16_t kind = rom_u16(out, track + 2), first = rom_u16(out, track + 4);
+                const uint16_t frames = rom_u16(out, track + 6), key = rom_u16(out, track + 10);
+                const uint16_t value = rom_u16(out, track + 12), keys = rom_u16(out, track + 14);
+                const bool slopes = kind == HERMITE && keys > 1;
+                if ((kind != HERMITE && kind != LINEAR) || key + (size_t)keys > time_done.size()
+                    || (slopes && value + 3 * (size_t)keys > value_done.size())) {
+                    return {};
+                }
+                const uint16_t start = scaled(first);
+                put_u16(&out[track + 4], start);
+                put_u16(&out[track + 6], (uint16_t)(scaled((uint16_t)(first + frames - 1)) - start + 1));
+                for (uint16_t i = 0; i < keys; i++) {
+                    const size_t at = DATA + times + 2 * ((size_t)key + i);
+                    if (!time_done[key + i]) {
+                        put_u16(&out[at], scaled(rom_u16(out, at)));
+                        time_done[key + i] = true;
+                    }
+                    if (i > 0 && (int16_t)rom_u16(out, at) <= (int16_t)rom_u16(out, at - 2)) {
+                        return {};
+                    }
+                }
+                for (size_t v = value; slopes && v < value + 3 * (size_t)keys; v++) {
+                    if ((v - value) % 3 == 0 || value_done[v]) {
+                        continue;
+                    }
+                    const size_t at = DATA + values + 4 * v;
+                    uint32_t bits = rom_u32(out, at);
+                    float slope;
+                    memcpy(&slope, &bits, 4);
+                    slope = (float)(slope / k);
+                    memcpy(&bits, &slope, 4);
+                    put_u32(&out[at], bits);
+                    value_done[v] = true;
+                }
+            }
+            put_u16(&out[DATA + 0xA], to);
+            return out;
+        }
+
+        // MP1's scenes give some motions a length by the character's dir (the character table's, the stand-in's for a
+        // guest), each the dir's own motion's: Chance Time (overlay 0x01, func_800F78C4) plays the winner's cheer, 0x39,
+        // 70 frames for Mario and Peach and 60 for the rest. The player stops the motion there (func_80017DB0 gives it
+        // to func_80025FF0: the model's end frame) and the scene waits for its frame to reach the motion's own length
+        // (func_800FB00C, by func_80025D40). Peach's cheer on Daisy in Yoshi's slot stopped at 60 of its 70 frames, her
+        // arms in her body, and the wait never ended: the game hung. So each slot's table (guest_dirs::slot_dirs) gets,
+        // for each of the guest's motions longer than the slot's character's own, a copy retimed to that length; one
+        // whose keys don't fit in it (Peach's 0x27, 48 frames, on DK's 2) cut to it, stopping short but ending. The
+        // copies, how many retimed and how many cut.
+        std::pair<int, int> fit_motions(std::vector<uint8_t>& rom, size_t at, const Guest& g) {
+            int fitted = 0, cut = 0;
+            for (uint32_t f = 0; f < DIR_FILES; f++) {
+                const size_t file = at + be32(rom, at + 4 + 4 * f);
+                if (f == HIGH || f == LOW || file + 8 + 0x18 > rom.size() || be32(rom, file + 4) != 0
+                    || be32(rom, file + 8) != 0x4D544E58 || file + 8 + be32(rom, file) > rom.size()) {
+                    continue;
+                }
+                const std::vector<uint8_t> mine(rom.begin() + file, rom.begin() + file + 8 + be32(rom, file));
+                const uint16_t from = rom_u16(mine, 8 + 0xA);
+                std::map<uint16_t, uint32_t> copies; // by length: its place in the ROM
+                for (int s = 0; s < SLOTS; s++) {
+                    if (SLOT_DIRS[s] == g.source_dir || g.dirs[s] == 0) {
+                        continue;
+                    }
+                    const std::vector<uint8_t> theirs = guest_dirs::file_bytes(rom, MP1_FS, SLOT_DIRS[s], (int)f);
+                    if (theirs.size() < 8 + 0x18 || rom_u32(theirs, 4) != 0 || rom_u32(theirs, 8) != 0x4D544E58) {
+                        continue;
+                    }
+                    const uint16_t to = rom_u16(theirs, 8 + 0xA);
+                    if (to == 0 || to >= from) {
+                        continue;
+                    }
+                    auto copy = copies.find(to);
+                    if (copy == copies.end()) {
+                        std::vector<uint8_t> made = retimed(mine, to);
+                        if (made.empty()) {
+                            made = mine;
+                            put_u16(&made[8 + 0xA], to);
+                            cut++;
+                        } else {
+                            fitted++;
+                        }
+                        rom.resize((rom.size() + 15) & ~(size_t)15);
+                        copy = copies.emplace(to, (uint32_t)rom.size()).first;
+                        rom.insert(rom.end(), made.begin(), made.end());
+                    }
+                    const size_t table = MP1_FS + g.dirs[s];
+                    guest_dirs::put_be32(rom, table + 4 + 4 * f, (uint32_t)(copy->second - table));
+                }
+            }
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            return { fitted, cut };
+        }
+
         // On MP3's thread, MP3's ROM in place: their models and status boxes, decoded.
         void take_mp3_files() {
             const std::span<const uint8_t> rom = recomp::get_rom();
@@ -2990,10 +3113,12 @@ namespace {
                 }
                 guest_dirs::slot_dirs(rom, MP1_FS, tables, at, models, g.head, guest_dirs::MP1_HEADS, g.dirs, g.name,
                     body);
+                const auto [fitted, cut] = fit_motions(rom, at, g);
                 g.high_bytes.clear();
                 g.low_bytes.clear();
-                fprintf(stderr, "[combined] MP1: %s's dirs at ROM 0x%zX, 0x%zX bytes, %d motions on MP3's joints\n",
-                    g.name, tables, rom.size() - tables, motions);
+                fprintf(stderr, "[combined] MP1: %s's dirs at ROM 0x%zX, 0x%zX bytes, %d motions on MP3's joints, %d"
+                    " retimed to a slot's length and %d cut to it\n", g.name, tables, rom.size() - tables, motions,
+                    fitted, cut);
             }
         }
 
