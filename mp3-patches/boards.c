@@ -791,7 +791,7 @@ static void pause_number(UnkBoard8* p, s16 member, s16 number, s16 x, s16 y) {
     DataClose(digits);
 }
 
-RECOMP_PATCH UnkBoard8* MBPauseTurnNumCreate(void) {
+RECOMP_PATCH UnkBoard8* MBPauseTurnNumCreate_00102FDC(void) {
     UnkBoard8* p = func_800F2C48_shared_board(0x10, 0);
     GuestBoard* g = guest_board();
     void* data;
