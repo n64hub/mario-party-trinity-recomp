@@ -424,3 +424,25 @@ octa3_1, skirt; MP3's: root, skirt, cyl1_2_1, cyl2, octa3_1, cyl1_1, cyl1_5, oct
 bmerge14, item_hook, bmerge10, cone7_2, cone7_3): `0 13 14 15 10 11 12 8 9 5 6 7 2 3 4 1`. MP3's Waluigi keeps
 Luigi's joint names, so the two lists can be read side by side. Stderr's "Waluigi's dirs ... 158 motions on MP3's
 joints" says it ran. Other MP1 dirs hold a few motions of 13 or 16 joints (dirs 9, 10 and 48), left as they are.
+
+### MP1's motions on a slot: as long as the slot's character's own
+
+MP1's scenes give some motions a length by the character's dir (the character table's dir number, the stand-in's for a
+guest), each the length of that dir's own motion. Chance Time (overlay 0x01, func_800F78C4 and func_800F7E08) plays
+the cheer 0x39 for 70 frames for dirs 1 and 6 (Mario, Peach) and 60 for the rest, 0x3D and 0x3F for 70 and 80 for
+Mario and 60 for the rest. The motion player (func_80017DB0) hands that length to func_80025FF0, the model's end frame
+(model +0x5C, then +0x50), and the motion stops there; Chance Time's last state (func_800FB00C) then waits until both
+players' frames (func_80025D18, model +0x48) reach their motions' own frame counts (func_80025D40, the count at +2 of
+the motion's row). Peach's cheer on Daisy is 70 frames, so in Yoshi's slot (dir 3, 60) it stopped at frame 60 with her
+arms in her body, the wait never ended, and the game hung (issue #30).
+
+So `mp1_guest_dirs::fit_motions` gives each slot's table, for each of the guest's motions longer than the slot's
+character's own (230 of a motion and a slot, Peach's and Luigi's motions on the other five slots), a copy retimed to that length:
+every key's time scaled by (to - 1) / (from - 1), each track's first frame and length with it, and a Hermite key's two
+slopes (they are a frame's) by the inverse, so the motion plays whole in the stand-in's frames. A key's time is a
+signed halfword from the file's +0x10, a value a float from +0x14; a track's interpolation (+2) is Hermite (0x23CD:
+value and two slopes a key, one float with a single key) or linear (0x4954: the value). Four don't fit (two keys would
+fall on one frame: Peach's and Luigi's 0x27, 48 frames, on DK's 2, Luigi's 0x81 on Peach's 16, Luigi's 0 on Yoshi's
+40): those only have their frame count cut to the stand-in's, so they stop short but end. A guest's motion shorter
+than the stand-in's is left as it is: the wait reads its own, shorter, count. Stderr's "... motions on MP3's
+joints, N retimed to a slot's length and M cut to it" says it ran.

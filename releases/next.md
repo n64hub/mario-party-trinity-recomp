@@ -1,1 +1,2 @@
 - Mario Party 3 moves to its newest release: Bobbing Bow-loons, Baby Bowser Broadside, Dorrie Dip, Pump, Pump and Away, Snowball Summit and Popgun Pick-Off fill a wide window, Mario's Puzzle Party's sky clouds slide in from past a wide window's edge, and Vine With Me's background canopy holds still above 30 fps.
+- Mario Party 1's Chance Time no longer hangs when Daisy or Waluigi wins: they cheer to the end (Daisy froze with her arms in her body) and the game goes back to the board.
