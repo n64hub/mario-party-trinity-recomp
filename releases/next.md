@@ -1,0 +1,1 @@
+- On a Mario Party board, the minigame's category (4-PLAYER GAME, ITEM GAME, ...) stands above the book that lists the minigames, where it sat inside the book, over its first row.

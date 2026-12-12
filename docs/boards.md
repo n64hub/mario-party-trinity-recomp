@@ -154,7 +154,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   a space standing apart (`MBPlayerPosFixSet`), a fork's arrows, the point the board camera looks at
   (`MBCameraPos3DSet`), the coins number over a player (`MBCoinChangeCreate`) and the height of the Toad who pops up
   over the player as an Item space's minigame is called and of Tumble over the camera's point as the round's is (the
-  ITEM GAME book's process `func_800E0C94` and `MBMgCallExec`). A new piece of MP3's on a guest board
+  ITEM GAME book's process `func_800E0C94` and `MBMgCallExec`), and the minigame's category over that book
+  (`MBTelopMgTypeCreate`: 56 over the camera's point). A new piece of MP3's on a guest board
   with a number for a size or distance multiplies it the same way.
 - **The party's opening.** MP3's (overlay `opboard`: the Millennium Star's welcome and the dice for the turn order,
   over the host's background and badge, which it loads by the board's number) gives way to the guest game's own,

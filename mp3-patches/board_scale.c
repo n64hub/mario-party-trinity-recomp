@@ -606,3 +606,68 @@ RECOMP_PATCH void func_800E0C94_shared_board_000F48B4(void) {
         HuPrcVSleep();
     }
 }
+
+// The minigame's category ("4-PLAYER GAME", "ITEM GAME", ...) over the book that lists them: its banner model and its
+// letters are placed 56 over the camera's point (D_8010125C), the letters where that point falls on the screen. On an
+// MP1 board 56 is a tenth of the way up, and the category came down onto the book, over its first row. The rest is
+// MP3's.
+extern u8 D_80102D36_shared_board;
+extern Object* D_80102D54_shared_board;
+extern s16 D_80102D34_shared_board;
+extern char D_80102CC0_shared_board[0x20];
+extern char* D_80101170_shared_board[];
+extern s32 D_80102D58_shared_board;
+extern s16 D_80102CE0_shared_board[];
+extern s8 D_80101194_shared_board[];
+extern s8 D_8010118C_shared_board[];
+extern omObjData* D_80102D40_shared_board;
+void MBTelopMgTypeMain_000F8D20(omObjData* obj);
+
+RECOMP_PATCH void MBTelopMgTypeCreate(s32 arg0, u32 arg1) {
+    f32 sp18[2];
+    Object* modelObj;
+    omObjData* temp_v0_2;
+    s32 i;
+    s32 var_s1;
+
+    if (!(D_80102D36_shared_board & 4) &&
+        ((var_s1 = func_800F52C4_shared_board(), (((~var_s1 == 0) | (arg0 != 0)) == 0)) ||
+         (var_s1 = arg0 + 2, (arg0 != 0)))) {
+        modelObj = MBModelFileCreate(0x130204, -1, 1.8f, 0, 0);
+        D_80102D54_shared_board = modelObj;
+        func_8001C258_main(modelObj->omObj1->model[0], 0x180, 0);
+        func_8001C8E4_main(D_80102D54_shared_board->omObj1->model[0], 0x1800U);
+        func_8001C448_main(D_80102D54_shared_board->omObj1->model[0]);
+        MBModelTempAllocFree(D_80102D54_shared_board);
+        HuVecCopy3F(&D_80102D54_shared_board->coords, &D_8010125C_shared_board);
+        HuVecCopyXYZ(&D_80102D54_shared_board->scale, 0.0f, 1.0f, 1.0f);
+        D_80102D54_shared_board->coords.y += 56.0f * combined_board_scale();
+        D_80102D34_shared_board = func_8003A308_main(D_80102CC0_shared_board, D_80101170_shared_board[var_s1], 0, 0, 0U);
+        MBCamera3Dto2D(&D_80102D54_shared_board->coords, sp18);
+        D_80102D58_shared_board = (sp18[1] - 14.0f);
+        D_80102D58_shared_board = D_80102D58_shared_board + ((1.3f - MBCameraZoomGet()) * 50.0f);
+        func_80054904_main(D_80102CE0_shared_board[D_80102D34_shared_board], 0, (D_80101194_shared_board[var_s1] + 0x50),
+                           D_80102D58_shared_board);
+        for (i = 1; D_8010118C_shared_board[var_s1] >= i; i++) {
+            func_80055458_main(D_80102CE0_shared_board[D_80102D34_shared_board], i, 0);
+        }
+        temp_v0_2 = omAddObj(-0x8000, 0, 0, -1, MBTelopMgTypeMain_000F8D20);
+        D_80102D40_shared_board = temp_v0_2;
+        temp_v0_2->scale.x = 0.0f;
+        temp_v0_2->trans.x = 400.0f;
+        temp_v0_2->trans.z = 0.0f;
+        temp_v0_2->rot.x = D_80101194_shared_board[var_s1];
+        temp_v0_2->rot.y = 0.0f;
+        temp_v0_2->rot.z = 0.0f;
+        temp_v0_2->work[0] = var_s1;
+        temp_v0_2->work[1] = D_80102D34_shared_board;
+        temp_v0_2->work[2] = arg1 + 8;
+        temp_v0_2->work[3] = arg1;
+        D_80102D36_shared_board = 38;
+        if (var_s1 >= 3) {
+            MBMgCallListCreate(var_s1 - 3);
+        } else {
+            MBMgCallListCreate(-1);
+        }
+    }
+}
