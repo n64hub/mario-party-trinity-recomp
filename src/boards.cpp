@@ -250,8 +250,11 @@ namespace {
     bool playable(int guest) { return guest >= 1 && guest <= board_count && !game_of(boards[guest - 1]).rom.empty(); }
 
     // A board's Results picture, in its game's backgrounds as bg: the one its own game draws the standings over after a
-    // minigame (MP2's overlay 0x70, its table at 0x801077A8, each board's background + 2; MP1's overlay 0x40, its table
-    // at 0x800FC09C), which MP3's own Results, Battle results and Last 5 Turns draw in place of Chilly's. -1 none.
+    // minigame (MP2's overlay 0x70, its table at 0x801077A8, each board's background + 2; MP1's overlay 0x7C, which
+    // func_8005049C loads from the table at 0x800C5270 by board, not 0x40's at 0x800FC09C, the end of the game's),
+    // which MP3's own Results, Battle results and Last 5 Turns draw in place of Chilly's. -1 none. MP1 picks Peach's
+    // and Wario's by the chain the player is on (Peach's 12 on chain 2; Wario's 30, 32, 29, 33 on chains 0-3 and 31 on
+    // 8); a slot here holds one, the one its first chain gets.
     struct ResultsPicture {
         const char* name;
         int16_t bg;
@@ -259,9 +262,9 @@ namespace {
     constexpr ResultsPicture results_pictures[] = {
         { "mp2-western-land", 4 }, { "mp2-pirate-land", 12 }, { "mp2-horror-land", 18 }, { "mp2-space-land", 26 },
         { "mp2-mystery-land", 32 }, { "mp2-bowser-land", 39 },
-        { "mp1-dk-jungle-adventure", 6 }, { "mp1-peachs-birthday-cake", 17 }, { "mp1-yoshis-tropical-island", 26 },
-        { "mp1-warios-battle-canyon", 38 }, { "mp1-luigis-engine-room", 46 }, { "mp1-marios-rainbow-castle", 55 },
-        { "mp1-bowsers-magma-mountain", 67 }, { "mp1-eternal-star", 76 },
+        { "mp1-dk-jungle-adventure", 2 }, { "mp1-peachs-birthday-cake", 9 }, { "mp1-yoshis-tropical-island", 20 },
+        { "mp1-warios-battle-canyon", 30 }, { "mp1-luigis-engine-room", 41 }, { "mp1-marios-rainbow-castle", 49 },
+        { "mp1-bowsers-magma-mountain", 58 }, { "mp1-eternal-star", 71 },
     };
     int results_bg(const BoardEntry& b) {
         for (const ResultsPicture& r : results_pictures) {

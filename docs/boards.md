@@ -130,9 +130,11 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   Turns (`last5`) are drawn over a picture of the board's own, its background 4 on Chilly Waters (the next board's 7,
   and so on by three). On a guest board that slot points at the picture its own game's results after a minigame are
   drawn over (`results_bg`, `GuestBoard`'s `resultsBg`): MP2's overlay 0x70 takes the board's background + 2 (4, 12,
-  18, 26, 32, 39), MP1's overlay 0x40 its own table's (6, 17, 26, 38, 46, 55, 67, 76). Each is a 320x240 picture, 5x5
-  tiles, as MP3's is. An MP1 one is converted as its background and Board view picture are, into the directory after
-  theirs.
+  18, 26, 32, 39), MP1's overlay 0x7C the table at 0x800C5270 (2, 9, 20, 30, 41, 49, 58, 71; func_8005049C loads
+  it), not 0x40's, which is the end of the game's Results (6, 17, 26, 38, 46, 55, 67, 76). MP1 picks Peach's and
+  Wario's by the chain the player is on; the slot holds the one the board's first chain gets. Each is a 320x240
+  picture, 5x5 tiles, as MP3's is. An MP1 one is converted as its background and Board view picture are, into the
+  directory after theirs.
 - **Camera clip.** MP2's backgrounds look from about five times as far as MP3's. At that distance a term of the board
   camera's projection overflows a matrix's 16.16, and every model in that camera draws nowhere. `guest_clip_set`
   halves the near distance, after every background MP3 loads (`MBBackLoad`): a load resets the clip.
