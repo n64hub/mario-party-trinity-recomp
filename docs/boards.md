@@ -258,6 +258,14 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   parade song (0x3E) from the line that it starts (0x503) to its last (0x504 or 0x505), and the board's song again after (trace 99 with 1
   and 2). Horror Land has one song, day and night, in MP2 too: its overlay plays 0xB as it starts and no other song
   when the time turns (the night version with a theremin is Mario Party Superstars' remake).
+  Under MP1's own scenes (A board's own scenes, below) only MP1 plays sound, and MP3's song waits paused, so MP1 plays
+  the board's song itself as MP1 does: `combined_mp1_scene` keeps the board's MP1 song (`combined_boards_mp1_song`)
+  in `mp1_scene_song`, and `frame_hook` starts it (MP1's `func_80060128`) on the first frame after the scene's entry
+  has run (0x800C5982, the change of overlay pending, back to 0) where the scene started no song of its own (0x800C5996
+  below 0; Bowser's plays his). Boo's and Koopa's scenes then lower it while they talk and raise it again with MP1's
+  own code. It starts from its beginning there, and MP3's goes on from where it paused when the board comes back;
+  `mp1_goto_hook` stops MP1's music as the scene ends (`func_80060198`). The board's opening (`BOARD_INTRO`, 0x62) is left as
+  it was: MP1 plays it before its board starts its song.
 - **When the banks are merged.** MP3's sound driver reads its music bank's header and table, its bank file and its
   effects' sections once, as it starts at boot (`func_800007FC_main`), and plays no song past the count it read then
   (`HuAudSeqPlay` returns -1). So the guest ROMs are mapped and merged (`combined_boards_map_roms`) from the patch of

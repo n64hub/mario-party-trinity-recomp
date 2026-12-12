@@ -132,6 +132,10 @@ extern "C" void mp1_recomp_entrypoint(uint8_t* rdram, recomp_context* ctx);
 extern "C" gpr mp1_get_entrypoint_address();
 extern "C" RspExitReason mp1_aspMain_run(uint8_t* rdram, uint32_t ucode_addr);
 extern "C" void mp1_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat);
+// MP1's music: a song started (its number in MP1's song file; the one already playing goes on), and the music stopped.
+// tools/build.sh names them so.
+extern "C" void mp1_func_80060128(uint8_t* rdram, recomp_context* ctx);
+extern "C" void mp1_func_80060198(uint8_t* rdram, recomp_context* ctx);
 #endif
 extern "C" void __real_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat);
 // MP3's main.cpp's reading of the audio queue (osAiGetLength's): the frames queued less a retrace.
@@ -141,6 +145,7 @@ void combined_boards_map_roms();
 uint32_t combined_boards_item_mask(uint8_t* rdram); // src/boards.cpp: the items (MP3's, a bit each) the board can't use
 int combined_boards_mp1_board(uint8_t* rdram); // src/boards.cpp: the party's MP1 board, MP1's number, -1 none
 int combined_boards_mp2_board(uint8_t* rdram); // src/boards.cpp: the party's MP2 board, MP2's number, -1 none
+int combined_boards_mp1_song(int board); // src/boards.cpp: an MP1 board's song (its MP1 number), MP1's, -1 none
 
 namespace {
     const std::u8string mp2_game_id = u8"marioparty2.n64.us.1.0";
@@ -393,6 +398,13 @@ namespace {
         // with SOUND_SET). The change of overlay (omMain) reloads the sounds, over a few frames of its own (its music
         // stopped, func_8000B198, then func_80060AF0 by SOUND_SET), when either pair differs (func_80060AB4).
         constexpr gpr SOUND_SIZE_LOADED = addr(0x800C599C);
+        // u8, 1 from omOvlGotoEx's start of a change of overlay until omMain, the sounds reloaded where it must, clears
+        // it just before the new overlay's entry runs (its first code: a song of its own started).
+        constexpr gpr OVERLAY_CHANGING = addr(0x800C5982);
+        // s16, the song playing (func_80060128 sets it, func_80060198 and the change's reload -1), -1 none.
+        constexpr gpr SONG = addr(0x800C5996);
+        // The top of a stack of combined.cpp's own for its calls of MP1's code, in MP1's RDRAM past the 4 MB it uses.
+        constexpr gpr CALL_STACK = addr(0x807FFF00);
         // GwCommon.mgRecord[8] (lib/marioparty's src/59E80.c; the defaults in src/engine/gameman.c): 0 Bobsled Run, 1-2
         // Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's (not a minigame's), 5-7 Bumper Ball Maze 1-3.
         constexpr gpr RECORDS = addr(0x800ED102);
@@ -3548,6 +3560,21 @@ namespace {
     // handle of its sound 0xD7, -1 then, and fades it at its end, which writes before MP1's sound slots, over its
     // heap's next block, and MP1 crashed in its fade-out.
     bool mp1_boot_sound_set = false;
+    // The board's song (MP1's number) under one of MP1's board scenes, to start once the scene's own code has run
+    // (frame_hook), -1 none. MP3's board song is held while MP1 plays (only the game playing feeds the audio queue), so
+    // MP1 plays it, as its board would have it playing when it goes to the scene: from its start, the Boo's and Koopa's
+    // scenes ducking it while they talk (their func_800500A4, back up by func_80050160), a scene's own song over it.
+    int mp1_scene_song = -1;
+#if COMBINED_WITH_MP1
+    // One of MP1's music calls (mp1_func_80060128 and the like), from combined.cpp, on MP1's stack of its own.
+    void mp1_music(uint8_t* rdram, void (*fn)(uint8_t*, recomp_context*), int32_t a0) {
+        recomp_context ctx{};
+        ctx.f_odd = &ctx.f0.u32h;
+        ctx.r29 = mp1::CALL_STACK;
+        ctx.r4 = (gpr)a0;
+        fn(rdram, &ctx);
+    }
+#endif
     // The MP3 character (Waluigi, Daisy) each MP2 character's slot is played by in the minigame, -1 none.
     int stand_in[mp2::CHARACTERS]{ -1, -1, -1, -1, -1, -1 };
     const char* const mp3_names[] = { "MARIO", "LUIGI", "PEACH", "YOSHI", "WARIO", "DK", "WALUIGI", "DAISY" };
@@ -4028,6 +4055,16 @@ namespace {
                 mp1_boot_sound_set = false;
                 MEM_H(0, mp1::SOUND_SET) = 0;
                 fprintf(stderr, "[combined] %.3f s: MP1's sounds the main set's, not the title's its boot set\n", seconds());
+            }
+            if (mp1_scene_song >= 0 && mp1_state == Guest::Playing && MEM_B(0, mp1::OVERLAY_CHANGING) == 0) {
+                // The scene's entry has run, after any reload of the sounds (which stops the music): no song of its
+                // own, the board's (mp1_scene_song).
+                if ((int16_t)MEM_H(0, mp1::SONG) < 0) {
+                    mp1_music(rdram, mp1_func_80060128, mp1_scene_song);
+                    fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X under its board's song 0x%02X\n", seconds(),
+                        minigame.id, mp1_scene_song);
+                }
+                mp1_scene_song = -1;
             }
             mp1_voices::apply(rdram);
         }
@@ -4626,6 +4663,10 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X over after %.1f s, %ld frames, on to 0x%02X\n", seconds(),
             minigame.id, ms_since(mark) / 1000, frames[mp1::SLOT] - mark_frame, to);
         records::take_out(rdram, 1);
+        // Its music stopped where it parks (the board's song, or the scene's own): MP3's plays on, and MP1's next trip
+        // starts with none, not the rest of this one's.
+        mp1_scene_song = -1;
+        mp1_music(rdram, mp1_func_80060198, 0);
     }
     else if (mp1_state == Guest::Playing && from != mp1::INSTRUCTIONS && to != mp1::INSTRUCTIONS) {
         // The minigame leaving (its omOvlReturnEx), not the explanation leaving for it: each one's coins_mg, as MP1's
@@ -4718,6 +4759,8 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_W(mp1::OMOVLHIS_SIZE, mp1::OMOVLHIS) = minigame.id;
         MEM_H(mp1::OMOVLHIS_SIZE + 4, mp1::OMOVLHIS) = 0;
         MEM_H(mp1::OMOVLHIS_SIZE + 6, mp1::OMOVLHIS) = mp1::SCENE_STAT;
+        // The board's song under it (frame_hook), but the opening's, which MP1 plays before its board starts its song.
+        mp1_scene_song = minigame.id == mp1::BOARD_INTRO ? -1 : combined_boards_mp1_song(minigame.pot);
         *overlay = minigame.id;
         *event = 0;
         *stat = mp1::SCENE_STAT;

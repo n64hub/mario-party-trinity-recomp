@@ -1673,6 +1673,16 @@ int combined_boards_mp1_board(uint8_t* rdram) {
     return -1;
 }
 
+// An MP1 board's song (its MP1 number, as combined_boards_mp1_board gives it), its number in MP1's song file, as the
+// board starts it (MP1's func_80060128); -1 none.
+int combined_boards_mp1_song(int board) {
+    if (board < 0 || board >= MP1_BOARDS) return -1;
+    for (const BoardEntry& b : boards) {
+        if (b.game == G_MP1 && std::strcmp(b.name, mp1_names[board]) == 0) return b.music == 0xFFFF ? -1 : b.music;
+    }
+    return -1;
+}
+
 // The party's MP2 board, MP2's number (GwSystem's current_board_index: 0 Western Land, 1 Pirate Land, 2 Horror Land,
 // 3 Space Land, 4 Mystery Land, 5 Bowser Land), -1 for none.
 int combined_boards_mp2_board(uint8_t* rdram) {
