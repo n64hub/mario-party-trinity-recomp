@@ -389,7 +389,8 @@ namespace {
         return mainfs::sprite_file(W, H, rgba);
     }
 
-    // MP1's boards' texts and pictures, read from its ROM at their first use (where its boot reads it), the ROM let go.
+    // MP1's boards' texts and pictures, read at their first use from its ROM as MP3's boot keeps it (combined_boards_map_roms:
+    // not read again from where its boot reads it, a whole ROM on the game thread as board select opens).
     struct Mp1Boards {
         bool read = false;
         std::string text[MP1_BOARDS];
@@ -398,14 +399,12 @@ namespace {
     const Mp1Boards& mp1_boards() {
         static Mp1Boards mp1;
         static bool tried = false;
-        if (!tried) {
+        if (!tried && mapped) {
             tried = true;
             const auto start = std::chrono::steady_clock::now();
-            std::string error;
-            const std::vector<uint8_t> rom = combined_roms::read_guest(combined_roms::MP1, &error);
+            const std::vector<uint8_t>& rom = guests[G_MP1].rom;
             if (rom.empty()) {
-                fprintf(stderr, "[combined] boards: MP1's ROM: %s; no MP1 boards on board select\n", error.c_str());
-                return mp1;
+                return mp1; // why in the log, from combined_boards_map_roms
             }
             mp1.read = true;
             for (int i = 0; i < MP1_BOARDS; i++) {
@@ -1668,6 +1667,12 @@ namespace {
             fprintf(stderr, "[combined] boards: %s's backgrounds: %zu, %u bytes at 0x%08X\n", b.name, dirs.size(), dir_at, fs);
         }
     }
+}
+
+// A guest's ROM as MP3's boot read it (combined_boards_map_roms), kept for board select's and the logos' reads; empty
+// before that, or if it has none.
+const std::vector<uint8_t>& combined_boards_guest_rom(combined_roms::Game game) {
+    return guests[game == combined_roms::MP1 ? G_MP1 : G_MP2].rom;
 }
 
 // Maps MP2's and MP1's ROMs into MP3's cartridge space (on MP3's game thread, with MP3's slot in place, as it boots:

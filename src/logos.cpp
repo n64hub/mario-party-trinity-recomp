@@ -15,8 +15,9 @@
 // PARTY lettering without the 3, a 1 2 3 in the three games' colours and a TRINITY ribbon, the lettering drawn from
 // strokes in this file, no font.
 //
-// Each is read once, at its first use, then kept. The guests' ROMs are read where their boots read them
-// (src/roms.h's read_guest: the stored copies the launcher keeps); MP3's is the running one.
+// Each is read once, at its first use, then kept. The guests' ROMs are the ones MP3's boot keeps (src/boards.cpp's
+// combined_boards_guest_rom), read where their boots read them (src/roms.h's read_guest) only if it has none; MP3's
+// is the running one. Neither is copied: a whole ROM read or copied on the game thread, at board select, is a hitch.
 // COMBINED_LOGO_DUMP=<dir> writes each logo read there as a .tga (title_logo.tga game 0's), and MP2's whole title
 // picture, to check them by.
 
@@ -42,6 +43,7 @@ extern "C" void mp2_func_80096C10_97810(uint8_t* rdram, recomp_context* ctx);
 extern "C" void mp2_func_80096708_97308(uint8_t* rdram, recomp_context* ctx);
 extern "C" void mp2_func_80096188_96D88(uint8_t* rdram, recomp_context* ctx);
 bool combined_with_mp2_tables(const std::function<void()>& f); // src/combined.cpp's
+const std::vector<uint8_t>& combined_boards_guest_rom(combined_roms::Game game); // src/boards.cpp's
 
 namespace {
     // A picture, its pixels' colours straight (not multiplied by their alpha), RGBA in rows.
@@ -61,8 +63,12 @@ namespace {
     using mainfs::Reader;
     using mainfs::held;
 
-    // A guest's ROM, where its boot reads it from (src/roms.h), or why not in the log.
+    // A guest's ROM, as MP3's boot keeps it, else where its boot reads it from (src/roms.h), or why not in the log.
     Reader guest_rom(combined_roms::Game game) {
+        const std::vector<uint8_t>& kept = combined_boards_guest_rom(game);
+        if (!kept.empty()) {
+            return mainfs::viewed(kept);
+        }
         std::string error;
         std::vector<uint8_t> rom = combined_roms::read_guest(game, &error);
         if (rom.empty()) {
@@ -71,9 +77,15 @@ namespace {
         return held(std::move(rom));
     }
 
+    // The running ROM (MP3's, with the guests' mapped past it), viewed where it is: a copy would be 70 MB.
     Reader running_rom() {
         const std::span<const uint8_t> rom = recomp::get_rom();
-        return held(std::vector<uint8_t>(rom.begin(), rom.end()));
+        return [rom](size_t at, size_t n) {
+            if (at >= rom.size()) {
+                return std::vector<uint8_t>{};
+            }
+            return std::vector<uint8_t>(rom.begin() + at, rom.begin() + std::min(at + n, rom.size()));
+        };
     }
 
     // A sprite file's first image (the games' format: +0x14 u16 width, height, +0x18 u16 format, +0x20 u32 the pixels'
