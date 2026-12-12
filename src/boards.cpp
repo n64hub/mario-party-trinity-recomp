@@ -43,6 +43,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cinttypes>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -552,6 +553,25 @@ namespace {
         v[at] = value >> 24; v[at + 1] = value >> 16; v[at + 2] = value >> 8; v[at + 3] = value;
     }
 
+    // A guest's envelope (an ALEnvelope at at: attack, decay and release times in µs at 0, 4 and 8, attack and decay
+    // volumes at 12 and 13) made to fade as it does in its own game. MP1's and MP2's driver (libaudio, aspMain) ramps
+    // a voice's gain exponentially, MP3's (n_audio, n_aspMain) linearly; both square the envelope's volume into that
+    // gain. A decay from attack to decay volume (gain from 1 to r, r the volumes' ratio squared) over T loses about
+    // 30 dB/s from its start when exponential (a 127 to 4 fade over 2 s, MP1's Rainbow Castle intro roll) but hardly
+    // any in its first half second when linear, so a guest song's fading instruments rang out loud. The decay time is
+    // shortened to T' where the linear ramp, holding r after it as the other does, carries the exponential's energy:
+    // T (1 - r^2) / (2 ln(1/r)) = T' (1 + r + r^2) / 3 + (T - T') r^2. For that roll T' is 0.22 T, and the two curves
+    // stay within 1 dB through its first 9 dB (0.3 s).
+    void linear_decay(std::vector<uint8_t>& v, uint32_t at) {
+        const int32_t decay = (int32_t)get32(v, at + 4);
+        const uint8_t attack_volume = v[at + 12], decay_volume = v[at + 13];
+        if (decay <= 0 || decay_volume >= attack_volume) return;
+        const double r = std::pow(std::max<int>(decay_volume, 1) / (double)attack_volume, 2);
+        const double energy = (1 - r * r) / (2 * std::log(1 / r));
+        const double scale = (energy - r * r) / ((1 + r + r * r) / 3 - r * r);
+        put32(v, at + 4, (uint32_t)std::max<int64_t>(1, std::llround(decay * scale)));
+    }
+
     // Instrument banks copied out of a bank file (from, in rom) into a new one (out), each object once, 16-aligned,
     // its offsets the new file's, and its samples' (offsets in a wave table) moved by wave_delta.
     struct BankCopy {
@@ -559,6 +579,7 @@ namespace {
         uint32_t from;
         uint32_t wave_delta;
         std::vector<uint8_t>& out;
+        bool guest; // its envelopes made to fade as in their own game (linear_decay)
         std::map<uint32_t, uint32_t> done;
 
         uint32_t r32(uint32_t off) const { return get32(rom, from + off); }
@@ -588,7 +609,11 @@ namespace {
         uint32_t sound(uint32_t off) {
             if (done.count(off)) return done[off];
             const uint32_t at = copy(off, 16);
-            if (const uint32_t env = r32(off)) put32(out, at, copy(env, 16));
+            if (const uint32_t env = r32(off)) {
+                const bool again = done.count(env) != 0;
+                put32(out, at, copy(env, 16));
+                if (guest && !again) linear_decay(out, done[env]);
+            }
             if (const uint32_t keymap = r32(off + 4)) put32(out, at + 4, copy(keymap, 8));
             if (const uint32_t w = r32(off + 8)) put32(out, at + 8, wave(w));
             return at;
@@ -708,10 +733,10 @@ namespace {
         const uint32_t host_banks = get32(rom, host_b1) & 0xFFFF;
         std::vector<uint8_t> b1(4 + 4 * (host_banks + banks.size()), 0);
         put32(b1, 0, 0x42310000 | (uint32_t)(host_banks + banks.size()));
-        BankCopy host_copy{ rom, host_b1, 0, b1, {} };
+        BankCopy host_copy{ rom, host_b1, 0, b1, false, {} };
         for (uint32_t i = 0; i < host_banks; i++) put32(b1, 4 + 4 * i, host_copy.bank(get32(rom, host_b1 + 4 + 4 * i)));
-        BankCopy guest_copy[2] = { { rom, music[0].b1, music[0].tbl - host_tbl, b1, {} },
-                                   { rom, music[1].b1, music[1].tbl - host_tbl, b1, {} } };
+        BankCopy guest_copy[2] = { { rom, music[0].b1, music[0].tbl - host_tbl, b1, true, {} },
+                                   { rom, music[1].b1, music[1].tbl - host_tbl, b1, true, {} } };
         for (size_t i = 0; i < banks.size(); i++) {
             const auto [game, bank] = banks[i];
             put32(b1, 4 + 4 * (host_banks + i), guest_copy[game].bank(get32(rom, music[game].b1 + 4 + 4 * bank)));
@@ -1236,7 +1261,11 @@ namespace {
         // A sound's entry (from) and records (their offsets from records), its samples at their offset from waves.
         auto add_sound = [&](uint32_t entry, uint32_t from, uint32_t records, uint32_t waves) {
             std::memcpy(snd.data() + entry, rom.data() + from, 16);
-            if (const uint32_t env = get32(rom, from)) put32(snd, entry, copy(records + env, 16));
+            if (const uint32_t env = get32(rom, from)) { // a guest's (both callers'), made to fade as in its game
+                const bool again = copied.count(records + env) != 0;
+                put32(snd, entry, copy(records + env, 16));
+                if (!again) linear_decay(snd, copied[records + env]);
+            }
             const uint32_t wave = get32(rom, from + 8);
             if (!wave) return;
             const bool again = copied.count(records + wave) != 0;
