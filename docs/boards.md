@@ -329,6 +329,9 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   speaker is MP3's portrait of the same character (`CHARACTER_IMAGES`), shown as MP3's own: the Whomps' (`CHAR_WHOMP`),
   the Thwomps' (`CHAR_THWOMP`), the lottery's Goomba (`CHAR_GOOMBA`), Koopa's and Bowser's. Windows no character
   speaks in MP1 (the gates, the boulder, the islands' swap, the Piranha Plants' pots, the Event Block found) have none.
+  MP3's and MP2's lines for a window with a portrait begin each line with four 0x1A, the room the portrait covers;
+  MP1's have none, so the dialog window patches (`portrait_room`) give an MP1 line that room in a window with a
+  portrait, at each line's and each page's start. Without it the portrait hid each line's first letters.
 - **A board's own scenes.** Landing on a ! or Bowser space, MP3 sets its scene's overlay going
   (`func_800FF794_shared_board`, Chance Time's 0x6A, Bowser's 0x50) and sleeps while the board is left. On a guest
   board that call is patched: `guest_scene` plays the guest game's own scene in its own code, in place, as MP2's
