@@ -267,8 +267,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   (0x80FF0000 to 0x80FFFFFF: the command list, the samples, a stack), the runtime's calls by address and PI reads on
   that thread MP3's (`recomp::slots::set_thread_slot`). MP1's audio queue mixes the samples in
   (`ultramodern::slots::set_audio_mix`), from MP3's rate to MP1's, scaled by MP1's music level (0x800CDB00) against
-  its highest in the scene, so Boo's and Koopa's scenes lower it while they talk and raise it again with MP1's own
-  code. A scene's own song (0x800C5996 not below 0: Bowser's) holds MP3's where it is. The song is never stopped or
+  its highest in the scene: Boo's and Koopa's scenes take it from 127 to 97 over their first second (about 2 dB down,
+  as in MP1), and it is MP3's own again as the scene ends. A scene's own song (0x800C5996 not below 0: Bowser's) holds MP3's where it is. The song is never stopped or
   started over; `mp1_goto_hook` stops MP1's music as the scene ends (`func_80060198`), so its next trip starts with
   none. The board's opening (`BOARD_INTRO`, 0x62) is left as it was: MP1 plays it before its board starts its song.
 - **When the banks are merged.** MP3's sound driver reads its music bank's header and table, its bank file and its
