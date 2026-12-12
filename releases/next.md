@@ -4,3 +4,4 @@
 - On Mario Party 1's boards, the Toad who pops up as an Item Mini-Game is called, and Tumble as the round's minigame is, stand over the player's head as on Mario Party 3's boards, rather than inside the player, under the VS star and the ITEM GAME book or the minigame list.
 - On a Mario Party board, a character's portrait no longer covers the start of their words: Koopa's coin bonus and every other line said beside a portrait now begin right of it, as in Mario Party 3.
 - On Mario's Rainbow Castle, Lakitu's flight back to START plays Mario Party's smooth, warbling flight sound again instead of a harsh, steady buzz, and DK's boulder rumbles up and down in pitch as it rolls, as in Mario Party.
+- On Mario's Rainbow Castle, a ? space plays Mario Party's own scene again: a close-up of the castle's top as it turns half round, swapping Toad and Bowser, with Bowser roaring when he comes to the front.

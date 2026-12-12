@@ -8977,10 +8977,10 @@ static void horror_land_setup(GuestBoard* g) {
 // ---- Mario's Rainbow Castle's own (MP1's overlay 0x3B at 0x24FA80, its board's): its one star at the castle's top,
 // where Toad sells it, or Bowser stands in his place and takes 40 coins. A player passing the top's space (60) rides
 // the lift up to the top (its hidden spaces 3 and 4), meets whoever is there, and Lakitu flies them down to the start
-// (58), where their walk goes on (path 8). Every visit to the top, and every ? space (MP1's overlay 0x56), swaps Toad
-// and Bowser. MP1's as MP3 code on MP3's rules. Its Koopa (a coin bonus at the start, GuestMp1Koopa), its Boo and
-// Bowser at the top (MP1's overlay 0x57, mp1_bowser_visit) are MP1's own. Toad is the star's guide MP3 puts at his stand
-// (MB1_StarGuideCreate's), hidden while Bowser is there.
+// (58), where their walk goes on (path 8). Every visit to the top, and every ? space, swaps Toad and Bowser: a ? space
+// with MP1's own scene of it (its overlay 0x56). MP1's as MP3 code on MP3's rules. Its Koopa (a coin bonus at the
+// start, GuestMp1Koopa), its Boo and Bowser at the top (MP1's overlay 0x57, mp1_bowser_visit) are MP1's own. Toad is
+// the star's guide MP3 puts at his stand (MB1_StarGuideCreate's), hidden while Bowser is there.
 #define MARIO_CASTLE 12 // its boards[] number (src/boards.cpp)
 // Who is at the top: 1 Bowser, MP1's GwCommon 0x54, which starts at 0 (Toad). Kept in boardData (cleared at the
 // party's start; Chilly uses [0] to [3], Western Land [16], DK [17]).
@@ -9033,16 +9033,19 @@ void guest_wipe(s32 pic, s32 out, s32 frames);
 
 // MP1's wipes here are irises through its 64x64 masks (its fade types 1 to 4, pictures 0/44 to 0/47), drawn by MP3's
 // shape wipe (guest_wipe); wl_fade_out/in's MP3 stripes tore these frames into black bands. Lakitu's ride (800F7774)
-// closes and opens with the circle over 8 frames. A ? space's swap (800F68B0) closes the board with the star over 16;
-// the swap's own scene (overlay 0x56) opens with the question mark and closes with Bowser's face where Bowser is
-// left at the stand (its boardWork[0], MRC_BOWSER), else the star; the board opens again with the star.
+// closes and opens with the circle over 8 frames. A ? space's swap is MP1's own scene (overlay 0x56, mrc_happening),
+// whose wipes are guest_scene_play's (mp3-patches/chance_time.c): the board closes on the question mark (800F740C's),
+// the scene opens on it and closes with Bowser's face where Bowser is left at the stand (its boardWork[0],
+// MRC_BOWSER), else the star, and the board opens again on the same. Drawn on the board (mrc_swap), the swap closes
+// and opens on the star.
 #define MRC_IRIS 44
 #define MRC_WIPE_STAR 45
 #define MRC_WIPE_BOWSER 46
 #define MRC_WIPE_WHAT 47
 
-// The swap: the one at the stand spins away and the other spins in (MP1's turntable, its overlay 0x56). The camera is
-// on the stand where shown; else the swap is only made (after Bowser's own scene, which shows it in MP1).
+// The swap on the board: the one at the stand spins away and the other spins in, the camera on the stand where shown
+// (1); else (0: after Bowser's own scene, which shows it in MP1; 2: after MP1's ? space scene, which showed it) the
+// swap is only made.
 static void mrc_swap(s32 shown) {
     Object* out = MRC_BOWSER ? mrc_bowser : D_8011FA70_ChillyWaters;
     Object* in = MRC_BOWSER ? D_8011FA70_ChillyWaters : mrc_bowser;
@@ -9051,7 +9054,7 @@ static void mrc_swap(s32 shown) {
     s32 k;
 
     combined_board_trace(76, MBMasuCurGet(), MRC_BOWSER, shown);
-    if (!shown || out == NULL || in == NULL) {
+    if (shown != 1 || out == NULL || in == NULL) {
         GwSystem.boardData.bytes[14] ^= 1;
         mrc_stand_set();
         return;
@@ -9212,8 +9215,17 @@ static void MrcTop(void) {
     combined_board_trace(75, MBMasuCurGet(), MRC_BOWSER, GwPlayer[cur].coin);
 }
 
-// The swap (every ? space's, landed on), with no words, as MP1's.
+// The swap (every ? space's, landed on), with no words: MP1's own scene (0x56), close up on the castle's top as it turns
+// half round, bringing the one who was behind it to the front. Drawn on the board where MP1 can't play it.
+#define MP1_SCENE_HAPPENING_MARIO 0x56
+
 static void mrc_happening(void) {
+    s32 cur = GwSystem.current_player_index;
+
+    if (cur < 4 && combined_mp1_play_passes(MP1_SCENE_HAPPENING_MARIO, cur, MRC_BOWSER)) {
+        mrc_swap(2);
+        return;
+    }
     mrc_swap(1);
     guest_wipe(MRC_BOWSER ? MRC_WIPE_BOWSER : MRC_WIPE_STAR, 1, 16);
     wl_camera_back();
