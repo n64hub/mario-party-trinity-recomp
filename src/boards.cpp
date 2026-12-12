@@ -274,6 +274,28 @@ namespace {
         return -1;
     }
 
+    // A board's logo, the one its own game's pause screen shows over the turn (its data number in its game's main file
+    // system): MP2's from its table at 0x800CC640 (ROM 0xCD240, by board), MP1's from 51200.c's D_800C52D0 (ROM
+    // 0xC5ED0, by board), which MP3's pause screen shows in place of Chilly's (mp3-patches/boards.c). 0 none.
+    struct BoardLogo {
+        const char* name;
+        uint32_t logo;
+    };
+    constexpr BoardLogo board_logos[] = {
+        { "mp2-western-land", 0xA017C }, { "mp2-pirate-land", 0xA017D }, { "mp2-horror-land", 0xA017E },
+        { "mp2-space-land", 0xA017F }, { "mp2-mystery-land", 0xA0180 }, { "mp2-bowser-land", 0xA0181 },
+        { "mp1-dk-jungle-adventure", 0xA0114 }, { "mp1-peachs-birthday-cake", 0xA0115 },
+        { "mp1-yoshis-tropical-island", 0xA0116 }, { "mp1-warios-battle-canyon", 0xA0117 },
+        { "mp1-luigis-engine-room", 0xA0118 }, { "mp1-marios-rainbow-castle", 0xA0119 },
+        { "mp1-bowsers-magma-mountain", 0xA011A }, { "mp1-eternal-star", 0xA011B },
+    };
+    uint32_t board_logo(const BoardEntry& b) {
+        for (const BoardLogo& l : board_logos) {
+            if (std::strcmp(b.name, l.name) == 0) return l.logo;
+        }
+        return 0;
+    }
+
     uint32_t word(const Guest& g, uint32_t at) {
         const auto& rom = g.rom;
         if (at + 4 > rom.size()) return 0;
@@ -2060,6 +2082,7 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     h(0x08, own_bg != 0 ? 0 : b.bg);
     h(0x658, own_bg != 0 ? board_map_in_bg[id - 1] : b.game == G_MP1 ? -1 : b.map_bg);
     h(0x65C, own_bg != 0 ? board_results_in_bg[id - 1] : b.game == G_MP1 ? -1 : results_bg(b));
+    MEM_W(0x660, out) = board_logo(b);
     h(0x0A, g.board_dir);
     h(0x0C, b.board_file);
     h(0x0E, b.star_count);

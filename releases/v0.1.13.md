@@ -1,0 +1,1 @@
+- On a Mario Party or Mario Party 2 board, the pause screen shows that board's own logo above the turn count (Mario's Rainbow Castle's on Rainbow Castle), where it showed Chilly Waters'.

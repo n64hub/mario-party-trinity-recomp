@@ -135,6 +135,7 @@ typedef struct GuestBoard {
     /* 0x658 */ s16 mapBg;     // its board's whole-board picture, the Board view's (in hvq, as bg), -1 none
     /* 0x65A */ s16 eventSong; // the song its event plays besides its own (Bowser Land's parade), -1 none
     /* 0x65C */ s16 resultsBg; // its game's Results picture of its board, after a minigame (in hvq, as bg), -1 none
+    /* 0x660 */ u32 logo;      // its board's logo, its own pause screen's (its data number in fs, dir << 16 | file), 0 none
 } GuestBoard;
 
 #define GAME_MP2 1
@@ -752,6 +753,75 @@ RECOMP_PATCH void func_800E6630_shared_board(u32 arg0) {
     if ((g = guest_board()) != NULL) {
         guest_backs_set(g, arg0);
     }
+}
+
+// ---- The board pause screen (101840.c's MBPauseTurnNumCreate): the game's length, the turn, and over them the board's
+// logo, which MP3 reads by board (D_801014D0_shared_board), so Chilly's on a guest board. A guest's is its own game's
+// logo of its board, from its file system (GuestBoard's logo), Chilly's where it has none.
+extern s32 D_801014F0_shared_board;
+extern u8 D_801014F4_shared_board[][3];
+extern s32 D_801014D0_shared_board[];
+extern s32 D_80101504_shared_board[];
+UnkBoard8* func_800F2C48_shared_board(s16 arg0, s16 arg1);
+
+// The sprite group's member at x, y, made from the sprite file data: frame frame, MP3's priority and attributes for
+// the pause screen, and the game length's colour where colour.
+static void pause_sprite(UnkBoard8* p, s16 member, void* data, s32 frame, s16 x, s16 y, s32 attr, s32 colour) {
+    p->model[member] = func_80055810_main(data);
+    func_80055024_main(p->spriteGroup, member, p->model[member], frame);
+    HuSprPriSet(p->spriteGroup, member, 7);
+    HuSprAttrSet(p->spriteGroup, member, attr);
+    func_80054904_main(p->spriteGroup, member, x, y);
+    if (colour) {
+        func_80055420_main(p->spriteGroup, member, D_801014F4_shared_board[D_801014F0_shared_board][0],
+            D_801014F4_shared_board[D_801014F0_shared_board][1], D_801014F4_shared_board[D_801014F0_shared_board][2]);
+    }
+}
+
+// A number's two digits from member on, 14 pixels apart from x (func_800EF208_shared_board's).
+static void pause_number(UnkBoard8* p, s16 member, s16 number, s16 x, s16 y) {
+    void* digits = DataRead(0x13008A);
+    char text[4];
+    s32 i;
+
+    sprintf(text, "%2d", number);
+    for (i = 0; i < 2; i++, member++, x += 0xE) {
+        pause_sprite(p, member, digits, text[i] != ' ' ? text[i] - '0' : 0xA, x, y, 0x01001000, 1);
+    }
+    DataClose(digits);
+}
+
+RECOMP_PATCH UnkBoard8* MBPauseTurnNumCreate_00102FDC(void) {
+    UnkBoard8* p = func_800F2C48_shared_board(0x10, 0);
+    GuestBoard* g = guest_board();
+    void* data;
+
+    D_801014F0_shared_board = GwSystem.current_game_length;
+    if (GwSystem.playMode & 4) {
+        data = DataRead(0x13008B);
+        D_801014F0_shared_board = 4;
+    } else {
+        data = DataRead(D_80101504_shared_board[GwSystem.current_game_length]);
+    }
+    pause_sprite(p, 0, data, 0, 0xA0, 0x73, 0x1000, 1);
+    DataClose(data);
+    data = DataRead(0x130088);
+    pause_sprite(p, 1, data, 0, 0xA0, 0x90, 0x1000, 1);
+    DataClose(data);
+    pause_number(p, 2, GwSystem.total_turns, 0xCB, 0x90);
+    pause_number(p, 4, GwSystem.current_turn, 0xA1, 0x90);
+    if (g != NULL && g->logo != 0 && (data = guest_file(g->fs, g->logo >> 16, g->logo & 0xFFFF)) != NULL) {
+        // Centred where MP3's is, but MP1's logos are up to 88 high (MP3's 50), so a tall one is lifted to end at
+        // y 97, clear of the game length's box below (its top at about 104). Its height is its sprite file's at 0x16.
+        s16 y = 97 - ((u16*)data)[0x16 / 2] / 2;
+        pause_sprite(p, 6, data, 0, 0xA0, y < 0x3C ? y : 0x3C, 0x1000, 0);
+        HuMemMemoryFreePerm(data);
+    } else {
+        data = DataRead(D_801014D0_shared_board[GwSystem.current_board_index]);
+        pause_sprite(p, 6, data, 0, 0xA0, 0x3C, 0x1000, 0);
+        DataClose(data);
+    }
+    return p;
 }
 
 // ---- The guest's stars: Chilly Waters' star code, on as many as the guest has.
