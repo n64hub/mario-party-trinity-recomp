@@ -1,0 +1,1 @@
+- Every minigame ends in a fade to black and its results fade in. After a Mario Party or Mario Party 2 minigame, Tumble's outline no longer shows on the black and stripes no longer wipe the results in with Tumble over them; Mario Party 3's own minigames fade out and in where they wiped with stripes.

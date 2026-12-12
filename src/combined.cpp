@@ -4879,9 +4879,9 @@ namespace {
     // comes next opens with WipeCreateIn(0xFF, ...), the type that wipe left. After a party's minigame that is the
     // board's Tumble stripes (type 0xA, its wipe to the explanation: ovl_80_shared_board's D_800D1380), whose closed hold
     // drew Tumble's outline on the black and whose opening wiped the results in through stripes with Tumble over them.
-    // MP3's own minigames leave with WipeCreateOut(0, 20), plain stripes, so its results open through those. A guest's
-    // minigame ends in its own fade to black, so MP3 holds black and opens with a fade, the type set here as the
-    // minigame's own WipeCreateOut would have set its.
+    // MP3's own minigames leave with a fade (mp3-patches/boards.c's WipeCreateOut, whatever wipe they ask for), so their
+    // results fade in. A guest's minigame ends in its own fade to black, so MP3 holds black and opens with a fade too,
+    // the type set here as an MP3 minigame's WipeCreateOut sets its.
     void mp3_wipe_after_guest(uint8_t* rdram) {
         MEM_B(0, mp3::WIPE_TYPE) = mp3::WIPE_FADE;
     }
