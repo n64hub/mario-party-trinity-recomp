@@ -446,9 +446,11 @@ namespace {
 
     // Paints colour over `image` where `outside(x, y)` (its distance past the shape's edge, in pixels: 0 or less is
     // inside) says, with half a pixel of antialiasing, straight alpha over straight alpha.
-    void paint(Image& image, const std::function<float(float, float)>& outside, const uint8_t colour[4]) {
-        for (int y = 0; y < image.h; y++) {
-            for (int x = 0; x < image.w; x++) {
+    // Only the pixels in [x0, x1) x [y0, y1) are looked at, the whole image by default.
+    struct Box { int x0 = 0, y0 = 0, x1 = 1 << 30, y1 = 1 << 30; };
+    void paint(Image& image, const std::function<float(float, float)>& outside, const uint8_t colour[4], Box box = {}) {
+        for (int y = std::max(box.y0, 0); y < std::min(box.y1, image.h); y++) {
+            for (int x = std::max(box.x0, 0); x < std::min(box.x1, image.w); x++) {
                 const float cover = std::clamp(0.5f - outside(x + 0.5f, y + 0.5f), 0.0f, 1.0f);
                 if (cover <= 0) {
                     continue;
@@ -506,6 +508,22 @@ namespace {
         return d;
     }
 
+    // Paints colour over `image` within `width` pixels of `strokes`, looking only at the pixels around them: each pixel
+    // measures its distance to every stroke, which over the whole title logo took 30-75 ms on the game thread.
+    void paint_strokes(Image& image, const std::vector<Segment>& strokes, float width, const uint8_t colour[4]) {
+        if (strokes.empty()) {
+            return;
+        }
+        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        for (const Segment& s : strokes) {
+            x0 = std::min({ x0, s.x0, s.x1 }), y0 = std::min({ y0, s.y0, s.y1 });
+            x1 = std::max({ x1, s.x0, s.x1 }), y1 = std::max({ y1, s.y0, s.y1 });
+        }
+        const float pad = width + 1;
+        paint(image, [&](float x, float y) { return nearest(strokes, x, y) - width; }, colour,
+              Box{ (int)std::floor(x0 - pad), (int)std::floor(y0 - pad), (int)std::ceil(x1 + pad) + 1, (int)std::ceil(y1 + pad) + 1 });
+    }
+
     // A rounded box's distance outside its edge, centred on (cx, cy), half w by half h, its corners of radius r.
     float box_outside(float x, float y, float cx, float cy, float hw, float hh, float r) {
         const float qx = std::abs(x - cx) - hw + r, qy = std::abs(y - cy) - hh + r;
@@ -545,10 +563,10 @@ namespace {
             }
         }
         const float dr = dh * 0.14f; // the digits' strokes' half width
-        paint(out, [&](float x, float y) { return nearest(all_digits, x, y) - dr - 3.2f; }, edge);
-        paint(out, [&](float x, float y) { return nearest(all_digits, x, y) - dr - 2.2f; }, white);
+        paint_strokes(out, all_digits, dr + 3.2f, edge);
+        paint_strokes(out, all_digits, dr + 2.2f, white);
         for (int i = 0; i < 3; i++) {
-            paint(out, [&](float x, float y) { return nearest(digits[i], x, y) - dr; }, digit[i]);
+            paint_strokes(out, digits[i], dr, digit[i]);
         }
         // The ribbon: a red band with a gold edge, its tails' notched ends behind it, and TRINITY in gold on it.
         const float rh = 17, rgap = 4, rw = text_width("TRINITY", rh, rgap);
@@ -568,8 +586,8 @@ namespace {
         paint(out, [&](float x, float y) { return box_outside(x, y, rcx, rcy, hw - 2, hh - 2, 4); }, band);
         const std::vector<Segment> letters = text_strokes("TRINITY", rcx - rw / 2, rcy - rh / 2, rh, rgap);
         const float lr = rh * 0.15f;
-        paint(out, [&](float x, float y) { return nearest(letters, x, y) - lr - 1.4f; }, dark);
-        paint(out, [&](float x, float y) { return nearest(letters, x, y) - lr; }, ink);
+        paint_strokes(out, letters, lr + 1.4f, dark);
+        paint_strokes(out, letters, lr, ink);
         // The shadow: the whole picture's alpha, blurred and moved down, under it.
         std::vector<float> a((size_t)W * H), b((size_t)W * H);
         for (size_t i = 0; i < a.size(); i++) {
@@ -873,7 +891,7 @@ namespace {
             const char* letter = kind == 4 ? "L" : "R";
             const float height = 8 * d, x = (image.w - text_width(letter, height, 0)) / 2, y = (image.h - height) / 2;
             const std::vector<Segment> strokes = text_strokes(letter, x, y, height, 0);
-            paint(image, [&](float px, float py) { return nearest(strokes, px, py) - 0.85f * d; }, white);
+            paint_strokes(image, strokes, 0.85f * d, white);
             return image;
         }
         const Image& whole = logo(kind);
@@ -913,11 +931,8 @@ extern "C" void combined_logo_tab(uint8_t* rdram, recomp_context* ctx) {
     const gpr dst = ctx->r5;
     const uint32_t look = (uint32_t)ctx->r6;
     const int detail = std::clamp((int)(int32_t)ctx->r7, 1, 4);
-    const auto start = std::chrono::steady_clock::now();
     const Image image = kind < 1 || kind > 5 ? Image{}
         : page_tab(kind, look & 1, (look >> 8) & 0xFF, (look >> 16) & 0xFF, detail);
-    fprintf(stderr, "[combined] tab %d (look 0x%X, detail %d) made in %.1f ms\n", kind, look, detail,
-        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
     dump(image, ("tab" + std::to_string(kind) + ((look & 1) ? "_lit" : "") + "_" + std::to_string((look >> 8) & 0xFF) +
                  "_" + std::to_string((look >> 16) & 0xFF)).c_str());
     if (image.empty()) {
