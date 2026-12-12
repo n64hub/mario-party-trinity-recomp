@@ -362,3 +362,246 @@ RECOMP_PATCH void func_800E1450_shared_board_000F5070(omObjData* arg0) {
     }
     arg0->work[0]++;
 }
+
+// The Toad who pops up over the player as an Item space's minigame is called (the ITEM GAME book's process,
+// func_800E0C94) and over the camera's point as the round's minigame is (MBMgCallExec): his height over that point is
+// the model's velocity.x (its process draws it at coords.y + velocity.x), 120 falling to 30 and then up to 45. On an
+// MP1 board he stood inside the player, the book opening over the two of them. The rest is MP3's.
+#include "overlays/ovl_80_shared_board/F2910.h"
+#include "overlays/ovl_80_shared_board/F5E80.h"
+#include "overlays/ovl_80_shared_board/106A50.h"
+#include "overlays/ovl_80_shared_board/ECA50.h"
+
+extern s16 D_80102C0E_shared_board;
+void MBMgCallColorGet_000F3DFC(u8* outSpaceTypes);
+
+typedef struct ItemCallWork {
+    /* 0x00 */ s32 unk_00;
+    /* 0x04 */ s32 curPlayerNo;
+    /* 0x08 */ char unk_08[0x08];
+} ItemCallWork;
+
+// The pop-up's height for its step: MP3's, for its 0.1, times the board's scale.
+static s32 toad_rise(Object* toad, s32 step, s32* count) {
+    f32 scale = combined_board_scale();
+
+    switch (step) {
+        case 1:
+            if (toad->velocity.x > 30.0f * scale) {
+                toad->velocity.x -= 10.0f * scale;
+            } else {
+                *count = 0;
+                func_8001C814_main(toad->omObj1->model[0], 1, 0);
+                return 2;
+            }
+            break;
+        case 2:
+            if ((*count)++ >= 0xA) {
+                *count = 5;
+                return 3;
+            }
+            break;
+        case 3:
+            if (*count != 0) {
+                toad->velocity.x += (f32)*count * scale;
+                *count -= 1;
+                break;
+            }
+            return 4;
+        case 4:
+            if ((*count)++ >= 0xF) {
+                MBModelDispOff(toad);
+            }
+            break;
+    }
+    return step;
+}
+
+RECOMP_PATCH void MBMgCallExec_000F4154(void) {
+    u8 sp10[MB_MAX_PLAYERS];
+    u8 spaceTypes[MB_MAX_PLAYERS];
+    u32 sp20[2];
+    s32 init;
+    Object* temp_v0;
+    Process* process;
+    s32 var_s1;
+    s32 xVelocity;
+    u32 var_s5;
+    u32* temp_s2;
+    s32 j, k;
+
+    process = HuPrcCurrentGet();
+    sp20[0] = 1;
+    sp20[1] = (0x000A << 16) | 0x007C;
+    var_s5 = 0;
+    xVelocity = 0;
+    init = 0;
+    temp_v0 = MBModelCreate(0x3B, sp20);
+    MBModelTempAllocFree(temp_v0);
+    HuVecCopy3F(&temp_v0->coords, &D_8010125C_shared_board);
+    HuVecCopyXYZ(&temp_v0->scale, 1.2f, 1.2f, 1.2f);
+    temp_v0->velocity.x = 120.0f * combined_board_scale();
+    MBMotionSet(temp_v0, 0, 0);
+    HuPrcVSleep();
+    func_8001C814_main(temp_v0->omObj1->model[0], 2, 1);
+    temp_s2 = process->user_data;
+
+    for (;;) {
+        if (var_s5 == 1 && init == 0 && temp_v0->velocity.x < 100.0f * combined_board_scale()) {
+            init = 1;
+            HuAudFXPlay(0x156);
+        }
+        var_s5 = toad_rise(temp_v0, var_s5, &xVelocity);
+
+        switch (*temp_s2) {
+            case 0:
+                MBStatusDispMoveSet(4);
+                *temp_s2 = 0xAU;
+                break;
+            case 10:
+                if (func_800F5278_shared_board() == 0) {
+                    *temp_s2 = 0xBU;
+                }
+                break;
+            case 11:
+                for (var_s1 = 0, j = 0; j < MB_MAX_PLAYERS; j++) {
+                    if (func_800F482C_shared_board(j) == SPACE_HAPPENING) {
+                        var_s1 = 1;
+                        sp10[j] = 1;
+                    } else {
+                        sp10[j] = 0;
+                    }
+                }
+                if (var_s1) {
+                    *temp_s2 = 0xC;
+                } else {
+                    *temp_s2 = 1;
+                    var_s5 = 1;
+                }
+                break;
+            case 12:
+                MBMgCallColorGet_000F3DFC(spaceTypes);
+                HuAudFXPlay(0x13F);
+                for (j = 0; j < 24; j++) {
+                    for (k = 0; k < MB_MAX_PLAYERS; k++) {
+                        if (sp10[k] != 0) {
+                            MBStatusColorSet(k, j + 5);
+                        }
+                    }
+                    HuPrcVSleep();
+                }
+                for (j = 0; j < MB_MAX_PLAYERS; j++) {
+                    if (func_800F482C_shared_board(j) != spaceTypes[j]) {
+                        MBStatusColorSet(j, spaceTypes[j]);
+                    }
+                }
+                *temp_s2 = 1;
+                var_s5 = 1;
+                break;
+            case 1:
+                if (func_800F5278_shared_board() == 0) {
+                    HuPrcSleep(1);
+                    MBTelopMgTypeCreate(0, 0x25);
+                    HuPrcSleep(5);
+                    *temp_s2 += 1;
+                }
+                break;
+            case 2:
+                MBStatusDispMoveSet(2);
+                MBVsSprCreate();
+                *temp_s2 = *temp_s2 + 1;
+                break;
+            case 3:
+                if (func_800F5278_shared_board() == 0) {
+                    for (j = 0; j < MB_MAX_PLAYERS; j++) {
+                        if (!(GwPlayer[j].stat & PLAYER_IS_CPU)) {
+                            break;
+                        }
+                    }
+                    if (j != MB_MAX_PLAYERS) {
+                        for (j = 0; j < MB_MAX_PLAYERS; j++) {
+                            if ((D_800D5558_main[GwPlayer[j].pad] & A_BUTTON) && !(GwPlayer[j].stat & PLAYER_IS_CPU)) {
+                                break;
+                            }
+                        }
+                        if (j == MB_MAX_PLAYERS) {
+                            break;
+                        }
+                    }
+                    if (func_800F52C4_shared_board() != -1) {
+                        func_800E00EC_shared_board();
+                        MBStatusDispMoveSet(5);
+                    } else {
+                        GWMgNoSet(-1);
+                    }
+                    *temp_s2 += 1;
+                    break;
+                }
+                break;
+            case 4:
+                if ((func_800F52C4_shared_board() == -1) || (MBTelopMgTypeStatGet() == 0)) {
+                    MBVsSprKill();
+                    MBModelKill(temp_v0);
+                    omDelPrcObj(NULL);
+                }
+                break;
+        }
+        HuPrcVSleep();
+    }
+}
+
+RECOMP_PATCH void func_800E0C94_shared_board_000F48B4(void) {
+    u32 sp20[2];
+    Object* temp_v0;
+    Process* process;
+    s32 xVelocity;
+    u32 var_s5;
+    ItemCallWork* temp_s2;
+
+    process = HuPrcCurrentGet();
+    sp20[0] = 1;
+    sp20[1] = (0x000A << 16) | 0x001B;
+    var_s5 = 1;
+    xVelocity = 0;
+
+    temp_v0 = MBModelCreate(9, sp20);
+    MBModelTempAllocFree(temp_v0);
+    HuVecCopy3F(&temp_v0->coords, &MBPlayerGet(CUR_PLAYER)->player_obj->coords);
+
+    temp_v0->velocity.x = 120.0f * combined_board_scale();
+    MBMotionSet(temp_v0, 0, 0);
+    HuPrcVSleep();
+    func_8001C814_main(temp_v0->omObj1->model[0], 2, 1);
+    temp_s2 = process->user_data;
+    HuAudFXPlay(0x156);
+
+    for (;;) {
+        var_s5 = toad_rise(temp_v0, var_s5, &xVelocity);
+
+        switch (temp_s2->unk_00) {
+            case 0:
+                MBStatusDispMoveSet(temp_s2->curPlayerNo + 6);
+                MBTelopMgTypeCreate(1, 0x1F);
+                temp_s2->unk_00++;
+                break;
+            case 1:
+                if ((func_800F5278_shared_board() == 0) &&
+                    (((D_800D5558_main[GwPlayer[temp_s2->curPlayerNo].pad] & 0x8000) &&
+                      !(GwPlayer[temp_s2->curPlayerNo].stat & 1)) ||
+                     (GwPlayer[temp_s2->curPlayerNo].stat & 1))) {
+                    func_800E00EC_shared_board();
+                    MBStatusDispMoveSet(5);
+                    temp_s2->unk_00++;
+                    break;
+                }
+                break;
+            case 2:
+                if (D_80102C0E_shared_board == -1) {
+                    MBModelKill(temp_v0);
+                    omDelPrcObj(NULL);
+                }
+                break;
+        }
+        HuPrcVSleep();
+    }
+}
