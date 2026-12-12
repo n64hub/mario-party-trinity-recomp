@@ -126,6 +126,15 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   by day; 23 at night), 29, 35 and 42, MP1's 4 (DK's Jungle Adventure), 14, 25, 36, 44, 53, 64 and 72, each its own
   board's setup's choice. An MP1 one is converted with its background, as the directory after it. MP1 draws its map
   picture see-through (alpha 150); here it is drawn whole, as MP3's and MP2's are.
+- **Results picture.** MP3's Results after a minigame (`mgresultboard`), a Battle's (`mgresultbattle`) and Last 5
+  Turns (`last5`) are drawn over a picture of the board's own, its background 4 on Chilly Waters (the next board's 7,
+  and so on by three). On a guest board that slot points at the picture its own game's results after a minigame are
+  drawn over (`results_bg`, `GuestBoard`'s `resultsBg`): MP2's overlay 0x70 takes the board's background + 2 (4, 12,
+  18, 26, 32, 39), MP1's overlay 0x7C the table at 0x800C5270 (2, 9, 20, 30, 41, 49, 58, 71; func_8005049C loads
+  it), not 0x40's, which is the end of the game's Results (6, 17, 26, 38, 46, 55, 67, 76). MP1 picks Peach's and
+  Wario's by the chain the player is on; the slot holds the one the board's first chain gets. Each is a 320x240
+  picture, 5x5 tiles, as MP3's is. An MP1 one is converted as its background and Board view picture are, into the
+  directory after theirs.
 - **Camera clip.** MP2's backgrounds look from about five times as far as MP3's. At that distance a term of the board
   camera's projection overflows a matrix's 16.16, and every model in that camera draws nowhere. `guest_clip_set`
   halves the near distance, after every background MP3 loads (`MBBackLoad`): a load resets the clip.
@@ -260,6 +269,17 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   parade song (0x3E) from the line that it starts (0x503) to its last (0x504 or 0x505), and the board's song again after (trace 99 with 1
   and 2). Horror Land has one song, day and night, in MP2 too: its overlay plays 0xB as it starts and no other song
   when the time turns (the night version with a theremin is Mario Party Superstars' remake).
+  Under MP1's own scenes (A board's own scenes, below) only MP1 runs, so MP3's song goes on there as MP3's own sound
+  made on its parked RDRAM: `mp3_music` (`src/combined.cpp`), on from `mp1_goto_hook`'s start of a scene to its end,
+  has each of MP1's audio tasks first run MP3's audio manager's frame (its DMA buffers aged, `func_80008BAC`;
+  `n_alAudioFrame`, `func_8006BA3C`; its microcode, `n_aspMain`) into a place of combined.cpp's own in MP3's RDRAM
+  (0x80FF0000 to 0x80FFFFFF: the command list, the samples, a stack), the runtime's calls by address and PI reads on
+  that thread MP3's (`recomp::slots::set_thread_slot`). MP1's audio queue mixes the samples in
+  (`ultramodern::slots::set_audio_mix`), from MP3's rate to MP1's, scaled by MP1's music level (0x800CDB00) against
+  its highest in the scene: Boo's and Koopa's scenes take it from 127 to 97 over their first second (about 2 dB down,
+  as in MP1), and it is MP3's own again as the scene ends. A scene's own song (0x800C5996 not below 0: Bowser's) holds MP3's where it is. The song is never stopped or
+  started over; `mp1_goto_hook` stops MP1's music as the scene ends (`func_80060198`), so its next trip starts with
+  none. The board's opening (`BOARD_INTRO`, 0x62) is left as it was: MP1 plays it before its board starts its song.
 - **When the banks are merged.** MP3's sound driver reads its music bank's header and table, its bank file and its
   effects' sections once, as it starts at boot (`func_800007FC_main`), and plays no song past the count it read then
   (`HuAudSeqPlay` returns -1). So the guest ROMs are mapped and merged (`combined_boards_map_roms`) from the patch of
