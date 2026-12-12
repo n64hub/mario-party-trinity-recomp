@@ -762,6 +762,7 @@ extern s32 D_801014F0_shared_board;
 extern u8 D_801014F4_shared_board[][3];
 extern s32 D_801014D0_shared_board[];
 extern s32 D_80101504_shared_board[];
+UnkBoard8* func_800F2C48_shared_board(s16 arg0, s16 arg1);
 
 // The sprite group's member at x, y, made from the sprite file data: frame frame, MP3's priority and attributes for
 // the pause screen, and the game length's colour where colour.
