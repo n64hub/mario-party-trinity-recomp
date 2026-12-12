@@ -21,6 +21,7 @@
 // picture, to check them by.
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -608,11 +609,14 @@ namespace {
         }
         if (!read[game]) {
             read[game] = true;
+            const auto start = std::chrono::steady_clock::now();
             logos[game] = game == 0 ? title_logo(logo(3)) : game == 1 ? mp1_logo() : game == 2 ? mp2_logo() : mp3_logo();
             if (logos[game].empty()) {
                 fprintf(stderr, "[combined] MP%d's logo could not be read from its ROM: none drawn\n", game == 0 ? 3 : game);
             }
             const char* names[] = { "title_logo", "mp1_logo", "mp2_logo", "mp3_logo" };
+            fprintf(stderr, "[combined] %s made in %.1f ms\n", names[game],
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
             dump(logos[game], names[game]);
         }
         return logos[game];
@@ -897,8 +901,11 @@ extern "C" void combined_logo_tab(uint8_t* rdram, recomp_context* ctx) {
     const gpr dst = ctx->r5;
     const uint32_t look = (uint32_t)ctx->r6;
     const int detail = std::clamp((int)(int32_t)ctx->r7, 1, 4);
+    const auto start = std::chrono::steady_clock::now();
     const Image image = kind < 1 || kind > 5 ? Image{}
         : page_tab(kind, look & 1, (look >> 8) & 0xFF, (look >> 16) & 0xFF, detail);
+    fprintf(stderr, "[combined] tab %d (look 0x%X, detail %d) made in %.1f ms\n", kind, look, detail,
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
     dump(image, ("tab" + std::to_string(kind) + ((look & 1) ? "_lit" : "") + "_" + std::to_string((look >> 8) & 0xFF) +
                  "_" + std::to_string((look >> 16) & 0xFF)).c_str());
     if (image.empty()) {

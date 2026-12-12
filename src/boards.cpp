@@ -400,6 +400,7 @@ namespace {
         static bool tried = false;
         if (!tried) {
             tried = true;
+            const auto start = std::chrono::steady_clock::now();
             std::string error;
             const std::vector<uint8_t> rom = combined_roms::read_guest(combined_roms::MP1, &error);
             if (rom.empty()) {
@@ -414,6 +415,8 @@ namespace {
                     fprintf(stderr, "[combined] boards: MP1's board picture %d could not be read\n", mp1_pictures[i]);
                 }
             }
+            fprintf(stderr, "[combined] boards: MP1's boards' texts and pictures read in %.1f ms\n",
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
         }
         return mp1;
     }
