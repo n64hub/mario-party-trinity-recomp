@@ -137,7 +137,9 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   small on MP1's boards too: `combined_board_scale()` (10 on MP1's, 1 on MP2's and MP3's own) multiplies them, in
   `mp3-patches/board_scale.c`: the dice block's size and height over the player, the hop that hits it, players sharing
   a space standing apart (`MBPlayerPosFixSet`), a fork's arrows, the point the board camera looks at
-  (`MBCameraPos3DSet`) and the coins number over a player (`MBCoinChangeCreate`). A new piece of MP3's on a guest board
+  (`MBCameraPos3DSet`), the coins number over a player (`MBCoinChangeCreate`) and the height of the Toad who pops up
+  over the player as an Item space's minigame is called, and over the camera's point as the round's is (the ITEM GAME
+  book's process `func_800E0C94` and `MBMgCallExec`). A new piece of MP3's on a guest board
   with a number for a size or distance multiplies it the same way.
 - **The party's opening.** MP3's (overlay `opboard`: the Millennium Star's welcome and the dice for the turn order,
   over the host's background and badge, which it loads by the board's number) gives way to the guest game's own,
@@ -837,7 +839,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_START=<space>` | Every player starts one space before that space. |
 | `COMBINED_BOARD_KEY=1` | Everyone starts holding a Skeleton Key. |
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |
-| `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces, all but one in eight, or more where that would leave fewer than 13 blue (MP3's three hidden blocks each need a blue space other than the others' and its own last ten), and look it (on an MP1 board, its marked kind's picture). On an MP1 board, when the start space is a Mushroom, Chance Time or Bowser space, they become that kind: `COMBINED_BOARD_START=45` on DK's Jungle Adventure makes them Mushroom spaces. On an MP2 board, when it is a !, Battle or Bowser space, they become that: `COMBINED_BOARD_START=44` on Western Land makes them ! spaces, `COMBINED_BOARD_START=42` Battle spaces, `COMBINED_BOARD_START=39` Bowser spaces. |
+| `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces, all but one in eight, or more where that would leave fewer than 13 blue (MP3's three hidden blocks each need a blue space other than the others' and its own last ten), and look it (on an MP1 board, its marked kind's picture). On an MP1 board, when the start space is a Mushroom, Chance Time or Bowser space, they become that kind, and when it is a Mini-Game space, Mini-Game spaces: `COMBINED_BOARD_START=45` on DK's Jungle Adventure makes them Mushroom spaces, `COMBINED_BOARD_START=39` on Mario's Rainbow Castle Mini-Game spaces. On an MP2 board, when it is a !, Battle or Bowser space, they become that: `COMBINED_BOARD_START=44` on Western Land makes them ! spaces, `COMBINED_BOARD_START=42` Battle spaces, `COMBINED_BOARD_START=39` Bowser spaces. |
 | `COMBINED_BOARD_BOMB=1` | The first player starts holding a Bowser Bomb, which goes off at the first round's end. |
 | `COMBINED_BOARD_BONUS=1` | MP3's Bonus on, so an MP2 board's hidden blocks are there. |
 | `COMBINED_BOARD_TOADS=1` | On an MP2 board, Bowser's Multiplying Toads' fake Toad at the Star place `COMBINED_BOARD_START` names, the Star at the next place in the order. |

@@ -10915,7 +10915,7 @@ s16 combined_baby_bowser_space(void) {
 }
 
 // A test's ? spaces (COMBINED_BOARD_HAPPEN): the blue spaces ? ones, and of the start space's MP1 kind where it is a
-// Mushroom, Chance Time or Bowser one. On an MP2 board, where the start space is a !, Battle or Bowser space, they become
+// Mushroom, Chance Time or Bowser one, or Mini-Game (MP3's Item) spaces where it is a Mini-Game one. On an MP2 board, where the start space is a !, Battle or Bowser space, they become
 // that instead. At every setup, as each reads the board's spaces again. Every k-th blue space stays blue, one in eight at
 // most and at least 13 of them: MP3's three hidden blocks each go on a blue space other than the others' and its own
 // last ten (MBBlockMasuUpdate), and with fewer it never finds one (Yoshi's Tropical Island, with one in eight by space
@@ -10936,6 +10936,9 @@ static void test_happen(GuestBoard* g) {
                                 MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_BATTLE ||
                                 MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_BOWSER)) {
         type = MBMasuGet(g->testStart & 0xFFF)->space_type;
+    }
+    if (g->game == GAME_MP1 && MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_ITEM) {
+        type = SPACE_ITEM;
     }
     for (j = 0; j < gTotalSpaces; j++) {
         blue += MBMasuGet(j)->space_type == 1;
