@@ -186,6 +186,10 @@ namespace {
         constexpr int32_t BOARDCALL = 0x47, INSTRUCTIONS = 0x70, RESULTS = 0x71, BATTLE_RESULTS = 0x74;
         constexpr int32_t RESULTS_STAT = 0x12;           // what the instructions leave for a party minigame's results
         constexpr int16_t DUEL_WIN = 10;                 // the winner's bonusCoin (MBKettouResultExec)
+        // The wipe's type (WipeExecAlways's, u8), set by WipeCreateIn and WipeCreateOut but for type 0xFF, which keeps
+        // it: 0 stripes, 1 a circle, 2 stars, 3 to 0xA stripes with a picture in them (0xA Tumble), 0xB a plain fade.
+        constexpr gpr WIPE_TYPE = addr(0x800A26D0);
+        constexpr uint8_t WIPE_FADE = 0xB;
         // MP3's item for each of MP2's, by name. The Bowser Bomb is MP3's 20, after its own (mp3-patches/bowser_bomb.c).
         constexpr int8_t ITEMS[(int)Item::Count] = { 0, 1, 6, 20, 8, 5, 10, 11, 13, 14 };
         Kind kind(int type) {
@@ -4871,6 +4875,17 @@ namespace {
             out ? "" : ", but its file could not be written");
     }
 
+    // MP3 back from a guest's minigame, its screen held closed by the wipe its board (or the room) left with, and what
+    // comes next opens with WipeCreateIn(0xFF, ...), the type that wipe left. After a party's minigame that is the
+    // board's Tumble stripes (type 0xA, its wipe to the explanation: ovl_80_shared_board's D_800D1380), whose closed hold
+    // drew Tumble's outline on the black and whose opening wiped the results in through stripes with Tumble over them.
+    // MP3's own minigames leave with a fade (mp3-patches/boards.c's WipeCreateOut, whatever wipe they ask for), so their
+    // results fade in. A guest's minigame ends in its own fade to black, so MP3 holds black and opens with a fade too,
+    // the type set here as an MP3 minigame's WipeCreateOut sets its.
+    void mp3_wipe_after_guest(uint8_t* rdram) {
+        MEM_B(0, mp3::WIPE_TYPE) = mp3::WIPE_FADE;
+    }
+
     // The guest's minigame picked in the room, at mgenter's goto to the stand-in (its instructions or itself): played
     // with MP3's players, the teams the room's (its teams screen for 1 vs 3 and 2 vs 2; the first player alone for an
     // Item one, against the second for a Duel), then back to the room as after its own.
@@ -4919,6 +4934,7 @@ namespace {
             minigame.players[3].character);
         mark = std::chrono::steady_clock::now();
         switch_slot(rdram, game == 1 ? mp1::SLOT : 1, "the Mini-Game Room's minigame");
+        mp3_wipe_after_guest(rdram);
 
         // Back to the room: its entry in the history, as mgenter's return after MP3's own goes.
         int16_t top = (int16_t)MEM_H(0, mp3::OMOVLHISIDX);
@@ -5073,6 +5089,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
 
     mark = std::chrono::steady_clock::now();
     switch_slot(rdram, to_mp1 ? mp1::SLOT : 1, "MP3's minigame");
+    mp3_wipe_after_guest(rdram);
     if (kind == Kind::Item && to_mp1) {
         // MP1's 1-player minigame pays its coins and no item (minigame.item stays -1): what MP1 gave or took, a loss
         // too (some cost 5 coins). MP3's board, after an Item minigame, only gives the item, so the coins go on here,

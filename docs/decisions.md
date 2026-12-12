@@ -33,6 +33,7 @@ group.
 18. MP1's 14 1-player minigames are in MP3's Item roulette: the player plays alone for MP1's coins, won or lost, and gets no item.
 19. MP2's explanation and results screens keep MP2's look for now, to be looked at later.
 20. MP1's unused Bombsketball stays out.
+51. Every minigame, MP3's own and the guests', ends in a fade to black and fades into what follows (its results), not MP3's stripes: one look after every minigame, and no Tumble from the board's wipe after a guest's. An MP3 minigame's other wipes out are fades too.
 
 ## Boards
 
