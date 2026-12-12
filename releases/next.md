@@ -1,1 +1,2 @@
+- Mario Party's Bumper Ball Maze minigames no longer crash the game as they start or play: a copy of the ball could keep, as the code that draws it, whatever an earlier screen left in memory (Mario Party Recompiled v0.2.85's fix, [#60](https://github.com/n64hub/mario-party-trinity-recomp/issues/60)).
 - On a Mario Party board, the minigame's category (4-PLAYER GAME, ITEM GAME, ...) stands above the book that lists the minigames, where it sat inside the book, over its first row.
