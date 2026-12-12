@@ -363,10 +363,11 @@ RECOMP_PATCH void func_800E1450_shared_board_000F5070(omObjData* arg0) {
     arg0->work[0]++;
 }
 
-// The Toad who pops up over the player as an Item space's minigame is called (the ITEM GAME book's process,
-// func_800E0C94) and over the camera's point as the round's minigame is (MBMgCallExec): his height over that point is
-// the model's velocity.x (its process draws it at coords.y + velocity.x), 120 falling to 30 and then up to 45. On an
-// MP1 board he stood inside the player, the book opening over the two of them. The rest is MP3's.
+// The figure who pops up over the player as an Item space's minigame is called (Toad, model 9, in the ITEM GAME book's
+// process func_800E0C94) and over the camera's point as the round's minigame is (Tumble, model 0x3B, in MBMgCallExec):
+// his height over that point is the model's velocity.x (its process draws it at coords.y + velocity.x), 120 falling to
+// 30 and then up to 45. On an MP1 board he stood inside the player, the book opening over the two of them. The rest is
+// MP3's.
 #include "overlays/ovl_80_shared_board/F2910.h"
 #include "overlays/ovl_80_shared_board/F5E80.h"
 #include "overlays/ovl_80_shared_board/106A50.h"
@@ -381,7 +382,7 @@ typedef struct ItemCallWork {
     /* 0x08 */ char unk_08[0x08];
 } ItemCallWork;
 
-// The pop-up's height for its step: MP3's, for its 0.1, times the board's scale.
+// The pop-up's height for its step (Toad's or Tumble's): MP3's, for its 0.1, times the board's scale.
 static s32 toad_rise(Object* toad, s32 step, s32* count) {
     f32 scale = combined_board_scale();
 
