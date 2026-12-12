@@ -294,8 +294,12 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   bank and room: it plays the ID's script through as MP1's driver would, and writes what that does as MP3's script
   ops (sound, rate, pan, volume, reverb, note on, pitch, release, waits), MP1's loops unrolled and repeats folded back
   into MP3's loop op, a script that never ends (DK's boulder's roll, a gate's move) as MP3's jump back to its wait, and
-  each child voice MP1's script starts as a layer of its own, starting after its wait. MP1's vibrato ops have no MP3
-  op and are left out. The sounds the scripts name are added as MP2's are, their waves read from MP1's ROM as they
+  each child voice MP1's script starts as a layer of its own, starting after its wait. MP1's pitch curve (0xA4, with
+  its scale 0xA5 and stop 0xA6: a table of steps, one a frame, added to the script's pitch, func_80010148) has no MP3
+  op, so it is played out frame by frame as pitch changes (0x9A), a held voice's frames until the curve comes back to
+  where it was looped with the jump: Lakitu's ride's warble (0xE5, 1500 cents down and up twice a second) and the
+  boulder's roll (0x8B). MP1's other sways (0x88, 0x89, 0x9A, 0xA2, 0xA3) are left out; of the effects merged,
+  only Magma Mountain's eruption has any. The sounds the scripts name are added as MP2's are, their waves read from MP1's ROM as they
   play. An event plays one with `mp1_sound(fx)`, MP1's own FX ID; `mp1_sound_or(fx, mp3)` plays MP3's mp3 instead
   without MP1's, and `mp3_sound(mp3)` plays MP3's only then, where MP1's event plays nothing. The boards' are:
   - every MP1 board: 0x432, the on-board Koopa's voice as he gives coins where MP1's own scene doesn't play;
