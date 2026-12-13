@@ -744,23 +744,28 @@ scene 0x5B, his Roulette of Fate) are MP1's own, played in MP1 (above).
 
 ### Mario's Rainbow Castle
 
-Its own events, as in MP1. They say nothing but at the top, in MP3's star event or MP1's Bowser. Every way up the
+Its own events, as in MP1. They say nothing but at the top, in MP1's scene of it. Every way up the
 board ends at the castle's top (space 60), its one Star's place, where Toad or Bowser stands (byte 14). Its forks
 (spaces 61 and 62) are MP3's, read from MP1's (`is_split` knows MP1's shape as well as MP2's). Its Chance Time spaces
 (14 and 52), its Boo (59) and its Koopa at the start (passing 63) are MP1's own, played in MP1 (above).
 
 - **The castle's top** (`MrcTop`): passing space 60, the player rides the lift up to the stand (MP1's hidden spaces 3
-  and 4). With Toad there, the Star is MP3's star event (20 coins); with Bowser, it is his visit, MP1's own scene 0x57
-  (40 coins, all the player has where that is fewer). Either way Toad and Bowser then trade places, and Lakitu carries
-  the player down to the start (space 58), where the walk goes on. A Star bought asks for MP3's next-star show (the
-  board's exit, `D_80105664_shared_board` and `D_800D530C_main`), which `MrcTop` drops, as MP1 shows no such show: its
-  one star place never moves, so the show would only point at the top again, Bowser there now.
+  and 4), and MP1's own scene of the top plays (0x57, in MP1, its castle-top byte 800ED154 set from byte 14 before it):
+  with Toad there, close up on him, the Star for 20 coins, MP1's fanfare with the board's song held under it (MP1's song
+  playing holds MP3's, above); with Bowser, his visit (40 coins, all the player has where that is fewer). Either way the
+  castle's top then turns round in the scene to bring the other to the front, and the scene's end reports who it left
+  there (`combined_mp1_scene`'s 0x800: Bowser), which `mrc_scene_over` puts at the stand while the screen is black, so
+  the board opens on it. Lakitu then carries the player down to the start (space 58), where the walk goes on. Its wipes
+  are MP1's: Bowser's face for his visit, the star for Toad's. Where MP1 can't play it, the Star is MP3's star event
+  and the swap is drawn on the board (`mrc_swap`); a Star bought there asks for MP3's next-star show (the board's exit,
+  `D_80105664_shared_board` and `D_800D530C_main`), which `MrcTop` drops, as MP1 shows no such show: its one star place
+  never moves, so the show would only point at the top again, Bowser there now.
   Lakitu's ride (`mrc_ride_down`) closes and opens as MP1's does (its fade type 1, 8 frames): an iris through MP1's
   circle, its data 0/44, drawn by MP3's shape wipe as the parade's Bowser face is (`guest_wipe`), not MP3's stripes.
 - **The swap** (`mrc_happening`): on a ? space, Toad and Bowser trade places in MP1's own scene 0x56, played in MP1
   as Eternal Star's ? space is (`guest_scene_play`): close up on the castle's top, which turns half round to bring the
   one behind it to the front, Bowser roaring. Its castle-top byte (800ED154) is set from byte 14 before it, and byte 14
-  flipped after. Its wipes are MP1's (fade types 2 to 4, 16 frames, the masks 0/45 to 0/47): the board closes on a
+  set from it as the scene ends (`mrc_scene_over`), before the board opens again. Its wipes are MP1's (fade types 2 to 4, 16 frames, the masks 0/45 to 0/47): the board closes on a
   question mark (its board's 800F740C), the scene opens through it, and closes on Bowser's face where it left Bowser at
   the top, else on the star, the board opening again the same way. Where MP1 can't play it, the swap is drawn on the
   board instead, Toad and Bowser each spinning away and back in, the Star's figure going and coming with Toad.

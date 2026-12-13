@@ -4829,6 +4829,10 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             minigame.outcome |= 0x800;
         }
         if (minigame.id == mp1::STAR_ES && MEM_W(0, mp1::STAR_ES_MAP) != 0) minigame.outcome |= 0x1000;
+        if ((minigame.id == mp1::BOWSER_MARIO || minigame.id == mp1::HAPPENING_MARIO) &&
+            (int16_t)MEM_H(0, mp1::CASTLE_TOP) != 0) {
+            minigame.outcome |= 0x800; // the castle's top turned round to Bowser
+        }
         if (minigame.id == mp1::PEACH_PLANT) {
             if (MEM_W(0, mp1::PEACH_MAP) != 0) minigame.outcome |= 0x1000;
             const int pot = (int16_t)MEM_H(0, mp1::PEACH_POT);
@@ -5470,7 +5474,8 @@ extern "C" void combined_mp2_opening(uint8_t* rdram, recomp_context* ctx) {
 // Mario's castle's top and its happening, CASTLE_TOP before it). 0 if
 // it was not played (no MP1, or not on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance
 // Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame, 0x800 where a roulette's result
-// was not 0 (ROULETTE_WON) or a pot was planted (PEACH_PLANT), 0x1000 where Eternal Star's keeper or Peach's planting
+// was not 0 (ROULETTE_WON), a pot was planted (PEACH_PLANT) or Mario's castle's scene left Bowser at its top (CASTLE_TOP
+// after it), 0x1000 where Eternal Star's keeper or Peach's planting
 // was asked for the map (STAR_ES_MAP, PEACH_MAP), and 0x2000 with
 // the turn order the opening's dice picked (BOARD_INTRO: in bits 16 + 2n the MP3 player now n-th; mp1_goto_hook).
 extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {

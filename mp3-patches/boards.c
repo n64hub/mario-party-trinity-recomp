@@ -9120,18 +9120,26 @@ void guest_wipe(s32 pic, s32 out, s32 frames);
 #define MRC_WIPE_BOWSER 46
 #define MRC_WIPE_WHAT 47
 
-// The swap on the board: the one at the stand spins away and the other spins in, the camera on the stand where shown
-// (1); else (0: after Bowser's own scene, which shows it in MP1; 2: after MP1's ? space scene, which showed it) the
-// swap is only made.
-static void mrc_swap(s32 shown) {
+// Who MP1's scene of the top or of the swap (0x57, 0x56) left at the stand, 1 Bowser, put there as it ends, with the
+// screen still black: guest_scene_play (mp3-patches/chance_time.c) calls it before it opens the board again, so the
+// board opens on the castle top as the scene's turn left it.
+void mrc_scene_over(s32 bowser) {
+    combined_board_trace(76, MBMasuCurGet(), MRC_BOWSER, 0x10 | bowser);
+    GwSystem.boardData.bytes[14] = (GwSystem.boardData.bytes[14] & ~1) | (bowser != 0);
+    mrc_stand_set();
+}
+
+// The swap on the board, where MP1 can't play its scene: the one at the stand spins away and the other spins in, the
+// camera on the stand (only made where either model is missing).
+static void mrc_swap(void) {
     Object* out = MRC_BOWSER ? mrc_bowser : D_8011FA70_ChillyWaters;
     Object* in = MRC_BOWSER ? D_8011FA70_ChillyWaters : mrc_bowser;
     Vec out_scale;
     Vec in_scale;
     s32 k;
 
-    combined_board_trace(76, MBMasuCurGet(), MRC_BOWSER, shown);
-    if (shown != 1 || out == NULL || in == NULL) {
+    combined_board_trace(76, MBMasuCurGet(), MRC_BOWSER, 1);
+    if (out == NULL || in == NULL) {
         GwSystem.boardData.bytes[14] ^= 1;
         mrc_stand_set();
         return;
@@ -9280,8 +9288,11 @@ static void MrcTop(void) {
     HuPrcSleep(15);
     played = combined_mp1_play_passes(MP1_SCENE_TOP_MARIO, cur, bowser);
     combined_board_trace(48, MBMasuCurGet(), cur, (MP1_SCENE_TOP_MARIO << 12) | played);
-    if (played || bowser) {
-        mrc_swap(0);
+    if (played) {
+        // The stand is as the scene's turn left it (mrc_scene_over), before the board opened again.
+        mrc_ride_down();
+    } else if (bowser) {
+        mrc_swap();
         mrc_ride_down();
     } else {
         GuestStar();
@@ -9291,7 +9302,7 @@ static void MrcTop(void) {
         // the start, as after Bowser's visit and as in MP1 (its top's scene, then 800F7774 back on the board).
         D_800D530C_main = 0;
         D_80105664_shared_board = -1;
-        mrc_swap(1);
+        mrc_swap();
         mrc_ride_down();
     }
     combined_board_trace(75, MBMasuCurGet(), MRC_BOWSER, GwPlayer[cur].coin);
@@ -9305,10 +9316,9 @@ static void mrc_happening(void) {
     s32 cur = GwSystem.current_player_index;
 
     if (cur < 4 && combined_mp1_play_passes(MP1_SCENE_HAPPENING_MARIO, cur, MRC_BOWSER)) {
-        mrc_swap(2);
-        return;
+        return; // the stand set as the scene ended (mrc_scene_over)
     }
-    mrc_swap(1);
+    mrc_swap();
     guest_wipe(MRC_BOWSER ? MRC_WIPE_BOWSER : MRC_WIPE_STAR, 1, 16);
     wl_camera_back();
     guest_wipe(MRC_WIPE_STAR, 0, 16);
