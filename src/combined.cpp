@@ -117,6 +117,7 @@
 #include "librecomp/overlays.hpp"
 #include "librecomp/rsp.hpp"
 #include "roms.h"
+#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/crash_report.h"
 
 extern "C" void mp2_register_overlays();
 extern "C" void mp2_register_patches();
@@ -218,6 +219,8 @@ namespace {
     // MP2's (lib/marioparty2: include/common_structs.h, src/objmain.c, src/68990.c, ovl_00_Debug, ovl_5F_name).
     namespace mp2 {
         constexpr gpr OMOVL = addr(0x800FA63C);          // the overlay running
+        constexpr gpr OMOVLHISIDX = addr(0x800CD418);    // s16, omovlhis's top
+        constexpr gpr OMOVLHIS = addr(0x800FDBE8);       // [12] { s32 overlay, s16 event, u16 stat }
         constexpr gpr PLAYERS = addr(0x800FD2C0);        // gPlayers[4]
         constexpr int PLAYER_SIZE = 0x34;
         constexpr int GROUP = 0x00, CPU_DIFFICULTY = 0x01, PORT = 0x03, CHARACTER = 0x04;
@@ -3923,10 +3926,56 @@ namespace {
         return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - then).count();
     }
 
+    // Each slot's game as a crash report names it, and where it keeps its scene words (omovl, omovlhis and its size,
+    // omovlhisidx: the engine's crash_report.h).
+    struct SlotScenes {
+        const char* name;
+        gpr overlay, history, index;
+        int count;
+    };
+    constexpr SlotScenes slot_scenes[] = {
+        { "Mario Party 3", mp3::OMOVL, mp3::OMOVLHIS, mp3::OMOVLHISIDX, 12 },
+        { "Mario Party 2", mp2::OMOVL, mp2::OMOVLHIS, mp2::OMOVLHISIDX, 12 },
+        { "Mario Party 1", mp1::OMOVL, mp1::OMOVLHIS, mp1::OMOVLHISIDX, 8 },
+    };
+    static_assert(mp1::SLOT == 2);
+
+    // A crash report reads the scene words of the game running, and names it. The games take turns in one RDRAM (a
+    // switch copies the next one's in), so only the words' addresses change: MP3's main gives its own at the start,
+    // and a switch gives the next game's before it and the game's back after it.
+    void report_scenes(int slot) {
+        const SlotScenes& s = slot_scenes[slot];
+        mp_crash_report::scenes((uint32_t)s.overlay, (uint32_t)s.history, (uint32_t)s.index, s.count, s.name);
+    }
+
+    // A call by address to where no function is (the runtime's get_function, runtime-patches/slots.patch) ends the
+    // program with a crash report that says so (mp_crash_report::fail): the address, the game whose code made it and
+    // that game's scene. The runtime's own exit() ran the program's static destructors while its other threads still
+    // ran, and the crash in them was what the report showed (a NULL read at 0x2c, Trinity #60), with MP3's scene word.
+    // slot: the parked slot whose code this thread runs (MP3's sound, under MP1), -1 the running game's.
+    [[noreturn]] void missing_function(int32_t addr, int slot) {
+        const int game = slot < 0 ? ultramodern::slots::active() : slot;
+        const uint8_t* rdram = slot < 0 ? mp_crash_report::game.rdram.load() : recomp::slots::parked_rdram(slot);
+        char message[256];
+        int n = snprintf(message, sizeof(message), "Failed to find function at 0x%08X, called by %s's code",
+            (uint32_t)addr, slot_scenes[game].name);
+        if (rdram != nullptr && n > 0 && n < (int)sizeof(message)) {
+            n += snprintf(message + n, sizeof(message) - n, " in its scene 0x%02X",
+                (uint32_t)MEM_W(0, slot_scenes[game].overlay));
+        }
+        if (slot >= 0 && n > 0 && n < (int)sizeof(message)) {
+            snprintf(message + n, sizeof(message) - n, " (run while %s played)",
+                slot_scenes[ultramodern::slots::active()].name);
+        }
+        mp_crash_report::fail(message);
+    }
+
     void switch_slot(uint8_t* rdram, int to, const char* why) {
         fprintf(stderr, "[combined] %.3f s: %s: switch %d -> %d at MP3 frame %ld, MP2 frame %ld, MP1 frame %ld, %s\n",
             seconds(), why, ultramodern::slots::active(), to, frames[0], frames[1], frames[mp1::SLOT], memory().c_str());
+        report_scenes(to);
         recomp::slots::switch_to(rdram, to);
+        report_scenes(ultramodern::slots::active());
         fprintf(stderr, "[combined] %.3f s: back in %d, the switch back %" PRIu64 " us, %s\n", seconds(),
             ultramodern::slots::active(), recomp::slots::last_switch_us(), memory().c_str());
     }
@@ -4423,6 +4472,7 @@ namespace {
     const bool hooked = [] {
         ultramodern::slots::set_frame_hook(frame_hook);
         ultramodern::slots::set_audio_mix(audio_mix);
+        recomp::overlays::set_missing_function_handler(missing_function);
         return true;
     }();
 
