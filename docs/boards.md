@@ -525,9 +525,13 @@ MP1's own, played in MP1 (above), and so are its Koopa at the start (passing spa
   its coins and its steps left; on the Whomp's path, it pays.
 - **Gates** (`DkGate`): two, at 122 and 123. With 20 coins the gate sinks and the player picks a path, through it or
   past it; with fewer, past it.
-- **The boulder** (`dk_happening`): on a ? space, the boulder rolls down its track, and the players on the path below
-  run ahead of it to its end, then stand at the start of the board's path 9. It faces down its track (its Object's
-  rot) and rolls about its own axis: the model's own pitch (`omObj1->rot.x`), which MP3's model update never writes.
+- **The boulder** (`dk_happening`): on a ? space, MP1's boulder, as its overlay plays it (its func_800F8A00 and the
+  run, func_800F869C): it rolls down its track at 20 a frame, faced down it (its Object's rot, which MP3 draws as a yaw
+  alone: no spin, as MP1 gives it none), and bounds once in place at the track's sixth space (up at 38, down at 2 a
+  frame), turning there to its last stretch. Each player on the path below faces it until it comes within 310 of
+  their space, then runs ahead of it at 20 a frame, faced the way they run: a jump from space 124 to 125, a stop at 36
+  to look back, and past the path's end on over the bridge to the next space on path 9 (63), where they stay. Players
+  other than the current one run beside the path, at MP1's places for them (60 off on x and z). About ten seconds.
 
 ### Peach's Birthday Cake
 

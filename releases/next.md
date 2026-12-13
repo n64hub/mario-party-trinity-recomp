@@ -1,0 +1,1 @@
+- On DK's Jungle Adventure, the ? space's boulder chase plays as in Mario Party: the boulder rolls straight down its track and the chase takes about ten seconds, not over a minute; the fleeing players face the way they run, and at the bottom run on over the wooden bridge, ahead of the boulder ([#105](https://github.com/n64hub/mario-party-trinity-recomp/issues/105)).
