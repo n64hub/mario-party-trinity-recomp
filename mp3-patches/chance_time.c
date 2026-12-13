@@ -48,6 +48,7 @@ __asm__(".globl combined_mp1_scene\n combined_mp1_scene = 0x8F000F64\n");
 // used, the scene's own as it ends; so does MP2. All take 16 frames but the map's, 8.
 void guest_wipe(s32 pic, s32 out, s32 frames);
 void es_happening_moved(void);
+void mrc_scene_over(s32 bowser);
 s32 scene_map_closed_take(void);
 #define MP1_WIPE(type) (43 + (type))
 #define MP2_WIPE(type) (20 + (type))
@@ -55,7 +56,7 @@ s32 scene_map_closed_take(void);
 #define MP1_MAP_WIPE 6
 #define WIPE_MAP_FRAMES 8
 #define MP1_SCENE_MAP 0x1000 // combined_mp1_scene's: the scene was left for the map
-#define MP1_SCENE_SONG 0x4000 // combined_mp1_scene's: the scene played a song of its own (Bowser's)
+#define MP1_SCENE_SONG 0x4000 // combined_mp1_scene's: the scene played a song of its own (Bowser's, Toad's fanfare)
 
 // The board's song (MB1_Create's), MP3's stop of the song playing (HuAudSeqPlay does nothing for the song it has
 // already), and the trace's line (mp3-patches/boards.c).
@@ -65,6 +66,8 @@ void func_8004A950_main(void);
 void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
 #define MP1_HAPPENING_ES 0x15C // Eternal Star's happening: everyone is moved at its end
 #define MP1_HAPPENING_MARIO 0x156 // Mario's Rainbow Castle's: Toad and Bowser trade places at the castle's top
+#define MP1_TOP_MARIO 0x157 // Mario's Rainbow Castle's top: Toad's Star or Bowser's visit, the top turning round after
+#define MP1_CASTLE_BOWSER 0x800 // combined_mp1_scene's: either of those two left Bowser at the castle's top
 
 // The type of both games' wipes for a scene (guest_scene_play's numbers), out to it or back from it.
 static s32 scene_wipe_type(s32 scene, s32 out, s32 bowser) {
@@ -85,6 +88,9 @@ static s32 scene_wipe_type(s32 scene, s32 out, s32 bowser) {
             return 4;
         case MP1_HAPPENING_MARIO: // out on the question mark (its board's 800F740C); back on Bowser's face where the
             return out ? 4 : bowser ? 2 : 3; // scene left him at the top (Toad was there: bowser 0), else the star
+        case MP1_TOP_MARIO: // Mario's Rainbow Castle's top: out on Bowser's face to his visit, the star to Toad's Star;
+            // back as the scene closes, on who its turn left at the top: Bowser's face after Toad's, the star after his
+            return out ? (bowser ? 3 : 2) : (bowser ? 2 : 3);
         case 0x14A: // Peach's Birthday Cake's planting and its plant's robbing: a ? space's out, the circle back
         case 0x14C:
             return out ? 4 : 1;
@@ -131,6 +137,9 @@ static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
     }
     if (scene == MP1_HAPPENING_ES) {
         es_happening_moved();
+    }
+    if (played && (scene == MP1_HAPPENING_MARIO || scene == MP1_TOP_MARIO)) {
+        mrc_scene_over((played & MP1_CASTLE_BOWSER) != 0);
     }
     // MP1's board starts its song over after a scene that played one of its own, as it comes back: MP3's, held where
     // it was under that song (src/combined.cpp's mp3_music), does too, rather than go on from there.

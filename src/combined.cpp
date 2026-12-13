@@ -357,7 +357,8 @@ namespace {
         // Koopa at the start (its first pass and every tenth: 10 coins, or 10 for every ten passes, at most 50, by
         // START_PASSES), and Bowser's visits: DK's (10 coins), Peach's detour's (20), Yoshi's island's (30), Wario's
         // cannon's (20), Luigi's (20), Magma Mountain's (his Roulette of Fate: coins or a Star), Mario's castle top's
-        // (40: the scene is Toad's or Bowser's by CASTLE_TOP, Bowser's here).
+        // (by CASTLE_TOP, the scene is Toad's, who sells the Star for 20 coins, or Bowser's, who takes 40; either way the
+        // castle's top turns round after, bringing the other to the front, as HAPPENING_MARIO's does).
         constexpr int32_t KOOPA_START = 0x5F, BOWSER_DK = 0x48, BOWSER_PEACH = 0x49, BOWSER_YOSHI = 0x4F,
             BOWSER_WARIO = 0x53, BOWSER_LUIGI = 0x54, BOWSER_MAGMA = 0x5B, BOWSER_MARIO = 0x57;
         constexpr gpr CASTLE_TOP = addr(0x800ED154);     // s16, GwCommon's boardWork[0]: Mario's castle's, 1 Bowser
@@ -4835,6 +4836,10 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             minigame.outcome |= 0x800;
         }
         if (minigame.id == mp1::STAR_ES && MEM_W(0, mp1::STAR_ES_MAP) != 0) minigame.outcome |= 0x1000;
+        if ((minigame.id == mp1::BOWSER_MARIO || minigame.id == mp1::HAPPENING_MARIO) &&
+            (int16_t)MEM_H(0, mp1::CASTLE_TOP) != 0) {
+            minigame.outcome |= 0x800; // the castle's top turned round to Bowser
+        }
         if (minigame.id == mp1::PEACH_PLANT) {
             if (MEM_W(0, mp1::PEACH_MAP) != 0) minigame.outcome |= 0x1000;
             const int pot = (int16_t)MEM_H(0, mp1::PEACH_POT);
@@ -4933,8 +4938,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         else {
             MEM_H(0, mp1::START_PASSES) = (int16_t)minigame.opponent;
         }
-        if (minigame.id == mp1::BOWSER_MARIO) MEM_H(0, mp1::CASTLE_TOP) = 1; // MP3 plays Toad's side (its Star)
-        if (minigame.id == mp1::HAPPENING_MARIO) MEM_H(0, mp1::CASTLE_TOP) = (int16_t)(minigame.opponent & 1);
+        if (minigame.id == mp1::BOWSER_MARIO || minigame.id == mp1::HAPPENING_MARIO) {
+            MEM_H(0, mp1::CASTLE_TOP) = (int16_t)(minigame.opponent & 1); // who is at the top: 1 Bowser, 0 Toad
+        }
         if (minigame.id == mp1::ROULETTE_COURSE || minigame.id == mp1::ROULETTE_FORK) {
             MEM_H(0, mp1::ROULETTE_AT) = (int16_t)minigame.opponent;
             MEM_H(0, mp1::ROULETTE_WON) = 0;
@@ -5474,10 +5480,11 @@ extern "C" void combined_mp2_opening(uint8_t* rdram, recomp_context* ctx) {
 // ROULETTE_COURSE, ROULETTE_FORK, HAPPENING_ES, BOWSER_ES, STAR_ES, BOARD_INTRO, PEACH_PLANT, PEACH_STEAL,
 // HAPPENING_MARIO), player the one on the space, turns the turn << 8 | the party's turns, with the start's passes << 16
 // (KOOPA_START's count; for a roulette, its fork, ROULETTE_AT; for Peach's plants, the pot | its owner + 1 << 4; for
-// Mario's castle's happening, CASTLE_TOP before it). 0 if
+// Mario's castle's top and its happening, CASTLE_TOP before it). 0 if
 // it was not played (no MP1, or not on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance
 // Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame, 0x800 where a roulette's result
-// was not 0 (ROULETTE_WON) or a pot was planted (PEACH_PLANT), 0x1000 where Eternal Star's keeper or Peach's planting
+// was not 0 (ROULETTE_WON), a pot was planted (PEACH_PLANT) or Mario's castle's scene left Bowser at its top (CASTLE_TOP
+// after it), 0x1000 where Eternal Star's keeper or Peach's planting
 // was asked for the map (STAR_ES_MAP, PEACH_MAP), 0x4000 where it played a song of its own (mp3_music's held), and
 // 0x2000 with
 // the turn order the opening's dice picked (BOARD_INTRO: in bits 16 + 2n the MP3 player now n-th; mp1_goto_hook).
@@ -5490,9 +5497,9 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
         "MP1's Bowser space" : overlay == mp1::BOO ? "MP1's Boo" : overlay == mp1::KOOPA ? "MP1's Koopa" :
         overlay == mp1::BOWSER ? "MP1's Bowser" : overlay == mp1::KOOPA_START ? "MP1's Koopa at the start" :
         overlay == mp1::BOWSER_DK || overlay == mp1::BOWSER_PEACH || overlay == mp1::BOWSER_YOSHI ||
-        overlay == mp1::BOWSER_WARIO || overlay == mp1::BOWSER_LUIGI || overlay == mp1::BOWSER_MAGMA ||
-        overlay == mp1::BOWSER_MARIO ?
-        "MP1's Bowser's visit" : overlay == mp1::ROULETTE_COURSE ? "MP1's course roulette" :
+        overlay == mp1::BOWSER_WARIO || overlay == mp1::BOWSER_LUIGI || overlay == mp1::BOWSER_MAGMA ?
+        "MP1's Bowser's visit" : overlay == mp1::BOWSER_MARIO ? "MP1's castle top" :
+        overlay == mp1::ROULETTE_COURSE ? "MP1's course roulette" :
         overlay == mp1::ROULETTE_FORK ? "MP1's shortcut roulette" : overlay == mp1::BOWSER_ES ? "MP1's Bowser's visit" :
         overlay == mp1::HAPPENING_ES || overlay == mp1::HAPPENING_MARIO ? "MP1's happening" : overlay == mp1::STAR_ES ? "MP1's star keeper" :
         overlay == mp1::BOARD_INTRO ? "MP1's opening" : overlay == mp1::PEACH_PLANT ? "MP1's planting" :
