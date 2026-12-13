@@ -14,16 +14,23 @@ command -v cmake > /dev/null || { echo "apply_runtime_patches.sh: no cmake here;
 for game in lib/mario-party-3-recomp lib/mario-party-2-recomp lib/mario-party-recomp; do
     (cd "$game" && cmake -P lib/N64Recomp-browser/patches/apply.cmake lib)
 done
-apply() { # <checkout> <patch> [<file the patch alone changes>]
+apply() { # <checkout> <patch> [<files the patch alone changes>...]
     local patch="$PWD/runtime-patches/$2"
     if git -C "$1" apply --reverse --check "$patch" 2> /dev/null; then
         echo "$2: in already"
     else
         # A checkout kept from an earlier build may hold the patch as it was then: that file back to its commit first.
-        [ -z "${3:-}" ] || git -C "$1" checkout -q -- "$3"
+        [ $# -lt 3 ] || git -C "$1" checkout -q -- "${@:3}"
         git -C "$1" apply --whitespace=nowarn "$patch"
         echo "$2: applied"
     fi
 }
 apply lib/mario-party-3-recomp/lib/N64ModernRuntime slots.patch
 apply lib/mario-party-3-recomp launcher.patch src/main/main.cpp
+# mario-party-engine's mp_crash_report::fail and the running game's name beside its scene words (src/combined.cpp's
+# missing_function), in all three games' engines, so the report's Game is one layout in the program; a game whose
+# engine has it already is left as it is. A stopgap: drop these lines and the patch once all three games pin an engine
+# with mario-party-engine #175 merged.
+for game in lib/mario-party-3-recomp lib/mario-party-2-recomp lib/mario-party-recomp; do
+    apply $game/lib/mario-party-engine crash_fail.patch src/crash_report.cpp src/crash_report.h
+done
