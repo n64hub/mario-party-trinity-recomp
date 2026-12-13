@@ -1,0 +1,1 @@
+- On Mario's Rainbow Castle, after a Star is bought and Lakitu carries the player back to START, the walk goes on as in Mario Party: Mario Party 3's show of where the next Star is, which only pointed at the tower again, no longer plays ([#64](https://github.com/n64hub/mario-party-trinity-recomp/issues/64)).
