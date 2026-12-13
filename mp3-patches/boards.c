@@ -793,7 +793,10 @@ static s32 guest_map_bg(GuestBoard* g);
 // The backgrounds' table's entries for Chilly's board background, Board view picture and Results picture, the
 // guest's (offsets from base, MP3's backgrounds, to the guest's, u32 arithmetic as MBBackCreate's own). A guest
 // without a picture of its own keeps Chilly's.
+static u32 host_results_bg; // MP3's own entry for Chilly's Results picture (results_camera_set), 0 when the guest has none
+
 static void guest_backs_set(GuestBoard* g, u32 base) {
+    host_results_bg = 0;
     if (D_80102DB4_shared_board > HOST_BG) {
         D_80101240_shared_board[HOST_BG] = g->hvq + rom_word(g->hvq + 4 + guest_bg(g) * 4) - base;
     }
@@ -801,6 +804,7 @@ static void guest_backs_set(GuestBoard* g, u32 base) {
         D_80101240_shared_board[HOST_MAP_BG] = g->hvq + rom_word(g->hvq + 4 + guest_map_bg(g) * 4) - base;
     }
     if (D_80102DB4_shared_board > HOST_RESULTS_BG && g->resultsBg >= 0) {
+        host_results_bg = D_80101240_shared_board[HOST_RESULTS_BG];
         D_80101240_shared_board[HOST_RESULTS_BG] = g->hvq + rom_word(g->hvq + 4 + g->resultsBg * 4) - base;
     }
 }
@@ -808,11 +812,59 @@ static void guest_backs_set(GuestBoard* g, u32 base) {
 static void guest_clip_set(void);
 static void baby_bowser_mark(s32 on);
 
+// A background's header (FA250.c's UnkModelStruct, the first file of its archive): its picture's tiles, then the 3D
+// frame it was drawn in, which the models over it are drawn in: the fov, the scale of a board model
+// (MBBackMdlScaleGet), the camera's eye and where it looks (five times these once loaded), and its up.
+typedef struct BackHeader {
+    s32 tiles[4];
+    f32 fov;
+    f32 scale;
+    Vec eye;
+    Vec at;
+    Vec up;
+} BackHeader;
+
+extern Vec D_80103420_shared_board; // the board camera's eye, where it looks and its up (func_800E9358 draws by them)
+extern Vec D_8010342C_shared_board;
+extern Vec D_80103438_shared_board;
+extern Vec D_80103450_shared_board; // the background's eye as it is in its file
+
+// The Results picture's scenes (the minigame's and Battle's results, Last 5 Turns' guest and its prediction) are MP3's,
+// their models made and placed for MP3's Results picture: MBModelCreate draws them at its scale (0.1) in its camera. A
+// guest's Results picture (guest_backs_set) came with its own game's frame, MP1's at scale 1.0 and another camera, so
+// on an MP1 board the Last 5 Turns guest (Bowser, the Millennium Star, ...) stood ten times its size, cut off by the
+// screen. The guest's picture is kept, drawn in MP3's frame: its header's frame is MP3's own Results picture's, as
+// MBBackCreate and its camera (func_800E90BC) take it; the picture's tiles stay the guest's.
+static void results_camera_set(void) {
+    u32 at = D_80102DB0_shared_board + host_results_bg;
+    u32 head[2] __attribute__((aligned(8)));
+    BackHeader mp3 __attribute__((aligned(8)));
+    BackHeader* back = (BackHeader*)D_80101248_shared_board;
+
+    dmaRead(at, (u8*)head, 8); // the archive's count, then its files' offsets
+    dmaRead(at + head[1], (u8*)&mp3, sizeof(BackHeader));
+    D_80103450_shared_board = mp3.eye;
+    back->fov = mp3.fov;
+    back->scale = mp3.scale;
+    HuVecMulScalar(&mp3.eye, 5.0f, &back->eye);
+    HuVecMulScalar(&mp3.at, 5.0f, &back->at);
+    back->up = mp3.up;
+    D_80103420_shared_board = back->eye;
+    D_8010342C_shared_board = back->at;
+    D_80103438_shared_board = back->up;
+    Hu3DCamSetPerspective(0, back->fov, 10.0f, 200.0f);
+    Hu3DCamSetPositionOrientation(0, &D_80103420_shared_board, &D_8010342C_shared_board, &D_80103438_shared_board);
+    Hu3DCamUpdateMtx(0);
+}
+
 // MBBackLoad, and on a guest board the camera's near and far for the guest's background (guest_clip_set): the Board
 // view (MBMapFullMain) loads its picture, and back the board's, by it. Baby Bowser's mark is on the Board view's alone
 // (baby_bowser_mark): it loads the picture with the screen wiped, its camera set, just before it places its own marks.
 RECOMP_PATCH void MBBackLoad(s32 arg0) {
     MBBackCreate(arg0, 1);
+    if (guest_board() != NULL && arg0 == HOST_RESULTS_BG && host_results_bg != 0) {
+        results_camera_set();
+    }
     if (guest_board() != NULL) {
         guest_clip_set();
     }
@@ -11637,9 +11689,6 @@ static void item_hooks_set(void) {
 // 1000. MP2's backgrounds look from about five times as far as MP3's (11130 for Western Land, 2121 for Chilly Waters),
 // and there 2 near far / (far - near), a term of the projection, is past the 32767 a matrix's 16.16 holds: every
 // model in that camera (players, spaces, the board's own) drew nowhere. Half the distance for near keeps it in.
-extern Vec D_80103420_shared_board;
-extern Vec D_8010342C_shared_board;
-
 static void guest_clip_set(void) {
     f32 d = HuVecDistance(&D_80103420_shared_board, &D_8010342C_shared_board);
 
