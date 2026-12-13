@@ -286,7 +286,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   its highest in the scene: Boo's and Koopa's scenes take it from 127 to 97 over their first second (about 2 dB down,
   as in MP1), and it is MP3's own again as the scene ends. A scene's own song (0x800C5996 not below 0: Bowser's) holds MP3's where it is, and
   the board's song starts over as the board comes back from it (`combined_mp1_scene`'s 0x4000, `guest_scene_play`'s
-  `HuAudSeqPlay`; trace 99 with 3), as MP1's board starts its song over after Bowser's; after a scene with none of its
+  stop, `func_8004A950_main`, and `HuAudSeqPlay`, which does nothing for the song playing already; trace 99 with 3), as MP1's board starts its song over after Bowser's; after a scene with none of its
   own (Boo's, Koopa's) it goes on from where it was, as in MP1. `mp1_goto_hook` stops MP1's music as the scene ends
   (`func_80060198`), so its next trip starts with none. The board's opening (`BOARD_INTRO`, 0x62) is left as it was: MP1 plays it before its board starts its song.
 - **When the banks are merged.** MP3's sound driver reads its music bank's header and table, its bank file and its
