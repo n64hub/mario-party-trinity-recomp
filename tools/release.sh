@@ -5,6 +5,8 @@
 #
 #     tools/release.sh windows   # in the Windows cross-build image: tools/build_windows.sh, out/<name>-windows-x64.zip
 #     tools/release.sh linux     # in MP3's Linux build image: tools/build.sh, out/<name>-linux-x64.tar.gz
+#     tools/release.sh boot windows [program args...]   # Git Bash on Windows: the zip booted from a new folder by
+#                                                       # $BOOT_RELEASE, out/boot-windows
 #     tools/release.sh publish   # both archives, built from this commit: the prerelease v<version> (gh signed in)
 #
 # The version is COMBINED_VERSION in cmake/inject.cmake, the name <program id>-v<version>. One release carries every
@@ -12,7 +14,15 @@
 # of main that bumps COMBINED_VERSION and moves releases/next.md to releases/v<version>.md, its notes. Both builds and
 # the publish run on that commit, with a clean tree and the submodules on their pins: each build records the commit
 # it was built from (out/<archive>.commit), and publish refuses archives from another one, a commit not on
-# origin/main or still holding releases/next.md, a version with no notes, or a tag that exists.
+# origin/main or still holding releases/next.md, a version with no notes, a tag that exists, or a zip that hasn't
+# booted as it is (its .booted, the zip's SHA-256).
+#
+# boot windows runs BOOT_RELEASE (<archive> <rom> <game id> <dir> [program args...], as the games' own recomps' release
+# steps run it) on the zip: MP3's ROM as the program's own (marioparty3.n64.us.1.0) and MP2's and MP1's beside it as
+# the launcher stores them (BOOT_MORE_ROMS), each from roms/ or where README, Building puts it, started with --boot into
+# MP3's game. Its play plan is the one named <name> (BOOT_PLAN_ID), not MP3's own: the program's game id is MP3's, but
+# its plan reaches MP2's and MP1's minigames too, which a survey request can name (src/combined.cpp,
+# __wrap_mp_survey_goto). A boot that passes writes the zip's .booted, which publish asks for.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -49,12 +59,33 @@ linux)
     echo "$commit" > "$archive-linux-x64.tar.gz.commit"
     ls -l "$archive-linux-x64.tar.gz"
     ;;
+boot)
+    [ "${2:-}" = windows ] || { echo "usage: tools/release.sh boot windows [program args...]" >&2; exit 1; }
+    boot=${BOOT_RELEASE:-}
+    [ -n "$boot" ] && [ -f "$boot" ] || {
+        echo "set BOOT_RELEASE to the script that boots a release archive: <archive> <rom> <game id> <dir> [args...]" >&2
+        exit 1
+    }
+    # rom <file> <recomp>: the ROM in roms/, or in its recomp's roms/ (README, Building).
+    rom() {
+        for f in "roms/$1" "lib/$2/roms/$1"; do [ -f "$f" ] && { echo "$f"; return; }; done
+        echo "no $1 in roms/ or lib/$2/roms/" >&2
+        exit 1
+    }
+    mp3=$(rom marioparty3.us.z64 mario-party-3-recomp)
+    mp2=$(rom marioparty2.us.z64 mario-party-2-recomp)
+    mp1=$(rom marioparty.us.z64 mario-party-recomp)
+    BOOT_MORE_ROMS="marioparty2.n64.us.1.0=$mp2 marioparty.n64.us.1.0=$mp1" BOOT_PLAN_ID=$name \
+        bash "$boot" "$archive-windows-x64.zip" "$mp3" marioparty3.n64.us.1.0 out/boot-windows "${@:3}"
+    ;;
 publish)
     clean
     files=("$archive-windows-x64.zip" "$archive-linux-x64.tar.gz")
     for f in "${files[@]}"; do
         [ "$(cat "$f.commit" 2> /dev/null)" = "$commit" ] || { echo "$f is not built from $commit" >&2; exit 1; }
     done
+    [ "$(cat "${files[0]}.booted" 2> /dev/null)" = "$(sha256sum "${files[0]}" | cut -d' ' -f1)" ] ||
+        { echo "${files[0]} hasn't booted as it is now: run tools/release.sh boot windows first" >&2; exit 1; }
     [ ! -e releases/next.md ] || { echo "releases/next.md is still here: move it to releases/$tag.md" >&2; exit 1; }
     [ -f "releases/$tag.md" ] || { echo "no releases/$tag.md" >&2; exit 1; }
     git fetch -q origin main
@@ -64,7 +95,7 @@ publish)
         --notes-file "releases/$tag.md" "${files[@]}"
     ;;
 *)
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
     exit 1
     ;;
 esac
