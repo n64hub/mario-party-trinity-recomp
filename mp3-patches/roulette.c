@@ -24,6 +24,7 @@
 #include "overlays/ovl_80_shared_board/F5E80.h"
 #include "overlays/ovl_80_shared_board/101840.h"
 #include "overlays/ovl_80_shared_board/10C230.h"
+#include "overlays/ovl_80_shared_board/105D50.h"
 
 // The natives (src/combined.cpp), at addresses of their own past MP3's patches/syms.ld: the pools' MP2 and MP1 parts
 // for a kind (0 none, 1 the game's with MP3's, 2 without MP3's, for a test) and the minigame landed on, its game (2
@@ -293,6 +294,13 @@ static const Mp2Minigame mp1_item[] = {
     { 0x35, "\x0B" "Bumper Ball Maze 3" },
     { 0x36, "\x0B" "Coin Shower Flower" },
 };
+
+// MP1's Bumper Ball Maze 1-3 (its overlay 0x34) has no computer play: it never reads whether its player is the
+// computer, nor how well it plays, where every other MP1 minigame reads both, so a computer stands at the start while
+// the clock runs. A computer's Item roulette leaves the three out (MBMgCallListCreate).
+static s32 mp1_no_computer(s32 id) {
+    return id == 0x1B || id == 0x24 || id == 0x35;
+}
 
 const Mp2Minigame* mp1_pool(s32 kind, s32* count) {
     switch (kind) {
@@ -808,6 +816,10 @@ RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
                 break;
             }
             if (test != 0 && logo_game(D_80102C08_shared_board[i]) != (test >> 16)) {
+                continue;
+            }
+            if (category == MINIGAME_ITEM && pick_game(D_80102C08_shared_board[i]) == GAME_MP1 &&
+                mp1_no_computer(pick_id(D_80102C08_shared_board[i])) && MBPlayerComCheck(-1) != 0) {
                 continue;
             }
 
