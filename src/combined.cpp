@@ -3635,11 +3635,14 @@ namespace {
         // Frames of MP3's samples kept made ahead of MP1's queue, at most, and made at most in one of MP1's tasks.
         constexpr int FRAMES_AHEAD = 3, FRAMES_AT_ONCE = 4;
 
-        // On from MP1's start of a board scene to its end (start, stop). MP1's own song playing (Bowser's) holds MP3's
-        // where it is, as MP1's board's gives way to it, and the scene's end then starts MP3's over (held), as MP1's
-        // board starts its own over after it.
+        // On from MP1's start of a board scene to its end (start, stop). MP1's own song (Bowser's) holds MP3's from
+        // when it starts to the scene's end, as MP1's board's gives way to it: MP1 plays one song at a time, so the
+        // board's is gone once the scene's has played, and the rest of the scene is silent but for its sounds (the
+        // drumroll as Rainbow Castle's top turns after Bowser's visit), not MP3's song back once the scene's is over.
+        // The scene's end then starts MP3's over (held), as MP1's board starts its own over after it.
         std::atomic<bool> on{ false };
         std::atomic<bool> held{ false };
+        int song = -1; // MP1's song as feed last saw it, for COMBINED_AUDIO_TRACE
         std::mutex mutex;
         std::vector<int16_t> made;   // MP3's samples made and not yet mixed, two channels as RDRAM holds them
         double read_at = 0;          // in made, in sample pairs, between two of them
@@ -3658,6 +3661,7 @@ namespace {
             level_top = 0;
             fade = 1; // MP3's music going on as it was (sound_join eases the switch's step)
             held = false;
+            song = -1;
             on = true;
         }
 
@@ -3718,7 +3722,13 @@ namespace {
             if (!on) {
                 return;
             }
-            if ((int16_t)MEM_H(0, mp1::SONG) >= 0) {
+            const int now_song = (int16_t)MEM_H(0, mp1::SONG);
+            if (sound_join::tracing && now_song != song) {
+                fprintf(stderr, "[combined] sound %.4f s: MP1's song %d -> %d under its scene%s\n",
+                    sound_join::queued_seconds, song, now_song, held || now_song >= 0 ? ", MP3's held" : "");
+            }
+            song = now_song;
+            if (held || now_song >= 0) {
                 held = true;
                 return;
             }

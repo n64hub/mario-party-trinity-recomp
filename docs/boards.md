@@ -284,13 +284,19 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   that thread MP3's (`recomp::slots::set_thread_slot`). MP1's audio queue mixes the samples in
   (`ultramodern::slots::set_audio_mix`), from MP3's rate to MP1's, scaled by MP1's music level (0x800CDB00) against
   its highest in the scene: Boo's and Koopa's scenes take it from 127 to 97 over their first second (about 2 dB down,
-  as in MP1), and it is MP3's own again as the scene ends. A scene's own song (0x800C5996 not below 0: Bowser's) holds MP3's where it is, and
+  as in MP1), and it is MP3's own again as the scene ends. A scene's own song (0x800C5996 not below 0: Bowser's) holds MP3's where it is from
+  when it starts to the scene's end, not only while it plays: MP1 plays one song at a time, so its board's song is gone
+  once Bowser's has played, and the rest of his visit (his exit, the castle's turn and its drumroll on Mario's Rainbow
+  Castle) is silent but for its sounds. His scene fades his song out as he leaves (`func_800601D4`, 40 frames), which
+  marks no song at once, and MP3's came back there, under the turn, 2 s before the scene's end. Then
   the board's song starts over as the board comes back from it (`combined_mp1_scene`'s 0x4000, `guest_scene_play`'s
   stop, `func_8004A950_main`, and `HuAudSeqPlay`, which does nothing for the song playing already; trace 99 with 3), as MP1's board starts its song over after Bowser's; after a scene with none of its
   own (Boo's, Koopa's) it goes on from where it was, as in MP1. `mp1_goto_hook` stops MP1's music as the scene ends
   (`func_80060198`), and as one starts if MP1 still marks a song from its last trip (an MP1 minigame ends without
   clearing it, which held MP3's song silent for the whole of the next scene, the castle's turn or a Boo's, and then
-  started it over), so only a scene's own song holds MP3's. The board's opening (`BOARD_INTRO`, 0x62) is left as it was: MP1 plays it before its board starts its song.
+  started it over), so only a scene's own song holds MP3's. MP1's sounds still stop as MP1 parks at a scene's end, but
+  nothing there is cut short: the castle's drumroll (sound 0xE4) has died away by then, its last hit some 40 dB down, as
+  in MP1; what sounded cut was the board's song, back under the roll, stopping with it. The board's opening (`BOARD_INTRO`, 0x62) is left as it was: MP1 plays it before its board starts its song.
 - **When the banks are merged.** MP3's sound driver reads its music bank's header and table, its bank file and its
   effects' sections once, as it starts at boot (`func_800007FC_main`), and plays no song past the count it read then
   (`HuAudSeqPlay` returns -1). So the guest ROMs are mapped and merged (`combined_boards_map_roms`) from the patch of
@@ -759,8 +765,8 @@ board ends at the castle's top (space 60), its one Star's place, where Toad or B
 
 - **The castle's top** (`MrcTop`): passing space 60, the player rides the lift up to the stand (MP1's hidden spaces 3
   and 4), and MP1's own scene of the top plays (0x57, in MP1, its castle-top byte 800ED154 set from byte 14 before it):
-  with Toad there, close up on him, the Star for 20 coins, MP1's fanfare with the board's song held under it (MP1's song
-  playing holds MP3's, above); with Bowser, his visit (40 coins, all the player has where that is fewer). Either way the
+  with Toad there, close up on him, the Star for 20 coins, MP1's fanfare (a sound, not a song, so the board's song plays
+  on under it, above); with Bowser, his visit (40 coins, all the player has where that is fewer). Either way the
   castle's top then turns round in the scene to bring the other to the front, and the scene's end reports who it left
   there (`combined_mp1_scene`'s 0x800: Bowser), which `mrc_scene_over` puts at the stand while the screen is black, so
   the board opens on it. Lakitu then carries the player down to the start (space 58), where the walk goes on. Its wipes
