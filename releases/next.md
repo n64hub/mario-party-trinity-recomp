@@ -1,1 +1,2 @@
 - A Mario Party board's own scenes (its opening, Bowser, Boo, Koopa, Chance Time) no longer leave Daisy or Waluigi in the place of the character they stood in for: after a party where Daisy stood in for Yoshi, a later party's Yoshi played Mario Party's minigames as a second Daisy, her model and name (Grab Bag, #80).
+- On a Mario Party 2 board, Toad's and the shop keeper's portraits no longer break apart into scattered pixels as their window grows in (#81).
