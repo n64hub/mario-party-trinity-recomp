@@ -231,6 +231,82 @@ static void* guest_file(u32 fs, s32 dir, s32 file) {
 // number) in a window, puts the guest's instead while guest_portrait is one of its data numbers (guest_window).
 static s32 guest_portrait = -1;
 
+// MP2's portraits are 16-bit pictures (RGBA16); MP3's are all 8-bit ones with a palette (CI8), and MP3's sprites draw
+// a 16-bit picture garbled while it is scaled, as a window's portrait is while it grows in (issue 81: Toad's and the
+// shop's). So a guest's 16-bit sprite file is made an 8-bit one in place before MP3 loads it: its colours a palette
+// (at most 256: past that, each colour's lowest bits are dropped until they fit), each pixel its colour's number. The
+// numbers take the pixels' first half and the palette follows them. Header (MP3's HuSprFileHeader, big-endian): the
+// images' table at 0, the pixels at 8, the palette at 12, the images' count at 16, the bits at 24, the palette's
+// count at 26 (0 for 256); an image is 12 bytes, its width at 4 and height at 6.
+#define SPR_RD16(p) (((p)[0] << 8) | (p)[1])
+#define SPR_RD32(p) (((u32)(p)[0] << 24) | ((p)[1] << 16) | ((p)[2] << 8) | (p)[3])
+
+static void guest_sprite_ci8(u8* file) {
+    static const u16 masks[4] = { 0xFFFF, 0xF7BD, 0xE739, 0xC631 }; // all 5 bits of each colour, then 4, 3, 2
+    u16 pal[256];
+    u8* images;
+    u8* pixels;
+    s32 n = 0;
+    s32 count;
+    s32 used = 0;
+    s32 m;
+    s32 i;
+    s32 j;
+    u32 at;
+
+    if (file == NULL || SPR_RD16(file + 24) != 16) {
+        return;
+    }
+    images = file + SPR_RD32(file + 0);
+    pixels = file + SPR_RD32(file + 8);
+    count = SPR_RD16(file + 16);
+    for (i = 0; i < count; i++) {
+        n += SPR_RD16(images + i * 12 + 4) * SPR_RD16(images + i * 12 + 6);
+    }
+    if (n < 512) {
+        return; // no room for the palette after the numbers
+    }
+    for (m = 0; m < 4; m++) {
+        used = 0;
+        for (i = 0; i < n && used <= 256; i++) {
+            u16 c = SPR_RD16(pixels + i * 2) & masks[m];
+
+            for (j = 0; j < used && pal[j] != c; j++) {
+            }
+            if (j == used) {
+                if (used == 256) {
+                    used = 257;
+                    break;
+                }
+                pal[used++] = c;
+            }
+        }
+        if (used <= 256) {
+            break;
+        }
+    }
+    combined_board_trace(100, n, used, m);
+    for (i = 0; i < n; i++) {
+        u16 c = SPR_RD16(pixels + i * 2) & masks[m];
+
+        for (j = 0; j < used && pal[j] != c; j++) {
+        }
+        pixels[i] = j; // byte i is written after bytes 2i and 2i + 1 are read
+    }
+    for (j = 0; j < used; j++) {
+        pixels[n + j * 2] = pal[j] >> 8;
+        pixels[n + j * 2 + 1] = pal[j] & 0xFF;
+    }
+    at = SPR_RD32(file + 8) + n;
+    file[12] = at >> 24;
+    file[13] = at >> 16;
+    file[14] = at >> 8;
+    file[15] = at;
+    file[24] = 0;
+    file[25] = 8;
+    file[26] = used == 256 ? 0 : used;
+}
+
 RECOMP_PATCH s16 func_8005B7B8_main(s16 win_id, u32 spriteMainFsPair, s16 arg2, s16 arg3, u16 arg4) {
     TextWindow* window = &D_800CC69C_main[win_id];
     GuestBoard* g = guest_board();
@@ -248,6 +324,7 @@ RECOMP_PATCH s16 func_8005B7B8_main(s16 win_id, u32 spriteMainFsPair, s16 arg2, 
     }
     if (guest_portrait != -1 && g != NULL) {
         spriteBytes = guest_file(g->fs, (guest_portrait >> 16) & 0x3FFF, guest_portrait & 0xFFFF);
+        guest_sprite_ci8(spriteBytes);
     } else {
         spriteBytes = DataRead(spriteMainFsPair);
     }
@@ -932,13 +1009,15 @@ static Object* guest_toad(void) {
     return guest_mp1_board() ? guest_model(MP1_TOAD_MODEL) : NULL;
 }
 
-// MP1's Toad turned to the board camera and tilted back towards it, as MP1's boards make him (func_8004CDCC, before he
-// is put at his place, so from the board's origin: every Toad of a board the same), which shows his face and front
-// under the board's high camera; standing upright, only his cap showed. MP3's func_800ECC54_shared_board is the same
-// function (its own star's, MB1Ev_StarGuideIn), and MP3's board camera, as MP1's, stays where it is (the board scrolls
-// under it). Only an MP1 board's: MP2's Toad is left as MP2 starts him (guest_model).
+// MP1's and MP2's Toad turned to the board camera and tilted back towards it, as their boards make him (MP1's
+// func_8004CDCC, MP2's func_80056754, before he is put at his place, so from the board's origin: every Toad of a board
+// the same; on MP2's boards Baby Bowser and the fake Toad too, baby_bowser_stand: Western Land's func_80105C50 for the
+// Star's Toad, func_80105DDC for Baby Bowser or the fake Toad), which shows his face and front under the board's high
+// camera; standing upright, only his cap showed and MP2's looked squashed (issue 81). MP3's func_800ECC54_shared_board
+// is the same function (its own star's, MB1Ev_StarGuideIn), and MP3's board camera, as MP1's and MP2's, stays where it
+// is (the board scrolls under it).
 static void guest_toad_face(Object* toad) {
-    if (guest_mp1_board()) {
+    if (guest_mp1_board() || guest_mp2_board()) {
         HuVecCopyXYZ(&toad->coords, 0.0f, 0.0f, 0.0f);
         func_800ECC54_shared_board(toad);
     }
@@ -1247,6 +1326,7 @@ static void baby_bowser_stand(void) {
         return;
     }
     o->flags |= 2;
+    guest_toad_face(o);
     HuVecCopy3F(&o->coords, &MBMasuGet(D_8011D37C_ChillyWaters[at])->coords);
     baby_bowser = o;
     combined_board_trace(36, at, D_8011D37C_ChillyWaters[at], 1);

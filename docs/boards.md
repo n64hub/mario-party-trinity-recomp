@@ -178,9 +178,11 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   item's hook: MP1's Boo scene for the player who rang it, trace 49), or nothing on a board with no Boo
   (`MBItemNullExec`). The Star's place shows the board's own game's Toad where MP3's shows the Millennium Star
   (`MB1_StarGuideCreate`, `guest_toad`): MP2's 0x17 on an MP2 board, MP1's 0x3A on an MP1 board, each at its own
-  game's size and standing in place as in its game, where MP3's star bobs (MP2's in his own idle motion, below). MP1's Toad is turned to the board camera and
-  tilted back towards it, as MP1's boards make him (`guest_toad_face`, MP3's `func_800ECC54_shared_board`, which is
-  MP1's `func_8004CDCC`), so his face shows under the high camera. The next Star's show after a purchase
+  game's size and standing in place as in its game, where MP3's star bobs (MP2's in his own idle motion, below). The
+  Toad is turned to the board camera and tilted back towards it, as MP1's and MP2's boards make him (`guest_toad_face`,
+  MP3's `func_800ECC54_shared_board`, which is MP1's `func_8004CDCC` and MP2's `func_80056754`; on an MP2 board Baby
+  Bowser and the fake Toad too), so his face shows under the high camera: upright, only his cap showed and MP2's looked
+  squashed (issue 81). The next Star's show after a purchase
   (`MB1Ev_StarGuideIn`, MP3's guide pointing at the Star's new place) has that Toad grow in at the new place, in the
   light MP3's star appears in. On an MP2 board Boo (`MB1_TeresaGuideCreate`) is MP2's 0x8, one model where MP3's is
   two, which its fades (`teresa_alpha`) allow for, and his event (`mp2_boo_event`, from `GuestBoo`) is MP3's menus and
@@ -371,7 +373,11 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,
   which sizes it for a portrait. The patch of window.c's `func_8005B7B8_main` then loads the guest's picture in its
-  place while `guest_portrait` is set. MP1's board windows have no portraits of their own, so on an MP1 board the
+  place while `guest_portrait` is set. MP2's portraits are 16-bit pictures (RGBA16) and MP3's all 8-bit ones with a
+  palette (CI8); MP3's sprites draw a 16-bit one garbled, in scattered pixels and torn rows, while it is scaled, as a
+  portrait is while its window grows in (Toad's and the shop keeper's, issue 81). So `guest_sprite_ci8` makes the file
+  8-bit in place before MP3 loads it, its colours a palette (each colour's lowest bits dropped only where more than 256
+  would not fit; trace 100). MP1's board windows have no portraits of their own, so on an MP1 board the
   speaker is MP3's portrait of the same character (`CHARACTER_IMAGES`), shown as MP3's own: the Whomps' (`CHAR_WHOMP`),
   the Thwomps' (`CHAR_THWOMP`), the lottery's Goomba (`CHAR_GOOMBA`), Koopa's and Bowser's. Windows no character
   speaks in MP1 (the gates, the boulder, the islands' swap, the Piranha Plants' pots, the Event Block found) have none.
@@ -919,7 +925,8 @@ coins paid; 94 the show: its space, its entrance's place (-1 none), its yard's (
 the last space, the player; 95 the parade: its route (0 to 4), each player's place on it (a byte each, 0xFF none),
 the signs' byte plus 256 on the last turn (a round's start without it: -1, the rounds left, the turn); 96 a rider set
 down: the player, the coins paid, the space); on every MP1 board 97 its setup's figures: Koopa made, Bowser made, the
-Boos made; on Luigi's Engine Room 98 its warp pipes made). |
+Boos made; on Luigi's Engine Room 98 its warp pipes made; on an MP2 board 100 a portrait made 8-bit (Portraits, above): its
+pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256). |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
