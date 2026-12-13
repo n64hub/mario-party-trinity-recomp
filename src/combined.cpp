@@ -1533,6 +1533,8 @@ namespace {
         // `to` degrees (`from` below 0 for a span over red) are made hue `hue`, their saturation and value times
         // these. Greys (saturation under 0.2) stay.
         struct Hue { int texture, from, to, hue; float saturation, value; };
+        // Made: the `texture`th texture's pixels from (x, y), w by h, turned upside down.
+        struct Flip { int texture, x, y, w, h; };
         struct Source {
             From from;
             int character;              // Character, Bubble, Made, Recoloured, Car: whose of the six
@@ -1542,6 +1544,7 @@ namespace {
             // Made: the last letter of its textures' and their palettes' names (STRG), if not 0. MP2 keeps one
             // texture of a name: of the models loaded together, one's is drawn for all that name it.
             char own_name = 0;
+            std::span<const Flip> flips{};
         };
         struct Set {
             const char* minigames;
@@ -1588,6 +1591,15 @@ namespace {
         constexpr Hue DAISY_PIN_HUES[] = { { 0, -40, 5, 40, 1.3f, 1.0f }, { -1, 42, 70, 20, 1.1f, 0.9f } };
         constexpr Hue WALUIGI_PLAYER_PIN_HUES[] = { { -1, 90, 150, 275, 1.0f, 0.9f } };
         constexpr Hue DAISY_PLAYER_PIN_HUES[] = { { -1, -40, 5, 40, 1.3f, 1.0f } };
+        // Sneak 'n' Snore's barrels (dir 0x42, 0-5 by character): textures 0, wood with stripes of the character's
+        // colour, and 2, the stamp on its lid (a black emblem outlined in red) over the same. Luigi's stripes are
+        // greens (64-95), Peach's crimson (347-351), Wario's purple (283-291), Mario's red, DK's brown: Waluigi's
+        // are Luigi's of a bluer violet, his cap's L upside down (a Γ, his: the L's 5 by 5 at 9, 13), Daisy's
+        // Peach's in gold, under her own crown. The six name their textures alike (MP2 draws one of a name), so the
+        // guests' are named their own.
+        constexpr Hue WALUIGI_BARREL_HUES[] = { { 0, 60, 130, 262, 1.3f, 1.05f }, { 2, 60, 130, 262, 1.3f, 1.05f } };
+        constexpr Hue DAISY_BARREL_HUES[] = { { 0, 330, 356, 42, 1.05f, 1.0f }, { 2, 330, 356, 42, 1.05f, 1.0f } };
+        constexpr Flip WALUIGI_BARREL_FLIPS[] = { { 2, 9, 13, 5, 5 } };
         Set sets[] = {
             { "Move to the Music, Toad Bandstand, Handcar Havoc (heads)", 0x2A, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
                 { WALUIGI_HEAD, DAISY_HEAD } },
@@ -1610,6 +1622,16 @@ namespace {
             // Each character's car: Wario's with Waluigi's low model's face and colours, Peach's with Daisy's.
             { "Speed Hockey (cars)", 0x2D, { 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20 },
                 { { From::Car, 4, 8, 0xA2 }, { From::Car, 2, 9, 0x03 } } },
+            // Sneak 'n' Snore's players: each its character's model of few polygons (dir 0x42, 6 + MP2's character,
+            // func_8000C6FC), Mario's to DK's a light one of the full model's skeleton, textures and names; the guests'
+            // MP3's low ones (Waluigi's 8 0xA2, Daisy's 9 3), as Speed Hockey's drivers. With the stand-in's (Luigi's,
+            // 29 joints, under Peach's motions of 35) a guest was drawn mangled, and a game
+            // crashed at the close-up of a guest's win (#79).
+            { "Sneak 'n' Snore (players)", 0x42, { 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B },
+                { { From::Mp3, -1, 0x08, 0xA2 }, { From::Mp3, -1, 0x09, 0x03 } } },
+            { "Sneak 'n' Snore (barrels)", 0x42, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05 },
+                { { From::Made, 1, 0, 0, {}, WALUIGI_BARREL_HUES, 'W', WALUIGI_BARREL_FLIPS },
+                  { From::Made, 2, 0, 0, {}, DAISY_BARREL_HUES, 'D' } } },
             // The status boxes of MP2's scenes (Chance Time's): each a picture of the box with the character's face
             // in it (main's table at 0x800CCB84). MP3's (dir 0x13, 0x107-0x10E by MP3's character) have the same
             // faces in a box of another shape, so theirs are MP2's box (Luigi's, Peach's) with MP3's face.
@@ -2065,7 +2087,9 @@ namespace {
         }
 
         // `form`'s textures' and palettes' names (a BMP1's and a PAL1's first halfword, an index into STRG: u16 count,
-        // a length byte each, the strings) ending in `last`, as long as they were. False if a name is not there.
+        // a length byte each, the strings) ending in `last`, as long as they were; or, where that would make two of
+        // them alike (Sneak 'n' Snore's barrel's palettes m162_01, m162_06, m162_0b, each then m162_0W, and MP2 drew
+        // the stamp in the stripes' palette), starting with it. False if a name is not there.
         bool own_names(std::vector<uint8_t>& form, char last) {
             if (form.size() < 12 || memcmp(form.data(), "FORM", 4) != 0) {
                 return false;
@@ -2090,6 +2114,7 @@ namespace {
                 return false;
             }
             const uint16_t count = rom_u16(form, strings);
+            std::vector<std::pair<size_t, size_t>> spans; // each name's start and length
             for (uint16_t name : names) {
                 if (name >= count || form[strings + 2 + name] == 0) {
                     return false;
@@ -2098,11 +2123,26 @@ namespace {
                 for (uint16_t i = 0; i < name; i++) {
                     at += form[strings + 2 + i];
                 }
-                const size_t end = at + form[strings + 2 + name] - 1;
-                if (end >= form.size()) {
+                const size_t length = form[strings + 2 + name];
+                if (at + length > form.size()) {
                     return false;
                 }
-                form[end] = (uint8_t)last;
+                spans.push_back({ at, length });
+            }
+            // A name ending in `last`.
+            auto ending = [&](const std::pair<size_t, size_t>& n) {
+                std::string t((const char*)&form[n.first], n.second);
+                t.back() = last;
+                return t;
+            };
+            bool first = false;
+            for (size_t a = 0; a < spans.size() && !first; a++) {
+                for (size_t b = 0; b < spans.size() && !first; b++) {
+                    first = spans[a].first != spans[b].first && ending(spans[a]) == ending(spans[b]);
+                }
+            }
+            for (const auto& [at, length] : spans) {
+                form[first ? at : at + length - 1] = (uint8_t)last;
             }
             return true;
         }
@@ -2133,6 +2173,27 @@ namespace {
                 const int count = h.texture < 0 ? rom_u16(form, colour_chunk) : textures[h.texture].colours;
                 for (int c = 0; c < count; c++) {
                     turn(&form[at + 4 * c], h);
+                }
+            }
+            for (const Flip& f : from.flips) {
+                if ((size_t)f.texture >= textures.size() || textures[f.texture].pixels == 0 || f.x < 0 || f.y < 0
+                    || f.x + f.w > textures[f.texture].w || f.y + f.h > textures[f.texture].h) {
+                    return {};
+                }
+                const Texture& t = textures[f.texture];
+                auto at = [&](int x, int y) -> std::pair<size_t, int> { // a pixel's byte, its shift
+                    const size_t i = (size_t)y * t.w + x;
+                    return t.bits == 8 ? std::pair{ t.pixels + i, 0 } : std::pair{ t.pixels + i / 2, i % 2 ? 0 : 4 };
+                };
+                const int mask = t.bits == 8 ? 0xFF : 0x0F;
+                for (int y = 0; y < f.h / 2; y++) {
+                    for (int x = f.x; x < f.x + f.w; x++) {
+                        const auto [a, sa] = at(x, f.y + y);
+                        const auto [b, sb] = at(x, f.y + f.h - 1 - y);
+                        const int va = form[a] >> sa & mask, vb = form[b] >> sb & mask;
+                        form[a] = (uint8_t)((form[a] & ~(mask << sa)) | vb << sa);
+                        form[b] = (uint8_t)((form[b] & ~(mask << sb)) | va << sb);
+                    }
                 }
             }
             if (from.own_name != 0 && !own_names(form, from.own_name)) {
@@ -3487,6 +3548,59 @@ namespace {
         recomp::set_rom_contents(std::move(rom));
     }
 
+    // The sound queue across a switch of games. The first buffer the game switched to queues seldom starts where the
+    // last one queued ended (each game's sound is its own), and that step is heard as a pop: on the wipes into and out
+    // of MP1's board scenes. So the first samples after a switch are eased from where the last buffer ended to their
+    // own, over a few milliseconds: the step goes, the sound stays. The seam after that first buffer is eased the same
+    // way: the buffer is one the game made before it was switched away, and its sound has gone on since (MP3's under
+    // MP1's scenes, mp3_music) or started over, so the next, made now, steps again; leaving a scene, that step was
+    // the larger. COMBINED_AUDIO_TRACE prints each join, and mp3_music's fades, timed by the sound queued so far: the
+    // sound's own clock, which a recording of it keeps.
+    namespace sound_join {
+        constexpr double EASE_SECONDS = 0.01;
+        const bool tracing = std::getenv("COMBINED_AUDIO_TRACE") != nullptr;
+        double queued_seconds = 0; // the sound queued before the buffer being queued
+        int last_slot = -1;
+        int seams_left = 0;        // the seams still to ease after a switch
+        float last[2]{};
+
+        // Each buffer queued, after any mixing in, on the thread of the game queueing it (one at a time).
+        void apply(int16_t* samples, size_t sample_count) {
+            const int slot = ultramodern::slots::active();
+            const size_t pairs = sample_count / 2;
+            const uint32_t rate = ultramodern::slots::audio_frequency();
+            if (pairs == 0 || rate == 0) {
+                return;
+            }
+            const bool switched = slot != last_slot && last_slot >= 0;
+            if (switched || seams_left > 0) {
+                const size_t ease = std::min(pairs, (size_t)(rate * EASE_SECONDS));
+                const float step[2] = { last[0] - samples[0], last[1] - samples[1] };
+                for (size_t i = 0; i < ease; i++) {
+                    const float weight = 0.5f * (1.0f + std::cos(3.14159265f * (float)i / (float)ease));
+                    for (int c = 0; c < 2; c++) {
+                        const float v = samples[i * 2 + c] + step[c] * weight;
+                        samples[i * 2 + c] = (int16_t)std::clamp(v, -32768.0f, 32767.0f);
+                    }
+                }
+                if (tracing) {
+                    if (switched) {
+                        fprintf(stderr, "[combined] sound %.4f s: game %d -> %d at %u Hz, a step of %.0f, %.0f eased\n",
+                            queued_seconds, last_slot, slot, rate, step[0], step[1]);
+                    } else {
+                        fprintf(stderr, "[combined] sound %.4f s: game %d's first buffer back over, "
+                            "a step of %.0f, %.0f eased\n", queued_seconds, slot, step[0], step[1]);
+                    }
+                }
+                seams_left = switched ? 1 : seams_left - 1;
+            }
+            last_slot = slot;
+            last[0] = samples[(pairs - 1) * 2];
+            last[1] = samples[(pairs - 1) * 2 + 1];
+            queued_seconds += (double)pairs / rate;
+        }
+    }
+
 #if COMBINED_WITH_MP1
     namespace mp1_names {
         void append_pictures(std::vector<uint8_t>& rom);
@@ -3518,13 +3632,19 @@ namespace {
         constexpr int FRAMES_AHEAD = 3, FRAMES_AT_ONCE = 4;
 
         // On from MP1's start of a board scene to its end (start, stop). MP1's own song playing (Bowser's) holds MP3's
-        // where it is, as MP1's board's gives way to it.
+        // where it is, as MP1's board's gives way to it, and the scene's end then starts MP3's over (held), as MP1's
+        // board starts its own over after it.
         std::atomic<bool> on{ false };
+        std::atomic<bool> held{ false };
         std::mutex mutex;
         std::vector<int16_t> made;   // MP3's samples made and not yet mixed, two channels as RDRAM holds them
         double read_at = 0;          // in made, in sample pairs, between two of them
         float level = 1, level_was = 1;
         int level_top = 0;           // MP1's music level's highest in the scene: the level its board's song plays at
+        // MP3's sound fades in and out over a few milliseconds, never cut: out before what is made runs out (MP1's song
+        // holding MP3's, the scene's end), in when more is made. Cut, MP3's music steps to silence and back, a pop.
+        constexpr double FADE_SECONDS = 0.01;
+        float fade = 0;
 
         void start() {
             std::lock_guard lock{ mutex };
@@ -3532,13 +3652,14 @@ namespace {
             read_at = 0;
             level = level_was = 1;
             level_top = 0;
+            fade = 1; // MP3's music going on as it was (sound_join eases the switch's step)
+            held = false;
             on = true;
         }
 
+        // What is made plays out to the switch back to MP3 (mix), fading at its end: MP3's own sound goes on from it.
         void stop() {
             on = false;
-            std::lock_guard lock{ mutex };
-            made.clear();
         }
 
         size_t frame_samples(uint8_t* rdram) {
@@ -3590,7 +3711,11 @@ namespace {
 
         // Before each of MP1's audio tasks (rdram MP1's), on the RSP's thread: MP3's frames made, enough to stay ahead.
         void feed(uint8_t* rdram) {
-            if (!on || (int16_t)MEM_H(0, mp1::SONG) >= 0) {
+            if (!on) {
+                return;
+            }
+            if ((int16_t)MEM_H(0, mp1::SONG) >= 0) {
+                held = true;
                 return;
             }
             uint8_t* mp3 = recomp::slots::parked_rdram(0);
@@ -3633,10 +3758,18 @@ namespace {
             }
         }
 
-        // Each buffer MP1 queues (ultramodern::slots::set_audio_mix): MP3's samples mixed in, from MP3's rate to MP1's,
-        // at MP1's music level, eased across the buffer.
+        // Each buffer queued (ultramodern::slots::set_audio_mix), MP1's under its scenes: MP3's samples mixed in, from
+        // MP3's rate to MP1's, at MP1's music level, eased across the buffer, and faded in and out (fade).
         void mix(int16_t* samples, size_t sample_count) {
-            if (!on) {
+            std::lock_guard lock{ mutex };
+            if (ultramodern::slots::active() != mp1::SLOT) {
+                // MP3's own sound back: what was made for MP1's is behind it.
+                made.clear();
+                read_at = 0;
+                fade = 0;
+                return;
+            }
+            if (!on && made.empty()) {
                 return;
             }
             const uint32_t to_rate = ultramodern::slots::audio_frequency();
@@ -3645,16 +3778,21 @@ namespace {
                 return;
             }
             const double step = (double)from_rate / to_rate;
-            std::lock_guard lock{ mutex };
+            const double fade_pairs = to_rate * FADE_SECONDS;
+            const float fade_step = (float)(1.0 / fade_pairs);
+            const float fade_was = fade;
             const size_t pairs = sample_count / 2, have = made.size() / 2;
-            size_t i = 0;
-            for (; i < pairs; i++) {
+            for (size_t i = 0; i < pairs; i++) {
                 const size_t at = (size_t)read_at;
-                if (at + 1 >= have) {
+                // Faded out before what is made runs out, and kept while out until more is.
+                const bool enough = at + 1 < have && (have - 1 - read_at) / step > fade_pairs;
+                fade = enough ? std::min(1.0f, fade + fade_step) : std::max(0.0f, fade - fade_step);
+                if (fade == 0 || at + 1 >= have) {
+                    fade = 0;
                     break;
                 }
                 const float frac = (float)(read_at - at);
-                const float gain = level_was + (level - level_was) * (float)i / pairs;
+                const float gain = (level_was + (level - level_was) * (float)i / pairs) * fade;
                 for (int c = 0; c < 2; c++) {
                     const float a = made[at * 2 + c], b = made[at * 2 + 2 + c];
                     const float v = samples[i * 2 + c] + (a + (b - a) * frac) * gain;
@@ -3666,6 +3804,15 @@ namespace {
             const size_t used = std::min((size_t)read_at, have);
             made.erase(made.begin(), made.begin() + used * 2);
             read_at -= used;
+            if (!on && fade == 0) {
+                // The scene over and its last faded out.
+                made.clear();
+                read_at = 0;
+            }
+            if (sound_join::tracing && (fade == 0) != (fade_was == 0)) {
+                fprintf(stderr, "[combined] sound %.4f s: MP3's music under MP1's fading %s (%s, %zu pairs made)\n",
+                    sound_join::queued_seconds, fade > 0 ? "in" : "out", on ? "on" : "off", made.size() / 2);
+            }
         }
     }
 
@@ -3689,7 +3836,6 @@ namespace {
         mp1_register_overlays();
         mp1_register_patches();
         recomp::rsp::set_callbacks({ .get_rsp_microcode = mp1_get_rsp_microcode });
-        ultramodern::slots::set_audio_mix(mp3_music::mix);
 
         std::vector<uint8_t> rom = combined_roms::read_guest_or_quit(combined_roms::MP1);
         mp1_guest_dirs::append_dirs(rom);
@@ -4265,8 +4411,17 @@ namespace {
 #endif
     }
 
+    // Each buffer any game queues: MP3's music mixed into MP1's under its scenes, then the switches' steps eased.
+    void audio_mix(int16_t* samples, size_t sample_count) {
+#if COMBINED_WITH_MP1
+        mp3_music::mix(samples, sample_count);
+#endif
+        sound_join::apply(samples, sample_count);
+    }
+
     const bool hooked = [] {
         ultramodern::slots::set_frame_hook(frame_hook);
+        ultramodern::slots::set_audio_mix(audio_mix);
         return true;
     }();
 
@@ -4846,7 +5001,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             minigame.id, ms_since(mark) / 1000, frames[mp1::SLOT] - mark_frame, to);
         records::take_out(rdram, 1);
         // MP3's music back in its own hands, and MP1's stopped where it parks (the scene's own song): MP1's next trip
-        // starts with none, not the rest of this one's.
+        // starts with none, not the rest of this one's. A scene that played its own song has MP3's board start its
+        // song over (0x4000), as MP1's board does after it.
+        if (mp3_music::on && mp3_music::held) minigame.outcome |= 0x4000;
         mp3_music::stop();
         mp1_music(rdram, mp1_func_80060198, 0);
     }
@@ -5476,7 +5633,8 @@ extern "C" void combined_mp2_opening(uint8_t* rdram, recomp_context* ctx) {
 // Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame, 0x800 where a roulette's result
 // was not 0 (ROULETTE_WON), a pot was planted (PEACH_PLANT) or Mario's castle's scene left Bowser at its top (CASTLE_TOP
 // after it), 0x1000 where Eternal Star's keeper or Peach's planting
-// was asked for the map (STAR_ES_MAP, PEACH_MAP), and 0x2000 with
+// was asked for the map (STAR_ES_MAP, PEACH_MAP), 0x4000 where it played a song of its own (mp3_music's held), and
+// 0x2000 with
 // the turn order the opening's dice picked (BOARD_INTRO: in bits 16 + 2n the MP3 player now n-th; mp1_goto_hook).
 extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 0;
