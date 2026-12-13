@@ -932,6 +932,18 @@ static Object* guest_toad(void) {
     return guest_mp1_board() ? guest_model(MP1_TOAD_MODEL) : NULL;
 }
 
+// MP1's Toad turned to the board camera and tilted back towards it, as MP1's boards make him (func_8004CDCC, before he
+// is put at his place, so from the board's origin: every Toad of a board the same), which shows his face and front
+// under the board's high camera; standing upright, only his cap showed. MP3's func_800ECC54_shared_board is the same
+// function (its own star's, MB1Ev_StarGuideIn), and MP3's board camera, as MP1's, stays where it is (the board scrolls
+// under it). Only an MP1 board's: MP2's Toad is left as MP2 starts him (guest_model).
+static void guest_toad_face(Object* toad) {
+    if (guest_mp1_board()) {
+        HuVecCopyXYZ(&toad->coords, 0.0f, 0.0f, 0.0f);
+        func_800ECC54_shared_board(toad);
+    }
+}
+
 RECOMP_PATCH void MB1_StarGuideCreate(s16 i) {
     Object* o;
     s32 toad;
@@ -952,6 +964,7 @@ RECOMP_PATCH void MB1_StarGuideCreate(s16 i) {
     o->flags |= 2;
     o->velocity.x = 10.0f;
     if (toad) {
+        guest_toad_face(o);
         D_8011FA98_ChillyWaters[i] = NULL;
     } else {
         HuVecCopyXYZ(&o->scale, 0.6f, 0.6f, 0.6f);
@@ -1017,6 +1030,7 @@ RECOMP_PATCH void MB1Ev_StarGuideIn(void) {
 
     if (toad != NULL) {
         MBModelDispOff(star);
+        guest_toad_face(toad);
         star_show_toad(toad, &space->coords, light);
         func_8000D044_main(light);
         D_8011FAB8_ChillyWaters = NULL;

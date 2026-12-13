@@ -178,7 +178,9 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   item's hook: MP1's Boo scene for the player who rang it, trace 49), or nothing on a board with no Boo
   (`MBItemNullExec`). The Star's place shows the board's own game's Toad where MP3's shows the Millennium Star
   (`MB1_StarGuideCreate`, `guest_toad`): MP2's 0x17 on an MP2 board, MP1's 0x3A on an MP1 board, each at its own
-  game's size and standing in place as in its game, where MP3's star bobs (MP2's in his own idle motion, below). The next Star's show after a purchase
+  game's size and standing in place as in its game, where MP3's star bobs (MP2's in his own idle motion, below). MP1's Toad is turned to the board camera and
+  tilted back towards it, as MP1's boards make him (`guest_toad_face`, MP3's `func_800ECC54_shared_board`, which is
+  MP1's `func_8004CDCC`), so his face shows under the high camera. The next Star's show after a purchase
   (`MB1Ev_StarGuideIn`, MP3's guide pointing at the Star's new place) has that Toad grow in at the new place, in the
   light MP3's star appears in. On an MP2 board Boo (`MB1_TeresaGuideCreate`) is MP2's 0x8, one model where MP3's is
   two, which its fades (`teresa_alpha`) allow for, and his event (`mp2_boo_event`, from `GuestBoo`) is MP3's menus and
