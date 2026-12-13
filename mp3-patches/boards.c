@@ -1892,10 +1892,10 @@ static void GuestShop(void) {
 
 static s32 star_fake_line; // the real Toad's "calling me a fake?" due, while a fake is out (HuAudFXPlay, his voice)
 static void fake_toad_event(s32 fake);
-static s32 mp1_star(void);
+static s32 mp1_star_scene(void);
 
-// The Star's Toad: MP1's own scene on an MP1 board (mp1_star); else Chilly's (MB1Ev_StarMasu), at the guest's Toad; MP2's
-// fake one's own (Multiplying Toads).
+// The Star's Toad: MP1's own scene on an MP1 board (mp1_star_scene); else Chilly's (MB1Ev_StarMasu), at the guest's
+// Toad; MP2's fake one's own (Multiplying Toads).
 static void GuestStar(void) {
     s32 fake = fake_toad_place();
 
@@ -1904,7 +1904,7 @@ static void GuestStar(void) {
         fake_toad_event(fake);
         return;
     }
-    if (mp1_star()) {
+    if (mp1_star_scene()) {
         return;
     }
     star_fake_line = fake >= 0;
@@ -9572,7 +9572,7 @@ void func_800FF7F0_shared_board(s32);
 // his "View map", which shows MP3's map and comes back to him, as MP1's does. A Star bought then goes on as Chilly's
 // (MB1Ev_StarMasu's after its own): its place marked used and the board's exit asked for MP3's show of the next star's.
 // 0 where it isn't the current star's place, not an MP1 board, or MP1 can't play it: MB1Ev_StarMasu then.
-static s32 mp1_star(void) {
+static s32 mp1_star_scene(void) {
     s32 cur = GwSystem.current_player_index;
     s32 stars;
     s32 played;

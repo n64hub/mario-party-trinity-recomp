@@ -172,7 +172,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 - **Paths.** `MERGE` and `SPLIT` become MP3 events (`GuestMerge`, `GuestFork`). A computer player's fork choice takes
   the shorter way to the star.
 - **Stars, Toads, Boos, bank, shop.** These use Chilly's routines at the guest's spaces, but for an MP1 board's Star,
-  which is MP1's own scene (`mp1_star`, A board's own scenes, below). Its second Boo is made by
+  which is MP1's own scene (`mp1_star_scene`, A board's own scenes, below). Its second Boo is made by
   `guest_boo2_create`. An MP1 board's Boos are MP1's own: passing its Boo place plays MP1's Boo (`GuestMp1Boo`, A board's
   own scenes, below), not MP3's (`guest_mp3_boo`), and MP3's Boo Bell rings MP1's Boo there (`GuestMp1BooBell`, the
   item's hook: MP1's Boo scene for the player who rang it, trace 49), or nothing on a board with no Boo
@@ -433,7 +433,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   DK's (0x48, 10 coins), Peach's detour (0x49, 20), Yoshi's island place (0x4F, 30), Wario's cannon (0x53, 20) and Luigi's (0x54, 20), each taking all the player has
   where that is fewer, and on Bowser's Magma Mountain his Roulette of Fate (0x5B), which takes coins or a Star as it
   stops. Toad's Star at the star's place, on every board but Eternal Star (its keepers, below) and Mario's Rainbow
-  Castle (its top's scene, below), is his own scene (overlay 0x44, `mp1_star`), as MP1's boards go there, on the star's
+  Castle (its top's scene, below), is his own scene (overlay 0x44, `mp1_star_scene`), as MP1's boards go there, on the star's
   wipe both ways: Toad close up before the board's backdrop (Yoshi's by the island he is on, Wario's by the plateau of
   the chain the player is on), the Star for 20 coins, its fanfare, and his View map, which shows MP3's map and comes
   back to him. A Star bought then goes on as MP3's: its place is marked used and the board leaves for MP3's show of the
