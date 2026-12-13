@@ -3493,8 +3493,8 @@ namespace {
     // own, over a few milliseconds: the step goes, the sound stays. The seam after that first buffer is eased the same
     // way: the buffer is one the game made before it was switched away, and its sound has gone on since (MP3's under
     // MP1's scenes, mp3_music) or started over, so the next, made now, steps again; leaving a scene, that step was
-    // the larger. COMBINED_AUDIO_TRACE prints each join, and
-    // mp3_music's fades, timed by the sound queued so far: the sound's own clock, which a recording of it keeps.
+    // the larger. COMBINED_AUDIO_TRACE prints each join, and mp3_music's fades, timed by the sound queued so far: the
+    // sound's own clock, which a recording of it keeps.
     namespace sound_join {
         constexpr double EASE_SECONDS = 0.01;
         const bool tracing = std::getenv("COMBINED_AUDIO_TRACE") != nullptr;
