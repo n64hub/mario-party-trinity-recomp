@@ -335,7 +335,7 @@ The minigame's end puts the entry back.
 | 0x2D 0x1B-0x20 | Speed Hockey | each character's car: a small posed body (head, torso, gloves, shoes) in their low model's textures | made at the ROM's load: Peach's car with MP3's Daisy's textures, Wario's with Waluigi's face, colours and cap |
 | 0x32 0x0C-0x11 | Shell Shocked | each character's shell, one colour ramp | made at the ROM's load for each slot: the slot's own shell with Mario's red ramp turned orange-yellow for Daisy, violet (bluer than Wario's purple) for Waluigi |
 | 0x0A 0x167, 0x16C-0x170 | Chance Time, Bowser's scenes (main's table at 0x800CCB84) | the status box: 112x38 at 8 bits a pixel, the box's frame with the character's face in a black square | made at the ROM's load (`portrait_with`): Luigi's box for Waluigi, Peach's for Daisy, with MP3's face from its own status box (dir 0x13 0x10D, 0x10E: 98x38, a frame of another shape) in place of theirs |
-| 0x42 0x06-0x0B | Sneak 'n' Snore (overlay 0x32's func_80106EA4 makes 0x42 6 + the character) | each character's player model, a light one of the full model's skeleton, textures and names | MP3's low models as they are (Waluigi's 8 0xA2, Daisy's 9 0x03): the stand-in's (Luigi's 29 joints under Peach's motions of 35) was drawn mangled, and the game crashed as FINISH came up |
+| 0x42 0x06-0x0B | Sneak 'n' Snore (overlay 0x32's func_80106EA4 makes 0x42 6 + the character) | each character's player model, a light one of the full model's skeleton, textures and names | MP3's low models as they are (Waluigi's 8 0xA2, Daisy's 9 0x03): the stand-in's (Luigi's 29 joints under Peach's motions of 35) was drawn mangled, and a game crashed at the close-up of a guest's win (#79) |
 | 0x42 0x00-0x05 | Sneak 'n' Snore (by character: the overlay's jump table at ROM 0x253A60) | each character's barrel: striped wood (texture 0) and a black emblem stamped on its lid (2), in the character's colour (Luigi's greens, Peach's crimson, Wario's purple) | made at the ROM's load: Luigi's with its greens a bluer violet than Wario's and the cap's L turned upside down (a Γ: the 5x5 of it at 9, 13 of texture 2, a Source's flips), for Waluigi; Peach's, its crimson gold under the crown, for Daisy. Named their own (W, D), as the six name their textures alike |
 
 Day at the Races' bubbles (`bubble_with`): a bubble's own colours are those of its top and bottom four rows. Its ring
@@ -380,6 +380,8 @@ Testing them (a frame dump with `COMBINED_CHARACTERS=6767,COMBINED_MP2=2`; stder
   the low byte at 0x800CD064, is 3). Keep the next byte (uiVisible) 0: a 1 there holds the round's end, and no
   minigame comes. Poking `GwPlayer[i].color` does nothing, as a landing has already copied it.
 - Shell Shocked (4-player): `COMBINED_MP2_MINIGAME=0x27`, the same pokes with all four words 0x01000000.
+- Sneak 'n' Snore (4-player): `COMBINED_MP2_MINIGAME=0x37` (overlay 0x32), the same pokes with all four words
+  0x01000000.
 - Bowl Over (1 vs 3): `COMBINED_MP2_MINIGAME=0x0F`, the same pokes with 0x01000000 for the first word and 0x02000000
   for the other three: the three pins are the stand-ins of players 1-3.
 - Day at the Races and Face Lift (Battle): `COMBINED_BOARD=mp2-western-land,COMBINED_BOARD_START=42,

@@ -1625,7 +1625,8 @@ namespace {
             // Sneak 'n' Snore's players: each its character's model of few polygons (dir 0x42, 6 + MP2's character,
             // func_8000C6FC), Mario's to DK's a light one of the full model's skeleton, textures and names; the guests'
             // MP3's low ones (Waluigi's 8 0xA2, Daisy's 9 3), as Speed Hockey's drivers. With the stand-in's (Luigi's,
-            // 29 joints, under Peach's motions of 35) a guest is drawn mangled, and the game crashed at FINISH.
+            // 29 joints, under Peach's motions of 35) a guest was drawn mangled, and a game
+            // crashed at the close-up of a guest's win (#79).
             { "Sneak 'n' Snore (players)", 0x42, { 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B },
                 { { From::Mp3, -1, 0x08, 0xA2 }, { From::Mp3, -1, 0x09, 0x03 } } },
             { "Sneak 'n' Snore (barrels)", 0x42, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05 },
