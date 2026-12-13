@@ -2741,13 +2741,14 @@ static void wl_camera_back(void) {
     HuPrcSleep(5);
 }
 
-// A model's jump to a place over some frames, an arc of some height.
+// A model's jump to a place over some frames, an arc of some height, facing where it jumps (MBVecDirGet(a, b): from a
+// to b).
 static void wl_jump(Object* o, Vec* to, s32 frames, f32 height) {
     Vec from;
     s32 k;
 
     HuVecCopy3F(&from, &o->coords);
-    MBVecDirGet(to, &from, &o->rot);
+    MBVecDirGet(&from, to, &o->rot);
     for (k = 1; k <= frames; k++) {
         f32 t = (f32)k / frames;
 
@@ -9241,6 +9242,7 @@ static void MrcTop(void) {
     Object* o = GwPlayer[cur].player_obj;
     s32 bowser = MRC_BOWSER;
     Vec from;
+    Vec ahead;
     Vec* foot = wl_space(MRC_LIFT);
     Vec* top = wl_space(MRC_SPOT);
     s32 k;
@@ -9253,6 +9255,10 @@ static void MrcTop(void) {
     wl_jump(o, foot, 12, 10.0f);
     HuPrcSleep(10);
     HuVecCopy3F(&from, &o->coords);
+    // Up the tower facing the stand, as MP1's rider does, level so they don't lean back.
+    HuVecCopy3F(&ahead, wl_space(MRC_STAND));
+    ahead.y = from.y;
+    MBVecDirGet(&from, &ahead, &o->rot);
     for (k = 1; k <= MRC_LIFT_FRAMES; k++) {
         f32 t = (f32)k / MRC_LIFT_FRAMES;
 
