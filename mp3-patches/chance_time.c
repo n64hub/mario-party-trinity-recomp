@@ -82,7 +82,8 @@ static s32 scene_wipe_type(s32 scene, s32 out, s32 bowser) {
         case 0x159: // Bowser's Magma Mountain's roulettes
         case 0x15A:
             return 1;
-        case 0x15E: // Eternal Star's star keeper
+        case 0x15E: // Eternal Star's star keeper, and every other MP1 board's Toad: the star both ways
+        case 0x144:
             return 2;
         case MP1_HAPPENING_ES:
             return 4;

@@ -380,6 +380,13 @@ namespace {
         // STAR_ES_MAP set (its own data, 0 as it loads), which MP3 shows and comes back from.
         constexpr int32_t HAPPENING_ES = 0x5C, BOWSER_ES = 0x5D, STAR_ES = 0x5E;
         constexpr gpr STAR_ES_MAP = addr(0x800F7DC8);
+        // Every other board's Star (ovl_44_UnknownStarPurchaseScene0): Toad close up before the board's backdrop, 20
+        // coins for a Star. Its View map leaves with STAR_MAP set (its own data, 0 as it loads). Yoshi's backdrop is the
+        // island Toad is on (YOSHI_ISLAND), Wario's the plateau of the chain the player is on (their cur_chain, CHAIN).
+        constexpr int32_t STAR = 0x44;
+        constexpr gpr STAR_MAP = addr(0x800F7500);
+        constexpr gpr YOSHI_ISLAND = addr(0x800ED15E);   // s16, GwCommon's boardWork[5]: 0 Toad on one island, 1 the other
+        constexpr int CHAIN = 0x0E;                      // s16, a player's cur_chain
         // Peach's Birthday Cake's Piranha Plants: a pot's planting (30 coins, or the See Map answer, which leaves with
         // PEACH_MAP set, its own data, 0 as it loads) and a planted pot's robbing (a Star to its owner). Both read the pot
         // from PEACH_POT and its owner from PEACH_POTS[pot] (-1 none), which planting sets to the one on the space.
@@ -5055,6 +5062,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             minigame.outcome |= 0x800;
         }
         if (minigame.id == mp1::STAR_ES && MEM_W(0, mp1::STAR_ES_MAP) != 0) minigame.outcome |= 0x1000;
+        if (minigame.id == mp1::STAR && MEM_W(0, mp1::STAR_MAP) != 0) minigame.outcome |= 0x1000;
         if ((minigame.id == mp1::BOWSER_MARIO || minigame.id == mp1::HAPPENING_MARIO) &&
             (int16_t)MEM_H(0, mp1::CASTLE_TOP) != 0) {
             minigame.outcome |= 0x800; // the castle's top turned round to Bowser
@@ -5164,6 +5172,11 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         }
         if (minigame.id == mp1::BOWSER_MARIO || minigame.id == mp1::HAPPENING_MARIO) {
             MEM_H(0, mp1::CASTLE_TOP) = (int16_t)(minigame.opponent & 1); // who is at the top: 1 Bowser, 0 Toad
+        }
+        if (minigame.id == mp1::STAR) {
+            // The chain the player is on (opponent's low byte) and Toad's island (bit 8), for its backdrop.
+            MEM_H(mp1::CHAIN, mp1::PLAYERS + minigame.player * mp1::PLAYER_SIZE) = (int16_t)(minigame.opponent & 0xFF);
+            MEM_H(0, mp1::YOSHI_ISLAND) = (int16_t)((minigame.opponent >> 8) & 1);
         }
         if (minigame.id == mp1::ROULETTE_COURSE || minigame.id == mp1::ROULETTE_FORK) {
             MEM_H(0, mp1::ROULETTE_AT) = (int16_t)minigame.opponent;
@@ -5732,14 +5745,15 @@ extern "C" void combined_mp2_opening(uint8_t* rdram, recomp_context* ctx) {
 // combined_mp1_scene(scene, player, changes, turns): scene MP1's overlay (mp1::CHANCE_TIME, BOWSER_SPACE, BOO, KOOPA,
 // BOWSER, KOOPA_START, BOWSER_DK, BOWSER_PEACH, BOWSER_YOSHI, BOWSER_WARIO, BOWSER_LUIGI, BOWSER_MAGMA, BOWSER_MARIO,
 // ROULETTE_COURSE, ROULETTE_FORK, HAPPENING_ES, BOWSER_ES, STAR_ES, BOARD_INTRO, PEACH_PLANT, PEACH_STEAL,
-// HAPPENING_MARIO), player the one on the space, turns the turn << 8 | the party's turns, with the start's passes << 16
-// (KOOPA_START's count; for a roulette, its fork, ROULETTE_AT; for Peach's plants, the pot | its owner + 1 << 4; for
-// Mario's castle's top and its happening, CASTLE_TOP before it). 0 if
+// HAPPENING_MARIO, STAR), player the one on the space, turns the turn << 8 | the party's turns, with the start's passes
+// << 16 (KOOPA_START's count; for a roulette, its fork, ROULETTE_AT; for Peach's plants, the pot | its owner + 1 << 4;
+// for Mario's castle's top and its happening, CASTLE_TOP before it; for STAR, the player's chain | Toad's island << 8).
+// 0 if
 // it was not played (no MP1, or not on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance
 // Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame, 0x800 where a roulette's result
 // was not 0 (ROULETTE_WON), a pot was planted (PEACH_PLANT) or Mario's castle's scene left Bowser at its top (CASTLE_TOP
-// after it), 0x1000 where Eternal Star's keeper or Peach's planting
-// was asked for the map (STAR_ES_MAP, PEACH_MAP), 0x4000 where it played a song of its own (mp3_music's held), and
+// after it), 0x1000 where Toad, Eternal Star's keeper or Peach's planting
+// was asked for the map (STAR_MAP, STAR_ES_MAP, PEACH_MAP), 0x4000 where it played a song of its own (mp3_music's held), and
 // 0x2000 with
 // the turn order the opening's dice picked (BOARD_INTRO: in bits 16 + 2n the MP3 player now n-th; mp1_goto_hook).
 extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
@@ -5756,6 +5770,7 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
         overlay == mp1::ROULETTE_COURSE ? "MP1's course roulette" :
         overlay == mp1::ROULETTE_FORK ? "MP1's shortcut roulette" : overlay == mp1::BOWSER_ES ? "MP1's Bowser's visit" :
         overlay == mp1::HAPPENING_ES || overlay == mp1::HAPPENING_MARIO ? "MP1's happening" : overlay == mp1::STAR_ES ? "MP1's star keeper" :
+        overlay == mp1::STAR ? "MP1's Star" :
         overlay == mp1::BOARD_INTRO ? "MP1's opening" : overlay == mp1::PEACH_PLANT ? "MP1's planting" :
         overlay == mp1::PEACH_STEAL ? "MP1's Piranha Plant" : nullptr;
     if (board < 0 || name == nullptr) {

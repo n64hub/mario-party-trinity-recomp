@@ -171,13 +171,16 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   out: a wipe out starts from an open screen, and showed the board without its players at full brightness first.
 - **Paths.** `MERGE` and `SPLIT` become MP3 events (`GuestMerge`, `GuestFork`). A computer player's fork choice takes
   the shorter way to the star.
-- **Stars, Toads, Boos, bank, shop.** These use Chilly's routines at the guest's spaces. Its second Boo is made by
+- **Stars, Toads, Boos, bank, shop.** These use Chilly's routines at the guest's spaces, but for an MP1 board's Star,
+  which is MP1's own scene (`mp1_star_scene`, A board's own scenes, below). Its second Boo is made by
   `guest_boo2_create`. An MP1 board's Boos are MP1's own: passing its Boo place plays MP1's Boo (`GuestMp1Boo`, A board's
   own scenes, below), not MP3's (`guest_mp3_boo`), and MP3's Boo Bell rings MP1's Boo there (`GuestMp1BooBell`, the
   item's hook: MP1's Boo scene for the player who rang it, trace 49), or nothing on a board with no Boo
   (`MBItemNullExec`). The Star's place shows the board's own game's Toad where MP3's shows the Millennium Star
   (`MB1_StarGuideCreate`, `guest_toad`): MP2's 0x17 on an MP2 board, MP1's 0x3A on an MP1 board, each at its own
-  game's size and standing in place as in its game, where MP3's star bobs (MP2's in his own idle motion, below). The next Star's show after a purchase
+  game's size and standing in place as in its game, where MP3's star bobs (MP2's in his own idle motion, below). MP1's Toad is turned to the board camera and
+  tilted back towards it, as MP1's boards make him (`guest_toad_face`, MP3's `func_800ECC54_shared_board`, which is
+  MP1's `func_8004CDCC`), so his face shows under the high camera. The next Star's show after a purchase
   (`MB1Ev_StarGuideIn`, MP3's guide pointing at the Star's new place) has that Toad grow in at the new place, in the
   light MP3's star appears in. On an MP2 board Boo (`MB1_TeresaGuideCreate`) is MP2's 0x8, one model where MP3's is
   two, which its fades (`teresa_alpha`) allow for, and his event (`mp2_boo_event`, from `GuestBoo`) is MP3's menus and
@@ -343,8 +346,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
     0xED in turn, one for each rock;
   - Eternal Star: 0x47, the smoke a warp (and Bowser's send) leaves and arrives in, and at a ? space; 0x4D, Bowser's
     laugh before he sends the player off.
-  MP1's star show (0x6D, 0x44 and Toad's 0x465) is MP3's own here, and Eternal Star's Baby Bowser announcement (0xF0)
-  isn't rebuilt, so none of those is merged; nor are the space sounds Eternal Star's overlay plays by a space's type as
+  MP1's star show (0x6D, 0x44 and Toad's 0x465) plays in MP1's own Star scene (overlay 0x44, below), not on the board,
+  and Eternal Star's Baby Bowser announcement (0xF0) isn't rebuilt, so none of those is merged; nor are the space sounds Eternal Star's overlay plays by a space's type as
   it moves a player over spaces (0x2F to 0x61, at 0x800F9CEC and 0x800F9F40), no event's. Peach's
   Birthday Cake's and Yoshi's Tropical Island's overlays play only the Koopa's 0x432 and the star show's. MP1's own scenes (its Koopa, Boo and Bowser, a door switch paid for)
   play in MP1, with its sounds.
@@ -429,8 +432,14 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   Koopa portrait. Without MP1 there to play the scene he gives 10 on the board. Bowser's visit is his scene of the board:
   DK's (0x48, 10 coins), Peach's detour (0x49, 20), Yoshi's island place (0x4F, 30), Wario's cannon (0x53, 20) and Luigi's (0x54, 20), each taking all the player has
   where that is fewer, and on Bowser's Magma Mountain his Roulette of Fate (0x5B), which takes coins or a Star as it
-  stops. Traced: 47 Koopa (the passes, the player, what the scene returned, 0 on the board), 48 a Bowser
-  visit (the space, the player, the scene << 12 | what it returned).
+  stops. Toad's Star at the star's place, on every board but Eternal Star (its keepers, below) and Mario's Rainbow
+  Castle (its top's scene, below), is his own scene (overlay 0x44, `mp1_star_scene`), as MP1's boards go there, on the star's
+  wipe both ways: Toad close up before the board's backdrop (Yoshi's by the island he is on, Wario's by the plateau of
+  the chain the player is on), the Star for 20 coins, its fanfare, and his View map, which shows MP3's map and comes
+  back to him. A Star bought then goes on as MP3's: its place is marked used and the board leaves for MP3's show of the
+  next Star's place. Where MP1 can't play it, the Star is MP3's (`MB1Ev_StarMasu`) with MP1's lines (below). Traced:
+  47 Koopa (the passes, the player, what the scene returned, 0 on the board), 48 a Bowser visit or Toad's Star (the
+  space, the player, the scene << 12 | what it returned).
 - **Bowser's Multiplying Toads** (the Bowser space roulette's outcome 5) does what it does in MP2, on the board as it
   plays (`multiply_toads`): the Stars' order is shuffled, the Star at its first place and a fake Toad at its last
   (Baby Bowser's, always another place), each on a Star space with a mark on the map, and Bowser says there are now
@@ -455,8 +464,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   the sale. Traced (35: the shop, 1 the Koopa or 2 Baby Bowser, the coins). Their voices are MP2's too: `HuAudFXPlay`
   plays MP2's effect for MP3's as the character speaks (`guest_voices`: Toad's 0x120, the Koopas' 0xE6, Boo's 0xEB),
   and the rest of the event's sounds (coins, the Star's fanfare) stay MP3's. A line MP3 has and MP2 hasn't stays MP3's, as do the
-  ones MP3's routine draws itself (the duel's opponent, wager and winner). On an MP1 board, Toad's at the Star are
-  MP1's too (`mp1_star_lines`); MP1's windows have no portraits and its sounds aren't MP3's to play, so he has MP3's
+  ones MP3's routine draws itself (the duel's opponent, wager and winner). On an MP1 board where MP1 can't play its
+  Star's scene, Toad's at the Star are MP1's too (`mp1_star_lines`); MP1's windows have no portraits and its sounds aren't MP3's to play, so he has MP3's
   Toad's portrait (`line_speaker`, CHARACTER_IMAGES' 3, for the Millennium Star's 0x16) and voice (0x298, MP3's shop
   Toad's welcome, for the Star's 0x159).
 - **Forks.** `guest_choose(left, right)` is MP3's fork choice between two paths, returning the one taken, for a
@@ -942,7 +951,7 @@ Magma Mountain's, and Bowser's visit from `COMBINED_BOARD_START=130` on DK's,
 isn't on at the start), `COMBINED_BOARD_START=94` on Wario's (Bowser's cannon), `COMBINED_BOARD_START=96` on Luigi's and `COMBINED_BOARD_START=50` with `COMBINED_BOARD_HAPPEN=1` on Mario's (the swap leaves Bowser at the top). A test gives the CPU players a Boo Bell by
 writing 11 (MP3's Boo Bell) into their first item slot once the board is up (`GwPlayer[i]` at 0x800D1108 + i * 0x38,
 its items at 0x18). A plan waits for
-MP1's scene by its overlay at 0x800F09F4 (0x01 Chance Time, 0x46 the Bowser space, 0x65 Boo, 0x60 Koopa, 0x45 Bowser,
+MP1's scene by its overlay at 0x800F09F4 (0x44 Toad's Star, 0x01 Chance Time, 0x46 the Bowser space, 0x65 Boo, 0x60 Koopa, 0x45 Bowser,
 0x5F Koopa at the start, 0x48, 0x49, 0x4F, 0x53, 0x54, 0x5B and 0x57 Bowser's visits on DK's, Peach's, Yoshi's, Wario's, Luigi's,
 Magma Mountain's and Mario's boards, 0x59 and 0x5A Magma Mountain's roulettes, 0x62 the party's opening; MP2's opening is 0x55 and its Chance Time 0x34, at MP2's 0x800FA63C);
 Bowser's minigame stops at its explanation (0x6F) for Start twice, and MP1's Chance Time blocks, as MP2's, are hit by
