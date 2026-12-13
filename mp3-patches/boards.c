@@ -1049,6 +1049,10 @@ RECOMP_PATCH void MB1_StarGuideCreate(s16 i) {
     o->flags |= 2;
     o->velocity.x = 10.0f;
     if (toad) {
+        // On the ground, as MP2's Toad stands (MP2's func_80105C50 leaves his height over the place, MP3's velocity.x,
+        // at 0): MP3's star floats 10 over its place, and Toad held there, tilted to the camera, stood behind his pad
+        // (issue 82).
+        o->velocity.x = 0.0f;
         guest_toad_face(o);
         D_8011FA98_ChillyWaters[i] = NULL;
     } else {
