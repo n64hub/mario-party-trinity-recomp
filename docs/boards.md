@@ -755,9 +755,8 @@ board ends at the castle's top (space 60), its one Star's place, where Toad or B
   and 4). With Toad there, the Star is MP3's star event (20 coins); with Bowser, it is his visit, MP1's own scene 0x57
   (40 coins, all the player has where that is fewer). Either way Toad and Bowser then trade places, and Lakitu carries
   the player down to the start (space 58), where the walk goes on. A Star bought asks for MP3's next-star show (the
-  board's exit, held in `D_80105664_shared_board` and `D_800D530C_main`): `MrcTop` holds it until Lakitu has set the
-  player down, so the show plays after the ride, its board reloaded (setup's trace 13 twice), and points at the top
-  again, Bowser there now. MP1 shows no such show: its one star place never moves.
+  board's exit, `D_80105664_shared_board` and `D_800D530C_main`), which `MrcTop` drops, as MP1 shows no such show: its
+  one star place never moves, so the show would only point at the top again, Bowser there now.
   Lakitu's ride (`mrc_ride_down`) closes and opens as MP1's does (its fade type 1, 8 frames): an iris through MP1's
   circle, its data 0/44, drawn by MP3's shape wipe as the parade's Bowser face is (`guest_wipe`), not MP3's stripes.
 - **The swap** (`mrc_happening`): on a ? space, Toad and Bowser trade places in MP1's own scene 0x56, played in MP1

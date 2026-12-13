@@ -9073,7 +9073,8 @@ static void horror_land_setup(GuestBoard* g) {
 
 // The board's exit MP3's star event asks for when a Star is bought, for the next star's show (the board's event 4):
 // func_800EDA58_shared_board's 8 in D_80105664_shared_board (func_800FF7C4_shared_board's), and func_800FF7F0's
-// D_800D530C_main. The board's watcher (func_800F93A4_shared_board) leaves at the next frame where either is set.
+// D_800D530C_main. The board's watcher (func_800F93A4_shared_board) leaves at the next frame where either is set;
+// MrcTop clears both, as MP1 has no such show.
 extern u16 D_800D530C_main;
 extern s16 D_80105664_shared_board;
 
@@ -9277,21 +9278,15 @@ static void MrcTop(void) {
         mrc_swap(0);
         mrc_ride_down();
     } else {
-        u16 leave;
-        s16 next;
-
         GuestStar();
-        // A Star bought asks for the board's exit, which would end this event here, the player still at the top (its
-        // path's last space, with nothing after it). It waits for the swap and the ride down, as MP1's does (its
-        // top's scene, then 800F7774 back on the board), and the show follows from the start.
-        leave = D_800D530C_main;
-        next = D_80105664_shared_board;
+        // A Star bought asks for the board's exit to MP3's next-star show, which would end this event here, the player
+        // still at the top. MP1 has no such show (its one star place never moves: the Star is at the top again, with
+        // Bowser there now), so the exit is dropped: the swap and Lakitu's ride down play, and the walk goes on from
+        // the start, as after Bowser's visit and as in MP1 (its top's scene, then 800F7774 back on the board).
         D_800D530C_main = 0;
         D_80105664_shared_board = -1;
         mrc_swap(1);
         mrc_ride_down();
-        D_800D530C_main = leave;
-        D_80105664_shared_board = next;
     }
     combined_board_trace(75, MBMasuCurGet(), MRC_BOWSER, GwPlayer[cur].coin);
 }
