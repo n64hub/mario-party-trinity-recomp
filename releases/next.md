@@ -1,0 +1,1 @@
+- Mario Party's Bumper Ball Maze minigames no longer crash on their instructions screen when player 2, 3 or 4 plays one as anyone but Mario: the demo's ball found no texture for its character (Mario Party Recompiled v0.2.86's fix, [#60](https://github.com/n64hub/mario-party-trinity-recomp/issues/60)).
