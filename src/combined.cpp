@@ -177,6 +177,7 @@ namespace {
         constexpr int OMOVLHIS_SIZE = 0x08;
         constexpr gpr PLAYERS = addr(0x800D1108);        // GwPlayer[4]
         constexpr int PLAYER_SIZE = 0x38;
+        constexpr gpr ROULETTE_LIST = addr(0x80102C08);  // s8[5], the roulette's entries (mp3-patches/roulette.c's picks)
         constexpr int CPU_DIFFICULTY = 0x01, PORT = 0x02, CHR = 0x03, STAT = 0x04; // STAT bit 0: the computer plays
         constexpr int GAME_COIN = 0x06, BONUS_COIN = 0x08, COIN = 0x0A, STAR = 0x0E;
         constexpr int GAME_PRIZE = 0x28, COIN_PRIZE = 0x2A; // s16: the Minigame Star's coins, the Coin Star's most held
@@ -4571,14 +4572,24 @@ extern "C" void combined_roulette_test(uint8_t* rdram, recomp_context* ctx) {
 
 // combined_roulette_landed(game, id): the minigame it landed on, its game (2 MP2, 1 MP1) and ID, or 0 for MP3's.
 extern "C" void combined_roulette_landed(uint8_t* rdram, recomp_context* ctx) {
-    (void)rdram;
     landed_game = (int32_t)ctx->r4;
     landed = landed_game != 0 ? (int32_t)ctx->r5 : 0;
+    // The roulette's five entries, as roulette.c's picks: an MP3 ID, -(ID + 0x49) for MP1's (Memory Match's 0 as 1),
+    // -(ID + 1) for MP2's. A run's log shows what each roulette held, not only where it stopped.
+    std::string entries;
+    for (int i = 0; i < 5; i++) {
+        const int pick = (int8_t)MEM_B(i, mp3::ROULETTE_LIST);
+        const int game = pick >= 0 ? 3 : -pick > 0x49 ? 1 : 2;
+        const int id = game == 3 ? pick : game == 2 ? -pick - 1 : -pick - 0x49 == 1 ? 0 : -pick - 0x49;
+        char entry[16];
+        snprintf(entry, sizeof entry, "%sMP%d 0x%02X", i == 0 ? "" : ", ", game, id);
+        entries += entry;
+    }
     if (landed != 0) {
-        fprintf(stderr, "[combined] %.3f s: the roulette landed on MP%d's minigame 0x%02X\n", seconds(), landed_game,
-            landed);
+        fprintf(stderr, "[combined] %.3f s: the roulette landed on MP%d's minigame 0x%02X (of %s)\n", seconds(),
+            landed_game, landed, entries.c_str());
     } else {
-        fprintf(stderr, "[combined] %.3f s: the roulette landed on one of MP3's\n", seconds());
+        fprintf(stderr, "[combined] %.3f s: the roulette landed on one of MP3's (of %s)\n", seconds(), entries.c_str());
     }
 }
 

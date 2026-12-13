@@ -1,0 +1,1 @@
+- A computer player's Item minigame is never one of Mario Party's Bumper Ball Mazes, which have no computer play: the computer stood at the start until the time ran out ([#68](https://github.com/n64hub/mario-party-trinity-recomp/issues/68)).
