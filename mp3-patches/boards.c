@@ -1009,6 +1009,18 @@ static Object* guest_toad(void) {
     return guest_mp1_board() ? guest_model(MP1_TOAD_MODEL) : NULL;
 }
 
+// MP2's Toad (and Baby Bowser, baby_bowser_stand) turned to the board camera and tilted back towards it, as MP2's boards
+// make them (func_80056754, before he is put at his place, so from the board's origin: every one of a board the same;
+// Western Land's func_80105C50 for the Star's Toad, func_80105DDC for Baby Bowser or the fake Toad), which shows his
+// face and front under the board's high camera; standing upright, his cap hid his face and he looked squashed (issue
+// 81). MP3's func_800ECC54_shared_board is the same function (its own star's, MB1Ev_StarGuideIn).
+static void guest_toad_face(Object* toad) {
+    if (guest_mp2_board()) {
+        HuVecCopyXYZ(&toad->coords, 0.0f, 0.0f, 0.0f);
+        func_800ECC54_shared_board(toad);
+    }
+}
+
 RECOMP_PATCH void MB1_StarGuideCreate(s16 i) {
     Object* o;
     s32 toad;
@@ -1029,6 +1041,7 @@ RECOMP_PATCH void MB1_StarGuideCreate(s16 i) {
     o->flags |= 2;
     o->velocity.x = 10.0f;
     if (toad) {
+        guest_toad_face(o);
         D_8011FA98_ChillyWaters[i] = NULL;
     } else {
         HuVecCopyXYZ(&o->scale, 0.6f, 0.6f, 0.6f);
@@ -1094,6 +1107,7 @@ RECOMP_PATCH void MB1Ev_StarGuideIn(void) {
 
     if (toad != NULL) {
         MBModelDispOff(star);
+        guest_toad_face(toad);
         star_show_toad(toad, &space->coords, light);
         func_8000D044_main(light);
         D_8011FAB8_ChillyWaters = NULL;
@@ -1310,6 +1324,7 @@ static void baby_bowser_stand(void) {
         return;
     }
     o->flags |= 2;
+    guest_toad_face(o);
     HuVecCopy3F(&o->coords, &MBMasuGet(D_8011D37C_ChillyWaters[at])->coords);
     baby_bowser = o;
     combined_board_trace(36, at, D_8011D37C_ChillyWaters[at], 1);
