@@ -1009,13 +1009,15 @@ static Object* guest_toad(void) {
     return guest_mp1_board() ? guest_model(MP1_TOAD_MODEL) : NULL;
 }
 
-// MP2's Toad (and Baby Bowser, baby_bowser_stand) turned to the board camera and tilted back towards it, as MP2's boards
-// make them (func_80056754, before he is put at his place, so from the board's origin: every one of a board the same;
-// Western Land's func_80105C50 for the Star's Toad, func_80105DDC for Baby Bowser or the fake Toad), which shows his
-// face and front under the board's high camera; standing upright, his cap hid his face and he looked squashed (issue
-// 81). MP3's func_800ECC54_shared_board is the same function (its own star's, MB1Ev_StarGuideIn).
+// MP1's and MP2's Toad turned to the board camera and tilted back towards it, as their boards make him (MP1's
+// func_8004CDCC, MP2's func_80056754, before he is put at his place, so from the board's origin: every Toad of a board
+// the same; on MP2's boards Baby Bowser and the fake Toad too, baby_bowser_stand: Western Land's func_80105C50 for the
+// Star's Toad, func_80105DDC for Baby Bowser or the fake Toad), which shows his face and front under the board's high
+// camera; standing upright, only his cap showed and MP2's looked squashed (issue 81). MP3's func_800ECC54_shared_board
+// is the same function (its own star's, MB1Ev_StarGuideIn), and MP3's board camera, as MP1's and MP2's, stays where it
+// is (the board scrolls under it).
 static void guest_toad_face(Object* toad) {
-    if (guest_mp2_board()) {
+    if (guest_mp1_board() || guest_mp2_board()) {
         HuVecCopyXYZ(&toad->coords, 0.0f, 0.0f, 0.0f);
         func_800ECC54_shared_board(toad);
     }
@@ -1970,14 +1972,19 @@ static void GuestShop(void) {
 
 static s32 star_fake_line; // the real Toad's "calling me a fake?" due, while a fake is out (HuAudFXPlay, his voice)
 static void fake_toad_event(s32 fake);
+static s32 mp1_star_scene(void);
 
-// The Star's Toad: Chilly's (MB1Ev_StarMasu), at the guest's Toad; MP2's fake one's own (Multiplying Toads).
+// The Star's Toad: MP1's own scene on an MP1 board (mp1_star_scene); else Chilly's (MB1Ev_StarMasu), at the guest's
+// Toad; MP2's fake one's own (Multiplying Toads).
 static void GuestStar(void) {
     s32 fake = fake_toad_place();
 
     if (fake >= 0 && MBMasuCurGet() == mb1ev_StarMasu[fake] &&
         fake != GwSystem.star_spawn_indices[GwSystem.current_star_spawn]) {
         fake_toad_event(fake);
+        return;
+    }
+    if (mp1_star_scene()) {
         return;
     }
     star_fake_line = fake >= 0;
@@ -9624,7 +9631,68 @@ static void mario_castle_setup(GuestBoard* g) {
 #define MP1_SCENE_HAPPENING_ES 0x5C
 #define MP1_SCENE_BOWSER_ES 0x5D
 #define MP1_SCENE_STAR_ES 0x5E
-#define MP1_STAR_MAP 0x1000 // combined_mp1_scene's: the keeper was asked for the map
+#define MP1_STAR_MAP 0x1000 // combined_mp1_scene's: Toad or the keeper was asked for the map
+#define MP1_SCENE_STAR 0x44  // every other MP1 board's Star: Toad's own scene (MP1's func_800587EC(0x44, 0, 2))
+
+// The lamp's ride to the star (MB1Ev_ItemMajinLampStar's flag) and its tune, which MB1Ev_StarMasu ends after its Star.
+extern s8 D_800A12D0_main;
+extern s16 D_800C9930_main;
+void func_800039A4_main(s16, s16);
+s16 func_80003310_main(s16);
+void func_8004A670_main(s32);
+void func_8004A72C_main(s32);
+void func_8004A950_main(void);
+s16 MB1Ev_StarCheck(s16 space);
+s32 func_800EDA58_shared_board(void);
+void func_800FF7F0_shared_board(s32);
+
+// The Star's Toad on an MP1 board (GuestStar), Eternal Star's keepers aside: MP1's own scene (0x44), played in MP1 as
+// its boards go there, the board closing on the star: Toad close up before the board's own backdrop (on Yoshi's, the
+// island he is on; on Wario's, the plateau, by the chain the player is on), his 20 coins for a Star, its fanfare, and
+// his "View map", which shows MP3's map and comes back to him, as MP1's does. A Star bought then goes on as Chilly's
+// (MB1Ev_StarMasu's after its own): its place marked used and the board's exit asked for MP3's show of the next star's.
+// 0 where it isn't the current star's place, not an MP1 board, or MP1 can't play it: MB1Ev_StarMasu then.
+static s32 mp1_star_scene(void) {
+    s32 cur = GwSystem.current_player_index;
+    s32 stars;
+    s32 played;
+    s32 lamp = D_800A12D0_main;
+
+    if (cur >= 4 || !guest_mp1_board() || MB1Ev_StarCheck(MBMasuCurGet()) != 1) {
+        return 0;
+    }
+    stars = GwPlayer[cur].star;
+    while (1) {
+        // The chain (MP1's player's cur_chain, as the paths are its chains) and the island (MP1's boardWork[5]).
+        played = combined_mp1_play_passes(MP1_SCENE_STAR, cur, (GwPlayer[cur].clink & 0xFF) | YTI_STAR << 8);
+        if (!(played & MP1_STAR_MAP)) {
+            break;
+        }
+        scene_map();
+    }
+    combined_board_trace(48, MBMasuCurGet(), cur, (MP1_SCENE_STAR << 12) | played);
+    if (!played) {
+        return 0;
+    }
+    if (GwPlayer[cur].star > stars) {
+        if (lamp) {
+            func_8004A950_main();
+            func_800039A4_main(D_800C9930_main, 0x3C);
+            D_800C9930_main = -1;
+        } else {
+            HuAudSeqFadeOut(0x5A);
+        }
+        func_800EDA58_shared_board();
+        func_800FF7F0_shared_board(2);
+    } else if (lamp) {
+        func_800039A4_main(D_800C9930_main, 0x3C);
+        func_80003310_main(D_800CE198_main);
+        func_8004A670_main(0);
+        func_8004A72C_main(0x5A);
+        D_800C9930_main = -1;
+    }
+    return 1;
+}
 
 // Each Star's space and its keeper's (MP1's D_800F8BD0, D_800F8BE0).
 static const s16 es_star[ES_STARS] = { 0x55, 0x54, 0x53, 0x52, 0x51, 0x50, 0x4F };
