@@ -1533,6 +1533,8 @@ namespace {
         // `to` degrees (`from` below 0 for a span over red) are made hue `hue`, their saturation and value times
         // these. Greys (saturation under 0.2) stay.
         struct Hue { int texture, from, to, hue; float saturation, value; };
+        // Made: the `texture`th texture's pixels from (x, y), w by h, turned upside down.
+        struct Flip { int texture, x, y, w, h; };
         struct Source {
             From from;
             int character;              // Character, Bubble, Made, Recoloured, Car: whose of the six
@@ -1542,6 +1544,7 @@ namespace {
             // Made: the last letter of its textures' and their palettes' names (STRG), if not 0. MP2 keeps one
             // texture of a name: of the models loaded together, one's is drawn for all that name it.
             char own_name = 0;
+            std::span<const Flip> flips{};
         };
         struct Set {
             const char* minigames;
@@ -1588,6 +1591,15 @@ namespace {
         constexpr Hue DAISY_PIN_HUES[] = { { 0, -40, 5, 40, 1.3f, 1.0f }, { -1, 42, 70, 20, 1.1f, 0.9f } };
         constexpr Hue WALUIGI_PLAYER_PIN_HUES[] = { { -1, 90, 150, 275, 1.0f, 0.9f } };
         constexpr Hue DAISY_PLAYER_PIN_HUES[] = { { -1, -40, 5, 40, 1.3f, 1.0f } };
+        // Sneak 'n' Snore's barrels (dir 0x42, 0-5 by character): textures 0, wood with stripes of the character's
+        // colour, and 2, the stamp on its lid (a black emblem outlined in red) over the same. Luigi's stripes are
+        // greens (64-95), Peach's crimson (347-351), Wario's purple (283-291), Mario's red, DK's brown: Waluigi's
+        // are Luigi's of a bluer violet, his cap's L upside down (a Γ, his: the L's 5 by 5 at 9, 13), Daisy's
+        // Peach's in gold, under her own crown. The six name their textures alike (MP2 draws one of a name), so the
+        // guests' are named their own.
+        constexpr Hue WALUIGI_BARREL_HUES[] = { { 0, 60, 130, 262, 1.3f, 1.05f }, { 2, 60, 130, 262, 1.3f, 1.05f } };
+        constexpr Hue DAISY_BARREL_HUES[] = { { 0, 330, 356, 42, 1.05f, 1.0f }, { 2, 330, 356, 42, 1.05f, 1.0f } };
+        constexpr Flip WALUIGI_BARREL_FLIPS[] = { { 2, 9, 13, 5, 5 } };
         Set sets[] = {
             { "Move to the Music, Toad Bandstand, Handcar Havoc (heads)", 0x2A, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
                 { WALUIGI_HEAD, DAISY_HEAD } },
@@ -1610,6 +1622,16 @@ namespace {
             // Each character's car: Wario's with Waluigi's low model's face and colours, Peach's with Daisy's.
             { "Speed Hockey (cars)", 0x2D, { 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20 },
                 { { From::Car, 4, 8, 0xA2 }, { From::Car, 2, 9, 0x03 } } },
+            // Sneak 'n' Snore's players: each its character's model of few polygons (dir 0x42, 6 + MP2's character,
+            // func_8000C6FC), Mario's to DK's a light one of the full model's skeleton, textures and names; the guests'
+            // MP3's low ones (Waluigi's 8 0xA2, Daisy's 9 3), as Speed Hockey's drivers. With the stand-in's (Luigi's,
+            // 29 joints, under Peach's motions of 35) a guest was drawn mangled, and a game
+            // crashed at the close-up of a guest's win (#79).
+            { "Sneak 'n' Snore (players)", 0x42, { 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B },
+                { { From::Mp3, -1, 0x08, 0xA2 }, { From::Mp3, -1, 0x09, 0x03 } } },
+            { "Sneak 'n' Snore (barrels)", 0x42, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05 },
+                { { From::Made, 1, 0, 0, {}, WALUIGI_BARREL_HUES, 'W', WALUIGI_BARREL_FLIPS },
+                  { From::Made, 2, 0, 0, {}, DAISY_BARREL_HUES, 'D' } } },
             // The status boxes of MP2's scenes (Chance Time's): each a picture of the box with the character's face
             // in it (main's table at 0x800CCB84). MP3's (dir 0x13, 0x107-0x10E by MP3's character) have the same
             // faces in a box of another shape, so theirs are MP2's box (Luigi's, Peach's) with MP3's face.
@@ -2065,7 +2087,9 @@ namespace {
         }
 
         // `form`'s textures' and palettes' names (a BMP1's and a PAL1's first halfword, an index into STRG: u16 count,
-        // a length byte each, the strings) ending in `last`, as long as they were. False if a name is not there.
+        // a length byte each, the strings) ending in `last`, as long as they were; or, where that would make two of
+        // them alike (Sneak 'n' Snore's barrel's palettes m162_01, m162_06, m162_0b, each then m162_0W, and MP2 drew
+        // the stamp in the stripes' palette), starting with it. False if a name is not there.
         bool own_names(std::vector<uint8_t>& form, char last) {
             if (form.size() < 12 || memcmp(form.data(), "FORM", 4) != 0) {
                 return false;
@@ -2090,6 +2114,7 @@ namespace {
                 return false;
             }
             const uint16_t count = rom_u16(form, strings);
+            std::vector<std::pair<size_t, size_t>> spans; // each name's start and length
             for (uint16_t name : names) {
                 if (name >= count || form[strings + 2 + name] == 0) {
                     return false;
@@ -2098,11 +2123,26 @@ namespace {
                 for (uint16_t i = 0; i < name; i++) {
                     at += form[strings + 2 + i];
                 }
-                const size_t end = at + form[strings + 2 + name] - 1;
-                if (end >= form.size()) {
+                const size_t length = form[strings + 2 + name];
+                if (at + length > form.size()) {
                     return false;
                 }
-                form[end] = (uint8_t)last;
+                spans.push_back({ at, length });
+            }
+            // A name ending in `last`.
+            auto ending = [&](const std::pair<size_t, size_t>& n) {
+                std::string t((const char*)&form[n.first], n.second);
+                t.back() = last;
+                return t;
+            };
+            bool first = false;
+            for (size_t a = 0; a < spans.size() && !first; a++) {
+                for (size_t b = 0; b < spans.size() && !first; b++) {
+                    first = spans[a].first != spans[b].first && ending(spans[a]) == ending(spans[b]);
+                }
+            }
+            for (const auto& [at, length] : spans) {
+                form[first ? at : at + length - 1] = (uint8_t)last;
             }
             return true;
         }
@@ -2133,6 +2173,27 @@ namespace {
                 const int count = h.texture < 0 ? rom_u16(form, colour_chunk) : textures[h.texture].colours;
                 for (int c = 0; c < count; c++) {
                     turn(&form[at + 4 * c], h);
+                }
+            }
+            for (const Flip& f : from.flips) {
+                if ((size_t)f.texture >= textures.size() || textures[f.texture].pixels == 0 || f.x < 0 || f.y < 0
+                    || f.x + f.w > textures[f.texture].w || f.y + f.h > textures[f.texture].h) {
+                    return {};
+                }
+                const Texture& t = textures[f.texture];
+                auto at = [&](int x, int y) -> std::pair<size_t, int> { // a pixel's byte, its shift
+                    const size_t i = (size_t)y * t.w + x;
+                    return t.bits == 8 ? std::pair{ t.pixels + i, 0 } : std::pair{ t.pixels + i / 2, i % 2 ? 0 : 4 };
+                };
+                const int mask = t.bits == 8 ? 0xFF : 0x0F;
+                for (int y = 0; y < f.h / 2; y++) {
+                    for (int x = f.x; x < f.x + f.w; x++) {
+                        const auto [a, sa] = at(x, f.y + y);
+                        const auto [b, sb] = at(x, f.y + f.h - 1 - y);
+                        const int va = form[a] >> sa & mask, vb = form[b] >> sb & mask;
+                        form[a] = (uint8_t)((form[a] & ~(mask << sa)) | vb << sa);
+                        form[b] = (uint8_t)((form[b] & ~(mask << sb)) | va << sb);
+                    }
                 }
             }
             if (from.own_name != 0 && !own_names(form, from.own_name)) {
