@@ -171,7 +171,10 @@ The faces 0xA0-0xA2 are pictures the model maker puts on a model by a texture's 
 "pe_lod1a_DEF"), on a path (0x80008DE0) only overlay 0x70 turns on (0x8000960C sets 0x800B895A), which is not a
 minigame. So the copy keeps Peach's or Luigi's there, and no minigame reads them. While a minigame plays, the
 stand-in's DataDirTbl entry is that dir, its row's scale 1.0, and the kept file table the new dir's if it held the
-old one's, as in MP2. All of it is put back as the minigame ends.
+old one's, as in MP2. All of it is put back as the minigame ends, and as one of MP1's board scenes ends: a scene's
+left in place (up to v0.1.20) dressed the slot on into later trips, where another party's player whose own character
+it is played as the stand-in (a party on an MP1 board with the setup's Mario, Luigi, Peach and Daisy, then Yoshi in
+the next: Grab Bag's two Daisies, issue #80).
 
 The status boxes of MP1's board scenes (Chance Time, the Bowser space, Boo, Koopa; main's func_80053D88) draw a
 player's face from a table of six file numbers by character (0x800C5680, `0x0A << 16 | 0x37` Mario to 0x3C DK): 30x30
