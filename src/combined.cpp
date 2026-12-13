@@ -3490,13 +3490,17 @@ namespace {
     // The sound queue across a switch of games. The first buffer the game switched to queues seldom starts where the
     // last one queued ended (each game's sound is its own), and that step is heard as a pop: on the wipes into and out
     // of MP1's board scenes. So the first samples after a switch are eased from where the last buffer ended to their
-    // own, over a few milliseconds: the step goes, the sound stays. COMBINED_AUDIO_TRACE prints each join, and
+    // own, over a few milliseconds: the step goes, the sound stays. The seam after that first buffer is eased the same
+    // way: the buffer is one the game made before it was switched away (an audio manager queues each frame's buffer a
+    // frame after making it, and under MP1's scenes mp3_music makes MP3's frames into the same buffers), so the next,
+    // made now, steps again; leaving a scene, that step was the larger. COMBINED_AUDIO_TRACE prints each join, and
     // mp3_music's fades, timed by the sound queued so far: the sound's own clock, which a recording of it keeps.
     namespace sound_join {
         constexpr double EASE_SECONDS = 0.01;
         const bool tracing = std::getenv("COMBINED_AUDIO_TRACE") != nullptr;
         double queued_seconds = 0; // the sound queued before the buffer being queued
         int last_slot = -1;
+        int seams_left = 0;        // the seams still to ease after a switch
         float last[2]{};
 
         // Each buffer queued, after any mixing in, on the thread of the game queueing it (one at a time).
@@ -3507,7 +3511,8 @@ namespace {
             if (pairs == 0 || rate == 0) {
                 return;
             }
-            if (slot != last_slot && last_slot >= 0) {
+            const bool switched = slot != last_slot && last_slot >= 0;
+            if (switched || seams_left > 0) {
                 const size_t ease = std::min(pairs, (size_t)(rate * EASE_SECONDS));
                 const float step[2] = { last[0] - samples[0], last[1] - samples[1] };
                 for (size_t i = 0; i < ease; i++) {
@@ -3518,9 +3523,15 @@ namespace {
                     }
                 }
                 if (tracing) {
-                    fprintf(stderr, "[combined] sound %.4f s: game %d -> %d at %u Hz, a step of %.0f, %.0f eased\n",
-                        queued_seconds, last_slot, slot, rate, step[0], step[1]);
+                    if (switched) {
+                        fprintf(stderr, "[combined] sound %.4f s: game %d -> %d at %u Hz, a step of %.0f, %.0f eased\n",
+                            queued_seconds, last_slot, slot, rate, step[0], step[1]);
+                    } else {
+                        fprintf(stderr, "[combined] sound %.4f s: game %d's first buffer back over, "
+                            "a step of %.0f, %.0f eased\n", queued_seconds, slot, step[0], step[1]);
+                    }
                 }
+                seams_left = switched ? 1 : seams_left - 1;
             }
             last_slot = slot;
             last[0] = samples[(pairs - 1) * 2];
