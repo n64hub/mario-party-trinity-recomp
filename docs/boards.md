@@ -288,7 +288,9 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   the board's song starts over as the board comes back from it (`combined_mp1_scene`'s 0x4000, `guest_scene_play`'s
   stop, `func_8004A950_main`, and `HuAudSeqPlay`, which does nothing for the song playing already; trace 99 with 3), as MP1's board starts its song over after Bowser's; after a scene with none of its
   own (Boo's, Koopa's) it goes on from where it was, as in MP1. `mp1_goto_hook` stops MP1's music as the scene ends
-  (`func_80060198`), so its next trip starts with none. The board's opening (`BOARD_INTRO`, 0x62) is left as it was: MP1 plays it before its board starts its song.
+  (`func_80060198`), and as one starts if MP1 still marks a song from its last trip (an MP1 minigame ends without
+  clearing it, which held MP3's song silent for the whole of the next scene, the castle's turn or a Boo's, and then
+  started it over), so only a scene's own song holds MP3's. The board's opening (`BOARD_INTRO`, 0x62) is left as it was: MP1 plays it before its board starts its song.
 - **When the banks are merged.** MP3's sound driver reads its music bank's header and table, its bank file and its
   effects' sections once, as it starts at boot (`func_800007FC_main`), and plays no song past the count it read then
   (`HuAudSeqPlay` returns -1). So the guest ROMs are mapped and merged (`combined_boards_map_roms`) from the patch of
