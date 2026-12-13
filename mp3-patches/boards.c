@@ -4578,35 +4578,167 @@ static void DkGate(void) {
     dk_move();
 }
 
-// The boulder (every ? space's, landed on): it rolls down its track, and each player on its path runs from it, ahead
-// of it to the path's end. With nobody on the path, nothing happens.
-static s8 dk_runner[4];
+// The boulder (every ? space's, landed on), MP1's own (its overlay's func_800F8A00 and the run, func_800F869C): it
+// rolls down its track at 20 a frame, faced down it, and bounds once in place at its sixth space, turning there to its
+// last stretch; it doesn't spin, MP1 turns it about nothing but its yaw. Each player on its path faces it until it
+// comes within 310 of their space, then cries and runs ahead of it at 20 a frame, faced the way they run, along the
+// path: a jump from space 124 to 125, a stop at 36 to look back at it, and past the path's end on over the bridge to
+// the next space on path 9 (63, dk_bridge), where they stand. A player other than the current one runs beside the
+// path, at MP1's place for them (dk_beside). With nobody on the path, nothing happens. MP1's runs and the run here
+// animate the current player alone (MP1's SetPlayerAnimation and MP3's MBPlayerMotionSet both act on that one).
+#define DK_SPEED 20.0f
+#define DK_JUMP_FROM 124 // the space the run jumps from, to the next
+#define DK_LOOK_BACK 36  // the space the run stops at, turned to the boulder
 
-static void dk_run_step(u32 who, f32 speed) {
+static Vec dk_zero;
+static const s8 dk_beside[4][2] = { { -60, -60 }, { 60, -60 }, { -60, 60 }, { 60, 60 } }; // x, z
+static struct {
+    s8 at;     // where on the path, -1 off it
+    s8 state;  // 0 waiting, 1 running, 2 looking back, 3 there
+    s8 wait;   // a look back's frames left
+    s8 air;    // in a jump
+    f32 v;     // a jump's speed up
+    f32 h;     // and height
+} dk_run[4];
+
+// A face turned from where it faces to the way from a to b, on the ground (rot's y kept 0).
+static void dk_face(Object* o, Vec* a, Vec* b) {
+    Vec from = *a;
+    Vec to = *b;
+
+    from.y = to.y = 0.0f;
+    if (HuVecDistance(&from, &to) > 0.01f) {
+        MBVecDirGet(&from, &to, &o->rot);
+    }
+}
+
+// Where the run ends, over the bridge: the space after the path's last on path 9 (MP1's chain 9, its 73, 63 and 52:
+// 63), or the path's last where path 9 has none after it.
+static s16 dk_bridge(void) {
+    s32 n = D_80105218_shared_board[DK_BOULDER_PATH].chainIndicies;
+    s16 last = MBMasuLinkMasuIdGet(DK_BOULDER_PATH, n - 1);
+    s32 i;
+
+    for (i = 0; i + 1 < D_80105218_shared_board[9].chainIndicies; i++) {
+        if (MBMasuLinkMasuIdGet(9, i) == last) {
+            return MBMasuLinkMasuIdGet(9, i + 1);
+        }
+    }
+    return last;
+}
+
+// Where a runner runs next: the path's next space, or after its last, path 9's second; beside it for all but the
+// current player. 0 at the end.
+static s32 dk_run_to(s32 p, Vec* to) {
+    s32 n = D_80105218_shared_board[DK_BOULDER_PATH].chainIndicies;
+    s16 space;
+
+    if (dk_run[p].at + 1 < n) {
+        space = MBMasuLinkMasuIdGet(DK_BOULDER_PATH, dk_run[p].at + 1);
+    } else if (dk_run[p].at + 1 == n) {
+        space = dk_bridge();
+    } else {
+        return 0;
+    }
+    HuVecCopy3F(to, wl_space(space));
+    if (p != GwSystem.current_player_index) {
+        to->x += dk_beside[p][0];
+        to->z += dk_beside[p][1];
+    }
+    return 1;
+}
+
+static s16 dk_run_space(s32 p) {
+    return MBMasuLinkMasuIdGet(DK_BOULDER_PATH, dk_run[p].at);
+}
+
+// One frame of each runner: the waiting ones faced to the boulder, the running ones on.
+static void dk_run_step(u32 mask, Object* boulder) {
     s32 n = D_80105218_shared_board[DK_BOULDER_PATH].chainIndicies;
     s32 p;
 
     for (p = 0; p < 4; p++) {
         Object* o = GwPlayer[p].player_obj;
-        Vec* to;
+        Vec at;
+        Vec to;
         f32 d;
 
-        if (!(who & (1 << p)) || dk_runner[p] < 0 || dk_runner[p] >= n - 1) {
+        if (!(mask & (1 << p))) {
             continue;
         }
-        to = wl_space(MBMasuLinkMasuIdGet(DK_BOULDER_PATH, dk_runner[p] + 1));
-        d = HuVecDistance(to, &o->coords);
-        MBVecDirGet(to, &o->coords, &o->rot);
-        if (d <= speed) {
-            HuVecCopy3F(&o->coords, to);
-            if (++dk_runner[p] == n - 1) {
+        if (dk_run[p].state == 0) {
+            if (boulder == NULL) {
+                continue;
+            }
+            dk_face(o, &o->coords, &boulder->coords);
+            if (HuVecDistance(&boulder->coords, wl_space(dk_run_space(p))) < 310.0f) {
+                dk_run[p].state = 1;
+                guest_voice(0x111, p); // MP1's cry as the boulder nears (its 0x45F, MP3's nearest)
+                MBPlayerVibrate(p, 3);
+                MBPlayerMotionSet(p, 1, 2);
+            }
+            continue;
+        }
+        if (dk_run[p].state == 2) {
+            // MP1's look back: idle, turned to the boulder over 8 frames, 30 more, then on.
+            if (dk_run[p].wait > 30 && boulder != NULL) {
+                Vec want;
+                Vec here = o->coords;
+                Vec there = boulder->coords;
+                f32 t = 1.0f / (dk_run[p].wait - 30);
+
+                here.y = there.y = 0.0f;
+                if (HuVecDistance(&here, &there) > 0.01f) {
+                    MBVecDirGet(&here, &there, &want);
+                    want.x = o->rot.x + (want.x - o->rot.x) * t;
+                    want.z = o->rot.z + (want.z - o->rot.z) * t;
+                    dk_face(o, &dk_zero, &want);
+                }
+            }
+            if (--dk_run[p].wait <= 0) {
+                dk_run[p].state = 1;
+                MBPlayerMotionSet(p, 1, 2);
+            }
+            continue;
+        }
+        if (dk_run[p].state != 1 || !dk_run_to(p, &to)) {
+            continue;
+        }
+        HuVecCopy3F(&at, &o->coords);
+        at.y -= dk_run[p].h;
+        dk_face(o, &at, &to);
+        d = HuVecDistance(&to, &at);
+        if (d < DK_SPEED) {
+            HuVecCopy3F(&at, &to);
+            dk_run[p].at++;
+            if (dk_run[p].at >= n) {
+                dk_run[p].state = 3;
+                MBPlayerMotionSet(p, -1, 2);
+            } else if (dk_run_space(p) == DK_JUMP_FROM) {
+                dk_run[p].air = 1;
+                dk_run[p].v = 40.0f;
+                MBPlayerMotionSet(p, 2, 0);
+            } else if (dk_run_space(p) == DK_LOOK_BACK) {
+                dk_run[p].state = 2;
+                dk_run[p].wait = 38;
                 MBPlayerMotionSet(p, -1, 2);
             }
         } else {
-            o->coords.x += (to->x - o->coords.x) * speed / d;
-            o->coords.y += (to->y - o->coords.y) * speed / d;
-            o->coords.z += (to->z - o->coords.z) * speed / d;
+            at.x += (to.x - at.x) * DK_SPEED / d;
+            at.y += (to.y - at.y) * DK_SPEED / d;
+            at.z += (to.z - at.z) * DK_SPEED / d;
         }
+        if (dk_run[p].air) {
+            dk_run[p].v -= 5.0f;
+            dk_run[p].h += dk_run[p].v;
+            if (dk_run[p].h < 0.0f) {
+                dk_run[p].h = dk_run[p].v = 0.0f;
+                dk_run[p].air = 0;
+                MBPlayerMotionSet(p, 1, 2);
+            }
+        }
+        at.y += dk_run[p].h;
+        HuVecCopy3F(&o->coords, &at);
     }
 }
 
@@ -4615,7 +4747,6 @@ static void dk_happening(void) {
     s32 n = D_80105218_shared_board[DK_BOULDER_PATH].chainIndicies;
     Object* boulder;
     u32 mask = 0;
-    u32 running = 0;
     s32 roll;
     s32 left;
     s32 i;
@@ -4625,10 +4756,13 @@ static void dk_happening(void) {
     for (p = 0; p < 4; p++) {
         s16 at = MBMasuLinkMasuIdGet(GwPlayer[p].clink, GwPlayer[p].cidx);
 
-        dk_runner[p] = -1;
+        dk_run[p].at = -1;
+        dk_run[p].state = 0;
+        dk_run[p].air = 0;
+        dk_run[p].v = dk_run[p].h = 0.0f;
         for (i = 0; i < n; i++) {
             if (MBMasuLinkMasuIdGet(DK_BOULDER_PATH, i) == at) {
-                dk_runner[p] = i;
+                dk_run[p].at = i;
                 mask |= 1 << p;
                 break;
             }
@@ -4644,83 +4778,109 @@ static void dk_happening(void) {
         return;
     }
     HuVecCopy3F(&boulder->coords, wl_space(MBMasuLinkMasuIdGet(DK_BOULDER_TRACK, 0)));
+    dk_face(boulder, &boulder->coords, wl_space(MBMasuLinkMasuIdGet(DK_BOULDER_TRACK, 1)));
     wl_fade_out();
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(&boulder->coords);
     MBCameraPos3DSet(&boulder->coords);
     HuPrcSleep(5);
     wl_fade_in();
-    HuPrcSleep(30);
-    roll = mp1_sound(0x8B); // MP1's roll, a loop, cut for its last bound (0x8D as it leaves the ground and lands)
+    for (k = 0; k < 30; k++) {
+        dk_run_step(mask, boulder);
+        HuPrcVSleep();
+    }
+    roll = mp1_sound(0x8B); // MP1's roll, a loop, cut while it bounds (0x8D as it leaves the ground and lands)
     left = D_80105218_shared_board[DK_BOULDER_TRACK].chainIndicies;
     for (i = 1; i < left; i++) {
-        Vec from;
         Vec* to = wl_space(MBMasuLinkMasuIdGet(DK_BOULDER_TRACK, i));
-        s32 steps;
 
-        HuVecCopy3F(&from, &boulder->coords);
-        steps = (s32)(HuVecDistance(to, &from) / 2.5f);
-        if (steps < 1) {
-            steps = 1;
+        dk_face(boulder, &boulder->coords, to);
+        for (;;) {
+            f32 d = HuVecDistance(to, &boulder->coords);
+
+            if (d < DK_SPEED) {
+                HuVecCopy3F(&boulder->coords, to);
+            } else {
+                boulder->coords.x += (to->x - boulder->coords.x) * DK_SPEED / d;
+                boulder->coords.y += (to->y - boulder->coords.y) * DK_SPEED / d;
+                boulder->coords.z += (to->z - boulder->coords.z) * DK_SPEED / d;
+            }
+            dk_run_step(mask, boulder);
+            HuPrcVSleep();
+            if (d < DK_SPEED) {
+                break;
+            }
         }
-        MBVecDirGet(to, &from, &boulder->rot);
-        if (i == left - 1) {
-            mp1_sound_stop(&roll);
+        if (i == 6 && i + 1 < left) {
+            // MP1's bound at its sixth space, in place (up at 38, down at 2 a frame, 38 frames), turning meanwhile
+            // over 20 frames to its last stretch.
+            Vec ground = boulder->coords;
+            Vec face0 = boulder->rot;
+            Vec face1;
+            f32 v = 38.0f;
+            f32 h = 0.0f;
+
+            dk_face(boulder, &ground, wl_space(MBMasuLinkMasuIdGet(DK_BOULDER_TRACK, i + 1)));
+            face1 = boulder->rot;
             mp1_sound(0x8D);
-        }
-        for (k = 1; k <= steps; k++) {
-            f32 t = (f32)k / steps;
-            // From its next-to-last place it bounds to its last.
-            f32 hop = i == left - 1 ? 4.0f * t * (1.0f - t) * 38.0f : 0.0f;
+            mp1_sound_stop(&roll);
+            for (k = 1;; k++) {
+                if (k <= 20) {
+                    Vec mid;
 
-            boulder->coords.x = from.x + (to->x - from.x) * t;
-            boulder->coords.y = from.y + (to->y - from.y) * t + hop;
-            boulder->coords.z = from.z + (to->z - from.z) * t;
-            // It rolls about its own axis: its Object's rot is the way it faces (down the track, above), which
-            // MP3's model update draws as the model's yaw alone, so the roll is the model's own pitch, which that
-            // update never writes and which MP3 draws before the yaw (func_800ECC54's tilt toward the camera).
-            boulder->omObj1->rot.x += 12.0f;
-            for (p = 0; p < 4; p++) {
-                if ((mask & ~running & (1 << p)) &&
-                    HuVecDistance(&boulder->coords, &GwPlayer[p].player_obj->coords) < 310.0f) {
-                    running |= 1 << p;
-                    guest_voice(0x111, p); // MP1's cry as the boulder nears (its 0x45F, MP3's nearest)
-                    MBPlayerVibrate(p, 3);
-                    MBPlayerMotionSet(p, 1, 2);
+                    mid.x = face0.x + (face1.x - face0.x) * k / 20.0f;
+                    mid.y = 0.0f;
+                    mid.z = face0.z + (face1.z - face0.z) * k / 20.0f;
+                    dk_face(boulder, &dk_zero, &mid);
+                }
+                v -= 2.0f;
+                h += v;
+                if (h < 0.0f) {
+                    h = 0.0f;
+                }
+                boulder->coords.y = ground.y + h;
+                dk_run_step(mask, boulder);
+                HuPrcVSleep();
+                if (h <= 0.0f) {
+                    break;
                 }
             }
-            dk_run_step(running, 3.0f);
-            HuPrcVSleep();
-        }
-        if (i == left - 1) {
+            boulder->rot = face1;
             mp1_sound(0x8D);
+            roll = mp1_sound(0x8B);
         }
     }
     mp1_sound_stop(&roll);
     MBModelKill(boulder);
-    // Whoever it hasn't reached runs too, and all on to the path's end.
+    // Whoever it hasn't reached runs too, and all on to path 9's second space.
     for (p = 0; p < 4; p++) {
-        if (mask & ~running & (1 << p)) {
+        if ((mask & (1 << p)) && dk_run[p].state == 0) {
+            dk_run[p].state = 1;
             MBPlayerMotionSet(p, 1, 2);
         }
     }
     for (k = 0; k < 600; k++) {
         s32 busy = 0;
 
-        dk_run_step(mask, 3.0f);
+        dk_run_step(mask, NULL);
         for (p = 0; p < 4; p++) {
-            busy |= dk_runner[p] >= 0 && dk_runner[p] < n - 1;
-        }
-        if (!busy) {
-            break;
+            busy |= (mask & (1 << p)) && dk_run[p].state != 3;
         }
         HuPrcVSleep();
+        if (!busy && k >= 30) {
+            break;
+        }
     }
     wl_fade_out();
     for (p = 0; p < 4; p++) {
         if (mask & (1 << p)) {
             MBPlayerMotionSet(p, -1, 2);
-            MBMoveMasuSet(p, 9, 0);
+            for (i = 0; i < D_80105218_shared_board[9].chainIndicies; i++) {
+                if (MBMasuLinkMasuIdGet(9, i) == dk_bridge()) {
+                    MBMoveMasuSet(p, 9, i);
+                    break;
+                }
+            }
         }
     }
     for (p = 0; p < 4; p++) {
@@ -4728,7 +4888,7 @@ static void dk_happening(void) {
             MBPlayerPosFixSet(p, 0);
         }
     }
-    combined_board_trace(25, space, mask, MBMasuLinkMasuIdGet(9, 0));
+    combined_board_trace(25, space, mask, dk_bridge());
     wl_camera_back();
     wl_fade_in();
 }
