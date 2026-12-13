@@ -5070,6 +5070,11 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         set_flag(rdram, mp1::FEATURE_FLAGS, mp1::FLAG_BOWSER_CHANCE_TIME, false);
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X over after %.1f s, %ld frames, on to 0x%02X\n", seconds(),
             minigame.id, ms_since(mark) / 1000, frames[mp1::SLOT] - mark_frame, to);
+        // Its stand-ins undressed as a minigame's are: a slot dressed here and not on the next trip (another party's
+        // players, whose own character it is) would be the stand-in still.
+        mp1_guest_dirs::undress(rdram);
+        mp1_names::undress(rdram);
+        mp1_voices::undress(rdram);
         records::take_out(rdram, 1);
         // MP3's music back in its own hands, and MP1's stopped where it parks (the scene's own song): MP1's next trip
         // starts with none, not the rest of this one's. A scene that played its own song has MP3's board start its
