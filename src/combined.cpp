@@ -2087,7 +2087,9 @@ namespace {
         }
 
         // `form`'s textures' and palettes' names (a BMP1's and a PAL1's first halfword, an index into STRG: u16 count,
-        // a length byte each, the strings) ending in `last`, as long as they were. False if a name is not there.
+        // a length byte each, the strings) ending in `last`, as long as they were; or, where that would make two of
+        // them alike (Sneak 'n' Snore's barrel's palettes m162_01, m162_06, m162_0b, each then m162_0W, and MP2 drew
+        // the stamp in the stripes' palette), starting with it. False if a name is not there.
         bool own_names(std::vector<uint8_t>& form, char last) {
             if (form.size() < 12 || memcmp(form.data(), "FORM", 4) != 0) {
                 return false;
@@ -2112,6 +2114,7 @@ namespace {
                 return false;
             }
             const uint16_t count = rom_u16(form, strings);
+            std::vector<std::pair<size_t, size_t>> spans; // each name's start and length
             for (uint16_t name : names) {
                 if (name >= count || form[strings + 2 + name] == 0) {
                     return false;
@@ -2120,11 +2123,26 @@ namespace {
                 for (uint16_t i = 0; i < name; i++) {
                     at += form[strings + 2 + i];
                 }
-                const size_t end = at + form[strings + 2 + name] - 1;
-                if (end >= form.size()) {
+                const size_t length = form[strings + 2 + name];
+                if (at + length > form.size()) {
                     return false;
                 }
-                form[end] = (uint8_t)last;
+                spans.push_back({ at, length });
+            }
+            // A name ending in `last`.
+            auto ending = [&](const std::pair<size_t, size_t>& n) {
+                std::string t((const char*)&form[n.first], n.second);
+                t.back() = last;
+                return t;
+            };
+            bool first = false;
+            for (size_t a = 0; a < spans.size() && !first; a++) {
+                for (size_t b = 0; b < spans.size() && !first; b++) {
+                    first = spans[a].first != spans[b].first && ending(spans[a]) == ending(spans[b]);
+                }
+            }
+            for (const auto& [at, length] : spans) {
+                form[first ? at : at + length - 1] = (uint8_t)last;
             }
             return true;
         }
