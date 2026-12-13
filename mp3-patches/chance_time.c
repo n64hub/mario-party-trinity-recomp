@@ -80,8 +80,9 @@ static s32 scene_wipe_type(s32 scene, s32 out, s32 bowser) {
             return 4;
         case MP1_HAPPENING_MARIO: // out on the question mark (its board's 800F740C); back on Bowser's face where the
             return out ? 4 : bowser ? 2 : 3; // scene left him at the top (Toad was there: bowser 0), else the star
-        case MP1_TOP_MARIO: // Mario's Rainbow Castle's top: Bowser's face to his visit, the star to Toad's Star
-            return bowser ? 3 : 2;
+        case MP1_TOP_MARIO: // Mario's Rainbow Castle's top: out on Bowser's face to his visit, the star to Toad's Star;
+            // back as the scene closes, on who its turn left at the top: Bowser's face after Toad's, the star after his
+            return out ? (bowser ? 3 : 2) : (bowser ? 2 : 3);
         case 0x14A: // Peach's Birthday Cake's planting and its plant's robbing: a ? space's out, the circle back
         case 0x14C:
             return out ? 4 : 1;

@@ -756,7 +756,7 @@ board ends at the castle's top (space 60), its one Star's place, where Toad or B
   castle's top then turns round in the scene to bring the other to the front, and the scene's end reports who it left
   there (`combined_mp1_scene`'s 0x800: Bowser), which `mrc_scene_over` puts at the stand while the screen is black, so
   the board opens on it. Lakitu then carries the player down to the start (space 58), where the walk goes on. Its wipes
-  are MP1's: Bowser's face for his visit, the star for Toad's. Where MP1 can't play it, the Star is MP3's star event
+  are MP1's: out on Bowser's face for his visit, the star for Toad's, and back on the one the scene closed with (Bowser's face where it left him at the top, else the star). Where MP1 can't play it, the Star is MP3's star event
   and the swap is drawn on the board (`mrc_swap`); a Star bought there asks for MP3's next-star show (the board's exit,
   `D_80105664_shared_board` and `D_800D530C_main`), which `MrcTop` drops, as MP1 shows no such show: its one star place
   never moves, so the show would only point at the top again, Bowser there now.
