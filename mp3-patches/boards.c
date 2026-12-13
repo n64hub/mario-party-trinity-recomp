@@ -518,10 +518,13 @@ u16* func_800EAE00_shared_board(u16* base, s32 offset);
 // draw a picture whole, unmirrored and clamped, on a quad half the size of MP3's (MP3's vertices, D_101358 and D_101398,
 // +-100 on a side) at their own boards' scale: MP2's at 2.0 its boards' 0.1, MP1's at 1.0 its boards' 1.0. So an MP2
 // space is MP3's size, an MP1 one half of it.
-#define GUEST_PICS 16 // MP2's types but its 16 and 17 (Toad's and Baby Bowser's places), which no space here has
+// MP2's tables have two more, 16 and 17, which are no space's type but the round pads its boards stand Toad and Baby
+// Bowser on (guest_pads_draw): on the board only, none on the map view.
+#define GUEST_TYPES 16 // the pictures a space's type picks
+#define GUEST_PICS 18
 static const u8 guest_pic_files[2][2][GUEST_PICS] = {
-    { { 0, 0x33, 0x34, 0, 0x36, 0x3C, 0x37, 0x3A, 0, 0x35, 0, 0, 0x3B, 0x3F, 0x38, 0x39 },
-      { 0, 0x51, 0x52, 0, 0x54, 0x55, 0x5A, 0x59, 0, 0x53, 0, 0, 0x58, 0x5B, 0x56, 0x57 } },
+    { { 0, 0x33, 0x34, 0, 0x36, 0x3C, 0x37, 0x3A, 0, 0x35, 0, 0, 0x3B, 0x3F, 0x38, 0x39, 0x3D, 0x3E },
+      { 0, 0x51, 0x52, 0, 0x54, 0x55, 0x5A, 0x59, 0, 0x53, 0, 0, 0x58, 0x5B, 0x56, 0x57, 0, 0 } },
     { { 0, 0x3D, 0x3E, 0x3F, 0x40, 0x42, 0x41, 0, 0x43, 0x44 },
       { 0, 0x54, 0x55, 0x56, 0x57, 0x59, 0x58, 0, 0x5A, 0x5B } },
 };
@@ -559,7 +562,7 @@ static void guest_pics_free(void) {
 // A space's picture in the guest's set by its type now, 0 none.
 static s32 guest_pic(GuestBoard* g, s32 masu, s32 type) {
     if (g->game != GAME_MP1) {
-        return type < GUEST_PICS ? type : 0;
+        return type < GUEST_TYPES ? type : 0;
     }
     switch (type) {
         case 1: return 1;
@@ -589,6 +592,8 @@ static void guest_masu_quad(Gfx** gfx, Mtx* view, SpaceData* space, f32 size, Vt
     gSPVertex((*gfx)++, verts, 4, 0);
     gSP1Quadrangle((*gfx)++, 0, 1, 2, 3, 0);
 }
+
+static void guest_pads_draw(Gfx** gfx, Mtx* view, f32 size);
 
 // MBMasuDraw's place on a guest board (its arguments, its fog, its camera and its arrows' turns).
 static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
@@ -629,7 +634,7 @@ static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
     func_80012640_main(0, gfx);
     func_800127C4_main(0, gfx);
     // The guest's pictures.
-    for (i = 1; i < GUEST_PICS; i++) {
+    for (i = 1; i < GUEST_TYPES; i++) {
         if (guest_pics[i] == NULL) {
             continue;
         }
@@ -650,6 +655,7 @@ static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
                 space->space_type == 0xD && arrow < D_801052B0_shared_board ? &D_80105290_shared_board[arrow++] : NULL);
         }
     }
+    guest_pads_draw(gfx, view, size);
     // MP3's own, as MBMasuDraw draws them, for a type the guest has no picture for.
     for (i = 0; i < 16; i++) {
         if (D_80105220_shared_board[i] == NULL) {
@@ -1043,6 +1049,10 @@ RECOMP_PATCH void MB1_StarGuideCreate(s16 i) {
     o->flags |= 2;
     o->velocity.x = 10.0f;
     if (toad) {
+        // On the ground, as MP2's Toad stands (MP2's func_80105C50 leaves his height over the place, MP3's velocity.x,
+        // at 0): MP3's star floats 10 over its place, and Toad held there, tilted to the camera, stood behind his pad
+        // (issue 82).
+        o->velocity.x = 0.0f;
         guest_toad_face(o);
         D_8011FA98_ChillyWaters[i] = NULL;
     } else {
@@ -1342,6 +1352,39 @@ void combined_baby_bowser_show(s32 on) {
     } else {
         MBModelDispOff(baby_bowser);
     }
+}
+
+// ---- MP2's pads: a round picture under the Star's Toad (yellow, MP2's picture 16) and under Baby Bowser or the fake Toad
+// at his place (purple, 17), which MP2's space drawing (func_800542FC) draws at those places after the spaces, at 1.5
+// where a space is 2.0 (its 800CC3E0), as no space's type: Toad's places are spaces of no kind (MP2's 10, 0 here).
+// Here each under its figure: the Star's Toad at each place that has one but the fake's, the purple one where the fake
+// or Baby Bowser stands. Drawn with the spaces (guest_masu_draw), on the board only (MP2's map view has none).
+#define MP2_TOAD_PAD 16
+#define MP2_BABY_BOWSER_PAD 17
+
+static void guest_pad_draw(Gfx** gfx, Mtx* view, s32 pic, s32 at, f32 size) {
+    if (at < 0 || guest_pics[pic] == NULL) {
+        return;
+    }
+    gDPLoadTextureBlock((*gfx)++, guest_pics[pic] + 0x10, G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, 0,
+        G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+    guest_masu_quad(gfx, view, MBMasuGet(D_8011D37C_ChillyWaters[at]), size * 0.75f, MASU_VERTS_BOARD, NULL);
+}
+
+static void guest_pads_draw(Gfx** gfx, Mtx* view, f32 size) {
+    s32 fake = fake_toad_place();
+    s32 i;
+
+    if (!guest_mp2_board() || guest_pics_set != 0) {
+        return;
+    }
+    for (i = 0; i < STAR_POSITIONS_TOTAL; i++) {
+        if (D_8011FA78_ChillyWaters[i] != NULL && i != fake) {
+            guest_pad_draw(gfx, view, MP2_TOAD_PAD, i, size);
+        }
+    }
+    guest_pad_draw(gfx, view, MP2_BABY_BOWSER_PAD,
+        fake >= 0 && D_8011FA78_ChillyWaters[fake] != NULL ? fake : baby_bowser != NULL ? baby_bowser_place() : -1, size);
 }
 
 // Chilly's, and the fake Toad where one is out: on a Star space of its own, after the real one's (D_8011FA70, the one
