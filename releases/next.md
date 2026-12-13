@@ -1,0 +1,1 @@
+- On a Mario Party board, the board's music starts over from its beginning after a Bowser space's scene (or any other of Mario Party's scenes that plays its own song), as in Mario Party, where it went on from where it was held ([#65](https://github.com/n64hub/mario-party-trinity-recomp/issues/65)).

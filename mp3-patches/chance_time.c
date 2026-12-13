@@ -55,6 +55,12 @@ s32 scene_map_closed_take(void);
 #define MP1_MAP_WIPE 6
 #define WIPE_MAP_FRAMES 8
 #define MP1_SCENE_MAP 0x1000 // combined_mp1_scene's: the scene was left for the map
+#define MP1_SCENE_SONG 0x4000 // combined_mp1_scene's: the scene played a song of its own (Bowser's)
+
+// The board's song (MB1_Create's), and the trace's line (mp3-patches/boards.c).
+#include "game/audio.h"
+extern s16 D_800CE198_main;
+void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
 #define MP1_HAPPENING_ES 0x15C // Eternal Star's happening: everyone is moved at its end
 #define MP1_HAPPENING_MARIO 0x156 // Mario's Rainbow Castle's: Toad and Bowser trade places at the castle's top
 
@@ -123,6 +129,11 @@ static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
     }
     if (scene == MP1_HAPPENING_ES) {
         es_happening_moved();
+    }
+    // MP1's board starts its song over after a scene that played one of its own, as it comes back: MP3's, held where
+    // it was under that song (src/combined.cpp's mp3_music), does too, rather than go on from there.
+    if ((scene & 0x100) && (played & MP1_SCENE_SONG)) {
+        combined_board_trace(99, D_800CE198_main, HuAudSeqPlay(D_800CE198_main), 3);
     }
     scene_wipe(scene, 0, bowser, (scene & 0x100) && (played & MP1_SCENE_MAP));
     return played;

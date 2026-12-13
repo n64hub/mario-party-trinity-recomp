@@ -284,9 +284,11 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   that thread MP3's (`recomp::slots::set_thread_slot`). MP1's audio queue mixes the samples in
   (`ultramodern::slots::set_audio_mix`), from MP3's rate to MP1's, scaled by MP1's music level (0x800CDB00) against
   its highest in the scene: Boo's and Koopa's scenes take it from 127 to 97 over their first second (about 2 dB down,
-  as in MP1), and it is MP3's own again as the scene ends. A scene's own song (0x800C5996 not below 0: Bowser's) holds MP3's where it is. The song is never stopped or
-  started over; `mp1_goto_hook` stops MP1's music as the scene ends (`func_80060198`), so its next trip starts with
-  none. The board's opening (`BOARD_INTRO`, 0x62) is left as it was: MP1 plays it before its board starts its song.
+  as in MP1), and it is MP3's own again as the scene ends. A scene's own song (0x800C5996 not below 0: Bowser's) holds MP3's where it is, and
+  the board's song starts over as the board comes back from it (`combined_mp1_scene`'s 0x4000, `guest_scene_play`'s
+  `HuAudSeqPlay`; trace 99 with 3), as MP1's board starts its song over after Bowser's; after a scene with none of its
+  own (Boo's, Koopa's) it goes on from where it was, as in MP1. `mp1_goto_hook` stops MP1's music as the scene ends
+  (`func_80060198`), so its next trip starts with none. The board's opening (`BOARD_INTRO`, 0x62) is left as it was: MP1 plays it before its board starts its song.
 - **When the banks are merged.** MP3's sound driver reads its music bank's header and table, its bank file and its
   effects' sections once, as it starts at boot (`func_800007FC_main`), and plays no song past the count it read then
   (`HuAudSeqPlay` returns -1). So the guest ROMs are mapped and merged (`combined_boards_map_roms`) from the patch of
