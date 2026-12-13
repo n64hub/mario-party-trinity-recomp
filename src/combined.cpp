@@ -5101,14 +5101,22 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(mp1::OMOVLHIS_SIZE + 4, mp1::OMOVLHIS) = 0;
         MEM_H(mp1::OMOVLHIS_SIZE + 6, mp1::OMOVLHIS) = mp1::SCENE_STAT;
         // MP3's board song plays on under it (mp3_music), but the opening's, which MP1 plays before a board has a song.
+        // A song MP1 still marks as playing from its last trip (a minigame's, which ends without clearing it) would
+        // hold MP3's for the whole scene, as a scene's own song does: MP1's music is stopped first, as a scene's end
+        // stops it, so only the scene's own song holds MP3's.
+        const int song_was = (int16_t)MEM_H(0, mp1::SONG);
         if (minigame.id != mp1::BOARD_INTRO) {
+            if (song_was >= 0) {
+                mp1_music(rdram, mp1_func_80060198, 0);
+            }
             mp3_music::start();
         }
         *overlay = minigame.id;
         *event = 0;
         *stat = mp1::SCENE_STAT;
         fprintf(stderr, "[combined] %.3f s: MP1 resumed %.1f ms after MP3 asked, for its scene 0x%02X, board %d, turn %d"
-            " of %d\n", seconds(), resumed_ms, minigame.id, minigame.pot, minigame.stake >> 8, minigame.stake & 0xFF);
+            " of %d, MP1's song %d\n", seconds(), resumed_ms, minigame.id, minigame.pot, minigame.stake >> 8,
+            minigame.stake & 0xFF, song_was);
         return;
     }
     MEM_H(0, mp1::MINIGAME_ID) = (int16_t)minigame.id;
