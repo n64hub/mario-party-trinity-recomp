@@ -178,6 +178,7 @@ namespace {
         constexpr int OMOVLHIS_SIZE = 0x08;
         constexpr gpr PLAYERS = addr(0x800D1108);        // GwPlayer[4]
         constexpr int PLAYER_SIZE = 0x38;
+        constexpr gpr ROULETTE_LIST = addr(0x80102C08);  // s8[5], the roulette's entries (mp3-patches/roulette.c's picks)
         constexpr int CPU_DIFFICULTY = 0x01, PORT = 0x02, CHR = 0x03, STAT = 0x04; // STAT bit 0: the computer plays
         constexpr int GAME_COIN = 0x06, BONUS_COIN = 0x08, COIN = 0x0A, STAR = 0x0E;
         constexpr int GAME_PRIZE = 0x28, COIN_PRIZE = 0x2A; // s16: the Minigame Star's coins, the Coin Star's most held
@@ -4621,14 +4622,24 @@ extern "C" void combined_roulette_test(uint8_t* rdram, recomp_context* ctx) {
 
 // combined_roulette_landed(game, id): the minigame it landed on, its game (2 MP2, 1 MP1) and ID, or 0 for MP3's.
 extern "C" void combined_roulette_landed(uint8_t* rdram, recomp_context* ctx) {
-    (void)rdram;
     landed_game = (int32_t)ctx->r4;
     landed = landed_game != 0 ? (int32_t)ctx->r5 : 0;
+    // The roulette's five entries, as roulette.c's picks: an MP3 ID, -(ID + 0x49) for MP1's (Memory Match's 0 as 1),
+    // -(ID + 1) for MP2's. A run's log shows what each roulette held, not only where it stopped.
+    std::string entries;
+    for (int i = 0; i < 5; i++) {
+        const int pick = (int8_t)MEM_B(i, mp3::ROULETTE_LIST);
+        const int game = pick >= 0 ? 3 : -pick > 0x49 ? 1 : 2;
+        const int id = game == 3 ? pick : game == 2 ? -pick - 1 : -pick - 0x49 == 1 ? 0 : -pick - 0x49;
+        char entry[16];
+        snprintf(entry, sizeof entry, "%sMP%d 0x%02X", i == 0 ? "" : ", ", game, id);
+        entries += entry;
+    }
     if (landed != 0) {
-        fprintf(stderr, "[combined] %.3f s: the roulette landed on MP%d's minigame 0x%02X\n", seconds(), landed_game,
-            landed);
+        fprintf(stderr, "[combined] %.3f s: the roulette landed on MP%d's minigame 0x%02X (of %s)\n", seconds(),
+            landed_game, landed, entries.c_str());
     } else {
-        fprintf(stderr, "[combined] %.3f s: the roulette landed on one of MP3's\n", seconds());
+        fprintf(stderr, "[combined] %.3f s: the roulette landed on one of MP3's (of %s)\n", seconds(), entries.c_str());
     }
 }
 
@@ -5151,14 +5162,22 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(mp1::OMOVLHIS_SIZE + 4, mp1::OMOVLHIS) = 0;
         MEM_H(mp1::OMOVLHIS_SIZE + 6, mp1::OMOVLHIS) = mp1::SCENE_STAT;
         // MP3's board song plays on under it (mp3_music), but the opening's, which MP1 plays before a board has a song.
+        // A song MP1 still marks as playing from its last trip (a minigame's, which ends without clearing it) would
+        // hold MP3's for the whole scene, as a scene's own song does: MP1's music is stopped first, as a scene's end
+        // stops it, so only the scene's own song holds MP3's.
+        const int song_was = (int16_t)MEM_H(0, mp1::SONG);
         if (minigame.id != mp1::BOARD_INTRO) {
+            if (song_was >= 0) {
+                mp1_music(rdram, mp1_func_80060198, 0);
+            }
             mp3_music::start();
         }
         *overlay = minigame.id;
         *event = 0;
         *stat = mp1::SCENE_STAT;
         fprintf(stderr, "[combined] %.3f s: MP1 resumed %.1f ms after MP3 asked, for its scene 0x%02X, board %d, turn %d"
-            " of %d\n", seconds(), resumed_ms, minigame.id, minigame.pot, minigame.stake >> 8, minigame.stake & 0xFF);
+            " of %d, MP1's song %d\n", seconds(), resumed_ms, minigame.id, minigame.pot, minigame.stake >> 8,
+            minigame.stake & 0xFF, song_was);
         return;
     }
     MEM_H(0, mp1::MINIGAME_ID) = (int16_t)minigame.id;
