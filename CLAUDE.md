@@ -26,5 +26,6 @@ goes public, and then every one of them is deleted: none is deleted before.
 - A release bumps `COMBINED_VERSION` in `cmake/inject.cmake` and moves `releases/next.md` to `releases/v<version>.md`:
   what the player gets, in the last release's shape. From that commit on main, with the three ROMs in place:
   `tools/release.sh windows` and `tools/release.sh linux` (each in its build image), a frame dump of the Linux build
-  looked at, then `tools/release.sh publish`, which makes the prerelease `v<version>` with both archives. Its link
-  goes in the hand-back.
+  looked at, `tools/release.sh boot windows` (the zip booted as a player starts it, playing its play plan; the
+  script's header), then `tools/release.sh publish`, which makes the prerelease `v<version>` with both archives, and
+  refuses a zip that hasn't booted. Its link goes in the hand-back.

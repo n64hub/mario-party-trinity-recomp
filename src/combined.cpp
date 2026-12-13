@@ -5483,7 +5483,17 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
             return;
         }
     }
-    if ((int32_t)*overlay != mp3::INSTRUCTIONS || from != mp3::BOARDCALL) {
+    // A script's guest minigame: the survey (MP3's patches/survey.c) taking MP3 to one of its own 4-player, 1 vs 3 or
+    // 2 vs 2 minigames, the stand-in, with the event 0x4D50GGII ("MP", the game GG, 2 MP2 or 1 MP1, and its minigame's
+    // ID II, as roulette.c's pools have it). The guest's is played in its place as one the roulette landed on, then MP3
+    // goes on to its results, so a play plan times the guests' minigames as MP3's (a release's pace plan). Nothing but
+    // the survey sends that event, and the survey does nothing unless a script asks.
+    const bool asked = ((uint32_t)*event >> 16) == 0x4D50 && (int32_t)*overlay >= 0x01 && (int32_t)*overlay <= 0x46;
+    if (asked) {
+        landed_game = (int)(((uint32_t)*event >> 8) & 0xFF);
+        landed = (int)((uint32_t)*event & 0xFF);
+        *event = 0;
+    } else if ((int32_t)*overlay != mp3::INSTRUCTIONS || from != mp3::BOARDCALL) {
         return;
     }
     const int index = (int8_t)MEM_B(0, mp3::MINIGAME_INDEX);
@@ -5496,6 +5506,18 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     landed = 0;
     landed_game = 0;
     const bool to_mp1 = game == 1;
+    if (asked) {
+#if COMBINED_WITH_MP1
+        const Kind guest_kind = to_mp1 ? mp1::kind(id) : game == 2 ? mp2::kind_of(id) : Kind::None;
+#else
+        const Kind guest_kind = game == 2 ? mp2::kind_of(id) : Kind::None;
+#endif
+        fprintf(stderr, "[combined] %.3f s: the survey asks for MP%d's minigame 0x%02X in MP3's 0x%02X's place%s\n",
+            seconds(), game, id, index, guest_kind == kind && kind != Kind::None ? "" : ": not of its kind, MP3's plays");
+        if (guest_kind != kind) {
+            id = 0;
+        }
+    }
     // MP2's ones for a test (COMBINED_MP2_MINIGAME), in turn, each for one of MP2's of its kind it landed on.
     static const std::vector<int> mp2_test = env_ids("COMBINED_MP2_MINIGAME");
     static size_t mp2_test_next = 0;
