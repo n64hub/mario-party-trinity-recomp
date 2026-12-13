@@ -3491,9 +3491,9 @@ namespace {
     // last one queued ended (each game's sound is its own), and that step is heard as a pop: on the wipes into and out
     // of MP1's board scenes. So the first samples after a switch are eased from where the last buffer ended to their
     // own, over a few milliseconds: the step goes, the sound stays. The seam after that first buffer is eased the same
-    // way: the buffer is one the game made before it was switched away (an audio manager queues each frame's buffer a
-    // frame after making it, and under MP1's scenes mp3_music makes MP3's frames into the same buffers), so the next,
-    // made now, steps again; leaving a scene, that step was the larger. COMBINED_AUDIO_TRACE prints each join, and
+    // way: the buffer is one the game made before it was switched away, and its sound has gone on since (MP3's under
+    // MP1's scenes, mp3_music) or started over, so the next, made now, steps again; leaving a scene, that step was
+    // the larger. COMBINED_AUDIO_TRACE prints each join, and
     // mp3_music's fades, timed by the sound queued so far: the sound's own clock, which a recording of it keeps.
     namespace sound_join {
         constexpr double EASE_SECONDS = 0.01;
@@ -3571,8 +3571,10 @@ namespace {
         constexpr int FRAMES_AHEAD = 3, FRAMES_AT_ONCE = 4;
 
         // On from MP1's start of a board scene to its end (start, stop). MP1's own song playing (Bowser's) holds MP3's
-        // where it is, as MP1's board's gives way to it.
+        // where it is, as MP1's board's gives way to it, and the scene's end then starts MP3's over (held), as MP1's
+        // board starts its own over after it.
         std::atomic<bool> on{ false };
+        std::atomic<bool> held{ false };
         std::mutex mutex;
         std::vector<int16_t> made;   // MP3's samples made and not yet mixed, two channels as RDRAM holds them
         double read_at = 0;          // in made, in sample pairs, between two of them
@@ -3590,6 +3592,7 @@ namespace {
             level = level_was = 1;
             level_top = 0;
             fade = 1; // MP3's music going on as it was (sound_join eases the switch's step)
+            held = false;
             on = true;
         }
 
@@ -3647,7 +3650,11 @@ namespace {
 
         // Before each of MP1's audio tasks (rdram MP1's), on the RSP's thread: MP3's frames made, enough to stay ahead.
         void feed(uint8_t* rdram) {
-            if (!on || (int16_t)MEM_H(0, mp1::SONG) >= 0) {
+            if (!on) {
+                return;
+            }
+            if ((int16_t)MEM_H(0, mp1::SONG) >= 0) {
+                held = true;
                 return;
             }
             uint8_t* mp3 = recomp::slots::parked_rdram(0);
@@ -4933,7 +4940,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             minigame.id, ms_since(mark) / 1000, frames[mp1::SLOT] - mark_frame, to);
         records::take_out(rdram, 1);
         // MP3's music back in its own hands, and MP1's stopped where it parks (the scene's own song): MP1's next trip
-        // starts with none, not the rest of this one's.
+        // starts with none, not the rest of this one's. A scene that played its own song has MP3's board start its
+        // song over (0x4000), as MP1's board does after it.
+        if (mp3_music::on && mp3_music::held) minigame.outcome |= 0x4000;
         mp3_music::stop();
         mp1_music(rdram, mp1_func_80060198, 0);
     }
@@ -5563,7 +5572,8 @@ extern "C" void combined_mp2_opening(uint8_t* rdram, recomp_context* ctx) {
 // Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame, 0x800 where a roulette's result
 // was not 0 (ROULETTE_WON), a pot was planted (PEACH_PLANT) or Mario's castle's scene left Bowser at its top (CASTLE_TOP
 // after it), 0x1000 where Eternal Star's keeper or Peach's planting
-// was asked for the map (STAR_ES_MAP, PEACH_MAP), and 0x2000 with
+// was asked for the map (STAR_ES_MAP, PEACH_MAP), 0x4000 where it played a song of its own (mp3_music's held), and
+// 0x2000 with
 // the turn order the opening's dice picked (BOARD_INTRO: in bits 16 + 2n the MP3 player now n-th; mp1_goto_hook).
 extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 0;
