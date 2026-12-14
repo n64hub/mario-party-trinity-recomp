@@ -136,6 +136,8 @@ typedef struct GuestBoard {
     /* 0x65A */ s16 eventSong; // the song its event plays besides its own (Bowser Land's parade), -1 none
     /* 0x65C */ s16 resultsBg; // its game's Results picture of its board, after a minigame (in hvq, as bg), -1 none
     /* 0x660 */ u32 logo;      // its board's logo, its own pause screen's (its data number in fs, dir << 16 | file), 0 none
+    /* 0x664 */ s16 endSong;   // the song its party's end plays on as it fades to black (its Superstar's), -1 none
+    /* 0x666 */ s16 pad666;
 } GuestBoard;
 
 #define GAME_MP2 1
@@ -12020,4 +12022,103 @@ RECOMP_PATCH void func_80108C0C_opboard(omObjData* o) {
         HuAudSeqFadeOut(60);
         o->func = func_80108BB0_opboard;
     }
+}
+
+// MP3's party end (overlay boardresult, 0x4F, which its board call runs after the last turn's minigame: the bonus
+// Stars, "YOU ARE THE WINNER", then on to the Results board, boardresult2, 0x55). On a guest board, its own game's end
+// plays in its place: src/combined.cpp's combined_guest_ending plays MP2's or MP1's bonus Stars and Superstar, with
+// MP3's players, coins, Stars, bonus counts and Bonus, while MP3's screen stays black, up to where the guest's fades to
+// black and leaves for its own results. The Stars it gave come back into GwPlayer, its song (the Superstar's, merged
+// into MP3's bank, GuestBoard's endSong) plays on, and MP3 goes straight to its Results board with the places filled
+// in, as boardresult leaves for it. Where the guest is not there to play it, MP3's own plays.
+s32 combined_guest_ending(s16* changes, s32 bonus, s32 turns);
+__asm__(".globl combined_guest_ending\n combined_guest_ending = 0x8F000F7C\n");
+
+#define RESULTS_BOARD 0x55       // boardresult2
+#define RESULTS_BOARD_STAT 0x4190 // as boardresult leaves for it
+// The player in each place, first to fourth, as boardresult leaves it for the Results board (the decomp's
+// kakusiMasuItemHis, which the party's end takes over).
+#define RESULTS_ORDER ((s16*)0x800CC378)
+
+void func_8010BA98_boardresult(void);
+void func_8010BBF0_boardresult(omObjData* o);
+void func_8010BC3C_boardresult(void);
+void func_8010BCA4_boardresult(void);
+void func_800D87DC_name_81(f32);
+void func_800D85A8_name_81(f32);
+void func_800EF3EC_name_81(s32);
+s32 func_80017BB8_main(s16, s16);
+// boardresult's data, by address: its characters' files (each a count, then its entries) and its tables of them.
+#define D_8010E72C_boardresult ((s32*)0x8010E72C)
+#define D_8010E738_boardresult ((u32*)0x8010E738)
+#define D_8010E88C_boardresult ((s32**)0x8010E88C)
+#define D_8010E8AC_boardresult ((s32**)0x8010E8AC)
+#define D_8010EAF0_boardresult (*(u8*)0x8010EAF0)
+
+// The guest's end, played (MP3's screen black all along): its Stars given, its song on, and on to the Results board.
+// 0 where it was not played, and nothing changed.
+static s32 guest_ending(GuestBoard* g) {
+    s16 changes[8];
+    s32 i, coins, stars;
+
+    if (g == NULL || (g->game != GAME_MP1 && g->game != GAME_MP2) ||
+        !combined_guest_ending(changes, GWBoardFlagCheck(0xF) != 0, (GwSystem.current_turn << 8) | GwSystem.total_turns)) {
+        return 0;
+    }
+    for (i = 0; i < 4; i++) {
+        coins = GwPlayer[i].coin + changes[i];
+        GwPlayer[i].coin = coins < 0 ? 0 : coins > 999 ? 999 : coins;
+        stars = GwPlayer[i].star + changes[4 + i];
+        GwPlayer[i].star = stars < 0 ? 0 : stars > 99 ? 99 : stars;
+    }
+    // The Results board shows its rows by RESULTS_ORDER, which boardresult's Superstar scene fills (and the guest's
+    // end stood in for): by Stars, then coins, a tie to the lower player number.
+    for (i = 0; i < 4; i++) {
+        s32 place = 0, j;
+        for (j = 0; j < 4; j++) {
+            if (GwPlayer[j].star > GwPlayer[i].star ||
+                (GwPlayer[j].star == GwPlayer[i].star &&
+                    (GwPlayer[j].coin > GwPlayer[i].coin || (GwPlayer[j].coin == GwPlayer[i].coin && j < i)))) {
+                place++;
+            }
+        }
+        RESULTS_ORDER[place] = i;
+    }
+    if (g->endSong >= 0) {
+        combined_board_trace(99, g->endSong, HuAudSeqPlay(g->endSong), 4);
+    }
+    omOvlGotoEx(RESULTS_BOARD, 0, RESULTS_BOARD_STAT);
+    return 1;
+}
+
+RECOMP_PATCH void func_801059A0_boardresult(void) {
+    s32 i;
+    u32 j;
+
+    D_8010EAF0_boardresult = GwSystem.current_board_index;
+    omInitObjMan(0x32, 0x32);
+    if (guest_ending(guest_board())) {
+        return;
+    }
+    func_8010BCA4_boardresult();
+    func_8010BC3C_boardresult();
+    func_800D87DC_name_81(700.0f);
+    func_800D85A8_name_81(1.6f);
+    func_8005A6B0_main();
+    omAddPrcObj(func_8010BA98_boardresult, 0x300, 0x2000, 0);
+    omAddObj(0x1000, 0, 0, -1, func_8010BBF0_boardresult);
+
+    for (i = 1; i < 8; i++) {
+        for (j = 0; j < D_8010E72C_boardresult[0]; j++) {
+            D_8010E88C_boardresult[i][j + 1] = func_80017BB8_main(i, D_8010E72C_boardresult[j + 1]);
+        }
+    }
+
+    for (i = 1; i < 8; i++) {
+        for (j = 0; j < D_8010E738_boardresult[0]; j++) {
+            D_8010E8AC_boardresult[i][j + 1] = func_80017BB8_main(i, D_8010E738_boardresult[j + 1]);
+        }
+    }
+
+    func_800EF3EC_name_81(4);
 }
