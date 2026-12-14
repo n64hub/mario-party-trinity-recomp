@@ -1,0 +1,1 @@
+- On Mario's Rainbow Castle, once Lakitu sets the player down at the start, the camera follows them on as in Mario Party, with no second circle wipe and no extra sound as they land ([#91](https://github.com/n64hub/mario-party-trinity-recomp/issues/91)).

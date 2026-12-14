@@ -9610,7 +9610,8 @@ static void mrc_ride_down(void) {
         }
         HuPrcVSleep();
     }
-    HuAudFXPlay(MRC_LAND_SOUND);
+    // Set down as MP1 does (800F7774): silently, the camera staying on them where it already looks, at the start, then
+    // following them on (its focus mode 1, MP1's func_80056E30(1)) with no wipe. The iris round the ride is the only one.
     if (mrc_lakitu != NULL) {
         for (k = 1; k <= 20; k++) {
             mrc_lakitu->coords.y += 8.0f;
@@ -9619,9 +9620,7 @@ static void mrc_ride_down(void) {
         MBModelDispOff(mrc_lakitu);
     }
     MBMoveMasuSet(cur, MRC_DOWN_PATH, 0);
-    guest_wipe(MRC_IRIS, 1, 8);
-    wl_camera_back();
-    guest_wipe(MRC_IRIS, 0, 8);
+    MBCameraFocusModeSet(1);
 }
 
 // The top (space 60, passed): the lift up, then MP1's own scene of the top (0x57, played in MP1 with the one at the

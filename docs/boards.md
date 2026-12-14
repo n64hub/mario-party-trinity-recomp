@@ -828,7 +828,9 @@ board ends at the castle's top (space 60), its one Star's place, where Toad or B
   never moves, so the show would only point at the top again, Bowser there now.
   Lakitu's ride (`mrc_ride_down`) closes and opens as MP1's does (its fade type 1, 8 frames): an iris through MP1's
   circle, its data 0/44, drawn by MP3's shape wipe as the parade's Bowser face is (`guest_wipe`), not MP3's stripes.
-  Lakitu holds the player from MP1's place for him (800F7774's): 60 above them and 60 behind, away from the camera
+  That iris, from the top to the start, is the ride's only one, and its only sound is the warble (0xE5) as it lifts
+  off: Lakitu sets the player down silently and the camera, already on the start, follows them on from there
+  (MP3's focus mode 1, MP1's func_80056E30(1)), with no wipe and no landing sound. Lakitu holds the player from MP1's place for him (800F7774's): 60 above them and 60 behind, away from the camera
   (`mrc_lakitu_over`), not level with their middle, where his cloud and face sat inside their body.
 - **The swap** (`mrc_happening`): on a ? space, Toad and Bowser trade places in MP1's own scene 0x56, played in MP1
   as Eternal Star's ? space is (`guest_scene_play`): close up on the castle's top, which turns half round to bring the
