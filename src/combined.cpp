@@ -4780,10 +4780,13 @@ namespace {
                     write(mp2::CHANCE_TIME_NAMES[c] + i, i < (int)strlen(name) ? name[i] : 0);
                 }
             }
-            // The board's text's name for the slot (its end's, "goes to YOSHI!"): the picture's entry in dir 0 made
-            // the stand-in's, and the room its row gives it, in MP2's main data, made the picture's.
+            // The board's text's name for the slot ("goes to YOSHI!"), in the party's end, where that text is: the
+            // picture's entry in dir 0 made the stand-in's, and the room its row gives it, in MP2's main data, made the
+            // picture's. Only there: with it in every minigame, Move to the Music's first HuMemMemoryAllocPerm found
+            // MP2's heap broken (as with the message offsets before it), a cause not found.
             const gpr row = mp2::WINDOW_NAMES + mp2::WINDOW_NAME_ROW * c;
-            if (window_name[stand_in[c]] != 0 && MEM_W(mp2::WINDOW_NAME_FILE, row) == mp2::WINDOW_NAME_FILES[c]) {
+            if (minigame.kind == Kind::Ending && window_name[stand_in[c]] != 0
+                && MEM_W(mp2::WINDOW_NAME_FILE, row) == mp2::WINDOW_NAME_FILES[c]) {
                 uint8_t to[4];
                 put_u32(to, window_name[stand_in[c]]);
                 for (int i = 0; i < 4; i++) {
@@ -4792,8 +4795,8 @@ namespace {
                 ram_kept.push_back({ row + mp2::WINDOW_NAME_WIDTH, MEM_BU(mp2::WINDOW_NAME_WIDTH, row) });
                 MEM_B(mp2::WINDOW_NAME_WIDTH, row) = window_name_width[stand_in[c]];
             }
-            fprintf(stderr, "[combined] MP2's %s's name picture, Chance Time name and text's name are %s's in this"
-                " minigame\n", mp3_names[c], name);
+            fprintf(stderr, "[combined] MP2's %s's name picture, Chance Time name%s are %s's in this"
+                " minigame\n", mp3_names[c], minigame.kind == Kind::Ending ? " and text's name" : "", name);
         }
         if (theirs && minigame.kind == Kind::Item) {
             item_sets(rdram, write);

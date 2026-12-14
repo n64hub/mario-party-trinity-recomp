@@ -90,9 +90,10 @@ as a sprite from a file of dir 0 (Mario 0x46, Luigi 0x47, Peach 0x48, Yoshi 0x49
 picture of the name's letters from column 0), named by a 12-byte row of a table in MP2's main data at 0x800CD988 (the
 file at +4, the room the text gives the name at +9). MP2 has no picture of WALUIGI or DAISY, so src/combined.cpp
 (window_name_for) puts them together from the letters of MP2's own names as it loads the ROM, a column apart (WALUIGI
-needs 40 columns, so its picture is widened). They go in the ROM's free end, and in every minigame of a stand-in's
-slot (the end too) its dir 0 entry points at its player's picture and its row's room is made the picture's, MP2's
-own again as it ends.
+needs 40 columns, so its picture is widened). They go in the ROM's free end, and while MP2 plays the party's end the
+stand-in's dir 0 entry points at its player's picture and its row's room is made the picture's, MP2's own again
+after. Only there: with it in every minigame, Move to the Music's first allocation found MP2's heap broken as it
+started, as it did when the message bank's offsets were changed instead, a cause not found.
 
 Some minigames draw a name as a picture instead: Slot Car Derby's corners (MARIO over its speed), Deep Sea Salvage's
 (over the coins), Rakin' 'em In's, Quicksand Cache's and Torpedo Targets'. The pictures are files of MP2's data file
