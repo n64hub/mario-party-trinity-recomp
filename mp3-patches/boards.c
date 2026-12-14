@@ -11630,13 +11630,22 @@ RECOMP_PATCH void func_800FF794_shared_board(s32 arg0, s32 arg1, s32 arg2, s32 a
     D_80105666_shared_board = arg3;
 }
 
+// The path a party starts on, its first space, as the board's own game puts every player there at a party's start: MP1's
+// board setups call SetPlayerOntoChain(player, path, 0) with these (Peach's 800F6AD8, Yoshi's 800F6AD8, Wario's
+// 800F6F64, Luigi's 800F6F64, Eternal Star's 800F6D88; DK's, Magma Mountain's and Rainbow Castle's path 0). Every MP2
+// board's is path 0, as MP3's Chilly Waters' is. By guest board number (src/boards.cpp's boards[]).
+static const s8 guest_start_path[15] = { 0, 0, 0, 1, 6, 0, 2, 0, 0, 0, 8, 0, 0, 18, 0 };
+
 RECOMP_PATCH void MB1_SaveInit(void) {
+    s32 start;
+    s32 p;
+
     GwSystem.boardData.bytes[GUEST_SAVE_BYTE] = GUEST_SAVED | combined_board_guest(); // the party's board, saved
     omInitObjMan(0xA, 0);
-    MBMoveMasuSet(0, 0, 0);
-    MBMoveMasuSet(1, 0, 0);
-    MBMoveMasuSet(2, 0, 0);
-    MBMoveMasuSet(3, 0, 0);
+    start = guest_board() != NULL && guest_read >= 0 && guest_read < 15 ? guest_start_path[guest_read] : 0;
+    for (p = 0; p < 4; p++) {
+        MBMoveMasuSet(p, start, 0);
+    }
     test_start_pending = 1;
     GWBoardFlagSet(3);
     MB1Ev_StarShuffle();
