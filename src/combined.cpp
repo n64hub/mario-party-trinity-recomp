@@ -3092,14 +3092,17 @@ namespace {
         // to func_80025FF0: the model's end frame) and the scene waits for its frame to reach the motion's own length
         // (func_800FB00C, by func_80025D40). Peach's cheer on Daisy in Yoshi's slot stopped at 60 of its 70 frames, her
         // arms in her body, and the wait never ended: the game hung. So each slot's table (guest_dirs::slot_dirs) gets,
-        // for each of the guest's motions longer than the slot's character's own, a copy retimed to that length; one
-        // whose keys don't fit in it (Peach's 0x27, 48 frames, on DK's 2) cut to it, stopping short but ending. The
-        // copies, how many retimed and how many cut.
+        // for each of those motions of the guest's longer than the slot's character's own, a copy retimed to that
+        // length; one whose keys don't fit in it cut to it, stopping short but ending. Only those: a motion retimed
+        // plays faster, and every other motion of the guest's plays at its own pace, looped or ended by the scene
+        // (Luigi's 79-frame idle, 0, cut to Yoshi's 40 looped Waluigi's breath half way through). The copies, how many
+        // retimed and how many cut.
+        constexpr uint32_t TIMED_MOTIONS[] = { 0x39, 0x3D, 0x3F }; // Chance Time's (func_800F78C4, func_800F7E08)
         std::pair<int, int> fit_motions(std::vector<uint8_t>& rom, size_t at, const Guest& g) {
             int fitted = 0, cut = 0;
-            for (uint32_t f = 0; f < DIR_FILES; f++) {
+            for (const uint32_t f : TIMED_MOTIONS) {
                 const size_t file = at + be32(rom, at + 4 + 4 * f);
-                if (f == HIGH || f == LOW || file + 8 + 0x18 > rom.size() || be32(rom, file + 4) != 0
+                if (file + 8 + 0x18 > rom.size() || be32(rom, file + 4) != 0
                     || be32(rom, file + 8) != 0x4D544E58 || file + 8 + be32(rom, file) > rom.size()) {
                     continue;
                 }

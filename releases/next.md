@@ -1,0 +1,1 @@
+- In Mario Party's minigames and board scenes, Waluigi and Daisy move at their own pace again: Waluigi's breathing as he stands (Ground Pound, a board's opening) looped after half a breath or ran too fast, and others of their motions ran too fast or stopped short where they stood in for some characters ([#89](https://github.com/n64hub/mario-party-trinity-recomp/issues/89)).
