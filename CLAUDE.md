@@ -23,6 +23,10 @@ goes public, and then every one of them is deleted: none is deleted before.
   releases nothing.
 - While other work on the game is under way, a change lands and cuts no release: one release carries them all, cut
   when that work is done. A change landing alone is released by its own work, its PR being the release.
+- A release first moves `lib/mario-party-recomp`, `lib/mario-party-2-recomp` and `lib/mario-party-3-recomp` to each
+  game's newest release (its latest `v<version>` tag), so the fixes the three games shipped since come with it, each
+  one's line in `releases/next.md` saying what the player gets from it. Whoever cuts the release does it, a batch's
+  release as much as one change's.
 - A release bumps `COMBINED_VERSION` in `cmake/inject.cmake` and moves `releases/next.md` to `releases/v<version>.md`:
   what the player gets, in the last release's shape. From that commit on main, with the three ROMs in place:
   `tools/release.sh windows` and `tools/release.sh linux` (each in its build image), a frame dump of the Linux build
