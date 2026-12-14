@@ -1911,37 +1911,147 @@ extern "C" void combined_board_slot(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = guest;
 }
 
-// combined_board_picture(game, slot, dst): the picture of a guest game's board (as combined_board_slot numbers them) as
-// MP3's board select shows its own, an MP3 sprite file of one image written at dst; its size in bytes, 0 for none. dst
-// 0: the size alone, to allocate. MP2's is its own board select's (64x48, a sprite file MP3 reads as it is), MP1's its
-// own's (128x64, put together from its model's four textures).
-extern "C" void combined_board_picture(uint8_t* rdram, recomp_context* ctx) {
-    const int game = (int)(int32_t)ctx->r4;
-    const int slot = (int)(int32_t)ctx->r5;
-    const gpr dst = ctx->r6;
-    const std::vector<uint8_t>* file = nullptr;
-    if (game == 2 && slot >= 0 && slot < 6) {
-        static std::vector<uint8_t> mp2_pictures[6];
-        static bool mp2_read[6];
-        if (!mp2_read[slot] && !guests[G_MP2].rom.empty()) {
-            mp2_read[slot] = true;
-            mp2_pictures[slot] = mainfs::file(guests[G_MP2].rom, guests[G_MP2].mainfs, 9, slots[slot].picture);
-            if (mp2_pictures[slot].size() < 0x30) {
-                fprintf(stderr, "[combined] boards: MP2's picture of %s could not be read\n", slots[slot].name);
-                mp2_pictures[slot].clear();
+namespace {
+    // The picture of a guest game's board (as combined_board_slot numbers them) as MP3's board select shows its own,
+    // an MP3 sprite file of one image; null for none. MP2's is its own board select's (64x48, a sprite file MP3 reads
+    // as it is), MP1's its own's (128x64, put together from its model's four textures).
+    const std::vector<uint8_t>* board_picture_file(int game, int slot) {
+        const std::vector<uint8_t>* file = nullptr;
+        if (game == 2 && slot >= 0 && slot < 6) {
+            static std::vector<uint8_t> mp2_pictures[6];
+            static bool mp2_read[6];
+            if (!mp2_read[slot] && !guests[G_MP2].rom.empty()) {
+                mp2_read[slot] = true;
+                mp2_pictures[slot] = mainfs::file(guests[G_MP2].rom, guests[G_MP2].mainfs, 9, slots[slot].picture);
+                if (mp2_pictures[slot].size() < 0x30) {
+                    fprintf(stderr, "[combined] boards: MP2's picture of %s could not be read\n", slots[slot].name);
+                    mp2_pictures[slot].clear();
+                }
             }
+            file = &mp2_pictures[slot];
+        } else if (game == 1 && slot >= 0 && slot < MP1_BOARDS) {
+            file = &mp1_boards().picture[slot];
         }
-        file = &mp2_pictures[slot];
-    } else if (game == 1 && slot >= 0 && slot < MP1_BOARDS) {
-        file = &mp1_boards().picture[slot];
+        return file == nullptr || file->empty() ? nullptr : file;
     }
-    if (file == nullptr || file->empty()) {
+
+    // A sprite file's image (RGBA16, the MP2 pictures', or RGBA32, the MP1 ones') as RGBA32 bytes, its width and
+    // height; empty for any other.
+    std::vector<uint8_t> sprite_rgba(const std::vector<uint8_t>& f, int& w, int& h) {
+        auto u16 = [&](size_t at) { return (uint32_t)(f[at] << 8 | f[at + 1]); };
+        if (f.size() < 0x24) return {};
+        w = (int)u16(0x14);
+        h = (int)u16(0x16);
+        const uint32_t format = u16(0x18), at = u16(0x20) << 16 | u16(0x22);
+        const size_t n = (size_t)w * h;
+        std::vector<uint8_t> out(n * 4);
+        if (format == 0x20 && at + n * 4 <= f.size()) {
+            std::copy(f.begin() + at, f.begin() + at + n * 4, out.begin());
+        } else if (format == 0x10 && at + n * 2 <= f.size()) {
+            for (size_t i = 0; i < n; i++) {
+                const uint32_t c = u16(at + 2 * i);
+                out[4 * i] = (uint8_t)((c >> 11 & 31) * 255 / 31);
+                out[4 * i + 1] = (uint8_t)((c >> 6 & 31) * 255 / 31);
+                out[4 * i + 2] = (uint8_t)((c >> 1 & 31) * 255 / 31);
+                out[4 * i + 3] = (c & 1) ? 255 : 0;
+            }
+        } else {
+            return {};
+        }
+        return out;
+    }
+}
+
+// combined_board_picture(game, slot, dst): the picture of a guest game's board (as combined_board_slot numbers them) as
+// MP3's board select shows its own (board_picture_file), an MP3 sprite file of one image written at dst; its size in
+// bytes, 0 for none. dst 0: the size alone, to allocate.
+extern "C" void combined_board_picture(uint8_t* rdram, recomp_context* ctx) {
+    const std::vector<uint8_t>* file = board_picture_file((int)(int32_t)ctx->r4, (int)(int32_t)ctx->r5);
+    const gpr dst = ctx->r6;
+    if (file == nullptr) {
         ctx->r2 = 0;
         return;
     }
     ctx->r2 = (gpr)(int32_t)file->size();
     if ((uint32_t)dst != 0) {
         for (size_t i = 0; i < file->size(); i++) MEM_B(i, dst) = (int8_t)(*file)[i];
+    }
+}
+
+// combined_results_picture(frame, dst): the thumbnail of the guest board MP3 plays (party_board) on MP3's end-of-game
+// Results (mp3-patches/results.c), where an MP3 board shows its own: its board select picture (board_picture_file),
+// cropped to fill, inside the 4 px rounded frame of MP3's thumbnail at frame (Chilly Waters', a CI8 sprite file as
+// MP3's file has it), the frame's outer line in the board's game's colour (MP1's orange, MP2's green), its inner line
+// light and the rest dark. An MP3 sprite file of MP3's thumbnail's size (100x46) written at dst; its size in bytes, 0
+// with no guest board. dst 0: the size alone, to allocate.
+extern "C" void combined_results_picture(uint8_t* rdram, recomp_context* ctx) {
+    const int guest = party_board(rdram);
+    const gpr frame = ctx->r4, dst = ctx->r5;
+    ctx->r2 = 0;
+    if (!playable(guest) || (uint32_t)frame == 0) return;
+    const BoardEntry& board = boards[guest - 1];
+    const bool mp1 = game_of(board).game == combined_roms::MP1;
+    int slot = -1;
+    if (mp1) {
+        for (int i = 0; i < MP1_BOARDS; i++) {
+            if (std::strcmp(board.name, mp1_names[i]) == 0) slot = i;
+        }
+    } else {
+        for (int i = 0; i < 6; i++) {
+            if (std::strcmp(board.name, slots[i].name) == 0) slot = i;
+        }
+    }
+    const std::vector<uint8_t>* file = board_picture_file(mp1 ? 1 : 2, slot);
+    int pw = 0, ph = 0;
+    const std::vector<uint8_t> picture = file != nullptr ? sprite_rgba(*file, pw, ph) : std::vector<uint8_t>{};
+    auto byte = [&](uint32_t at) { return (uint32_t)(uint8_t)MEM_B(at, frame); };
+    auto half = [&](uint32_t at) { return byte(at) << 8 | byte(at + 1); };
+    auto word = [&](uint32_t at) { return half(at) << 16 | half(at + 2); };
+    const int w = (int)half(0x14), h = (int)half(0x16);
+    if (picture.empty() || pw <= 0 || ph <= 0 || half(0x18) != 8 || w != 100 || h != 46) {
+        fprintf(stderr, "[combined] boards: no Results picture for %s\n", board.name);
+        return;
+    }
+    const uint32_t pixels = word(0x20), palette = word(0x0C);
+    const uint8_t colour[3] = { (uint8_t)(mp1 ? 240 : 0), (uint8_t)(mp1 ? 120 : 170), (uint8_t)(mp1 ? 0 : 60) };
+    constexpr int FRAME = 4;
+    const int iw = w - 2 * FRAME, ih = h - 2 * FRAME;
+    // The picture scaled to cover the inside, its middle kept (bilinear).
+    const float scale = std::max((float)iw / pw, (float)ih / ph);
+    const float left = (pw * scale - iw) / 2, top = (ph * scale - ih) / 2;
+    std::vector<uint8_t> rgba((size_t)w * h * 4);
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            uint8_t* o = &rgba[((size_t)y * w + x) * 4];
+            const int ring = std::min({ x, y, w - 1 - x, h - 1 - y });
+            if (ring >= FRAME) {
+                const float sx = std::clamp((x - FRAME + left + 0.5f) / scale - 0.5f, 0.0f, (float)pw - 1);
+                const float sy = std::clamp((y - FRAME + top + 0.5f) / scale - 0.5f, 0.0f, (float)ph - 1);
+                const int x0 = (int)sx, y0 = (int)sy, x1 = std::min(x0 + 1, pw - 1), y1 = std::min(y0 + 1, ph - 1);
+                const float fx = sx - x0, fy = sy - y0;
+                for (int c = 0; c < 3; c++) {
+                    auto at = [&](int px, int py) { return (float)picture[((size_t)py * pw + px) * 4 + c]; };
+                    const float v = (at(x0, y0) * (1 - fx) + at(x1, y0) * fx) * (1 - fy) +
+                                    (at(x0, y1) * (1 - fx) + at(x1, y1) * fx) * fy;
+                    o[c] = (uint8_t)std::lround(v);
+                }
+                o[3] = 255;
+                continue;
+            }
+            const uint32_t c = half(palette + 2 * byte(pixels + (uint32_t)(y * w + x)));
+            if ((c & 1) == 0) continue; // outside the rounded corners
+            for (int k = 0; k < 3; k++) {
+                o[k] = ring == 0   ? colour[k]
+                       : ring == 1 ? (uint8_t)std::min(255, colour[k] + 110)
+                                   : (uint8_t)(colour[k] * 6 / 10);
+            }
+            o[3] = 255;
+        }
+    }
+    const std::vector<uint8_t> out = mainfs::sprite_file(w, h, rgba);
+    ctx->r2 = (gpr)(int32_t)out.size();
+    if ((uint32_t)dst != 0) {
+        for (size_t i = 0; i < out.size(); i++) MEM_B(i, dst) = (int8_t)out[i];
     }
 }
 

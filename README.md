@@ -176,6 +176,7 @@ Each release is a GitHub prerelease with both builds, tagged `v<version>` (`COMB
   setup replaced. The program maps MP2's ROM into MP3's cartridge space and reads the board's data from its overlay;
   the patch builds the board from it and runs the board's own events, rebuilt as MP3 code (`docs/boards.md`).
 - `mp3-patches/board_select.c`: MP3's board select, with a page for each game's boards (L and R).
+- `mp3-patches/results.c`: the end-of-game Results' board thumbnail, a guest board's own in place of Chilly Waters'.
 - `tools/build.sh`: MP2's game and MP1's are each linked into one object with their own names made local, so names
   two games have never meet.
 - `tools/build_windows.sh` and `tools/coff_names.py`: Windows has no such partial link, so every name MP2 defines is
