@@ -38,6 +38,10 @@ guest() {
     cmake -S $dir -B $dir/build/combined "${cc_args[@]}" > build/$p-cmake.log 2>&1 || { tail -20 build/$p-cmake.log; exit 1; }
     ninja -C $dir/build/combined $target > build/$p-build.log 2>&1 ||
         { grep -E ' error|FAILED|undefined' build/$p-build.log | head -20; exit 1; }
+    # The objects below are found by name in the build folder, so what an earlier build made from a source since
+    # deleted (MP2's faded_models.cpp, gone in its v0.2.70, calling a function gone with it) would be linked in: ninja
+    # deletes what it once built and its build no longer makes.
+    ninja -C $dir/build/combined -t cleandead > /dev/null
 
     step "$name: one object of its game"
     local b=$dir/build/combined objs patches survey sym renames name_
