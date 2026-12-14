@@ -430,7 +430,8 @@ bmerge10, cone7_2, cone7_3, bmerge13, bmerge14, item_hook, bmerge15, bmerge16, c
 octa3_1, skirt; MP3's: root, skirt, cyl1_2_1, cyl2, octa3_1, cyl1_1, cyl1_5, octa2_1, bmerge15, bmerge16, bmerge13,
 bmerge14, item_hook, bmerge10, cone7_2, cone7_3): `0 13 14 15 10 11 12 8 9 5 6 7 2 3 4 1`. MP3's Waluigi keeps
 Luigi's joint names, so the two lists can be read side by side. Stderr's "Waluigi's dirs ... 158 motions on MP3's
-joints" says it ran. Other MP1 dirs hold a few motions of 13 or 16 joints (dirs 9, 10 and 48), left as they are.
+joints" says it ran. Other MP1 dirs hold a few motions of 13 or 16 joints (dirs 9 and 10), left as they are; dir 48
+(0x30) is Bobsled Run's, below.
 
 ### MP1's motions on a slot: as long as the slot's character's own
 
@@ -454,3 +455,28 @@ Luigi's 0x81 on Peach's 16, Luigi's 0, 79 frames, on Yoshi's 40 and DK's 70): th
 the stand-in's, so they stop short but end. A guest's motion shorter than the stand-in's is left as it is: the wait
 reads its own, shorter, count. Stderr's "... motions on MP3's joints, N retimed to a slot's length and M cut to it"
 says it ran.
+
+### Bobsled Run's riders
+
+MP1's Bobsled Run (minigame 0x1D) reads per-character files from its own dir 0x30 by the player's character, which a
+guest's stand-in keeps, so the guest dirs above don't reach them:
+
+- `0xC + slot`: the rider in the sled, a model of its own with only the joints its motions name. Luigi's (0xD) is 4
+  groups: root, head, right arm, right hand, MP1 Luigi's joints 0, 1, 11, 12. Peach's (0xE) is 5: root, head (bmerge10),
+  hair (cone7_2), right arm and hand (bmerge15, bmerge16), MP1 Peach's 0, 1, 2, 7, 8.
+- `0x12 + 5 * slot + k`: its motions. k = 0 and 4 are the rider's, on its own joints (they carry the root's place and
+  turn); k = 1-3 are the push and the jump on the player's own model, on MP1's full 13 or 16 joints.
+- `0x30 + slot`: small files (magic 0x20) left as they are.
+
+So Waluigi in Luigi's slot rode as Luigi, Daisy in Yoshi's slot as Yoshi (and the finish showed the stand-in again),
+and both pushed the sled folded by another skeleton's motions (issue #99).
+
+`mp1_guest_dirs::append_bobsled` makes theirs as the ROM is loaded, for each slot a guest has a dir for: the rider is
+their MP3 low model with the base scale of each group under the root that is none of the rider's joints set to 0
+(Waluigi's legs and left arm; Daisy's legs, left arm and skirt), so it and all under it draws nothing; the source's
+(Luigi's or Peach's) five motions get MP3's joints, the rider's through its own list (Waluigi `0 12 1 2`, Daisy
+`0 13 14 8 9`: the rider's MP1 joints through `joints`), the others through `joints`; and each, as `fit_motions` does,
+is retimed (or cut) to the slot's own where that is shorter. While Bobsled Run plays, `dress_bobsled` points dir 0x30's
+table (in the ROM, and the kept dir's table in RAM if 0x30 is the kept dir) at theirs for the stand-in's slot, and
+`undress` puts the entries back. Stderr's "Waluigi's Bobsled Run rider at ROM ..." and "MP1's character 1 rides
+Bobsled Run as Waluigi" say it ran.
