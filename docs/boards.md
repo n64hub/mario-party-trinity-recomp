@@ -155,7 +155,10 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   (`MBCameraPos3DSet`), the coins number over a player (`MBCoinChangeCreate`) and the height of the Toad who pops up
   over the player as an Item space's minigame is called and of Tumble over the camera's point as the round's is (the
   ITEM GAME book's process `func_800E0C94` and `MBMgCallExec`), and the minigame's category over that book
-  (`MBTelopMgTypeCreate`: 56 over the camera's point). A new piece of MP3's on a guest board
+  (`MBTelopMgTypeCreate`: 56 over the camera's point), the item space's Toad or Baby Bowser, his light and the item's
+  ball (`func_800F7FE8`, `func_800F76A4`: 50 and 25 over the player) and the duel's Goomba (`MBKettouExec`,
+  `MBBattleKuriboStart`: 30 over the player). Those two bob at a height of their own, which MP3 has at 0, as its
+  spaces are; on an MP1 board it is the player's, its spaces standing at their own heights. A new piece of MP3's on a guest board
   with a number for a size or distance multiplies it the same way.
 - **The party's opening.** MP3's (overlay `opboard`: the Millennium Star's welcome and the dice for the turn order,
   over the host's background and badge, which it loads by the board's number) gives way to the guest game's own,
