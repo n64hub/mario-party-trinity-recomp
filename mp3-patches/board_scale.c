@@ -671,3 +671,650 @@ RECOMP_PATCH void MBTelopMgTypeCreate(s32 arg0, u32 arg1) {
         }
     }
 }
+
+// The item space's Toad or Baby Bowser (10AD50.c: func_800F7FE8, the question for an item): he comes down in a light
+// from 120 over the player to 50, bobs there while he asks, hands the item over in a ball 25 over the player
+// (func_800F76A4, which an MP1 chest uses too, mp3-patches/boards.c) and goes back up. On an MP1 board those heights
+// were a tenth of the way up, and he stood in the player at the middle of the screen, under the question's box
+// (issue 95). They are multiplied by the board's scale. His bob, and the light, are at a height of their own, not the
+// player's: MP3's spaces stand at 0. An MP1 space stands at its own height, which they keep on an MP1 board. MP3's and
+// MP2's boards are as MP3 has them.
+#include "overlays/ovl_80_shared_board/10AD50.h"
+#include "overlays/ovl_80_shared_board/106640.h"
+#include "overlays/ovl_80_shared_board/FFB10.h"
+#include "overlays/ovl_80_shared_board/113750.h"
+
+extern Object* D_80105620_shared_board; // Toad or Baby Bowser
+extern Object* D_80105624_shared_board; // his pad
+extern Object* D_80105628_shared_board; // the item's ball
+extern s32 D_80105630_shared_board[3];
+extern f32 D_80105650_shared_board;
+extern s32 D_80105654_shared_board; // 1: Toad, 0: Baby Bowser
+extern s32 D_80105658_shared_board; // the light
+extern s32 D_8010565C_shared_board;
+extern f32 D_80101A74_shared_board[][2];
+extern s32 D_80101A94_shared_board[];
+extern void (*D_80101AE0_shared_board[])(void);
+extern void (*D_80101AF8_shared_board[])(void);
+extern s32 D_80101B10_shared_board[5];
+extern s32 D_80101B24_shared_board[6];
+s32 func_800F7240_shared_board_0010AE60(s32 arg0, s32 arg1, s32 arg2, s32 arg3);
+void func_800F71A8_shared_board_0010ADC8(omObjData* obj);
+
+// The height a pop-up's bob and light are at: its player's on an MP1 board, 0 as MP3 has it on the others.
+static f32 popup_floor(GW_PLAYER* player) {
+    return combined_board_scale() != 1.0f ? player->player_obj->coords.y : 0.0f;
+}
+
+static f32 item_host_floor;
+
+RECOMP_PATCH void func_800F7130_shared_board_0010AD50(omObjData* arg0) {
+    f32 y = item_host_floor - sindf(arg0->rot.x) * 3.0f * combined_board_scale();
+
+    D_80105620_shared_board->coords.y = y;
+    D_80105624_shared_board->coords.y = y;
+    arg0->rot.x += 3.0f;
+}
+
+static void item_host_light(f32 k) {
+    func_8000CFA4_main(D_80105658_shared_board, D_80105620_shared_board->coords.x,
+                       item_host_floor + D_80105620_shared_board->velocity.x - 10.0f * k,
+                       D_80105620_shared_board->coords.z);
+}
+
+RECOMP_PATCH void func_800F7FE8_shared_board_0010BC08(void) {
+    f32 k = combined_board_scale();
+    GW_PLAYER* temp_s1;
+    f32 var_f12;
+    omObjData* temp_v0;
+    s32 temp_s0;
+    s32 temp_v1;
+    s32 var_a0_2;
+    s32 var_s0;
+    void (*dispatch_func)();
+
+    temp_s1 = MBPlayerGet(CUR_PLAYER);
+    item_host_floor = popup_floor(temp_s1);
+
+    if (D_80105654_shared_board != 0) {
+        D_80105620_shared_board = MBModelCreate(9, NULL);
+        D_80105624_shared_board = MBModelFileCreate(0x1301C8, -1, 1.0f, 0, 0);
+        D_80105658_shared_board = func_8000CED8_main(0xB0004, 0xAA9);
+        HuAudFXPlay(0x119);
+    } else {
+        D_80105620_shared_board = MBModelCreate(0x39, NULL);
+        D_80105624_shared_board = MBModelFileCreate(0x130203, -1, 1.0f, 0, 0);
+        D_80105658_shared_board = func_8000CED8_main(0xB0005, 0xAA9);
+        HuAudFXPlay(0x11A);
+    }
+
+    func_8001C8A8_main(D_80105658_shared_board, 1);
+    func_8000CD00_main(D_80105658_shared_board, 1.0f, 20.0f, 1.0f);
+    func_8000D018_main(D_80105658_shared_board, 15.0f * k);
+    MBModelTempAllocFree(D_80105620_shared_board);
+    D_80105620_shared_board->flags |= 1;
+    MBModelTempAllocFree(D_80105624_shared_board);
+    HuVecCopy3F(&D_80105620_shared_board->coords, &temp_s1->player_obj->coords);
+    HuVecCopy3F(&D_80105624_shared_board->coords, &temp_s1->player_obj->coords);
+
+    D_80105620_shared_board->velocity.x = 120.0f * k;
+    D_80105624_shared_board->velocity.x = 120.0f * k;
+
+    while (D_80105620_shared_board->velocity.x > 50.0f * k) {
+        item_host_light(k);
+        HuPrcVSleep();
+        D_80105620_shared_board->velocity.x -= 2.0f * k;
+        D_80105624_shared_board->velocity.x -= 2.0f * k;
+    }
+
+    temp_v0 = omAddObj(0x1F4, 0, 0, -1, func_800F7130_shared_board_0010AD50);
+    temp_v0->rot.x = 180.0f;
+    var_s0 = 0;
+
+    if (D_80105654_shared_board != 0) {
+        HuAudFXPlay(0x298);
+        MBDlgWinExec(CHAR_TOAD, 0x3C02);
+        MBDlgWinCreate(CHAR_TOAD, D_80101B10_shared_board[MBRand(ARRAY_COUNT(D_80101B10_shared_board))]);
+        if (temp_s1->stat & PLAYER_IS_CPU) {
+            var_f12 = 3.0f;
+            var_s0 = MBRand(var_f12) + 1;
+        }
+    } else {
+        HuAudFXPlay(0x2A0);
+        MBDlgWinExec(CHAR_BABY_BOWSER, 0x3C14);
+        MBDlgWinCreate(CHAR_BABY_BOWSER, D_80101B24_shared_board[MBRand(ARRAY_COUNT(D_80101B24_shared_board))]);
+        if (temp_s1->stat & PLAYER_IS_CPU) {
+            var_f12 = 2.0f;
+            var_s0 = MBRand(var_f12) + 1;
+        }
+    }
+
+    temp_s0 = func_800F7240_shared_board_0010AE60(0, 1, var_s0, -1);
+    MBDlgWinClose();
+    MBDlgWinKill();
+    temp_v1 = MBRand(10.0f);
+    if (D_80105654_shared_board != 0) {
+        switch (temp_s0) {
+            case 0:
+                if (temp_v1 < 4) {
+                    var_a0_2 = 0;
+                } else if (temp_v1 < 8) {
+                    var_a0_2 = 1;
+                } else {
+                    var_a0_2 = 2;
+                }
+                break;
+            case 1:
+                if (temp_v1 < 2) {
+                    var_a0_2 = 3;
+                } else if (temp_v1 >= 8) {
+                    var_a0_2 = 1;
+                } else if (MBItemFindEmpty(MBPlayerTurnGet()) == 2) {
+                    var_a0_2 = 1;
+                } else {
+                    var_a0_2 = 4;
+                }
+                break;
+            case 2:
+            default:
+                if (temp_v1 < 3) {
+                    var_a0_2 = 3;
+                } else if (temp_v1 < 7) {
+                    var_a0_2 = 1;
+                } else if (temp_v1 < 9) {
+                    var_a0_2 = 5;
+                } else {
+                    var_a0_2 = 2;
+                }
+                break;
+        }
+        dispatch_func = D_80101AE0_shared_board[var_a0_2];
+    } else {
+        if (temp_s0 == 0) {
+            if (temp_v1 < 2) {
+                var_a0_2 = 0;
+            } else if (temp_v1 < 6) {
+                if (MBItemFindEmpty(MBPlayerTurnGet()) == 2) {
+                    var_a0_2 = 2;
+                } else {
+                    var_a0_2 = 1;
+                }
+            } else if (temp_v1 < 8) {
+                var_a0_2 = 2;
+            } else if (temp_v1 < 9) {
+                var_a0_2 = 3;
+            } else {
+                var_a0_2 = 4;
+            }
+        } else {
+            if (temp_v1 < 2) {
+                var_a0_2 = 5;
+            } else if (temp_v1 < 6) {
+                var_a0_2 = 2;
+            } else if (temp_v1 < 8) {
+                var_a0_2 = 3;
+            } else {
+                var_a0_2 = 4;
+            }
+        }
+        dispatch_func = D_80101AF8_shared_board[var_a0_2];
+    }
+
+    dispatch_func();
+    omDelObj(temp_v0);
+
+    while (D_80105620_shared_board->velocity.x < 120.0f * k) {
+        item_host_light(k);
+        HuPrcVSleep();
+        D_80105620_shared_board->velocity.x += 4.0f * k;
+        D_80105624_shared_board->velocity.x += 4.0f * k;
+    }
+
+    func_8000D044_main(D_80105658_shared_board);
+    MBModelKill(D_80105620_shared_board);
+    MBModelKill(D_80105624_shared_board);
+}
+
+RECOMP_PATCH void func_800F76A4_shared_board(s32 arg0) {
+    f32 sp20[2];
+    GW_PLAYER* player;
+    UnkBoard8* temp_s2;
+    f32 var_f20;
+    f32 var_f28;
+    omObjData* obj;
+    s32 playerNo;
+    s32 temp_s6;
+    s32 var_s4;
+    void* temp_v0;
+    s32 i;
+
+    player = MBPlayerGet(CUR_PLAYER);
+    playerNo = MBPlayerTurnGet();
+    MBStatusShrink(-1);
+    MBStatusItemDispSetAll(1);
+    MBStatusGrow(-1);
+
+    var_s4 = 0;
+    if (arg0 == 0) {
+        var_f28 = 5.0f;
+    } else {
+        var_f28 = 10.0f;
+    }
+
+    while ((MBItemFindEmpty(playerNo) != ITEM_NONE) && (D_80105630_shared_board[var_s4] != -1)) {
+        if (D_80105654_shared_board != 0) {
+            D_80105628_shared_board = MBModelCreate(0x22, NULL);
+        } else {
+            D_80105628_shared_board = MBModelFileCreate(0xB0036, -1, 1.0f, 0, 0);
+        }
+        func_8001C258_main(D_80105628_shared_board->omObj1->model[0], 0x180, 0);
+        func_8001C8E4_main(D_80105628_shared_board->omObj1->model[0], 0x1800);
+        func_8001C448_main(D_80105628_shared_board->omObj1->model[0]);
+        HuVecCopy3F(&D_80105628_shared_board->coords, &player->player_obj->coords);
+        D_80105628_shared_board->coords.y += 25.0f * combined_board_scale();
+        MBCamera3Dto2D(&D_80105628_shared_board->coords, sp20);
+        HuAudFXPlay(0x143);
+        D_80105650_shared_board = 0;
+
+        obj = omAddObj(0x1F4, 0, 0, -1, func_800F71A8_shared_board_0010ADC8);
+        for (var_f20 = 1.0f; var_f20 < var_f28; var_f20 += 0.5) {
+            HuVecCopyXYZ(&D_80105628_shared_board->scale, var_f20, var_f20, var_f20);
+            HuPrcVSleep();
+        }
+
+        var_f20 = var_f20 - 0.5f;
+
+        HuAudFXPlay(0x11C);
+        temp_s6 = D_80105630_shared_board[var_s4++];
+        temp_s2 = func_800F2C48_shared_board(1, 0);
+        temp_v0 = DataRead(D_8010197C_shared_board[temp_s6]);
+        temp_s2->model[0] = func_80055810_main(temp_v0);
+        DataClose(temp_v0);
+        func_80055024_main(temp_s2->spriteGroup, 0, temp_s2->model[0], 0);
+        HuSprAttrReset(temp_s2->spriteGroup, 0, 0xFFFF);
+        HuSprAttrSet(temp_s2->spriteGroup, 0, 0x1000);
+        HuSprPriSet(temp_s2->spriteGroup, 0, 0x1000U);
+        func_80054904_main(temp_s2->spriteGroup, 0, sp20[0], sp20[1]);
+
+        for (i = 0; i < 15; i++) {
+            func_80055458_main(temp_s2->spriteGroup, 0, ((i * 16) + i));
+            HuPrcVSleep();
+        }
+
+        func_80055458_main(temp_s2->spriteGroup, 0, 0xFF);
+
+        if (arg0 == 1) {
+            MBDlgWinInsertCreateY(-1, 0x3C0D, D_80101A94_shared_board[D_8010565C_shared_board], 0, 0, 0, 0, 0x8C);
+            MBDlgWinClose();
+            MBDlgWinKill();
+        }
+        for (i = 0; i < 70; i += 5) {
+            func_80054904_main(temp_s2->spriteGroup, 0,
+                               (((sindf(i) * (D_80101A74_shared_board[playerNo][0] - sp20[0])) + sp20[0])),
+                               ((sp20[1] - (sindf((i + 0x5A)) * (D_80101A74_shared_board[playerNo][1] - sp20[1]))) +
+                                (D_80101A74_shared_board[playerNo][1] - sp20[1])));
+            func_80055458_main(temp_s2->spriteGroup, 0, (256.0 - (i * 1.5)));
+            HuSprScaleSet(temp_s2->spriteGroup, 0, (1.0f - (i / 200.0f)), (1.0f - (i / 200.0f)));
+            HuPrcVSleep();
+        }
+
+        func_800F2CA4_shared_board(temp_s2);
+        GwPlayer[playerNo].itemNo[MBItemFindEmpty(playerNo)] = temp_s6;
+        MBStatusItemSprKill(playerNo);
+
+        for (; var_f20 >= 1.0f; var_f20 -= 0.5) {
+            HuVecCopyXYZ(&D_80105628_shared_board->scale, var_f20, var_f20, var_f20);
+            HuPrcVSleep();
+        }
+
+        omDelObj(obj);
+        MBModelKill(D_80105628_shared_board);
+    }
+
+    MBStatusShrink(-1);
+    MBStatusItemDispSetAll(0);
+    MBStatusGrow(-1);
+}
+
+// The duel's Goomba (10C230.c: MBKettouExec, a duel by landing on another player's space or by the Duel Glove, and
+// MBBattleKuriboStart, where he is back after the duel's minigame): he comes down from 120 over the player to 30,
+// bobs there, and goes back up (MBBattleKuriboEnd). On an MP1 board 30 was in the player (issue 95's Goombas). Those
+// heights are multiplied by the board's scale, and his bob kept at the player's height, as the item space's Toad's
+// (above). MBKettouExec's own copy of MBBattleKuriboStart's code is that call here; the rest of it is MP3's. The battle
+// space's Goomba (func_800FB624) is not on an MP1 board, whose spaces have no battle space.
+extern Object* mbBattleKuriboMdl; // the Goomba
+extern Object* mbBattleKuriboUpperMdl;
+extern omObjData* mbBattleKuriboObj; // his bob
+static f32 kuribo_floor;
+
+RECOMP_PATCH void MBBattleKuriboObjMain_0010D8C0(omObjData* arg0) {
+    f32 y = kuribo_floor + sindf(arg0->rot.x) * 3.0f * combined_board_scale();
+
+    mbBattleKuriboMdl->coords.y = y;
+    mbBattleKuriboUpperMdl->coords.y = y;
+    arg0->rot.x += 10.0f;
+}
+
+RECOMP_PATCH void MBBattleKuriboEnd_0010DFA8(void) {
+    f32 k = combined_board_scale();
+
+    omDelObj(mbBattleKuriboObj);
+
+    while (mbBattleKuriboMdl->velocity.x <= 120.0f * k) {
+        HuPrcVSleep();
+        mbBattleKuriboMdl->velocity.x += 3.0f * k;
+        mbBattleKuriboUpperMdl->velocity.x += 3.0f * k;
+    }
+
+    MBModelKill(mbBattleKuriboMdl);
+    MBModelKill(mbBattleKuriboUpperMdl);
+}
+
+RECOMP_PATCH void MBBattleKuriboStart(GW_PLAYER* arg0, s32 arg1) {
+    f32 k = combined_board_scale();
+
+    kuribo_floor = popup_floor(arg0);
+    mbBattleKuriboMdl = MBModelCreate(0xC, NULL);
+    Hu3DModelScaleSet(mbBattleKuriboMdl->omObj1->model[0], 0.0f, 0.0f, 0.0f);
+    func_8001FDE8_main(mbBattleKuriboMdl->omObj1->model[0]);
+
+    mbBattleKuriboMdl->flags |= 1;
+    mbBattleKuriboUpperMdl = MBModelCreate(0x1F, NULL);
+
+    Hu3DModelScaleSet(mbBattleKuriboUpperMdl->omObj1->model[0], 0.0f, 0.0f, 0.0f);
+    HuVecCopy3F(&mbBattleKuriboMdl->coords, &arg0->player_obj->coords);
+    HuVecCopy3F(&mbBattleKuriboUpperMdl->coords, &arg0->player_obj->coords);
+
+    mbBattleKuriboMdl->velocity.x = 120.0f * k;
+    mbBattleKuriboUpperMdl->velocity.x = 122.0f * k;
+
+    while (mbBattleKuriboMdl->velocity.x > 30.0f * k) {
+        if (arg1 == 0) {
+            HuPrcVSleep();
+        }
+        mbBattleKuriboMdl->velocity.x -= 1.0f * k;
+        mbBattleKuriboUpperMdl->velocity.x -= 1.0f * k;
+    }
+    mbBattleKuriboObj = omAddObj(0x1F4, 0, 0, -1, MBBattleKuriboObjMain_0010D8C0);
+    mbBattleKuriboObj->rot.x = 180.0f;
+}
+
+extern s16 D_800C9930_main;
+extern s16 D_800CE206;
+extern s16 D_800D1380_main;
+extern s16 D_80105664_shared_board;
+extern s16 D_80105666_shared_board;
+void func_800F9C68_shared_board_0010D888(void);
+s32 func_800F9F84_shared_board_0010DBA4(s32 arg0);
+s32 func_800FA104_shared_board_0010DD24(u8* arg0);
+
+RECOMP_PATCH s32 MBKettouExec(GW_PLAYER* arg0, s32 arg1) {
+    char sp20[MB_MAX_PLAYERS][16];
+    u8 sp60[MB_MAX_PLAYERS + 2]; //+2?
+    s16 sp68[2];
+    s32 sp84;
+
+    Process *temp_s0_2;
+    s32 temp_v1;
+    s32 var_s1_3;
+    s32 var_s2;
+    s32 var_s5;
+    s32 var_a1;
+    s32 var_s0_3;
+    s32 var_s1;
+    s32 var_s3;
+    s32 var_s4;
+    s32 var_s6;
+    s32 var_s7;
+    s32 i;
+    s8 *showComMinigames = &GwSystem.show_com_minigames;
+
+    var_s7 = 0;
+    var_s4 = 0;
+    mbItemBtnF = 0;
+    func_8004A670_main(0xF);
+    HuPrcSleep(0x10);
+    D_800C9930_main = func_8004A5C4_main(0x3E);
+    mbItemBtnF = 1;
+    MBBattleKuriboStart(arg0, 0);
+    HuAudFXPlay(0x25B);
+    var_s1 = 0;
+
+    if (GwPlayer[arg0->turn].coin != 0) {
+        var_s6 = 0;
+
+        do { // reg alloc hack
+            // Count valid duel targets
+            for (i = 0; i < MB_MAX_PLAYERS; i++) {
+                if ((GwSystem.unk_58 >> i) & 1 && GwPlayer[i].coin != 0) {
+                    var_s7++; // valid duel target
+                    var_s4 = i;
+                    var_s1++;
+                    sp20[var_s4][0] = 8;
+                    sp60[var_s4] = 1;
+                    var_s6 |= 1 << var_s4;
+                } else {
+                    sp20[i][0] = 1; // invalid duel target (disable prompt?)
+                    sp60[i] = 0;
+                }
+
+                func_800E2260_shared_board(i, &sp20[i][1]);
+            }
+        } while (0);
+
+        if (var_s1 == 0) {
+            MBDlgWinExecY(6, 0x4002, 0x88);
+            MBBattleKuriboEnd_0010DFA8();
+            mbItemBtnF = 0;
+            func_8004A7C4_main(0x1E);
+            HuPrcSleep(0xF);
+            func_8004A72C_main(0x1E);
+            mbItemBtnF = 1;
+            D_800C9930_main = -1;
+            D_800CE206 = 0;
+            omPrcSetStatBit(omAddPrcObj(func_800F9C68_shared_board_0010D888, 0, 0, 0), 0xA0);
+            HuPrcSleep(0x1F);
+            return 0;
+        } else {
+            MBDlgWinExecY(6, 0x4000, 0x88);
+        }
+    } else {
+        MBDlgWinExecY(6, 0x4001, 0x88);
+        MBBattleKuriboEnd_0010DFA8();
+        mbItemBtnF = 0;
+        func_8004A7C4_main(0x1E);
+        HuPrcSleep(0xF);
+        func_8004A72C_main(0x1E);
+        mbItemBtnF = 1;
+        D_800C9930_main = -1;
+        D_800CE206 = 0;
+        omPrcSetStatBit(omAddPrcObj(func_800F9C68_shared_board_0010D888, 0, 0, 0), 0xA0);
+        HuPrcSleep(0x1F);
+        return 0;
+    }
+
+    // Target selection loop
+    while (1) {
+        if (var_s7 >= 2 || (GwSystem.playerIndexVisitingBowser & 0x8000)) {
+        tempLabel:
+            //?
+            sp60[4] = 1;
+            sp60[5] = 1;
+            MBDlgWinInsertCreate(6, 0x5C02, (u32)sp20[0], (u32)sp20[1], (u32)sp20[2], (u32)sp20[3], 0);
+            var_s4 = func_800FA104_shared_board_0010DD24(sp60);
+            MBDlgWinClose();
+            MBDlgWinKill();
+
+            switch (var_s4) {
+                case 4:
+                    i = 0;
+                    var_s1 = var_s7;
+                    for (i = 0; i < MB_MAX_PLAYERS; i++) {
+                        if (var_s6 & (1 << i)) {
+                            if (var_s1-- != 0) {
+                                break;
+                            }
+                        }
+                    }
+                    var_s4 = i;
+                    break;
+                case 5:
+                    mbCameraBtnF = 1;
+                    mbItemBtnF = 0;
+                    omPrcSetStatBit(HuPrcCurrentGet(), 0x80);
+                    MBMapScrollExec(GwPlayer[GwSystem.current_player_index].pad);
+                    omPrcResetStatBit(HuPrcCurrentGet(), 0x80);
+                    mbCameraBtnF = 0;
+                    mbItemBtnF = 1;
+                    func_800FC8A4_shared_board();
+                    goto tempLabel; // Go back to selection menu
+            }
+        }
+
+        var_s3 = 0;
+        break; // Exit selection loop
+    }
+
+    // Coin wager selection
+    sprintf(sp20[0], "%d", 999);
+    func_8006022C_main((u32)sp20[0], 0);
+    func_80060394_main(1, sp68, 0x4003);
+    sp84 = MBWinCreate(6, sp68, 0x64);
+
+    var_s1_3 = 1;
+
+    var_s5 = 1;
+
+    if (GwPlayer[GwSystem.current_player_index].coin <= GwPlayer[var_s4].coin) {
+        var_s2 = GwPlayer[GwSystem.current_player_index].coin;
+    } else {
+        var_s2 = GwPlayer[var_s4].coin;
+    }
+
+    sprintf(sp20[0], "%d", var_s1_3);
+    func_8005B6BC_main(sp84, (u32)&sp20, 0);
+    func_8005B43C_main(sp84, 0x4003, -1, -1);
+    func_80061388_main(sp84);
+
+    if (MBPlayerComCheck(-1) != 0) {
+        var_s3 = func_800F9F84_shared_board_0010DBA4(var_s4);
+        do { // reg alloc hack
+            if (var_s2 < var_s3) {
+                var_s3 = var_s2;
+            }
+            if (var_s3 <= 0) {
+                var_s3 = 1;
+            }
+        } while (0);
+    }
+
+    var_s0_3 = 5;
+
+    // Coin amount input loop
+    while (1) {
+        if (MBPlayerComCheck(-1) == 0) {
+            // Player controlled input
+            if (D_800C9520_main[GwPlayer[GwSystem.current_player_index].pad] & 0x8000) { //?
+                break;                                                                    // Player confirmed selection
+            }
+
+            if (D_800D0590_main[GwPlayer[GwSystem.current_player_index].pad] & 0x800) {
+                var_s1_3++;
+            }
+            if (D_800D0590_main[GwPlayer[GwSystem.current_player_index].pad] & 0x400) {
+                var_s1_3--;
+            }
+            if (D_800D0590_main[GwPlayer[GwSystem.current_player_index].pad] & 0x200) {
+                var_s1_3 -= 0xA;
+            }
+            if (D_800D0590_main[GwPlayer[GwSystem.current_player_index].pad] & 0x100) {
+                var_s1_3 += 0xA;
+            }
+        } else {
+            var_s0_3--;
+            // AI controlled input
+            if (var_s0_3 == -1) {
+                if (var_s3 != var_s1_3) {
+                    if ((var_s3 % 10) != (var_s1_3 % 10)) {
+                        var_s1_3 += 1;
+                        var_s0_3 = 5;
+                    } else if ((var_s3 / 10) != (var_s1_3 / 10)) {
+                        var_s1_3 += 0xA;
+                        var_s0_3 = 5;
+                    }
+                } else {
+                    break; // AI finished selecting amount
+                }
+            }
+        }
+
+        // Clamp value to valid range
+        if (var_s5 == 1 && var_s1_3 < 1) {
+            var_s1_3 = var_s2;
+        }
+        if (var_s5 == var_s2 && var_s2 < var_s1_3) {
+            var_s1_3 = 1;
+        }
+        if (var_s1_3 <= 0) {
+            var_s1_3 = 1;
+        }
+        if (var_s2 < var_s1_3) {
+            var_s1_3 = var_s2;
+        }
+
+        if (var_s5 != var_s1_3) {
+            HuAudFXPlay(0x246);
+        }
+
+        var_s5 = var_s1_3;
+
+        sprintf(sp20[0], "%d", var_s1_3);
+        func_8005B6BC_main(sp84, (u32)&sp20, 0);
+        func_8005B43C_main(sp84, 0x4003, -1, -1);
+
+        HuPrcVSleep();
+    }
+
+    HuAudFXPlay(0x247);
+    func_80061A5C_main(sp84, 0);
+    func_8005F364_main(sp84);
+    HuPrcSleep(0xA);
+    MBCoinChangeStatusCreate(GwSystem.current_player_index, -var_s1_3);
+    MBCoinTakeCreateSound(GwSystem.current_player_index, -var_s1_3, 0);
+    MBCoinChangeStatusCreate(var_s4, -var_s1_3);
+    MBCoinTakeCreateSound(var_s4, -var_s1_3, 1);
+    HuPrcSleep(0x1E);
+    MBDlgWinExecY(6, 0x4004, 0x88);
+
+    if (MBPlayerComCheck(-1) != 0) {
+        if ((MBPlayerComCheck(var_s4) != 0)) {
+            if (*showComMinigames != 0) {
+                GwSystem.unk_58 = var_s4;
+                GwSystem.playerIndexVisitingBowser = var_s1_3;
+                return 2;
+            }
+        }
+    }
+
+    mbItemBtnF = 0;
+    func_800F7108_shared_board();
+    temp_s0_2 = func_800E11C0_shared_board(GwSystem.current_player_index, var_s4);
+    HuPrcChildLink(HuPrcCurrentGet(), temp_s0_2);
+    HuPrcChildWait();
+
+    for (i = 0; i < MB_MAX_PLAYERS; i++) {
+        GwPlayer[i].group = 2;
+    }
+
+    arg0->group = 0;
+    GwPlayer[var_s4].group = 1;
+    GwSystem.unk_58 = var_s4;
+    GwSystem.playerIndexVisitingBowser = var_s1_3;
+
+    mbGameMode = (arg1 == 0) ? 8 : 9;
+
+    D_80105664_shared_board = 2;
+    D_80105666_shared_board = 1;
+    D_800D1380_main = 8;
+    return 1;
+}

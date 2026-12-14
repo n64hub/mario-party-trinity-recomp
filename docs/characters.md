@@ -81,8 +81,19 @@ minigame starts, and MP2's own back as it ends.
 
 The message bank's names (ROM 0x1142DD0, messages 0x46 + character and 0x4C + character, read by func_80068CD4_698D4)
 are not read in a minigame: there the bank gives the explanation its minigame's name (0x3D9 + its number) and little
-else. Its names are the board's and the menus', which the combined program never shows. The explanation writes no
-player's name; the results after a minigame are MP3's.
+else. The explanation writes no player's name; the results after a minigame are MP3's.
+
+The board's text, which plays in the party's end MP2 plays for its own boards (docs/boards.md), names a player by a
+picture, not a message: control code 0x18 and a character's number ("goes to \x18\x03!" in the Bonus Stars' awards,
+"Captain \x18\x03!!!" in the Superstar's story) draws that character's name in green capitals. func_8008AA90 draws it
+as a sprite from a file of dir 0 (Mario 0x46, Luigi 0x47, Peach 0x48, Yoshi 0x49, Wario 0x4B, DK 0x4A: a 38x12 4-bit
+picture of the name's letters from column 0), named by a 12-byte row of a table in MP2's main data at 0x800CD988 (the
+file at +4, the room the text gives the name at +9). MP2 has no picture of WALUIGI or DAISY, so src/combined.cpp
+(window_name_for) puts them together from the letters of MP2's own names as it loads the ROM, a column apart (WALUIGI
+needs 40 columns, so its picture is widened). They go in the ROM's free end, and while MP2 plays the party's end the
+stand-in's dir 0 entry points at its player's picture and its row's room is made the picture's, MP2's own again
+after. Only there: with it in every minigame, Move to the Music's first allocation found MP2's heap broken as it
+started, as it did when the message bank's offsets were changed instead, a cause not found.
 
 Some minigames draw a name as a picture instead: Slot Car Derby's corners (MARIO over its speed), Deep Sea Salvage's
 (over the coins), Rakin' 'em In's, Quicksand Cache's and Torpedo Targets'. The pictures are files of MP2's data file
@@ -254,10 +265,13 @@ of them, a pointer a character, Mario to DK:
 
 MP1's Chance Time's overlay (0x01) has its own mixed-case names in its read-only data at ROM 0xE0230, DK's first and
 then Wario's to Mario's. (Another set, "DONKEY" and "YOSI", is in the overlay at 0x31BF04, which the combined program
-never plays.) The message bank's names (ROM 0xFCB860, messages 0x2C + character and 0x32 + character) are read only by
-the board's code. src/combined.cpp (mp1_names) writes the stand-in's MP3 name over its slot's name in the three tables
-as the minigame starts. It also writes it into Chance Time's names in the ROM, which an overlay is loaded from after
-the handover. As the minigame ends it puts MP1's own names back.
+never plays.) The message bank's names (ROM 0xFCB860, messages 0x2C + character and 0x32 + character, "Mario" and its
+NUL) are read only by the board's code, which plays in the party's end MP1 plays for its own boards. A message is read
+from the ROM by a copy in RAM of the bank's offsets (0x800D8918 points at it, 0x800D8910 holds the bank's ROM
+address): "Waluigi" and "Daisy" go after the ROM as messages of their own, and the stand-in's two offsets point at its
+player's while MP1 plays the party's end, only there. src/combined.cpp (mp1_names) writes the stand-in's MP3 name over
+its slot's name in the three tables as the minigame starts. It also writes it into Chance Time's names in the ROM,
+which an overlay is loaded from after the handover. As the minigame ends it puts MP1's own names back.
 
 Face Lift (overlay 0x0E, ROM 0x12BC20 at 0x800F65E0) draws each player's name in their quarter of the screen, in
 full-width Shift-JIS ("ＭＡＲＩＯ", ROM 0x131F2C, DK's 4 bytes then 12 each), through a table of pointers by character
@@ -430,7 +444,8 @@ bmerge10, cone7_2, cone7_3, bmerge13, bmerge14, item_hook, bmerge15, bmerge16, c
 octa3_1, skirt; MP3's: root, skirt, cyl1_2_1, cyl2, octa3_1, cyl1_1, cyl1_5, octa2_1, bmerge15, bmerge16, bmerge13,
 bmerge14, item_hook, bmerge10, cone7_2, cone7_3): `0 13 14 15 10 11 12 8 9 5 6 7 2 3 4 1`. MP3's Waluigi keeps
 Luigi's joint names, so the two lists can be read side by side. Stderr's "Waluigi's dirs ... 158 motions on MP3's
-joints" says it ran. Other MP1 dirs hold a few motions of 13 or 16 joints (dirs 9, 10 and 48), left as they are.
+joints" says it ran. Other MP1 dirs hold a few motions of 13 or 16 joints (dirs 9 and 10), left as they are; dir 48
+(0x30) is Bobsled Run's, below.
 
 ### MP1's motions on a slot: as long as the slot's character's own
 
@@ -459,3 +474,28 @@ on some slot), and a motion retimed plays faster, as the scenes loop or end it b
 79 frames, Wario's 49, so in Wario's slot Waluigi breathed 1.6 times as fast as he should, in MP1's minigames (Ground
 Pound) and board scenes alike (issue #89). Every other motion of a guest's plays at its own pace. Stderr's "... motions on MP3's joints, N retimed to a slot's length and M cut to it"
 says it ran.
+
+### Bobsled Run's riders
+
+MP1's Bobsled Run (minigame 0x1D) reads per-character files from its own dir 0x30 by the player's character, which a
+guest's stand-in keeps, so the guest dirs above don't reach them:
+
+- `0xC + slot`: the rider in the sled, a model of its own with only the joints its motions name. Luigi's (0xD) is 4
+  groups: root, head, right arm, right hand, MP1 Luigi's joints 0, 1, 11, 12. Peach's (0xE) is 5: root, head (bmerge10),
+  hair (cone7_2), right arm and hand (bmerge15, bmerge16), MP1 Peach's 0, 1, 2, 7, 8.
+- `0x12 + 5 * slot + k`: its motions. k = 0 and 4 are the rider's, on its own joints (they carry the root's place and
+  turn); k = 1-3 are the push and the jump on the player's own model, on MP1's full 13 or 16 joints.
+- `0x30 + slot`: small files (magic 0x20) left as they are.
+
+So Waluigi in Luigi's slot rode as Luigi, Daisy in Yoshi's slot as Yoshi (and the finish showed the stand-in again),
+and both pushed the sled folded by another skeleton's motions (issue #99).
+
+`mp1_guest_dirs::append_bobsled` makes theirs as the ROM is loaded, for each slot a guest has a dir for: the rider is
+their MP3 low model with the base scale of each group under the root that is none of the rider's joints set to 0
+(Waluigi's legs and left arm; Daisy's legs, left arm and skirt), so it and all under it draws nothing; the source's
+(Luigi's or Peach's) five motions get MP3's joints, the rider's through its own list (Waluigi `0 12 1 2`, Daisy
+`0 13 14 8 9`: the rider's MP1 joints through `joints`), the others through `joints`; and each, as `fit_motions` does,
+is retimed (or cut) to the slot's own where that is shorter. While Bobsled Run plays, `dress_bobsled` points dir 0x30's
+table (in the ROM, and the kept dir's table in RAM if 0x30 is the kept dir) at theirs for the stand-in's slot, and
+`undress` puts the entries back. Stderr's "Waluigi's Bobsled Run rider at ROM ..." and "MP1's character 1 rides
+Bobsled Run as Waluigi" say it ran.

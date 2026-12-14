@@ -136,6 +136,8 @@ typedef struct GuestBoard {
     /* 0x65A */ s16 eventSong; // the song its event plays besides its own (Bowser Land's parade), -1 none
     /* 0x65C */ s16 resultsBg; // its game's Results picture of its board, after a minigame (in hvq, as bg), -1 none
     /* 0x660 */ u32 logo;      // its board's logo, its own pause screen's (its data number in fs, dir << 16 | file), 0 none
+    /* 0x664 */ s16 endSong;   // the song its party's end plays on as it fades to black (its Superstar's), -1 none
+    /* 0x666 */ s16 pad666;
 } GuestBoard;
 
 #define GAME_MP2 1
@@ -409,9 +411,22 @@ RECOMP_PATCH void MBGuideCameraCreate_000F9960(void) {
 static const u8 mp2_moving[] = { 0x06, 0x0B, 0x17, 0x18, 0x1D, 0x6C, 0x73, 0x74, 0x75, 0x7B, 0x7C, 0x80, 0x81, 0x82,
                                  0x83, 0x84, 0x85, 0x88, 0x90, 0xA4 };
 
+// MP1's board models whose own motion MP1 plays from the moment it makes them, here so far only Yoshi's Tropical
+// Island's own pieces: its overlay calls func_8003E174 (MP3's MBModelTempAllocFree again) right after MBModelCreate on
+// the two Yoshis (0x72, 0x73) and the whirlpools (0x75).
+static const u8 mp1_moving[] = { 0x72, 0x73, 0x75 };
+
 static s32 guest_moving(s32 index) {
     u32 i;
 
+    if (guest.game == GAME_MP1) {
+        for (i = 0; i < ARRAY_COUNT(mp1_moving); i++) {
+            if (mp1_moving[i] == index) {
+                return 1;
+            }
+        }
+        return 0;
+    }
     if (guest.game != GAME_MP2) {
         return 0;
     }
@@ -793,7 +808,10 @@ static s32 guest_map_bg(GuestBoard* g);
 // The backgrounds' table's entries for Chilly's board background, Board view picture and Results picture, the
 // guest's (offsets from base, MP3's backgrounds, to the guest's, u32 arithmetic as MBBackCreate's own). A guest
 // without a picture of its own keeps Chilly's.
+static u32 host_results_bg; // MP3's own entry for Chilly's Results picture (results_camera_set), 0 when the guest has none
+
 static void guest_backs_set(GuestBoard* g, u32 base) {
+    host_results_bg = 0;
     if (D_80102DB4_shared_board > HOST_BG) {
         D_80101240_shared_board[HOST_BG] = g->hvq + rom_word(g->hvq + 4 + guest_bg(g) * 4) - base;
     }
@@ -801,6 +819,7 @@ static void guest_backs_set(GuestBoard* g, u32 base) {
         D_80101240_shared_board[HOST_MAP_BG] = g->hvq + rom_word(g->hvq + 4 + guest_map_bg(g) * 4) - base;
     }
     if (D_80102DB4_shared_board > HOST_RESULTS_BG && g->resultsBg >= 0) {
+        host_results_bg = D_80101240_shared_board[HOST_RESULTS_BG];
         D_80101240_shared_board[HOST_RESULTS_BG] = g->hvq + rom_word(g->hvq + 4 + g->resultsBg * 4) - base;
     }
 }
@@ -808,11 +827,59 @@ static void guest_backs_set(GuestBoard* g, u32 base) {
 static void guest_clip_set(void);
 static void baby_bowser_mark(s32 on);
 
+// A background's header (FA250.c's UnkModelStruct, the first file of its archive): its picture's tiles, then the 3D
+// frame it was drawn in, which the models over it are drawn in: the fov, the scale of a board model
+// (MBBackMdlScaleGet), the camera's eye and where it looks (five times these once loaded), and its up.
+typedef struct BackHeader {
+    s32 tiles[4];
+    f32 fov;
+    f32 scale;
+    Vec eye;
+    Vec at;
+    Vec up;
+} BackHeader;
+
+extern Vec D_80103420_shared_board; // the board camera's eye, where it looks and its up (func_800E9358 draws by them)
+extern Vec D_8010342C_shared_board;
+extern Vec D_80103438_shared_board;
+extern Vec D_80103450_shared_board; // the background's eye as it is in its file
+
+// The Results picture's scenes (the minigame's and Battle's results, Last 5 Turns' guest and its prediction) are MP3's,
+// their models made and placed for MP3's Results picture's camera (its eye at 820, looking at 0). A guest's Results
+// picture (guest_backs_set) came with its own game's camera: MP1's eye stands at 500, so on an MP1 board the Last 5
+// Turns guest (Bowser, the Millennium Star, ...) was seen from much nearer, too big and cut off by the screen. The
+// guest's picture is kept, drawn in MP3's frame: its header's frame is MP3's own Results picture's, as MBBackCreate and
+// its camera (func_800E90BC) take it; the picture's tiles stay the guest's.
+static void results_camera_set(void) {
+    u32 at = D_80102DB0_shared_board + host_results_bg;
+    u32 head[2] __attribute__((aligned(8)));
+    BackHeader mp3 __attribute__((aligned(8)));
+    BackHeader* back = (BackHeader*)D_80101248_shared_board;
+
+    dmaRead(at, (u8*)head, 8); // the archive's count, then its files' offsets
+    dmaRead(at + head[1], (u8*)&mp3, sizeof(BackHeader));
+    D_80103450_shared_board = mp3.eye;
+    back->fov = mp3.fov;
+    back->scale = mp3.scale;
+    HuVecMulScalar(&back->eye, 5.0f, &mp3.eye); // (out, scale, in)
+    HuVecMulScalar(&back->at, 5.0f, &mp3.at);
+    back->up = mp3.up;
+    D_80103420_shared_board = back->eye;
+    D_8010342C_shared_board = back->at;
+    D_80103438_shared_board = back->up;
+    Hu3DCamSetPerspective(0, back->fov, 10.0f, 200.0f);
+    Hu3DCamSetPositionOrientation(0, &D_80103420_shared_board, &D_8010342C_shared_board, &D_80103438_shared_board);
+    Hu3DCamUpdateMtx(0);
+}
+
 // MBBackLoad, and on a guest board the camera's near and far for the guest's background (guest_clip_set): the Board
 // view (MBMapFullMain) loads its picture, and back the board's, by it. Baby Bowser's mark is on the Board view's alone
 // (baby_bowser_mark): it loads the picture with the screen wiped, its camera set, just before it places its own marks.
 RECOMP_PATCH void MBBackLoad(s32 arg0) {
     MBBackCreate(arg0, 1);
+    if (guest_board() != NULL && arg0 == HOST_RESULTS_BG && host_results_bg != 0) {
+        results_camera_set();
+    }
     if (guest_board() != NULL) {
         guest_clip_set();
     }
@@ -5303,8 +5370,11 @@ static void yti_star_set(void) {
     GwSystem.current_star_spawn = YTI_STAR;
 }
 
+// A model turned to face a space, as MP1 turns its own (its rot the way from the model to the space; MBVecDirGet(a, b)
+// is from a to b). The island's two Yoshis (0x72, 0x73) are low shells made to be seen from the front only: turned
+// away, MP3 culls their back faces and they drew as scraps of colour (#108).
 static void yti_face(Object* o, s16 space) {
-    MBVecDirGet(wl_space(space), &o->coords, &o->rot);
+    MBVecDirGet(&o->coords, wl_space(space), &o->rot);
 }
 
 // The swap (every ? space's, landed on): Toad and Bowser fly over the sea to each other's stand, and the star moves to
@@ -5332,11 +5402,11 @@ static void yti_happening(void) {
     HuAudFXPlay(0xB2);
     if (toad != NULL) {
         HuVecCopy3F(&toad_at, &toad->coords);
-        MBVecDirGet(toad_to, &toad_at, &toad->rot);
+        MBVecDirGet(&toad_at, toad_to, &toad->rot);
     }
     if (yti_bowser != NULL) {
         HuVecCopy3F(&bowser_at, &yti_bowser->coords);
-        MBVecDirGet(bowser_to, &bowser_at, &yti_bowser->rot);
+        MBVecDirGet(&bowser_at, bowser_to, &yti_bowser->rot);
     }
     for (k = 1; k <= 90; k++) {
         f32 t = k / 90.0f;
@@ -11578,13 +11648,22 @@ RECOMP_PATCH void func_800FF794_shared_board(s32 arg0, s32 arg1, s32 arg2, s32 a
     D_80105666_shared_board = arg3;
 }
 
+// The path a party starts on, its first space, as the board's own game puts every player there at a party's start: MP1's
+// board setups call SetPlayerOntoChain(player, path, 0) with these (Peach's 800F6AD8, Yoshi's 800F6AD8, Wario's
+// 800F6F64, Luigi's 800F6F64, Eternal Star's 800F6D88; DK's, Magma Mountain's and Rainbow Castle's path 0). Every MP2
+// board's is path 0, as MP3's Chilly Waters' is. By guest board number (src/boards.cpp's boards[]).
+static const s8 guest_start_path[15] = { 0, 0, 0, 1, 6, 0, 2, 0, 0, 0, 8, 0, 0, 18, 0 };
+
 RECOMP_PATCH void MB1_SaveInit(void) {
+    s32 start;
+    s32 p;
+
     GwSystem.boardData.bytes[GUEST_SAVE_BYTE] = GUEST_SAVED | combined_board_guest(); // the party's board, saved
     omInitObjMan(0xA, 0);
-    MBMoveMasuSet(0, 0, 0);
-    MBMoveMasuSet(1, 0, 0);
-    MBMoveMasuSet(2, 0, 0);
-    MBMoveMasuSet(3, 0, 0);
+    start = guest_board() != NULL && guest_read >= 0 && guest_read < 15 ? guest_start_path[guest_read] : 0;
+    for (p = 0; p < 4; p++) {
+        MBMoveMasuSet(p, start, 0);
+    }
     test_start_pending = 1;
     GWBoardFlagSet(3);
     MB1Ev_StarShuffle();
@@ -11637,9 +11716,6 @@ static void item_hooks_set(void) {
 // 1000. MP2's backgrounds look from about five times as far as MP3's (11130 for Western Land, 2121 for Chilly Waters),
 // and there 2 near far / (far - near), a term of the projection, is past the 32767 a matrix's 16.16 holds: every
 // model in that camera (players, spaces, the board's own) drew nowhere. Half the distance for near keeps it in.
-extern Vec D_80103420_shared_board;
-extern Vec D_8010342C_shared_board;
-
 static void guest_clip_set(void) {
     f32 d = HuVecDistance(&D_80103420_shared_board, &D_8010342C_shared_board);
 
@@ -11962,4 +12038,103 @@ RECOMP_PATCH void func_80108C0C_opboard(omObjData* o) {
         HuAudSeqFadeOut(60);
         o->func = func_80108BB0_opboard;
     }
+}
+
+// MP3's party end (overlay boardresult, 0x4F, which its board call runs after the last turn's minigame: the bonus
+// Stars, "YOU ARE THE WINNER", then on to the Results board, boardresult2, 0x55). On a guest board, its own game's end
+// plays in its place: src/combined.cpp's combined_guest_ending plays MP2's or MP1's bonus Stars and Superstar, with
+// MP3's players, coins, Stars, bonus counts and Bonus, while MP3's screen stays black, up to where the guest's fades to
+// black and leaves for its own results. The Stars it gave come back into GwPlayer, its song (the Superstar's, merged
+// into MP3's bank, GuestBoard's endSong) plays on, and MP3 goes straight to its Results board with the places filled
+// in, as boardresult leaves for it. Where the guest is not there to play it, MP3's own plays.
+s32 combined_guest_ending(s16* changes, s32 bonus, s32 turns);
+__asm__(".globl combined_guest_ending\n combined_guest_ending = 0x8F000F90\n");
+
+#define RESULTS_BOARD 0x55       // boardresult2
+#define RESULTS_BOARD_STAT 0x4190 // as boardresult leaves for it
+// The player in each place, first to fourth, as boardresult leaves it for the Results board (the decomp's
+// kakusiMasuItemHis, which the party's end takes over).
+#define RESULTS_ORDER ((s16*)0x800CC378)
+
+void func_8010BA98_boardresult(void);
+void func_8010BBF0_boardresult(omObjData* o);
+void func_8010BC3C_boardresult(void);
+void func_8010BCA4_boardresult(void);
+void func_800D87DC_name_81(f32);
+void func_800D85A8_name_81(f32);
+void func_800EF3EC_name_81(s32);
+s32 func_80017BB8_main(s16, s16);
+// boardresult's data, by address: its characters' files (each a count, then its entries) and its tables of them.
+#define D_8010E72C_boardresult ((s32*)0x8010E72C)
+#define D_8010E738_boardresult ((u32*)0x8010E738)
+#define D_8010E88C_boardresult ((s32**)0x8010E88C)
+#define D_8010E8AC_boardresult ((s32**)0x8010E8AC)
+#define D_8010EAF0_boardresult (*(u8*)0x8010EAF0)
+
+// The guest's end, played (MP3's screen black all along): its Stars given, its song on, and on to the Results board.
+// 0 where it was not played, and nothing changed.
+static s32 guest_ending(GuestBoard* g) {
+    s16 changes[8];
+    s32 i, coins, stars;
+
+    if (g == NULL || (g->game != GAME_MP1 && g->game != GAME_MP2) ||
+        !combined_guest_ending(changes, GWBoardFlagCheck(0xF) != 0, (GwSystem.current_turn << 8) | GwSystem.total_turns)) {
+        return 0;
+    }
+    for (i = 0; i < 4; i++) {
+        coins = GwPlayer[i].coin + changes[i];
+        GwPlayer[i].coin = coins < 0 ? 0 : coins > 999 ? 999 : coins;
+        stars = GwPlayer[i].star + changes[4 + i];
+        GwPlayer[i].star = stars < 0 ? 0 : stars > 99 ? 99 : stars;
+    }
+    // The Results board shows its rows by RESULTS_ORDER, which boardresult's Superstar scene fills (and the guest's
+    // end stood in for): by Stars, then coins, a tie to the lower player number.
+    for (i = 0; i < 4; i++) {
+        s32 place = 0, j;
+        for (j = 0; j < 4; j++) {
+            if (GwPlayer[j].star > GwPlayer[i].star ||
+                (GwPlayer[j].star == GwPlayer[i].star &&
+                    (GwPlayer[j].coin > GwPlayer[i].coin || (GwPlayer[j].coin == GwPlayer[i].coin && j < i)))) {
+                place++;
+            }
+        }
+        RESULTS_ORDER[place] = i;
+    }
+    if (g->endSong >= 0) {
+        combined_board_trace(99, g->endSong, HuAudSeqPlay(g->endSong), 4);
+    }
+    omOvlGotoEx(RESULTS_BOARD, 0, RESULTS_BOARD_STAT);
+    return 1;
+}
+
+RECOMP_PATCH void func_801059A0_boardresult(void) {
+    s32 i;
+    u32 j;
+
+    D_8010EAF0_boardresult = GwSystem.current_board_index;
+    omInitObjMan(0x32, 0x32);
+    if (guest_ending(guest_board())) {
+        return;
+    }
+    func_8010BCA4_boardresult();
+    func_8010BC3C_boardresult();
+    func_800D87DC_name_81(700.0f);
+    func_800D85A8_name_81(1.6f);
+    func_8005A6B0_main();
+    omAddPrcObj(func_8010BA98_boardresult, 0x300, 0x2000, 0);
+    omAddObj(0x1000, 0, 0, -1, func_8010BBF0_boardresult);
+
+    for (i = 1; i < 8; i++) {
+        for (j = 0; j < D_8010E72C_boardresult[0]; j++) {
+            D_8010E88C_boardresult[i][j + 1] = func_80017BB8_main(i, D_8010E72C_boardresult[j + 1]);
+        }
+    }
+
+    for (i = 1; i < 8; i++) {
+        for (j = 0; j < D_8010E738_boardresult[0]; j++) {
+            D_8010E8AC_boardresult[i][j + 1] = func_80017BB8_main(i, D_8010E738_boardresult[j + 1]);
+        }
+    }
+
+    func_800EF3EC_name_81(4);
 }
