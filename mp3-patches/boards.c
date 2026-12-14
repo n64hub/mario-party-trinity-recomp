@@ -411,8 +411,7 @@ static const u8 mp2_moving[] = { 0x06, 0x0B, 0x17, 0x18, 0x1D, 0x6C, 0x73, 0x74,
 
 // MP1's board models whose own motion MP1 plays from the moment it makes them, here so far only Yoshi's Tropical
 // Island's own pieces: its overlay calls func_8003E174 (MP3's MBModelTempAllocFree again) right after MBModelCreate on
-// the two Yoshis (0x72, 0x73) and the Cheep Cheeps (0x75). The Yoshis are skinned, and with no motion playing their
-// parts stay where the file leaves them: scraps of colour where each Yoshi stands (#108).
+// the two Yoshis (0x72, 0x73) and the whirlpools (0x75).
 static const u8 mp1_moving[] = { 0x72, 0x73, 0x75 };
 
 static s32 guest_moving(s32 index) {
@@ -5369,8 +5368,11 @@ static void yti_star_set(void) {
     GwSystem.current_star_spawn = YTI_STAR;
 }
 
+// A model turned to face a space, as MP1 turns its own (its rot the way from the model to the space; MBVecDirGet(a, b)
+// is from a to b). The island's two Yoshis (0x72, 0x73) are low shells made to be seen from the front only: turned
+// away, MP3 culls their back faces and they drew as scraps of colour (#108).
 static void yti_face(Object* o, s16 space) {
-    MBVecDirGet(wl_space(space), &o->coords, &o->rot);
+    MBVecDirGet(&o->coords, wl_space(space), &o->rot);
 }
 
 // The swap (every ? space's, landed on): Toad and Bowser fly over the sea to each other's stand, and the star moves to
@@ -5398,11 +5400,11 @@ static void yti_happening(void) {
     HuAudFXPlay(0xB2);
     if (toad != NULL) {
         HuVecCopy3F(&toad_at, &toad->coords);
-        MBVecDirGet(toad_to, &toad_at, &toad->rot);
+        MBVecDirGet(&toad_at, toad_to, &toad->rot);
     }
     if (yti_bowser != NULL) {
         HuVecCopy3F(&bowser_at, &yti_bowser->coords);
-        MBVecDirGet(bowser_to, &bowser_at, &yti_bowser->rot);
+        MBVecDirGet(&bowser_at, bowser_to, &yti_bowser->rot);
     }
     for (k = 1; k <= 90; k++) {
         f32 t = k / 90.0f;
