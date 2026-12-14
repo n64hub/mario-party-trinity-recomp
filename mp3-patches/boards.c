@@ -409,9 +409,23 @@ RECOMP_PATCH void MBGuideCameraCreate_000F9960(void) {
 static const u8 mp2_moving[] = { 0x06, 0x0B, 0x17, 0x18, 0x1D, 0x6C, 0x73, 0x74, 0x75, 0x7B, 0x7C, 0x80, 0x81, 0x82,
                                  0x83, 0x84, 0x85, 0x88, 0x90, 0xA4 };
 
+// MP1's board models whose own motion MP1 plays from the moment it makes them, here so far only Yoshi's Tropical
+// Island's own pieces: its overlay calls func_8003E174 (MP3's MBModelTempAllocFree again) right after MBModelCreate on
+// the two Yoshis (0x72, 0x73) and the Cheep Cheeps (0x75). The Yoshis are skinned, and with no motion playing their
+// parts stay where the file leaves them: scraps of colour where each Yoshi stands (#108).
+static const u8 mp1_moving[] = { 0x72, 0x73, 0x75 };
+
 static s32 guest_moving(s32 index) {
     u32 i;
 
+    if (guest.game == GAME_MP1) {
+        for (i = 0; i < ARRAY_COUNT(mp1_moving); i++) {
+            if (mp1_moving[i] == index) {
+                return 1;
+            }
+        }
+        return 0;
+    }
     if (guest.game != GAME_MP2) {
         return 0;
     }
