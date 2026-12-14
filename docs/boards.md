@@ -87,7 +87,8 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 0x8F000F58 is the roulette's test (`mp3-patches/roulette.c`), and 0x8F000F60 `combined_bowser_space(player)`, MP2's
 Bowser space played in MP2 (`src/combined.cpp`, beside Chance Time's 0x8F000F0C); 0x8F000F78 is `combined_mp1_options(set)`, MP1's options the party's setup shows (`mp3-patches/mp1_options.c`); 0x8F000F64 is `combined_mp1_scene(scene, player, changes, turns)`, one of MP1's own scenes played in MP1 from an MP1 board (`src/combined.cpp`, A board's own scenes below); 0x8F000F70 is `combined_mp2_opening(changes)`, an MP2 board's party opening played in MP2 (The party's opening, below); 0x8F000F68 is
 `combined_menu_colour(game, form)` and 0x8F000F6C `combined_logo_tab(kind, dst, look, detail)`, the menus' look
-(`src/logos.cpp`, `docs/menus.md`). 0x8F000F80, 0x8F000F84
+(`src/logos.cpp`, `docs/menus.md`); 0x8F000F90 is `combined_guest_ending(changes, bonus, turns)`, the party's end
+played in the guest game (The party's end, below). 0x8F000F80, 0x8F000F84
 and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 
 ## What the patch does with it
@@ -173,6 +174,28 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   play it, MP3's own opening plays. MP3's screen stays closed from the scene before (its own opening, which opens it,
   never runs), so opboard's watcher (`func_80108C0C_opboard`, patched) leaves for the board without its star-grid wipe
   out: a wipe out starts from an open screen, and showed the board without its players at full brightness first.
+- **The party's end.** After the last turn MP3 goes to `boardresult` (overlay 0x4F: its Bonus Stars and "YOU ARE
+  THE WINNER") and from it to the Results board (0x55). On a guest board the guest game's own end plays in its place,
+  in that game, up to the fade after its Superstar, and MP3's Results follow it. The patched setup
+  (`func_801059A0_boardresult`, `mp3-patches/boards.c`) calls `combined_guest_ending` (`src/combined.cpp`), which
+  plays it as a trip of its own (`Kind::Ending`) with the players' Stars, coins and Bonus counts (MP3's minigame
+  coins, most coins held and ? spaces landed on are the guest's counts of the same) and the turns: MP2's overlay 0x52
+  (its Bonus Stars, with flag 0x4E set when MP3's Bonus is on), then where it goes on to (the land's story and its
+  Superstar, `mp2_goto_hook` following each goto), left at its goto to its results, 0x51; MP1's 0x42 (its Bonus
+  Stars) and then 0x41 (its Superstar), left at its goto to 0x64, or 0x41 alone with the Bonus off, and with nobody
+  holding a Star, where MP1 plays 0x43 and no Superstar, MP3's own end. Neither game has added its Bonus Stars to
+  its players' Stars when it leaves (its own results do that), so `combined_guest_ending` counts them as the guest
+  showed them, each to every player with the most of its count where that is above 0, and to nobody where all four
+  have the most (both games' rule: "all four players are Mini-Game Stars, so no Stars will be awarded"),
+  and they come back as the changes (s16[8]: the coins, then the Stars). The Results board shows its rows by a
+  table of each place's player (0x800CC378, s16[4], first to fourth), which boardresult's Superstar scene fills: the
+  patch fills it in the guest's end's place, by Stars and then coins, a tie to the lower player number. A Daisy or
+  Waluigi player is named by their own name in the guest's text (the Bonus Stars' awards, the Superstar), as the
+  names the guest's text draws (MP2's pictures, MP1's messages) are made theirs (`docs/characters.md`).
+  The guest's end song plays on under MP3's Results: `merge_music` adds MP2's 0x10 and MP1's 0x40 (`end_songs`,
+  `GuestBoard`'s `endSong`), and the patch starts it as it goes to 0x55, which plays no song of its own (trace 99
+  with 4). MP2's first-clear story ending (0x61) and MP1's (0x63) are not played. `COMBINED_MP3_ENDING=1` plays
+  MP3's own end on every board, for a comparison.
 - **Paths.** `MERGE` and `SPLIT` become MP3 events (`GuestMerge`, `GuestFork`). A computer player's fork choice takes
   the shorter way to the star.
 - **Stars, Toads, Boos, bank, shop.** These use Chilly's routines at the guest's spaces, but for an MP1 board's Star,
@@ -919,6 +942,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_PARADE=1` | On Bowser Land, Bowser's Parade comes at the first round's start, not the fifth's. |
 | `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus` and `minus`, separated by spaces (`-event` turns the Event Block off). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing on an MP1 board, with that outcome: `koopa`, `boo` or `bowser`. |
+| `COMBINED_MP3_ENDING=1` | MP3's own party end (its Bonus Stars and "YOU ARE THE WINNER") on every board, not the guest game's (The party's end, above). |
 | `COMBINED_MP1_BLOCK=plus` | Every plain roll on an MP1 board that block, where the options have it: `plus`, `minus`, `speed`, `slow` or `warp`. |
 | `COMBINED_BOARD_TRACE=1` | A line with the time for each of MP2's or MP1's sounds a guest board's event plays (`combined_board_sound`), and `combined_board_trace` lines on stderr (14 an MP2 board's Skeleton Key gates: as they're made their model and whether each was, then as one opens or shuts its space, the gate, 1 opened or 0 shut; 27 an MP1 ! or Bowser space, 29 a board's own event's step (on Peach's Birthday Cake, a Piranha Plant robbing in MP1: its space, what MP1's scene returned, the owner), 30 the
 Event Block hidden, 31 found, 32 a dice block rolled, 33 done, 34 the Event Block's Boo where MP1's own can't play, MP3's stand-in: player, rival, coins; 36 an MP1 dice block made (on an MP1 board):

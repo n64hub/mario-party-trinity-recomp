@@ -594,6 +594,11 @@ namespace {
     struct EventSong { const char* board; uint16_t song; };
     constexpr EventSong event_songs[] = { { "mp2-bowser-land", 0x3E } };
     int16_t guest_event_songs[16];
+    // The song a board's party end plays on as it fades to black (guest_end_songs: MP3's, -1 without), which MP3's
+    // results play on after it (combined_guest_ending): its game's Superstar's, MP2's 0x10, MP1's 0x40 (the one its
+    // bonus Stars start, which its Superstar plays on under).
+    constexpr uint16_t end_songs[2] = { 0x10, 0x40 }; // by game: G_MP2, G_MP1
+    int16_t guest_end_songs[16];
 
     uint32_t get32(const std::vector<uint8_t>& v, uint32_t at) {
         return (uint32_t(v[at]) << 24) | (uint32_t(v[at + 1]) << 16) | (uint32_t(v[at + 2]) << 8) | v[at + 3];
@@ -739,6 +744,7 @@ namespace {
     void merge_music(std::vector<uint8_t>& rom) {
         for (auto& song : guest_songs) song = -1;
         for (auto& song : guest_event_songs) song = -1;
+        for (auto& song : guest_end_songs) song = -1;
         if (guests[G_MP2].rom.empty() && guests[G_MP1].rom.empty()) return;
         const uint32_t host = MP3_MBF0;
         if (get32(rom, host) != 0x4D424630) { // "MBF0"
@@ -771,6 +777,7 @@ namespace {
             return (int16_t)(host_count + (at - songs.begin()));
         };
         for (int i = 0; i < board_count; i++) guest_songs[i] = add(boards[i].game, boards[i].music);
+        for (int i = 0; i < board_count; i++) guest_end_songs[i] = add(boards[i].game, end_songs[boards[i].game]);
         for (const EventSong& e : event_songs) {
             for (int i = 0; i < board_count; i++) {
                 if (std::strcmp(boards[i].name, e.board) == 0) guest_event_songs[i] = add(boards[i].game, e.song);
@@ -828,6 +835,7 @@ namespace {
             fprintf(stderr, "[combined] boards: MP3's music bank isn't laid out as expected, MP3's songs alone\n");
             for (auto& song : guest_songs) song = -1;
             for (auto& song : guest_event_songs) song = -1;
+            for (auto& song : guest_end_songs) song = -1;
             return;
         }
 
@@ -2211,6 +2219,7 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     }
     h(0x48, guest_songs[id - 1]);
     h(0x65A, guest_event_songs[id - 1]);
+    h(0x664, guest_end_songs[id - 1]);
     const char* start = std::getenv("COMBINED_BOARD_START"); // a test's: the players start one space before it
     const char* key = std::getenv("COMBINED_BOARD_KEY"); // and every player with a Skeleton Key
     const char* coins = std::getenv("COMBINED_BOARD_COINS"); // and 40 coins
