@@ -212,6 +212,9 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   Toad's Baby Bowser 0x1D and his smoke 0x6. MP2 starts
   none for its Boo 0x8, which its events move by hand. The list is read from MP2's recompiled code: every
   `func_80043DAC` that follows a model's creation, the model's number the argument of that creation.
+  MP1 does the same with its `func_8003E174` (the same routine again); `guest_moving` has it for the MP1 models in
+  `mp1_moving`, so far Yoshi's Tropical Island's two Yoshis (0x72, 0x73) and its Cheep Cheeps (0x75). Its Yoshis are
+  skinned: with no motion playing they draw whole until the board's opening scene ends, then as scraps of colour.
 - **An MP1 board's figures** (`mp1_figures`), the ones every MP1 board's own setup makes, each MP1's model where MP1
   puts it, unturned as MP1 leaves them: Koopa with his flag at the start (0x39; not on Eternal Star), MP1's Boo at each Boo place (0x6A, its `boos_at` spaces, 0.6 the size, 0.8 on Yoshi's island, and marked on
   the map as MP3's Boo is), and Bowser at his place on DK's (space 112), Peach's (67) and Luigi's
