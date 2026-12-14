@@ -471,8 +471,8 @@ shorter, count.
 
 Only those three: from v0.1.10 every one of the guest's motions longer than the slot's own was retimed (106 of Luigi's
 on some slot), and a motion retimed plays faster, as the scenes loop or end it by its own count. Luigi's idle, 0, is
-79 frames, Wario's 49, so in Wario's slot Waluigi breathed 1.6 times as fast as he should, in MP1's minigames (Ground
-Pound) and board scenes alike (issue #89). Every other motion of a guest's plays at its own pace. Stderr's "... motions on MP3's joints, N retimed to a slot's length and M cut to it"
+79 frames: in Yoshi's slot (40) its keys don't fit, so it was cut to 40 and Waluigi looped half a breath, and in Peach's
+(69) it was retimed, 1.14 times as fast, in MP1's minigames (Ground Pound) and board scenes alike (issue #89). Every other motion of a guest's plays at its own pace. Stderr's "... motions on MP3's joints, N retimed to a slot's length and M cut to it"
 says it ran.
 
 ### Bobsled Run's riders

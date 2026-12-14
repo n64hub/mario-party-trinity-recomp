@@ -3095,8 +3095,8 @@ namespace {
         // for each of those motions of the guest's longer than the slot's character's own, a copy retimed to that
         // length; one whose keys don't fit in it cut to it, stopping short but ending. Only those: a motion retimed
         // plays faster, and every other motion of the guest's plays at its own pace, looped or ended by the scene
-        // (Luigi's 79-frame idle, 0, retimed to Wario's 49 made Waluigi breathe 1.6 times as fast). The copies, how
-        // many retimed and how many cut.
+        // (Luigi's 79-frame idle, 0, cut to Yoshi's 40 looped Waluigi's breath half way through). The copies, how many
+        // retimed and how many cut.
         constexpr uint32_t TIMED_MOTIONS[] = { 0x39, 0x3D, 0x3F }; // Chance Time's (func_800F78C4, func_800F7E08)
         std::pair<int, int> fit_motions(std::vector<uint8_t>& rom, size_t at, const Guest& g) {
             int fitted = 0, cut = 0;
