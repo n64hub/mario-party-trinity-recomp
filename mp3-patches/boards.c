@@ -830,11 +830,11 @@ extern Vec D_80103438_shared_board;
 extern Vec D_80103450_shared_board; // the background's eye as it is in its file
 
 // The Results picture's scenes (the minigame's and Battle's results, Last 5 Turns' guest and its prediction) are MP3's,
-// their models made and placed for MP3's Results picture: MBModelCreate draws them at its scale (0.1) in its camera. A
-// guest's Results picture (guest_backs_set) came with its own game's frame, MP1's at scale 1.0 and another camera, so
-// on an MP1 board the Last 5 Turns guest (Bowser, the Millennium Star, ...) stood ten times its size, cut off by the
-// screen. The guest's picture is kept, drawn in MP3's frame: its header's frame is MP3's own Results picture's, as
-// MBBackCreate and its camera (func_800E90BC) take it; the picture's tiles stay the guest's.
+// their models made and placed for MP3's Results picture's camera (its eye at 820, looking at 0). A guest's Results
+// picture (guest_backs_set) came with its own game's camera: MP1's eye stands at 500, so on an MP1 board the Last 5
+// Turns guest (Bowser, the Millennium Star, ...) was seen from much nearer, too big and cut off by the screen. The
+// guest's picture is kept, drawn in MP3's frame: its header's frame is MP3's own Results picture's, as MBBackCreate and
+// its camera (func_800E90BC) take it; the picture's tiles stay the guest's.
 static void results_camera_set(void) {
     u32 at = D_80102DB0_shared_board + host_results_bg;
     u32 head[2] __attribute__((aligned(8)));
@@ -846,8 +846,8 @@ static void results_camera_set(void) {
     D_80103450_shared_board = mp3.eye;
     back->fov = mp3.fov;
     back->scale = mp3.scale;
-    HuVecMulScalar(&mp3.eye, 5.0f, &back->eye);
-    HuVecMulScalar(&mp3.at, 5.0f, &back->at);
+    HuVecMulScalar(&back->eye, 5.0f, &mp3.eye); // (out, scale, in)
+    HuVecMulScalar(&back->at, 5.0f, &mp3.at);
     back->up = mp3.up;
     D_80103420_shared_board = back->eye;
     D_8010342C_shared_board = back->at;
