@@ -34,6 +34,9 @@ guest() {
     local dir=lib/$1 target=$2 p=$3 name=$4
     step "$name: recompile and build"
     (cd $dir && xwin-build "$jobs" $target)
+    # Its objects are found by name in the build folder below, so what an earlier build made from a source since
+    # deleted would be linked in: ninja deletes what it once built and its build no longer makes.
+    ninja -C $dir/build/xwin-windows -t cleandead > /dev/null
 
     step "$name: its names renamed"
     local b=$dir/build/xwin-windows/CMakeFiles out=build/$p-windows objs=() i map
