@@ -2816,15 +2816,18 @@ namespace {
             const char* head;    // their models' head's name (guest_dirs::slot_dirs)
             uint16_t box;        // MP3's status box of theirs, in MP3_BOXES
             std::vector<uint8_t> joints; // MP3's joint of each joint MP1's motions name (remap_motions)
+            std::vector<uint8_t> rider;  // MP1's joint of each joint of the source's Bobsled Run rider (bobsled)
             std::vector<uint8_t> high_bytes, low_bytes, box_bytes;
             uint32_t dirs[SLOTS]{}; // the made-up dir of each slot, from MP1's file system's start; 0 none
             uint32_t face = 0;   // their face's file (FACE_DIR << 16 | file); 0 none
+            uint32_t bobsled[SLOTS][6]{}; // their Bobsled Run files by slot (bobsled_file), in the ROM; 0 none
         };
         // MP3's models: Waluigi's 0xA0 high, 0xA2 low; Daisy's 0 high, 3 low (her 1 and 2 are medium ones).
         Guest guests[] = {
-            { "Waluigi", 6, 2, 8, 0xA0, 0xA2, "c001_000-atama_2", 0x10D, { 0, 12, 9, 10, 11, 6, 7, 8, 3, 4, 5, 1, 2 } },
+            { "Waluigi", 6, 2, 8, 0xA0, 0xA2, "c001_000-atama_2", 0x10D, { 0, 12, 9, 10, 11, 6, 7, 8, 3, 4, 5, 1, 2 },
+                { 0, 1, 11, 12 } },
             { "Daisy", 7, 6, 9, 0x00, 0x03, "C002_000b-bmerge10_1", 0x10E,
-                { 0, 13, 14, 15, 10, 11, 12, 8, 9, 5, 6, 7, 2, 3, 4, 1 } },
+                { 0, 13, 14, 15, 10, 11, 12, 8, 9, 5, 6, 7, 2, 3, 4, 1 }, { 0, 1, 2, 7, 8 } },
         };
 
         // A motion (MTNX) names each track's joint by number: the joint is the model's Nth group object, in its OBJ1's
@@ -2837,28 +2840,33 @@ namespace {
         // models number them. Every motion of the dir copied at `at` (MP1's are stored uncompressed: a file's size,
         // compression 0, its data) gets its tracks' joints so; a track is 16 bytes, its joint the byte at +9 after
         // 0x80. A motion not so is left. The count rewritten.
+        // One motion, at `file`; false (and left) if it is not one so.
+        bool remap_motion(std::vector<uint8_t>& rom, size_t file, const std::vector<uint8_t>& joints) {
+            const size_t data = file + 8;
+            if (data + 0x18 > rom.size() || be32(rom, file + 4) != 0 || be32(rom, data) != 0x4D544E58) { // "MTNX"
+                return false;
+            }
+            const uint32_t size = be32(rom, file), tracks = rom_u16(rom, data + 8);
+            bool ok = data + size <= rom.size() && 0x18 + 4 * (size_t)tracks <= size;
+            for (uint32_t t = 0; ok && t < tracks; t++) {
+                const uint32_t track = be32(rom, data + 0x18 + 4 * t);
+                ok = track + 16 <= size && rom[data + track + 8] == 0x80 && rom[data + track + 9] < joints.size();
+            }
+            if (!ok) {
+                return false;
+            }
+            for (uint32_t t = 0; t < tracks; t++) {
+                uint8_t& joint = rom[data + be32(rom, data + 0x18 + 4 * t) + 9];
+                joint = joints[joint];
+            }
+            return true;
+        }
         int remap_motions(std::vector<uint8_t>& rom, size_t at, const std::vector<uint8_t>& joints) {
             int done = 0;
             for (uint32_t f = 0; f < DIR_FILES; f++) {
-                const size_t file = at + be32(rom, at + 4 + 4 * f), data = file + 8;
-                if (f == HIGH || f == LOW || data + 0x18 > rom.size() || be32(rom, file + 4) != 0
-                    || be32(rom, data) != 0x4D544E58) { // "MTNX"
-                    continue;
+                if (f != HIGH && f != LOW && remap_motion(rom, at + be32(rom, at + 4 + 4 * f), joints)) {
+                    done++;
                 }
-                const uint32_t size = be32(rom, file), tracks = rom_u16(rom, data + 8);
-                bool ok = data + size <= rom.size() && 0x18 + 4 * (size_t)tracks <= size;
-                for (uint32_t t = 0; ok && t < tracks; t++) {
-                    const uint32_t track = be32(rom, data + 0x18 + 4 * t);
-                    ok = track + 16 <= size && rom[data + track + 8] == 0x80 && rom[data + track + 9] < joints.size();
-                }
-                if (!ok) {
-                    continue;
-                }
-                for (uint32_t t = 0; t < tracks; t++) {
-                    uint8_t& joint = rom[data + be32(rom, data + 0x18 + 4 * t) + 9];
-                    joint = joints[joint];
-                }
-                done++;
             }
             return done;
         }
@@ -2984,6 +2992,155 @@ namespace {
             }
             rom.resize((rom.size() + 15) & ~(size_t)15);
             return { fitted, cut };
+        }
+
+        // MP1's Bobsled Run (minigame 0x1D) reads its riders from its own dir, 0x30, by the player's character, which
+        // a guest's stand-in keeps: 0xC + the slot the rider in the sled (a model of the head, the body and the right
+        // arm, as many joints as its motions name: Luigi's root, head, right arm and hand, MP1's joints 0, 1, 11 and 12;
+        // Peach's root, head, hair, right arm and hand, 0, 1, 2, 7 and 8), and 0x12 + 5 the slot + 0-4 its motions:
+        // 0 and 4 the rider's, 1-3 the push and the jump on the player's own model, on MP1's joints. So Waluigi rode as
+        // Luigi and Daisy as Yoshi, and pushed folded by motions of another skeleton. Theirs, made as the ROM is loaded:
+        // the rider their low model with every group under its root that is no rider's joint (the legs, the left arm,
+        // Daisy's skirt) scaled to nothing; the source's (Luigi's or Peach's) motions on MP3's joints, the rider's by
+        // its joints; and each made, as fit_motions, as long as the slot's own where that is shorter. While the minigame
+        // plays, dir 0x30's table names theirs for the stand-in's slot (dress_bobsled); undress puts it back.
+        constexpr int BOBSLED = 0x1D, BOBSLED_DIR = 0x30, RIDER = 0xC, BOBSLED_MOTIONS = 0x12, BOBSLED_FILES = 6;
+        uint32_t bobsled_file(int slot, int i) { return i == 0 ? RIDER + slot : BOBSLED_MOTIONS + 5 * slot + i - 1; }
+
+        // A model (a file of no compression) with the base scale of each group its root group (the first, joint 0)
+        // holds that is none of `keep` (joints: groups by their order) 0, and so all under it. Empty if it is not one.
+        std::vector<uint8_t> rider_model(std::vector<uint8_t> file, const std::vector<uint8_t>& keep) {
+            if (file.size() < 20 || be32(file, 4) != 0 || memcmp(&file[8], "FORM", 4) != 0) {
+                return {};
+            }
+            for (size_t at = 20; at + 8 <= file.size();) {
+                const uint32_t size = be32(file, at + 4);
+                if (at + 8 + size > file.size()) {
+                    return {};
+                }
+                if (memcmp(&file[at], "OBJ1", 4) != 0) {
+                    at += 8 + size + (size & 1);
+                    continue;
+                }
+                // OBJ1: a u16 count, 3 bytes, then each object: its size, its kind (0x3D a group), its body: a u16
+                // name (of STRG's), a group's u16 count of children and their names, then position, rotation, scale.
+                const size_t data = at + 8, end = data + size;
+                if (size < 5) {
+                    return {};
+                }
+                const uint32_t count = rom_u16(file, data);
+                std::map<uint16_t, size_t> groups; // name: its body
+                std::vector<size_t> order;
+                size_t p = data + 5;
+                // Only what is read is checked: the last object (a camera, in MP3's low models) ends a byte past it.
+                for (uint32_t i = 0; i < count; i++) {
+                    if (p + 2 > end) {
+                        return {};
+                    }
+                    if (file[p + 1] == 0x3D) {
+                        const size_t body = p + 2;
+                        if (body + 4 > end) {
+                            return {};
+                        }
+                        const size_t kids = rom_u16(file, body + 2);
+                        if (4 + 2 * kids + 36 > file[p] || body + 4 + 2 * kids + 36 > end) {
+                            return {};
+                        }
+                        groups[rom_u16(file, body)] = body;
+                        order.push_back(body);
+                    }
+                    p += 2 + file[p];
+                }
+                if (order.empty()) {
+                    return {};
+                }
+                const size_t root = order[0];
+                int hidden = 0;
+                for (size_t k = 0; k < rom_u16(file, root + 2); k++) {
+                    const auto kid = groups.find(rom_u16(file, root + 4 + 2 * k));
+                    if (kid == groups.end()) {
+                        continue;
+                    }
+                    const size_t joint = std::find(order.begin(), order.end(), kid->second) - order.begin();
+                    if (std::find(keep.begin(), keep.end(), (uint8_t)joint) != keep.end()) {
+                        continue;
+                    }
+                    const size_t scale = kid->second + 4 + 2 * (size_t)rom_u16(file, kid->second + 2) + 24;
+                    std::fill(file.begin() + scale, file.begin() + scale + 12, 0);
+                    hidden++;
+                }
+                return hidden > 0 ? file : std::vector<uint8_t>();
+            }
+            return {};
+        }
+
+        // Before append_dirs clears their low model, `g`'s dirs made (g.dirs).
+        void append_bobsled(std::vector<uint8_t>& rom, Guest& g) {
+            for (auto& slot : g.bobsled) {
+                std::fill(std::begin(slot), std::end(slot), 0);
+            }
+            const auto [dir, dir_end] = guest_dirs::dir_range(rom, MP1_FS, BOBSLED_DIR);
+            const int source = (int)(std::find(std::begin(SLOT_DIRS), std::end(SLOT_DIRS), g.source_dir) - SLOT_DIRS);
+            std::vector<uint8_t> rider; // MP3's joint of each of the rider's
+            for (uint8_t j : g.rider) {
+                rider.push_back(j < g.joints.size() ? g.joints[j] : 0);
+            }
+            const std::vector<uint8_t> model = rider_model(g.low_bytes, rider);
+            if (dir_end == 0 || be32(rom, dir) <= bobsled_file(SLOTS - 1, BOBSLED_FILES - 1) || model.empty()) {
+                fprintf(stderr, "[combined] MP1: no Bobsled Run rider for %s: the stand-in's rides\n", g.name);
+                return;
+            }
+            auto append = [&](const std::vector<uint8_t>& file) {
+                rom.resize((rom.size() + 15) & ~(size_t)15);
+                const uint32_t at = (uint32_t)rom.size();
+                rom.insert(rom.end(), file.begin(), file.end());
+                return at;
+            };
+            uint32_t made[BOBSLED_FILES][SLOTS]{};
+            int fitted = 0, cut = 0;
+            for (int i = 1; i < BOBSLED_FILES; i++) {
+                std::vector<uint8_t> mine = guest_dirs::uncompressed(
+                    guest_dirs::file_bytes(rom, MP1_FS, BOBSLED_DIR, (int)bobsled_file(source, i)));
+                if (!remap_motion(mine, 0, i == 1 || i == 5 ? rider : g.joints)) {
+                    fprintf(stderr, "[combined] MP1: Bobsled Run's motion 0x%X is not as expected: %s's stand-in's"
+                        " rides\n", bobsled_file(source, i), g.name);
+                    return;
+                }
+                const uint16_t from = rom_u16(mine, 8 + 0xA);
+                std::map<uint16_t, uint32_t> copies; // by length: its place in the ROM
+                for (int s = 0; s < SLOTS; s++) {
+                    const std::vector<uint8_t> theirs = guest_dirs::uncompressed(
+                        guest_dirs::file_bytes(rom, MP1_FS, BOBSLED_DIR, (int)bobsled_file(s, i)));
+                    const uint16_t own = theirs.size() >= 8 + 0x18 ? rom_u16(theirs, 8 + 0xA) : 0;
+                    const uint16_t to = own > 0 && own < from ? own : from;
+                    auto copy = copies.find(to);
+                    if (copy == copies.end()) {
+                        std::vector<uint8_t> file = to == from ? mine : retimed(mine, to);
+                        if (file.empty()) {
+                            file = mine;
+                            put_u16(&file[8 + 0xA], to);
+                            cut++;
+                        } else if (to != from) {
+                            fitted++;
+                        }
+                        copy = copies.emplace(to, append(file)).first;
+                    }
+                    made[i][s] = copy->second;
+                }
+            }
+            const uint32_t at = append(model);
+            for (int s = 0; s < SLOTS; s++) {
+                if (g.dirs[s] == 0) {
+                    continue;
+                }
+                g.bobsled[s][0] = at;
+                for (int i = 1; i < BOBSLED_FILES; i++) {
+                    g.bobsled[s][i] = made[i][s];
+                }
+            }
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            fprintf(stderr, "[combined] MP1: %s's Bobsled Run rider at ROM 0x%X, its motions on MP3's joints, %d"
+                " retimed to a slot's length and %d cut to it\n", g.name, at, fitted, cut);
         }
 
         // On MP3's thread, MP3's ROM in place: their models and status boxes, decoded.
@@ -3211,6 +3368,7 @@ namespace {
                 guest_dirs::slot_dirs(rom, MP1_FS, tables, at, models, g.head, guest_dirs::MP1_HEADS, g.dirs, g.name,
                     body);
                 const auto [fitted, cut] = fit_motions(rom, at, g);
+                append_bobsled(rom, g);
                 g.high_bytes.clear();
                 g.low_bytes.clear();
                 fprintf(stderr, "[combined] MP1: %s's dirs at ROM 0x%zX, 0x%zX bytes, %d motions on MP3's joints, %d"
@@ -3242,6 +3400,40 @@ namespace {
         struct Face { gpr at; uint32_t entry; };
         std::vector<Face> faces;
         uint32_t icon_entry = 0; // DataDirTbl's entry of ICON_DIR while the copy's is there; 0 none
+        struct Rider { uint32_t dir; uint32_t file; uint32_t entry; }; // dir 0x30's (its start), a file, its entry
+        std::vector<Rider> riders;
+
+        // A file's entry in the table of the dir at `dir` (from the file system's start), in the ROM and in the kept
+        // dir's table if it is that one.
+        void put_entry(uint8_t* rdram, uint32_t dir, uint32_t file, uint32_t entry) {
+            put_u32(&mp1_rom[MP1_FS + dir + 4 + 4 * file], entry);
+            if ((uint32_t)MEM_W(0, KEPT_DIR) == (uint32_t)MEM_W(0, FS_BASE) + dir
+                && file < (uint32_t)MEM_W(0, KEPT_COUNT)) {
+                MEM_W(4 * file, (gpr)(int32_t)MEM_W(0, KEPT_FILES)) = (int32_t)entry;
+            }
+        }
+
+        // In Bobsled Run, MP1's character `stand_in` played by MP3's `character`: their rider and its motions.
+        void dress_bobsled(uint8_t* rdram, int stand_in, int character) {
+            for (const Guest& g : guests) {
+                if (g.mp3_character != character || stand_in < 0 || stand_in >= SLOTS || g.bobsled[stand_in][0] == 0
+                    || mp1_rom == nullptr) {
+                    continue;
+                }
+                const uint32_t dir = (uint32_t)MEM_W(BOBSLED_DIR * 4, (gpr)(int32_t)MEM_W(0, FS_DIRS));
+                const std::span<const uint8_t> rom(mp1_rom, mp1_rom_size);
+                if (MP1_FS + (size_t)dir + 4 > rom.size() || be32(rom, MP1_FS + dir) <= bobsled_file(SLOTS - 1,
+                    BOBSLED_FILES - 1)) {
+                    continue;
+                }
+                for (int i = 0; i < BOBSLED_FILES; i++) {
+                    const uint32_t file = bobsled_file(stand_in, i);
+                    riders.push_back({ dir, file, be32(rom, MP1_FS + dir + 4 + 4 * file) });
+                    put_entry(rdram, dir, file, g.bobsled[stand_in][i] - (uint32_t)(MP1_FS + dir));
+                }
+                fprintf(stderr, "[combined] MP1's character %d rides Bobsled Run as %s\n", stand_in, g.name);
+            }
+        }
 
         // MP1's character `stand_in` played by MP3's `character`: its models, and in a board scene (`scene`) its face,
         // which only those scenes' status boxes read by its file number (a minigame's own tables of the faces are left
@@ -3291,6 +3483,10 @@ namespace {
                 move_file_table(rdram, d->guest, d->entry);
             }
             dressed.clear();
+            for (auto r = riders.rbegin(); r != riders.rend(); ++r) {
+                put_entry(rdram, r->dir, r->file, r->entry);
+            }
+            riders.clear();
             for (auto f = faces.rbegin(); f != faces.rend(); ++f) {
                 MEM_W(0, f->at) = (int32_t)f->entry;
             }
@@ -5137,6 +5333,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_B(mp1::PORT, player) = p.port;
         if (characters[i] != p.character && characters[i] < mp1::CHARACTERS) {
             mp1_guest_dirs::dress(rdram, characters[i], p.character, minigame.kind == Kind::Scene);
+            if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::BOBSLED) {
+                mp1_guest_dirs::dress_bobsled(rdram, characters[i], p.character);
+            }
             mp1_names::dress(rdram, characters[i], p.character);
             mp1_voices::dress(characters[i], p.character);
         }
