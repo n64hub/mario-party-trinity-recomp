@@ -3032,13 +3032,18 @@ namespace {
                 std::map<uint16_t, size_t> groups; // name: its body
                 std::vector<size_t> order;
                 size_t p = data + 5;
+                // Only what is read is checked: the last object (a camera, in MP3's low models) ends a byte past it.
                 for (uint32_t i = 0; i < count; i++) {
-                    if (p + 4 > end || p + 2 + file[p] > end) {
+                    if (p + 2 > end) {
                         return {};
                     }
                     if (file[p + 1] == 0x3D) {
-                        const size_t body = p + 2, kids = rom_u16(file, body + 2);
-                        if (4 + 2 * kids + 36 > file[p]) {
+                        const size_t body = p + 2;
+                        if (body + 4 > end) {
+                            return {};
+                        }
+                        const size_t kids = rom_u16(file, body + 2);
+                        if (4 + 2 * kids + 36 > file[p] || body + 4 + 2 * kids + 36 > end) {
                             return {};
                         }
                         groups[rom_u16(file, body)] = body;
