@@ -430,6 +430,11 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   Bowser space went on to Chance Time, and 0x400 with MP1's minigame number where it went to his minigame. Traced:
   27 a ! or Bowser space (the space, the player, its MP1 kind << 12 and what it returned), 46 a Boo place (the space,
   the player, what it returned).
+- **Where a party starts.** Every player on the first space of the path the board's own game starts them on
+  (`MB1_SaveInit`'s `guest_start_path`): MP1's board setups put them on path 1 on Peach's Birthday Cake, 6 on Yoshi's
+  Tropical Island, 2 on Wario's Battle Canyon, 8 on Luigi's Engine Room and 18 on Eternal Star, and on path 0 on the
+  other MP1 boards and every MP2 one, as MP3 does on its own. Path 0 on those five boards is mid-board (Peach's by the
+  Goomba, Yoshi's on the Thwomp's bridge).
 - **Koopa at the start and Bowser's visits on an MP1 board** (`GuestMp1Koopa`, `mp1_bowser_visit`), as MP1's own
   events at their spaces (`guest_own_event`). Koopa counts the times the start is passed (`boardData` bytes 4-5, bit
   15 once his scene has been shown), and as MP1 does: in the last five turns he gives 20 coins on the board, and
