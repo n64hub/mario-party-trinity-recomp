@@ -9554,6 +9554,17 @@ static void mrc_swap(void) {
     HuPrcSleep(30);
 }
 
+// Lakitu's place over the player he carries, MP1's (800F7774's): 60 above them and 60 behind (away from the camera),
+// so he holds them from above. Level with their middle (25 up, straight above) his cloud and face sat inside their body.
+#define MRC_LAKITU_UP 60.0f
+#define MRC_LAKITU_BACK 60.0f
+
+static void mrc_lakitu_over(Vec* at, Vec* player) {
+    HuVecCopy3F(at, player);
+    at->y += MRC_LAKITU_UP;
+    at->z -= MRC_LAKITU_BACK;
+}
+
 // Lakitu's ride down from the top to the start, the player under him, and the walk on from there (path 8).
 static void mrc_ride_down(void) {
     s32 cur = GwSystem.current_player_index;
@@ -9568,16 +9579,14 @@ static void mrc_ride_down(void) {
         HuVecCopy3F(&mrc_lakitu->coords, &from);
         mrc_lakitu->coords.y += 120.0f;
         MBModelDispOn(mrc_lakitu);
-        HuVecCopy3F(&above, &from);
-        above.y += 25.0f;
+        mrc_lakitu_over(&above, &from);
         wl_jump(mrc_lakitu, &above, 25, 0.0f);
     }
     mp1_sound_or(0xE5, MRC_JUMP_SOUND);
     for (k = 1; k <= 20; k++) {
         o->coords.y = from.y + k * 4.0f;
         if (mrc_lakitu != NULL) {
-            HuVecCopy3F(&mrc_lakitu->coords, &o->coords);
-            mrc_lakitu->coords.y += 25.0f;
+            mrc_lakitu_over(&mrc_lakitu->coords, &o->coords);
         }
         HuPrcVSleep();
     }
@@ -9597,8 +9606,7 @@ static void mrc_ride_down(void) {
         o->coords.y = to->y + (1.0f - t) * 150.0f;
         o->coords.z = to->z;
         if (mrc_lakitu != NULL) {
-            HuVecCopy3F(&mrc_lakitu->coords, &o->coords);
-            mrc_lakitu->coords.y += 25.0f;
+            mrc_lakitu_over(&mrc_lakitu->coords, &o->coords);
         }
         HuPrcVSleep();
     }
