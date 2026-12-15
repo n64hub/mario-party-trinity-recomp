@@ -3775,9 +3775,9 @@ namespace {
             }
         }
 
-        // MP1's character `stand_in` played by MP3's `character`: its models, and in a board scene (`scene`) its face and pot sign,
+        // MP1's character `stand_in` played by MP3's `character`: its models, and in a board scene (`scene`) its face,
         // which only those scenes' status boxes read by its file number (a minigame's own tables of the faces are left
-        // the stand-in's).
+        // the stand-in's), and its pot sign (Peach's Birthday Cake's robbing).
         void dress(uint8_t* rdram, int stand_in, int character, bool scene) {
             for (const Guest& g : guests) {
                 if (g.mp3_character != character || stand_in < 0 || stand_in >= SLOTS) {
