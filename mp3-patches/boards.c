@@ -2834,6 +2834,13 @@ static void guest_face(Object* o, f32 yaw) {
     MBVecRotateY(&o->rot, yaw);
 }
 
+// A model faced to a place: its rot the way from the model to it (MBVecDirGet(a, b) is from a to b). The other order
+// turns it away, its back to the place: a closed model is drawn backwards, a shell made to be seen from the front only
+// as scraps (#108).
+static void face_to(Object* o, Vec* place) {
+    MBVecDirGet(&o->coords, place, &o->rot);
+}
+
 static void wl_train_place(void) {
     s32 track = wl_tracks[WL_STOP];
     Vec* at = wl_space(MBMasuLinkMasuIdGet(track, 0));
@@ -2842,7 +2849,7 @@ static void wl_train_place(void) {
     f32 back = (d > 0.0f) ? 24.0f / d : 0.0f;
 
     HuVecCopy3F(&wl_engine->coords, at);
-    MBVecDirGet(next, at, &wl_engine->rot);
+    MBVecDirGet(at, next, &wl_engine->rot);
     wl_car->coords.x = at->x - (next->x - at->x) * back;
     wl_car->coords.y = at->y - (next->y - at->y) * back;
     wl_car->coords.z = at->z - (next->z - at->z) * back;
@@ -3072,7 +3079,7 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
         if (steps < 1) {
             steps = 1;
         }
-        MBVecDirGet(&end, &from, &lead->rot);
+        MBVecDirGet(&from, &end, &lead->rot);
         for (k = 1; k <= steps; k++) {
             f32 t = (f32)k / steps;
 
@@ -4531,7 +4538,7 @@ static void dk_mover(void) {
             if (d > 0.5f) {
                 f32 step = 2.0f;
 
-                MBVecDirGet(to, &o->coords, &o->rot);
+                face_to(o, to);
                 if (step > d) {
                     step = d;
                 }
@@ -4540,7 +4547,7 @@ static void dk_mover(void) {
                 o->coords.z += (to->z - o->coords.z) * step / d;
                 busy = 1;
             } else {
-                MBVecDirGet(wl_space(dk_whomp_at[w]), &o->coords, &o->rot);
+                face_to(o, wl_space(dk_whomp_at[w]));
             }
         }
         for (w = 0; w < 2; w++) {
@@ -5131,7 +5138,7 @@ static void dk_setup(GuestBoard* g) {
         dk_whomp[w] = dk_model(0xA, 0.8f);
         if (dk_whomp[w] != NULL) {
             HuVecCopy3F(&dk_whomp[w]->coords, dk_whomp_to(w));
-            MBVecDirGet(wl_space(dk_whomp_at[w]), &dk_whomp[w]->coords, &dk_whomp[w]->rot);
+            face_to(dk_whomp[w], wl_space(dk_whomp_at[w]));
         }
     }
     for (w = 0; w < 2; w++) {
@@ -5140,7 +5147,7 @@ static void dk_setup(GuestBoard* g) {
         dk_gate_sound[w] = -1;
         if (dk_gate[w] != NULL) {
             HuVecCopy3F(&dk_gate[w]->coords, wl_space(dk_gate_stand[w]));
-            MBVecDirGet(wl_space(dk_gate_at[w]), &dk_gate[w]->coords, &dk_gate[w]->rot);
+            face_to(dk_gate[w], wl_space(dk_gate_at[w]));
         }
     }
     dk_moving = 0;
@@ -5392,11 +5399,10 @@ static void yti_star_set(void) {
     GwSystem.current_star_spawn = YTI_STAR;
 }
 
-// A model turned to face a space, as MP1 turns its own (its rot the way from the model to the space; MBVecDirGet(a, b)
-// is from a to b). The island's two Yoshis (0x72, 0x73) are low shells made to be seen from the front only: turned
-// away, MP3 culls their back faces and they drew as scraps of colour (#108).
+// A model turned to face a space, as MP1 turns its own. The island's two Yoshis (0x72, 0x73) are low shells made to be
+// seen from the front only: turned away, MP3 culls their back faces and they drew as scraps of colour (#108).
 static void yti_face(Object* o, s16 space) {
-    MBVecDirGet(&o->coords, wl_space(space), &o->rot);
+    face_to(o, wl_space(space));
 }
 
 // The swap (every ? space's, landed on): Toad and Bowser fly over the sea to each other's stand, and the star moves to
@@ -5568,7 +5574,7 @@ static void peach_spot_show(s32 spot) {
         o->coords.x = pot->x + peach_plant_x[spot];
         o->coords.y = pot->y;
         o->coords.z = pot->z + 70.0f;
-        MBVecDirGet(wl_space(peach_spot_at[spot]), &o->coords, &o->rot);
+        face_to(o, wl_space(peach_spot_at[spot]));
         peach_plant[spot] = o;
     }
 }
@@ -5700,7 +5706,7 @@ static void peach_happening(void) {
             MBPlayerMotionSet(-1, 1, 2);
             HuPrcSleep(20);
             wl_jump(o, &home, 12, 20.0f);
-            MBVecDirGet(wl_space(space), &o->coords, &o->rot);
+            face_to(o, wl_space(space));
             MBPlayerMotionSet(-1, -1, 2);
         }
         me->star--;
@@ -5864,7 +5870,7 @@ static void peach_setup(GuestBoard* g) {
     peach_goomba = dk_model(0xB, 0.8f);
     if (peach_goomba != NULL) {
         HuVecCopy3F(&peach_goomba->coords, wl_space(PEACH_GOOMBA_AT));
-        MBVecDirGet(wl_space(PEACH_LOTTERY_AT), &peach_goomba->coords, &peach_goomba->rot);
+        face_to(peach_goomba, wl_space(PEACH_LOTTERY_AT));
     }
     guest_happening = peach_happening;
     combined_board_trace(13, PEACH_LOTTERY, peach_owner(0), peach_goomba != NULL);
@@ -6358,7 +6364,7 @@ static void wbc_happening(void) {
         if (wbc_barrel[c] == NULL) {
             continue;
         }
-        MBVecDirGet(wl_space(wbc_plateau_mid[wbc_targets[WBC_SET][c]]), &wbc_barrel[c]->coords, &aim);
+        MBVecDirGet(&wbc_barrel[c]->coords, wl_space(wbc_plateau_mid[wbc_targets[WBC_SET][c]]), &aim);
         from = MBVecAngleGet(&wbc_barrel[c]->rot);
         turn = MBVecAngleGet(&aim) - from;
         while (turn > 180.0f) {
@@ -6393,8 +6399,7 @@ static void wario_setup(GuestBoard* g) {
         wbc_barrel[c] = dk_model(0x43, 0.8f);
         if (wbc_barrel[c] != NULL) {
             HuVecCopy3F(&wbc_barrel[c]->coords, wl_space(wbc_barrel_at[c]));
-            MBVecDirGet(wl_space(wbc_plateau_mid[wbc_targets[WBC_SET][c]]), &wbc_barrel[c]->coords,
-                        &wbc_barrel[c]->rot);
+            face_to(wbc_barrel[c], wl_space(wbc_plateau_mid[wbc_targets[WBC_SET][c]]));
         }
     }
     o = guest_model(0x3B);
@@ -7338,7 +7343,7 @@ static void pl_ride(s32 ride) {
     dk_turn_to(pl_ride_shore[ride][0]);
     wl_jump(o, wl_space(pl_ride_shore[ride][0]), 20, 15.0f);
     HuVecCopy3F(&pl_sushi->coords, wl_space(pl_ride_sea[ride][0]));
-    MBVecDirGet(wl_space(pl_ride_sea[ride][1]), &pl_sushi->coords, &pl_sushi->rot);
+    face_to(pl_sushi, wl_space(pl_ride_sea[ride][1]));
     pl_sushi_rise(1);
     pl_say(PL_SUSHI_SPEAKER, fee == 5 ? 0xFA : fee > 0 ? 0xFB : 0xFC, fee);
     if (fee > 0) {
@@ -7530,7 +7535,7 @@ static void pirate_land_setup(GuestBoard* g) {
         if (pl_thwomp[t] != NULL) {
             pl_thwomp_size[t] = pl_thwomp[t]->scale.x;
             HuVecCopy3F(&pl_thwomp[t]->coords, wl_space(pl_thwomp_at[t]));
-            MBVecDirGet(wl_space(pl_thwomp_fork[t]), &pl_thwomp[t]->coords, &pl_thwomp[t]->rot);
+            face_to(pl_thwomp[t], wl_space(pl_thwomp_fork[t]));
             MBModelDispOff(pl_thwomp[t]);
         }
     }
@@ -7679,7 +7684,7 @@ static void sl_walk(Object* o, Vec* to, s32 frames) {
     s32 k;
 
     HuVecCopy3F(&from, &o->coords);
-    MBVecDirGet(to, &from, &o->rot);
+    MBVecDirGet(&from, to, &o->rot);
     for (k = 1; k <= frames; k++) {
         f32 t = (f32)k / frames;
 
@@ -7698,10 +7703,10 @@ static void sl_snifit_place(s32 t) {
     }
     if (SL_TRAP(t)) {
         HuVecCopy3F(&o->coords, wl_space(sl_snifit_trap[t]));
-        MBVecDirGet(wl_space(sl_snifit_post[t]), &o->coords, &o->rot);
+        face_to(o, wl_space(sl_snifit_post[t]));
     } else {
         HuVecCopy3F(&o->coords, wl_space(sl_snifit_post[t]));
-        MBVecDirGet(wl_space(sl_snifit_trap[t]), &o->coords, &o->rot);
+        face_to(o, wl_space(sl_snifit_trap[t]));
     }
     MBModelDispOn(o);
 }
@@ -7799,7 +7804,7 @@ static void sl_beam_fire(void) {
         sl_beam->coords.z -= 3.0f;
         sl_beam->scale.x = sl_beam->scale.y = 6.0f;
         sl_beam->scale.z = 0.0f;
-        MBVecDirGet(wl_space(sl_beam_path[10]), &sl_beam_from, &sl_beam->rot);
+        MBVecDirGet(&sl_beam_from, wl_space(sl_beam_path[10]), &sl_beam->rot);
         MBModelDispOn(sl_beam);
         stretch = omAddPrcObj(sl_beam_stretch, 0x3000, 0, 0);
         MBCameraFocusModeSet(4);
@@ -7949,7 +7954,7 @@ static void sl_police(s32 t) {
     }
     wl_fade_out();
     HuVecCopy3F(&car->coords, wl_space(road[0]));
-    MBVecDirGet(wl_space(road[1]), &car->coords, &car->rot);
+    face_to(car, wl_space(road[1]));
     MBModelDispOn(car);
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(&car->coords);
@@ -7961,7 +7966,7 @@ static void sl_police(s32 t) {
         Vec* to = wl_space(road[j]);
         f32 d;
 
-        MBVecDirGet(to, &car->coords, &car->rot);
+        face_to(car, to);
         while ((d = HuVecDistance(to, &car->coords)) > 0.5f) {
             f32 step = speed < d ? speed : d;
 
@@ -7986,7 +7991,7 @@ static void sl_police(s32 t) {
                 if (c > 0.5f) {
                     f32 cs = speed < c ? speed : c;
 
-                    MBVecDirGet(lead, &chaser->coords, &chaser->rot);
+                    face_to(chaser, lead);
                     chaser->coords.x += (lead->x - chaser->coords.x) * cs / c;
                     chaser->coords.y += (lead->y - chaser->coords.y) * cs / c;
                     chaser->coords.z += (lead->z - chaser->coords.z) * cs / c;
@@ -8751,7 +8756,7 @@ static void guest_gates_make(void) {
         o->flags |= 2;
         func_8001C814_main(o->omObj1->model[0], 2, 1);
         HuVecCopy3F(&o->coords, wl_space(m->at[i]));
-        MBVecDirGet(wl_space(m->to[i]), wl_space(m->from[i]), &o->rot);
+        MBVecDirGet(wl_space(m->from[i]), wl_space(m->to[i]), &o->rot);
     }
     combined_board_trace(14, m->model, guest_gate[0] != NULL, guest_gate[1] != NULL);
 }
@@ -8899,7 +8904,7 @@ static void hl_mover(void) {
                 if (d > 0.5f) {
                     f32 step = 2.0f;
 
-                    MBVecDirGet(to, &o->coords, &o->rot);
+                    face_to(o, to);
                     if (step > d) {
                         step = d;
                     }
@@ -8908,7 +8913,7 @@ static void hl_mover(void) {
                     o->coords.z += (to->z - o->coords.z) * step / d;
                     busy = 1;
                 } else {
-                    MBVecDirGet(wl_space(hl_whomp_fork[w]), &o->coords, &o->rot);
+                    face_to(o, wl_space(hl_whomp_fork[w]));
                 }
             }
         }
@@ -9420,11 +9425,11 @@ static void horror_land_setup(GuestBoard* g) {
         hl_whomp[w][1] = guest_model(0xA4);
         if (hl_whomp[w][0] != NULL) {
             HuVecCopy3F(&hl_whomp[w][0]->coords, hl_whomp_to(w));
-            MBVecDirGet(wl_space(hl_whomp_fork[w]), &hl_whomp[w][0]->coords, &hl_whomp[w][0]->rot);
+            face_to(hl_whomp[w][0], wl_space(hl_whomp_fork[w]));
         }
         if (hl_whomp[w][1] != NULL) {
             HuVecCopy3F(&hl_whomp[w][1]->coords, hl_whomp_to(w));
-            MBVecDirGet(wl_space(hl_whomp_fork[w]), &hl_whomp[w][1]->coords, &hl_whomp[w][1]->rot);
+            face_to(hl_whomp[w][1], wl_space(hl_whomp_fork[w]));
         }
     }
     if ((hl_mri = guest_model(0xA0)) != NULL) {
