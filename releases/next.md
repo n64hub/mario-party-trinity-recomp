@@ -1,0 +1,1 @@
+- On Peach's Birthday Cake and Yoshi's Tropical Island, a Star bought from Toad no longer cuts to Mario Party 3's show of where the next Star is (the Star stays where it was bought on both): the walk goes on at once, with the board's music, as in Mario Party ([#101](https://github.com/n64hub/mario-party-trinity-recomp/issues/101)).
