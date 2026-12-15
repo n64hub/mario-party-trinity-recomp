@@ -3523,15 +3523,13 @@ namespace {
         }
 
         // A guest's pot sign (decoded): Mario's (`sign`, decoded) with their face (face_from's, decoded) drawn over his
-        // at (1, 1) where it is not clear, and black where it is but Mario's own face (`mario`, decoded) isn't, so no
-        // corner of his shows round theirs (where both are clear, the sign's own black or white is left). Empty if they
+        // at (1, 1) where it is not clear. face_from leaves it clear just where MP1's face is, so the sign's own rounded
+        // corners (black, and white at its rim) show round it as round Mario's. Empty if they
         // are not as expected. The model's chunks after its FORM header: a tag, a size, the data, padded to even; its
         // texture's BMP1: u16 id, u8 1, u8 format, u8 bits a pixel (16), u16 w, h, u32 pixel bytes, the pixels.
-        std::vector<uint8_t> sign_from(const std::vector<uint8_t>& sign, const std::vector<uint8_t>& face,
-            const std::vector<uint8_t>& mario) {
-            const Picture f = picture(face), m = picture(mario);
-            if (f.px.empty() || m.w != f.w || m.h != f.h || m.px.size() != f.px.size() || sign.size() < 12 ||
-                memcmp(sign.data(), "FORM", 4) != 0) {
+        std::vector<uint8_t> sign_from(const std::vector<uint8_t>& sign, const std::vector<uint8_t>& face) {
+            const Picture f = picture(face);
+            if (f.px.empty() || sign.size() < 12 || memcmp(sign.data(), "FORM", 4) != 0) {
                 return {};
             }
             for (size_t at = 12; at + 8 <= sign.size();) {
@@ -3549,8 +3547,8 @@ namespace {
                     for (int y = 0; y < f.h; y++) {
                         for (int x = 0; x < f.w; x++) {
                             const uint16_t c = f.px[y * f.w + x];
-                            if ((c & 1) || (m.px[y * f.w + x] & 1)) {
-                                put_u16(&out[pixels + 2 * ((size_t)(y + 1) * w + x + 1)], (c & 1) ? c : 0x0001);
+                            if (c & 1) {
+                                put_u16(&out[pixels + 2 * ((size_t)(y + 1) * w + x + 1)], c);
                             }
                         }
                     }
@@ -3590,7 +3588,7 @@ namespace {
                     continue;
                 }
                 g.face = add(face);
-                const std::vector<uint8_t> sign = sign_from(mario_sign, face, mario);
+                const std::vector<uint8_t> sign = sign_from(mario_sign, face);
                 if (sign.empty()) {
                     fprintf(stderr, "[combined] MP1: no pot sign for %s: the stand-in's shows\n", g.name);
                     continue;
