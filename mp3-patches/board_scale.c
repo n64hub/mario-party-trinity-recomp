@@ -274,7 +274,7 @@ RECOMP_PATCH void MBPlayerPosMoveSet(s16 playerNo, s32 frames) {
     if (combined_board_scale() > 1.0f && frames == GwSystem.walk_speed * 5 + 5) {
         n = (s32)(HuVecDistance(&from, &to) / MP1_WALK_SPEED * frames / 10.0f + 0.5f);
         n = n < 1 ? 1 : n;
-        combined_board_trace(99, MBMasuLinkMasuIdGet(player->clink, player->cidx),
+        combined_board_trace(101, MBMasuLinkMasuIdGet(player->clink, player->cidx),
                              MBMasuLinkMasuIdGet(player->nlink, player->nidx), frames * 1000 + n);
         frames = n;
     }
