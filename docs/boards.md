@@ -161,7 +161,11 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   ball (`func_800F7FE8`, `func_800F76A4`: 50 and 25 over the player) and the duel's Goomba (`MBKettouExec`,
   `MBBattleKuriboStart`: 30 over the player). Those two bob at a height of their own, which MP3 has at 0, as its
   spaces are; on an MP1 board it is the player's, its spaces standing at their own heights. A new piece of MP3's on a guest board
-  with a number for a size or distance multiplies it the same way.
+  with a number for a size or distance multiplies it the same way. Time is the other thing MP3 fixed for its own
+  boards: it takes every step in the walk speed option's 5, 10 or 15 frames, its spaces being about evenly apart, where
+  MP1 walks at 19 a frame and its long steps (DK's bridges) take longer. On an MP1 board a walking step
+  (`MBPlayerPosMoveSet`) takes its length over 19 frames, scaled by the option as MP3 scales its own (frames over 10);
+  a jump keeps MP3's frames.
 - **The party's opening.** MP3's (overlay `opboard`: the Millennium Star's welcome and the dice for the turn order,
   over the host's background and badge, which it loads by the board's number) gives way to the guest game's own,
   played in that game while MP3's screen stays black, as its scenes are (A board's own scenes, below): MP1's overlay
@@ -970,7 +974,7 @@ coins paid; 94 the show: its space, its entrance's place (-1 none), its yard's (
 the last space, the player; 95 the parade: its route (0 to 4), each player's place on it (a byte each, 0xFF none),
 the signs' byte plus 256 on the last turn (a round's start without it: -1, the rounds left, the turn); 96 a rider set
 down: the player, the coins paid, the space); on every MP1 board 97 its setup's figures: Koopa made, Bowser made, the
-Boos made; on Luigi's Engine Room 98 its warp pipes made; on an MP2 board 100 a portrait made 8-bit (Portraits, above): its
+Boos made; on Luigi's Engine Room 98 its warp pipes made; on an MP1 board 99 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on an MP2 board 100 a portrait made 8-bit (Portraits, above): its
 pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256). |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start

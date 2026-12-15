@@ -248,6 +248,41 @@ RECOMP_PATCH void MBPlayerPosFixSet(s32 playerNo, s32 arg1) {
                           &player->player_obj->coords, arg1);
 }
 
+void MBMasuPosGet(s16 playerNo, s16 spaceIdx, Vec* out);
+void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
+
+// MP1's walk: 19 a frame (its board walk at 0x8005CBA0 calls func_8004D6FC(player, 19.0f), which moves that much a frame
+// until it is there).
+#define MP1_WALK_SPEED 19.0f
+
+// A player's step from their space to the next, over some frames. MP3 takes every step in the walk speed option's 5, 10
+// or 15 frames (10C230.c: walk_speed * 5 + 5; a jump 7, 15 or 30), however long it is: its spaces are about evenly
+// apart. MP1 walks at a speed, so its long steps take longer, and on an MP1 board MP3's frames made them fly by (DK's
+// Jungle Adventure's bridges, crossed in a third of a second). On an MP1 board a walking step takes MP1's time, its
+// length over MP1_WALK_SPEED, at the option's middle speed and scaled by it as MP3 scales its own (frames over 10); a
+// jump, or a move with frames of its own, keeps them. MP3's and MP2's boards are as they were.
+RECOMP_PATCH void MBPlayerPosMoveSet(s16 playerNo, s32 frames) {
+    Vec from;
+    Vec to;
+    Process* move;
+    s32 n;
+    GW_PLAYER* player = MBPlayerGet(playerNo);
+
+    MBMasuPosGet(playerNo, MBMasuLinkMasuIdGet(player->clink, player->cidx), &from);
+    MBMasuPosGet(playerNo, MBMasuLinkMasuIdGet(player->nlink, player->nidx), &to);
+    MBVecDirGet(&from, &to, &player->player_obj->rot);
+    if (combined_board_scale() > 1.0f && frames == GwSystem.walk_speed * 5 + 5) {
+        n = (s32)(HuVecDistance(&from, &to) / MP1_WALK_SPEED * frames / 10.0f + 0.5f);
+        n = n < 1 ? 1 : n;
+        combined_board_trace(99, MBMasuLinkMasuIdGet(player->clink, player->cidx),
+                             MBMasuLinkMasuIdGet(player->nlink, player->nidx), frames * 1000 + n);
+        frames = n;
+    }
+    move = MBPlayerPosMoveCreate(&from, &to, &player->player_obj->coords, frames);
+    HuPrcChildLink(HuPrcCurrentGet(), move);
+    HuPrcChildWait();
+}
+
 // A fork's arrows, 18 out from the player towards each way.
 RECOMP_PATCH void func_800D7568_shared_board(UnkBoard2* arg0, Vec* arg1, Vec* arg2, f32 arg3) {
     Vec dir;
