@@ -3910,8 +3910,12 @@ namespace {
     // own, over a few milliseconds: the step goes, the sound stays. The seam after that first buffer is eased the same
     // way: the buffer is one the game made before it was switched away, and its sound has gone on since (MP3's under
     // MP1's scenes, mp3_music) or started over, so the next, made now, steps again; leaving a scene, that step was
-    // the larger. COMBINED_AUDIO_TRACE prints each join, and mp3_music's fades, timed by the sound queued so far: the
-    // sound's own clock, which a recording of it keeps.
+    // the larger. That first buffer's own sound is dropped (drop_stale), not played: it is the game's sound from the
+    // moment it parked, seconds ago, and back after MP1's Star or Koopa's scene on Peach's Birthday Cake it was MP3's
+    // board at full level, five times the music around it, a burst at the wipe back. So the join eases to silence
+    // and back from it: 17 ms of nothing (what mp3_music mixes in, made for now, stays). COMBINED_AUDIO_TRACE prints
+    // each join, and mp3_music's fades, timed by the sound queued so far: the sound's own clock, which a recording of
+    // it keeps.
     namespace sound_join {
         constexpr double EASE_SECONDS = 0.01;
         const bool tracing = std::getenv("COMBINED_AUDIO_TRACE") != nullptr;
@@ -3919,6 +3923,25 @@ namespace {
         int last_slot = -1;
         int seams_left = 0;        // the seams still to ease after a switch
         float last[2]{};
+
+        // Each buffer queued, before any mixing in: the first after a switch silenced, the game's sound from before
+        // it parked.
+        void drop_stale(int16_t* samples, size_t sample_count) {
+            const int slot = ultramodern::slots::active();
+            if (slot == last_slot || last_slot < 0) {
+                return;
+            }
+            if (tracing) {
+                double sum = 0;
+                for (size_t i = 0; i < sample_count; i++) {
+                    sum += (double)samples[i] * samples[i];
+                }
+                fprintf(stderr, "[combined] sound %.4f s: game %d's buffer from before its park dropped (%zu pairs, "
+                    "rms %.0f)\n", queued_seconds, slot, sample_count / 2,
+                    sample_count ? std::sqrt(sum / sample_count) : 0.0);
+            }
+            std::fill(samples, samples + sample_count, (int16_t)0);
+        }
 
         // Each buffer queued, after any mixing in, on the thread of the game queueing it (one at a time).
         void apply(int16_t* samples, size_t sample_count) {
@@ -4889,8 +4912,10 @@ namespace {
 #endif
     }
 
-    // Each buffer any game queues: MP3's music mixed into MP1's under its scenes, then the switches' steps eased.
+    // Each buffer any game queues: the first after a switch silenced, MP3's music mixed into MP1's under its scenes,
+    // then the switches' steps eased.
     void audio_mix(int16_t* samples, size_t sample_count) {
+        sound_join::drop_stale(samples, sample_count);
 #if COMBINED_WITH_MP1
         mp3_music::mix(samples, sample_count);
 #endif
