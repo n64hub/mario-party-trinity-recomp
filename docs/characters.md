@@ -45,6 +45,39 @@ So a Daisy or Waluigi player keeps the slot of a guest character no other player
 today), and what is read for that slot is made Daisy's or Waluigi's: the slot's dir's models are MP3's, its motions
 Peach's or Luigi's, its scale 1.0, its faces, voice and name theirs.
 
+## Character Models: High Detail in the guests
+
+Settings > General > Character Models (`character_detail`, High Detail the default) is one option for all three games.
+MP2 and MP1 come linked in with their own swaps (lib/mario-party-2-recomp's and lib/mario-party-recomp's
+src/game/character_models.cpp), and each asks lib/mario-party-engine's `mp_character_models::high()`, which reads
+MP3's general config, the one Trinity writes. With High Detail:
+
+- MP3's scenes and boards, the guest boards included (they run on MP3's board code): each character's high model,
+  0xA0 (Daisy 0), a board's player pieces too, by MP3's swap.
+- MP2's minigames: DataRead of a character's low or medium model (0xD3, 0xD2) reads the high one, 0xD1, and of a
+  costume's low model (0xD4-0xDC, even) the high one after it, and the low face motion 0xDE the high's 0xDF; a face's
+  texture name `c00Xn_0_DEF` becomes `c00Xl_0_DEF`. The swap finds a character by the table row's dir, and a guest's
+  dir of the slot has the same entries pointing at MP3's files (above, MP2's models), so a Daisy or Waluigi stand-in
+  reads MP3's high model as MP2's own characters read theirs, with the faces named as the slot's (The faces, by name).
+- MP1's minigames and board scenes: the light model 0x9F reads the high one, 0x9E, and the face is set up as the high
+  model's; a guest's 0x9E is MP3's high model, its head and body named as the slot's in both (A head on something
+  else, A bag on the body). Grab Bag's two scenes keep the light model, for MP1's own characters and the guests: it
+  crashes with high ones.
+
+Daisy and Waluigi take their high model wherever a game's own characters do, as their high and low models share a
+skeleton (Peach's, 0x23 objects, and Luigi's, 0x1D). Where a minigame draws a character from a file of its own, not
+the character's dir, the swap doesn't reach it, for MP2's own characters or the guests, and theirs stay what they were:
+
+- Sneak 'n' Snore's player models (0x42 0x06-0x0B): light models made for the minigame. The guests' are MP3's low
+  models (below, MP2 minigames with their own character files), as the stand-in's model has another skeleton.
+- Speed Hockey's cars, Shell Shocked's tanks, Bowl Over's pins and Bobsled Run's riders (the guests' made from MP3's
+  low model): models of their own, as the minigame has them.
+
+Changing the option takes effect from the next scene. Testing: a frame dump with `COMBINED_CHARACTERS=6753` and the
+survey's event `0x4D50GGII` (GG 02 for MP2, 01 for MP1, II the minigame) in a 4-player minigame's place (MP3's 0x19),
+its groups `0x00010203`; once with `character_detail` "Original" and once "High", a frame each while the minigame
+plays (omovl 0x800CE200 is 0x19 from when MP3 asks for it).
+
 ## MP2's models, motions and faces
 
 MP2 reads everything of a character's (models, motions, face pictures: the table at 0x800C9A70 holds file numbers
