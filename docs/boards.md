@@ -302,7 +302,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   An MP3 board model's `rot` is the way it faces, not angles: MP3's model update draws only its yaw,
   `MBVecAngleGet(&rot)` from x and z (0 along +z, 90 along +x), so writing `rot.y`, as MP1 and MP2 turn theirs, or
   adding to `rot.x` turns nothing. `guest_face(o, yaw)` faces a model to an MP1 or MP2 yaw in degrees, and
-  `MBVecDirGet(target, &o->coords, &o->rot)` to a place; a turn steps the yaw with `guest_face` (`wbc_happening`).
+  `face_to(o, place)` to a place (`MBVecDirGet(&o->coords, place, &o->rot)`: `MBVecDirGet(a, b)` is the way from a to b,
+  and the other order turns the model's back to the place); a turn steps the yaw with `guest_face` (`wbc_happening`).
 - **Music.** The board plays its own game's song. As MP3 boots, `merge_music` (`src/boards.cpp`) adds the guest
   boards' songs to MP3's music bank (MBF0), with the instrument banks they play on appended to MP3's bank file: MP2's
   are read from its own MBF0, MP1's from its song file (S2 at ROM 0x15396A0, 81 songs, each with its bank). The three
