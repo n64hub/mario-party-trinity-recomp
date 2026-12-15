@@ -2084,24 +2084,46 @@ static s32 star_fake_line; // the real Toad's "calling me a fake?" due, while a 
 static void fake_toad_event(s32 fake);
 static s32 mp1_star_scene(void);
 
+// The board's exit MP3's star event asks for when a Star is bought, for the next star's show (the board's event 4):
+// func_800EDA58_shared_board's 8 in D_80105664_shared_board (func_800FF7C4_shared_board's), and func_800FF7F0's
+// D_800D530C_main. The board's watcher (func_800F93A4_shared_board) leaves at the next frame where either is set.
+extern u16 D_800D530C_main;
+extern s16 D_80105664_shared_board;
+
+// Whether this is an MP1 board whose Star stays where it was bought: Peach's Birthday Cake's and Mario's Rainbow
+// Castle's one place, and Yoshi's Tropical Island's, which moves only with the swap (MB1Ev_StarNextPos). MP1 shows
+// where the next Star is on none of them, and MP3's show would only point at the same place again. Eternal Star's
+// keepers have their own event.
+static s32 mp1_star_stays(void) {
+    GuestBoard* g = guest_board();
+
+    return g != NULL && g->game == GAME_MP1 && (g->stars == 1 || guest_read == YOSHI_ISLAND);
+}
+
 // The Star's Toad: MP1's own scene on an MP1 board (mp1_star_scene); else Chilly's (MB1Ev_StarMasu), at the guest's
-// Toad; MP2's fake one's own (Multiplying Toads).
+// Toad; MP2's fake one's own (Multiplying Toads). A Star bought where it stays (mp1_star_stays) drops the board's exit
+// to MP3's next-star show that both ask for, so the walk goes on at once, as in MP1.
 static void GuestStar(void) {
     s32 fake = fake_toad_place();
+    s32 cur = GwSystem.current_player_index;
+    s32 stars = GwPlayer[cur].star;
 
     if (fake >= 0 && MBMasuCurGet() == mb1ev_StarMasu[fake] &&
         fake != GwSystem.star_spawn_indices[GwSystem.current_star_spawn]) {
         fake_toad_event(fake);
         return;
     }
-    if (mp1_star_scene()) {
-        return;
+    if (!mp1_star_scene()) {
+        star_fake_line = fake >= 0;
+        star_lines_on = 1;
+        MB1Ev_StarMasu();
+        star_lines_on = 0;
+        star_fake_line = 0;
     }
-    star_fake_line = fake >= 0;
-    star_lines_on = 1;
-    MB1Ev_StarMasu();
-    star_lines_on = 0;
-    star_fake_line = 0;
+    if (GwPlayer[cur].star > stars && mp1_star_stays()) {
+        D_800D530C_main = 0;
+        D_80105664_shared_board = -1;
+    }
 }
 
 static s32 hl_boo(void);
@@ -9443,13 +9465,6 @@ static void horror_land_setup(GuestBoard* g) {
 #define MRC_JUMP_SOUND 0xB2
 #define MRC_LAND_SOUND 0xAC
 
-// The board's exit MP3's star event asks for when a Star is bought, for the next star's show (the board's event 4):
-// func_800EDA58_shared_board's 8 in D_80105664_shared_board (func_800FF7C4_shared_board's), and func_800FF7F0's
-// D_800D530C_main. The board's watcher (func_800F93A4_shared_board) leaves at the next frame where either is set;
-// MrcTop clears both, as MP1 has no such show.
-extern u16 D_800D530C_main;
-extern s16 D_80105664_shared_board;
-
 static Object* mrc_bowser;
 static Object* mrc_lift;
 static Object* mrc_lakitu;
@@ -9674,13 +9689,10 @@ static void MrcTop(void) {
         mrc_swap();
         mrc_ride_down();
     } else {
+        // A Star bought asks for no next-star show here (mp1_star_stays), which would end this event with the player
+        // still at the top: the swap and Lakitu's ride down play, and the walk goes on from the start, as after
+        // Bowser's visit and as in MP1 (its top's scene, then 800F7774 back on the board).
         GuestStar();
-        // A Star bought asks for the board's exit to MP3's next-star show, which would end this event here, the player
-        // still at the top. MP1 has no such show (its one star place never moves: the Star is at the top again, with
-        // Bowser there now), so the exit is dropped: the swap and Lakitu's ride down play, and the walk goes on from
-        // the start, as after Bowser's visit and as in MP1 (its top's scene, then 800F7774 back on the board).
-        D_800D530C_main = 0;
-        D_80105664_shared_board = -1;
         mrc_swap();
         mrc_ride_down();
     }
@@ -9770,7 +9782,9 @@ void func_800FF7F0_shared_board(s32);
 // its boards go there, the board closing on the star: Toad close up before the board's own backdrop (on Yoshi's, the
 // island he is on; on Wario's, the plateau, by the chain the player is on), his 20 coins for a Star, its fanfare, and
 // his "View map", which shows MP3's map and comes back to him, as MP1's does. A Star bought then goes on as Chilly's
-// (MB1Ev_StarMasu's after its own): its place marked used and the board's exit asked for MP3's show of the next star's.
+// (MB1Ev_StarMasu's after its own): its place marked used and the board's exit asked for MP3's show of the next star's,
+// with the song faded for it; where the Star stays (mp1_star_stays), GuestStar drops that exit, and the song, started
+// over as the board came back from the scene, plays on (the lamp's tune ended as where none was bought).
 // 0 where it isn't the current star's place, not an MP1 board, or MP1 can't play it: MB1Ev_StarMasu then.
 static s32 mp1_star_scene(void) {
     s32 cur = GwSystem.current_player_index;
@@ -9794,7 +9808,7 @@ static s32 mp1_star_scene(void) {
     if (!played) {
         return 0;
     }
-    if (GwPlayer[cur].star > stars) {
+    if (GwPlayer[cur].star > stars && !mp1_star_stays()) {
         if (lamp) {
             func_8004A950_main();
             func_800039A4_main(D_800C9930_main, 0x3C);
@@ -9802,14 +9816,16 @@ static s32 mp1_star_scene(void) {
         } else {
             HuAudSeqFadeOut(0x5A);
         }
-        func_800EDA58_shared_board();
-        func_800FF7F0_shared_board(2);
     } else if (lamp) {
         func_800039A4_main(D_800C9930_main, 0x3C);
         func_80003310_main(D_800CE198_main);
         func_8004A670_main(0);
         func_8004A72C_main(0x5A);
         D_800C9930_main = -1;
+    }
+    if (GwPlayer[cur].star > stars) {
+        func_800EDA58_shared_board();
+        func_800FF7F0_shared_board(2);
     }
     return 1;
 }
