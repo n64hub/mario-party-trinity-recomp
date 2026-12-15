@@ -76,7 +76,8 @@ the character's dir, the swap doesn't reach it, for MP2's own characters or the 
 Changing the option takes effect from the next scene. Testing: a frame dump with `COMBINED_CHARACTERS=6753` and the
 survey's event `0x4D50GGII` (GG 02 for MP2, 01 for MP1, II the minigame) in a 4-player minigame's place (MP3's 0x19),
 its groups `0x00010203`; once with `character_detail` "Original" and once "High", a frame each while the minigame
-plays (omovl 0x800CE200 is 0x19 from when MP3 asks for it).
+plays. The plan reads the RAM of the game that runs, so wait on the guest's own omovl: MP2's 0x800FA63C is the
+minigame's id less 5 (0x25 is 0x08), MP1's 0x800F09F4 the id itself.
 
 ## MP2's models, motions and faces
 
