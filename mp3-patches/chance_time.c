@@ -49,6 +49,7 @@ __asm__(".globl combined_mp1_scene\n combined_mp1_scene = 0x8F000F64\n");
 void guest_wipe(s32 pic, s32 out, s32 frames);
 void es_happening_moved(void);
 void mrc_scene_over(s32 bowser);
+void wbc_bowser_back(void);
 s32 scene_map_closed_take(void);
 #define MP1_WIPE(type) (43 + (type))
 #define MP2_WIPE(type) (20 + (type))
@@ -66,6 +67,7 @@ void func_8004A950_main(void);
 void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
 #define MP1_HAPPENING_ES 0x15C // Eternal Star's happening: everyone is moved at its end
 #define MP1_HAPPENING_MARIO 0x156 // Mario's Rainbow Castle's: Toad and Bowser trade places at the castle's top
+#define MP1_BOWSER_WARIO 0x153 // Wario's Battle Canyon's Bowser's visit: it ends with the player shot from his cannon
 #define MP1_TOP_MARIO 0x157 // Mario's Rainbow Castle's top: Toad's Star or Bowser's visit, the top turning round after
 #define MP1_CASTLE_BOWSER 0x800 // combined_mp1_scene's: either of those two left Bowser at the castle's top
 
@@ -141,6 +143,9 @@ static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
     }
     if (played && (scene == MP1_HAPPENING_MARIO || scene == MP1_TOP_MARIO)) {
         mrc_scene_over((played & MP1_CASTLE_BOWSER) != 0);
+    }
+    if (played && scene == MP1_BOWSER_WARIO) {
+        wbc_bowser_back();
     }
     // MP1's board starts its song over after a scene that played one of its own, as it comes back: MP3's, held where
     // it was under that song (src/combined.cpp's mp3_music), does too, rather than go on from there.
