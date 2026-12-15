@@ -1,0 +1,1 @@
+- Daisy's hair is its own auburn again in Mario Party's minigames, Hot Rope Jump, Piranha's Pursuit, Pedal Power, Teetering Towers and the other dimly lit ones, and her skin its own tone: they came out pale, the hair near white, because Mario Party lights a part coloured by its material alone only in part ([#107](https://github.com/n64hub/mario-party-trinity-recomp/issues/107)).
