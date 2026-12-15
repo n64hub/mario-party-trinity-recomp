@@ -216,8 +216,8 @@ number, its shadow's, scale, shadow's). Rows 0x1D-0x22 name dir 0x0A's 0x9F-0xA4
 32x64 texture of 16 bits a pixel whose top is the character's status box face (the 30x30 picture above) at (1, 1) on
 a black square. So the stand-in's sign showed: Luigi's face on Waluigi's pot. `append_faces` makes each a sign too,
 Mario's with their face drawn over his where it is not clear and black where only his is not (or his rounded
-corners showed round theirs), as another file of the same dir, and while a scene
-plays the stand-in's row names it (`dress`, put back by `undress`).
+corners showed round theirs), as another file of the same dir, and while a scene plays the stand-in's row names it
+(`dress`, put back by `undress`).
 
 MP1's Chance Time (overlay 0x01) shows each player's character on its side blocks as MP2's does, from the same kind
 of file: dir 0x13 file 4, seven 32x32 frames at 8 bits a pixel in one palette of 229 colours, Mario's to DK's, then
