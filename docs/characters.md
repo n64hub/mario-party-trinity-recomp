@@ -178,6 +178,19 @@ Peach's dir 6 (Daisy) or Luigi's dir 2 (Waluigi), every motion MP1's own, with i
 MP1's DecodeFile knows two compressions, none (0) and LZSS (1), and leaves a buffer as it was for any other. Most of
 MP3's models are its slide (4), so they are decoded as MP1's ROM is loaded and stored as none.
 
+MP1 colours a face by its material only in part: func_8002E488 gives the material's diffuse colour to one directional
+light and, where the scene sets D_800ECB14's 0x200, its ambient to the ambient light, and the scene's other lights
+shine their own colour. MP1's characters' materials are grey, their colour all in their textures, so that never
+shows on them. MP3's Daisy has parts with no texture, coloured by their material alone: her hair (COL1 ambient
+5C2600, diffuse BB4800) and two of her skin's (7E6156/FDC2AC, 7F5741/FEAE82). In MP1's dim minigames (Hot Rope Jump,
+Piranha's Pursuit, Pedal Power, Teetering Towers) those came out pale, the hair near white (issue #107). So as MP3's
+models are taken, mp1_guest_dirs (`textured_colours`) gives each part whose material's ambient is not grey a texture
+of one colour, its material's diffuse (16x16, 4 bits, a BMP1 and a PAL1 named in STRG as the model's first texture's
+with `_m<material>` and `_p<material>`: MP1 keeps textures by name, func_80037DA0), an ATR1 entry for it, and the
+model's grey material (7F7F7F ambient, FFFFFF diffuse). MP1 then lights it as it lights its own characters' textures:
+ambient D/2 and diffuse D, which is how MP3 draws her materials (each D/2, D). Waluigi's untextured parts have grey
+ambients and are left.
+
 The faces 0xA0-0xA2 are pictures the model maker puts on a model by a texture's name ("luigi_lod_DEF",
 "pe_lod1a_DEF"), on a path (0x80008DE0) only overlay 0x70 turns on (0x8000960C sets 0x800B895A), which is not a
 minigame. So the copy keeps Peach's or Luigi's there, and no minigame reads them. While a minigame plays, the

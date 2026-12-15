@@ -3292,12 +3292,127 @@ namespace {
                 " retimed to a slot's length and %d cut to it\n", g.name, at, fitted, cut);
         }
 
+        // MP1 colours a face by its material only in part: func_8002E488 gives the material's diffuse to one
+        // directional light and, where the scene sets D_800ECB14's 0x200, its ambient to the ambient light, and the
+        // scene's other lights shine their own colour. Its characters' materials are grey, their colour all in their
+        // textures, so that is enough for them. MP3's Daisy has parts with no texture, coloured by their material
+        // alone (her hair, ambient 5C2600 and diffuse BB4800, and two of her skin's), and in Hot Rope Jump, Pedal Power,
+        // Teetering Towers and Piranha's Pursuit those came out pale, her hair near white. So each such part (its
+        // material's ambient not grey) gets a texture of one colour, its material's diffuse, and the model's material
+        // of grey ambient and white diffuse (7F7F7F, FFFFFF): MP1 lights it as it lights a texture of its own
+        // characters, ambient D/2 and diffuse D, as MP3 draws her materials (each D/2, D). A texture is 16x16 of 4
+        // bits, every pixel and palette entry the colour, named in STRG (MP1 keeps textures by name, func_80037DA0)
+        // as the model's first texture's with _m<material>; its palette _p<material>. A model with no such part, or
+        // none of that grey material, is left. How many parts done.
+        int textured_colours(std::vector<uint8_t>& file) {
+            using namespace guest_files;
+            if (file.size() < 8) {
+                return 0;
+            }
+            Car model{ form_chunks(std::vector<uint8_t>(file.begin() + 8, file.end())) };
+            Chunk *col = model.chunk("COL1"), *mat = model.chunk("MAT1"), *atr = model.chunk("ATR1");
+            Chunk *fac = model.chunk("FAC1"), *strg = model.chunk("STRG"), *first = model.chunk("BMP1");
+            if (!col || !mat || !atr || !fac || !strg || !first || atr->data.size() < 2 + 13) {
+                return 0;
+            }
+            auto colour = [&](int i) { return 2 + 4 * (size_t)i + 4 <= col->data.size() ? rom_u32(col->data, 2 + 4 * i) >> 8 : 0xFFFFFFFFu; };
+            const int materials = rom_u16(mat->data, 0);
+            auto ambient = [&](int m) { return colour(rom_u16(mat->data, 2 + 12 * m)); };
+            auto diffuse = [&](int m) { return colour(rom_u16(mat->data, 2 + 12 * m + 2)); };
+            auto grey = [](uint32_t c) { return c <= 0xFFFFFF && (c >> 16) == (c & 0xFF) && (c >> 8 & 0xFF) == (c & 0xFF); };
+            int lit = -1;
+            for (int m = 0; m < materials && 2 + 12 * (size_t)m + 12 <= mat->data.size() && lit < 0; m++) {
+                lit = ambient(m) == 0x7F7F7F && diffuse(m) == 0xFFFFFF ? m : -1;
+            }
+            const std::vector<Face> all = faces(*fac);
+            std::map<int, int> parts; // a coloured material's faces: its new attribute
+            for (const Face& f : all) {
+                if (f.attribute < 0 && f.material < materials && 2 + 12 * (size_t)f.material + 12 <= mat->data.size()
+                    && !grey(ambient(f.material)) && ambient(f.material) <= 0xFFFFFF && diffuse(f.material) <= 0xFFFFFF) {
+                    parts[f.material] = -1;
+                }
+            }
+            if (lit < 0 || parts.empty()) {
+                return 0;
+            }
+            // STRG: u16 count, a length byte each, then the names one after another.
+            std::vector<std::string> names;
+            for (size_t i = 0, at = 2 + rom_u16(strg->data, 0); i < rom_u16(strg->data, 0); i++) {
+                const size_t n = strg->data[2 + i];
+                names.emplace_back(strg->data.begin() + at, strg->data.begin() + at + n);
+                at += n;
+            }
+            const uint16_t base_id = rom_u16(first->data, 0);
+            if (base_id >= names.size()) {
+                return 0;
+            }
+            auto name = [&](const std::string& s) {
+                names.push_back(s);
+                return (uint16_t)(names.size() - 1);
+            };
+            std::vector<Chunk> added;
+            for (auto& [m, attribute] : parts) {
+                const uint16_t texture = name(names[base_id] + "_m" + std::to_string(m));
+                const uint16_t palette = name(names[base_id] + "_p" + std::to_string(m));
+                Chunk bmp{ "BMP1", std::vector<uint8_t>(17 + 16 * 16 / 2) };
+                put_u16(&bmp.data[0], texture);
+                bmp.data[2] = 1;
+                bmp.data[3] = 0x28;
+                bmp.data[4] = 16;
+                put_u16(&bmp.data[5], 16);
+                put_u16(&bmp.data[7], 16);
+                put_u16(&bmp.data[9], palette);
+                put_u32(&bmp.data[13], 16 * 16 / 2);
+                Chunk pal{ "PAL1", std::vector<uint8_t>(4 + 16 * 4) };
+                put_u16(&pal.data[0], palette);
+                put_u16(&pal.data[2], 16);
+                for (int i = 0; i < 16; i++) {
+                    put_u32(&pal.data[4 + 4 * i], diffuse(m) << 8 | 0xFF);
+                }
+                added.push_back(std::move(bmp));
+                added.push_back(std::move(pal));
+                attribute = rom_u16(atr->data, 0);
+                std::vector<uint8_t> entry(atr->data.begin() + 2, atr->data.begin() + 2 + 13);
+                put_u16(&entry[10], texture);
+                atr->data.insert(atr->data.end(), entry.begin(), entry.end());
+                put_u16(&atr->data[0], (uint16_t)(attribute + 1));
+            }
+            for (const Face& f : all) {
+                const auto part = parts.find(f.material);
+                if (f.attribute < 0 && part != parts.end()) {
+                    put_u16(&fac->data[f.corners + 12 * f.count], (uint16_t)lit);
+                    put_u16(&fac->data[f.corners + 12 * f.count + 2], (uint16_t)part->second);
+                }
+            }
+            strg->data.assign(2, 0);
+            put_u16(&strg->data[0], (uint16_t)names.size());
+            for (const std::string& s : names) {
+                strg->data.push_back((uint8_t)s.size());
+            }
+            for (const std::string& s : names) {
+                strg->data.insert(strg->data.end(), s.begin(), s.end());
+            }
+            // the new textures and palettes after the model's own, before its motions
+            auto after = model.chunks.begin();
+            for (auto c = model.chunks.begin(); c != model.chunks.end(); ++c) {
+                if (c->tag == "BMP1" || c->tag == "PAL1") {
+                    after = c + 1;
+                }
+            }
+            model.chunks.insert(after, added.begin(), added.end());
+            file = form_file(model.chunks);
+            return (int)parts.size();
+        }
+
         // On MP3's thread, MP3's ROM in place: their models and status boxes, decoded.
         void take_mp3_files() {
             const std::span<const uint8_t> rom = recomp::get_rom();
             for (Guest& g : guests) {
                 g.high_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.high));
                 g.low_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.low));
+                const int high = textured_colours(g.high_bytes), low = textured_colours(g.low_bytes);
+                fprintf(stderr, "[combined] MP1: %s's models' parts of colour alone given a texture of it: %d high, %d"
+                    " low\n", g.name, high, low);
                 // its data alone, as decoded's: uncompressed keeps the file's 8 bytes of size and kind before it
                 g.box_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, MP3_BOXES, g.box));
                 g.box_bytes.erase(g.box_bytes.begin(), g.box_bytes.begin() + std::min<size_t>(8, g.box_bytes.size()));
