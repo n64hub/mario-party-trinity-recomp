@@ -2971,6 +2971,12 @@ namespace {
         constexpr gpr FACES = addr(0x800C5680);
         constexpr int FACE_DIR = 0x0A, MARIO_FACE = 0x37;
         constexpr uint16_t MP3_BOXES = 0x13; // MP3's status boxes, 0x107-0x10E by MP3's character
+        // MP1's board models' table (MBModelCreate's: {data number, its shadow's, scale, shadow's} a row; boards.cpp's
+        // `models` in the ROM). Peach's Birthday Cake's robbing (overlay 0x4C) puts the pot owner's sign on the pot by
+        // it, model 0x1D + their character: FACE_DIR's 0x9F-0xA4, Mario's to DK's, a model of one 32x64 texture of 16
+        // bits a pixel (RGBA5551), the character's status box face at (1, 1) on a black square.
+        constexpr gpr MODELS = addr(0x800C4350);
+        constexpr int MODEL_ROW = 0x10, SIGN_MODEL = 0x1D, MARIO_SIGN = 0x9F;
 
         struct Guest {
             const char* name;
@@ -2985,6 +2991,7 @@ namespace {
             std::vector<uint8_t> high_bytes, low_bytes, box_bytes;
             uint32_t dirs[SLOTS]{}; // the made-up dir of each slot, from MP1's file system's start; 0 none
             uint32_t face = 0;   // their face's file (FACE_DIR << 16 | file); 0 none
+            uint32_t sign = 0;   // their pot sign's model (FACE_DIR << 16 | file); 0 none
             uint32_t bobsled[SLOTS][6]{}; // their Bobsled Run files by slot (bobsled_file), in the ROM; 0 none
         };
         // MP3's models: Waluigi's 0xA0 high, 0xA2 low; Daisy's 0 high, 3 low (her 1 and 2 are medium ones).
@@ -3515,16 +3522,63 @@ namespace {
             return out;
         }
 
-        // MP1's ROM as it is loaded: FACE_DIR again after it with their faces as two more files (none compressed),
-        // the file system pointing at it, so a stand-in's entry of FACES can name theirs while it plays (dress).
+        // A guest's pot sign (decoded): Mario's (`sign`, decoded) with their face (face_from's, decoded) drawn over his
+        // at (1, 1) where it is not clear (where MP1's face is clear, the sign's black square is left). Empty if they
+        // are not as expected. The model's chunks after its FORM header: a tag, a size, the data, padded to even; its
+        // texture's BMP1: u16 id, u8 1, u8 format, u8 bits a pixel (16), u16 w, h, u32 pixel bytes, the pixels.
+        std::vector<uint8_t> sign_from(const std::vector<uint8_t>& sign, const std::vector<uint8_t>& face) {
+            const Picture f = picture(face);
+            if (f.px.empty() || sign.size() < 12 || memcmp(sign.data(), "FORM", 4) != 0) {
+                return {};
+            }
+            for (size_t at = 12; at + 8 <= sign.size();) {
+                const uint32_t size = rom_u32(sign, at + 4);
+                const size_t data = at + 8, pixels = data + 13;
+                if (data + size > sign.size()) {
+                    return {};
+                }
+                if (memcmp(&sign[at], "BMP1", 4) == 0) {
+                    const int w = rom_u16(sign, data + 5), h = rom_u16(sign, data + 7);
+                    if (sign[data + 4] != 16 || size != 13 + 2 * (uint32_t)(w * h) || f.w + 1 > w || f.h + 1 > h) {
+                        return {};
+                    }
+                    std::vector<uint8_t> out = sign;
+                    for (int y = 0; y < f.h; y++) {
+                        for (int x = 0; x < f.w; x++) {
+                            const uint16_t c = f.px[y * f.w + x];
+                            if (c & 1) {
+                                put_u16(&out[pixels + 2 * ((size_t)(y + 1) * w + x + 1)], c);
+                            }
+                        }
+                    }
+                    return out;
+                }
+                at = data + size + (size & 1);
+            }
+            return {};
+        }
+
+        // MP1's ROM as it is loaded: FACE_DIR again after it with their faces and pot signs as more files (none
+        // compressed), the file system pointing at it, so a stand-in's entries of FACES and MODELS can name theirs while
+        // it plays (dress).
         void append_faces(std::vector<uint8_t>& rom) {
             for (Guest& g : guests) {
                 g.face = 0;
+                g.sign = 0;
             }
             const auto [start, end] = guest_dirs::dir_range(rom, MP1_FS, FACE_DIR);
             const uint32_t count = be32(rom, start);
             const std::vector<uint8_t> mario = decoded(guest_dirs::file_bytes(rom, MP1_FS, FACE_DIR, MARIO_FACE));
+            const std::vector<uint8_t> mario_sign = count > MARIO_SIGN
+                ? decoded(guest_dirs::file_bytes(rom, MP1_FS, FACE_DIR, MARIO_SIGN)) : std::vector<uint8_t>{};
             std::vector<std::vector<uint8_t>> made;
+            auto add = [&](const std::vector<uint8_t>& data) {
+                std::vector<uint8_t> file(8);
+                put_u32(&file[0], (uint32_t)data.size());
+                file.insert(file.end(), data.begin(), data.end());
+                made.push_back(std::move(file));
+                return (uint32_t)FACE_DIR << 16 | (count + (uint32_t)made.size() - 1);
+            };
             for (Guest& g : guests) {
                 std::vector<uint8_t> face = face_from(mario, g.box_bytes);
                 g.box_bytes.clear();
@@ -3532,15 +3586,18 @@ namespace {
                     fprintf(stderr, "[combined] MP1: no status box face for %s: the stand-in's shows\n", g.name);
                     continue;
                 }
-                std::vector<uint8_t> file(8);
-                put_u32(&file[0], (uint32_t)face.size());
-                file.insert(file.end(), face.begin(), face.end());
-                g.face = (uint32_t)FACE_DIR << 16 | (count + (uint32_t)made.size());
-                made.push_back(std::move(file));
+                g.face = add(face);
+                const std::vector<uint8_t> sign = sign_from(mario_sign, face);
+                if (sign.empty()) {
+                    fprintf(stderr, "[combined] MP1: no pot sign for %s: the stand-in's shows\n", g.name);
+                    continue;
+                }
+                g.sign = add(sign);
             }
             if (made.empty() || end == 0 || count <= MARIO_FACE || start + 4 + 4 * (size_t)count > end) {
                 for (Guest& g : guests) {
                     g.face = 0;
+                    g.sign = 0;
                 }
                 return;
             }
@@ -3718,7 +3775,7 @@ namespace {
             }
         }
 
-        // MP1's character `stand_in` played by MP3's `character`: its models, and in a board scene (`scene`) its face,
+        // MP1's character `stand_in` played by MP3's `character`: its models, and in a board scene (`scene`) its face and pot sign,
         // which only those scenes' status boxes read by its file number (a minigame's own tables of the faces are left
         // the stand-in's).
         void dress(uint8_t* rdram, int stand_in, int character, bool scene) {
@@ -3730,6 +3787,11 @@ namespace {
                     const gpr at = FACES + 4 * stand_in;
                     faces.push_back({ at, (uint32_t)MEM_W(0, at) });
                     MEM_W(0, at) = (int32_t)g.face;
+                }
+                if (g.sign != 0 && scene) {
+                    const gpr at = MODELS + (SIGN_MODEL + stand_in) * MODEL_ROW;
+                    faces.push_back({ at, (uint32_t)MEM_W(0, at) });
+                    MEM_W(0, at) = (int32_t)g.sign;
                 }
                 const int guest = (int)(&g - guests);
                 if (icon_dir != 0 && scene && mp1_rom != nullptr) {

@@ -1,0 +1,1 @@
+- On Peach's Birthday Cake, the sign on a Piranha Plant that Waluigi or Daisy owns now shows their own face, not the face of the Mario Party 1 character standing in for them ([#103](https://github.com/n64hub/mario-party-trinity-recomp/issues/103)).

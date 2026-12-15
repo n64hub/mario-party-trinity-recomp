@@ -210,6 +210,14 @@ MP3's square has its rim. Dir 0x0A is written again after MP1's ROM with the two
 compressed), the file system pointing at it, and while a scene plays the stand-in's entry of the table names theirs
 (`dress`, put back by `undress`).
 
+Peach's Birthday Cake's robbing (overlay 0x4C, a rival on a planted pot) stands the pot owner's sign by the pot:
+`MBModelCreate(0x1D + their character)`, a row of MP1's board models' table (0x800C4350, 16 bytes a row: data
+number, its shadow's, scale, shadow's). Rows 0x1D-0x22 name dir 0x0A's 0x9F-0xA4, Mario's to DK's: a model of one
+32x64 texture of 16 bits a pixel whose top is the character's status box face (the 30x30 picture above) at (1, 1) on
+a black square. So the stand-in's sign showed: Luigi's face on Waluigi's pot. `append_faces` makes each a sign too,
+Mario's with their face drawn over his where it is not clear, as another file of the same dir, and while a scene
+plays the stand-in's row names it (`dress`, put back by `undress`).
+
 MP1's Chance Time (overlay 0x01) shows each player's character on its side blocks as MP2's does, from the same kind
 of file: dir 0x13 file 4, seven 32x32 frames at 8 bits a pixel in one palette of 229 colours, Mario's to DK's, then
 Bowser's (file 3 is the middle block's eleven, file 1 the block). So the stand-in's frame showed: Yoshi's lime for
