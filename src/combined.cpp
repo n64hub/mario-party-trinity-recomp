@@ -3524,8 +3524,8 @@ namespace {
 
         // A guest's pot sign (decoded): Mario's (`sign`, decoded) with their face (face_from's, decoded) drawn over his
         // at (1, 1) where it is not clear. face_from leaves it clear just where MP1's face is, so the sign's own rounded
-        // corners (black, and white at its rim) show round it as round Mario's. Empty if they
-        // are not as expected. The model's chunks after its FORM header: a tag, a size, the data, padded to even; its
+        // corners (black, white at its rim) show round it as round Mario's. Empty if they are not as expected. The
+        // model's chunks after its FORM header: a tag, a size, the data, padded to even; its
         // texture's BMP1: u16 id, u8 1, u8 format, u8 bits a pixel (16), u16 w, h, u32 pixel bytes, the pixels.
         std::vector<uint8_t> sign_from(const std::vector<uint8_t>& sign, const std::vector<uint8_t>& face) {
             const Picture f = picture(face);
