@@ -265,6 +265,17 @@ a character's high and low models:
 names the guest's body as the slot character's model has it, high and low, read from the slot character's own dir
 (1, 2, 6, 3, 4, 5) as the ROM is loaded. MP2's dirs rename the head alone: no MP2 minigame is known to find a body.
 
+### The faces, by name
+
+MP2 changes a player's face by the name of the texture it goes on (func_80025384, Destruction Duet's end, Chance
+Time's, and more): from a table at 0x800C9D64, by the model's level and the character, `c00Xn_0_DEF` for the low
+model and `c00Xl_0_DEF` for the others (X the character, 0-5), the face picture from the character's dir (0xDF on).
+MP3's Waluigi's models name theirs `c300l_0_DEF` and `c300n_0_DEF` and Daisy's `c301…`, so with a guest's model the
+name is not found, and with the -1 that leaves, func_8003E4F4 sets bit 0 of the byte before the model's texture table:
+in the heap block's header, its next pointer, and the next allocation crashed (a crash at Destruction Duet's end with
+Daisy and Waluigi on the same team). So each slot's dir in MP2 also names the guest's faces as its character's
+(`c00<slot>l_0_DEF` and `c00<slot>n_0_DEF`), and the face pictures the game puts on them are the guest's own.
+
 ## MP1's names in a minigame
 
 MP1's names are 8 bytes each (DK's 4), the NUL among them, so "WALUIGI" just fits. MP1's main data has three tables

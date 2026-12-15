@@ -1199,6 +1199,7 @@ namespace {
             int source_dir;      // MP2's dir of the motions: Peach's 7, Luigi's 3
             int mp3_dir;         // MP3's: Waluigi 8, Daisy 9
             const char* head;    // their models' head's name (slot_dirs)
+            const char* face;    // their models' face textures' name, before its "l_0_DEF" or "n_0_DEF" (slot_dirs)
             std::vector<File> files;
             std::vector<std::vector<uint8_t>> bytes; // MP3's files, taken while MP3 runs (boot_mp2)
             uint32_t dirs[6]{};  // the made-up dir of each slot (slot_dirs), from MP2's file system's start; 0 none
@@ -1215,9 +1216,9 @@ namespace {
             return out;
         }
         Guest guests[] = {
-            { "Waluigi", 6, 3, 8, "c001_000-atama_2", files(0xA0, 0xA1, 0xA2,
+            { "Waluigi", 6, 3, 8, "c001_000-atama_2", "c300", files(0xA0, 0xA1, 0xA2,
                 { 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA7, 0xA7, 0xA8, 0xA8, 0xA9, 0xA9, 0xAA, 0xAA, 0xAB }) },
-            { "Daisy", 7, 7, 9, "C002_000b-bmerge10_1", files(0x00, 0x01, 0x03,
+            { "Daisy", 7, 7, 9, "C002_000b-bmerge10_1", "c301", files(0x00, 0x01, 0x03,
                 { 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27 }) },
         };
 
@@ -1509,9 +1510,18 @@ namespace {
         // files of the guest's models, decoded), which are after the ROM with the head (`head`) named as `heads` has
         // the slot's, and its body as `bodies` has it. A model several files share is stored once a slot. `dirs` the
         // tables, from the file system's start `fs`.
+        //
+        // With a `face` (MP2's), the model's face textures are named as the slot character's too: `<face>l_0_DEF` and
+        // `<face>n_0_DEF` become c00<slot>l_0_DEF and c00<slot>n_0_DEF. MP2 puts a face picture on a player's model by
+        // that name (func_80025384, from the table at 0x800C9D64, by the model's level and the character: c00Xn_0_DEF
+        // for the low model, c00Xl_0_DEF for the others), as Destruction Duet's end does, and Chance Time and more.
+        // MP3 names a guest's faces c300 (Waluigi) and c301 (Daisy), so with a guest's model the lookup found nothing,
+        // and with its -1 func_8003E4F4 set a bit in the byte before the texture table: the heap block's next pointer,
+        // a crash at the next allocation.
         void slot_dirs(std::vector<uint8_t>& rom, uint32_t fs, size_t tables, size_t at,
             const std::vector<std::pair<uint32_t, const std::vector<uint8_t>*>>& models, const char* head,
-            const Heads& heads, uint32_t (&dirs)[SLOTS], const char* name, const Bodies& bodies = {}) {
+            const Heads& heads, uint32_t (&dirs)[SLOTS], const char* name, const Bodies& bodies = {},
+            const char* face = nullptr) {
             const uint32_t count = be32(rom, at);
             const size_t table_size = (4 + 4 * (size_t)count + 15) & ~(size_t)15;
             for (int s = 0; s < SLOTS; s++) {
@@ -1544,6 +1554,15 @@ namespace {
                         };
                         rename(head, heads[s], "head");
                         rename(to.empty() ? std::string() : body_name(*model), to, "body");
+                        if (face) { // a model has one of the two, or both
+                            const std::vector<std::string> names = object_names(named.empty() ? *model : named);
+                            for (const char* level : { "l", "n" }) {
+                                const std::string from = std::string(face) + level + "_0_DEF";
+                                if (std::find(names.begin(), names.end(), from) != names.end()) {
+                                    rename(from, "c00" + std::to_string(s) + level + "_0_DEF", "face");
+                                }
+                            }
+                        }
                         if (named.empty()) {
                             continue;
                         }
@@ -1605,7 +1624,7 @@ namespace {
                         models.push_back({ g.files[i].mp2, &decoded[first] });
                     }
                 }
-                slot_dirs(rom, MP2_FS, tables, at, models, g.head, MP2_HEADS, g.dirs, g.name);
+                slot_dirs(rom, MP2_FS, tables, at, models, g.head, MP2_HEADS, g.dirs, g.name, {}, g.face);
                 g.bytes.clear();
                 fprintf(stderr, "[combined] MP2: %s's dirs at ROM 0x%zX, 0x%zX bytes\n", g.name, tables,
                     rom.size() - tables);
