@@ -87,6 +87,10 @@ def guest_settings(prefix):
     return settings
 
 
+def names_called(obj):
+    return {name for name, is_def, comdat in symbols(obj) if not is_def}
+
+
 def main():
     p, out, objs = sys.argv[1] + "_", sys.argv[2], sys.argv[3:]
     settings = guest_settings(sys.argv[1])
@@ -115,14 +119,29 @@ def main():
             sys.exit(f"coff_names.py: '{want}' is not one function: {found}")
         renames[found[0]] = p + want
         print(f"  {found[0]} -> {p}{want}")
+    # An object that defines one of these names and calls another would need both maps: no game's does.
+    for name, obj in own.items():
+        mixed = [n for n, o in own.items() if o != obj and n in names_called(obj)]
+        if mixed:
+            sys.exit(f"coff_names.py: {obj} defines {name} and calls {mixed}, which own.txt would rename wrongly")
     os.makedirs(out, exist_ok=True)
-    renames["mp_survey_goto"] = p + "goto_hook"
+    with open(os.path.join(out, "own_objs.txt"), "w") as f:
+        f.writelines(f"{obj}\n" for obj in sorted(set(own.values())))
+    # The rest: the hook called by combined.cpp's name, and each switch called as MP3's.
+    rest = dict(renames, mp_survey_goto=p + "goto_hook")
+    for name, mp3_name in settings.items():
+        rest.pop(name, None)
+        if name != mp3_name:
+            rest[name] = mp3_name
+        print(f"  {name} -> MP3's {mp3_name}")
     with open(os.path.join(out, "names.txt"), "w") as f:
-        f.writelines(f"{a} {b}\n" for a, b in sorted(renames.items()))
+        f.writelines(f"{a} {b}\n" for a, b in sorted(rest.items()))
+    # The objects defining them: survey.cpp's hook, and each switch <prefix>_<name>, left unused.
     renames["mp_survey_goto"] = p + "survey_goto"
-    with open(os.path.join(out, "survey.txt"), "w") as f:
+    with open(os.path.join(out, "own.txt"), "w") as f:
         f.writelines(f"{a} {b}\n" for a, b in sorted(renames.items()))
-    print(f"  {len(defined)} names renamed {p}*; survey.cpp: {survey}")
+    print(f"  {len(defined)} names renamed {p}*; defined apart: " +
+          ", ".join(f"{n} ({o})" for n, o in sorted(own.items())))
 
 
 main()
