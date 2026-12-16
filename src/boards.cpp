@@ -1876,8 +1876,7 @@ extern "C" void combined_board_trace(uint8_t* rdram, recomp_context* ctx) {
 // hold it, -1 for none.
 extern "C" void combined_slot_wrong(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
-    fprintf(stderr, "[combined] process %08X had slot number %d; its slot is %d
-", (unsigned)(uint32_t)ctx->r4,
+    fprintf(stderr, "[combined] process %08X had slot number %d; its slot is %d\n", (unsigned)(uint32_t)ctx->r4,
         (int)(int16_t)ctx->r5, (int)(int32_t)ctx->r6);
     fflush(stderr);
 }

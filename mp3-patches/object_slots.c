@@ -37,11 +37,9 @@ extern unkProcessStruct* D_800A177C_main;
 void omDestroyPrcObj(void);
 
 // The native (src/boards.cpp): a line on stderr that a process's dtor_idx was wrong, with the process, the number it
-// had and the slot that holds it (-1 none). Whatever writes that number is still unknown, so each time is worth a line.
+// had and the slot that holds it (-1 none). A wrong number is a write into the process from elsewhere, so each is a line.
 void combined_slot_wrong(Process* process, s32 had, s32 slot);
-__asm__(".globl combined_slot_wrong
- combined_slot_wrong = 0x8F000F94
-");
+__asm__(".globl combined_slot_wrong\n combined_slot_wrong = 0x8F000F94\n");
 
 // The slot holding process, or NULL when none does.
 static unkProcessStruct* slot_of(Process* process) {
