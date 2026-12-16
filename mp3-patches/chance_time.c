@@ -33,13 +33,14 @@ __asm__(".globl combined_bowser_space\n combined_bowser_space = 0x8F000F60\n");
 // And MP1's: its scene overlay (0x01 Chance Time, 0x46 the Bowser space, 0x65 Boo, 0x60 the Event Block's Koopa,
 // 0x45 its Bowser, 0x5F Koopa at the start, 0x48, 0x49, 0x4F, 0x53, 0x54, 0x5B, 0x57 and 0x5D Bowser's visits, 0x59 and
 // 0x5A Bowser's Magma Mountain's roulettes, 0x5C and 0x5E Eternal Star's happening and star keeper, 0x56 Mario's
-// Rainbow Castle's happening, 0x47 DK's Jungle Adventure's Whomp) played on the party's MP1 board, player as the one on
-// the space, turns the party's (current turn << 8 | its turns) with the times the start was passed << 16 (what Koopa's
-// scene counts; a roulette fork's index for 0x5A; for 0x56, 1 where Bowser is at the castle's top before it; for
-// 0x47, the Whomp's index | its place << 4). 0 if it was not played (MP1 not there, or not an MP1 board), else 0x100,
+// Rainbow Castle's happening, 0x47 DK's Jungle Adventure's Whomp, 0x55 Luigi's Engine Room's door switch) played on
+// the party's MP1 board, player as the one on the space, turns the party's (current turn << 8 | its turns) with the
+// times the start was passed << 16 (what Koopa's scene counts; a roulette fork's index for 0x5A; for 0x56, 1 where
+// Bowser is at the castle's top before it; for 0x47, the Whomp's index | its place << 4; for 0x55, the switch | the doors' count << 1 | the Star's place << 4 |
+// the steps left << 8). 0 if it was not played (MP1 not there, or not an MP1 board), else 0x100,
 // with 0x200 if the Bowser space went on to Bowser's Chance Time, 0x400 with MP1's minigame number in the low byte if
-// to his minigame, 0x800 if a roulette was won or the Whomp paid, and 0x1000 if the star keeper or the Whomp was asked
-// for the map. Coins and Stars as Chance Time's.
+// to his minigame, 0x800 if a roulette was won or the Whomp or the door switch paid, and 0x1000 if the star keeper, the
+// Whomp or the door switch was asked for the map. Coins and Stars as Chance Time's.
 s32 combined_mp1_scene(s32 scene, s32 player, s16* changes, s32 turns);
 __asm__(".globl combined_mp1_scene\n combined_mp1_scene = 0x8F000F64\n");
 
@@ -85,6 +86,7 @@ static s32 scene_wipe_type(s32 scene, s32 out, s32 bowser) {
         case 0x159: // Bowser's Magma Mountain's roulettes
         case 0x15A:
         case 0x147: // DK's Jungle Adventure's Whomp (its board's func_800587EC(0x47, 0, 1))
+        case 0x155: // Luigi's Engine Room's door switch (its board's func_800587EC(0x55, 0, 1))
             return 1;
         case 0x15E: // Eternal Star's star keeper, and every other MP1 board's Toad: the star both ways
         case 0x144:

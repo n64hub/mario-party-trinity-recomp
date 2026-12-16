@@ -422,6 +422,21 @@ namespace {
         constexpr gpr WHOMP_PLACES = addr(0x800ED154);   // s16[3], GwCommon's boardWork[0..2]
         constexpr gpr WHOMP_AT = addr(0x800ED172);       // s16, boardWork[15]
         constexpr gpr WHOMP_MAP = addr(0x800F6EE0);
+        // Luigi's Engine Room's door switches (ovl_55): the switch's robot asks 20 coins to turn the doors over. Its
+        // computer's answer (func_800F66D0) reads the switch, DOOR_SWITCH (0 the one at space 0x71, 1 at 0x6D), the
+        // doors' count, DOOR_COUNT (1 until they first turn over, its low bit 1 with the red doors shut), the Star's
+        // place (STAR_PLACES[STAR_PLACE]) and the steps left (STEPS_LEFT, a player's s8 every PLAYER_STEPS bytes).
+        // Paid, it takes the coins and sets DOOR_PAID (boardWork[1], its board's 0 before it); its View map leaves
+        // with DOORS_MAP set (its own data, 0 as it loads).
+        constexpr int32_t DOORS_LUIGI = 0x55;
+        constexpr gpr DOOR_SWITCH = addr(0x800ED154);    // s16, boardWork[0]
+        constexpr gpr DOOR_PAID = addr(0x800ED156);      // s16, boardWork[1]
+        constexpr gpr DOOR_COUNT = addr(0x800ED158);     // s16, boardWork[2]
+        constexpr gpr STAR_PLACE = addr(0x800ED5CA);     // s16, GwSystem's: the index in STAR_PLACES of the Star's
+        constexpr gpr STAR_PLACES = addr(0x800ED5CC);    // s16[], GwSystem's: the Star's places (numbered from 0)
+        constexpr gpr STEPS_LEFT = addr(0x800C62D3);     // s8, func_800415E8's
+        constexpr int PLAYER_STEPS = 0x44;
+        constexpr gpr DOORS_MAP = addr(0x800F7720);
         // Its party's opening (ovl_62_BoardIntro): the board's logo, Koopa's welcome and the dice blocks that pick the
         // turn order, which swap the players' GwPlayer entries (func_800F6660). It gives no coins (the party's setup
         // does) and leaves by omOvlReturnEx(1) to the board.
@@ -5880,6 +5895,10 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
                 minigame.outcome |= 0x800;
             }
         }
+        if (minigame.id == mp1::DOORS_LUIGI) {
+            if (MEM_W(0, mp1::DOORS_MAP) != 0) minigame.outcome |= 0x1000;
+            if ((int16_t)MEM_H(0, mp1::DOOR_PAID) == 1) minigame.outcome |= 0x800; // paid: the doors turn over
+        }
         if (minigame.id == mp1::WHOMP_DK) {
             if (MEM_W(0, mp1::WHOMP_MAP) != 0) minigame.outcome |= 0x1000;
             const int whomp = minigame.opponent & 3;
@@ -6042,6 +6061,16 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             const int whomp = minigame.opponent & 3;
             MEM_H(0, mp1::WHOMP_AT) = (int16_t)whomp;
             if (whomp < 3) MEM_H(whomp * 2, mp1::WHOMP_PLACES) = (int16_t)((minigame.opponent >> 4) & 1);
+        }
+        if (minigame.id == mp1::DOORS_LUIGI) {
+            // The switch (opponent's bit 0), the doors' count (bits 1 and 2), the Star's place (bits 4 to 7) and the
+            // steps left (bits 8 to 14), for its computer's answer; not paid yet.
+            MEM_H(0, mp1::DOOR_SWITCH) = (int16_t)(minigame.opponent & 1);
+            MEM_H(0, mp1::DOOR_COUNT) = (int16_t)((minigame.opponent >> 1) & 3);
+            MEM_H(0, mp1::DOOR_PAID) = 0;
+            MEM_H(0, mp1::STAR_PLACE) = 0;
+            MEM_H(0, mp1::STAR_PLACES) = (int16_t)((minigame.opponent >> 4) & 0xF);
+            MEM_B(minigame.player * mp1::PLAYER_STEPS, mp1::STEPS_LEFT) = (uint8_t)((minigame.opponent >> 8) & 0x7F);
         }
         MEM_H(0, mp1::OMOVLHISIDX) = 1;
         MEM_W(0, mp1::OMOVLHIS) = mp1::BOARD_FIRST + minigame.pot;
@@ -6609,16 +6638,18 @@ extern "C" void combined_mp2_opening(uint8_t* rdram, recomp_context* ctx) {
 // combined_mp1_scene(scene, player, changes, turns): scene MP1's overlay (mp1::CHANCE_TIME, BOWSER_SPACE, BOO, KOOPA,
 // BOWSER, KOOPA_START, BOWSER_DK, BOWSER_PEACH, BOWSER_YOSHI, BOWSER_WARIO, BOWSER_LUIGI, BOWSER_MAGMA, BOWSER_MARIO,
 // ROULETTE_COURSE, ROULETTE_FORK, HAPPENING_ES, BOWSER_ES, STAR_ES, BOARD_INTRO, PEACH_PLANT, PEACH_STEAL,
-// HAPPENING_MARIO, STAR, WHOMP_DK), player the one on the space, turns the turn << 8 | the party's turns, with the
+// HAPPENING_MARIO, STAR, WHOMP_DK, DOORS_LUIGI), player the one on the space, turns the turn << 8 | the party's turns, with the
 // start's passes << 16 (KOOPA_START's count; for a roulette, its fork, ROULETTE_AT; for Peach's plants, the pot | its
 // owner + 1 << 4; for Mario's castle's top and its happening, CASTLE_TOP before it; for STAR, the player's chain |
-// Toad's island << 8; for WHOMP_DK, the Whomp | its place << 4).
+// Toad's island << 8; for WHOMP_DK, the Whomp | its place << 4; for DOORS_LUIGI, the switch | the doors' count << 1 |
+// the Star's place << 4 | the steps left << 8).
 // 0 if
 // it was not played (no MP1, or not on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance
 // Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame, 0x800 where a roulette's result
 // was not 0 (ROULETTE_WON), a pot was planted (PEACH_PLANT), Mario's castle's scene left Bowser at its top (CASTLE_TOP
-// after it) or the Whomp was paid (its WHOMP_PLACES turned), 0x1000 where Toad, Eternal Star's keeper, Peach's planting
-// or the Whomp was asked for the map (STAR_MAP, STAR_ES_MAP, PEACH_MAP, WHOMP_MAP), 0x4000 where it played a song of its
+// after it), the Whomp was paid (its WHOMP_PLACES turned) or the door switch was (DOOR_PAID), 0x1000 where Toad, Eternal
+// Star's keeper, Peach's planting, the Whomp or the door switch was asked for the map (STAR_MAP, STAR_ES_MAP, PEACH_MAP,
+// WHOMP_MAP, DOORS_MAP), 0x4000 where it played a song of its
 // own (mp3_music's held), and
 // 0x2000 with
 // the turn order the opening's dice picked (BOARD_INTRO: in bits 16 + 2n the MP3 player now n-th; mp1_goto_hook).
@@ -6638,7 +6669,8 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
         overlay == mp1::HAPPENING_ES || overlay == mp1::HAPPENING_MARIO ? "MP1's happening" : overlay == mp1::STAR_ES ? "MP1's star keeper" :
         overlay == mp1::STAR ? "MP1's Star" :
         overlay == mp1::BOARD_INTRO ? "MP1's opening" : overlay == mp1::PEACH_PLANT ? "MP1's planting" :
-        overlay == mp1::PEACH_STEAL ? "MP1's Piranha Plant" : overlay == mp1::WHOMP_DK ? "MP1's Whomp" : nullptr;
+        overlay == mp1::PEACH_STEAL ? "MP1's Piranha Plant" : overlay == mp1::WHOMP_DK ? "MP1's Whomp" :
+        overlay == mp1::DOORS_LUIGI ? "MP1's door switch" : nullptr;
     if (board < 0 || name == nullptr) {
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X: not on an MP1 board (%d)\n", seconds(), overlay, board);
         return;

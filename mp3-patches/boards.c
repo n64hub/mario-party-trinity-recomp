@@ -6799,13 +6799,47 @@ static s32 luigi_switch_cpu(s16 space) {
     return mp1_roll() < luigi_switch_chance[t][k] ? 0 : 1;
 }
 
+// MP1's own scene for a door switch (combined_mp1_play_passes; MP1's 0x55, which its board plays with 20 coins): close up
+// on the switch's robot beside the player, who asks 20 coins to move the doors and takes them. Played in MP1 with the
+// switch (boardWork[0]: 0 the one at 0x71), the doors' count (boardWork[2], 1 until they first turn over, its low bit 1
+// with the red doors shut), the Star's place and the steps left, which its computer's answer reads (luigi_switch_cpu's
+// tables are that answer's). Its See Map shows MP3's map and it asks again, as MP1's.
+#define MP1_SCENE_DOORS_LUIGI 0x55
+#define MP1_DOORS_PAID 0x800 // combined_mp1_scene's: the switch was paid (MP1's boardWork[1] set)
+#define MP1_DOORS_MAP 0x1000 // and: it was asked for the map
+
+// That scene at space: combined_mp1_play_passes's value, 0 if it was not played (no MP1).
+static s32 luigi_switch_scene(s16 space) {
+    s32 cur = GwSystem.current_player_index;
+    s32 count = !(GwSystem.boardData.bytes[16] & LUIGI_TURNED) ? 1 : LUIGI_DOORS ? 2 : 3;
+    s32 left = steps_left();
+    s32 played;
+
+    if (left < 0) {
+        left = 0;
+    } else if (left > 0x7F) {
+        left = 0x7F;
+    }
+    while (1) {
+        played = combined_mp1_play_passes(MP1_SCENE_DOORS_LUIGI, cur,
+                                          (space != 0x71) | count << 1 | ((mp1_star() - 1) & 0xF) << 4 | left << 8);
+        if (!(played & MP1_DOORS_MAP)) {
+            return played;
+        }
+        scene_map();
+    }
+}
+
 // A door switch (passed; spaces 0x71 and 0x6D, facing the switch at 0x57 or 0x54): 20 coins to turn the doors over.
-// MP1's "See Map" answer shows the map and asks again; a computer player answers as MP1's do (luigi_switch_cpu).
+// With 20 coins the asking is MP1's own scene where MP1 is there (luigi_switch_scene), else the switch's window on the
+// board, whose "See Map" answer shows the map and asks again, and a computer player answers as MP1's do
+// (luigi_switch_cpu). Without them, MP1's board says so on the board, as here.
 static void LuigiDoorSwitch(void) {
     s32 cur = GwSystem.current_player_index;
     GW_PLAYER* me = &GwPlayer[cur];
     s16 space = MBMasuCurGet();
     s32 answer = -1;
+    s32 played;
 
     if (cur >= 4) {
         return;
@@ -6814,6 +6848,8 @@ static void LuigiDoorSwitch(void) {
     if (me->coin < 20) {
         mp1_sound(0xDA);
         wl_say(-1, 0x1D8);
+    } else if ((played = luigi_switch_scene(space)) != 0) {
+        answer = played & MP1_DOORS_PAID ? 0 : 1;
     } else {
         answer = wl_ask(-1, 0x1D5, me->stat & 1 ? luigi_switch_cpu(space) : 0);
         if (answer != 0) {
