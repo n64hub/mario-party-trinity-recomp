@@ -510,7 +510,11 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   drawn here: `MB1Ev_ShopMasu` turns the camera to the shop, makes its house and keeper there and has him greet only
   on Chilly's two shop spaces (119 and 124, which no guest's shop has), so `GuestShop` does the turn and the greeting
   as MP2 does, rolls who keeps the shop so that he greets in his own voice, and the routine goes on with the lines and
-  the sale. Traced (35: the shop, 1 the Koopa or 2 Baby Bowser, the coins). Their voices are MP2's too: `HuAudFXPlay`
+  the sale. The bank and the shop play on one of Chilly's two pairs (space and stand) by swapping its spaces with the
+  guest's (`host_event`), the other pair where the guest's numbers meet the first: Pirate Land's shop is passed on its
+  space 115, Chilly's first shop keeper's (0x73), so it plays on the second (124 and 110). No guest's bank or shop meets
+  both; one that did would play nothing (traced 6: the space, Chilly's, the stand). Traced (35: the shop, 1 the Koopa
+  or 2 Baby Bowser, the coins). Their voices are MP2's too: `HuAudFXPlay`
   plays MP2's effect for MP3's as the character speaks (`guest_voices`: Toad's 0x120, the Koopas' 0xE6, Boo's 0xEB),
   and the rest of the event's sounds (coins, the Star's fanfare) stay MP3's. A line MP3 has and MP2 hasn't stays MP3's, as do the
   ones MP3's routine draws itself (the duel's opponent, wager and winner). On an MP1 board where MP1 can't play its
