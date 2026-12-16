@@ -459,7 +459,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   pay him 10 to 50 coins, and where nobody loses he takes from the lander or everyone, as MP1's code does (a lander
   with no coins he gives some); Boo
   (0x65), passed at a Boo place: his offer to steal coins from a rival or, for 50 coins, a Star; and the Event Block's
-  Koopa (0x60), Boo (0x65 too) and Bowser (0x45); Peach's Birthday Cake's planting (0x4A) and its Piranha Plant robbing
+  Koopa (0x60), Boo (0x65 too) and Bowser (0x45); DK's Jungle Adventure's Whomp (0x47); Peach's Birthday Cake's
+  planting (0x4A) and its Piranha Plant robbing
   (0x4C), below. It returns 0 where it wasn't played (MP1 not there), else 0x100, with 0x200 where the
   Bowser space went on to Chance Time, and 0x400 with MP1's minigame number where it went to his minigame. Traced:
   27 a ! or Bowser space (the space, the player, its MP1 kind << 12 and what it returned), 46 a Boo place (the space,
@@ -583,7 +584,10 @@ MP1's own, played in MP1 (above), and so are its Koopa at the start (passing spa
 
 - **Whomps** (`DkWhomp`): three, each standing on one of a fork's two paths (spaces 116, 126 and 133). With 10 coins
   the player picks a path (`guest_choose`); on the Whomp's, the Whomp asks for 10 coins to step aside, and without
-  them the player takes the other path. Passing the Whomp's path (`DkWhompPass`) moves it to the path just taken.
+  them the player takes the other path. The asking is MP1's own scene (0x47, `dk_whomp_scene`: the Whomp close up
+  before the player, pay, refuse or See Map, as MP1's board plays it with 10 coins and its path picked), played in MP1
+  with the Whomp in `boardWork[15]` and its place in `boardWork[w]`, which it turns when paid; without MP1, the Whomp's
+  window on the board. Passing the Whomp's path (`DkWhompPass`) moves it to the path just taken.
   A computer player takes MP1's way (`dk_whomp_cpu`, a table for each Whomp): by the path it blocks, where the star is,
   its coins and its steps left; on the Whomp's path, it pays.
 - **Gates** (`DkGate`): two, at 122 and 123. With 20 coins the gate sinks and the player picks a path, through it or
