@@ -13,7 +13,7 @@
 #      mp3-patches/*.c among its patches (copied into its patches/ as combined_*.c, which its Makefile takes, and
 #      taken out again before a plain build), into build/combined.
 # The ROMs: lib/mario-party-{2,3}-recomp/roms/marioparty{2,3}.us.z64 and lib/mario-party-recomp/roms/marioparty.us.z64,
-# never in git.
+# or the same names in roms/, never in git.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
@@ -25,6 +25,11 @@ git config --global --add safe.directory '*'
 mkdir -p build
 # The runtimes patched here, in the image (cmake): the build host runs this script before it, where it may have none.
 bash tools/apply_runtime_patches.sh
+# A ROM in roms/ (release.sh's other place for them) is linked into its recomp's roms/, where its recompile reads it.
+for g in mario-party-recomp:marioparty mario-party-2-recomp:marioparty2 mario-party-3-recomp:marioparty3; do
+    rom=${g#*:}.us.z64 dir=lib/${g%%:*}/roms
+    [ -f $dir/$rom ] || [ ! -f roms/$rom ] || { mkdir -p $dir && ln -sf ../../../roms/$rom $dir/$rom; }
+done
 cc_args=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
     -DPATCHES_C_COMPILER=clang -DPATCHES_LD=ld.lld -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
 step() { echo "== $* ($(date +%T))"; }

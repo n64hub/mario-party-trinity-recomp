@@ -118,7 +118,8 @@ In no set order, and without dates:
 
 No ROM, nor anything made from one, is kept here or goes into git. Bring your own (US) and put them at
 `lib/mario-party-3-recomp/roms/marioparty3.us.z64`, `lib/mario-party-2-recomp/roms/marioparty2.us.z64` and
-`lib/mario-party-recomp/roms/marioparty.us.z64`. Clone with the games' recomps:
+`lib/mario-party-recomp/roms/marioparty.us.z64`, or under the same names in `roms/` (the builds link them over).
+Clone with the games' recomps:
 
     git clone --recursive https://github.com/n64hub/mario-party-trinity-recomp
 

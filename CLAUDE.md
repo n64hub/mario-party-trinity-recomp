@@ -10,6 +10,11 @@ program built from the three games' own recomps (README).
 - There is no CI. A change's check is its own: the Linux build (`tools/build.sh`, README, Building) and, where the
   change shows in play, a frame dump of the program playing what it touched, looked at before it lands. A change no
   frame shows (a crash report's text, say) is checked by running what it changes instead.
+- A change to what only the Windows build runs, or runs its own way (`tools/build_windows.sh`, `tools/coff_names.py`,
+  `tools/guest_settings.txt`, `cmake/inject.cmake`, a `_WIN32` branch), is also built for Windows before it lands:
+  `tools/release.sh windows` in its image (README, Building), which stops where the Windows build would. The Linux
+  build never runs those parts, so a Windows-only break otherwise first shows at the next release and holds it up
+  for a fix PR (v0.1.37: a `NameError` in `coff_names.py`, merged after a Linux build only).
 - A design call goes in `docs/decisions.md` (its next free number, never renumbered).
 - The repository will be public: write for a stranger, nothing about a contributor's machines, accounts or ROMs.
 
