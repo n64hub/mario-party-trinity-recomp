@@ -33,13 +33,14 @@ __asm__(".globl combined_bowser_space\n combined_bowser_space = 0x8F000F60\n");
 // And MP1's: its scene overlay (0x01 Chance Time, 0x46 the Bowser space, 0x65 Boo, 0x60 the Event Block's Koopa,
 // 0x45 its Bowser, 0x5F Koopa at the start, 0x48, 0x49, 0x4F, 0x53, 0x54, 0x5B, 0x57 and 0x5D Bowser's visits, 0x59 and
 // 0x5A Bowser's Magma Mountain's roulettes, 0x5C and 0x5E Eternal Star's happening and star keeper, 0x56 Mario's
-// Rainbow Castle's happening, 0x47 DK's Jungle Adventure's Whomp) played on the party's MP1 board, player as the one on
-// the space, turns the party's (current turn << 8 | its turns) with the times the start was passed << 16 (what Koopa's
+// Rainbow Castle's happening, 0x47 DK's Jungle Adventure's Whomp, 0x4D and 0x4E Yoshi's Tropical Island's Thwomp and
+// happening) played on the party's MP1 board, player as the one on the space, turns the party's (current turn << 8 | its turns) with the times the start was passed << 16 (what Koopa's
 // scene counts; a roulette fork's index for 0x5A; for 0x56, 1 where Bowser is at the castle's top before it; for
-// 0x47, the Whomp's index | its place << 4). 0 if it was not played (MP1 not there, or not an MP1 board), else 0x100,
+// 0x47, the Whomp's index | its place << 4; for 0x4D, the Thwomp's index | its tolls << 1 and << 7; for 0x4E, Toad's
+// island). 0 if it was not played (MP1 not there, or not an MP1 board), else 0x100,
 // with 0x200 if the Bowser space went on to Bowser's Chance Time, 0x400 with MP1's minigame number in the low byte if
-// to his minigame, 0x800 if a roulette was won or the Whomp paid, and 0x1000 if the star keeper or the Whomp was asked
-// for the map. Coins and Stars as Chance Time's.
+// to his minigame, 0x800 if a roulette was won or the Whomp paid (or the Thwomp, with its toll now in the low byte),
+// and 0x1000 if the star keeper, the Whomp or the Thwomp was asked for the map. Coins and Stars as Chance Time's.
 s32 combined_mp1_scene(s32 scene, s32 player, s16* changes, s32 turns);
 __asm__(".globl combined_mp1_scene\n combined_mp1_scene = 0x8F000F64\n");
 
@@ -51,6 +52,7 @@ void guest_wipe(s32 pic, s32 out, s32 frames);
 void es_happening_moved(void);
 void mrc_scene_over(s32 bowser);
 void wbc_bowser_back(void);
+void yti_scene_over(s32 scene, s32 played);
 s32 scene_map_closed_take(void);
 #define MP1_WIPE(type) (43 + (type))
 #define MP2_WIPE(type) (20 + (type))
@@ -70,6 +72,8 @@ void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
 #define MP1_HAPPENING_MARIO 0x156 // Mario's Rainbow Castle's: Toad and Bowser trade places at the castle's top
 #define MP1_BOWSER_WARIO 0x153 // Wario's Battle Canyon's Bowser's visit: it ends with the player shot from his cannon
 #define MP1_TOP_MARIO 0x157 // Mario's Rainbow Castle's top: Toad's Star or Bowser's visit, the top turning round after
+#define MP1_THWOMP_YOSHI 0x14D // Yoshi's Tropical Island's Thwomp: paid, the Thwomp is up as the board opens again
+#define MP1_HAPPENING_YOSHI 0x14E // and its happening: Toad and Bowser have traded islands as it opens again
 #define MP1_CASTLE_BOWSER 0x800 // combined_mp1_scene's: either of those two left Bowser at the castle's top
 
 // The type of both games' wipes for a scene (guest_scene_play's numbers), out to it or back from it.
@@ -85,7 +89,10 @@ static s32 scene_wipe_type(s32 scene, s32 out, s32 bowser) {
         case 0x159: // Bowser's Magma Mountain's roulettes
         case 0x15A:
         case 0x147: // DK's Jungle Adventure's Whomp (its board's func_800587EC(0x47, 0, 1))
+        case MP1_THWOMP_YOSHI: // Yoshi's Tropical Island's Thwomp (func_800587EC(0x4D, 0, 1))
             return 1;
+        case MP1_HAPPENING_YOSHI: // its happening, the question mark both ways (func_800587EC(0x4E, 0, 4))
+            return 4;
         case 0x15E: // Eternal Star's star keeper, and every other MP1 board's Toad: the star both ways
         case 0x144:
             return 2;
@@ -148,6 +155,9 @@ static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
     }
     if (played && scene == MP1_BOWSER_WARIO) {
         wbc_bowser_back();
+    }
+    if (played && (scene == MP1_THWOMP_YOSHI || scene == MP1_HAPPENING_YOSHI)) {
+        yti_scene_over(scene & 0xFF, played);
     }
     // MP1's board starts its song over after a scene that played one of its own, as it comes back: MP3's, held where
     // it was under that song (src/combined.cpp's mp3_music), does too, rather than go on from there.

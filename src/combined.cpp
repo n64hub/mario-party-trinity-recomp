@@ -422,6 +422,17 @@ namespace {
         constexpr gpr WHOMP_PLACES = addr(0x800ED154);   // s16[3], GwCommon's boardWork[0..2]
         constexpr gpr WHOMP_AT = addr(0x800ED172);       // s16, boardWork[15]
         constexpr gpr WHOMP_MAP = addr(0x800F6EE0);
+        // Yoshi's Tropical Island's Thwomps (ovl_4D): the Thwomp at the bridge picked (THWOMP_AT, 0 or 1) asks more than
+        // its toll (THWOMP_TOLLS[it]) to let the player by. Paid, it takes the coins, sets THWOMP_PAID and the toll to
+        // what was paid (49 for 50). Its See Map leaves with THWOMP_MAP set (its own data, 0 as it loads).
+        constexpr int32_t THWOMP_YOSHI = 0x4D;
+        constexpr gpr THWOMP_TOLLS = addr(0x800ED154);   // s16[2], GwCommon's boardWork[0..1]
+        constexpr gpr THWOMP_AT = addr(0x800ED158);      // s16, boardWork[2]
+        constexpr gpr THWOMP_PAID = addr(0x800ED15A);    // s16, boardWork[3]
+        constexpr gpr THWOMP_MAP = addr(0x800F7620);
+        // Its ? spaces' happening (ovl_4E): Bubba's trick, Toad and Bowser trading islands. It flips YOSHI_ISLAND, its
+        // backdrop the island Toad was on, and leaves with its own words.
+        constexpr int32_t HAPPENING_YOSHI = 0x4E;
         // Its party's opening (ovl_62_BoardIntro): the board's logo, Koopa's welcome and the dice blocks that pick the
         // turn order, which swap the players' GwPlayer entries (func_800F6660). It gives no coins (the party's setup
         // does) and leaves by omOvlReturnEx(1) to the board.
@@ -5887,6 +5898,14 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
                 minigame.outcome |= 0x800; // paid: the Whomp's place turned
             }
         }
+        if (minigame.id == mp1::THWOMP_YOSHI) {
+            if (MEM_W(0, mp1::THWOMP_MAP) != 0) minigame.outcome |= 0x1000;
+            if ((int16_t)MEM_H(0, mp1::THWOMP_PAID) != 0) {
+                // Paid, with the Thwomp's toll now in the low byte.
+                const int thwomp = minigame.opponent & 1;
+                minigame.outcome |= 0x800 | ((int16_t)MEM_H(thwomp * 2, mp1::THWOMP_TOLLS) & 0xFF);
+            }
+        }
         set_flag(rdram, mp1::FEATURE_FLAGS, mp1::FLAG_BOWSER_CHANCE_TIME, false);
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X over after %.1f s, %ld frames, on to 0x%02X\n", seconds(),
             minigame.id, ms_since(mark) / 1000, frames[mp1::SLOT] - mark_frame, to);
@@ -6042,6 +6061,16 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             const int whomp = minigame.opponent & 3;
             MEM_H(0, mp1::WHOMP_AT) = (int16_t)whomp;
             if (whomp < 3) MEM_H(whomp * 2, mp1::WHOMP_PLACES) = (int16_t)((minigame.opponent >> 4) & 1);
+        }
+        if (minigame.id == mp1::THWOMP_YOSHI) {
+            // Its Thwomp (opponent's bit 0) and both tolls (bits 1 to 6, 7 to 12).
+            MEM_H(0, mp1::THWOMP_TOLLS) = (int16_t)((minigame.opponent >> 1) & 0x3F);
+            MEM_H(2, mp1::THWOMP_TOLLS) = (int16_t)((minigame.opponent >> 7) & 0x3F);
+            MEM_H(0, mp1::THWOMP_AT) = (int16_t)(minigame.opponent & 1);
+            MEM_H(0, mp1::THWOMP_PAID) = 0;
+        }
+        if (minigame.id == mp1::HAPPENING_YOSHI) {
+            MEM_H(0, mp1::YOSHI_ISLAND) = (int16_t)(minigame.opponent & 1); // Toad's island before the trick
         }
         MEM_H(0, mp1::OMOVLHISIDX) = 1;
         MEM_W(0, mp1::OMOVLHIS) = mp1::BOARD_FIRST + minigame.pot;
@@ -6609,16 +6638,18 @@ extern "C" void combined_mp2_opening(uint8_t* rdram, recomp_context* ctx) {
 // combined_mp1_scene(scene, player, changes, turns): scene MP1's overlay (mp1::CHANCE_TIME, BOWSER_SPACE, BOO, KOOPA,
 // BOWSER, KOOPA_START, BOWSER_DK, BOWSER_PEACH, BOWSER_YOSHI, BOWSER_WARIO, BOWSER_LUIGI, BOWSER_MAGMA, BOWSER_MARIO,
 // ROULETTE_COURSE, ROULETTE_FORK, HAPPENING_ES, BOWSER_ES, STAR_ES, BOARD_INTRO, PEACH_PLANT, PEACH_STEAL,
-// HAPPENING_MARIO, STAR, WHOMP_DK), player the one on the space, turns the turn << 8 | the party's turns, with the
+// HAPPENING_MARIO, STAR, WHOMP_DK, THWOMP_YOSHI, HAPPENING_YOSHI), player the one on the space, turns the turn << 8 | the party's turns, with the
 // start's passes << 16 (KOOPA_START's count; for a roulette, its fork, ROULETTE_AT; for Peach's plants, the pot | its
 // owner + 1 << 4; for Mario's castle's top and its happening, CASTLE_TOP before it; for STAR, the player's chain |
-// Toad's island << 8; for WHOMP_DK, the Whomp | its place << 4).
+// Toad's island << 8; for WHOMP_DK, the Whomp | its place << 4; for THWOMP_YOSHI, the Thwomp | its tolls << 1 and << 7;
+// for HAPPENING_YOSHI, Toad's island, YOSHI_ISLAND).
 // 0 if
 // it was not played (no MP1, or not on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance
 // Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame, 0x800 where a roulette's result
 // was not 0 (ROULETTE_WON), a pot was planted (PEACH_PLANT), Mario's castle's scene left Bowser at its top (CASTLE_TOP
-// after it) or the Whomp was paid (its WHOMP_PLACES turned), 0x1000 where Toad, Eternal Star's keeper, Peach's planting
-// or the Whomp was asked for the map (STAR_MAP, STAR_ES_MAP, PEACH_MAP, WHOMP_MAP), 0x4000 where it played a song of its
+// after it) or the Whomp was paid (its WHOMP_PLACES turned) or a Thwomp (THWOMP_PAID, with its toll now in the low byte), 0x1000
+// where Toad, Eternal Star's keeper, Peach's planting, the Whomp or a Thwomp was asked for the map (STAR_MAP,
+// STAR_ES_MAP, PEACH_MAP, WHOMP_MAP, THWOMP_MAP), 0x4000 where it played a song of its
 // own (mp3_music's held), and
 // 0x2000 with
 // the turn order the opening's dice picked (BOARD_INTRO: in bits 16 + 2n the MP3 player now n-th; mp1_goto_hook).
@@ -6638,7 +6669,8 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
         overlay == mp1::HAPPENING_ES || overlay == mp1::HAPPENING_MARIO ? "MP1's happening" : overlay == mp1::STAR_ES ? "MP1's star keeper" :
         overlay == mp1::STAR ? "MP1's Star" :
         overlay == mp1::BOARD_INTRO ? "MP1's opening" : overlay == mp1::PEACH_PLANT ? "MP1's planting" :
-        overlay == mp1::PEACH_STEAL ? "MP1's Piranha Plant" : overlay == mp1::WHOMP_DK ? "MP1's Whomp" : nullptr;
+        overlay == mp1::PEACH_STEAL ? "MP1's Piranha Plant" : overlay == mp1::WHOMP_DK ? "MP1's Whomp" :
+        overlay == mp1::THWOMP_YOSHI ? "MP1's Thwomp" : overlay == mp1::HAPPENING_YOSHI ? "MP1's happening" : nullptr;
     if (board < 0 || name == nullptr) {
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X: not on an MP1 board (%d)\n", seconds(), overlay, board);
         return;

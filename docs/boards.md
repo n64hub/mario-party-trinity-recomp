@@ -461,7 +461,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   (0x65), passed at a Boo place: his offer to steal coins from a rival or, for 50 coins, a Star; and the Event Block's
   Koopa (0x60), Boo (0x65 too) and Bowser (0x45); DK's Jungle Adventure's Whomp (0x47); Peach's Birthday Cake's
   planting (0x4A) and its Piranha Plant robbing
-  (0x4C), below. It returns 0 where it wasn't played (MP1 not there), else 0x100, with 0x200 where the
+  (0x4C); Yoshi's Tropical Island's Thwomp (0x4D) and its happening (0x4E), below. It returns 0 where it wasn't played (MP1 not there), else 0x100, with 0x200 where the
   Bowser space went on to Chance Time, and 0x400 with MP1's minigame number where it went to his minigame. Traced:
   27 a ! or Bowser space (the space, the player, its MP1 kind << 12 and what it returned), 46 a Boo place (the space,
   the player, what it returned).
@@ -636,16 +636,22 @@ beside it, or Bowser's. Its Boo and its Chance Time and Bowser spaces are MP1's 
 Its Koopa at the start is MP1's own, and Bowser's place is his visit, MP1's own scene (`YtiPlace`).
 
 - **Thwomps** (`YtiThwomp`): two, each at a fork (72 and 77) whose second path crosses a bridge to the other island.
-  The player crosses paying more than the Thwomp's toll, which is then what was paid. MP1 lets the player pick how
-  much, up to 50; MP3 has no such picker, so the least is paid, and the toll rises by one each crossing. A computer
+  The player crosses paying more than the Thwomp's toll, which is then what was paid. With the bridge picked, the
+  asking is MP1's own scene (0x4D, `yti_thwomp_scene`: the Thwomp close up, Pass, Don't Pass or See Map, and how
+  much, up to 50), played in MP1 with the Thwomp in `boardWork[2]` and both tolls in `boardWork[0]` and `[1]`;
+  paid, it sets `boardWork[3]`, and combined_mp1_scene returns 0x800 with the new toll in its low byte, and the
+  Thwomp is up as the board opens again (`yti_scene_over`). Without MP1, the Thwomp's window on the board, where
+  MP3 has no picker, so the least is paid, and the toll rises by one each crossing. A computer
   player takes MP1's way (`yti_thwomp_cpu`: by its steps left, the star's island, its coins over the toll and its
   place) and pays MP1's amount (`yti_pay_cpu`: 1 to 4 over the toll, more the more coins it has). Without
   enough coins the Thwomp sends the player along the island. The Thwomp rises while the player crosses and comes down
   behind them on the bridge's first space (`YtiThwompClose`).
 - **The star** (`YtiPlace`): bought at its place, MP3's star event. It stays where it is when bought:
   `MB1Ev_StarNextPos` does nothing on this board.
-- **The swap** (`yti_happening`): on a ? space, Toad and Bowser trade islands, and the star moves with Toad. MP1 has a
-  Cheep Cheep carry Toad; here they leap.
+- **The swap** (`yti_happening`): on a ? space, Toad and Bowser trade islands, and the star moves with Toad. It is
+  MP1's own scene (0x4E, Bubba's trick, told in MP1's words before the island Toad leaves), played in MP1 with Toad's
+  island in `boardWork[5]`; the board opens again with the two traded (`yti_scene_over`). Without MP1, MP3's version
+  on the board: MP1 has a Cheep Cheep carry Toad; here they leap.
 - **Its Yoshis**: the pink one (0x72) on space 61 and the blue one (0x73) on space 60, each turned to face the other
   as MP1 turns them (`yti_face`, which also turns Toad and Bowser to their places). They are low shells made to be
   seen from the front only: turned away, MP3 culls their back faces and only scraps of them are drawn.
@@ -1010,7 +1016,8 @@ DK's Jungle Adventure, `COMBINED_BOARD_START=116` with `COMBINED_BOARD_COINS=1` 
 the first player's landing on a ? space (47) sends it.
 On Peach's Birthday Cake, `COMBINED_BOARD_START=12` with `COMBINED_BOARD_COINS=1` brings them among the plants' spaces
 with the coins to plant, `COMBINED_BOARD_START=81` to the lottery and `COMBINED_BOARD_START=80` to the star. On Yoshi's Tropical Island,
-`COMBINED_BOARD_START=72` brings them to the first Thwomp. On Pirate Land, `COMBINED_BOARD_START=120` with `COMBINED_BOARD_COINS=1` brings them to its first Thwomp, and with `COMBINED_BOARD_HAPPEN=1` a test's ? space plays the nearest of the board's own: `COMBINED_BOARD_START=1` Sushi's ride from space 3 and then the first cannon, `COMBINED_BOARD_START=29` the ride from 29, `COMBINED_BOARD_START=25` the second cannon. On Wario's Battle Canyon, `COMBINED_BOARD_START=101` brings them to the first cannon (with `COMBINED_BOARD_HAPPEN=1`, the ? space at 41 past its landing swaps the targets), `94` to Bowser's, and `89` with `COMBINED_BOARD_COINS=1` to the Fly Guy. On Space Land, `COMBINED_BOARD_START=69` with `COMBINED_BOARD_COINS=1` also starts the beam's countdown at 1 (a test's start there only), and puts the other players on space 68, on its path, so the first player past space 69 fires it at them; `COMBINED_BOARD_START=7` with `COMBINED_BOARD_COINS=1` brings them to the first Patrol, `COMBINED_BOARD_START=120` to the hub's fork and `COMBINED_BOARD_START=4` with `COMBINED_BOARD_KEY=1` to the first gate. On Mystery Land, `COMBINED_BOARD_START=105` with `COMBINED_BOARD_COINS=1` brings them to the first shrine's curse, `COMBINED_BOARD_START=103` with `COMBINED_BOARD_COINS=1` to the first relic's UFO, `COMBINED_BOARD_START=107` with `COMBINED_BOARD_KEY=1` to the first gate, and with `COMBINED_BOARD_HAPPEN=1` a test's ? space plays the nearest zone's warp. On Luigi's Engine Room, `COMBINED_BOARD_START=113` with
+`COMBINED_BOARD_START=72` brings them to the first Thwomp, and `COMBINED_BOARD_HAPPEN=1` swaps Toad and Bowser at a
+test's ? space. On Pirate Land, `COMBINED_BOARD_START=120` with `COMBINED_BOARD_COINS=1` brings them to its first Thwomp, and with `COMBINED_BOARD_HAPPEN=1` a test's ? space plays the nearest of the board's own: `COMBINED_BOARD_START=1` Sushi's ride from space 3 and then the first cannon, `COMBINED_BOARD_START=29` the ride from 29, `COMBINED_BOARD_START=25` the second cannon. On Wario's Battle Canyon, `COMBINED_BOARD_START=101` brings them to the first cannon (with `COMBINED_BOARD_HAPPEN=1`, the ? space at 41 past its landing swaps the targets), `94` to Bowser's, and `89` with `COMBINED_BOARD_COINS=1` to the Fly Guy. On Space Land, `COMBINED_BOARD_START=69` with `COMBINED_BOARD_COINS=1` also starts the beam's countdown at 1 (a test's start there only), and puts the other players on space 68, on its path, so the first player past space 69 fires it at them; `COMBINED_BOARD_START=7` with `COMBINED_BOARD_COINS=1` brings them to the first Patrol, `COMBINED_BOARD_START=120` to the hub's fork and `COMBINED_BOARD_START=4` with `COMBINED_BOARD_KEY=1` to the first gate. On Mystery Land, `COMBINED_BOARD_START=105` with `COMBINED_BOARD_COINS=1` brings them to the first shrine's curse, `COMBINED_BOARD_START=103` with `COMBINED_BOARD_COINS=1` to the first relic's UFO, `COMBINED_BOARD_START=107` with `COMBINED_BOARD_KEY=1` to the first gate, and with `COMBINED_BOARD_HAPPEN=1` a test's ? space plays the nearest zone's warp. On Luigi's Engine Room, `COMBINED_BOARD_START=113` with
 `COMBINED_BOARD_COINS=1` brings them to a door switch, `COMBINED_BOARD_START=99` to the pipe, `COMBINED_BOARD_START=103`
 to the doors' forks, and `COMBINED_BOARD_START=61` with `COMBINED_BOARD_HAPPEN=1` among the steam's ? spaces. On
 Bowser's Magma Mountain, `COMBINED_BOARD_START=1` with `COMBINED_BOARD_HAPPEN=1` brings them to a ? space's eruption,
