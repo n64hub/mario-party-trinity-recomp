@@ -1890,12 +1890,22 @@ static s32 nearest(s16 masu, s16* list, s32 n) {
     return found;
 }
 
-// fn with the current space (cur) as host_masu and stand as host_stand.
-static void host_event(s16 host_masu, s16 host_stand, s16 stand, void (*fn)(void)) {
+// fn with the current space (cur) as a host pair's space and stand as its stand: the pair `first` of Chilly's two
+// (pairs[i] = { space, stand }), or the other where that one's numbers meet the guest's. Pirate Land's shop is passed on
+// its space 115, the first shop pair's stand (0x73), so it takes the second; a guest's numbers meeting both would play
+// no event rather than a wrong one.
+static void host_event(const s16 pairs[2][2], s32 first, s16 stand, void (*fn)(void)) {
     s16 cur = MBMasuCurGet();
+    s16 host_masu = 0, host_stand = 0;
+    s32 k;
 
-    if (cur == host_stand || stand == host_masu || cur == stand) {
-        combined_board_trace(6, cur, host_masu, stand); // the two pairs meet: no event rather than a wrong one
+    for (k = 0; k < 2; k++) {
+        host_masu = pairs[(first + k) & 1][0];
+        host_stand = pairs[(first + k) & 1][1];
+        if (cur != host_stand && stand != host_masu && cur != stand) break;
+    }
+    if (k == 2) {
+        combined_board_trace(6, cur, host_masu, stand);
         return;
     }
     masu_swap(host_masu, cur);
@@ -2047,15 +2057,16 @@ static void mp2_bank_event(void) {
     combined_board_trace(39, cur, masu, GwSystem.bank_coins);
 }
 
+// Chilly's banks: space 0x37 with its bank at 0x71, 0x17 with 0x6F; their coins at D_8011D3A0's, the guest's.
+static const s16 chilly_banks[2][2] = { { 0x37, 0x71 }, { 0x17, 0x6F } };
+
 static void GuestBank(void) {
     GuestBoard* g = guest_board();
     s32 i = nearest(MBMasuCurGet(), g->bankMasu, g->banks);
 
-    // Chilly's banks: space 0x37 with its bank at 0x71, 0x17 with 0x6F; their coins at D_8011D3A0's, the guest's.
     // An MP2 board's (all guest banks are MP2's) without MP3's shell house and Koopa (mp2_bank_event).
     bank_lines_on = 1;
-    host_event(i == 0 ? 0x37 : 0x17, i == 0 ? 0x71 : 0x6F, g->bankMasu[i],
-               guest_mp2_board() ? mp2_bank_event : MB1Ev_BankMasu);
+    host_event(chilly_banks, i, g->bankMasu[i], guest_mp2_board() ? mp2_bank_event : MB1Ev_BankMasu);
     bank_lines_on = 0;
 }
 
@@ -2068,7 +2079,9 @@ static void GuestBank(void) {
 // grows its house and keeper there and has him greet only where it finds the player on one of Chilly's two shop
 // spaces, by the number on their path: no guest's shop has either number, so the rest of it plays alone (the lines,
 // MP2's, the items and the coins), and the turn and the greeting are here. The keeper is rolled here as it rolls him,
-// so he who greets is he who speaks.
+// so he who greets is he who speaks. Chilly's shops: space 0x77 with its keeper at 0x73, 0x7C with 0x6E.
+static const s16 chilly_shops[2][2] = { { 0x77, 0x73 }, { 0x7C, 0x6E } };
+
 static void GuestShop(void) {
     GuestBoard* g = guest_board();
     s32 i = nearest(MBMasuCurGet(), g->shopMasu, g->shops);
@@ -2081,7 +2094,7 @@ static void GuestShop(void) {
     HuPrcSleep(8);
     HuAudFXPlay(keeper == SHOP_KOOPA ? 0x298 : 0x2A0); // the Koopa's is MP2's 0xE6 on an MP2 board (HuAudFXPlay)
     GwSystem.forceShopHost = keeper;
-    host_event(i == 0 ? 0x77 : 0x7C, i == 0 ? 0x73 : 0x6E, g->shopMasu[i], MB1Ev_ShopMasu);
+    host_event(chilly_shops, i, g->shopMasu[i], MB1Ev_ShopMasu);
     GwSystem.forceShopHost = asked;
     shop_lines_on = 0;
     combined_board_trace(35, g->shopMasu[i], keeper, GwPlayer[GwSystem.current_player_index].coin);
