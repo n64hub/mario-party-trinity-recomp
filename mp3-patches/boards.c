@@ -7466,10 +7466,13 @@ static void magma_flash(void) {
     GuestSprite it;
     s32 a;
 
-    if (!guest_sprite_make(&it, MAGMA_FLASH, 0x100)) {
+    if (!guest_sprite_make(&it, MAGMA_FLASH, 0)) {
+        combined_board_trace(78, -1, 0, 0);
         HuPrcSleep(2 * MAGMA_FLASH_TOP / 4);
         return;
     }
+    combined_board_trace(78, it.group, it.sprite, 0);
+    HuSprPriSet(it.group, 0, 0x100);
     HuSprAttrSet(it.group, 0, 0x1000);
     func_80054904_main(it.group, 0, 160, 120);
     HuSprScaleSet(it.group, 0, 39.0f * 2.0f, 29.0f);
@@ -7510,7 +7513,8 @@ static void magma_view(void) {
 }
 
 // Bowser's eruption motion (MP1's MBMotionSet(volcano, 0, 0) to its end), the guest's motion file, then his own again
-// (its -1, looped). Its file is read for this and let go after.
+// (its -1, looped). Its file is read for this; the load lets it go itself (its flag 8, as MP3's DataRead motions are
+// loaded), so it is not freed here again: a second free broke the heap a fork's arrows were freed from later.
 static void magma_erupt(void) {
     GuestBoard* g = guest_board();
     void* file;
@@ -7539,7 +7543,6 @@ static void magma_erupt(void) {
         func_8001F304_main(model, 0xFF);
     }
     func_8002D4B8_main(m);
-    HuMemMemoryFreePerm(file);
 }
 
 // A ? space: the eruption, where none is on (MP1's 0x800F819C, 0x800F7EB8); the blue spaces red until the lander's
