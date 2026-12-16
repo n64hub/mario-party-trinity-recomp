@@ -247,7 +247,12 @@ static s32 guest_portrait = -1;
 
 static void guest_sprite_ci8(u8* file) {
     static const u16 masks[4] = { 0xFFFF, 0xF7BD, 0xE739, 0xC631 }; // all 5 bits of each colour, then 4, 3, 2
-    u16 pal[256];
+    // Not on the stack: this is inlined into func_8005B7B8_main, which every board window's portrait goes through (MP3's
+    // own boards too), and 512 bytes there took its frame from 0x30 to 0x248. A board event's process has a 2 KB stack
+    // just above its Process (HuPrcCreate), and the deepest call chain under a Woody Woods ? space's window reaches
+    // 0x908 bytes with it, 0x708 without. In play nothing was seen written past the stack (the least room left on
+    // entering this function, in a Woody Woods party of computer players, was 0x62C), but the room is the game's.
+    static u16 pal[256];
     u8* images;
     u8* pixels;
     s32 n = 0;
