@@ -4722,7 +4722,31 @@ static s32 dk_whomp_cpu(s32 w) {
     return star_at(0x40) ? mp1_cpu(1, 95, 80) : mp1_cpu(0, 20, 40);
 }
 
+// MP1's own scene for a Whomp in the way (combined_mp1_play_passes, the Whomp's index | its place << 4, MP1's
+// boardWork[15] and boardWork[w]): close up on the Whomp, who asks 10 coins to step aside and takes them (MP1's 0x47,
+// which its board plays with 10 coins and the blocked path picked). Its View map shows MP3's map and it asks again, as
+// MP1's.
+#define MP1_SCENE_WHOMP_DK 0x47
+#define MP1_WHOMP_PAID 0x800 // combined_mp1_scene's: the Whomp was paid (its place, MP1's boardWork[w], turned)
+#define MP1_WHOMP_MAP 0x1000 // and: it was asked for the map
+void scene_map(void);
+
+// That scene for Whomp w: combined_mp1_play_passes's value, 0 if it was not played (no MP1).
+static s32 dk_whomp_scene(s32 w) {
+    s32 played;
+
+    while (1) {
+        played = combined_mp1_play_passes(MP1_SCENE_WHOMP_DK, GwSystem.current_player_index,
+                                          w | ((DK_WHOMPS >> w) & 1) << 4);
+        if (!(played & MP1_WHOMP_MAP)) {
+            return played;
+        }
+        scene_map();
+    }
+}
+
 // A Whomp's fork (passed): its free path, or with 10 coins the path it blocks, paid for, the Whomp stepping aside.
+// The asking is MP1's own scene where MP1 is there (dk_whomp_scene), else the Whomp's window on the board.
 static void DkWhomp(void) {
     s32 cur = GwSystem.current_player_index;
     GW_PLAYER* me = &GwPlayer[cur];
@@ -4731,6 +4755,7 @@ static void DkWhomp(void) {
     s32 blocked;
     s32 free;
     s32 path;
+    s32 played;
 
     for (w = 0; w < 3 && dk_whomp_at[w] != space; w++) {
     }
@@ -4754,7 +4779,16 @@ static void DkWhomp(void) {
         return;
     }
     dk_turn_to(dk_whomp_place[w][(DK_WHOMPS >> w) & 1]);
-    if (wl_ask(CHAR_WHOMP, 0x187, 0) == 0) {
+    if ((played = dk_whomp_scene(w)) != 0) {
+        combined_board_trace(22, space, played, me->coin);
+        if (played & MP1_WHOMP_PAID) {
+            GwSystem.boardData.bytes[16] = DK_WHOMPS ^ (1 << w);
+            dk_move_wait();
+            MBMoveNextMasuSet(-1, blocked, 0);
+        } else {
+            MBMoveNextMasuSet(-1, free, 0);
+        }
+    } else if (wl_ask(CHAR_WHOMP, 0x187, 0) == 0) {
         MBCoinChangeCreate(cur, -10);
         MBCoinTakeCreate(cur, -10);
         HuPrcSleep(30);
