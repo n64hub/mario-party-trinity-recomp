@@ -1785,14 +1785,22 @@ namespace {
         constexpr Flip WALUIGI_BARREL_FLIPS[] = { { 2, 9, 13, 5, 5 } };
         // Filet Relay's penguins (dir 0x26, 0x0D-0x12): one body, its two suit colours model colours (COL1 0 and 1:
         // Luigi's greens at 160-170 degrees, Peach's pinks at 308-312), its head the character's face (texture 1) and
-        // the side of it (texture 2: Luigi's cap and overalls, Peach's hair and earring), in their MP2 model's layout.
-        // MP3's are of that layout and size: Waluigi's face and overalls (8 0xA0's 0 and 1), Daisy's face and the side
-        // of her hair (9 0's 0 and 4). So Waluigi's is Luigi's, his textures and a violet suit, and Daisy's Peach's,
-        // hers, an orange suit and her auburn hair (the three yellows of Peach's, which draw about squared: 36
+        // the side of it (texture 2: Luigi's cap, its L in a white disc, at the top left, his overalls at the right,
+        // his hair below; Peach's hair and earring). MP3's faces (8 0xA0's 0, 9 0's 0) are of the faces' layout and
+        // size, and so is the side of Daisy's hair (9 0's 4); Waluigi's overalls and cap (8 0xA0's 1) are not of that
+        // texture's (its top left is his straps and a button, which the cap drew in black). So Waluigi's is Luigi's
+        // with his face, a violet suit, and the cap in his violet, the overalls in his near black and the L upside
+        // down (a Γ, his: the L's 11 by 10 at 5, 8, as on Sneak 'n' Snore's barrel); Daisy's Peach's with her face and
+        // hair, an orange suit and her auburn hair (the three yellows of Peach's, which draw about squared: 36
         // degrees shows MP3's auburn, as on Shell Shocked's tank). Each penguin names its textures after its
         // character (c001n_0, Luigi's), so the guests' are named their own.
-        constexpr Swap WALUIGI_PENGUIN_SWAPS[] = { { 1, 0 }, { 2, 1 } }, DAISY_PENGUIN_SWAPS[] = { { 1, 0 }, { 2, 4 } };
-        constexpr Hue WALUIGI_PENGUIN_HUES[] = { { -1, 140, 185, 268, 1.0f, 1.0f } };
+        constexpr Swap WALUIGI_PENGUIN_SWAPS[] = { { 1, 0 } }, DAISY_PENGUIN_SWAPS[] = { { 1, 0 }, { 2, 4 } };
+        constexpr Hue WALUIGI_PENGUIN_HUES[] = {
+            { -1, 140, 185, 268, 1.0f, 1.0f },
+            { 2, 90, 160, 266, 1.0f, 0.9f },
+            { 2, 200, 260, 245, 0.7f, 0.2f },
+        };
+        constexpr Flip WALUIGI_PENGUIN_FLIPS[] = { { 2, 5, 8, 11, 10 } };
         constexpr Hue DAISY_PENGUIN_HUES[] = { { -1, 290, 330, 33, 1.1f, 1.2f }, { -1, 50, 70, 36, 0.95f, 0.8f } };
         Set sets[] = {
             { "Move to the Music, Toad Bandstand, Handcar Havoc (heads)", 0x2A, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
@@ -1800,7 +1808,7 @@ namespace {
             // The heads on its progress bar: the files of the set above, byte for byte.
             { "Filet Relay (heads)", 0x26, { 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C }, { WALUIGI_HEAD, DAISY_HEAD } },
             { "Filet Relay (penguins)", 0x26, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
-                { { From::Made, 1, 0x08, 0xA0, WALUIGI_PENGUIN_SWAPS, WALUIGI_PENGUIN_HUES, 'W' },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_PENGUIN_SWAPS, WALUIGI_PENGUIN_HUES, 'W', WALUIGI_PENGUIN_FLIPS },
                   { From::Made, 2, 0x09, 0x00, DAISY_PENGUIN_SWAPS, DAISY_PENGUIN_HUES, 'D' } } },
             // A glove of each character's colour: MP3 has none of theirs. Luigi's white one, Peach's long one.
             { "Face Lift (gloves)", 0x31, { 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B },
