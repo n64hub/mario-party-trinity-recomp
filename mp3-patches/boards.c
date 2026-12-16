@@ -6674,37 +6674,75 @@ static void LuigiFork(void) {
     guest_choose(9, 0xA);
 }
 
-// A pipe (passed; spaces 0x63 to 0x66, under the board): the player sinks into it and comes up out of the one at 0x62,
-// the walk going on along path 5.
+// A model turned to a yaw in degrees over some frames, the short way round, as MP1's turns.
+static void luigi_turn(Object* o, f32 yaw, s32 frames) {
+    f32 from = MBVecAngleGet(&o->rot);
+    f32 turn = yaw - from;
+    s32 k;
+
+    while (turn > 180.0f) {
+        turn -= 360.0f;
+    }
+    while (turn < -180.0f) {
+        turn += 360.0f;
+    }
+    for (k = 1; k <= frames; k++) {
+        guest_face(o, from + turn * k / frames);
+        HuPrcVSleep();
+    }
+}
+
+// A pipe (passed; spaces 0x63 to 0x66, under the board), MP1's 800F8258: the player turns to face the screen over 8
+// frames and sinks into the pipe at 10 a frame to the floor, where the pipes stand. Hidden, it slides under the board to
+// the pipe at 0x62 at 20 a frame in a straight line, and the camera, following it as it follows a walk, pans across the
+// board after it: MP1 moves its camera no other way, and has no wipe. Shown again, it rises out of that pipe at 10 a
+// frame, the walk going on along path 5.
+#define LUIGI_PIPE_SINK 10.0f
+#define LUIGI_PIPE_SLIDE 20.0f
 static void LuigiPipe(void) {
     s32 cur = GwSystem.current_player_index;
     Object* o;
     Vec* out = wl_space(LUIGI_PIPE_OUT);
-    s32 k;
+    f32 dx;
+    f32 dz;
+    f32 d;
 
     if (cur >= 4) {
         return;
     }
     o = GwPlayer[cur].player_obj;
     combined_board_trace(72, MBMasuCurGet(), cur, LUIGI_PIPE_OUT);
+    MBPlayerMotionSet(-1, -1, 2);
+    MBCameraFocusModeSet(1);
+    luigi_turn(o, 0.0f, 8);
     mp1_sound_or(0xD4, 0xB2);
-    for (k = 0; k < 20; k++) {
-        o->coords.y -= 2.0f;
+    while (o->coords.y > 0.0f) {
+        o->coords.y = o->coords.y > LUIGI_PIPE_SINK ? o->coords.y - LUIGI_PIPE_SINK : 0.0f;
         HuPrcVSleep();
     }
-    wl_fade_out();
+    wl_player_shown(cur, 0);
+    HuPrcVSleep();
+    while (1) {
+        dx = out->x - o->coords.x;
+        dz = out->z - o->coords.z;
+        d = sqrtf(dx * dx + dz * dz);
+        if (d <= LUIGI_PIPE_SLIDE) {
+            break;
+        }
+        o->coords.x += dx * LUIGI_PIPE_SLIDE / d;
+        o->coords.z += dz * LUIGI_PIPE_SLIDE / d;
+        HuPrcVSleep();
+    }
     o->coords.x = out->x;
-    o->coords.y = out->y - 40.0f;
     o->coords.z = out->z;
-    MBMoveMasuSet(cur, LUIGI_PIPE_PATH, 0);
-    wl_camera_back();
-    wl_fade_in();
+    HuPrcVSleep();
+    wl_player_shown(cur, 1);
     mp1_sound(0xD4);
-    for (k = 0; k < 20; k++) {
-        o->coords.y += 2.0f;
+    while (o->coords.y < out->y) {
+        o->coords.y = o->coords.y + LUIGI_PIPE_SINK < out->y ? o->coords.y + LUIGI_PIPE_SINK : out->y;
         HuPrcVSleep();
     }
-    HuVecCopy3F(&o->coords, out);
+    MBMoveMasuSet(cur, LUIGI_PIPE_PATH, 0);
 }
 
 // A computer player's answer at a door switch (0 pays, 1 not), MP1's (overlay 0x55's): by the switch, whether the
@@ -6819,14 +6857,91 @@ static void LuigiDoorSwitch(void) {
     dk_turn_back();
 }
 
-// The steam (its ? spaces 0x3E and 0x3D, landed on): it blows the lander up onto the steam's path, its first space
-// or its second, where the player stands; every other ? space turns the doors over.
+// The steam's puffs, MP1's (its 800F873C, 800F857C and 800F8450): 20 of model 0x57 out of the grate, one every 2
+// frames, each rising 9 a frame and drifting 0 to 6 a frame on x and z (a step of 1.5, either way), fading from whole
+// by 10 a frame and gone after 26. luigi_puffs_left counts those still to come, for the steam to wait on.
+#define LUIGI_PUFFS 20
+#define LUIGI_PUFF_MODEL 0x57
+#define LUIGI_PUFF_LIFE 26
+static Vec luigi_grate;
+static s32 luigi_puffs_left;
+static Object* luigi_puff[LUIGI_PUFFS];
+static Vec luigi_puff_way[LUIGI_PUFFS];
+static s8 luigi_puff_age[LUIGI_PUFFS];
+
+static f32 luigi_puff_drift(void) {
+    f32 v = (rand8() % 5) * 1.5f;
+
+    return (rand8() & 1) ? -v : v;
+}
+
+static void luigi_puffs(void) {
+    s32 made = 0;
+    s32 live = 1;
+    s32 f;
+    s32 k;
+    Object* o;
+
+    for (f = 0; made < LUIGI_PUFFS || live; f++) {
+        if (made < LUIGI_PUFFS && (f & 1) == 0) {
+            o = guest_model(LUIGI_PUFF_MODEL);
+            if (o != NULL) {
+                HuVecCopy3F(&o->coords, &luigi_grate);
+            }
+            luigi_puff[made] = o;
+            luigi_puff_way[made].x = luigi_puff_drift();
+            luigi_puff_way[made].y = 9.0f;
+            luigi_puff_way[made].z = luigi_puff_drift();
+            luigi_puff_age[made] = 0;
+            made++;
+            luigi_puffs_left = LUIGI_PUFFS - made;
+        }
+        live = 0;
+        for (k = 0; k < made; k++) {
+            o = luigi_puff[k];
+            if (o == NULL) {
+                continue;
+            }
+            if (luigi_puff_age[k] >= LUIGI_PUFF_LIFE) {
+                MBModelKill(o);
+                luigi_puff[k] = NULL;
+                continue;
+            }
+            o->coords.x += luigi_puff_way[k].x;
+            o->coords.y += luigi_puff_way[k].y;
+            o->coords.z += luigi_puff_way[k].z;
+            func_8001F9E4_main(o->omObj1->model[0], 255 - 10 * luigi_puff_age[k]);
+            luigi_puff_age[k]++;
+            live = 1;
+        }
+        HuPrcVSleep();
+    }
+    omDelPrcObj(NULL);
+}
+
+// The steam (its ? spaces 0x3E and 0x3D, landed on), MP1's 800F87A4: once the camera has come to rest, the ? space
+// goes, the grate under it showing, and the steam puffs out of it (luigi_puffs). Ten frames on, the player cries out
+// (MP1's 0x45E, the same for everyone), the pad shakes and the player turns away from the screen over 8 frames and is
+// blown up: a hop of 45 a frame less 3 each frame (315 high at its top), over the 30 frames of a straight run from the
+// grate to the steam's path's first space (from 0x3E) or second (0x3D). The camera follows that straight run, not the
+// hop, as MP1's follows its hidden player there. Thirty frames after landing the ? space comes back, the player stands
+// on the path and every other ? space turns the doors over.
+#define LUIGI_STEAM_FRAMES 30
+static Vec luigi_steam_at;
 static void luigi_happening(void) {
     s16 space = MBMasuCurGet();
     s32 cur = GwSystem.current_player_index;
     Object* o;
+    Vec from;
+    Vec* to;
     s32 i;
-    s16 to;
+    s32 k;
+    s32 kind;
+    f32 up;
+    f32 hop;
+    f32 yaw;
+    f32 turn;
+    f32 t;
 
     if ((space != 0x3E && space != 0x3D) || cur >= 4) {
         luigi_doors_show(1);
@@ -6834,19 +6949,67 @@ static void luigi_happening(void) {
     }
     o = GwPlayer[cur].player_obj;
     i = space == 0x3E ? 0 : 1;
-    to = MBMasuLinkMasuIdGet(LUIGI_STEAM_PATH, i);
-    combined_board_trace(74, space, cur, to);
+    to = wl_space(MBMasuLinkMasuIdGet(LUIGI_STEAM_PATH, i));
+    combined_board_trace(74, space, cur, MBMasuLinkMasuIdGet(LUIGI_STEAM_PATH, i));
+    for (k = 0; k < 60 && MBCameraStopCheck(); k++) {
+        HuPrcVSleep();
+    }
+    HuPrcVSleep();
+    HuVecCopy3F(&from, &o->coords);
+    HuVecCopy3F(&luigi_steam_at, &from);
+    MBCameraFocusVecSet(&luigi_steam_at);
     MBCameraFocusModeSet(4);
-    MBCameraFocusVecSet(&o->coords);
+    HuPrcSleep(5);
+    kind = MBMasuGet(space)->space_type;
+    MBMasuTypeSet(space, 0);
+    func_800EBDAC_shared_board();
     mp1_sound_or(0xDF, 0xB2);
-    guest_voice(0x111, cur); // MP1's cry as the steam takes the player (its 0x45E, 0x45F's other take: MP3's nearest)
+    HuVecCopy3F(&luigi_grate, &from);
+    luigi_puffs_left = LUIGI_PUFFS;
+    omAddPrcObj(luigi_puffs, 0x4800, 0, 0);
     HuPrcSleep(10);
-    wl_jump(o, wl_space(to), 30, 60.0f);
-    mp3_sound(0xAC);
+    if (mp1_sound(0x45E) < 0) {
+        guest_voice(0x111, cur);
+    }
+    MBPlayerVibrate(-1, 1);
+    yaw = MBVecAngleGet(&o->rot);
+    turn = 180.0f - yaw;
+    while (turn > 180.0f) {
+        turn -= 360.0f;
+    }
+    while (turn < -180.0f) {
+        turn += 360.0f;
+    }
+    up = 45.0f;
+    hop = 0.0f;
+    for (k = 1; k <= LUIGI_STEAM_FRAMES; k++) {
+        t = (f32)k / LUIGI_STEAM_FRAMES;
+        luigi_steam_at.x = from.x + (to->x - from.x) * t;
+        luigi_steam_at.y = from.y + (to->y - from.y) * t;
+        luigi_steam_at.z = from.z + (to->z - from.z) * t;
+        up -= 3.0f;
+        hop += up;
+        if (hop < 0.0f) {
+            hop = 0.0f;
+        }
+        o->coords.x = luigi_steam_at.x;
+        o->coords.y = luigi_steam_at.y + hop;
+        o->coords.z = luigi_steam_at.z;
+        if (k <= 8) {
+            guest_face(o, yaw + turn * k / 8);
+        }
+        HuPrcVSleep();
+    }
+    HuVecCopy3F(&o->coords, to);
+    HuPrcSleep(30);
     MBMoveMasuSet(cur, LUIGI_STEAM_PATH, i);
     MBPlayerPosFixSet(cur, 0);
-    HuPrcSleep(20);
-    wl_camera_back();
+    while (luigi_puffs_left > 0) {
+        HuPrcVSleep();
+    }
+    MBMasuTypeSet(space, kind);
+    func_800EBDAC_shared_board();
+    MBCameraFocusModeSet(1);
 }
 
 // The warp pipes (MP1's 800F7488): model 0x16 at each of these spaces, on the floor (MP1 sets y 0), unturned.
