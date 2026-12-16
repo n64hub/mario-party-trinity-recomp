@@ -431,6 +431,32 @@ namespace {
         constexpr gpr LOTTERY_WINNER = addr(0x800ED17A); // s16, boardWork[19]
         constexpr gpr LOTTERY_SEEDS = addr(0x800ED17C);  // s16[4], boardWork[20..23]
         constexpr gpr LOTTERY_WON = addr(0x800ED184);    // s16, boardWork[24]
+        // Luigi's Engine Room's door switches (ovl_55): the switch's robot asks 20 coins to turn the doors over. Its
+        // computer's answer (func_800F66D0) reads the switch, DOOR_SWITCH (0 the one at space 0x71, 1 at 0x6D), the
+        // doors' count, DOOR_COUNT (1 until they first turn over, its low bit 1 with the red doors shut), the Star's
+        // place (STAR_PLACES[STAR_PLACE]) and the steps left (STEPS_LEFT, a player's s8 every PLAYER_STEPS bytes).
+        // Paid, it takes the coins and sets DOOR_PAID (boardWork[1], its board's 0 before it); its View map leaves
+        // with DOORS_MAP set (its own data, 0 as it loads).
+        constexpr int32_t DOORS_LUIGI = 0x55;
+        constexpr gpr DOOR_SWITCH = addr(0x800ED154);    // s16, boardWork[0]
+        constexpr gpr DOOR_PAID = addr(0x800ED156);      // s16, boardWork[1]
+        constexpr gpr DOOR_COUNT = addr(0x800ED158);     // s16, boardWork[2]
+        constexpr gpr STAR_PLACE = addr(0x800ED5CA);     // s16, GwSystem's: the index in STAR_PLACES of the Star's
+        constexpr gpr STAR_PLACES = addr(0x800ED5CC);    // s16[], GwSystem's: the Star's places (numbered from 0)
+        constexpr gpr STEPS_LEFT = addr(0x800C62D3);     // s8, func_800415E8's
+        constexpr int PLAYER_STEPS = 0x44;
+        constexpr gpr DOORS_MAP = addr(0x800F7720);
+        // Yoshi's Tropical Island's Thwomps (ovl_4D): the Thwomp at the bridge picked (THWOMP_AT, 0 or 1) asks more than
+        // its toll (THWOMP_TOLLS[it]) to let the player by. Paid, it takes the coins, sets THWOMP_PAID and the toll to
+        // what was paid (49 for 50). Its See Map leaves with THWOMP_MAP set (its own data, 0 as it loads).
+        constexpr int32_t THWOMP_YOSHI = 0x4D;
+        constexpr gpr THWOMP_TOLLS = addr(0x800ED154);   // s16[2], GwCommon's boardWork[0..1]
+        constexpr gpr THWOMP_AT = addr(0x800ED158);      // s16, boardWork[2]
+        constexpr gpr THWOMP_PAID = addr(0x800ED15A);    // s16, boardWork[3]
+        constexpr gpr THWOMP_MAP = addr(0x800F7620);
+        // Its ? spaces' happening (ovl_4E): Bubba's trick, Toad and Bowser trading islands. It flips YOSHI_ISLAND, its
+        // backdrop the island Toad was on, and leaves with its own words.
+        constexpr int32_t HAPPENING_YOSHI = 0x4E;
         // Its party's opening (ovl_62_BoardIntro): the board's logo, Koopa's welcome and the dice blocks that pick the
         // turn order, which swap the players' GwPlayer entries (func_800F6660). It gives no coins (the party's setup
         // does) and leaves by omOvlReturnEx(1) to the board.
@@ -5897,11 +5923,23 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             minigame.outcome |= state;
             if ((int16_t)MEM_H(0, mp1::LOTTERY_WON) != 0) minigame.outcome |= 0x800;
         }
+        if (minigame.id == mp1::DOORS_LUIGI) {
+            if (MEM_W(0, mp1::DOORS_MAP) != 0) minigame.outcome |= 0x1000;
+            if ((int16_t)MEM_H(0, mp1::DOOR_PAID) == 1) minigame.outcome |= 0x800; // paid: the doors turn over
+        }
         if (minigame.id == mp1::WHOMP_DK) {
             if (MEM_W(0, mp1::WHOMP_MAP) != 0) minigame.outcome |= 0x1000;
             const int whomp = minigame.opponent & 3;
             if (whomp < 3 && ((int16_t)MEM_H(whomp * 2, mp1::WHOMP_PLACES) & 1) != ((minigame.opponent >> 4) & 1)) {
                 minigame.outcome |= 0x800; // paid: the Whomp's place turned
+            }
+        }
+        if (minigame.id == mp1::THWOMP_YOSHI) {
+            if (MEM_W(0, mp1::THWOMP_MAP) != 0) minigame.outcome |= 0x1000;
+            if ((int16_t)MEM_H(0, mp1::THWOMP_PAID) != 0) {
+                // Paid, with the Thwomp's toll now in the low byte.
+                const int thwomp = minigame.opponent & 1;
+                minigame.outcome |= 0x800 | ((int16_t)MEM_H(thwomp * 2, mp1::THWOMP_TOLLS) & 0xFF);
             }
         }
         set_flag(rdram, mp1::FEATURE_FLAGS, mp1::FLAG_BOWSER_CHANCE_TIME, false);
@@ -6073,6 +6111,26 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             MEM_H(0, mp1::LOTTERY_LEFT) = (int16_t)((state & 0x40) && left >= 1 && left <= 3 ? left : 0);
             MEM_H(0, mp1::LOTTERY_WINNER) = (int16_t)((state >> 4) & 3);
             MEM_H(0, mp1::LOTTERY_WON) = 0;
+        }
+        if (minigame.id == mp1::DOORS_LUIGI) {
+            // The switch (opponent's bit 0), the doors' count (bits 1 and 2), the Star's place (bits 4 to 7) and the
+            // steps left (bits 8 to 14), for its computer's answer; not paid yet.
+            MEM_H(0, mp1::DOOR_SWITCH) = (int16_t)(minigame.opponent & 1);
+            MEM_H(0, mp1::DOOR_COUNT) = (int16_t)((minigame.opponent >> 1) & 3);
+            MEM_H(0, mp1::DOOR_PAID) = 0;
+            MEM_H(0, mp1::STAR_PLACE) = 0;
+            MEM_H(0, mp1::STAR_PLACES) = (int16_t)((minigame.opponent >> 4) & 0xF);
+            MEM_B(minigame.player * mp1::PLAYER_STEPS, mp1::STEPS_LEFT) = (uint8_t)((minigame.opponent >> 8) & 0x7F);
+        }
+        if (minigame.id == mp1::THWOMP_YOSHI) {
+            // Its Thwomp (opponent's bit 0) and both tolls (bits 1 to 6, 7 to 12).
+            MEM_H(0, mp1::THWOMP_TOLLS) = (int16_t)((minigame.opponent >> 1) & 0x3F);
+            MEM_H(2, mp1::THWOMP_TOLLS) = (int16_t)((minigame.opponent >> 7) & 0x3F);
+            MEM_H(0, mp1::THWOMP_AT) = (int16_t)(minigame.opponent & 1);
+            MEM_H(0, mp1::THWOMP_PAID) = 0;
+        }
+        if (minigame.id == mp1::HAPPENING_YOSHI) {
+            MEM_H(0, mp1::YOSHI_ISLAND) = (int16_t)(minigame.opponent & 1); // Toad's island before the trick
         }
         MEM_H(0, mp1::OMOVLHISIDX) = 1;
         MEM_W(0, mp1::OMOVLHIS) = mp1::BOARD_FIRST + minigame.pot;
@@ -6640,19 +6698,24 @@ extern "C" void combined_mp2_opening(uint8_t* rdram, recomp_context* ctx) {
 // combined_mp1_scene(scene, player, changes, turns): scene MP1's overlay (mp1::CHANCE_TIME, BOWSER_SPACE, BOO, KOOPA,
 // BOWSER, KOOPA_START, BOWSER_DK, BOWSER_PEACH, BOWSER_YOSHI, BOWSER_WARIO, BOWSER_LUIGI, BOWSER_MAGMA, BOWSER_MARIO,
 // ROULETTE_COURSE, ROULETTE_FORK, HAPPENING_ES, BOWSER_ES, STAR_ES, BOARD_INTRO, PEACH_PLANT, PEACH_STEAL,
-// HAPPENING_MARIO, STAR, WHOMP_DK, LOTTERY_PEACH), player the one on the space, turns the turn << 8 | the party's
-// turns, with the start's passes << 16 (KOOPA_START's count; for a roulette, its fork, ROULETTE_AT; for Peach's
-// plants, the pot | its owner + 1 << 4; for Mario's castle's top and its happening, CASTLE_TOP before it; for STAR, the
-// player's chain | Toad's island << 8; for WHOMP_DK, the Whomp | its place << 4; for LOTTERY_PEACH, the lottery as MP3
-// keeps it, the seeds taken | Bowser's << 4 | 0x40 drawn).
+// HAPPENING_MARIO, STAR, WHOMP_DK, DOORS_LUIGI, THWOMP_YOSHI, HAPPENING_YOSHI, LOTTERY_PEACH), player the one on the
+// space, turns the turn << 8 | the party's turns, with the
+// start's passes << 16 (KOOPA_START's count; for a roulette, its fork, ROULETTE_AT; for Peach's plants, the pot | its
+// owner + 1 << 4; for Mario's castle's top and its happening, CASTLE_TOP before it; for STAR, the player's chain |
+// Toad's island << 8; for WHOMP_DK, the Whomp | its place << 4; for DOORS_LUIGI, the switch | the doors' count << 1 |
+// the Star's place << 4 | the steps left << 8; for THWOMP_YOSHI, the Thwomp | its tolls << 1 and << 7; for
+// HAPPENING_YOSHI, Toad's island, YOSHI_ISLAND; for LOTTERY_PEACH, the lottery as MP3 keeps it, the seeds taken |
+// Bowser's << 4 | 0x40 drawn).
 // 0 if
 // it was not played (no MP1, or not on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance
 // Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame (LOTTERY_PEACH's low byte: the
 // lottery as it left it, as it came in), 0x800 where a roulette's result
 // was not 0 (ROULETTE_WON), a pot was planted (PEACH_PLANT), Mario's castle's scene left Bowser at its top (CASTLE_TOP
-// after it), the Whomp was paid (its WHOMP_PLACES turned) or the seed taken was Bowser's (LOTTERY_WON), 0x1000 where
-// Toad, Eternal Star's keeper, Peach's planting
-// or the Whomp was asked for the map (STAR_MAP, STAR_ES_MAP, PEACH_MAP, WHOMP_MAP), 0x4000 where it played a song of its
+// after it), the Whomp was paid (its WHOMP_PLACES turned), the door switch was (DOOR_PAID) or a Thwomp (THWOMP_PAID,
+// with its toll now in the low byte), or the seed taken was Bowser's (LOTTERY_WON), 0x1000 where Toad, Eternal Star's
+// keeper, Peach's planting, the Whomp, the door switch or a Thwomp was asked for the map (STAR_MAP, STAR_ES_MAP,
+// PEACH_MAP, WHOMP_MAP, DOORS_MAP, THWOMP_MAP), 0x4000
+// where it played a song of its
 // own (mp3_music's held), and
 // 0x2000 with
 // the turn order the opening's dice picked (BOARD_INTRO: in bits 16 + 2n the MP3 player now n-th; mp1_goto_hook).
@@ -6673,6 +6736,8 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
         overlay == mp1::STAR ? "MP1's Star" :
         overlay == mp1::BOARD_INTRO ? "MP1's opening" : overlay == mp1::PEACH_PLANT ? "MP1's planting" :
         overlay == mp1::PEACH_STEAL ? "MP1's Piranha Plant" : overlay == mp1::WHOMP_DK ? "MP1's Whomp" :
+        overlay == mp1::DOORS_LUIGI ? "MP1's door switch" : overlay == mp1::THWOMP_YOSHI ? "MP1's Thwomp" :
+        overlay == mp1::HAPPENING_YOSHI ? "MP1's happening" :
         overlay == mp1::LOTTERY_PEACH ? "MP1's Flower Lottery" : nullptr;
     if (board < 0 || name == nullptr) {
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X: not on an MP1 board (%d)\n", seconds(), overlay, board);

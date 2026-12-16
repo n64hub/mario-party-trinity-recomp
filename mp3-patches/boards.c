@@ -5361,10 +5361,39 @@ static s32 yti_pay_cpu(s32 t) {
     return pay < coins ? pay : coins;
 }
 
-// A Thwomp's fork (passed): its free path, or with more coins than its toll, its bridge, paid for. MP1 has the player
-// pick how much (more than the toll, 50 at most), and the toll is that from then on; MP3 has no such picker, so the
-// least is paid, the toll one more each crossing (MP1's 50 its most). A computer player picks its way and its amount as
-// MP1's do (yti_thwomp_cpu, yti_pay_cpu).
+// MP1's own scene for a Thwomp's toll (combined_mp1_play_passes, the Thwomp | its tolls << 1 and << 7, MP1's
+// boardWork[2], [0] and [1]): close up on the Thwomp, who asks more than its toll, has the player pick how much (50 at
+// most; a computer player's MP1's own) and takes it (MP1's 0x4D, which its board plays with the bridge picked and the
+// coins for it). Its See Map shows MP3's map and it asks again, as MP1's.
+#define MP1_SCENE_THWOMP_YOSHI 0x4D
+#define MP1_THWOMP_PAID 0x800 // combined_mp1_scene's: the Thwomp was paid, its toll now in the low byte
+#define MP1_THWOMP_MAP 0x1000 // and: it was asked for the map
+// And its ? spaces' happening (MP1's 0x4E, YOSHI_ISLAND its island before it): Bubba's trick, Toad and Bowser trading
+// islands, told in MP1's own words before the island Toad leaves.
+#define MP1_SCENE_HAPPENING_YOSHI 0x4E
+
+static s32 yti_asking; // the Thwomp whose scene is playing, for yti_scene_over
+
+// That scene for Thwomp t: combined_mp1_play_passes's value, 0 if it was not played (no MP1).
+static s32 yti_thwomp_scene(s32 t) {
+    s32 played;
+
+    yti_asking = t;
+    while (1) {
+        played = combined_mp1_play_passes(MP1_SCENE_THWOMP_YOSHI, GwSystem.current_player_index,
+                                          t | YTI_TOLL(0) << 1 | YTI_TOLL(1) << 7);
+        if (!(played & MP1_THWOMP_MAP)) {
+            return played;
+        }
+        scene_map();
+    }
+}
+
+// A Thwomp's fork (passed): its free path, or with more coins than its toll, its bridge, paid for. The asking is MP1's
+// own scene where MP1 is there (yti_thwomp_scene), the toll then what was paid. Else it is the Thwomp's window on the
+// board: MP1 has the player pick how much (more than the toll, 50 at most), and the toll is that from then on; MP3 has
+// no such picker, so the least is paid, the toll one more each crossing (MP1's 50 its most). A computer player picks
+// its way as MP1's do (yti_thwomp_cpu), and on the board its amount (yti_pay_cpu).
 static void YtiThwomp(void) {
     s32 cur = GwSystem.current_player_index;
     GW_PLAYER* me = &GwPlayer[cur];
@@ -5372,6 +5401,7 @@ static void YtiThwomp(void) {
     s32 t = space == yti_fork[1];
     s32 pay;
     s32 ret;
+    s32 played;
 
     if ((!t && space != yti_fork[0]) || cur >= 4) {
         return;
@@ -5392,10 +5422,22 @@ static void YtiThwomp(void) {
         yti_paths[t][1]) {
         return;
     }
+    dk_turn_to(yti_thwomp_at[t]);
+    if ((played = yti_thwomp_scene(t)) != 0) {
+        combined_board_trace(28, space, played, me->coin);
+        if (played & MP1_THWOMP_PAID) {
+            pay = played & 0xFF;
+            GwSystem.boardData.bytes[12 + t] = pay < YTI_TOLL_MAX ? pay : YTI_TOLL_MAX - 1;
+            MBMoveNextMasuSet(-1, yti_paths[t][1], 0); // the Thwomp up already (yti_scene_over)
+        } else {
+            MBMoveNextMasuSet(-1, yti_paths[t][0], 0);
+        }
+        dk_turn_back();
+        return;
+    }
     if (me->stat & 1) {
         pay = yti_pay_cpu(t);
     }
-    dk_turn_to(yti_thwomp_at[t]);
     while (1) {
         yti_window(pay == YTI_TOLL_MAX ? 0x1B7 : 0x1AF, pay);
         ret = MB1Ev_YesNoChoiceGet((DecisionTreeNonLeafNode*)2, 0);
@@ -5465,8 +5507,48 @@ static void yti_face(Object* o, s16 space) {
     face_to(o, wl_space(space));
 }
 
-// The swap (every ? space's, landed on): Toad and Bowser fly over the sea to each other's stand, and the star moves to
-// Toad's island. MP1 has a Cheep Cheep carry Toad; here they leap. Toad is the star's guide MP3 puts at its stand
+// Toad and Bowser traded (the star from island from): the star's place on Toad's island now, and the two at each
+// other's stand if snap (else there already), facing its place.
+static void yti_swap(s32 from, s32 snap) {
+    Object* toad = D_8011FA70_ChillyWaters;
+
+    GwSystem.boardData.bytes[14] ^= 1;
+    MBMasuTypeSet(yti_place[from], 0);
+    yti_star_set();
+    MB1Ev_StarMasuInit();
+    func_800EBDAC_shared_board(); // the spaces drawn by their types again: the star's where it is now
+    if (toad != NULL) {
+        if (snap) {
+            HuVecCopy3F(&toad->coords, wl_space(yti_stand[from ^ 1]));
+        }
+        yti_face(toad, yti_place[from ^ 1]);
+    }
+    if (yti_bowser != NULL) {
+        if (snap) {
+            HuVecCopy3F(&yti_bowser->coords, wl_space(yti_stand[from]));
+        }
+        yti_face(yti_bowser, yti_place[from]);
+    }
+}
+
+// MP1's scene over (chance_time.c's guest_scene_play), before the board opens again: as MP1's board comes back, a
+// Thwomp paid is up over its bridge, and after the trick Toad and Bowser are on each other's island.
+void yti_scene_over(s32 scene, s32 played) {
+    if (scene == MP1_SCENE_HAPPENING_YOSHI) {
+        yti_swap(YTI_STAR, 1);
+        return;
+    }
+    if (scene == MP1_SCENE_THWOMP_YOSHI && (played & MP1_THWOMP_PAID)) {
+        yti_thwomp_to[yti_asking] = 60.0f;
+        if (yti_thwomp[yti_asking] != NULL) {
+            yti_thwomp[yti_asking]->coords.y = wl_space(yti_thwomp_at[yti_asking])->y + 60.0f;
+        }
+    }
+}
+
+// The swap (every ? space's, landed on): Toad and Bowser trade islands, and the star moves to Toad's island. It is
+// MP1's own scene where MP1 is there (its 0x4E, yti_scene_over making the trade). Else they fly over the sea to each
+// other's stand: MP1 has a Cheep Cheep carry Toad; here they leap. Toad is the star's guide MP3 puts at its stand
 // (MB1_StarGuideCreate's, its first in D_8011FA70).
 static void yti_happening(void) {
     s32 from = YTI_STAR;
@@ -5478,6 +5560,10 @@ static void yti_happening(void) {
     s32 k;
 
     combined_board_trace(29, MBMasuCurGet(), from, toad != NULL);
+    if (combined_mp1_play_passes(MP1_SCENE_HAPPENING_YOSHI, GwSystem.current_player_index, from) != 0) {
+        combined_board_trace(29, MBMasuCurGet(), YTI_STAR, GwSystem.current_star_spawn);
+        return;
+    }
     wl_fade_out();
     if (toad != NULL) {
         MBCameraFocusModeSet(4);
@@ -5513,17 +5599,7 @@ static void yti_happening(void) {
         HuPrcVSleep();
     }
     HuAudFXPlay(0xAC);
-    GwSystem.boardData.bytes[14] ^= 1;
-    MBMasuTypeSet(yti_place[from], 0);
-    yti_star_set();
-    MB1Ev_StarMasuInit();
-    func_800EBDAC_shared_board(); // the spaces drawn by their types again: the star's where it is now
-    if (toad != NULL) {
-        yti_face(toad, yti_place[from ^ 1]);
-    }
-    if (yti_bowser != NULL) {
-        yti_face(yti_bowser, yti_place[from]);
-    }
+    yti_swap(from, 0);
     HuPrcSleep(20);
     wl_say(-1, 0x1C3);
     wl_fade_out();
@@ -6854,13 +6930,47 @@ static s32 luigi_switch_cpu(s16 space) {
     return mp1_roll() < luigi_switch_chance[t][k] ? 0 : 1;
 }
 
+// MP1's own scene for a door switch (combined_mp1_play_passes; MP1's 0x55, which its board plays with 20 coins): close up
+// on the switch's robot beside the player, who asks 20 coins to move the doors and takes them. Played in MP1 with the
+// switch (boardWork[0]: 0 the one at 0x71), the doors' count (boardWork[2], 1 until they first turn over, its low bit 1
+// with the red doors shut), the Star's place and the steps left, which its computer's answer reads (luigi_switch_cpu's
+// tables are that answer's). Its See Map shows MP3's map and it asks again, as MP1's.
+#define MP1_SCENE_DOORS_LUIGI 0x55
+#define MP1_DOORS_PAID 0x800 // combined_mp1_scene's: the switch was paid (MP1's boardWork[1] set)
+#define MP1_DOORS_MAP 0x1000 // and: it was asked for the map
+
+// That scene at space: combined_mp1_play_passes's value, 0 if it was not played (no MP1).
+static s32 luigi_switch_scene(s16 space) {
+    s32 cur = GwSystem.current_player_index;
+    s32 count = !(GwSystem.boardData.bytes[16] & LUIGI_TURNED) ? 1 : LUIGI_DOORS ? 2 : 3;
+    s32 left = steps_left();
+    s32 played;
+
+    if (left < 0) {
+        left = 0;
+    } else if (left > 0x7F) {
+        left = 0x7F;
+    }
+    while (1) {
+        played = combined_mp1_play_passes(MP1_SCENE_DOORS_LUIGI, cur,
+                                          (space != 0x71) | count << 1 | ((mp1_star() - 1) & 0xF) << 4 | left << 8);
+        if (!(played & MP1_DOORS_MAP)) {
+            return played;
+        }
+        scene_map();
+    }
+}
+
 // A door switch (passed; spaces 0x71 and 0x6D, facing the switch at 0x57 or 0x54): 20 coins to turn the doors over.
-// MP1's "See Map" answer shows the map and asks again; a computer player answers as MP1's do (luigi_switch_cpu).
+// With 20 coins the asking is MP1's own scene where MP1 is there (luigi_switch_scene), else the switch's window on the
+// board, whose "See Map" answer shows the map and asks again, and a computer player answers as MP1's do
+// (luigi_switch_cpu). Without them, MP1's board says so on the board, as here.
 static void LuigiDoorSwitch(void) {
     s32 cur = GwSystem.current_player_index;
     GW_PLAYER* me = &GwPlayer[cur];
     s16 space = MBMasuCurGet();
     s32 answer = -1;
+    s32 played;
 
     if (cur >= 4) {
         return;
@@ -6869,6 +6979,8 @@ static void LuigiDoorSwitch(void) {
     if (me->coin < 20) {
         mp1_sound(0xDA);
         wl_say(-1, 0x1D8);
+    } else if ((played = luigi_switch_scene(space)) != 0) {
+        answer = played & MP1_DOORS_PAID ? 0 : 1;
     } else {
         answer = wl_ask(-1, 0x1D5, me->stat & 1 ? luigi_switch_cpu(space) : 0);
         if (answer != 0) {
