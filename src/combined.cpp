@@ -448,6 +448,22 @@ namespace {
         // Its ? spaces' happening (ovl_4E): Bubba's trick, Toad and Bowser trading islands. It flips YOSHI_ISLAND, its
         // backdrop the island Toad was on, and leaves with its own words.
         constexpr int32_t HAPPENING_YOSHI = 0x4E;
+        // Wario's Battle Canyon's: the party's first cannon firing (ovl_50), Wario's orders as the player climbs into
+        // cannon CANNON_AT, whose body is model 0xF where CANNON_MODEL is 1, 0xE where 0; its ? spaces' swap (ovl_51), the
+        // barrels turning from the targets CANNON_TARGETS was (it flips it); and its Fly Guy (ovl_52), who for 10 coins
+        // takes the player to Bowser's plateau or brings another player, by the Star's place and the steps left for its
+        // computer's choice, and only one on path 3 (CHAIN). It takes the coins and leaves its choice in FLY_GUY_TO (-1
+        // nothing, 4 the ride, else the player brought); its See Map leaves with FLY_GUY_MAP set to the menu it was asked
+        // from (1, 2), and its event 2 asks from the second.
+        constexpr int32_t CANNON_WARIO = 0x50;
+        constexpr int32_t SWAP_WARIO = 0x51;
+        constexpr int32_t FLY_GUY_WARIO = 0x52;
+        constexpr gpr CANNON_MODEL = addr(0x800ED154);   // s16, boardWork[0]
+        constexpr gpr FLY_GUY_TO = addr(0x800ED156);     // s16, boardWork[1]
+        constexpr gpr CANNON_AT = addr(0x800ED158);      // s16, boardWork[2]
+        constexpr gpr CANNON_TARGETS = addr(0x800ED172); // s16, boardWork[15]
+        constexpr gpr FLY_GUY_MAP = addr(0x800F807C);
+        constexpr int16_t FLY_GUY_PATH = 3;
         // Its party's opening (ovl_62_BoardIntro): the board's logo, Koopa's welcome and the dice blocks that pick the
         // turn order, which swap the players' GwPlayer entries (func_800F6660). It gives no coins (the party's setup
         // does) and leaves by omOvlReturnEx(1) to the board.
@@ -5917,6 +5933,15 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
                 minigame.outcome |= 0x800; // paid: the Whomp's place turned
             }
         }
+        if (minigame.id == mp1::FLY_GUY_WARIO) {
+            const int32_t map = (int32_t)MEM_W(0, mp1::FLY_GUY_MAP);
+            const int to = (int16_t)MEM_H(0, mp1::FLY_GUY_TO);
+            if (map != 0) {
+                minigame.outcome |= 0x1000 | (map & 0xFF); // the menu it was asked from
+            } else if (to >= 0 && to <= 4) {
+                minigame.outcome |= 0x800 | (to + 1); // paid: the player brought + 1, or 5 the ride
+            }
+        }
         if (minigame.id == mp1::THWOMP_YOSHI) {
             if (MEM_W(0, mp1::THWOMP_MAP) != 0) minigame.outcome |= 0x1000;
             if ((int16_t)MEM_H(0, mp1::THWOMP_PAID) != 0) {
@@ -6101,6 +6126,28 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         if (minigame.id == mp1::HAPPENING_YOSHI) {
             MEM_H(0, mp1::YOSHI_ISLAND) = (int16_t)(minigame.opponent & 1); // Toad's island before the trick
         }
+        if (minigame.id == mp1::CANNON_WARIO) {
+            // The cannon (opponent's bits 0 and 1; the even ones' body is model 0xF) and the targets (bit 2).
+            MEM_H(0, mp1::CANNON_AT) = (int16_t)(minigame.opponent & 3);
+            MEM_H(0, mp1::CANNON_MODEL) = (int16_t)((minigame.opponent & 1) ? 0 : 1);
+            MEM_H(0, mp1::CANNON_TARGETS) = (int16_t)((minigame.opponent >> 2) & 1);
+        }
+        if (minigame.id == mp1::SWAP_WARIO) {
+            MEM_H(0, mp1::CANNON_TARGETS) = (int16_t)(minigame.opponent & 1); // the targets before the swap
+        }
+        if (minigame.id == mp1::FLY_GUY_WARIO) {
+            // The targets (opponent's bit 0), the Star's place (bits 1 to 4), the steps left (bits 5 to 7), each player
+            // on path 3 or not (bits 8 to 11), for its computer's choice; nothing chosen yet.
+            MEM_H(0, mp1::CANNON_TARGETS) = (int16_t)(minigame.opponent & 1);
+            MEM_H(0, mp1::STAR_PLACE) = 0;
+            MEM_H(0, mp1::STAR_PLACES) = (int16_t)((minigame.opponent >> 1) & 0xF);
+            MEM_B(minigame.player * mp1::PLAYER_STEPS, mp1::STEPS_LEFT) = (uint8_t)((minigame.opponent >> 5) & 7);
+            for (int i = 0; i < 4; i++) {
+                MEM_H(mp1::CHAIN, mp1::PLAYERS + i * mp1::PLAYER_SIZE) =
+                    (minigame.opponent >> (8 + i)) & 1 ? mp1::FLY_GUY_PATH : 0;
+            }
+            MEM_H(0, mp1::FLY_GUY_TO) = -1;
+        }
         MEM_H(0, mp1::OMOVLHISIDX) = 1;
         MEM_W(0, mp1::OMOVLHIS) = mp1::BOARD_FIRST + minigame.pot;
         MEM_H(4, mp1::OMOVLHIS) = 0;
@@ -6120,7 +6167,8 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             mp3_music::start();
         }
         *overlay = minigame.id;
-        *event = 0;
+        // The Fly Guy asked again after his second menu's map, at that menu (its event 2), as MP1's board asks him.
+        *event = minigame.id == mp1::FLY_GUY_WARIO && (minigame.opponent & 0x1000) ? 2 : 0;
         *stat = mp1::SCENE_STAT;
         fprintf(stderr, "[combined] %.3f s: MP1 resumed %.1f ms after MP3 asked, for its scene 0x%02X, board %d, turn %d"
             " of %d, MP1's song %d\n", seconds(), resumed_ms, minigame.id, minigame.pot, minigame.stake >> 8,
@@ -6667,20 +6715,24 @@ extern "C" void combined_mp2_opening(uint8_t* rdram, recomp_context* ctx) {
 // combined_mp1_scene(scene, player, changes, turns): scene MP1's overlay (mp1::CHANCE_TIME, BOWSER_SPACE, BOO, KOOPA,
 // BOWSER, KOOPA_START, BOWSER_DK, BOWSER_PEACH, BOWSER_YOSHI, BOWSER_WARIO, BOWSER_LUIGI, BOWSER_MAGMA, BOWSER_MARIO,
 // ROULETTE_COURSE, ROULETTE_FORK, HAPPENING_ES, BOWSER_ES, STAR_ES, BOARD_INTRO, PEACH_PLANT, PEACH_STEAL,
-// HAPPENING_MARIO, STAR, WHOMP_DK, DOORS_LUIGI, THWOMP_YOSHI, HAPPENING_YOSHI), player the one on the space, turns the
+// HAPPENING_MARIO, STAR, WHOMP_DK, DOORS_LUIGI, THWOMP_YOSHI, HAPPENING_YOSHI, CANNON_WARIO, SWAP_WARIO,
+// FLY_GUY_WARIO), player the one on the space, turns the
 // turn << 8 | the party's turns, with the
 // start's passes << 16 (KOOPA_START's count; for a roulette, its fork, ROULETTE_AT; for Peach's plants, the pot | its
 // owner + 1 << 4; for Mario's castle's top and its happening, CASTLE_TOP before it; for STAR, the player's chain |
 // Toad's island << 8; for WHOMP_DK, the Whomp | its place << 4; for DOORS_LUIGI, the switch | the doors' count << 1 |
 // the Star's place << 4 | the steps left << 8; for THWOMP_YOSHI, the Thwomp | its tolls << 1 and << 7; for
-// HAPPENING_YOSHI, Toad's island, YOSHI_ISLAND).
+// HAPPENING_YOSHI, Toad's island, YOSHI_ISLAND; for CANNON_WARIO, the cannon | the targets << 2; for SWAP_WARIO, the
+// targets before it; for FLY_GUY_WARIO, the targets | the Star's place << 1 | the steps left << 5 | each player on path
+// 3 << 8 | 1 << 12 for its second menu).
 // 0 if
 // it was not played (no MP1, or not on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance
 // Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame, 0x800 where a roulette's result
 // was not 0 (ROULETTE_WON), a pot was planted (PEACH_PLANT), Mario's castle's scene left Bowser at its top (CASTLE_TOP
 // after it), the Whomp was paid (its WHOMP_PLACES turned), the door switch was (DOOR_PAID) or a Thwomp (THWOMP_PAID,
-// with its toll now in the low byte), 0x1000 where Toad, Eternal Star's keeper, Peach's planting, the Whomp, the door
-// switch or a Thwomp was asked for the map (STAR_MAP, STAR_ES_MAP, PEACH_MAP, WHOMP_MAP, DOORS_MAP, THWOMP_MAP), 0x4000
+// with its toll now in the low byte) or the Fly Guy (FLY_GUY_TO + 1 in the low byte, 5 the ride), 0x1000 where Toad, Eternal Star's keeper, Peach's planting, the Whomp, the door
+// switch, a Thwomp or the Fly Guy was asked for the map (STAR_MAP, STAR_ES_MAP, PEACH_MAP, WHOMP_MAP, DOORS_MAP,
+// THWOMP_MAP, FLY_GUY_MAP, its menu in the low byte), 0x4000
 // where it played a song of its
 // own (mp3_music's held), and
 // 0x2000 with
@@ -6703,7 +6755,8 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
         overlay == mp1::BOARD_INTRO ? "MP1's opening" : overlay == mp1::PEACH_PLANT ? "MP1's planting" :
         overlay == mp1::PEACH_STEAL ? "MP1's Piranha Plant" : overlay == mp1::WHOMP_DK ? "MP1's Whomp" :
         overlay == mp1::DOORS_LUIGI ? "MP1's door switch" : overlay == mp1::THWOMP_YOSHI ? "MP1's Thwomp" :
-        overlay == mp1::HAPPENING_YOSHI ? "MP1's happening" : nullptr;
+        overlay == mp1::HAPPENING_YOSHI || overlay == mp1::SWAP_WARIO ? "MP1's happening" :
+        overlay == mp1::CANNON_WARIO ? "MP1's cannon" : overlay == mp1::FLY_GUY_WARIO ? "MP1's Fly Guy" : nullptr;
     if (board < 0 || name == nullptr) {
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X: not on an MP1 board (%d)\n", seconds(), overlay, board);
         return;

@@ -461,7 +461,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   (0x65), passed at a Boo place: his offer to steal coins from a rival or, for 50 coins, a Star; and the Event Block's
   Koopa (0x60), Boo (0x65 too) and Bowser (0x45); DK's Jungle Adventure's Whomp (0x47); Luigi's Engine Room's door switch
   (0x55); Peach's Birthday Cake's planting (0x4A) and its Piranha Plant robbing
-  (0x4C); Yoshi's Tropical Island's Thwomp (0x4D) and its happening (0x4E), below. It returns 0 where it wasn't played
+  (0x4C); Yoshi's Tropical Island's Thwomp (0x4D) and its happening (0x4E); Wario's Battle Canyon's first cannon
+  firing (0x50), its swap (0x51) and its Fly Guy (0x52), below. It returns 0 where it wasn't played
   (MP1 not there), else 0x100, with 0x200 where the
   Bowser space went on to Chance Time, and 0x400 with MP1's minigame number where it went to his minigame. Traced:
   27 a ! or Bowser space (the space, the player, its MP1 kind << 12 and what it returned), 46 a Boo place (the space,
@@ -681,14 +682,20 @@ as on Western Land.
 ### Wario's Battle Canyon
 
 Its own events, as in MP1, with MP1's text. Five plateaus, four with a cannon between them and the next, and Bowser's
-in the middle. Its Chance Time and Bowser spaces, its Boo, its Koopa at the start (passing space 88) and the fare
-Bowser takes at his cannon are MP1's own, played in MP1 (above).
+in the middle. Its Chance Time and Bowser spaces, its Boo, its Koopa at the start (passing space 88), the fare
+Bowser takes at his cannon, the party's first cannon firing, the swap and the Fly Guy are MP1's own, played in MP1
+(above), the board's MP3 version left for where MP1 can't play. Each flight from plateau to plateau is the board's:
+the player rises out of the cannon (or with the Fly Guy), and the camera glides with them to the plateau they are
+fired to, easing from the event's close-up to the board's zoom (`wbc_fly`, `wbc_glide`), as MP1's camera follows
+the flight, with no fade.
 
 - **Cannons** (`WbcCannon`): four, at spaces 101, 90, 107 and 103. Passing one, the player jumps in and is fired to
   another plateau: the cannon's target, one of two sets the ? spaces swap between. The player picks the landing space
   on that plateau with A as a marker hops over its spaces (`wbc_target`; a computer player after half a second), from
   its blue, red and ? spaces off the paths back to the cannons, as MP1 picks them (trace 28: the plateau, the space).
-  The first firing of a party says MP1's first orders, the later ones its short ones. The target is set at the
+  The first firing of a party is MP1's own scene where MP1 is there (0x50: Wario's first orders as the player climbs
+  in, played with the cannon, its body's model and the targets), the board opening on the player in the barrel
+  (`wbc_scene_over`) to fire them; else MP3 says those orders. The later ones say MP1's short ones on the board. The target is set at the
   board's walking zoom (MP1's board has the one), and the camera eases from the plateau onto the player as they land,
   with no fade.
 - **Bowser's cannon** (`WbcBowser`): at 94, on Bowser's plateau, Bowser first takes his fare, his visit (MP1's scene 0x53:
@@ -698,13 +705,19 @@ Bowser takes at his cannon are MP1's own, played in MP1 (above).
   they set the target, as MP1's board does; the steps left show again over them once they land.
   Where MP1 isn't there to play the scene, MP3 says his line and fires the player itself.
 - **The Fly Guy** (`WbcFlyGuy`): passing 89, a player with 10 coins can pay him to fly them to Bowser's plateau, or to
-  bring another player to their space (trace 35: the player, the choice). MP3's window can't grey a choice out, so
+  bring another player to their space (trace 35: the player, the choice). It is MP1's own scene where MP1 is there
+  (0x52, `wbc_fly_guy_scene`), played with the targets, the Star's place, the steps left and who is on path 3; it
+  takes the coins and its computer chooses. Its See Map shows MP3's map and it asks again at the menu it was asked
+  from (its event 2 for the second). After the ride the board opens on Bowser's plateau, where the player sets the
+  target and the Fly Guy brings them down; a player brought is at the space before (`wbc_scene_over`). Where MP1
+  isn't there, MP3's window asks: it can't grey a choice out, so
   without 10 coins the paid ones are left out of the list. A computer player chooses as MP1's (`wbc_fly_guy_cpu`):
   the ride only with the star at its place 7, a rival brought (one of the place it aims at, on path 3) only with the
   star at its place 2 or 4, or 1 once the targets are swapped, by its coins, its place and its steps left; else nothing.
-- **The target swap** (`wbc_happening`): on a ? space, the four cannons turn to their other targets (trace 29). MP1
-  shows it in a scene of its own (overlay 0x51: one cannon close up, then another); here the camera goes to each cannon
-  in turn and it turns there, over 30 frames, MP1's orders (0x1C4, 0x1C5) said at the first two.
+- **The target swap** (`wbc_happening`): on a ? space, the four cannons turn to their other targets (trace 29). It
+  is MP1's own scene where MP1 is there (0x51: one cannon close up, then another, played with the targets before it),
+  the board opening with every barrel turned (`wbc_scene_over`); else the camera goes to each cannon in turn and it
+  turns there, over 30 frames, MP1's orders (0x1C4, 0x1C5) said at the first two.
   Byte 16 keeps which set they aim at (bit 0) and whether a cannon has fired yet (bit 1).
 
 ### Space Land
@@ -1048,7 +1061,8 @@ writing 11 (MP3's Boo Bell) into their first item slot once the board is up (`Gw
 its items at 0x18). A plan waits for
 MP1's scene by its overlay at 0x800F09F4 (0x44 Toad's Star, 0x01 Chance Time, 0x46 the Bowser space, 0x65 Boo, 0x60 Koopa, 0x45 Bowser,
 0x5F Koopa at the start, 0x48, 0x49, 0x4F, 0x53, 0x54, 0x5B and 0x57 Bowser's visits on DK's, Peach's, Yoshi's, Wario's, Luigi's,
-Magma Mountain's and Mario's boards, 0x59 and 0x5A Magma Mountain's roulettes, 0x62 the party's opening; MP2's opening is 0x55 and its Chance Time 0x34, at MP2's 0x800FA63C);
+Magma Mountain's and Mario's boards, 0x59 and 0x5A Magma Mountain's roulettes, 0x50, 0x51 and 0x52 Wario's first
+firing, swap and Fly Guy, 0x62 the party's opening; MP2's opening is 0x55 and its Chance Time 0x34, at MP2's 0x800FA63C);
 Bowser's minigame stops at its explanation (0x6F) for Start twice, and MP1's Chance Time blocks, as MP2's, are hit by
 walking under them. On an MP1 board the party's setup asks MP1's options after Bonus: the plan steps down to OK and
 presses A (`docs/menus.md`). The setup's mode, the low half of the word at 0x8011A880, is 7 while Bonus asks and 0 once

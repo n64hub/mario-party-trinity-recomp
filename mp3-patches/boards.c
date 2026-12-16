@@ -6021,9 +6021,10 @@ static void peach_setup(GuestBoard* g) {
 // path's end that fires whoever passes it to another plateau, where the player sets the target, a space there, and
 // walks on from it; Bowser's plateau, whose cannon at its path's end fires to one of the four at random; the Fly Guy,
 // who for 10 coins carries the player to Bowser's plateau or brings another player here; and the swap (its ? spaces),
-// every cannon turning to another plateau. MP1's as MP3 code on MP3's rules, their text MP1's own. Its Koopa (a coin
-// bonus at the start) and Bowser's visit (his fare at his cannon) are hooks, not yet MP1's scenes as DK's are; its Boo and
-// its Chance Time and Bowser spaces are MP1's own (Bowser's fare's hook is trace 30).
+// every cannon turning to another plateau. MP1's as MP3 code on MP3's rules, their text MP1's own. The party's first
+// cannon firing, the swap and the Fly Guy are MP1's own scenes where MP1 is there (its 0x50, 0x51 and 0x52), as are
+// Bowser's visit (0x53), its Boo and its Chance Time and Bowser spaces; the flights between plateaus are the board's,
+// the camera gliding after the player as MP1's does.
 #define WARIO_CANYON 6 // its boards[] number (src/boards.cpp)
 // bit 0, the cannons' targets (MP1's GwCommon 0x72: 0 as at the start, 1 swapped); bit 1, a cannon fired this party
 // (MP1's flag 0x4F, its first firing's longer order). Cleared at the party's start with the rest of boardData.
@@ -6042,6 +6043,14 @@ static void peach_setup(GuestBoard* g) {
 #define WBC_BOWSER_HOLD 20 // Bowser's plateau held, the player gone, as the board opens after his visit
 #define WBC_FLIGHT_PAN 45 // the camera from his plateau to the one the player is shot to
 #define WBC_LAND_PAN 15 // the camera from the plateau's middle onto the player landed
+// MP1's own scenes (combined_mp1_play_passes; wbc_scene_over as each ends, before the board opens again): the party's
+// first firing (the cannon | the targets << 2), the swap (the targets before it) and the Fly Guy (wbc_fly_guy_scene).
+#define MP1_SCENE_CANNON_WARIO 0x50
+#define MP1_SCENE_SWAP_WARIO 0x51
+#define MP1_SCENE_FLY_GUY_WARIO 0x52
+#define MP1_FLY_GUY_PAID 0x800 // combined_mp1_scene's: the Fly Guy was paid, the low byte the player brought + 1
+#define MP1_FLY_GUY_RIDE 5     // or this, the ride to Bowser's plateau
+#define MP1_FLY_GUY_MAP 0x1000 // and: he was asked for the map, the low byte the menu (2 the second)
 
 extern u16 D_800C9520_main[]; // each pad's buttons pressed this frame
 
@@ -6058,6 +6067,7 @@ static Object* wbc_barrel[4];
 static Object* wbc_fly_guy;
 static Vec wbc_fly_guy_home;
 static Vec wbc_from;
+static s32 wbc_cannon_now; // the cannon whose scene is playing, for wbc_scene_over
 
 static s32 wbc_on_path(s16 space, s32 path) {
     s32 i;
@@ -6151,15 +6161,22 @@ static void wbc_shot(void) {
     mp1_sound(0xC6);
 }
 
-// The current player's flight to a plateau: up from where they are (a barrel, or Bowser's cannon) with carrier (the
-// Fly Guy, or NULL) above them, then the cut to the plateau under a fade, and down onto it (wbc_land).
 static void wbc_land(s32 plateau, Object* carrier);
 
-// The camera eased from one place to another over some frames (focus mode 2): setting its place once is a cut.
-static void wbc_pan(Vec* from, Vec* to, s32 frames) {
+// The camera eased from one place to another over some frames (focus mode 2): setting its place once is a cut. Its
+// zoom eases to the board's with it (from an event's close-up, dk_turn_to's), and rider (the player flying, or NULL)
+// keeps its place over the camera's, so it goes along.
+static void wbc_glide(Vec* from, Vec* to, s32 frames, Object* rider, Object* carrier) {
+    f32 zoom = MBCameraZoomGet();
+    Vec over;
     Vec at;
     s32 k;
 
+    if (rider != NULL) {
+        over.x = rider->coords.x - from->x;
+        over.y = rider->coords.y - from->y;
+        over.z = rider->coords.z - from->z;
+    }
     MBCameraFocusModeSet(2);
     for (k = 1; k <= frames; k++) {
         f32 t = (f32)k / frames;
@@ -6169,11 +6186,28 @@ static void wbc_pan(Vec* from, Vec* to, s32 frames) {
         at.y = from->y + (to->y - from->y) * t;
         at.z = from->z + (to->z - from->z) * t;
         MBCameraFocusStaticPosSet(&at);
+        MBCameraZoomSet(zoom + (WBC_ZOOM - zoom) * t);
+        if (rider != NULL) {
+            rider->coords.x = at.x + over.x;
+            rider->coords.y = at.y + over.y;
+            rider->coords.z = at.z + over.z;
+            if (carrier != NULL) {
+                HuVecCopy3F(&carrier->coords, &rider->coords);
+                carrier->coords.y += 25.0f;
+            }
+        }
         HuPrcVSleep();
     }
 }
 
-static void wbc_fly(s32 plateau, Object* carrier) {
+static void wbc_pan(Vec* from, Vec* to, s32 frames) {
+    wbc_glide(from, to, frames, NULL, NULL);
+}
+
+// The current player's flight to a plateau: up from where they are (a barrel, or a stand) with carrier (the Fly Guy,
+// or NULL) above them, the camera gliding from look (where the event had it) to the plateau's middle with them, as
+// MP1's camera follows the flight, at the board's zoom (no fade: MP1's has none); then down onto it (wbc_land).
+static void wbc_fly(s32 plateau, Object* carrier, Vec* look) {
     s32 cur = GwSystem.current_player_index;
     Object* o = GwPlayer[cur].player_obj;
     s32 k;
@@ -6188,17 +6222,11 @@ static void wbc_fly(s32 plateau, Object* carrier) {
         }
         HuPrcVSleep();
     }
-    wl_fade_out();
+    wbc_glide(look, wl_space(wbc_plateau_mid[plateau]), WBC_FLIGHT_PAN, o, carrier);
     wl_player_shown(cur, 0);
     if (carrier != NULL) {
         MBModelDispOff(carrier);
     }
-    MBCameraFocusModeSet(4);
-    MBCameraFocusVecSet(wl_space(wbc_plateau_mid[plateau]));
-    MBCameraPos3DSet(wl_space(wbc_plateau_mid[plateau]));
-    MBCameraZoomSet(WBC_ZOOM); // not the event's close-up (dk_turn_to's) the climb in had
-    HuPrcSleep(5);
-    wl_fade_in();
     wbc_land(plateau, carrier);
 }
 
@@ -6250,7 +6278,9 @@ static void wbc_land(s32 plateau, Object* carrier) {
 }
 
 // A cannon (its path's end, or space 101, passed): the player climbs in and is fired to its plateau, where they set
-// the target. The party's first firing has MP1's longer order (its 0x1CC, which MP1's first firing shows).
+// the target. The party's first firing is MP1's own scene where MP1 is there (its 0x50: Wario's longer order, 0x1CC,
+// and the climb in; wbc_scene_over leaves the player in the barrel), as MP1's board plays it; else that order is said
+// on the board. Later ones are the board's, with its shorter 0x1CE.
 static void WbcCannon(void) {
     s32 cur = GwSystem.current_player_index;
     Object* o = GwPlayer[cur].player_obj;
@@ -6264,22 +6294,26 @@ static void WbcCannon(void) {
         return;
     }
     dk_turn_to(wbc_cannon_stand[c]);
-    if (WBC_STATE & WBC_FIRED) {
-        mp1_sound(0xCB);
+    wbc_cannon_now = c;
+    if ((WBC_STATE & WBC_FIRED) ||
+        combined_mp1_play_passes(MP1_SCENE_CANNON_WARIO, cur, c | WBC_SET << 2) == 0) {
+        if (WBC_STATE & WBC_FIRED) {
+            mp1_sound(0xCB);
+        }
+        wl_say(-1, (WBC_STATE & WBC_FIRED) ? 0x1CE : 0x1CC);
+        mp1_sound_or(0xC4, WBC_JUMP_SOUND);
+        wl_jump(o, wl_space(wbc_load[c]), 15, 10.0f);
+        HuVecCopy3F(&in, wbc_barrel[c] != NULL ? &wbc_barrel[c]->coords : wl_space(wbc_barrel_at[c]));
+        mp1_sound(0xC5);
+        wl_jump(o, &in, 15, 15.0f);
+        mp1_sound(0xC2);
+        wl_player_shown(cur, 0);
     }
-    wl_say(-1, (WBC_STATE & WBC_FIRED) ? 0x1CE : 0x1CC);
     GwSystem.boardData.bytes[16] = WBC_STATE | WBC_FIRED;
-    mp1_sound_or(0xC4, WBC_JUMP_SOUND);
-    wl_jump(o, wl_space(wbc_load[c]), 15, 10.0f);
-    HuVecCopy3F(&in, wbc_barrel[c] != NULL ? &wbc_barrel[c]->coords : wl_space(wbc_barrel_at[c]));
-    mp1_sound(0xC5);
-    wl_jump(o, &in, 15, 15.0f);
-    mp1_sound(0xC2);
-    wl_player_shown(cur, 0);
     HuPrcSleep(20);
     wbc_shot();
     MBPlayerVibrate(cur, 3);
-    wbc_fly(wbc_targets[WBC_SET][c], NULL);
+    wbc_fly(wbc_targets[WBC_SET][c], NULL, wl_space(wbc_cannon_stand[c]));
     dk_turn_back();
 }
 
@@ -6318,7 +6352,7 @@ static void WbcBowser(void) {
     mp1_say(CHAR_BOWSER, 0x1D4);
     wbc_shot();
     MBPlayerVibrate(cur, 3);
-    wbc_fly(rand8() & 3, NULL);
+    wbc_fly(rand8() & 3, NULL, wl_space(WBC_BOWSER_STAND));
     dk_turn_back();
 }
 
@@ -6439,9 +6473,84 @@ static s32 wbc_fly_guy_cpu(s32* who) {
     return 1;
 }
 
+// MP1's own scene for the Fly Guy (its 0x52, which its board plays at space 89): his menu, the coins taken and the
+// player brought or the ride begun, a computer player's choice its own. Played with the targets, the Star's place, the
+// steps left (7 at most: its computer reads 3 or more) and who is on path 3 (the only ones it brings). Its See Map
+// shows MP3's map and it asks again, at the menu it was asked from (its event 2 for the second), as MP1's board does.
+// combined_mp1_play_passes's value, 0 if it was not played (no MP1).
+static s32 wbc_fly_guy_scene(void) {
+    s32 left = steps_left();
+    s32 on3 = 0;
+    s32 again = 0;
+    s32 played;
+    s32 p;
+
+    left = left < 0 ? 0 : left > 7 ? 7 : left;
+    for (p = 0; p < 4; p++) {
+        on3 |= (GwPlayer[p].clink == 3) << p;
+    }
+    while (1) {
+        played = combined_mp1_play_passes(MP1_SCENE_FLY_GUY_WARIO, GwSystem.current_player_index,
+                                          WBC_SET | ((mp1_star() - 1) & 0xF) << 1 | left << 5 | on3 << 8 |
+                                              again << 12);
+        if (!(played & MP1_FLY_GUY_MAP)) {
+            return played;
+        }
+        again = (played & 0xFF) == 2;
+        scene_map();
+    }
+}
+
+// MP1's scene over (chance_time.c's guest_scene_play), before the board opens again, as MP1's board comes back: after
+// the first firing, the player in the cannon's barrel; after the swap, every barrel turned to its new target; after
+// the Fly Guy's ride, the camera on Bowser's plateau with the player and the Fly Guy still above it, or the player
+// brought at the space before this one.
+void wbc_scene_over(s32 scene, s32 played) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    s32 c = wbc_cannon_now;
+    s32 who;
+
+    if (scene == MP1_SCENE_CANNON_WARIO) {
+        HuVecCopy3F(&me->player_obj->coords, wbc_barrel[c] != NULL ? &wbc_barrel[c]->coords :
+                                                                      wl_space(wbc_barrel_at[c]));
+        wl_player_shown(cur, 0);
+        return;
+    }
+    if (scene == MP1_SCENE_SWAP_WARIO) {
+        for (c = 0; c < 4; c++) {
+            if (wbc_barrel[c] != NULL) {
+                face_to(wbc_barrel[c], wl_space(wbc_plateau_mid[wbc_targets[WBC_SET][c]]));
+            }
+        }
+        return;
+    }
+    if (scene != MP1_SCENE_FLY_GUY_WARIO || (played & MP1_FLY_GUY_MAP) || !(played & MP1_FLY_GUY_PAID)) {
+        return;
+    }
+    if ((played & 0xFF) == MP1_FLY_GUY_RIDE) {
+        wl_player_shown(cur, 0);
+        if (wbc_fly_guy != NULL) {
+            MBModelDispOff(wbc_fly_guy);
+        }
+        MBCameraFocusModeSet(2);
+        MBCameraFocusStaticPosSet(wl_space(wbc_plateau_mid[WBC_BOWSER_PLATEAU]));
+        MBCameraPos3DSet(wl_space(wbc_plateau_mid[WBC_BOWSER_PLATEAU]));
+        MBCameraZoomSet(WBC_ZOOM);
+        return;
+    }
+    who = (played & 0xFF) - 1;
+    if (who >= 0 && who < 4 && who != cur) {
+        MBMoveMasuSet(who, me->clink, me->cidx > 0 ? me->cidx - 1 : 0);
+        MBPlayerPosFixSet(who, 0);
+    }
+}
+
 // The Fly Guy (space 89, passed): for 10 coins, a ride to Bowser's plateau, set down where the player sets the target,
-// or another player brought to the space before this one. MP3's window can't grey a choice out, so without 10 coins
-// the paid ones are left out of the list. A computer player chooses as MP1's do (wbc_fly_guy_cpu).
+// or another player brought to the space before this one. It is MP1's own scene where MP1 is there
+// (wbc_fly_guy_scene, wbc_scene_over), the ride's way down the board's after it. Else his window is on the board: MP3's
+// can't grey a choice out, so without 10 coins the paid ones are left out of the list. A computer player chooses as
+// MP1's do (wbc_fly_guy_cpu).
 static void WbcFlyGuy(void) {
     s32 cur = GwSystem.current_player_index;
     GW_PLAYER* me = &GwPlayer[cur];
@@ -6457,10 +6566,22 @@ static void WbcFlyGuy(void) {
     if (cur >= 4) {
         return;
     }
+    dk_turn_to(WBC_FLY_GUY_STAND);
+    if ((ret = wbc_fly_guy_scene()) != 0) {
+        who = (ret & MP1_FLY_GUY_PAID) ? (ret & 0xFF) : 0;
+        combined_board_trace(35, MBMasuCurGet(), who, me->coin);
+        if (who == MP1_FLY_GUY_RIDE) {
+            wbc_land(WBC_BOWSER_PLATEAU, wbc_fly_guy);
+        } else if (who > 0) {
+            combined_board_trace(35, who - 1, me->clink, me->cidx);
+            HuPrcSleep(20);
+        }
+        dk_turn_back();
+        return;
+    }
     if ((me->stat & 1) && paid) {
         cpu = wbc_fly_guy_cpu(&who);
     }
-    dk_turn_to(WBC_FLY_GUY_STAND);
     while (1) {
         wbc_choices_text(0x1C7, paid ? 0xF : 0xC);
         ret = wbc_ask(cpu, me->chr + 0x1C00, 0, 0);
@@ -6485,7 +6606,7 @@ static void WbcFlyGuy(void) {
             above.y += 25.0f;
             wl_jump(wbc_fly_guy, &above, 20, 10.0f);
         }
-        wbc_fly(WBC_BOWSER_PLATEAU, wbc_fly_guy);
+        wbc_fly(WBC_BOWSER_PLATEAU, wbc_fly_guy, wl_space(WBC_FLY_GUY_STAND));
         dk_turn_back();
         return;
     }
@@ -6530,10 +6651,10 @@ static void WbcFlyGuy(void) {
     dk_turn_back();
 }
 
-// The swap (its ? spaces): the cannons turn to their other targets. MP1 shows it in a scene of its own (overlay 0x51):
-// a cannon close up, "New orders!" (0x1C4), its barrel turning to its new target over 30 frames, then another cannon,
-// "Don't be unprepared!" (0x1C5), the same. Here the camera goes to each of the four in turn, at MP3's own zoom, the
-// first two with those orders, and each turns there.
+// The swap (its ? spaces): the cannons turn to their other targets. It is MP1's own scene where MP1 is there (overlay
+// 0x51, wbc_scene_over turning the barrels as the board opens again): a cannon close up, "New orders!" (0x1C4), its
+// barrel turning to its new target over 30 frames, then another cannon, "Don't be unprepared!" (0x1C5), the same. Else
+// the camera goes to each of the four in turn, at MP3's own zoom, the first two with those orders, and each turns there.
 static void wbc_happening(void) {
     Vec aim;
     f32 from;
@@ -6543,6 +6664,9 @@ static void wbc_happening(void) {
 
     GwSystem.boardData.bytes[16] = WBC_STATE ^ 1;
     combined_board_trace(29, MBMasuCurGet(), WBC_SET, 0);
+    if (combined_mp1_play_passes(MP1_SCENE_SWAP_WARIO, GwSystem.current_player_index, WBC_SET ^ 1) != 0) {
+        return;
+    }
     wl_fade_out();
     MBCameraFocusModeSet(2);
     MBCameraFocusStaticPosSet(wl_space(wbc_barrel_at[0]));
