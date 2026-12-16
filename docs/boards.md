@@ -812,10 +812,18 @@ Bowser spaces, its Boo, its Koopa at the start (passing space 94) and Bowser's v
   window on the board, whose "See Map" choice does the same, and a computer player answers as MP1's
   (`luigi_switch_cpu`): by the switch, whether the doors have turned over yet this party (bit 1 of byte 16), where the
   star is, its steps left, its coins and its place. Without the coins, the switch says so on the board, as MP1's.
-- **The pipe** (`LuigiPipe`): the player sinks into it and comes up at space 98, the start of the board's path 5.
+- **The pipe** (`LuigiPipe`), MP1's 800F8258: the player turns to face the screen over 8 frames and sinks into the
+  pipe at 10 a frame to the floor. Hidden, it slides under the board to space 98's pipe at 20 a frame in a straight
+  line, and the camera, following it as it follows a walk, pans across the board after it, with no wipe (MP1 moves its
+  camera no other way). Shown again, it rises out of that pipe at 10 a frame and walks on along the board's path 5.
 - **The warp pipes**: MP1's five (model 0x16) at spaces 98 to 102, on the floor as MP1 sets them.
-- **The steam** (`luigi_happening`): on its ? spaces 62 and 61, the steam blows the lander up onto the upper path's
-  first or second space. Its other ? spaces turn the doors over.
+- **The steam** (`luigi_happening`), MP1's 800F87A4: on its ? spaces 62 and 61, once the camera rests, the ? space
+  goes (blank, the grate under it showing) and the steam puffs out of it, `luigi_puffs`: 20 of MP1's model 0x57, one
+  every 2 frames, each rising 9 a frame, drifting up to 6 a frame on x and z and fading out over 26 frames. Ten frames
+  on, the player cries out, the pad shakes, and the player turns away from the screen and is blown up: a hop of 45 a
+  frame less 3 each frame (315 at its top) over 30 frames, along a straight run to the upper path's first or second
+  space, which the camera follows (not the hop). Thirty frames after it lands the ? space comes back. Its other ?
+  spaces turn the doors over.
 
 ### Bowser's Magma Mountain
 
