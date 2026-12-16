@@ -469,6 +469,8 @@ Testing them (a frame dump with `COMBINED_CHARACTERS=6767,COMBINED_MP2=2`; stder
   0x01000000.
 - Bowl Over (1 vs 3): `COMBINED_MP2_MINIGAME=0x0F`, the same pokes with 0x01000000 for the first word and 0x02000000
   for the other three: the three pins are the stand-ins of players 1-3.
+- Filet Relay (1 vs 3): `COMBINED_MP2_MINIGAME=0x17`, the same pokes as Bowl Over: the three penguins on the rules
+  screen and in the race, and the heads on the bar, are players 1-3.
 - Day at the Races and Face Lift (Battle): `COMBINED_BOARD=mp2-western-land,COMBINED_BOARD_START=42,
   COMBINED_BOARD_HAPPEN=1` (a Battle space) and `COMBINED_ROULETTE=2:0x0B/2:0x0B/...` (or 0x0C), one per roulette slot, eight.
 
