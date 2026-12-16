@@ -1716,8 +1716,9 @@ namespace {
         // `to` degrees (`from` below 0 for a span over red) are made hue `hue`, their saturation and value times
         // these. Greys (saturation under 0.2) stay.
         struct Hue { int texture, from, to, hue; float saturation, value; };
-        // Made: the `texture`th texture's pixels from (x, y), w by h, turned upside down.
-        struct Flip { int texture, x, y, w, h; };
+        // Made: the `texture`th texture's pixels from (x, y), w by h, turned upside down (`across`: mirrored left to
+        // right).
+        struct Flip { int texture, x, y, w, h; bool across = false; };
         struct Source {
             From from;
             int character;              // Character, Bubble, Made, Recoloured, Car: whose of the six
@@ -1789,8 +1790,9 @@ namespace {
         // his hair below; Peach's hair and earring). MP3's faces (8 0xA0's 0, 9 0's 0) are of the faces' layout and
         // size, and so is the side of Daisy's hair (9 0's 4); Waluigi's overalls and cap (8 0xA0's 1) are not of that
         // texture's (its top left is his straps and a button, which the cap drew in black). So Waluigi's is Luigi's
-        // with his face, a violet suit, and the cap in his violet, the overalls in his near black and the L upside
-        // down (a Γ, his: the L's 11 by 10 at 5, 8, as on Sneak 'n' Snore's barrel); Daisy's Peach's with her face and
+        // with his face, a violet suit, and the cap in his violet, the overalls in his near black and the L a Γ (his).
+        // The cap draws the texture turned a quarter (the L's 11 by 10 at 5, 8 is a ┘ in it), so the L is mirrored
+        // left to right in it to show upside down; Daisy's Peach's with her face and
         // hair, an orange suit and her auburn hair (the three yellows of Peach's, which draw about squared: 36
         // degrees shows MP3's auburn, as on Shell Shocked's tank). Each penguin names its textures after its
         // character (c001n_0, Luigi's), so the guests' are named their own.
@@ -1800,7 +1802,7 @@ namespace {
             { 2, 90, 160, 266, 1.0f, 0.9f },
             { 2, 200, 260, 245, 0.7f, 0.2f },
         };
-        constexpr Flip WALUIGI_PENGUIN_FLIPS[] = { { 2, 5, 8, 11, 10 } };
+        constexpr Flip WALUIGI_PENGUIN_FLIPS[] = { { 2, 5, 8, 11, 10, true } };
         constexpr Hue DAISY_PENGUIN_HUES[] = { { -1, 290, 330, 33, 1.1f, 1.2f }, { -1, 50, 70, 36, 0.95f, 0.8f } };
         Set sets[] = {
             { "Move to the Music, Toad Bandstand, Handcar Havoc (heads)", 0x2A, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
@@ -2393,10 +2395,10 @@ namespace {
                     return t.bits == 8 ? std::pair{ t.pixels + i, 0 } : std::pair{ t.pixels + i / 2, i % 2 ? 0 : 4 };
                 };
                 const int mask = t.bits == 8 ? 0xFF : 0x0F;
-                for (int y = 0; y < f.h / 2; y++) {
-                    for (int x = f.x; x < f.x + f.w; x++) {
-                        const auto [a, sa] = at(x, f.y + y);
-                        const auto [b, sb] = at(x, f.y + f.h - 1 - y);
+                for (int y = 0; y < (f.across ? f.h : f.h / 2); y++) {
+                    for (int x = 0; x < (f.across ? f.w / 2 : f.w); x++) {
+                        const auto [a, sa] = at(f.x + x, f.y + y);
+                        const auto [b, sb] = f.across ? at(f.x + f.w - 1 - x, f.y + y) : at(f.x + x, f.y + f.h - 1 - y);
                         const int va = form[a] >> sa & mask, vb = form[b] >> sb & mask;
                         form[a] = (uint8_t)((form[a] & ~(mask << sa)) | vb << sa);
                         form[b] = (uint8_t)((form[b] & ~(mask << sb)) | va << sb);
