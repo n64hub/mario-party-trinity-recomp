@@ -15,6 +15,9 @@
 // (and dtor_idx set right again), else none, and a process with no slot frees nothing. A free list whose head isn't a
 // free slot of the table is made again from the free slots. The functions are lib/marioparty3's, as they are but for
 // that.
+//
+// A wrong number is still a fault elsewhere, so each one is a line on stderr (combined_slot_wrong): the process, the
+// number it had and the slot found for it.
 
 #include "patches.h"
 #include "game/process.h"
@@ -33,6 +36,13 @@ extern unkProcessStruct* D_800A177C_main;
 
 void omDestroyPrcObj(void);
 
+// The native (src/boards.cpp): a line on stderr that a process's dtor_idx was wrong, with the process, the number it
+// had and the slot that holds it (-1 none). Whatever writes that number is still unknown, so each time is worth a line.
+void combined_slot_wrong(Process* process, s32 had, s32 slot);
+__asm__(".globl combined_slot_wrong
+ combined_slot_wrong = 0x8F000F94
+");
+
 // The slot holding process, or NULL when none does.
 static unkProcessStruct* slot_of(Process* process) {
     s32 i = process->dtor_idx;
@@ -47,9 +57,14 @@ static unkProcessStruct* slot_of(Process* process) {
     for (i = 0; i < D_800A1774_main; i++) {
         slot = &D_800A177C_main[i];
         if (slot->stat != 1 && slot->processInstance == process) {
+            combined_slot_wrong(process, process->dtor_idx, i);
             process->dtor_idx = i;
             return slot;
         }
+    }
+    // A process omAddPrcObj didn't make has 0 (HuPrcCreate), and no slot: only a number past the table is wrong.
+    if (process->dtor_idx < 0 || process->dtor_idx >= D_800A1774_main) {
+        combined_slot_wrong(process, process->dtor_idx, -1);
     }
     return NULL;
 }

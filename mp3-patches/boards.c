@@ -247,7 +247,10 @@ static s32 guest_portrait = -1;
 
 static void guest_sprite_ci8(u8* file) {
     static const u16 masks[4] = { 0xFFFF, 0xF7BD, 0xE739, 0xC631 }; // all 5 bits of each colour, then 4, 3, 2
-    u16 pal[256];
+    // Not on the stack: this is inlined into func_8005B7B8_main, which every portrait window calls (MP3's own boards
+    // too), and 512 bytes there took its frame from 0x30 to 0x248. A board event runs on a 2 KB process stack that sits
+    // just above its Process (HuPrcCreate), and Woody Woods' reroll event went 0xA0 past its bottom, into the Process.
+    static u16 pal[256];
     u8* images;
     u8* pixels;
     s32 n = 0;
