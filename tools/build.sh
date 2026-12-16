@@ -5,7 +5,8 @@
 #      into one object, build/mp2_all.o, whose own names are made local, so MP2's 191-249 names that MP3 has too never
 #      meet MP3's. Five are kept, renamed mp2_*, for src/combined.cpp: its overlays' and patches' registration, its
 #      entrypoint (and its address) and its audio microcode; and MP2's three of its picture decoder, for src/logos.cpp.
-#      What it calls outside itself (the runtime, RT64, RecompFrontend, libc) is MP3's;
+#      What it calls outside itself (the runtime, RT64, RecompFrontend, libc) is MP3's, and so are the settings
+#      tools/guest_settings.txt names (2D Backgrounds), its own switch for each left unused;
 #   3. MP1 the same way (lib/mario-party-recomp, build/mp1_all.o, mp1_*);
 #   4. plain MP3 (no guests) into build/plain, for the size the guests add (COMBINED_PLAIN=0 leaves it out), then MP3 by
 #      its own CMakeLists.txt with cmake/inject.cmake, adding build/mp2_all.o, build/mp1_all.o and src/combined.cpp, and with
@@ -58,10 +59,26 @@ guest() {
     survey=$(echo "$objs" | grep '/survey\.cpp\.o$' || true)
     objcopy --redefine-sym mp_survey_goto=${p}_survey_goto "${survey:?no survey.cpp.o}" build/${p}_survey.o
     objs=$(echo "$objs" | sed "s|^$survey\$|build/${p}_survey.o|")
+    # Each of its settings MP3's answer (tools/guest_settings.txt): its own switch renamed unused_<p>_<name> where it is
+    # defined (made local below), so its calls are left undefined, then renamed to MP3's switch, which they link to.
+    local own mp3_name def i settings=()
+    while read -r own mp3_name; do
+        def=$(nm -A --defined-only $objs | awk -v n="$own" '$NF == n { sub(/:.*/, "", $1); print $1 }')
+        [ "$(echo "$def" | grep -c .)" = 1 ] || { echo "$name: '$own' is not defined once: [$def]"; exit 1; }
+        objcopy --redefine-sym "$own=unused_${p}_$own" "$def" build/${p}_setting_$own.o
+        objs=$(echo "$objs" | sed "s|^$def\$|build/${p}_setting_$own.o|")
+        settings+=("$own" "$mp3_name")
+    done < <(awk -v p="$p" '$1 == p { print $2, $3 }' tools/guest_settings.txt)
     ld.lld -r -o build/${p}_raw.o $objs --whole-archive ${patches:?no libPatchesLib.a} $b/libRecompiledFuncs.a --no-whole-archive
     nm -u build/${p}_raw.o | grep ' mp_survey_goto$' > /dev/null || { echo "${p}_all.o: no call of mp_survey_goto left to hook"; exit 1; }
     # The names combined.cpp calls, found by their mangled forms (C++ or C linkage), each to be one defined function.
     renames=(--redefine-sym mp_survey_goto=${p}_goto_hook)
+    for ((i = 0; i < ${#settings[@]}; i += 2)); do
+        own=${settings[i]} mp3_name=${settings[i + 1]}
+        nm -u build/${p}_raw.o | grep " $own\$" > /dev/null || { echo "${p}_all.o: no call of $own left to MP3's"; exit 1; }
+        [ "$own" = "$mp3_name" ] || renames+=(--redefine-sym "$own=$mp3_name")
+        echo "  $own -> MP3's $mp3_name"
+    done
     for name_ in register_overlays register_patches recomp_entrypoint get_entrypoint_address aspMain_run; do
         sym=$(nm --defined-only build/${p}_raw.o | awk '$2 == "T" || $2 == "W" { print $3 }' |
             grep -E "(^|[0-9])${name_}(E?v|Ev|P[A-Za-z0-9_]*)?$" || true)
@@ -83,7 +100,7 @@ guest() {
     # global, so they merge with MP3's, one copy and one state.
     nm --defined-only build/${p}_renamed.o | awk -v p="${p}_" '($2 ~ /^[TDBRGS]$/ || ($2 ~ /^[WV]$/ && $3 !~ /^(_Z|DW.|__)/)) && index($3, p) != 1 { print $3 }' > build/${p}_local.txt
     objcopy --localize-symbols=build/${p}_local.txt build/${p}_renamed.o build/${p}_all.o
-    rm build/${p}_raw.o build/${p}_renamed.o build/${p}_survey.o
+    rm build/${p}_raw.o build/${p}_renamed.o build/${p}_survey.o build/${p}_setting_*.o
     echo "  $(wc -l < build/${p}_local.txt) names made local; $(nm -u build/${p}_all.o | wc -l) taken from MP3's program"
     size build/${p}_all.o
 }

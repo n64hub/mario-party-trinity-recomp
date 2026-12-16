@@ -10,12 +10,14 @@
 #
 #   coff_names.py <prefix> <map dir> <object>...
 #
-# Writes <map dir>/names.txt, llvm-objcopy --redefine-syms' map for every object, and <map dir>/survey.txt for the one
-# that defines mp_survey_goto (the game's src/game/survey.cpp). Five names get the names src/combined.cpp calls them by,
-# as on Linux: register_overlays, register_patches, recomp_entrypoint, get_entrypoint_address and aspMain_run, each
-# found as one defined function (a C name or an MSVC C++ one, ?name@...). The game's hook mp_survey_goto is
-# <prefix>_survey_goto where survey.cpp defines it, and <prefix>_goto_hook where the recompiled code calls it
-# (combined.cpp's).
+# Writes <map dir>/names.txt, llvm-objcopy --redefine-syms' map for every object, and <map dir>/own.txt for the ones
+# <map dir>/own_objs.txt lists, which define a name the rest call by another: mp_survey_goto (the game's
+# src/game/survey.cpp) and the guest's switches tools/guest_settings.txt names. Five names get the names
+# src/combined.cpp calls them by, as on Linux: register_overlays, register_patches, recomp_entrypoint,
+# get_entrypoint_address and aspMain_run, each found as one defined function (a C name or an MSVC C++ one, ?name@...).
+# The game's hook mp_survey_goto is <prefix>_survey_goto where survey.cpp defines it, and <prefix>_goto_hook where the
+# recompiled code calls it (combined.cpp's). A switch of tools/guest_settings.txt is <prefix>_<name> where the guest
+# defines it, left unused, and MP3's switch where the guest calls it, as on Linux.
 import os
 import re
 import struct
@@ -74,19 +76,37 @@ def kept(name, comdat):
     return comdat and (name.startswith("?") or "@" in name)
 
 
+def guest_settings(prefix):
+    """{the guest's switch: MP3's} from tools/guest_settings.txt, for this guest."""
+    settings = {}
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "guest_settings.txt")) as f:
+        for line in f:
+            words = line.split()
+            if len(words) == 3 and words[0] == prefix:
+                settings[words[1]] = words[2]
+    return settings
+
+
 def main():
     p, out, objs = sys.argv[1] + "_", sys.argv[2], sys.argv[3:]
-    defined, survey = set(), None
+    settings = guest_settings(sys.argv[1])
+    defined, own, called = set(), {}, set()
     for obj in objs:
         for name, is_def, comdat in symbols(obj):
             if is_def and not kept(name, comdat):
                 defined.add(name)
-            if is_def and name == "mp_survey_goto":
-                if survey:
-                    sys.exit(f"coff_names.py: mp_survey_goto defined twice: {survey}, {obj}")
-                survey = obj
-    if not survey:
-        sys.exit("coff_names.py: no object defines mp_survey_goto")
+            if not is_def:
+                called.add(name)
+            if is_def and (name == "mp_survey_goto" or name in settings):
+                if name in own:
+                    sys.exit(f"coff_names.py: {name} defined twice: {own[name]}, {obj}")
+                own[name] = obj
+    for name in ["mp_survey_goto", *settings]:
+        if name not in own:
+            sys.exit(f"coff_names.py: no object defines {name}")
+    for name in settings:
+        if name not in called:
+            sys.exit(f"coff_names.py: no call of {name} left to MP3's")
     renames = {name: p + name for name in defined}
     for want in ("register_overlays", "register_patches", "recomp_entrypoint", "get_entrypoint_address",
                  "aspMain_run"):

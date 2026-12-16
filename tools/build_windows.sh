@@ -51,7 +51,7 @@ guest() {
     # Each object renamed in parallel, numbered in link order.
     for i in "${!objs[@]}"; do
         map=$out/names.txt
-        [[ "${objs[$i]}" == */survey.cpp.obj ]] && map=$out/survey.txt
+        grep -qxF "${objs[$i]}" $out/own_objs.txt && map=$out/own.txt
         printf '%s\0%s\0%s\0' "$map" "${objs[$i]}" "$(printf '%s/objs/%05d.obj' $out "$i")"
     done | xargs -0 -n 3 -P "$jobs" "$objcopy" --redefine-syms
     "$nm" -u $out/objs/*.obj 2> /dev/null | grep " ${p}_goto_hook\$" > /dev/null ||
