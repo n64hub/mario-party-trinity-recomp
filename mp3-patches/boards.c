@@ -2107,6 +2107,7 @@ static void GuestShop(void) {
 
 static s32 star_fake_line; // the real Toad's "calling me a fake?" due, while a fake is out (HuAudFXPlay, his voice)
 static void fake_toad_event(s32 fake);
+static void baby_bowser_event(s32 at);
 static s32 mp1_star_scene(void);
 
 // The board's exit MP3's star event asks for when a Star is bought, for the next star's show (the board's event 4):
@@ -2126,8 +2127,9 @@ static s32 mp1_star_stays(void) {
 }
 
 // The Star's Toad: MP1's own scene on an MP1 board (mp1_star_scene); else Chilly's (MB1Ev_StarMasu), at the guest's
-// Toad; MP2's fake one's own (Multiplying Toads). A Star bought where it stays (mp1_star_stays) drops the board's exit
-// to MP3's next-star show that both ask for, so the walk goes on at once, as in MP1.
+// Toad; MP2's fake one's own (Multiplying Toads); MP2's Baby Bowser's at his place (baby_bowser_event). A Star bought
+// where it stays (mp1_star_stays) drops the board's exit to MP3's next-star show that both ask for, so the walk goes on
+// at once, as in MP1.
 static void GuestStar(void) {
     s32 fake = fake_toad_place();
     s32 cur = GwSystem.current_player_index;
@@ -2136,6 +2138,10 @@ static void GuestStar(void) {
     if (fake >= 0 && MBMasuCurGet() == mb1ev_StarMasu[fake] &&
         fake != GwSystem.star_spawn_indices[GwSystem.current_star_spawn]) {
         fake_toad_event(fake);
+        return;
+    }
+    if (baby_bowser != NULL && baby_bowser_place() >= 0 && MBMasuCurGet() == mb1ev_StarMasu[baby_bowser_place()]) {
+        baby_bowser_event(baby_bowser_place());
         return;
     }
     if (!mp1_star_scene()) {
@@ -3651,6 +3657,97 @@ static void fake_toad_event(s32 fake) {
     } else if (baby != NULL) {
         MBModelKill(baby);
     }
+}
+
+// ---- MP2's Baby Bowser's event: a player passing his place is stopped there, as by Western Land's func_80108E0C (its
+// other boards' alike): the camera on him (sound 0x363 unless the fake Toad is out), then with no coins "You ruined my
+// fun!" (0x422); else he says who he is (0x421) and hops twice (MP2's func_80059120, 2.0 up and -0.5 a frame, here
+// MP3's func_800EE688_shared_board, the same), and by the player's place (func_80059FD0's, mp1_rank's: Stars, then
+// coins) he gives 5 coins instead, 2, 5, 15 or 20 times in 100 for 1st to 4th (his 801122A4), and asks them not to tell
+// (0x424); else takes 5 coins (0x423), or all a player with fewer has (0x425). What he takes is his pile (MP2's
+// 800F8D18): a player in the Bowser Suit (bl_suit) is given it, "I stole these for you" (0x426), or 20 coins when it is
+// empty (0x427). His pile on a guest board is boardData's halfword 2 (MP1's Koopa's on an MP1 board), saved with the
+// party. Traced (102: his place, the roll, what he did: 0 nothing, 1 gave, 2 took, 3 the suit's).
+#define BABY_BOWSER_PILE (GwSystem.boardData.halfWordBytes[2])
+static const u8 baby_bowser_gives[4] = { 2, 5, 15, 20 };
+static void pl_say(s32 speaker, s32 id, s32 n);
+static s32 bl_suit(s32 p);
+
+static void baby_bowser_coins(s32 cur, s32 n) {
+    MBCoinChangeCreate(cur, n);
+    MBCoinTakeCreate(cur, n);
+    HuPrcSleep(30);
+}
+
+static void baby_bowser_hop(void) {
+    func_800EE688_shared_board(baby_bowser, 2.0f, -0.5f);
+    HuPrcVSleep();
+    while (baby_bowser->velocity.z != 0.0f) {
+        HuPrcVSleep();
+    }
+}
+
+static void baby_bowser_event(s32 at) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    Process* proc;
+    s32 roll = -1;
+    s32 did = 0;
+    s32 n;
+
+    func_800DBEC0_shared_board(cur);
+    MBPlayerMotionSet(-1, -1, 2);
+    func_800ED20C_shared_board(-1, 8, D_8011D37C_ChillyWaters[at]);
+    proc = HuPrcCurrentGet();
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.6f));
+    HuPrcChildWait();
+    if (fake_toad_place() < 0) {
+        guest_sound(0x363);
+    }
+    if (bl_suit(cur)) {
+        n = (u16)BABY_BOWSER_PILE;
+        if (n == 0) {
+            wl_say(MP2_BABY_BOWSER_SPEAKER, 0x427);
+            baby_bowser_coins(cur, 20);
+        } else {
+            pl_say(MP2_BABY_BOWSER_SPEAKER, 0x426, n);
+            baby_bowser_coins(cur, n);
+            BABY_BOWSER_PILE = 0;
+        }
+        did = 3;
+    } else if (me->coin == 0) {
+        wl_say(MP2_BABY_BOWSER_SPEAKER, 0x422);
+    } else {
+        wl_say(MP2_BABY_BOWSER_SPEAKER, 0x421);
+        baby_bowser_hop();
+        baby_bowser_hop();
+        roll = MBRand(100.0f);
+        if (roll < baby_bowser_gives[mp1_rank(cur)]) {
+            wl_window(MP2_BABY_BOWSER_SPEAKER, 0x424); // he gives as its first page closes, then the second
+            MBDlgWinClose();
+            baby_bowser_coins(cur, 5);
+            func_800EC6A8_shared_board();
+            func_800EC9DC_shared_board();
+            MBDlgWinClose();
+            MBDlgWinKill();
+            did = 1;
+        } else {
+            n = me->coin < 5 ? me->coin : 5;
+            if (n < 5) {
+                pl_say(MP2_BABY_BOWSER_SPEAKER, 0x425, n);
+            } else {
+                wl_say(MP2_BABY_BOWSER_SPEAKER, 0x423);
+            }
+            BABY_BOWSER_PILE = (s16)((u16)BABY_BOWSER_PILE + n);
+            baby_bowser_coins(cur, -n);
+            did = 2;
+        }
+    }
+    combined_board_trace(102, at, roll, did);
+    func_800DB884_shared_board(cur);
+    proc = HuPrcCurrentGet();
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.3f));
+    HuPrcChildWait();
 }
 
 // Bowser's Multiplying Toads landed (guest_scene): the Stars' order shuffled, the Star at its first place and the fake
