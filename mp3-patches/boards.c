@@ -5930,9 +5930,17 @@ static void peach_window_say(void) {
     MBDlgWinKill();
 }
 
+// MP1's own scene for the Flower Lottery (combined_mp1_play_passes, PEACH_LOTTERY, MP1's boardWork[18..23]): close up
+// on the Goomba and its seeds, the fee taken and a seed picked (MP1's 0x4B, which its board plays as the lottery's
+// fork is passed). It gives back the lottery as it left it in the low byte, PEACH_LOTTERY's way, and
+// MP1_LOTTERY_WON where the seed was Bowser's.
+#define MP1_SCENE_PEACH_LOTTERY 0x4B
+#define MP1_LOTTERY_WON 0x800 // combined_mp1_scene's: the seed taken was the winner (MP1's boardWork[24])
+
 // The Flower Lottery (its fork, passed): the fee (10 coins, or all a player has, or free with none), a seed of the ones
 // left, and the way the seed says: the detour for the winner (path 2), Toad's for a loser (path 0). Its seeds are drawn
-// again, the winner among them, once all are taken.
+// again, the winner among them, once all are taken. It is MP1's own scene where MP1 is there, else the Goomba's window
+// on the board.
 static void PeachLottery(void) {
     s32 cur = GwSystem.current_player_index;
     GW_PLAYER* me = &GwPlayer[cur];
@@ -5944,6 +5952,7 @@ static void PeachLottery(void) {
     s32 seed;
     s32 won;
     s32 i;
+    s32 played;
     Object* shown;
 
     if (cur >= 4) {
@@ -5951,6 +5960,14 @@ static void PeachLottery(void) {
     }
     if (!(state & 0x40) || (state & 0xF) == 0xF) {
         state = 0x40 | ((rand8() & 3) << 4);
+    }
+    if ((played = combined_mp1_play_passes(MP1_SCENE_PEACH_LOTTERY, cur, state)) != 0) {
+        state = played & 0x7F;
+        GwSystem.boardData.bytes[16] = state;
+        won = (played & MP1_LOTTERY_WON) != 0;
+        combined_board_trace(30, played, won, state);
+        MBMoveNextMasuSet(-1, won ? 2 : 0, 0);
+        return;
     }
     taken = state & 0xF;
     for (i = 0; i < 4; i++) {
