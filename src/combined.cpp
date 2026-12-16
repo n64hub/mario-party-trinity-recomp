@@ -3539,8 +3539,10 @@ namespace {
         // at (1, 1) where it is not clear. face_from leaves it clear just where MP1's face is, so the sign's own
         // rounded corners (black, white at its rim) show round it as round Mario's. Empty if they are not as expected.
         // The model's chunks after its FORM header: a tag, a size, the data, padded to even; its
-        // texture's BMP1: u16 id, u8 1, u8 format, u8 bits a pixel (16), u16 w, h, u32 pixel bytes, the pixels.
-        std::vector<uint8_t> sign_from(const std::vector<uint8_t>& sign, const std::vector<uint8_t>& face) {
+        // texture's BMP1: u16 id (its name in STRG), u8 1, u8 format, u8 bits a pixel (16), u16 w, h, u32 pixel bytes,
+        // the pixels. Its texture's name (Mario's 010_RGBA16, the others' 020_ to 060_) ends in `last` (own_names): the
+        // game keeps one texture of a name, so two guests' signs (or one and Mario's) out at once drew the first's.
+        std::vector<uint8_t> sign_from(const std::vector<uint8_t>& sign, const std::vector<uint8_t>& face, char last) {
             const Picture f = picture(face);
             if (f.px.empty() || sign.size() < 12 || memcmp(sign.data(), "FORM", 4) != 0) {
                 return {};
@@ -3565,7 +3567,7 @@ namespace {
                             }
                         }
                     }
-                    return out;
+                    return guest_files::own_names(out, last) ? out : std::vector<uint8_t>{};
                 }
                 at = data + size + (size & 1);
             }
@@ -3630,7 +3632,7 @@ namespace {
                     continue;
                 }
                 g.face = add(face);
-                const std::vector<uint8_t> sign = sign_from(mario_sign, face);
+                const std::vector<uint8_t> sign = sign_from(mario_sign, face, g.name[0]);
                 if (sign.empty()) {
                     fprintf(stderr, "[combined] MP1: no pot sign for %s: the stand-in's shows\n", g.name);
                     continue;
@@ -3664,7 +3666,7 @@ namespace {
             const std::vector<uint8_t> mario_sign = decoded(guest_dirs::file_bytes(rom, fs, FACE_DIR, MARIO_SIGN));
             std::vector<std::vector<uint8_t>> made;
             for (size_t i = 0; i < std::size(guests); i++) {
-                const std::vector<uint8_t> sign = sign_from(mario_sign, face_from(mario, box_of(rom, guests[i])));
+                const std::vector<uint8_t> sign = sign_from(mario_sign, face_from(mario, box_of(rom, guests[i])), guests[i].name[0]);
                 if (sign.empty()) {
                     fprintf(stderr, "[combined] boards: no MP1 pot sign for %s: the stand-in's shows\n", guests[i].name);
                     continue;

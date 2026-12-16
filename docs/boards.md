@@ -617,7 +617,8 @@ played in MP1, as on DK's.
   owner, in MP1's own scene (0x4C: the plant bites, and the Star goes to the owner), or on the board without MP1. On one's own plant, or with no stars, nothing happens. The owners are kept 3 bits a pot (from bit 3 * pot) in bytes 10 to 15
   (the player plus one, 0 for none), and the plants are shown again when the board is set up. Each plant's sign has
   its owner's face, MP1's own sign models (0x1D-0x22); Waluigi's and Daisy's, which MP1 hasn't, are made from Mario's with
-  their status box face as the 0x4C scene's are, in MP3's image of MP1's ROM (`board_signs`, GuestBoard's `signs`).
+  their status box face as the 0x4C scene's are, in MP3's image of MP1's ROM (`board_signs`, GuestBoard's `signs`), each
+  texture named apart (its name's last letter W or D): the game keeps one texture of a name, and both drew the first loaded.
 - **The Flower Lottery** (`PeachLottery`): passing space 81, the Goomba takes 10 coins (all of them under 10, none at
   0) and the player picks one of the seeds left. Four seeds, one of them Bowser's, drawn again once all four are taken
   (byte 16: the taken seeds in bits 0-3, Bowser's in bits 4-5, and 0x40 once drawn). Bowser's seed sends the player
