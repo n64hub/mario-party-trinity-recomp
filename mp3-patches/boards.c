@@ -2773,6 +2773,7 @@ static s16 guest_blocks[1] = { -1 };
 
 #define TEST_BONUS 0x4000 // GuestBoard's options: a test's Bonus on (COMBINED_BOARD_BONUS): the hidden blocks there
 #define TEST_TOADS 0x8000 // and a test's fake Toad (COMBINED_BOARD_TOADS) at the test's start (test_star)
+#define TEST_BABY 0x1000  // and on an MP2 board, a test's Baby Bowser (COMBINED_BOARD_BABY) at the test's start (test_star)
 #define TEST_NIGHT 0x2000 // and on an MP2 board, a test's night on Horror Land (COMBINED_BOARD_NIGHT): MP1's test bits
                           // share it, on an MP1 board alone
 
@@ -12259,7 +12260,9 @@ static void test_star(GuestBoard* g) {
     }
     for (i = 0; i < g->stars; i++) {
         if (mb1ev_StarMasu[GwSystem.star_spawn_indices[i]] == (g->testStart & 0x7FF)) {
-            if (g->game == GAME_MP2 && (g->options & TEST_TOADS) && g->stars > 1) {
+            if (g->game == GAME_MP2 && (g->options & TEST_BABY) && g->stars > 1) {
+                i = (i + 1) % g->stars; // the Star at the next place, so Baby Bowser stands here (baby_bowser_place)
+            } else if (g->game == GAME_MP2 && (g->options & TEST_TOADS) && g->stars > 1) {
                 FAKE_TOAD = GwSystem.star_spawn_indices[i] + 1; // MP2's fake Toad there, the Star at the next place
                 i = (i + 1) % g->stars;
             }
