@@ -7,8 +7,9 @@
 // in use. In a long Woody Woods party something writes 0x0640 into a live board process's dtor_idx (seen on its event
 // process and on the shared board's rotation process). As MP3 has it, that process then frees "slot 0x640", 19 KB past
 // the table: it writes into board data, its own slot stays in use with nothing behind it, and the free list's head is
-// 0x640, so the next process gets slot 0x640 too. At the next wipe omDestroyObjMan kills the freed process its slot
-// still names, and the game crashes (issue #154).
+// 0x640, so the next process gets slot 0x640 too, and omDestroyObjMan at the next wipe would kill the freed process
+// its slot still names. The game crashes in its "Process" thread (issue #154): with 0x640 written on purpose into a
+// short-lived Woody Woods process, about a second after that process ends.
 //
 // So here a process's slot is the one that holds it: its dtor_idx when that slot does, else the table searched for it
 // (and dtor_idx set right again), else none, and a process with no slot frees nothing. A free list whose head isn't a
