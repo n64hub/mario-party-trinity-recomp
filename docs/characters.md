@@ -420,6 +420,8 @@ The minigame's end puts the entry back.
 | 0x0A 0x167, 0x16C-0x170 | Chance Time, Bowser's scenes (main's table at 0x800CCB84) | the status box: 112x38 at 8 bits a pixel, the box's frame with the character's face in a black square | made at the ROM's load (`portrait_with`): Luigi's box for Waluigi, Peach's for Daisy, with MP3's face from its own status box (dir 0x13 0x10D, 0x10E: 98x38, a frame of another shape) in place of theirs |
 | 0x42 0x06-0x0B | Sneak 'n' Snore (overlay 0x32's func_80106EA4 makes 0x42 6 + the character) | each character's player model, a light one of the full model's skeleton, textures and names | MP3's low models as they are (Waluigi's 8 0xA2, Daisy's 9 0x03): the stand-in's (Luigi's 29 joints under Peach's motions of 35) was drawn mangled, and a game crashed at the close-up of a guest's win (#79) |
 | 0x42 0x00-0x05 | Sneak 'n' Snore (by character: the overlay's jump table at ROM 0x253A60) | each character's barrel: striped wood (texture 0) and a black emblem stamped on its lid (2), in the character's colour (Luigi's greens, Peach's crimson, Wario's purple) | made at the ROM's load: Luigi's with its greens a bluer violet than Wario's and the cap's L turned upside down (a Γ: the 5x5 of it at 9, 13 of texture 2, a Source's flips), for Waluigi; Peach's, its crimson gold under the crown, for Daisy. Named their own (W, D), as the six name their textures alike |
+| 0x26 0x07-0x0C | Filet Relay (its overlay's table at 0x80109274, a row of 16 bytes a character: penguin, penguin, head) | the heads on its progress bar, the files of 0x2A 0x0B-0x10 byte for byte | MP3's 0x21 0x0F and 0x0E, as for 0x2A |
+| 0x26 0x0D-0x12 | Filet Relay (the same table) | each character's penguin: one body (19 objects), its two suit colours COL1 0 and 1, the character's face (texture 1) and the side of their head (2: Luigi's cap and overalls, Peach's hair and earring) in their MP2 model's layout, named after the character (c001n_0) | made at the ROM's load: Luigi's with MP3's Waluigi face (8 0xA0's texture 0; his overalls, texture 1, are not of the side's layout), a violet suit and the side's cap violet, overalls near black and L a Γ (mirrored in the texture, which the cap draws turned a quarter), for Waluigi; Peach's with MP3's Daisy face and hair side (9 0x00's 0 and 4), an orange suit and auburn hair, for Daisy. Named their own (W, D) |
 
 Day at the Races' bubbles (`bubble_with`): a bubble's own colours are those of its top and bottom four rows. Its ring
 is what a flood from the clear border reaches through those colours; everything else, the old head, becomes the
@@ -467,6 +469,8 @@ Testing them (a frame dump with `COMBINED_CHARACTERS=6767,COMBINED_MP2=2`; stder
   0x01000000.
 - Bowl Over (1 vs 3): `COMBINED_MP2_MINIGAME=0x0F`, the same pokes with 0x01000000 for the first word and 0x02000000
   for the other three: the three pins are the stand-ins of players 1-3.
+- Filet Relay (1 vs 3): `COMBINED_MP2_MINIGAME=0x17`, the same pokes as Bowl Over: the three penguins on the rules
+  screen and in the race, and the heads on the bar, are players 1-3.
 - Day at the Races and Face Lift (Battle): `COMBINED_BOARD=mp2-western-land,COMBINED_BOARD_START=42,
   COMBINED_BOARD_HAPPEN=1` (a Battle space) and `COMBINED_ROULETTE=2:0x0B/2:0x0B/...` (or 0x0C), one per roulette slot, eight.
 
@@ -482,7 +486,7 @@ lags its pin as the pin moves, MP2's own characters' as much as the guests'. Its
 is in dir order too, 0x12, 0x13, 0x15, 0x16, 0x17, 0x14: by character number, the pins are 0x12-0x17 in order.
 
 Not a character's: Coffin Congestion's 0x13 0x05-0x0A, dirs 0x14, 0x21 and 0x28, and Face Lift's models
-(0x31 0x1F-0x26). The results screen's portraits are MP3's own. Bumper Balloon Cars, Look Away, Filet Relay, Sky
+(0x31 0x1F-0x26). The results screen's portraits are MP3's own. Bumper Balloon Cars, Look Away, Sky
 Pilots, Magnet Carta, Crazy Cutters, Driver's Ed and Torpedo Targets have no table of six of their own. Rows of
 motions a character: the duels' (Desert's Quick Draw Corks, Pirate's Saber Swipes) were looked at in a frame dump
 from the Mini-Game Room and are right, as Bob-omb Barrage's are; Rules Land's and the Minigame Coaster's are never
