@@ -76,6 +76,7 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 | 0x8F000F40 | `combined_board_guest()`: board select's pick for a new party, 1-based, 0 for MP3's own. |
 | 0x8F000F44 | `combined_board_info(GuestBoard*, guest)`: a guest board's data. |
 | 0x8F000F48 | `combined_board_trace(what, a, b, c)`: a line on stderr under `COMBINED_BOARD_TRACE=1`. |
+| 0x8F000F94 | `combined_slot_wrong(process, had, slot)`: a line on stderr, always, that a process's slot number was wrong (`mp3-patches/object_slots.c`). |
 | 0x8F000F4C | `combined_board_slot(game, slot, text)`: board select's board of a guest game in a slot, its text and its guest number. |
 | 0x8F000F50 | `combined_board_pick(guest)`: board select's pick. |
 | 0x8F000F88 | `combined_board_picture(game, slot, dst)`: that board's picture, as an MP3 sprite file. |

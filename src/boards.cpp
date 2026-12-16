@@ -1871,6 +1871,16 @@ extern "C" void combined_board_trace(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
+// combined_slot_wrong(process, had, slot): one line on stderr, always, that a process's slot number (Process's dtor_idx)
+// was wrong as it ended or set its destructor (mp3-patches/object_slots.c): the number it had and the slot that does
+// hold it, -1 for none.
+extern "C" void combined_slot_wrong(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    fprintf(stderr, "[combined] process %08X had slot number %d; its slot is %d\n", (unsigned)(uint32_t)ctx->r4,
+        (int)(int16_t)ctx->r5, (int)(int32_t)ctx->r6);
+    fflush(stderr);
+}
+
 // combined_board_guest(): the guest board this party plays (1-based), 0 for MP3's own.
 extern "C" void combined_board_guest(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
