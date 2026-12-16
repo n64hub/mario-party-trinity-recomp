@@ -422,6 +422,15 @@ namespace {
         constexpr gpr WHOMP_PLACES = addr(0x800ED154);   // s16[3], GwCommon's boardWork[0..2]
         constexpr gpr WHOMP_AT = addr(0x800ED172);       // s16, boardWork[15]
         constexpr gpr WHOMP_MAP = addr(0x800F6EE0);
+        // Peach's Birthday Cake's Flower Lottery (ovl_4B): the Goomba takes the fee (10 coins, all of them under 10,
+        // none at 0) and the player picks one of the seeds left. LOTTERY_LEFT is the seeds left (not 1 to 3, it draws
+        // them again: all four, Bowser's LOTTERY_WINNER 0 to 3), LOTTERY_SEEDS[seed] who took each (-1 none, which is
+        // all it asks of it), and it leaves LOTTERY_WON 1 where the seed taken was Bowser's (the detour), else 0.
+        constexpr int32_t LOTTERY_PEACH = 0x4B;
+        constexpr gpr LOTTERY_LEFT = addr(0x800ED178);   // s16, GwCommon's boardWork[18]
+        constexpr gpr LOTTERY_WINNER = addr(0x800ED17A); // s16, boardWork[19]
+        constexpr gpr LOTTERY_SEEDS = addr(0x800ED17C);  // s16[4], boardWork[20..23]
+        constexpr gpr LOTTERY_WON = addr(0x800ED184);    // s16, boardWork[24]
         // Its party's opening (ovl_62_BoardIntro): the board's logo, Koopa's welcome and the dice blocks that pick the
         // turn order, which swap the players' GwPlayer entries (func_800F6660). It gives no coins (the party's setup
         // does) and leaves by omOvlReturnEx(1) to the board.
@@ -5880,6 +5889,14 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
                 minigame.outcome |= 0x800;
             }
         }
+        if (minigame.id == mp1::LOTTERY_PEACH) {
+            // The lottery as it left it, MP3's way (boards.c's PEACH_LOTTERY) in the low byte: the seeds taken in bits 0
+            // to 3, Bowser's in bits 4 and 5, 0x40 drawn; and 0x800 where the seed taken was Bowser's.
+            int state = 0x40 | (((int16_t)MEM_H(0, mp1::LOTTERY_WINNER) & 3) << 4);
+            for (int i = 0; i < 4; i++) state |= (int16_t)MEM_H(i * 2, mp1::LOTTERY_SEEDS) != -1 ? 1 << i : 0;
+            minigame.outcome |= state;
+            if ((int16_t)MEM_H(0, mp1::LOTTERY_WON) != 0) minigame.outcome |= 0x800;
+        }
         if (minigame.id == mp1::WHOMP_DK) {
             if (MEM_W(0, mp1::WHOMP_MAP) != 0) minigame.outcome |= 0x1000;
             const int whomp = minigame.opponent & 3;
@@ -6042,6 +6059,20 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             const int whomp = minigame.opponent & 3;
             MEM_H(0, mp1::WHOMP_AT) = (int16_t)whomp;
             if (whomp < 3) MEM_H(whomp * 2, mp1::WHOMP_PLACES) = (int16_t)((minigame.opponent >> 4) & 1);
+        }
+        if (minigame.id == mp1::LOTTERY_PEACH) {
+            // The lottery as MP3 keeps it (opponent: the seeds taken in bits 0 to 3, Bowser's in bits 4 and 5, 0x40
+            // drawn): undrawn, or with none or all taken, LOTTERY_LEFT 0, so the scene draws them again itself.
+            const int state = minigame.opponent;
+            int left = 4;
+            for (int i = 0; i < 4; i++) {
+                const bool taken = ((state >> i) & 1) != 0;
+                left -= taken ? 1 : 0;
+                MEM_H(i * 2, mp1::LOTTERY_SEEDS) = (int16_t)(taken ? minigame.player : -1);
+            }
+            MEM_H(0, mp1::LOTTERY_LEFT) = (int16_t)((state & 0x40) && left >= 1 && left <= 3 ? left : 0);
+            MEM_H(0, mp1::LOTTERY_WINNER) = (int16_t)((state >> 4) & 3);
+            MEM_H(0, mp1::LOTTERY_WON) = 0;
         }
         MEM_H(0, mp1::OMOVLHISIDX) = 1;
         MEM_W(0, mp1::OMOVLHIS) = mp1::BOARD_FIRST + minigame.pot;
@@ -6609,15 +6640,18 @@ extern "C" void combined_mp2_opening(uint8_t* rdram, recomp_context* ctx) {
 // combined_mp1_scene(scene, player, changes, turns): scene MP1's overlay (mp1::CHANCE_TIME, BOWSER_SPACE, BOO, KOOPA,
 // BOWSER, KOOPA_START, BOWSER_DK, BOWSER_PEACH, BOWSER_YOSHI, BOWSER_WARIO, BOWSER_LUIGI, BOWSER_MAGMA, BOWSER_MARIO,
 // ROULETTE_COURSE, ROULETTE_FORK, HAPPENING_ES, BOWSER_ES, STAR_ES, BOARD_INTRO, PEACH_PLANT, PEACH_STEAL,
-// HAPPENING_MARIO, STAR, WHOMP_DK), player the one on the space, turns the turn << 8 | the party's turns, with the
-// start's passes << 16 (KOOPA_START's count; for a roulette, its fork, ROULETTE_AT; for Peach's plants, the pot | its
-// owner + 1 << 4; for Mario's castle's top and its happening, CASTLE_TOP before it; for STAR, the player's chain |
-// Toad's island << 8; for WHOMP_DK, the Whomp | its place << 4).
+// HAPPENING_MARIO, STAR, WHOMP_DK, LOTTERY_PEACH), player the one on the space, turns the turn << 8 | the party's
+// turns, with the start's passes << 16 (KOOPA_START's count; for a roulette, its fork, ROULETTE_AT; for Peach's
+// plants, the pot | its owner + 1 << 4; for Mario's castle's top and its happening, CASTLE_TOP before it; for STAR, the
+// player's chain | Toad's island << 8; for WHOMP_DK, the Whomp | its place << 4; for LOTTERY_PEACH, the lottery as MP3
+// keeps it, the seeds taken | Bowser's << 4 | 0x40 drawn).
 // 0 if
 // it was not played (no MP1, or not on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance
-// Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame, 0x800 where a roulette's result
+// Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame (LOTTERY_PEACH's low byte: the
+// lottery as it left it, as it came in), 0x800 where a roulette's result
 // was not 0 (ROULETTE_WON), a pot was planted (PEACH_PLANT), Mario's castle's scene left Bowser at its top (CASTLE_TOP
-// after it) or the Whomp was paid (its WHOMP_PLACES turned), 0x1000 where Toad, Eternal Star's keeper, Peach's planting
+// after it), the Whomp was paid (its WHOMP_PLACES turned) or the seed taken was Bowser's (LOTTERY_WON), 0x1000 where
+// Toad, Eternal Star's keeper, Peach's planting
 // or the Whomp was asked for the map (STAR_MAP, STAR_ES_MAP, PEACH_MAP, WHOMP_MAP), 0x4000 where it played a song of its
 // own (mp3_music's held), and
 // 0x2000 with
@@ -6638,7 +6672,8 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
         overlay == mp1::HAPPENING_ES || overlay == mp1::HAPPENING_MARIO ? "MP1's happening" : overlay == mp1::STAR_ES ? "MP1's star keeper" :
         overlay == mp1::STAR ? "MP1's Star" :
         overlay == mp1::BOARD_INTRO ? "MP1's opening" : overlay == mp1::PEACH_PLANT ? "MP1's planting" :
-        overlay == mp1::PEACH_STEAL ? "MP1's Piranha Plant" : overlay == mp1::WHOMP_DK ? "MP1's Whomp" : nullptr;
+        overlay == mp1::PEACH_STEAL ? "MP1's Piranha Plant" : overlay == mp1::WHOMP_DK ? "MP1's Whomp" :
+        overlay == mp1::LOTTERY_PEACH ? "MP1's Flower Lottery" : nullptr;
     if (board < 0 || name == nullptr) {
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X: not on an MP1 board (%d)\n", seconds(), overlay, board);
         return;

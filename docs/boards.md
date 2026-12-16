@@ -460,8 +460,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   with no coins he gives some); Boo
   (0x65), passed at a Boo place: his offer to steal coins from a rival or, for 50 coins, a Star; and the Event Block's
   Koopa (0x60), Boo (0x65 too) and Bowser (0x45); DK's Jungle Adventure's Whomp (0x47); Peach's Birthday Cake's
-  planting (0x4A) and its Piranha Plant robbing
-  (0x4C), below. It returns 0 where it wasn't played (MP1 not there), else 0x100, with 0x200 where the
+  planting (0x4A), its Piranha Plant robbing (0x4C) and its Flower Lottery (0x4B), below. It returns 0 where it wasn't played (MP1 not there), else 0x100, with 0x200 where the
   Bowser space went on to Chance Time, and 0x400 with MP1's minigame number where it went to his minigame. Traced:
   27 a ! or Bowser space (the space, the player, its MP1 kind << 12 and what it returned), 46 a Boo place (the space,
   the player, what it returned).
@@ -626,8 +625,13 @@ played in MP1, as on DK's.
 - **The Flower Lottery** (`PeachLottery`): passing space 81, the Goomba takes 10 coins (all of them under 10, none at
   0) and the player picks one of the seeds left. Four seeds, one of them Bowser's, drawn again once all four are taken
   (byte 16: the taken seeds in bits 0-3, Bowser's in bits 4-5, and 0x40 once drawn). Bowser's seed sends the player
-  down path 2, the detour, where Bowser visits (MP1's scene); the others go on along path 0. MP3's window can't grey a
-  choice out, so the seeds taken are left out of the list, not greyed.
+  down path 2, the detour, where Bowser visits (MP1's scene); the others go on along path 0. It is MP1's own scene
+  (0x4B, played in MP1, opened and closed with MP1's circle wipe): the Goomba close up with the four seeds over it, the
+  ones taken hidden and greyed in its window, the fee and the pick (a computer's too) its own. The lottery goes in as
+  MP1's boardWork[18..23] (the seeds left, Bowser's, each seed's taker; undrawn or all taken, MP1 draws them itself)
+  and comes back in the low byte as byte 16's, with 0x800 for Bowser's seed (`combined_mp1_scene`; traced as 30: what
+  the scene returned, won, the new byte 16). Without MP1 there, the Goomba asks in MP3's window on the board (traced as
+  30: the seed, won, byte 16), which can't grey a choice out, so the seeds taken are left out of the list.
 
 ### Yoshi's Tropical Island
 
