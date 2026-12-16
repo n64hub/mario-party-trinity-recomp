@@ -34,17 +34,21 @@ __asm__(".globl combined_bowser_space\n combined_bowser_space = 0x8F000F60\n");
 // 0x45 its Bowser, 0x5F Koopa at the start, 0x48, 0x49, 0x4F, 0x53, 0x54, 0x5B, 0x57 and 0x5D Bowser's visits, 0x59 and
 // 0x5A Bowser's Magma Mountain's roulettes, 0x5C and 0x5E Eternal Star's happening and star keeper, 0x56 Mario's
 // Rainbow Castle's happening, 0x47 DK's Jungle Adventure's Whomp, 0x55 Luigi's Engine Room's door switch, 0x4D and
-// 0x4E Yoshi's Tropical Island's Thwomp and happening, 0x4B Peach's Birthday Cake's Flower Lottery) played on the
-// party's MP1 board, player as the one on the space, turns the party's (current turn << 8 | its turns) with the times
-// the start was passed << 16 (what Koopa's scene counts; a roulette fork's index for 0x5A; for 0x56, 1 where Bowser is
-// at the castle's top before it; for 0x47, the Whomp's index | its place << 4; for 0x55, the switch | the doors' count
-// << 1 | the Star's place << 4 | the steps left << 8; for 0x4D, the Thwomp's index | its tolls << 1 and << 7; for 0x4E,
-// Toad's island; for 0x4B, the lottery as boards.c's PEACH_LOTTERY keeps it). 0 if it was not played (MP1 not there,
-// or not an MP1 board), else 0x100,
+// 0x4E Yoshi's Tropical Island's Thwomp and happening, 0x4B Peach's Birthday Cake's Flower Lottery, 0x50, 0x51 and
+// 0x52 Wario's Battle Canyon's first cannon firing, swap and Fly Guy) played on the party's MP1 board, player as the one
+// on the space, turns the party's (current turn << 8 | its turns) with the times the start was passed << 16 (what
+// Koopa's scene counts; a roulette fork's index for 0x5A; for 0x56, 1 where Bowser is at the castle's top before it; for
+// 0x47, the Whomp's index | its place << 4; for 0x55, the switch | the doors' count << 1 | the Star's place << 4 | the
+// steps left << 8; for 0x4D, the Thwomp's index | its tolls << 1 and << 7; for 0x4E, Toad's island; for 0x4B, the
+// lottery as boards.c's PEACH_LOTTERY keeps it; for 0x50, the cannon | the targets << 2; for 0x51, the cannons' targets
+// before it; for 0x52, the targets | the Star's place << 1 | the steps left (7 at most) << 5 | who is on path 3 << 8 |
+// 1 << 12 to ask from its second menu). 0 if it was not played (MP1 not there, or not an MP1 board), else 0x100,
 // with 0x200 if the Bowser space went on to Bowser's Chance Time, 0x400 with MP1's minigame number in the low byte if
 // to his minigame, 0x800 if a roulette was won or the Whomp or the door switch paid (or the Thwomp, with its toll now in
-// the low byte; or the lottery's seed was the winner, with the lottery as it left it in the low byte), and 0x1000 if
-// the star keeper, the Whomp, the door switch or the Thwomp was asked for the map. Coins and Stars as Chance Time's.
+// the low byte; or the lottery's seed was the winner, with the lottery as it left it in the low byte; or the Fly Guy,
+// the low byte 1 to 4 for the player brought + 1, 5 for the ride), and 0x1000 if the star keeper, the Whomp, the door
+// switch, the Thwomp or the Fly Guy was asked for the map (the Fly Guy's menu it was asked from in the low byte, 1 or
+// 2). Coins and Stars as Chance Time's.
 s32 combined_mp1_scene(s32 scene, s32 player, s16* changes, s32 turns);
 __asm__(".globl combined_mp1_scene\n combined_mp1_scene = 0x8F000F64\n");
 
@@ -57,6 +61,7 @@ void es_happening_moved(void);
 void mrc_scene_over(s32 bowser);
 void wbc_bowser_back(void);
 void yti_scene_over(s32 scene, s32 played);
+void wbc_scene_over(s32 scene, s32 played);
 s32 scene_map_closed_take(void);
 #define MP1_WIPE(type) (43 + (type))
 #define MP2_WIPE(type) (20 + (type))
@@ -78,6 +83,9 @@ void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
 #define MP1_TOP_MARIO 0x157 // Mario's Rainbow Castle's top: Toad's Star or Bowser's visit, the top turning round after
 #define MP1_THWOMP_YOSHI 0x14D // Yoshi's Tropical Island's Thwomp: paid, the Thwomp is up as the board opens again
 #define MP1_HAPPENING_YOSHI 0x14E // and its happening: Toad and Bowser have traded islands as it opens again
+#define MP1_CANNON_WARIO 0x150 // Wario's Battle Canyon's first cannon firing: the player is in the barrel as it opens
+#define MP1_SWAP_WARIO 0x151 // its happening: the cannons have turned
+#define MP1_FLY_GUY_WARIO 0x152 // its Fly Guy: the player gone with him, or another brought
 #define MP1_CASTLE_BOWSER 0x800 // combined_mp1_scene's: either of those two left Bowser at the castle's top
 
 // The type of both games' wipes for a scene (guest_scene_play's numbers), out to it or back from it.
@@ -96,8 +104,11 @@ static s32 scene_wipe_type(s32 scene, s32 out, s32 bowser) {
         case 0x14B: // Peach's Birthday Cake's Flower Lottery (its board's func_800587EC(0x4B, 0, 1))
         case 0x155: // Luigi's Engine Room's door switch (its board's func_800587EC(0x55, 0, 1))
         case MP1_THWOMP_YOSHI: // Yoshi's Tropical Island's Thwomp (func_800587EC(0x4D, 0, 1))
+        case MP1_CANNON_WARIO: // Wario's Battle Canyon's first firing and Fly Guy (func_800587EC(0x50, 0, 1), (0x52, 0, 1))
+        case MP1_FLY_GUY_WARIO:
             return 1;
         case MP1_HAPPENING_YOSHI: // its happening, the question mark both ways (func_800587EC(0x4E, 0, 4))
+        case MP1_SWAP_WARIO: // and Wario's swap (func_800587EC(0x51, 0, 4))
             return 4;
         case 0x15E: // Eternal Star's star keeper, and every other MP1 board's Toad: the star both ways
         case 0x144:
@@ -164,6 +175,9 @@ static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
     }
     if (played && (scene == MP1_THWOMP_YOSHI || scene == MP1_HAPPENING_YOSHI)) {
         yti_scene_over(scene & 0xFF, played);
+    }
+    if (played && (scene == MP1_CANNON_WARIO || scene == MP1_SWAP_WARIO || scene == MP1_FLY_GUY_WARIO)) {
+        wbc_scene_over(scene & 0xFF, played);
     }
     // MP1's board starts its song over after a scene that played one of its own, as it comes back: MP3's, held where
     // it was under that song (src/combined.cpp's mp3_music), does too, rather than go on from there.
