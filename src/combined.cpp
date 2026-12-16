@@ -1783,9 +1783,25 @@ namespace {
         constexpr Hue WALUIGI_BARREL_HUES[] = { { 0, 60, 130, 262, 1.3f, 1.05f }, { 2, 60, 130, 262, 1.3f, 1.05f } };
         constexpr Hue DAISY_BARREL_HUES[] = { { 0, 330, 356, 42, 1.05f, 1.0f }, { 2, 330, 356, 42, 1.05f, 1.0f } };
         constexpr Flip WALUIGI_BARREL_FLIPS[] = { { 2, 9, 13, 5, 5 } };
+        // Filet Relay's penguins (dir 0x26, 0x0D-0x12): one body, its two suit colours model colours (COL1 0 and 1:
+        // Luigi's greens at 160-170 degrees, Peach's pinks at 308-312), its head the character's face (texture 1) and
+        // the side of it (texture 2: Luigi's cap and overalls, Peach's hair and earring), in their MP2 model's layout.
+        // MP3's are of that layout and size: Waluigi's face and overalls (8 0xA0's 0 and 1), Daisy's face and the side
+        // of her hair (9 0's 0 and 4). So Waluigi's is Luigi's, his textures and a violet suit, and Daisy's Peach's,
+        // hers, an orange suit and her auburn hair (the three yellows of Peach's, which draw about squared: 36
+        // degrees shows MP3's auburn, as on Shell Shocked's tank). Each penguin names its textures after its
+        // character (c001n_0, Luigi's), so the guests' are named their own.
+        constexpr Swap WALUIGI_PENGUIN_SWAPS[] = { { 1, 0 }, { 2, 1 } }, DAISY_PENGUIN_SWAPS[] = { { 1, 0 }, { 2, 4 } };
+        constexpr Hue WALUIGI_PENGUIN_HUES[] = { { -1, 140, 185, 268, 1.0f, 1.0f } };
+        constexpr Hue DAISY_PENGUIN_HUES[] = { { -1, 290, 330, 33, 1.1f, 1.2f }, { -1, 50, 70, 36, 0.95f, 0.8f } };
         Set sets[] = {
             { "Move to the Music, Toad Bandstand, Handcar Havoc (heads)", 0x2A, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
                 { WALUIGI_HEAD, DAISY_HEAD } },
+            // The heads on its progress bar: the files of the set above, byte for byte.
+            { "Filet Relay (heads)", 0x26, { 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C }, { WALUIGI_HEAD, DAISY_HEAD } },
+            { "Filet Relay (penguins)", 0x26, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_PENGUIN_SWAPS, WALUIGI_PENGUIN_HUES, 'W' },
+                  { From::Made, 2, 0x09, 0x00, DAISY_PENGUIN_SWAPS, DAISY_PENGUIN_HUES, 'D' } } },
             // A glove of each character's colour: MP3 has none of theirs. Luigi's white one, Peach's long one.
             { "Face Lift (gloves)", 0x31, { 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B },
                 { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
