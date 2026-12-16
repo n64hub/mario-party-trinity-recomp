@@ -41,6 +41,7 @@
 //   COMBINED_MP1_OPTIONS, COMBINED_EVENT_BLOCK, COMBINED_MP1_BLOCK  an MP1 board's party options (mp1_options)
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cinttypes>
 #include <cmath>
@@ -68,6 +69,10 @@
 // decode (code, RGBA5551 out, the row's width in pixels, a work buffer). tools/build.sh names them so.
 extern "C" void mp1_func_8007FAC0(uint8_t* rdram, recomp_context* ctx);
 extern "C" void mp1_func_8007F54C(uint8_t* rdram, recomp_context* ctx);
+
+// src/combined.cpp's: Waluigi's and Daisy's MP1 pot signs, for the board view's pots, made in rom (MP3's image of the
+// ROMs, MP1's file system at fs): their data numbers in fs, 0 for one not made.
+std::array<uint32_t, 2> combined_mp1_board_signs(std::vector<uint8_t>& rom, uint32_t fs);
 
 namespace {
     // A guest game (US): its ROM, its place in MP3's cartridge space, and where in it are its file system, its
@@ -229,6 +234,7 @@ namespace {
     constexpr int board_count = sizeof(boards) / sizeof(boards[0]);
 
     bool mapped = false;
+    std::array<uint32_t, 2> mp1_signs{}; // Waluigi's and Daisy's MP1 pot signs in MP1's file system (combined_mp1_board_signs)
     int chosen = 0; // the guest board, 1-based (0: MP3's own)
     bool forced = false; // chosen by COMBINED_BOARD, which board select doesn't change
 
@@ -1767,6 +1773,7 @@ void combined_boards_map_roms() {
     merge_music(rom);
     merge_sfx(rom);
     mp1_backgrounds(rom);
+    if (!guests[G_MP1].rom.empty()) mp1_signs = combined_mp1_board_signs(rom, guests[G_MP1].base + guests[G_MP1].mainfs);
     recomp::set_rom_contents(std::move(rom));
 
     if (const char* board = std::getenv("COMBINED_BOARD")) {
@@ -2253,6 +2260,8 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
             std::getenv("COMBINED_BOARD_PARADE") != nullptr) ? 0x2000 : 0)));
     MEM_W(0x650, out) = g.base;
     MEM_W(0x654, out) = g.base + g.models;
+    MEM_W(0x668, out) = b.game == G_MP1 ? mp1_signs[0] : 0;
+    MEM_W(0x66C, out) = b.game == G_MP1 ? mp1_signs[1] : 0;
     fprintf(stderr, "[combined] boards: %s: %zu events (%d joins, %d forks, %d stars, %d Boos, %d banks, %d shops, %d gates, %d its own)\n",
         b.name, events.size(), counts[MERGE], counts[SPLIT], counts[STAR], counts[BOO], counts[BANK], counts[SHOP],
         counts[GATE], counts[OWN]);

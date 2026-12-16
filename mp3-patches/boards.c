@@ -138,6 +138,8 @@ typedef struct GuestBoard {
     /* 0x660 */ u32 logo;      // its board's logo, its own pause screen's (its data number in fs, dir << 16 | file), 0 none
     /* 0x664 */ s16 endSong;   // the song its party's end plays on as it fades to black (its Superstar's), -1 none
     /* 0x666 */ s16 pad666;
+    /* 0x668 */ u32 signs[2];  // an MP1 board's Piranha Plant pot signs of Waluigi and Daisy (MP1 has neither), its sign
+                               // model 0x1D's with their face: data numbers in fs, 0 none (peach_spot_show)
 } GuestBoard;
 
 #define GAME_MP2 1
@@ -442,17 +444,22 @@ static s32 guest_moving(s32 index) {
 }
 
 // The guest's board model number index (MP2's func_80043510's, MP1's MBModelCreate's), with no shadow; its own motion
-// playing if its game plays it (guest_moving).
-static Object* guest_model(s32 index) {
+// playing if its game plays it (guest_moving). guest_model_as: the model of data number `data` (the guest's), made as
+// index's is (its scale, its motion); 0 index's own.
+static Object* guest_model_as(s32 index, u32 data) {
     u32 e[4] __attribute__((aligned(8)));
     Object* o;
 
     dmaRead(guest.models + index * 16, (u8*)e, 16);
-    o = MBModelFileCreate(GUEST_DATA | e[0], -1, *(f32*)&e[2], 0.0f, NULL);
+    o = MBModelFileCreate(GUEST_DATA | (data != 0 ? data : e[0]), -1, *(f32*)&e[2], 0.0f, NULL);
     if (o != NULL && guest_moving(index)) {
         MBModelTempAllocFree(o);
     }
     return o;
+}
+
+static Object* guest_model(s32 index) {
+    return guest_model_as(index, 0);
 }
 
 // MP2's space types are MP3's, but for a few MP3 hasn't or has as others: Toad's and Baby Bowser's places, MP2's
@@ -4505,9 +4512,9 @@ static f32 dk_gate_to[2];
 static s32 dk_gate_sound[2] = { -1, -1 }; // a moving gate's MP1 sound (a loop, mp1_sound), -1 none
 static s32 dk_moving;
 
-// A guest model at a scale of its own (MP1 sets its pieces' after making them).
-static Object* dk_model(s32 index, f32 scale) {
-    Object* o = guest_model(index);
+// A guest model at a scale of its own (MP1 sets its pieces' after making them); dk_model_as as guest_model_as.
+static Object* dk_model_as(s32 index, u32 data, f32 scale) {
+    Object* o = guest_model_as(index, data);
 
     if (o != NULL) {
         o->scale.x *= scale;
@@ -4515,6 +4522,10 @@ static Object* dk_model(s32 index, f32 scale) {
         o->scale.z *= scale;
     }
     return o;
+}
+
+static Object* dk_model(s32 index, f32 scale) {
+    return dk_model_as(index, 0, scale);
 }
 
 static Vec* dk_whomp_to(s32 w) {
@@ -5564,7 +5575,9 @@ static void yoshi_island_setup(GuestBoard* g) {
 static const s16 peach_spot_at[PEACH_SPOTS] = { 22, 33, 55, 56, 2, 3, 6, 7, 12, 13, 14, 15, 18, 19 };
 static const s16 peach_pot_at[PEACH_SPOTS] = { 70, 71, 72, 73, 74, 75, 59, 60, 61, 62, 63, 64, 65, 66 };
 static const s8 peach_plant_x[PEACH_SPOTS] = { -80, -80, -80, -80, -80, -80, 80, 80, 70, 80, 80, 80, 80, 80 };
-// Each player's plant, by MP3's character: MP1's six (its models 0x1D to 0x22), Waluigi's Wario's and Daisy's Peach's.
+// Each player's plant, by MP3's character: MP1's six (its models 0x1D to 0x22, the sign on each its character's face).
+// Waluigi's and Daisy's are their own signs (guest.signs, made from Mario's, src/combined.cpp's board_signs) made as
+// Wario's and Peach's are, or those two's as they are where theirs could not be made.
 static const u8 peach_plant_model[8] = { 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x21, 0x1F };
 
 static Object* peach_flower[PEACH_SPOTS];
@@ -5598,15 +5611,18 @@ static void peach_spot_show(s32 spot) {
     s32 owner = peach_owner(spot);
     Vec* pot = wl_space(peach_pot_at[spot]);
     Object* o;
+    s32 chr;
 
     if (owner < 0 || owner >= 4) {
         return;
     }
+    chr = GwPlayer[owner].chr & 7;
     if (peach_flower[spot] == NULL && (o = dk_model(0x23, 0.8f)) != NULL) {
         HuVecCopy3F(&o->coords, pot);
         peach_flower[spot] = o;
     }
-    if (peach_plant[spot] == NULL && (o = dk_model(peach_plant_model[GwPlayer[owner].chr & 7], 0.8f)) != NULL) {
+    if (peach_plant[spot] == NULL
+        && (o = dk_model_as(peach_plant_model[chr], chr >= 6 ? guest.signs[chr - 6] : 0, 0.8f)) != NULL) {
         o->coords.x = pot->x + peach_plant_x[spot];
         o->coords.y = pot->y;
         o->coords.z = pot->z + 70.0f;

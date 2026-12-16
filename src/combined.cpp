@@ -3437,6 +3437,14 @@ namespace {
             return (int)parts.size();
         }
 
+        // Their status box in a ROM with MP3's at its start, decoded: its data alone, as decoded's (uncompressed keeps
+        // the file's 8 bytes of size and kind before it).
+        std::vector<uint8_t> box_of(std::span<const uint8_t> rom, const Guest& g) {
+            std::vector<uint8_t> box = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, MP3_BOXES, g.box));
+            box.erase(box.begin(), box.begin() + std::min<size_t>(8, box.size()));
+            return box;
+        }
+
         // On MP3's thread, MP3's ROM in place: their models and status boxes, decoded.
         void take_mp3_files() {
             const std::span<const uint8_t> rom = recomp::get_rom();
@@ -3446,9 +3454,7 @@ namespace {
                 const int high = textured_colours(g.high_bytes), low = textured_colours(g.low_bytes);
                 fprintf(stderr, "[combined] MP1: %s's models' parts of colour alone given a texture of it: %d high, %d"
                     " low\n", g.name, high, low);
-                // its data alone, as decoded's: uncompressed keeps the file's 8 bytes of size and kind before it
-                g.box_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, MP3_BOXES, g.box));
-                g.box_bytes.erase(g.box_bytes.begin(), g.box_bytes.begin() + std::min<size_t>(8, g.box_bytes.size()));
+                g.box_bytes = box_of(rom, g);
             }
         }
 
@@ -3566,6 +3572,35 @@ namespace {
             return {};
         }
 
+        // Dir `number` of the file system at `fs` again at rom's end, `made` (files as a file system holds them: size,
+        // compression, data) after its own files, numbered from its count on, and the file system pointing at it.
+        // Where it is; 0, and rom left, if there is no such dir or nothing to add.
+        size_t extend_dir(std::vector<uint8_t>& rom, uint32_t fs, int number, const std::vector<std::vector<uint8_t>>& made) {
+            const auto [start, end] = guest_dirs::dir_range(rom, fs, number);
+            const uint32_t count = end == 0 ? 0 : be32(rom, start);
+            if (made.empty() || end == 0 || start + 4 + 4 * (size_t)count > end) {
+                return 0;
+            }
+            const uint32_t more = 4 * (uint32_t)made.size();
+            std::vector<uint8_t> dir(4 + 4 * (size_t)count + more);
+            guest_dirs::put_be32(dir, 0, count + (uint32_t)made.size());
+            for (uint32_t f = 0; f < count; f++) {
+                guest_dirs::put_be32(dir, 4 + 4 * f, be32(rom, start + 4 + 4 * f) + more);
+            }
+            dir.insert(dir.end(), rom.begin() + start + 4 + 4 * count, rom.begin() + end);
+            for (size_t i = 0; i < made.size(); i++) {
+                dir.resize((dir.size() + 15) & ~(size_t)15);
+                guest_dirs::put_be32(dir, 4 + 4 * (count + i), (uint32_t)dir.size());
+                dir.insert(dir.end(), made[i].begin(), made[i].end());
+            }
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            const size_t at = rom.size();
+            rom.insert(rom.end(), dir.begin(), dir.end());
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            guest_dirs::put_be32(rom, fs + 4 + 4 * number, (uint32_t)(at - fs));
+            return at;
+        }
+
         // MP1's ROM as it is loaded: FACE_DIR again after it with their faces and pot signs as more files (none
         // compressed), the file system pointing at it, so a stand-in's entries of FACES and MODELS can name theirs while
         // it plays (dress).
@@ -3602,31 +3637,51 @@ namespace {
                 }
                 g.sign = add(sign);
             }
-            if (made.empty() || end == 0 || count <= MARIO_FACE || start + 4 + 4 * (size_t)count > end) {
+            const size_t at = count <= MARIO_FACE ? 0 : extend_dir(rom, MP1_FS, FACE_DIR, made);
+            if (at == 0) {
                 for (Guest& g : guests) {
                     g.face = 0;
                     g.sign = 0;
                 }
                 return;
             }
-            const uint32_t more = 4 * (uint32_t)made.size();
-            std::vector<uint8_t> dir(4 + 4 * (size_t)count + more);
-            guest_dirs::put_be32(dir, 0, count + (uint32_t)made.size());
-            for (uint32_t f = 0; f < count; f++) {
-                guest_dirs::put_be32(dir, 4 + 4 * f, be32(rom, start + 4 + 4 * f) + more);
-            }
-            dir.insert(dir.end(), rom.begin() + start + 4 + 4 * count, rom.begin() + end);
-            for (size_t i = 0; i < made.size(); i++) {
-                dir.resize((dir.size() + 15) & ~(size_t)15);
-                guest_dirs::put_be32(dir, 4 + 4 * (count + i), (uint32_t)dir.size());
-                dir.insert(dir.end(), made[i].begin(), made[i].end());
-            }
-            rom.resize((rom.size() + 15) & ~(size_t)15);
-            const size_t at = rom.size();
-            rom.insert(rom.end(), dir.begin(), dir.end());
-            rom.resize((rom.size() + 15) & ~(size_t)15);
-            guest_dirs::put_be32(rom, MP1_FS + 4 + 4 * FACE_DIR, (uint32_t)(at - MP1_FS));
             fprintf(stderr, "[combined] MP1: dir 0x%02X at ROM 0x%zX with the guests' status box faces\n", FACE_DIR, at);
+        }
+
+        // The board view's pot signs (mp3-patches/boards.c's peach_spot_show). MP3 reads MP1's board files from its
+        // own image of the ROMs (src/boards.cpp's combined_boards_map_roms: MP3's ROM at 0, MP1's file system at `fs`),
+        // not from slot 2's copy above, so Waluigi's and Daisy's signs are made in it as append_faces makes them:
+        // FACE_DIR again past its end with them. Their data numbers in `fs` (FACE_DIR << 16 | file), Waluigi's then
+        // Daisy's; 0 for one not made, whose stand-in's sign shows.
+        std::array<uint32_t, 2> board_signs(std::vector<uint8_t>& rom, uint32_t fs) {
+            std::array<uint32_t, 2> numbers{};
+            const auto [start, end] = guest_dirs::dir_range(rom, fs, FACE_DIR);
+            const uint32_t count = end == 0 ? 0 : be32(rom, start);
+            if (count <= MARIO_SIGN) {
+                return numbers;
+            }
+            const std::vector<uint8_t> mario = decoded(guest_dirs::file_bytes(rom, fs, FACE_DIR, MARIO_FACE));
+            const std::vector<uint8_t> mario_sign = decoded(guest_dirs::file_bytes(rom, fs, FACE_DIR, MARIO_SIGN));
+            std::vector<std::vector<uint8_t>> made;
+            for (size_t i = 0; i < std::size(guests); i++) {
+                const std::vector<uint8_t> sign = sign_from(mario_sign, face_from(mario, box_of(rom, guests[i])));
+                if (sign.empty()) {
+                    fprintf(stderr, "[combined] boards: no MP1 pot sign for %s: the stand-in's shows\n", guests[i].name);
+                    continue;
+                }
+                std::vector<uint8_t> file(8);
+                put_u32(&file[0], (uint32_t)sign.size());
+                file.insert(file.end(), sign.begin(), sign.end());
+                made.push_back(std::move(file));
+                numbers[i] = (uint32_t)FACE_DIR << 16 | (count + (uint32_t)made.size() - 1);
+            }
+            const size_t at = made.empty() ? 0 : extend_dir(rom, fs, FACE_DIR, made);
+            if (at == 0) {
+                return {};
+            }
+            fprintf(stderr, "[combined] boards: MP1's dir 0x%02X at 0x%zX with the guests' pot signs (%08X %08X)\n",
+                FACE_DIR, at, numbers[0], numbers[1]);
+            return numbers;
         }
 
         // MP1's Chance Time's blocks (overlay 0x01, and Bowser's) show each player's character as a flat icon: dir 0x13
@@ -5199,6 +5254,17 @@ namespace {
         uint8_t& byte = (uint8_t&)MEM_B(flag / 8, flags);
         byte = on ? (byte | bit) : (byte & ~bit);
     }
+}
+
+// src/boards.cpp's: Waluigi's and Daisy's MP1 pot signs in MP3's image of the ROMs (mp1_guest_dirs::board_signs).
+std::array<uint32_t, 2> combined_mp1_board_signs(std::vector<uint8_t>& rom, uint32_t fs) {
+#if COMBINED_WITH_MP1
+    return mp1_guest_dirs::board_signs(rom, fs);
+#else
+    (void)rom;
+    (void)fs;
+    return {};
+#endif
 }
 
 // MP1's engine (a newer pin than MP3's) sets RT64's texture filter from its Graphics tab, which MP3's RecompFrontend has
