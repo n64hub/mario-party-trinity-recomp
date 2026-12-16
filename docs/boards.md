@@ -379,8 +379,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
     into the pipe and out, 0xDF for the steam, with the player's cry (MP1's 0x45E, another take of 0x45F: `guest_voice`'s
     0x111);
   - Mario's Rainbow Castle: 0xE5, Lakitu's ride down;
-  - Bowser's Magma Mountain: 0xE8 and 0xEE (the eruption and Bowser's voice) as its scene opens, and 0xEB, 0xEC and
-    0xED in turn, one for each rock;
+  - Bowser's Magma Mountain: 0xE8 and 0xEE (the eruption and Bowser's voice) as the eruption opens, and 0xEB, 0xEC
+    and 0xED in turn, one for each fireball;
   - Eternal Star: 0x47, the smoke a warp (and Bowser's send) leaves and arrives in, and at a ? space; 0x4D, Bowser's
     laugh before he sends the player off.
   MP1's star show (0x6D, 0x44 and Toad's 0x465) plays in MP1's own Star scene (overlay 0x44, below), not on the board,
@@ -858,10 +858,12 @@ Its own events, as in MP1, with MP1's text. It has no shop or bank. Its Chance T
 space 68), its Koopa at the start (passing space 72) and Bowser's visit on the Bowser Course (passing space 71, MP1's
 scene 0x5B, his Roulette of Fate) are MP1's own, played in MP1 (above).
 
-- **The eruption** (`magma_happening`): on its ? spaces (1, 10, 21, 39 and 51), where no eruption is on, the camera
-  looks at the volcano from Bowser's place on it (space 65), Bowser leaps, the crater (space 79) blows fire and rocks
-  rain onto the board's middle (its path 9, never walked), and the board's blue spaces (its path 10) turn red with
-  MP1's line. They are blue again at the lander's second turn's start from then (`magma_turn_start`, from
+- **The eruption** (`magma_happening`): on its ? spaces (1, 10, 21, 39 and 51), where no eruption is on, played as
+  MP1 plays it (its 0x800F7EB8 and the processes it starts), on the board: MP1's question-mark wipe onto the volcano
+  from Bowser's place on it (space 65), Bowser's eruption motion (MP1's own, from its files) and the crater's fire
+  (space 79); the camera rises to the crater, the screen flashes red twice (MP1's picture), and two volleys of fireballs
+  rain from high onto the board's middle (its path 9, never walked), drifting as MP1's do; the board's blue spaces
+  (its path 10) turn red, the camera comes back down, and MP1's line, then the wipe back to the player. They are blue again at the lander's second turn's start from then (`magma_turn_start`, from
   `guest_turn_start`), with MP1's line; a ? space while one is on says MP1's "Nothing happened". A party resumed with
   one on draws them red again at its setup.
 - **The roulette forks** (`MagmaRoulette`): passing space 73, 75 or 77, the player picks a way (MP3's fork, the
@@ -1017,7 +1019,8 @@ Environment switches for a run, read in `src/boards.cpp`:
 Event Block hidden, 31 found, 32 a dice block rolled, 33 done, 34 the Event Block's Boo where MP1's own can't play, MP3's stand-in: player, rival, coins; 36 an MP1 dice block made (on an MP1 board):
 the player, its MP1 kind (0 plain, 1 Plus, 2 Minus, 3 Speed, 4 Slow, 5 Warp); 37 a planting in MP1: its space, what
 MP1's scene returned, the pot; on an MP2 board 35 its item shop: the shop, who keeps it (1 the Koopa, 2 Baby Bowser), the coins after; 36 its Baby Bowser made at his place, or marked on the Board view (Baby Bowser, above), 37 its Boo event: his place, the player's space, the coins, then 38 as it ends: the choice (0 coins, 1 a Star, 2 declined, -1 none), the rival (-1 none), the coins or Star taken (-2 none); 39 its Koopa Bank (`mp2_bank_event`): the player, the space, the bank's coins; 40 a scene in `guest_scene`; on Pirate Land 41 a Thwomp: its fork, the coins asked, the player's coins, then its fork, the answer (0 paid), the toll, and its space, -1 and whether it stood when it goes; 42 Sushi's ride: its space, the ride times 1000 plus the fee, the distance to its shore, then the space it put the player on; 43 a cannon: which, the players hit, the start; 44 a ? space: the space, the board's own it plays, the player; on an MP2 board 45 the fake Toad (Multiplying Toads, above); 46 an MP1 Boo place; 47 an MP1 board's Koopa at the start, 48 its Bowser's visit, 49 its Boo Bell: A board's own scenes, above; on Space Land 51 the countdown passed: its space, the passes left to fire (0: it fires), the player; 52 the beam: the players hit and those there without coins, then the players hit and the coins after; 53 the Patrol: its space, its trap, the coins, then its space, its trap, the answer; 54 the police car: the space landed on, the route (the road times 2 plus its trap), the player, then where it let the riders off, the riders, the trap; 55 a rider picked up: the player, the space, the step; 56 the hub's fork: its space, the way taken, the computer's way; on Mystery Land 57 a warp: the space it leaves, the zone, its warp space, then the space landed on, its path and place; 58 the curse: the shrine, the players cursed already (a bit each), the coins, then the shrine, the answer, the target (-1 none); 59 a cursed player's turn start: the player, the cursed players; 60 the UFO: the relic, the coins, then the relic, the space it set them down on and whether the ride went wrong; on Horror Land 61 the time turning: its space (-3 at a round's end), the time before, the time after (the space's time alone when nothing turns); 62 a Whomp: its fork, the way blocked, its two ways (the first times 65536 plus the second), then its fork, the answer (0 paid), the coins after; 63 a Whomp moved by a pass: its space, the Whomp, the Whomps' byte after; 64 Mr. I: its space, the coins, the fee, then its space, the space it set the player down on, the space they are on; 65 the Mansion: its door, whether it is night, the coins, then its door, the answer, the time after; 66 the dance: its space, the coins, then its space, the answer, the time after; 67 Big Boo: his statue, whether it is night, the coins, then his statue, the choice (0 coins, 1 Stars, -1 none), the coins or Stars taken; 68 a Boo space without the Boo: its space, whether it is night, 0 from MP3's Boo event, 1 from MP2's hint; 69 a ? space: its space, the time, the player; on Luigi's Engine Room 70 the doors turned over: why (0 the round's start, 1 a ? space, 2 paid), the colour shut, the space; 71 a door way: space, colour shut, path (-2 picked); 72 the pipe: space, player, where it comes up; 73 a door switch: space, coins, answer; 74 the steam: space, player, where it lands; on Mario's Rainbow Castle 75 the castle's top: its space, Bowser there (1) or Toad (0), the coins, then the same after the visit; 76 Toad and Bowser trading places: its space, Bowser there before, how it is shown (1 drawn on the board, 2 MP1's scene 0x56, 0 after Bowser's visit); on Bowser's Magma Mountain 80 a ?
-space: its space, the player, the eruption's byte (16); 81 the eruption: the lander, the byte after; 82 its turn
+space: its space, the player, the eruption's byte (16); 78 an eruption's red flash: its sprite group (-1, MP1's
+picture not read), its sprite; 81 the eruption: the lander, the byte after; 82 its turn
 counted down: the player, the byte after; 83 a roulette fork: its space, the way (0 or 1), what MP1's roulette
 returned (0x800 won, 0 not played); 84 the road roulette: its space, the way (1 the other, 0 the Bowser Course), what
 MP1's returned; on Eternal Star 85 a Star: its space, the player, the Stars won times 65536 plus the coins, then its

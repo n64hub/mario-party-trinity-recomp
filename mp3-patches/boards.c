@@ -7396,10 +7396,27 @@ static void magma_spaces(s32 from, s32 to, s32 draw) {
     }
 }
 
-// The rocks: two volleys, one onto each of the rocks' path's spaces every 6 frames, each falling 14 frames (MP1's
-// 0x800F7D60), three in the air at once at most.
+// The eruption, MP1's 0x800F7EB8 and the processes it starts, as MP1 plays it on its board: the board closes and opens
+// on MP1's question mark (its fade type 4) onto the volcano; the fire at the crater, Bowser's eruption motion and the
+// rumble's sounds; beside it the camera pans up to the crater, where the screen flashes red twice and the blue spaces
+// turn red (0x800F7B50, 0x800F79D4), and the fireballs rain on the rocks' path (0x800F7D60, 0x800F7C8C).
+void guest_wipe(s32 pic, s32 out, s32 frames);
+s32 func_8001F1FC_main(void*, s32);
+void func_8002D4B8_main(s16);
+#define MAGMA_WIPE 47           // MP1's fade type 4, its question mark (MRC_WIPE_WHAT)
+#define MAGMA_FLASH 0xA012A     // the red flash's picture (MP1's 0x800F79D4's)
+#define MAGMA_MOTION 0x000A006A // Bowser's eruption motion on the volcano: model 0x3B's list at MP1's 0x800F88A0
+
+static s32 magma_busy; // the eruption's processes still running
+
+// The rocks (MP1's 0x800F7D60, 0x800F7C8C): 40 frames in, two volleys, one onto each of the rocks' path's spaces every
+// 6 frames, MP1's three sounds in turn. Each falls from 1400 above its space, 100 a frame, drifting sideways by its
+// table's step (MP1's D_800F8E88), three in the air at once at most.
 #define MAGMA_ROCK_FALL 14
 #define MAGMA_ROCK_EVERY 6
+#define MAGMA_ROCK_DROP 100.0f
+static const s8 magma_rock_drift[14] = { 0, -10, -5, -7, 0, -7, -5, 1, -4, -3, 7, 10, 6, 4 };
+
 static void magma_rocks(void) {
     Object* rock[3];
     s32 n = D_80105218_shared_board[MAGMA_ROCKS].chainIndicies;
@@ -7407,17 +7424,17 @@ static void magma_rocks(void) {
     s32 f;
     s32 j;
 
+    HuPrcSleep(40);
     for (j = 0; j < 3; j++) {
         rock[j] = dk_model(0x4F, 3.0f);
         if (rock[j] != NULL) {
             MBModelDispOff(rock[j]);
         }
     }
-    for (f = 0; f < (total - 1) * MAGMA_ROCK_EVERY + MAGMA_ROCK_FALL; f++) {
+    for (f = 0; f < (total - 1) * MAGMA_ROCK_EVERY + MAGMA_ROCK_FALL + 1; f++) {
         for (j = 0; j < total; j++) {
             Object* o = rock[j % 3];
             s32 t = f - j * MAGMA_ROCK_EVERY;
-            Vec* at;
 
             if (o == NULL || t < 0 || t > MAGMA_ROCK_FALL) {
                 continue;
@@ -7426,16 +7443,16 @@ static void magma_rocks(void) {
                 MBModelDispOff(o);
                 continue;
             }
-            at = wl_space(MBMasuLinkMasuIdGet(MAGMA_ROCKS, j % n));
-            o->coords.x = at->x;
-            o->coords.y = at->y + (MAGMA_ROCK_FALL - 1 - t) * 10.0f;
-            o->coords.z = at->z;
             if (t == 0) {
+                HuVecCopy3F(&o->coords, wl_space(MBMasuLinkMasuIdGet(MAGMA_ROCKS, j % n)));
                 MBModelDispOn(o);
-                if (mp1_sound(0xEB + j % 3) < 0 && j % 4 == 0) { // MP1's three in turn, a rock each
+                if (mp1_sound(0xEB + j % 3) < 0 && j % 4 == 0) {
                     HuAudFXPlay(WBC_LAND_SOUND);
                 }
+            } else {
+                o->coords.x += magma_rock_drift[j % ARRAY_COUNT(magma_rock_drift)];
             }
+            o->velocity.x = (MAGMA_ROCK_FALL - t) * MAGMA_ROCK_DROP; // the height over its place it is drawn at
         }
         HuPrcVSleep();
     }
@@ -7444,65 +7461,140 @@ static void magma_rocks(void) {
             MBModelKill(rock[j]);
         }
     }
+    magma_busy--;
 }
 
-// A ? space: the eruption, where none is on (MP1's 0x800F819C, 0x800F7EB8). The camera on the volcano, Bowser leaping,
-// the crater's fire and the rocks; the blue spaces turn red, and stay so until the lander's second turn from now.
+// A red flash over the screen (MP1's 0x800F79D4): its picture, stretched over the whole screen (MP1's 39 by 29, wider
+// here for a wide window), red, its alpha up to 0x90 and down again, 4 a frame.
+#define MAGMA_FLASH_TOP 0x90
+static void magma_flash(void) {
+    GuestSprite it;
+    s32 a;
+
+    if (!guest_sprite_make(&it, MAGMA_FLASH, 0)) {
+        combined_board_trace(78, -1, 0, 0);
+        HuPrcSleep(2 * MAGMA_FLASH_TOP / 4);
+        return;
+    }
+    combined_board_trace(78, it.group, it.sprite, 0);
+    HuSprPriSet(it.group, 0, 0x100);
+    HuSprAttrSet(it.group, 0, 0x1000);
+    func_80054904_main(it.group, 0, 160, 120);
+    HuSprScaleSet(it.group, 0, 39.0f * 2.0f, 29.0f);
+    func_80055420_main(it.group, 0, 255, 0, 0);
+    for (a = 0; a < 2 * MAGMA_FLASH_TOP; a += 4) {
+        func_80055458_main(it.group, 0, a <= MAGMA_FLASH_TOP ? a : 2 * MAGMA_FLASH_TOP - a);
+        HuPrcVSleep();
+    }
+    guest_sprite_kill(&it);
+}
+
+static void magma_camera_wait(void) {
+    s32 k;
+
+    HuPrcVSleep();
+    for (k = 0; k < 120 && MBCameraStopCheck(); k++) {
+        HuPrcVSleep();
+    }
+}
+
+// The camera (MP1's 0x800F7B50): 30 frames in, slower (MP1's 2.0), up to the crater; two red flashes, the blue spaces
+// red; 60 frames on, back down to the volcano's foot, at the speed it had.
+static void magma_view(void) {
+    f32 speed = MBCameraSpeedGet();
+
+    HuPrcSleep(30);
+    MBCameraSpeedSet(2.0f);
+    MBCameraFocusStaticPosSet(wl_space(MAGMA_CRATER));
+    magma_camera_wait();
+    magma_flash();
+    magma_flash();
+    magma_spaces(1, 2, 1);
+    HuPrcSleep(60);
+    MBCameraFocusStaticPosSet(wl_space(MAGMA_VOLCANO));
+    magma_camera_wait();
+    MBCameraSpeedSet(speed);
+    magma_busy--;
+}
+
+// Bowser's eruption motion (MP1's MBMotionSet(volcano, 0, 0) to its end), the guest's motion file, then his own again
+// (its -1, looped). Its file is read for this; the load lets it go itself (its flag 8, as MP3's DataRead motions are
+// loaded), so it is not freed here again: a second free broke the heap a fork's arrows were freed from later.
+static void magma_erupt(void) {
+    GuestBoard* g = guest_board();
+    void* file;
+    s16 model;
+    s16 m;
+    s32 k;
+
+    if (magma_bowser == NULL || g == NULL) {
+        return;
+    }
+    file = guest_file(g->fs, (MAGMA_MOTION >> 16) & 0x3FFF, MAGMA_MOTION & 0xFFFF);
+    if (file == NULL) {
+        return;
+    }
+    model = magma_bowser->omObj1->model[0];
+    m = func_8001F1FC_main(file, 8);
+    func_8001F304_main(model, m);
+    func_8001C814_main(model, -1, 0);
+    HuPrcSleep(10);
+    for (k = 0; k < 600 && !MBMotionCheck(magma_bowser); k++) {
+        HuPrcVSleep();
+    }
+    if (magma_bowser->unk44 >= 0) {
+        MBMotionSet(magma_bowser, -1, 2);
+    } else {
+        func_8001F304_main(model, 0xFF);
+    }
+    func_8002D4B8_main(m);
+}
+
+// A ? space: the eruption, where none is on (MP1's 0x800F819C, 0x800F7EB8); the blue spaces red until the lander's
+// second turn from now. MP1's eruption is 300 frames past Bowser's motion, its word said when the camera is back.
 static void magma_happening(void) {
     s32 cur = GwSystem.current_player_index;
     Object* fire;
+    s32 k;
 
     combined_board_trace(80, MBMasuCurGet(), cur, MAGMA_STATE);
     if (MAGMA_TURNS != 0 || cur >= 4) {
         wl_say(-1, 0x1EC); // "Huh? nothing happened?"
         return;
     }
-    wl_fade_out();
+    guest_wipe(MAGMA_WIPE, 1, 16);
     MBCameraFocusModeSet(2);
     MBCameraFocusStaticPosSet(wl_space(MAGMA_VOLCANO));
     MBCameraPos3DSet(wl_space(MAGMA_VOLCANO));
-    HuPrcSleep(5);
-    wl_fade_in();
-    if (mp1_sound(0xE8) >= 0) { // MP1's eruption and Bowser's voice, as its scene opens
+    HuPrcVSleep();
+    guest_wipe(MAGMA_WIPE, 0, 16);
+    magma_busy = 2;
+    omAddPrcObj(magma_view, 0x4800, 0, 0);
+    omAddPrcObj(magma_rocks, 0x4800, 0, 0);
+    if (mp1_sound(0xE8) >= 0) { // MP1's eruption and Bowser's voice
         mp1_sound(0xEE);
+    } else {
+        mp3_sound(WBC_SHOT_SOUND);
     }
-    if (magma_bowser != NULL) {
-        // A leap on his place: straight up and down (wl_jump turns him toward where he lands).
-        f32 base = magma_bowser->coords.y;
-        s32 t;
-
-        mp3_sound(WBC_JUMP_SOUND);
-        for (t = 1; t <= 20; t++) {
-            f32 u = t / 20.0f;
-
-            magma_bowser->coords.y = base + 4.0f * u * (1.0f - u) * 30.0f;
-            HuPrcVSleep();
-        }
-        magma_bowser->coords.y = base;
-        mp3_sound(WBC_LAND_SOUND);
-    }
-    HuPrcSleep(10);
     fire = guest_model(0x56);
     if (fire != NULL) {
         HuVecCopy3F(&fire->coords, wl_space(MAGMA_CRATER));
     }
-    mp3_sound(WBC_SHOT_SOUND);
-    HuPrcSleep(20);
-    MBCameraFocusStaticPosSet(wl_space(MAGMA_CRATER));
-    magma_rocks();
-    magma_spaces(1, 2, 1);
-    HuPrcSleep(30);
+    magma_erupt();
+    HuPrcSleep(300);
+    for (k = 0; k < 600 && magma_busy > 0; k++) {
+        HuPrcVSleep();
+    }
     if (fire != NULL) {
         MBModelKill(fire);
     }
-    MBCameraFocusStaticPosSet(wl_space(MAGMA_VOLCANO));
-    HuPrcSleep(10);
     wl_say(-1, 0x1ED); // "Bowser's attack changed all the Blue Spaces into Red Spaces!"
     GwSystem.boardData.bytes[16] = 2 | (cur << 2);
     combined_board_trace(81, cur, MAGMA_STATE, 0);
-    wl_fade_out();
+    guest_wipe(MAGMA_WIPE, 1, 16);
     wl_camera_back();
-    wl_fade_in();
+    guest_wipe(MAGMA_WIPE, 0, 16);
+    HuPrcSleep(15);
 }
 
 // The turn's start (guest_turn_start), MP1's turn events (0x800F85EC, 0x800F8664): on the lander's, a turn less, and at
