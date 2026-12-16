@@ -1,0 +1,1 @@
+- **No more crash to the desktop as a board goes to its minigame**: in a long party, Woody Woods' above all, a board process could end up freeing the wrong slot of Mario Party 3's process table, and the wipe into the next minigame then crashed the game. Each process now frees the slot that holds it ([#154](https://github.com/n64hub/mario-party-trinity-recomp/issues/154)).
