@@ -459,9 +459,10 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   pay him 10 to 50 coins, and where nobody loses he takes from the lander or everyone, as MP1's code does (a lander
   with no coins he gives some); Boo
   (0x65), passed at a Boo place: his offer to steal coins from a rival or, for 50 coins, a Star; and the Event Block's
-  Koopa (0x60), Boo (0x65 too) and Bowser (0x45); DK's Jungle Adventure's Whomp (0x47); Peach's Birthday Cake's
-  planting (0x4A) and its Piranha Plant robbing
-  (0x4C); Yoshi's Tropical Island's Thwomp (0x4D) and its happening (0x4E), below. It returns 0 where it wasn't played (MP1 not there), else 0x100, with 0x200 where the
+  Koopa (0x60), Boo (0x65 too) and Bowser (0x45); DK's Jungle Adventure's Whomp (0x47); Luigi's Engine Room's door switch
+  (0x55); Peach's Birthday Cake's planting (0x4A) and its Piranha Plant robbing
+  (0x4C); Yoshi's Tropical Island's Thwomp (0x4D) and its happening (0x4E), below. It returns 0 where it wasn't played
+  (MP1 not there), else 0x100, with 0x200 where the
   Bowser space went on to Chance Time, and 0x400 with MP1's minigame number where it went to his minigame. Traced:
   27 a ! or Bowser space (the space, the player, its MP1 kind << 12 and what it returned), 46 a Boo place (the space,
   the player, what it returned).
@@ -810,9 +811,14 @@ Bowser spaces, its Boo, its Koopa at the start (passing space 94) and Bowser's v
 - **Door ways** (`LuigiDoorWay`): five forks (107, 104, 106, 111 and 103) whose way is the door's: open, the player
   goes through it, shut, the other way. At 103 with its door open, the player picks a path.
 - **Door switches** (`LuigiDoorSwitch`): passing 113 or 109, the player is asked to pay 20 coins to turn the doors
-  over. MP1's "See Map" choice shows the map and asks again; a computer player answers as MP1's (`luigi_switch_cpu`):
-  by the switch, whether the doors have turned over yet this party (bit 1 of byte 16), where the star is, its steps
-  left, its coins and its place.
+  over. With the coins, the asking is MP1's own scene (0x55, `luigi_switch_scene`: the switch's robot close up beside
+  the player, pay, refuse or See Map, as MP1's board plays it with 20 coins), played in MP1 with the switch in
+  `boardWork[0]` (0 the one at 113), the doors' count in `boardWork[2]` (1 until they first turn over, odd with the red
+  doors shut), the star's place and the steps left, which its computer's answer reads; paid (`boardWork[1]`), the doors
+  turn over on the board as before. Its See Map shows MP3's map and the scene asks again. Without MP1, the switch's
+  window on the board, whose "See Map" choice does the same, and a computer player answers as MP1's
+  (`luigi_switch_cpu`): by the switch, whether the doors have turned over yet this party (bit 1 of byte 16), where the
+  star is, its steps left, its coins and its place. Without the coins, the switch says so on the board, as MP1's.
 - **The pipe** (`LuigiPipe`), MP1's 800F8258: the player turns to face the screen over 8 frames and sinks into the
   pipe at 10 a frame to the floor. Hidden, it slides under the board to space 98's pipe at 20 a frame in a straight
   line, and the camera, following it as it follows a walk, pans across the board after it, with no wipe (MP1 moves its
