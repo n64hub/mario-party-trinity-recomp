@@ -2177,10 +2177,12 @@ static void GuestMp1BooBell(void) {
 #define MP1_SCENE_BOWSER_LUIGI 0x54
 #define MP1_SCENE_TOP_MARIO 0x57 // Mario's castle's top: Bowser's visit or Toad's Star, by the passes (MrcTop)
 
-static void mp1_bowser_visit(s32 scene) {
+static s32 mp1_bowser_visit(s32 scene) {
     s32 p = GwSystem.current_player_index;
+    s32 played = combined_mp1_play(scene, p);
 
-    combined_board_trace(48, MBMasuCurGet(), p, (scene << 12) | combined_mp1_play(scene, p));
+    combined_board_trace(48, MBMasuCurGet(), p, (scene << 12) | played);
+    return played;
 }
 
 static void GuestMp1BowserDk(void) {
@@ -5897,6 +5899,10 @@ static void peach_setup(GuestBoard* g) {
 #define WBC_JUMP_SOUND 0xB2
 #define WBC_LAND_SOUND 0xAC
 #define WBC_PAN_FRAMES 30 // the swap's camera from one cannon to the next
+#define WBC_ZOOM 1.3f // the board's walking zoom, the target's too: MP1's board has but the one
+#define WBC_BOWSER_HOLD 20 // Bowser's plateau held, the player gone, as the board opens after his visit
+#define WBC_FLIGHT_PAN 45 // the camera from his plateau to the one the player is shot to
+#define WBC_LAND_PAN 15 // the camera from the plateau's middle onto the player landed
 
 extern u16 D_800C9520_main[]; // each pad's buttons pressed this frame
 
@@ -6007,13 +6013,30 @@ static void wbc_shot(void) {
 }
 
 // The current player's flight to a plateau: up from where they are (a barrel, or Bowser's cannon) with carrier (the
-// Fly Guy, or NULL) above them, the target set there, and down onto it; their walk goes on from there.
+// Fly Guy, or NULL) above them, then the cut to the plateau under a fade, and down onto it (wbc_land).
+static void wbc_land(s32 plateau, Object* carrier);
+
+// The camera eased from one place to another over some frames (focus mode 2): setting its place once is a cut.
+static void wbc_pan(Vec* from, Vec* to, s32 frames) {
+    Vec at;
+    s32 k;
+
+    MBCameraFocusModeSet(2);
+    for (k = 1; k <= frames; k++) {
+        f32 t = (f32)k / frames;
+
+        t = t * t * (3.0f - 2.0f * t);
+        at.x = from->x + (to->x - from->x) * t;
+        at.y = from->y + (to->y - from->y) * t;
+        at.z = from->z + (to->z - from->z) * t;
+        MBCameraFocusStaticPosSet(&at);
+        HuPrcVSleep();
+    }
+}
+
 static void wbc_fly(s32 plateau, Object* carrier) {
     s32 cur = GwSystem.current_player_index;
     Object* o = GwPlayer[cur].player_obj;
-    s32 path = wbc_plateau_path[plateau];
-    Vec* to;
-    s32 i;
     s32 k;
 
     HuVecCopy3F(&wbc_from, &o->coords);
@@ -6034,8 +6057,22 @@ static void wbc_fly(s32 plateau, Object* carrier) {
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(wl_space(wbc_plateau_mid[plateau]));
     MBCameraPos3DSet(wl_space(wbc_plateau_mid[plateau]));
+    MBCameraZoomSet(WBC_ZOOM); // not the event's close-up (dk_turn_to's) the climb in had
     HuPrcSleep(5);
     wl_fade_in();
+    wbc_land(plateau, carrier);
+}
+
+// The player's way down onto a plateau, the camera on its middle and the player and carrier hidden there: the target
+// set, and down onto it; their walk goes on from there.
+static void wbc_land(s32 plateau, Object* carrier) {
+    s32 cur = GwSystem.current_player_index;
+    Object* o = GwPlayer[cur].player_obj;
+    s32 path = wbc_plateau_path[plateau];
+    Vec* to;
+    s32 i;
+    s32 k;
+
     i = wbc_target(plateau);
     if (carrier != NULL) {
         mp1_sound(0xCF); // MP1's as the Fly Guy brings the player down to Bowser's plateau
@@ -6068,11 +6105,9 @@ static void wbc_fly(s32 plateau, Object* carrier) {
     }
     combined_board_trace(28, plateau, MBMasuLinkMasuIdGet(path, i), cur);
     MBMoveMasuSet(cur, path, i);
-    // The camera back on the player under a fade, as the other boards' events cut it: a bare cut draws one frame
-    // with the board's background already moved and its spaces not yet.
-    wl_fade_out();
-    wl_camera_back();
-    wl_fade_in();
+    // The camera eases from the plateau's middle onto the player, with no fade: MP1's stays on the plateau.
+    wbc_pan(wl_space(wbc_plateau_mid[plateau]), &o->coords, WBC_LAND_PAN);
+    MBCameraFocusModeSet(1);
 }
 
 // A cannon (its path's end, or space 101, passed): the player climbs in and is fired to its plateau, where they set
@@ -6109,15 +6144,37 @@ static void WbcCannon(void) {
     dk_turn_back();
 }
 
+// Bowser's visit (MP1's 0x53) ends with the player shot from his cannon, its "Blast Off!": the board opens again on
+// his plateau with them gone, as MP1's does. The screen is black: guest_scene_play (mp3-patches/chance_time.c) calls
+// it before it opens the board.
+void wbc_bowser_back(void) {
+    func_800DBEC0_shared_board(GwSystem.current_player_index); // the steps left over them, hidden as they fly
+    wl_player_shown(GwSystem.current_player_index, 0);
+    MBCameraFocusModeSet(2);
+    MBCameraFocusStaticPosSet(wl_space(wbc_plateau_mid[WBC_BOWSER_PLATEAU]));
+    MBCameraPos3DSet(wl_space(wbc_plateau_mid[WBC_BOWSER_PLATEAU]));
+    MBCameraZoomSet(WBC_ZOOM);
+}
+
 // Bowser's cannon (space 94, passed): MP1's Bowser takes his fare there first, his visit (mp1_bowser_visit, MP1's
-// overlay 0x53: 20 coins), then fires the player to one of the other four plateaus, at random.
+// overlay 0x53: 20 coins), and fires the player to one of the other four plateaus, at random. His scene shows the shot:
+// the board opens after it with the player gone (wbc_bowser_back), and the camera pans to that plateau, where they set
+// the target, as MP1's board does. Where MP1 isn't there to play it, his line and the shot are MP3's.
 static void WbcBowser(void) {
     s32 cur = GwSystem.current_player_index;
+    s32 plateau;
 
     if (cur >= 4) {
         return;
     }
-    mp1_bowser_visit(MP1_SCENE_BOWSER_WARIO);
+    if (mp1_bowser_visit(MP1_SCENE_BOWSER_WARIO)) {
+        plateau = rand8() & 3;
+        HuPrcSleep(WBC_BOWSER_HOLD);
+        wbc_pan(wl_space(wbc_plateau_mid[WBC_BOWSER_PLATEAU]), wl_space(wbc_plateau_mid[plateau]), WBC_FLIGHT_PAN);
+        wbc_land(plateau, NULL);
+        func_800DB884_shared_board(cur); // the steps left shown again, over them where they landed
+        return;
+    }
     dk_turn_to(WBC_BOWSER_STAND);
     mp1_say(CHAR_BOWSER, 0x1D4);
     wbc_shot();

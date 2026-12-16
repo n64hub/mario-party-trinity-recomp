@@ -670,9 +670,15 @@ Bowser takes at his cannon are MP1's own, played in MP1 (above).
   another plateau: the cannon's target, one of two sets the ? spaces swap between. The player picks the landing space
   on that plateau with A as a marker hops over its spaces (`wbc_target`; a computer player after half a second), from
   its blue, red and ? spaces off the paths back to the cannons, as MP1 picks them (trace 28: the plateau, the space).
-  The first firing of a party says MP1's first orders, the later ones its short ones.
+  The first firing of a party says MP1's first orders, the later ones its short ones. The target is set at the
+  board's walking zoom (MP1's board has the one), and the camera eases from the plateau onto the player as they land,
+  with no fade.
 - **Bowser's cannon** (`WbcBowser`): at 94, on Bowser's plateau, Bowser first takes his fare, his visit (MP1's scene 0x53:
-  20 coins, all the player has where that is fewer), then the cannon fires the player to any of the four.
+  20 coins, all the player has where that is fewer), then the cannon fires the player to any of the four. His scene
+  ends with the shot, so the board opens again on his plateau with the player gone and their steps left hidden
+  (`wbc_bowser_back`, before the wipe back), and the camera pans (`wbc_pan`) to the plateau they are fired to, where
+  they set the target, as MP1's board does; the steps left show again over them once they land.
+  Where MP1 isn't there to play the scene, MP3 says his line and fires the player itself.
 - **The Fly Guy** (`WbcFlyGuy`): passing 89, a player with 10 coins can pay him to fly them to Bowser's plateau, or to
   bring another player to their space (trace 35: the player, the choice). MP3's window can't grey a choice out, so
   without 10 coins the paid ones are left out of the list. A computer player chooses as MP1's (`wbc_fly_guy_cpu`):
