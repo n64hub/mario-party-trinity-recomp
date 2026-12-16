@@ -34,16 +34,17 @@ __asm__(".globl combined_bowser_space\n combined_bowser_space = 0x8F000F60\n");
 // 0x45 its Bowser, 0x5F Koopa at the start, 0x48, 0x49, 0x4F, 0x53, 0x54, 0x5B, 0x57 and 0x5D Bowser's visits, 0x59 and
 // 0x5A Bowser's Magma Mountain's roulettes, 0x5C and 0x5E Eternal Star's happening and star keeper, 0x56 Mario's
 // Rainbow Castle's happening, 0x47 DK's Jungle Adventure's Whomp, 0x55 Luigi's Engine Room's door switch, 0x4D and
-// 0x4E Yoshi's Tropical Island's Thwomp and happening) played on the party's MP1 board, player as the one on the space,
-// turns the party's (current turn << 8 | its turns) with the times the start was passed << 16 (what Koopa's scene
-// counts; a roulette fork's index for 0x5A; for 0x56, 1 where Bowser is at the castle's top before it; for 0x47, the
-// Whomp's index | its place << 4; for 0x55, the switch | the doors' count << 1 | the Star's place << 4 | the steps left
-// << 8; for 0x4D, the Thwomp's index | its tolls << 1 and << 7; for 0x4E, Toad's island). 0 if it was not played (MP1
-// not there, or not an MP1 board), else 0x100,
+// 0x4E Yoshi's Tropical Island's Thwomp and happening, 0x4B Peach's Birthday Cake's Flower Lottery) played on the
+// party's MP1 board, player as the one on the space, turns the party's (current turn << 8 | its turns) with the times
+// the start was passed << 16 (what Koopa's scene counts; a roulette fork's index for 0x5A; for 0x56, 1 where Bowser is
+// at the castle's top before it; for 0x47, the Whomp's index | its place << 4; for 0x55, the switch | the doors' count
+// << 1 | the Star's place << 4 | the steps left << 8; for 0x4D, the Thwomp's index | its tolls << 1 and << 7; for 0x4E,
+// Toad's island; for 0x4B, the lottery as boards.c's PEACH_LOTTERY keeps it). 0 if it was not played (MP1 not there,
+// or not an MP1 board), else 0x100,
 // with 0x200 if the Bowser space went on to Bowser's Chance Time, 0x400 with MP1's minigame number in the low byte if
 // to his minigame, 0x800 if a roulette was won or the Whomp or the door switch paid (or the Thwomp, with its toll now in
-// the low byte), and 0x1000 if the star keeper, the Whomp, the door switch or the Thwomp was asked for the map. Coins
-// and Stars as Chance Time's.
+// the low byte; or the lottery's seed was the winner, with the lottery as it left it in the low byte), and 0x1000 if
+// the star keeper, the Whomp, the door switch or the Thwomp was asked for the map. Coins and Stars as Chance Time's.
 s32 combined_mp1_scene(s32 scene, s32 player, s16* changes, s32 turns);
 __asm__(".globl combined_mp1_scene\n combined_mp1_scene = 0x8F000F64\n");
 
@@ -92,6 +93,7 @@ static s32 scene_wipe_type(s32 scene, s32 out, s32 bowser) {
         case 0x159: // Bowser's Magma Mountain's roulettes
         case 0x15A:
         case 0x147: // DK's Jungle Adventure's Whomp (its board's func_800587EC(0x47, 0, 1))
+        case 0x14B: // Peach's Birthday Cake's Flower Lottery (its board's func_800587EC(0x4B, 0, 1))
         case 0x155: // Luigi's Engine Room's door switch (its board's func_800587EC(0x55, 0, 1))
         case MP1_THWOMP_YOSHI: // Yoshi's Tropical Island's Thwomp (func_800587EC(0x4D, 0, 1))
             return 1;
