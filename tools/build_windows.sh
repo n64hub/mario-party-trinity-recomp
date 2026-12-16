@@ -15,7 +15,8 @@
 #      lib/mario-party-3-recomp/build/xwin-windows, then staged in build/windows with what it reads beside it.
 # Run it in that image, from the copy's root:  tools/build_windows.sh [<jobs>]
 # The ROMs: lib/mario-party-{2,3}-recomp/roms/marioparty{2,3}.us.z64 and lib/mario-party-recomp/roms/marioparty.us.z64,
-# never in git. The program's launcher asks for all three at its first start and keeps them in its config folder.
+# or the same names in roms/, never in git. The program's launcher asks for all three at its first start and keeps them
+# in its config folder.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
@@ -25,6 +26,11 @@ objcopy=$(command -v llvm-objcopy || command -v llvm-objcopy-22) nm=$(command -v
 git config --global --add safe.directory '*'
 mkdir -p build
 bash tools/apply_runtime_patches.sh
+# A ROM in roms/ (release.sh's other place for them) is linked into its recomp's roms/, where its recompile reads it.
+for g in mario-party-recomp:marioparty mario-party-2-recomp:marioparty2 mario-party-3-recomp:marioparty3; do
+    rom=${g#*:}.us.z64 dir=lib/${g%%:*}/roms
+    [ -f $dir/$rom ] || [ ! -f roms/$rom ] || { mkdir -p $dir && ln -sf ../../../roms/$rom $dir/$rom; }
+done
 step() { echo "== $* ($(date +%T))"; }
 
 # A guest game: its recomp in lib/<dir>, built by its own CMakeLists.txt (target <target>), then its objects but its
