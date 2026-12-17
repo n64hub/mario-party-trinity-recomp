@@ -2921,7 +2921,19 @@ namespace {
                 for (int i = 0; i < 3; i++) {
                     put_float(t + 24 + 4 * i, scale);
                 }
-                return file;
+                // Without its motions (MTN1, one a joint, its pose), as MP2's heads have none: drawn with them, each
+                // joint takes its pose's scale, and the parts scaled to nothing above are all there again.
+                std::vector<uint8_t> out(file.begin(), file.begin() + 20);
+                for (size_t c = 20; c + 8 <= file.size();) {
+                    const size_t next = std::min(file.size(), c + 8 + be32(file, c + 4) + (be32(file, c + 4) & 1));
+                    if (memcmp(&file[c], "MTN1", 4) != 0) {
+                        out.insert(out.end(), file.begin() + c, file.begin() + next);
+                    }
+                    c = next;
+                }
+                guest_dirs::put_be32(out, 0, (uint32_t)(out.size() - 8));
+                guest_dirs::put_be32(out, 12, (uint32_t)(out.size() - 16));
+                return out;
             }
             return {};
         }
