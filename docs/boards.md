@@ -216,7 +216,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   Bowser and the fake Toad too), so his face shows under the high camera: upright, only his cap showed and MP2's looked
   squashed (issue 81). The next Star's show after a purchase
   (`MB1Ev_StarGuideIn`, MP3's guide pointing at the Star's new place) has that Toad grow in at the new place, in the
-  light MP3's star appears in. On an MP2 board Boo (`MB1_TeresaGuideCreate`) is MP2's 0x8, one model where MP3's is
+  light MP3's star appears in. On Bowser Land the show's guide is MP2's Baby Bowser, not MP3's Tumble (Bowser Land,
+  below). On an MP2 board Boo (`MB1_TeresaGuideCreate`) is MP2's 0x8, one model where MP3's is
   two, which its fades (`teresa_alpha`) allow for, and his event (`mp2_boo_event`, from `GuestBoo`) is MP3's menus and
   steal at the board's own Boo with MP2's coming and going: Boo fades in at his place with MP2's sound, turns to the
   player and the camera goes to him; at the end he fades out and the camera comes back. Chilly's `MB1Ev_Teresa` can't
@@ -971,6 +972,13 @@ board. A player in the Bowser Suit (MP3's, `itemTurn`) is Bowser to its events, 
   (`bl_happening`).
 - **The Bowser Bank's banker**: MP2 makes no model of its own for him; what stands at the bank is the board's
   background's.
+- **The Star's show** (`MB1Ev_StarMapView`, `bl_star_show`): Baby Bowser shows where the Star is, as MP2's
+  `func_80102FFC` does, where MP3's Tumble did with MP3's lines (issue 186). He is MP2's guide model for the board
+  (0x800B0 at MP2's 1.43, his motion 0x800B2, in MP3's guide corner and camera, which are MP2's), and says MP2's
+  three pages: 0x6B2 at the party's first Star, 0x6B3 at the next, 0x6B4 while the fake Toad is out, with his word
+  (0x363) as he starts. Page 1; the camera to the Star's place and the Toad grows in (`MB1Ev_StarGuideIn`); page 2;
+  the camera to his own place (or, with the fake Toad out, MP2's random order between the Star's and the fake's
+  places); page 3.
 
 Its signs, its bank's piles of coins and the parade's floats are MP2's models, at MP2's places. Its MP2 sounds are a
 pipe's (0x408, as the player jumps in and again as they come out, as MP2's 8010ECC4 plays it) and an office's sign
@@ -1038,7 +1046,7 @@ the last space, the player; 95 the parade: its route (0 to 4), each player's pla
 the signs' byte plus 256 on the last turn (a round's start without it: -1, the rounds left, the turn); 96 a rider set
 down: the player, the coins paid, the space); on every MP1 board 97 its setup's figures: Koopa made, Bowser made, the
 Boos made; on Luigi's Engine Room 98 its warp pipes made; on an MP2 board 100 a portrait made 8-bit (Portraits, above): its
-pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes). |
+pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Bowser Land 102 its Star's show: the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out). |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
