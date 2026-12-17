@@ -577,7 +577,10 @@ Its train stands at one of three stations. Each station's track is a path, the e
 - **A station** (`WlStation`): asks the player to pay 5 coins and ride. The rider hits MP2's direction block
   (`wl_direction_block`): MP3's star block, made with MP2's model (`guest_block_create`) and hit as MP3's dice are. It
   goes back one time in six, as in MP2, and shows MP2's sign for the way over the player's head with MP2's sound for it.
-  The train runs, knocks the players on its way back to the start, and the rider gets off at the next station. A
+  The train runs, knocks the players on its way back to the start, and the rider gets off at the next station. As in
+  MP2 the engine puffs MP2's smoke (its model 0xA015C, at the stack, growing and fading, with 0x399) at each space it
+  leaves, at MP2's pace (2.0 a frame), and the players it knocks are dazed (MP3's board motion 4, MP2's own number) from
+  the hit until the start shows them again. A
   computer player answers as MP2's (`wl_station_cpu`): never under 25 coins; else by where the star is from that
   station, riding toward it, staying when it is near, and riding one time in two otherwise.
 - **The happening** (`wl_happening`): on a ? space, the train runs forward from its station.
@@ -686,7 +689,8 @@ as on Western Land.
   the water line that draws nothing but its depth, carried with him.
 - **The cannons** (`pl_cannon`): on a ? space along one of the two shores below the pirates' cannons (9, 12, 15, 60 and
   63, or 25 and 47), that cannon fires at each of its shore's spaces a player stands on, and every player there is
-  knocked back to the start.
+  knocked back to the start: MP2's burst (its sprite 0xA015F) shows over each one as it is hit, and they are dazed
+  (as the train's) until the start shows them again.
 
 ### Wario's Battle Canyon
 
