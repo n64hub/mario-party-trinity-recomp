@@ -874,8 +874,8 @@ namespace {
     constexpr uint32_t SFX_ROOM = 0x10000;
     constexpr uint16_t guest_sounds[] = {
         0x0C, 0x0D, // Western Land: the direction block's forward and back
-        0x120, 0xE6, 0xEB, // an MP2 board's voices: Toad's, the Koopa bank's and shop's, Boo's (boards.c's guest_voices)
-        0x11E, 0x332, 0x36C, // Multiplying Toads: the fake Toad's offer, Bowser's word on it, the fake's smoke
+        0x120, 0xE6, 0xEB, // an MP2 board's voices: Toad's "Whoa!", the Koopa bank's and shop's, Boo's (boards.c's guest_voices)
+        0x11E, 0x332, 0x36C, // Toad's greeting (a Star he can sell; the fake's offer), Bowser's word on the fake, its smoke
         0x36D, 0x36E, 0x3AA, 0x3AB, 0x3AD, // Pirate Land: a Thwomp comes and goes, a cannon fires and hits, Sushi's splash
         // Space Land: the countdown ticks and runs out; Bowser holds his fire, fires, laughs; the beam charges and
         // fires; the police car's siren, the Snifit's chase
