@@ -180,6 +180,14 @@ are one Hudson SBF0 bank (MP2's boards' and minigames' at ROM 0x190A090, its tit
 voices (MP1's and MP2's minigames play the same samples: MP1's voices below), and MP3's own of a walk and a run.
 Fourteen waves of MP3's are all of Waluigi's and Daisy's in them.
 
+Move to the Music's dance cries are no line's run: each character has four of its own, sounds 0x195-0x1A8 (Mario's
+four, "Woohoo!", "Hee hee!", "Yee-hee!" and "Oh!", then Luigi's, Peach's, Yoshi's and Wario's; DK's after them, never a
+stand-in's), recorded for this minigame alone. A step plays one from a table of the minigame's (0x8010CC0C, seven
+moves of 4 bytes a row, the sound at +2), its row read by the dancer's character, so a stand-in danced with its slot's
+character's cries: Daisy in Mario's slot said "Woohoo!". A stand-in's four are each MP3's 0x2BD in its own voice,
+Daisy's "Yahoo!" and Waluigi's laugh: MP3's other lines are sentences ("Yeah, Daisy's the superstar!") or cries of
+alarm, not a dancer's cheer.
+
 A bank's header (its 0x40 on) gives the offset and size of each table, and MP2's loader (func_80014520) reads them
 into its audio heap (0x802E0000, 512 KiB, a bank using about a third) by those, so the bank can grow:
 
@@ -192,9 +200,9 @@ into its audio heap (0x802E0000, 512 KiB, a bank using about a third) by those, 
 
 src/combined.cpp (guest_voices) grows MP2's bank as its ROM is loaded: the waves table again after the ROM's end, with
 MP3's fourteen waves added as new ones (their samples after the ROM too), and the sounds table with a sound for each
-line's Waluigi and Daisy that plays it, after MP2's own sounds (none of MP2's numbers moves). MP2 loads the bank
-anew each time it leaves its title and menus (func_80079DB4), so the sounds a stand-in's lines play are pointed at
-those while one plays, at each of MP2's frames, and put back as the minigame ends.
+line's or cry's Waluigi and Daisy that plays it, after MP2's own sounds (none of MP2's numbers moves). MP2 loads the bank
+anew each time it leaves its title and menus (func_80079DB4), so the sounds a stand-in's lines play (a line's sound of
+its slot, and its slot's character's cries) are pointed at those while one plays, at each of MP2's frames, and put back as the minigame ends.
 
 ## MP1's models, motions and faces
 

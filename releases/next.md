@@ -1,0 +1,1 @@
+- **Daisy and Waluigi cheer in their own voices in Move to the Music**: as the solo dancer in the 1 vs 3 minigame, Daisy called out Mario's "Woohoo!" and "Hee hee!" on her moves, and Waluigi Luigi's. Daisy now cheers "Yahoo!" and Waluigi laughs, in their own voices from Mario Party 3 ([#184](https://github.com/n64hub/mario-party-trinity-recomp/issues/184)).
