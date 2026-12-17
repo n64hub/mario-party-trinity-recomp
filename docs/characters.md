@@ -319,7 +319,7 @@ MP2's Grab Bag (overlay GrabBag, MP2's minigame 0x07) does the same with a table
 `karada_2_1_1_1`, `c001_000-karada_1`, `C002_000b-cone7_1_1_1_1_1`, `c003_000-yoshi_body_2_3`,
 `Luigi1-karada_2_1_1`, `c005_000-cyl1_1_3`, Mario's to DK's). With the guest's own body's name in the stand-in's
 slot, Daisy had no bag on the rules screen, Waluigi's hung at his legs and a stray one floated by the title, and in
-play neither had one while Luigi, whose body's name is Waluigi's, had two (issue #182); on Linux the game crashed in MP2's func_800B30D0 (from func_800286FC) as the rules screen faded in, 3 runs of 3. So MP2's dirs also name the
+play neither had one while Luigi, whose body's name is Waluigi's, had two (issue #182); on Linux the game crashed in MP2's func_800B30D0 (from func_800286FC) as the rules screen faded in, 3 runs of 3, and on Windows (Direct3D 12, 4K) nothing was drawn from the rules screen on, its scene staying 0x5F through 75 s of presses, in v0.1.37 and main alike. So MP2's dirs also name the
 guest's body as the slot character's high, medium and low models (0xD1-0xD3) have it, read from the slot
 character's own dir (2, 3, 7, 4, 5, 6) as the ROM is loaded. The costumes (0xD4-0xDD) keep the guest's own body.
 
