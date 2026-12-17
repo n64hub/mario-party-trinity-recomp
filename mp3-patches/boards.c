@@ -2374,10 +2374,12 @@ static s16 line_speaker(s16 speaker) {
 // The room a portrait takes at the start of each line: MP3's and MP2's lines for a window with a portrait begin every
 // line with four 0x1A (MP2's bank's "<0B><1A><1A><1A><1A>This is Koopa Bank"), and the window (window.c's
 // func_80061188_main) puts the portrait over them, its text starting at its edge either way. MP1's lines have none,
-// MP1's windows having no portraits, so on an MP1 board a window that shows one of MP3's portraits (line_speaker's, an
-// MP1 board's speakers' in mp1_say and wl_window) with MP1's text (a text, not an id: above 0x80000000, as window.c
-// tells them) gets it here, at the text's start, each line's (after 0x0A) and each page's (after 0xFF, past its
-// 0x0B), where a line hasn't it already. Without it the portrait covers each line's first letters.
+// MP1's windows having no portraits, and nor have MP2's few that its own windows show without one, such as the duel's
+// "OK! Here we go!" (0x214), which MP3's shows with Goomba's (issue 179). So on a guest board a window that shows a
+// portrait (line_speaker's, an MP1 board's speakers' in mp1_say and wl_window, MP2's in guest_line's swapped lines)
+// with its game's text (a text, not an id: above 0x80000000, as window.c tells them) gets it here, at the text's
+// start, each line's (after 0x0A) and each page's (after 0xFF, past its 0x0B), where a line hasn't it already.
+// Without it the portrait covers each line's first letters.
 #define PORTRAIT_ROOM 4
 static char room_text[256 + 64] __attribute__((aligned(8)));
 
@@ -2388,7 +2390,7 @@ static s32 portrait_room(s16 speaker, s32 msg) {
     s32 line_start = 1;
     s32 i;
 
-    if (speaker == -1 || (u32)msg <= 0x80000000 || !guest_mp1_board()) {
+    if (speaker == -1 || (u32)msg <= 0x80000000 || guest_board() == NULL) {
         return msg;
     }
     for (; *in != 0 && n < sizeof(room_text) - PORTRAIT_ROOM - 1; in++) {
