@@ -3075,6 +3075,10 @@ static void wl_puff_make(void) {
     o->coords.x = wl_engine->coords.x + dx / d * 10.0f;
     o->coords.y = wl_engine->coords.y + 35.0f;
     o->coords.z = wl_engine->coords.z + dz / d * 10.0f;
+    // Its materials take an alpha, as MP2's do (func_8002D124, then func_8002D0A0 at 255): without it the puff stays
+    // solid white as it fades.
+    func_8001FA68_main(o->omObj1->model[0]);
+    func_8001F9E4_main(o->omObj1->model[0], 255);
     wl_puff[i] = o;
     wl_puff_alpha[i] = 255;
     guest_sound(0x399);
