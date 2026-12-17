@@ -1,1 +1,2 @@
 - **Waluigi and Daisy wear their own heads in Look Away**: in the 1 vs 3 minigame, Waluigi's face was drawn on Peach's head, crown and blonde hair, and Daisy's on Mario's red cap. Each now shows their own head ([#178](https://github.com/n64hub/mario-party-trinity-recomp/issues/178)).
+- **Waluigi and Daisy fly in Sky Pilots**: in the 2 vs 2 minigame, Mario and Peach sat in their glider and showed on the progress bar in their place. Each now rides and shows as themselves ([#183](https://github.com/n64hub/mario-party-trinity-recomp/issues/183)).
