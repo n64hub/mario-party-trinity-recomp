@@ -883,6 +883,7 @@ namespace {
         // Mystery Land: a ? space's warp, the UFO's beam
         0x3EE, 0x3F4,
         0x408, 0x404, // Bowser Land: a pipe's jump in and out, an office's sign turning
+        0x363, // Bowser Land: Baby Bowser's word as he starts the Star's show (boards.c's bl_star_say)
         0x3EF, // Mystery Land: the UFO stopping over the player
         // Horror Land: daybreak and nightfall, a Whomp's voice, Mr. I appearing, lifting off and going, the Darkness
         // Lamp lit, the ghosts' dance

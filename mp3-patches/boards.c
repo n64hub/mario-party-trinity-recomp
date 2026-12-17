@@ -12626,6 +12626,257 @@ RECOMP_PATCH void MB1_Create(void) {
     MBStart(0);
 }
 
+// ---- The Star's show (MB1Ev_StarMapView: the party's first Star, after its opening, and each next one, after a Star is
+// bought). MP3's guide Toad (MBGuideCreate's model 0x3B, his faces) says MP3's lines, the camera goes to the Star's
+// place, the Star (on a guest board, its Toad: MB1Ev_StarGuideIn) appears there, and he says a line of his faces'.
+// On Bowser Land MP2's guide is Baby Bowser (MP2's MBGuideCreate, 0x80050304, makes each board's guide from its table
+// at 0x800CC0E0: Bowser Land's model 0x7B, data 0x800B0, at 1.43; his motion list at 0x800CC6A8, the one motion
+// 0x800B2), and its show is his (Bowser Land's func_80102FFC): three pages of one message, 0x6B2 for the party's first
+// Star, 0x6B3 for the next, 0x6B4 with the fake Toad out, his voice (0x363) as he starts. The first page, then the
+// camera to the Star's place, his motion, the Star's Toad; the second page; then the camera to his own place (Baby
+// Bowser's, where he takes coins) and the third. With the fake Toad out, the camera takes the real Star's place and
+// the fake's in a random order, as MP2's, his line not telling which is which (issue 186).
+#define BL_GUIDE_DATA 0x000800B0   // MP2's model 0x7B's data (its 0x800CC0E0[5])
+#define BL_GUIDE_MOTION 0x000800B2 // his motion at each place (MP2's MotionSet(guide, 0, 2))
+#define BL_GUIDE_SIZE 1.43f        // MP2's MBGuideCreate's scale (its 0x800B3160 call)
+#define BL_GUIDE_VOICE 0x363
+#define BL_STAR_FIRST 0x6B2
+#define BL_STAR_NEXT 0x6B3
+#define BL_STAR_FAKE 0x6B4
+
+extern s32 D_8011D2D0_ChillyWaters[]; // the guide Toad's faces
+extern s32 D_8011D2EC_ChillyWaters[]; // their lines
+void func_80106544_ChillyWaters(UnkMBGuideData* guide);
+
+static s16 bl_guide_motion = -1; // his motion, let go after the show (with him)
+static char bl_star_text[256] __attribute__((aligned(8)));
+static char bl_star_page[256] __attribute__((aligned(8)));
+
+// Page n (from 0) of bl_star_text, its 0x0B to its 0xFF, as a text of its own for the guide's window.
+static s32 bl_star_page_text(s32 n) {
+    const u8* p = (const u8*)bl_star_text;
+    s32 i = 0;
+
+    while (n > 0 && *p != 0) {
+        if (*p++ == 0xFF) {
+            n--;
+        }
+    }
+    while (*p != 0 && i < (s32)sizeof(bl_star_page) - 1) {
+        bl_star_page[i++] = *p;
+        if (*p++ == 0xFF) {
+            break;
+        }
+    }
+    if (i == 0) {
+        bl_star_page[i++] = 0x0B;
+    }
+    bl_star_page[i] = 0;
+    return (s32)bl_star_page;
+}
+
+// Baby Bowser in the guide Toad's place, in his camera (MBGuideCreate's: camera 1, turned 15 degrees to it).
+static Object* bl_guide(UnkMBGuideData* guide) {
+    Object* o = MBModelFileCreate(GUEST_DATA | BL_GUIDE_DATA, -1, 1.0f, 0.0f, NULL);
+    f32* mtx;
+    s16 model;
+    s32 i;
+
+    if (o == NULL) {
+        return guide->obj;
+    }
+    MBModelKill(guide->obj);
+    guide->obj = o;
+    o->flags |= 1;
+    model = o->omObj1->model[0];
+    func_8001C8A8_main(model, 2);
+    mtx = HmfModelData[model].mtx;
+    for (i = 0; i < 16; i++) {
+        mtx[i] = (i == 0 || i == 15) ? 1.0f : 0.0f;
+    }
+    sincosdf(15.0f, &mtx[6], &mtx[5]);
+    mtx[9] = -mtx[6];
+    mtx[10] = mtx[5];
+    HuVecCopyXYZ(&o->scale, BL_GUIDE_SIZE, BL_GUIDE_SIZE, BL_GUIDE_SIZE);
+    return o;
+}
+
+// A page in the guide's window, as MP3's guide says his lines: it opens, he talks, the player (or the CPU) presses on.
+static void bl_star_say(UnkMBGuideData* guide, s32 page) {
+    func_8005B43C_main(guide->amount, bl_star_page_text(page), -1, -1);
+    func_80060C14_main(guide->amount, 1);
+    if (page == 0) {
+        guest_sound(BL_GUIDE_VOICE);
+    }
+    func_800EE2C0_shared_board(guide->amount);
+    MBMotionShiftSet(guide->obj, -1, 0, 6, 2);
+    func_80060EA8_main(guide->amount, 1);
+}
+
+// The camera to place `at` (an index in the Stars' tables), and Baby Bowser's motion as it gets there (his own after).
+static void bl_star_look(UnkMBGuideData* guide, s32 at, s16 motion, f32 speed) {
+    MBCameraPos3DSet(&MBMasuGet(D_8011D37C_ChillyWaters[at])->coords);
+    MBCameraSpeedSet(speed);
+    HuPrcSleep(5);
+    while (MBCameraStopCheck() != 0) {
+        HuPrcVSleep();
+    }
+    HuPrcSleep(5);
+    if (motion >= 0) {
+        func_8001F304_main(guide->obj->omObj1->model[0], motion);
+        func_8001C814_main(guide->obj->omObj1->model[0], -1, 2);
+    } else {
+        MBMotionSet(guide->obj, -1, 2);
+    }
+}
+
+// The Star's Toad appearing at its place (MB1Ev_StarGuideIn, as MP3's show starts it), and the show's wait for him.
+static void bl_star_toad(void) {
+    SpaceData* space = MBMasuGet(mb1ev_StarGuideMasu[GwSystem.star_spawn_indices[GwSystem.current_star_spawn]]);
+    Process* proc = omAddPrcObj(MB1Ev_StarGuideIn, 0x4800, 0, 0);
+
+    D_8011FAB8_ChillyWaters = proc;
+    proc->user_data = space;
+    HuPrcSleep(30);
+}
+
+static void bl_star_show(UnkMBGuideData* guide) {
+    GuestBoard* g = guest_board();
+    s32 star = GwSystem.star_spawn_indices[GwSystem.current_star_spawn];
+    s32 fake = fake_toad_place();
+    s32 baby = baby_bowser_place();
+    s32 first = (GwSystem.current_star_spawn == 0 && GWBoardFlagCheck(4) == 0);
+    s32 fake_first = fake >= 0 && (rand8() & 1);
+    s16 motion = -1;
+    void* file;
+    s32 i;
+
+    D_8011FAB8_ChillyWaters = NULL;
+    combined_board_message(fake >= 0 ? BL_STAR_FAKE : first ? BL_STAR_FIRST : BL_STAR_NEXT, bl_star_text);
+    file = guest_file(g->fs, (BL_GUIDE_MOTION >> 16) & 0x3FFF, BL_GUIDE_MOTION & 0xFFFF);
+    if (file != NULL) {
+        motion = func_8001F1FC_main(file, 8); // the load lets the file go itself (magma_erupt)
+    }
+    bl_guide_motion = motion;
+    combined_board_trace(102, fake >= 0 ? BL_STAR_FAKE : first ? BL_STAR_FIRST : BL_STAR_NEXT, star,
+        fake >= 0 ? fake * 2 + fake_first : baby);
+
+    bl_star_say(guide, 0);
+    func_8001FDE8_main(guide->obj->omObj1->model[0]);
+    for (i = 0; i < 2; i++) {
+        s32 at = (i == 0) == (fake_first != 0) ? (fake >= 0 ? fake : baby) : star;
+
+        if (i == 1) {
+            while (D_8011FAB8_ChillyWaters != NULL) { // the Star's Toad all grown first (MP2's wait on its process)
+                HuPrcVSleep();
+            }
+            if (at < 0) {
+                break;
+            }
+        }
+        bl_star_look(guide, at, motion, 3.5f); // MP2's speed for both
+        if (at == star) {
+            bl_star_toad();
+        }
+        bl_star_say(guide, i + 1);
+    }
+}
+
+RECOMP_PATCH void MB1Ev_StarMapView(void) {
+    UnkMBGuideData* guide;
+    Process* proc;
+    SpaceData* space;
+    s32 face;
+    s32 mesNum;
+    s32 baby_bowser_guide = guest_board() != NULL && guest_read == BOWSER_LAND;
+    GW_SYSTEM* system = &GwSystem;
+
+    D_800A12D4_main = 0;
+    guide = MBGuideCreate(0, 0);
+    HuAudSeqPlay(0x12);
+    if (baby_bowser_guide) {
+        bl_guide(guide);
+    } else {
+        MBGuideFaceCreate(guide->obj, 2, 0xF, D_8011D2D0_ChillyWaters[0]);
+    }
+    func_800FFF44_shared_board();
+    MBModelDispOff(D_8011FA78_ChillyWaters[system->star_spawn_indices[system->current_star_spawn]]);
+    WipeCreateIn(2, 0x10);
+    while (WipeStatGet() != 0) {
+        HuPrcVSleep();
+    }
+
+    func_800E6FCC_shared_board();
+    func_800E9730_shared_board(3.0f);
+    func_80106544_ChillyWaters(guide);
+
+    if (baby_bowser_guide) {
+        bl_star_show(guide);
+    } else {
+        if (system->current_board_index == 2) {
+            mesNum = 0x5E09;
+        } else if (system->current_star_spawn == 0 && GWBoardFlagCheck(4) == 0) {
+            mesNum = 0x5E00;
+        } else {
+            mesNum = 0x5E01;
+        }
+        func_8005B43C_main(guide->amount, mesNum, -1, -1);
+        func_80060C14_main(guide->amount, 1);
+        HuAudFXPlay(0x2A7);
+        func_800EE2C0_shared_board(guide->amount);
+        MBMotionShiftSet(guide->obj, -1, 0, 6, 2);
+        func_80060EA8_main(guide->amount, 1);
+        func_8001FDE8_main(guide->obj->omObj1->model[0]);
+
+        space = MBMasuGet(mb1ev_StarGuideMasu[system->star_spawn_indices[system->current_star_spawn]]);
+        MBCameraPos3DSet(&space->coords);
+        MBCameraSpeedSet(5.0f);
+        HuPrcSleep(5);
+        while (MBCameraStopCheck() != 0) {
+            HuPrcVSleep();
+        }
+        HuPrcSleep(5);
+
+        face = MBRand(7.0f);
+        MBGuideFaceSet(guide->obj, D_8011D2D0_ChillyWaters[face]);
+        MBMotionSet(guide->obj, -1, 2);
+
+        if (system->current_board_index != 2) {
+            proc = omAddPrcObj(MB1Ev_StarGuideIn, 0x4800, 0, 0);
+            D_8011FAB8_ChillyWaters = proc;
+            proc->user_data = space;
+            HuPrcSleep(30);
+        } else {
+            D_8011FAB8_ChillyWaters = NULL;
+        }
+
+        func_8005B43C_main(guide->amount, D_8011D2EC_ChillyWaters[face], -1, -1);
+        func_80060C14_main(guide->amount, 1);
+        func_800EE2C0_shared_board(guide->amount);
+        MBMotionShiftSet(guide->obj, -1, 0, 6, 2);
+        func_80060EA8_main(guide->amount, 1);
+    }
+
+    HuAudSeqFadeOut(0x5A);
+    HuPrcSleep(30);
+    WipeCreateOut(2, 0x10);
+    HuPrcSleep(0x11);
+    D_800A12D4_main = 1;
+    func_80100130_shared_board();
+    func_80046558_main(D_8011FABC_ChillyWaters->omObj1->model[0]);
+    MBModelKill(D_8011FABC_ChillyWaters);
+    MBModelDispOn(D_8011FA78_ChillyWaters[system->star_spawn_indices[system->current_star_spawn]]);
+    MBGuideKill(guide);
+    if (bl_guide_motion >= 0) {
+        func_8002D4B8_main(bl_guide_motion);
+        bl_guide_motion = -1;
+    }
+    MBExit();
+    omOvlReturnEx(1);
+    omOvlKill();
+    HuPrcVSleep();
+}
+
 // The party's first Star's show, after its opening (the board's entry 4, MB1Ev_StarMapView: MP3's guide Toad points
 // the camera at the first Star's place). Eternal Star has no one place: its seven Stars are all there from the start,
 // each with its keeper (EsStar), and MP1 shows none of them as its party starts, so on it the show is left out and the
