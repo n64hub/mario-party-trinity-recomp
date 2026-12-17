@@ -1,0 +1,26 @@
+diff --git a/src/game/config.cpp b/src/game/config.cpp
+index e8026de..d4a6bb5 100644
+--- a/src/game/config.cpp
++++ b/src/game/config.cpp
+@@ -37,6 +37,11 @@ extern "C" void recomp_bg_zoom_2d(uint8_t* rdram, recomp_context* ctx) {
+     ctx->r2 = (static_cast<Bg2DMode>(std::get<uint32_t>(value)) == Bg2DMode::ZoomToFill) ? 1 : 0;
+ }
+ 
++#ifdef COMBINED_SETTINGS
++// The combined program's own options on the Graphics tab (its src/settings.cpp): the guests' settings MP3 has none of.
++void combined_graphics_options(recomp::config::Config& graphics);
++#endif
++
+ void marioparty::init_config() {
+     std::filesystem::path app_dir = recompui::file::get_app_folder_path();
+     if (!app_dir.empty()) {
+@@ -54,6 +59,9 @@ void marioparty::init_config() {
+     recomp::config::Config& graphics = recompui::config::create_graphics_tab();
+     mp_texture_filter::default_nearest(graphics);
+     mp_input_lag::add(graphics);
++#ifdef COMBINED_SETTINGS
++    combined_graphics_options(graphics);
++#endif
+     graphics.add_enum_option(
+         bg_2d_option,
+         "2D Backgrounds",
