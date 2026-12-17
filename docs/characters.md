@@ -28,9 +28,30 @@ Peach's). So:
 
 - Daisy plays every guest motion as Peach's own, minigames' included: her model, Peach's dir's motions.
 - Waluigi's model has the male skeleton; Luigi's motions should drive it (MP3's Luigi and Waluigi motions match
-  track for track where they share one). To be seen in a frame: his proportions are not Luigi's.
+  track for track where they share one). His proportions are not Luigi's, and his size is in his root: below.
 - MP3's motion numbers are not the guests' (MP3 160, MP2 209, MP1 158, few in the same place), so MP3's own Waluigi
   motions fit a guest only by a map made by meaning.
+
+### Waluigi's root: his feet on the ground
+
+MP3's Waluigi model scales its root group (joint 0, the first group in its OBJ1) by 1.201 (0x3F99C0EC), so the whole
+skeleton under it is 1.2 times its numbers; his own motions put the root 75.4 up and scale it by 1.201 again. Luigi's
+motions, in all three games, have no scale track and put the root at Luigi's height, 68.852 (MP3's Luigi model's root
+scale is 1). On Waluigi the model's scale stays, so his legs below the root are 1.2 times as long while the root is as
+high as Luigi's: worked out joint by joint (rotations Z, Y, X), Luigi's idle put Waluigi's ankles at -5.2, against 9.2
+in his own idle and 7.2 in Luigi's, and his shoes were drawn in the floor in every MP1 and MP2 minigame, their toes and
+heels showing at his trousers (issue #188). Taking his own bones' positions instead put them lower still (-14.3): his
+own idle bends his legs.
+
+So `guest_dirs::scale_root_motions` scales the root's position tracks (kinds 0x1745-0x1747 of joint 0: a Hermite
+key's value and both slopes, a linear key's value) of every motion of the guest's dir by its model's root scale
+(`root_scale`, read from the high model): Luigi's whole pose 1.2 times as big from the ground, ankles at 8.6. MP1's
+motions (stored uncompressed) are scaled in place after `remap_motions`; MP2's (LZSS, kinds 1 and 2) are decoded,
+scaled and appended uncompressed, their entries in the copied dir pointed at them, before the dir's slot tables are
+made. MP2 numbers a Hermite track 0x23 and any byte (MP1's and MP3's are 0x23CD), and no motion of either dir shares a
+value between tracks; a motion that would is left. Daisy's root is 1, as Peach's: hers are left. Stderr's
+"Waluigi's root scale 1.201: N motions with their root's position so" says it ran (209 in MP2, 158 in MP1). Bobsled
+Run's own motions (dir 0x30, below) are not scaled.
 
 ## What breaks at character 6 or 7
 
