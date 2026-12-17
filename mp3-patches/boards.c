@@ -3044,6 +3044,68 @@ static Vec wl_fly_to[4];
 static s8 wl_fly_frame[4];
 
 static void guest_voice(s32 line, s32 player);
+static void guest_sound(s32 fx);
+
+// The engine's smoke, MP2's (its 8010C484, from both ways' runs, 80106FE0 and 801075F8): a puff of model 0xA015C out of
+// the stack, 35 over the engine and 10 ahead of it, at the start of each stretch of track, with sound 0x399. It stays
+// where it was made, grows by 0.3 a frame and fades from whole by 8, and is gone once faded (32 frames).
+#define WL_PUFF_MODEL 0x000A015C
+#define WL_PUFFS 6
+static Object* wl_puff[WL_PUFFS];
+static s16 wl_puff_alpha[WL_PUFFS];
+
+static void wl_puff_make(void) {
+    Object* o;
+    f32 dx = wl_engine->coords.x - wl_car->coords.x;
+    f32 dz = wl_engine->coords.z - wl_car->coords.z;
+    f32 d = sqrtf(dx * dx + dz * dz);
+    s32 i;
+
+    for (i = 0; i < WL_PUFFS && wl_puff[i] != NULL; i++) {
+    }
+    if (i == WL_PUFFS || (o = MBModelFileCreate(GUEST_DATA | WL_PUFF_MODEL, -1, 1.0f, 0.0f, NULL)) == NULL) {
+        return;
+    }
+    // Ahead of the engine: away from the car behind it, whichever way the train runs.
+    if (d < 1.0f) {
+        dx = 0.0f;
+        dz = 1.0f;
+        d = 1.0f;
+    }
+    o->coords.x = wl_engine->coords.x + dx / d * 10.0f;
+    o->coords.y = wl_engine->coords.y + 35.0f;
+    o->coords.z = wl_engine->coords.z + dz / d * 10.0f;
+    // Its materials take an alpha, as MP2's do (func_8002D124, then func_8002D0A0 at 255): without it the puff stays
+    // solid white as it fades.
+    func_8001FA68_main(o->omObj1->model[0]);
+    func_8001F9E4_main(o->omObj1->model[0], 255);
+    wl_puff[i] = o;
+    wl_puff_alpha[i] = 255;
+    guest_sound(0x399);
+}
+
+// Each puff a frame on; all = 1 takes them all down (the run's end).
+static void wl_puffs_step(s32 all) {
+    s32 i;
+
+    for (i = 0; i < WL_PUFFS; i++) {
+        Object* o = wl_puff[i];
+
+        if (o == NULL) {
+            continue;
+        }
+        wl_puff_alpha[i] -= 8;
+        if (all || wl_puff_alpha[i] < 0) {
+            MBModelKill(o);
+            wl_puff[i] = NULL;
+            continue;
+        }
+        o->scale.x += 0.3f;
+        o->scale.y += 0.3f;
+        o->scale.z += 0.3f;
+        func_8001F9E4_main(o->omObj1->model[0], wl_puff_alpha[i]);
+    }
+}
 
 static void wl_fly_step(void) {
     s32 p;
@@ -3064,6 +3126,10 @@ static void wl_fly_step(void) {
         }
     }
 }
+
+// A player the train or Pirate Land's cannon hits is left dazed, MP2's board motion 4 looped (80106F94, 8010FC54),
+// as it flies and as it lands at the start (guest_show_hits), until the camera goes back.
+#define WL_HIT_MOTION 4
 
 static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
     s32 stop = WL_STOP;
@@ -3109,6 +3175,7 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
             steps = 1;
         }
         MBVecDirGet(&from, &end, &lead->rot);
+        wl_puff_make();
         for (k = 1; k <= steps; k++) {
             f32 t = (f32)k / steps;
 
@@ -3140,6 +3207,7 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
                     mask |= 1 << p;
                     MBPlayerVibrate(p, 3);
                     guest_voice(0x111, p);
+                    MBPlayerMotionSet(p, WL_HIT_MOTION, 2);
                     // Knocked away from the train, then gone until it is over; sent to the start.
                     dx = o->coords.x - lead->coords.x;
                     dz = o->coords.z - lead->coords.z;
@@ -3158,6 +3226,7 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
                 }
             }
             wl_fly_step();
+            wl_puffs_step(0);
             if (rider >= 0) {
                 Object* o = GwPlayer[rider].player_obj;
 
@@ -3172,14 +3241,17 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
     GwSystem.boardData.bytes[16] = forward ? (stop + 1) % 3 : leg;
     for (k = 0; k < 30; k++) {
         wl_fly_step();
+        wl_puffs_step(0);
         HuPrcVSleep();
     }
+    wl_puffs_step(1);
     return mask;
 }
 
 // The players knocked off (the train's, Pirate Land's cannon's), at the start (a space): shown falling onto it, each
-// crying MP2's line (a guest_voice line, 0 for none) as it lands, then the camera back.
-static void guest_show_hits(u32 mask, s16 at, s32 cry) {
+// crying MP2's line (a guest_voice line, 0 for none) as it lands, then the camera back. A hit player (hit) is dazed
+// (WL_HIT_MOTION) until then, as MP2 leaves it; Space Land's riders let off aren't.
+static void guest_show_hits(u32 mask, s16 at, s32 cry, s32 hit) {
     Vec* start = wl_space(at);
     s32 p;
     s32 k;
@@ -3198,6 +3270,9 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry) {
             HuVecCopy3F(&wl_fly_to[p], &o->coords);
             o->coords.y += 120.0f;
             wl_player_shown(p, 1);
+            if (hit) {
+                MBPlayerMotionSet(p, WL_HIT_MOTION, 2);
+            }
         }
     }
     wl_fade_in();
@@ -3226,6 +3301,9 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry) {
     for (p = 0; p < 4; p++) {
         if (mask & (1 << p)) {
             MBPlayerPosFixSet(p, 0);
+            if (hit) {
+                MBPlayerMotionSet(p, -1, 2);
+            }
         }
     }
     wl_camera_back();
@@ -3233,7 +3311,7 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry) {
 }
 
 static void wl_show_hits(u32 mask) {
-    guest_show_hits(mask, WL_START, 0xFC);
+    guest_show_hits(mask, WL_START, 0xFC, 1);
 }
 
 // The direction block, MP2's (its func_80048860's): MP3's own block over the player (EE660.c's star block, the model
@@ -8036,11 +8114,29 @@ static void pl_ride(s32 ride) {
     wl_fade_in();
 }
 
+// The ball's burst (MP2's "POW", picture 0xA015F, its func_8010FC54 one at each player hit, played once): over the
+// player where it is hit, up for the 15 frames the player flies off over (MP2's shows for about 14).
+#define PL_BURST 0x000A015F
+
+static void pl_burst_make(GuestSprite* it, s32 p) {
+    Object* o = GwPlayer[p].player_obj;
+    f32 pos2d[2];
+
+    if (!guest_sprite_make(it, PL_BURST, 5)) {
+        return;
+    }
+    HuSprPriSet(it->group, 0, 0x4000);
+    HuSprAttrSet(it->group, 0, 0x1000);
+    MBCamera3Dto2D(&o->coords, pos2d);
+    func_80054904_main(it->group, 0, pos2d[0], pos2d[1]);
+}
+
 // A cannon (c) fires at each of its spaces a player stands on, every player there knocked back to the start.
 static void pl_cannon(s32 c) {
     const s16* hits = pl_cannon_hits[c];
     Vec* gun = wl_space(pl_cannon_at[c]);
     Vec mid = { 0.0f, 0.0f, 0.0f };
+    GuestSprite burst[4];
     u32 mask = 0;
     s32 n;
     s32 j;
@@ -8089,11 +8185,15 @@ static void pl_cannon(s32 c) {
         for (p = 0; p < 4; p++) {
             Object* o = GwPlayer[p].player_obj;
 
+            burst[p].group = -1;
             if (!(here & (1 << p))) {
                 continue;
             }
+            pl_burst_make(&burst[p], p);
+            combined_board_trace(102, p, burst[p].group, burst[p].sprite);
             MBPlayerVibrate(p, 3);
             guest_voice(0x111, p);
+            MBPlayerMotionSet(p, WL_HIT_MOTION, 2);
             HuVecCopy3F(&wl_fly_from[p], &o->coords);
             wl_fly_to[p].x = o->coords.x + (o->coords.x - gun->x) * 0.3f;
             wl_fly_to[p].y = o->coords.y;
@@ -8106,6 +8206,9 @@ static void pl_cannon(s32 c) {
             wl_fly_step();
             HuPrcVSleep();
         }
+        for (p = 0; p < 4; p++) {
+            guest_sprite_kill(&burst[p]);
+        }
     }
     for (k = 0; k < 30; k++) {
         wl_fly_step();
@@ -8113,7 +8216,7 @@ static void pl_cannon(s32 c) {
     }
     combined_board_trace(43, c, mask, MBMasuLinkMasuIdGet(0, 0));
     if (mask != 0) {
-        guest_show_hits(mask, MBMasuLinkMasuIdGet(0, 0), 0xFC);
+        guest_show_hits(mask, MBMasuLinkMasuIdGet(0, 0), 0xFC, 1);
     } else {
         wl_fade_out();
         wl_camera_back();
@@ -8673,7 +8776,7 @@ static void sl_police(s32 t) {
     }
     combined_board_trace(54, sl_let_off[r], mask, SL_TRAP(t));
     if (mask != 0) {
-        guest_show_hits(mask, sl_let_off[r], 0); // MP2's riders say nothing as they get off
+        guest_show_hits(mask, sl_let_off[r], 0, 0); // MP2's riders say nothing as they get off
     } else {
         wl_fade_out();
         wl_camera_back();
@@ -12768,7 +12871,7 @@ static void bl_star_show(UnkMBGuideData* guide) {
         motion = func_8001F1FC_main(file, 8); // the load lets the file go itself (magma_erupt)
     }
     bl_guide_motion = motion;
-    combined_board_trace(102, fake >= 0 ? BL_STAR_FAKE : first ? BL_STAR_FIRST : BL_STAR_NEXT, star,
+    combined_board_trace(103, fake >= 0 ? BL_STAR_FAKE : first ? BL_STAR_FIRST : BL_STAR_NEXT, star,
         fake >= 0 ? fake * 2 + fake_first : baby);
 
     bl_star_say(guide, 0);

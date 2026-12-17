@@ -888,6 +888,7 @@ namespace {
         // Horror Land: daybreak and nightfall, a Whomp's voice, Mr. I appearing, lifting off and going, the Darkness
         // Lamp lit, the ghosts' dance
         0x3D1, 0x3D2, 0xEA, 0x3D3, 0x3E1, 0x3DD, 0x379, 0x3E2,
+        0x399, // Western Land: the engine's puff of smoke
     };
     constexpr int guest_sound_count = sizeof(guest_sounds) / sizeof(guest_sounds[0]);
     int sfx_base = -1; // MP3's effect of guest_sounds[0], -1 without

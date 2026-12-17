@@ -1,10 +1,15 @@
-# A guest's setting that MP3's settings answer. Its patches ask their game's own switch by name, and only the guest's
-# own init_config, which the combined program never calls, sets it: left alone, it stays at its default whatever the
-# player picks. Each line is a guest (its prefix), its switch's name and MP3's switch for the same setting, which its
-# calls go to instead: tools/build.sh and tools/build_windows.sh (tools/coff_names.py) rename the guest's own one away
-# and leave its calls to MP3's. Both switches take the native's (rdram, ctx) and return the same answer in r2.
+# A guest's setting that the program's settings answer. Its code asks its game's own switch by name, and only the
+# guest's own init_config, which the combined program never calls, sets it: left alone, it stays at its default
+# whatever the player picks. Each line is a guest (its prefix), its switch's name and the program's switch for the same
+# setting (MP3's, or src/settings.cpp's for one MP3 has none of), which its calls go to instead: tools/build.sh and
+# tools/build_windows.sh (tools/coff_names.py) rename the guest's own one away and leave its calls to the program's.
+# Both switches have the same signature and answer alike: a native's (rdram, ctx) with the answer in r2, or a plain
+# C function's return.
 #
-# <prefix> <the guest's switch> <MP3's switch>
+# <prefix> <the guest's switch> <the program's switch>
 # 2D Backgrounds: 1 when it is Zoom to Fill (MP3's bg_2d_mode, its src/game/config.cpp).
 mp2 recomp_bg_zoom_2d recomp_bg_zoom_2d
 mp1 recomp_zoom_2d_backgrounds recomp_bg_zoom_2d
+# See-Through Models: 1 when it is Smooth (src/settings.cpp; MP2's src/game/faded_models.cpp and crane_game_wash.cpp
+# ask it, as int mp2_see_through_smooth(void)).
+mp2 mp2_see_through_smooth mp2_see_through_smooth
