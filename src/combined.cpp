@@ -1758,6 +1758,7 @@ namespace {
                         // the minigame finds its parts in by names that differ by slot (Shell Shocked's shells)
             Car,       // Speed Hockey's car of another character made theirs with MP3's low model (daisy_car, waluigi_car)
             Portrait,  // a status box of another character with MP3's face from its own (portrait_with)
+            Head,      // each slot's: the guest's high model in its dir of the slot, its head alone (head_alone)
         };
         // Made, Recoloured: the model's `texture`th texture (BMP1, in the file's order) is the `from_texture`th of
         // MP3's model (Made) or of `character`'s file (Recoloured), pixels and colours (the two of one size and bits
@@ -1897,6 +1898,10 @@ namespace {
             // faces in a box of another shape, so theirs are MP2's box (Luigi's, Peach's) with MP3's face.
             { "Chance Time, Bowser's scenes (status boxes)", 0x0A, { 0x167, 0x16C, 0x16D, 0x16E, 0x16F, 0x170 },
                 { { From::Portrait, 1, 0x13, 0x10D }, { From::Portrait, 2, 0x13, 0x10E } } },
+            // Look Away's heads (its overlay's table at 0x80106748, by the character): each the head of the
+            // character's high model alone. A guest had the stand-in's: Waluigi's face on Peach's head (#178).
+            { "Look Away (heads)", 0x23, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
+                { { From::Head, -1, 0, 0 }, { From::Head, -1, 0, 0 } } },
         };
 
         // On MP3's thread, MP3's ROM in place: MP3's files of theirs.
@@ -1906,7 +1911,7 @@ namespace {
                 for (int g = 0; g < 2; g++) {
                     const Source& from = s.guest[g];
                     const bool none = from.from == From::Character || from.from == From::Recoloured
-                        || (from.from == From::Made && from.swaps.empty());
+                        || from.from == From::Head || (from.from == From::Made && from.swaps.empty());
                     s.mp3[g] = none ? std::vector<uint8_t>{}
                         : guest_dirs::file_bytes(rom, guest_dirs::MP3_FS, from.mp3_dir, from.mp3_file);
                 }
@@ -2808,6 +2813,142 @@ namespace {
             return form_file(car.chunks);
         }
 
+        // A model (a file of no compression) as its head alone: each part its root holds but the one holding the
+        // object named `head` scaled to nothing, that one at rest, and the root at rest at (0, `y`, `z`), of scale
+        // `scale` (0: its own). Empty if it is not one. OBJ1: a u16 count, 3 bytes, then each object: its size, its
+        // kind, its body: a u16 name (of STRG's); a group's (0x3D) u16 count of children and their names, then
+        // position, rotation and scale; a mesh's (0x3A) 5 bytes, then the same.
+        std::vector<uint8_t> head_alone(std::vector<uint8_t> file, const std::string& head, float y, float z, float scale) {
+            const std::vector<std::string> names = guest_dirs::object_names(file);
+            const auto named = std::find(names.begin(), names.end(), head);
+            if (named == names.end() || file.size() < 20 || be32(file, 4) != 0 || memcmp(&file[8], "FORM", 4) != 0) {
+                return {};
+            }
+            const uint16_t head_name = (uint16_t)(named - names.begin());
+            auto put_float = [&](size_t at, float f) {
+                uint32_t u;
+                memcpy(&u, &f, 4);
+                guest_dirs::put_be32(file, at, u);
+            };
+            for (size_t at = 20; at + 8 <= file.size();) {
+                const uint32_t size = be32(file, at + 4);
+                if (at + 8 + size > file.size()) {
+                    return {};
+                }
+                if (memcmp(&file[at], "OBJ1", 4) != 0) {
+                    at += 8 + size + (size & 1);
+                    continue;
+                }
+                const size_t data = at + 8, end = data + size;
+                if (size < 5) {
+                    return {};
+                }
+                struct Part { uint8_t kind; size_t transform; std::vector<uint16_t> kids; };
+                std::map<uint16_t, Part> parts; // by name
+                uint32_t root = 0x10000;
+                size_t p = data + 5;
+                // Only what is read is checked: the last object (a camera) ends a byte past it (rider_model).
+                for (uint32_t i = 0, count = rom_u16(file, data); i < count; i++) {
+                    if (p + 4 > end) {
+                        return {};
+                    }
+                    const size_t body = p + 2;
+                    Part part{ file[p + 1], 0, {} };
+                    if (part.kind == 0x3D) {
+                        const size_t kids = rom_u16(file, body + 2);
+                        if (4 + 2 * kids + 36 > file[p] || body + 4 + 2 * kids + 36 > end) {
+                            return {};
+                        }
+                        for (size_t k = 0; k < kids; k++) {
+                            part.kids.push_back(rom_u16(file, body + 4 + 2 * k));
+                        }
+                        part.transform = body + 4 + 2 * kids;
+                        if (root > 0xFFFF) {
+                            root = rom_u16(file, body);
+                        }
+                    }
+                    else if (part.kind == 0x3A && 7 + 36 <= file[p] && body + 7 + 36 <= end) {
+                        part.transform = body + 7;
+                    }
+                    parts[rom_u16(file, body)] = part;
+                    p += 2 + file[p];
+                }
+                auto holds = [&](auto&& self, uint16_t name, int depth) -> bool {
+                    const auto part = parts.find(name);
+                    if (name == head_name) {
+                        return true;
+                    }
+                    if (part == parts.end() || depth > 64) {
+                        return false;
+                    }
+                    for (uint16_t k : part->second.kids) {
+                        if (self(self, k, depth + 1)) {
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+                const auto r = root > 0xFFFF ? parts.end() : parts.find((uint16_t)root);
+                if (r == parts.end()) {
+                    return {};
+                }
+                int kept = 0;
+                for (uint16_t k : r->second.kids) {
+                    const auto kid = parts.find(k);
+                    if (kid == parts.end() || kid->second.transform == 0) {
+                        continue;
+                    }
+                    const size_t t = kid->second.transform;
+                    if (holds(holds, k, 0)) {
+                        std::fill(file.begin() + t, file.begin() + t + 24, 0); // at rest: position, rotation 0
+                        kept++;
+                    }
+                    else {
+                        std::fill(file.begin() + t + 24, file.begin() + t + 36, 0); // scale 0
+                    }
+                }
+                if (kept != 1) {
+                    return {};
+                }
+                const size_t t = r->second.transform;
+                if (scale == 0) {
+                    const uint32_t own = be32(file, t + 24);
+                    memcpy(&scale, &own, 4);
+                }
+                std::fill(file.begin() + t, file.begin() + t + 24, 0);
+                put_float(t + 4, y);
+                put_float(t + 8, z);
+                for (int i = 0; i < 3; i++) {
+                    put_float(t + 24 + 4 * i, scale);
+                }
+                return file;
+            }
+            return {};
+        }
+
+        // Look Away's head (From::Head) of guest `g` (Waluigi 0, Daisy 1) in slot `c`: of their high model in their dir
+        // of the slot, whose head and face are named as the slot's character's (guest_dirs::slot_dirs), so the face
+        // pictures the minigame puts on it (read from the slot's dir) are theirs. MP2's Mario's and Luigi's heads
+        // there are their high model's head mesh as it is, at rest: so is Waluigi's, at his model's own scale.
+        // Peach's is her head of another make, 1.3 times as big and set lower: Daisy's, of Peach's skeleton, is
+        // where Peach's is and of its scale.
+        std::vector<uint8_t> slot_head(const std::vector<uint8_t>& rom, int g, int c) {
+            const uint32_t d = guest_dirs::guests[g].dirs[c];
+            constexpr uint32_t HIGH = 0xD1;
+            if (d == 0) {
+                return {};
+            }
+            const size_t table = guest_dirs::MP2_FS + (size_t)d;
+            const size_t file = table + be32(rom, table + 4 + 4 * HIGH);
+            if (be32(rom, table) <= HIGH || file + 8 > rom.size() || be32(rom, file + 4) != 0
+                || file + 8 + be32(rom, file) > rom.size()) {
+                return {};
+            }
+            std::vector<uint8_t> model(rom.begin() + file, rom.begin() + file + 8 + be32(rom, file));
+            return g == 0 ? head_alone(std::move(model), guest_dirs::MP2_HEADS[c], 0, 0, 0)
+                          : head_alone(std::move(model), guest_dirs::MP2_HEADS[c], -7.116f, -5.366f, 1.3f);
+        }
+
         // MP2's ROM as it is loaded: their files after it.
         void append(std::vector<uint8_t>& rom) {
             for (Set& s : sets) {
@@ -2862,6 +3003,7 @@ namespace {
                         s.entry[g][c] = ours && from.from == From::Recoloured
                             ? put(made(mp2_file(rom, s.dir, s.files[c]), from,
                                   mp2_file(rom, s.dir, s.files[from.character])))
+                            : ours && from.from == From::Head ? put(slot_head(rom, g, c))
                             : entry;
                         all = all && s.entry[g][c] != 0;
                     }
