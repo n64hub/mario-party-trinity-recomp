@@ -1879,6 +1879,15 @@ namespace {
         };
         constexpr Flip WALUIGI_PENGUIN_FLIPS[] = { { 2, 5, 8, 11, 10, true } };
         constexpr Hue DAISY_PENGUIN_HUES[] = { { -1, 290, 330, 33, 1.1f, 1.2f }, { -1, 50, 70, 36, 0.95f, 0.8f } };
+        // Bobsled Run's riders (below): Peach's model colours are her earrings' blues and her hair's yellows, its
+        // texture 1 her crown, gold with a red and a blue gem.
+        constexpr Swap WALUIGI_RIDER_SWAPS[] = { { 0, 0 }, { 1, 1 } }, DAISY_RIDER_SWAPS[] = { { 0, 0 } };
+        constexpr Hue DAISY_RIDER_HUES[] = {
+            { -1, 200, 240, 174, 0.9f, 1.0f },
+            { -1, 50, 70, 36, 0.95f, 0.8f },
+            { 1, 200, 240, 174, 1.0f, 1.0f },
+            { 1, -30, 0, 174, 1.0f, 1.0f },
+        };
         Set sets[] = {
             { "Move to the Music, Toad Bandstand, Handcar Havoc (heads)", 0x2A, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
                 { WALUIGI_HEAD, DAISY_HEAD } },
@@ -1925,11 +1934,25 @@ namespace {
             // character's high model alone. A guest had the stand-in's: Waluigi's face on Peach's head (#178).
             { "Look Away (heads)", 0x23, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
                 { { From::Head, -1, 0, 0 }, { From::Head, -1, 0, 0 } } },
-            // Sky Pilots' (its overlay's tables, by the character): the progress bar's heads, 16x16 facing right, of
-            // the layout of MP3's (dir 0x21, 0-7 by MP3's character); the riders, each character's low model posed on
-            // the glider (posed_rider), Waluigi's and Daisy's MP3's posed as Luigi's and Peach's. A guest had the
-            // stand-in's (Mario, Peach) in the glider and on the bar (#183).
-            { "Sky Pilots (heads)", 0x29, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
+            // Bobsled Run's (dir 0x29; the heads on its progress bar, 0x0D-0x12, are Sky Pilots', below): each
+            // character's rider in the sled (its head alone, under a root at the seat) and the rider's two motions of
+            // the five a character (0x1D + 5 * character: 0 its seat, 4 its ride; 1-3, the push and jump, are the
+            // player's model's). A guest rode as the stand-in once seated (#180). Waluigi's rider is Luigi's with his
+            // face and cap (8 0xA0's textures 0 and 1, of the layout of the rider's); Daisy's Peach's with her face
+            // (9 0's 0, 64x64, sampled to the rider's 48x48), auburn hair, and turquoise for the earrings' blue and the
+            // crown's gems. Each rides with its source's motions, made for its root and joints.
+            { "Bobsled Run (riders)", 0x29, { 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_RIDER_SWAPS, {}, 'W' },
+                  { From::Made, 2, 0x09, 0x00, DAISY_RIDER_SWAPS, DAISY_RIDER_HUES, 'D' } } },
+            { "Bobsled Run (riders' seats)", 0x29, { 0x1D, 0x22, 0x27, 0x2C, 0x31, 0x36 },
+                { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
+            { "Bobsled Run (riders' rides)", 0x29, { 0x21, 0x26, 0x2B, 0x30, 0x35, 0x3A },
+                { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
+            // Sky Pilots' (its overlay's tables, by the character): the progress bar's heads (Bobsled Run's bar draws
+            // the same files), 16x16 facing right, of the layout of MP3's (dir 0x21, 0-7 by MP3's character); the
+            // riders, each character's low model posed on the glider (posed_rider), Waluigi's and Daisy's MP3's posed
+            // as Luigi's and Peach's. A guest had the stand-in's (Mario, Peach) in the glider and on the bar (#183).
+            { "Sky Pilots, Bobsled Run (heads)", 0x29, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
                 { { From::Mp3, -1, 0x21, 0x06 }, { From::Mp3, -1, 0x21, 0x07 } } },
             { "Sky Pilots (pilots)", 0x2C, { 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D },
                 { { From::Rider, 1, 0x08, 0xA2 }, { From::Rider, 2, 0x09, 0x03 } } },
@@ -2320,15 +2343,19 @@ namespace {
             return out;
         }
 
-        // `form`'s texture `to` made `mp3`'s texture `from` (the two of one size and bits a pixel): its pixels, and its
-        // colours, merged as bubble_with's when `to`'s palette has fewer. False if they are not alike.
+        // `form`'s texture `to` made `mp3`'s texture `from` (of one bits a pixel, and of one size or `from` a bigger one
+        // of the same shape, each of `to`'s pixels its nearest): its pixels, and its colours, merged as bubble_with's
+        // when `to`'s palette has fewer. False if they are not alike.
         bool swap_texture(std::vector<uint8_t>& form, const Texture& to, const std::vector<uint8_t>& mp3,
             const Texture& from) {
-            if (to.pixels == 0 || from.pixels == 0 || to.w != from.w || to.h != from.h || to.bits != from.bits) {
+            if (to.pixels == 0 || from.pixels == 0 || to.w == 0 || to.h == 0 || to.w > from.w
+                || to.w * from.h != to.h * from.w || to.bits != from.bits) {
                 return false;
             }
             const size_t count = (size_t)to.w * to.h;
+            // `from`'s pixel i of `to`'s: the one of its place.
             auto index = [&](const std::vector<uint8_t>& f, const Texture& t, size_t i) -> int {
+                i = (i / to.w * t.h / to.h) * t.w + i % to.w * t.w / to.w;
                 return t.bits == 8 ? f[t.pixels + i] : f[t.pixels + i / 2] >> (i % 2 ? 0 : 4) & 15;
             };
             std::vector<Colour> colours;
