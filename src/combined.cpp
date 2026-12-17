@@ -1638,6 +1638,19 @@ namespace {
         void append_dirs(std::vector<uint8_t>& rom) {
             // For a test, what is theirs (COMBINED_GUEST_DIRS): 0 nothing, 1 the pictures, 2 the models, 3 both.
             const int what = (int)env_or("COMBINED_GUEST_DIRS", 3);
+            // Each slot's character's body in its own high, medium and low models (0xD1-0xD3), read before the ROM
+            // grows: MP2's Grab Bag hangs a player's bag on it by name (A bag on the body, docs/characters.md). The
+            // costumes (0xD4-0xDD) keep their own body, as no minigame is known to find one there.
+            constexpr int MP2_SLOT_DIRS[SLOTS] = { 2, 3, 7, 4, 5, 6 }; // Mario's to DK's (the table at 0x800CD43C)
+            std::string bodies[SLOTS][3];
+            for (int s = 0; s < SLOTS; s++) {
+                for (int i = 0; i < 3; i++) {
+                    bodies[s][i] = body_name(uncompressed(file_bytes(rom, MP2_FS, MP2_SLOT_DIRS[s], 0xD1 + i)));
+                }
+            }
+            const Bodies body = [&](int slot, uint32_t file) {
+                return file >= 0xD1 && file <= 0xD3 ? bodies[slot][file - 0xD1] : std::string();
+            };
             for (Guest& g : guests) {
                 std::fill(std::begin(g.dirs), std::end(g.dirs), 0);
                 if ((what & 3) == 0) {
@@ -1682,7 +1695,7 @@ namespace {
                         models.push_back({ g.files[i].mp2, &decoded[first] });
                     }
                 }
-                slot_dirs(rom, MP2_FS, tables, at, models, g.head, MP2_HEADS, g.dirs, g.name, {}, g.face);
+                slot_dirs(rom, MP2_FS, tables, at, models, g.head, MP2_HEADS, g.dirs, g.name, body, g.face);
                 g.bytes.clear();
                 fprintf(stderr, "[combined] MP2: %s's dirs at ROM 0x%zX, 0x%zX bytes\n", g.name, tables,
                     rom.size() - tables);
