@@ -1781,6 +1781,7 @@ namespace {
             Car,       // Speed Hockey's car of another character made theirs with MP3's low model (daisy_car, waluigi_car)
             Portrait,  // a status box of another character with MP3's face from its own (portrait_with)
             Head,      // each slot's: the guest's high model in its dir of the slot, its head alone (head_alone)
+            Rider,     // MP3's low model posed as another character's Sky Pilots rider (posed_rider)
         };
         // Made, Recoloured: the model's `texture`th texture (BMP1, in the file's order) is the `from_texture`th of
         // MP3's model (Made) or of `character`'s file (Recoloured), pixels and colours (the two of one size and bits
@@ -1924,6 +1925,16 @@ namespace {
             // character's high model alone. A guest had the stand-in's: Waluigi's face on Peach's head (#178).
             { "Look Away (heads)", 0x23, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
                 { { From::Head, -1, 0, 0 }, { From::Head, -1, 0, 0 } } },
+            // Sky Pilots' (its overlay's tables, by the character): the progress bar's heads, 16x16 facing right, of
+            // the layout of MP3's (dir 0x21, 0-7 by MP3's character); the riders, each character's low model posed on
+            // the glider (posed_rider), Waluigi's and Daisy's MP3's posed as Luigi's and Peach's. A guest had the
+            // stand-in's (Mario, Peach) in the glider and on the bar (#183).
+            { "Sky Pilots (heads)", 0x29, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
+                { { From::Mp3, -1, 0x21, 0x06 }, { From::Mp3, -1, 0x21, 0x07 } } },
+            { "Sky Pilots (pilots)", 0x2C, { 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D },
+                { { From::Rider, 1, 0x08, 0xA2 }, { From::Rider, 2, 0x09, 0x03 } } },
+            { "Sky Pilots (passengers)", 0x2C, { 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23 },
+                { { From::Rider, 1, 0x08, 0xA2 }, { From::Rider, 2, 0x09, 0x03 } } },
         };
 
         // On MP3's thread, MP3's ROM in place: MP3's files of theirs.
@@ -2983,6 +2994,193 @@ namespace {
                           : head_alone(std::move(model), guest_dirs::MP2_HEADS[c], -7.116f, -5.366f, 1.3f);
         }
 
+        // A model's objects (its OBJ1 chunk's data, as head_alone reads it), in its order: the name (STRG's), the
+        // kind, where in the chunk its transform is (position, rotation in degrees, scale: nine floats; 0 none) and
+        // the names of a group's children. Empty if it is not one.
+        struct Object { uint16_t name; uint8_t kind; size_t transform; std::vector<uint16_t> kids; };
+        std::vector<Object> objects(const std::vector<uint8_t>& obj) {
+            std::vector<Object> out;
+            size_t p = 5;
+            for (uint32_t i = 0, count = obj.size() < 5 ? 0 : rom_u16(obj, 0); i < count; i++) {
+                if (p + 4 > obj.size()) {
+                    return {};
+                }
+                const size_t body = p + 2;
+                Object o{ rom_u16(obj, body), obj[p + 1], 0, {} };
+                if (o.kind == 0x3D) {
+                    const size_t kids = rom_u16(obj, body + 2);
+                    if (4 + 2 * kids + 36 > obj[p] || body + 4 + 2 * kids + 36 > obj.size()) {
+                        return {};
+                    }
+                    for (size_t k = 0; k < kids; k++) {
+                        o.kids.push_back(rom_u16(obj, body + 4 + 2 * k));
+                    }
+                    o.transform = body + 4 + 2 * kids;
+                }
+                else if (o.kind == 0x3A && 7 + 36 <= obj[p] && body + 7 + 36 <= obj.size()) {
+                    o.transform = body + 7;
+                }
+                out.push_back(std::move(o));
+                p += 2 + obj[p];
+            }
+            return out;
+        }
+
+        // A STRG chunk's names: a u16 count, a byte of each one's length, then the names.
+        std::vector<std::string> strg_names(const std::vector<uint8_t>& strg) {
+            std::vector<std::string> names;
+            const size_t count = rom_u16(strg, 0);
+            for (size_t i = 0, p = 2 + count; i < count && 2 + i < strg.size() && p + strg[2 + i] <= strg.size(); i++) {
+                names.emplace_back((const char*)strg.data() + p, strg[2 + i]);
+                p += strg[2 + i];
+            }
+            return names;
+        }
+
+        // The part of the body an object is, as a model and its riders name it alike: its name without "Root_", the
+        // model's prefix ("c001_000-", "kyara-"), "_group" and its last number ("atama" of "kyara-atama_4_group" and of
+        // "c001_000-atama_2_group").
+        std::string part_of(std::string name) {
+            if (name.starts_with("Root_")) {
+                name.erase(0, 5);
+            }
+            if (const size_t dash = name.find('-'); dash != std::string::npos) {
+                name.erase(0, dash + 1);
+            }
+            if (name.ends_with("_group")) {
+                name.resize(name.size() - 6);
+            }
+            const size_t last = name.find_last_of('_');
+            if (last != std::string::npos && last + 1 < name.size()
+                && std::all_of(name.begin() + last + 1, name.end(), [](char c) { return c >= '0' && c <= '9'; })) {
+                name.resize(last);
+            }
+            return name;
+        }
+
+        // Sky Pilots' riders (From::Rider; dir 0x2C, by MP2's character: the pilot 0x18-0x1D, the passenger 0x1E-0x23)
+        // are each character's low model posed on the glider: the pilot the model without its legs (and skirt, and
+        // Peach's long hair), each joint where the model has it and turned as it sits; the passenger the head alone.
+        // Their objects are named as the low model's (the passenger's "kyara-<part>_<n>"), and MP3's low models of
+        // Waluigi (8 0xA2) and Daisy (9 3) are named as MP2's Luigi's and Peach's. So a guest's rider is their low
+        // model `model` (a FORM, decoded) posed as the stand-in's `rider` is: each rider object's is the model's of its
+        // name, else the model's one of its part; the model's root takes the rider's root's position, rotation and
+        // scale, a group the rider's rotation (its position the model's own: the guest's limbs are their own length);
+        // the model's group of the rider root's part (the passenger's head) is at rest under the root; every other
+        // object is scaled to nothing. The model's motions (MTN1) are the rider's, each on the model's joint of its
+        // name (a motion's first u16 is its joint, by its STRG name). Its textures are the model's own. Empty if a
+        // model is not as expected.
+        std::vector<uint8_t> posed_rider(const std::vector<uint8_t>& rider_form, const std::vector<uint8_t>& model_form) {
+            Car rider{ form_chunks(rider_form) }, model{ form_chunks(model_form) };
+            Chunk *rider_obj = rider.chunk("OBJ1"), *rider_strg = rider.chunk("STRG");
+            Chunk *model_obj = model.chunk("OBJ1"), *model_strg = model.chunk("STRG");
+            if (!rider_obj || !rider_strg || !model_obj || !model_strg) {
+                return {};
+            }
+            const std::vector<std::string> rider_names = strg_names(rider_strg->data), names = strg_names(model_strg->data);
+            const std::vector<Object> riders = objects(rider_obj->data), parts = objects(model_obj->data);
+            auto root_of = [](const std::vector<Object>& objs) {
+                return (size_t)(std::find_if(objs.begin(), objs.end(), [](const Object& o) { return o.kind == 0x3D; })
+                    - objs.begin());
+            };
+            const size_t rider_root = root_of(riders), root = root_of(parts);
+            if (rider_root == riders.size() || root == parts.size()) {
+                return {};
+            }
+            auto name = [](const std::vector<std::string>& n, uint16_t i) { return i < n.size() ? n[i] : std::string(); };
+            // The model's object of a name, else the one of its part and kind; parts.size() if none.
+            auto find = [&](const std::string& n, uint8_t kind) {
+                size_t found = parts.size(), of_part = parts.size();
+                int same_part = 0;
+                for (size_t i = 0; i < parts.size(); i++) {
+                    const std::string own = name(names, parts[i].name);
+                    if (parts[i].kind != kind || own.empty()) {
+                        continue;
+                    }
+                    if (own == n) {
+                        found = i;
+                    }
+                    else if (part_of(own) == part_of(n)) {
+                        of_part = i;
+                        same_part++;
+                    }
+                }
+                return found < parts.size() ? found : same_part == 1 ? of_part : parts.size();
+            };
+            std::map<uint16_t, size_t> of; // the model's object of each rider object, by the rider's name
+            for (size_t i = 0; i < riders.size(); i++) {
+                const size_t m = i == rider_root ? root : find(name(rider_names, riders[i].name), riders[i].kind);
+                if (m < parts.size()) {
+                    of[riders[i].name] = m;
+                }
+            }
+            const size_t body = find(name(rider_names, riders[rider_root].name), 0x3D);
+            std::vector<size_t> parent(parts.size(), parts.size());
+            for (size_t i = 0; i < parts.size(); i++) {
+                for (uint16_t k : parts[i].kids) {
+                    for (size_t j = 0; j < parts.size(); j++) {
+                        if (parts[j].name == k) {
+                            parent[j] = i;
+                        }
+                    }
+                }
+            }
+            std::vector<bool> kept(parts.size());
+            auto keep = [&](size_t i) {
+                for (int depth = 0; i < parts.size() && !kept[i] && depth < 64; depth++, i = parent[i]) {
+                    kept[i] = true;
+                }
+            };
+            for (const auto& [n, m] : of) {
+                keep(m);
+            }
+            keep(body);
+            std::vector<uint8_t>& out = model_obj->data;
+            const std::vector<uint8_t>& from = rider_obj->data;
+            for (size_t i = 0; i < parts.size(); i++) {
+                if (parts[i].transform != 0 && !kept[i]) {
+                    std::fill(out.begin() + parts[i].transform + 24, out.begin() + parts[i].transform + 36, 0);
+                }
+            }
+            for (size_t i = 0; i < riders.size(); i++) {
+                const auto m = of.find(riders[i].name);
+                if (m == of.end() || riders[i].transform == 0 || parts[m->second].transform == 0
+                    || riders[i].kind != 0x3D) {
+                    continue;
+                }
+                const size_t t = parts[m->second].transform, r = riders[i].transform;
+                if (m->second == root) {
+                    std::copy(from.begin() + r, from.begin() + r + 36, out.begin() + t);
+                }
+                else {
+                    std::copy(from.begin() + r + 12, from.begin() + r + 24, out.begin() + t + 12);
+                }
+            }
+            for (size_t i = body; i < parts.size() && i != root; i = parent[i]) {
+                if (parts[i].transform != 0) {
+                    std::fill(out.begin() + parts[i].transform, out.begin() + parts[i].transform + 24, 0);
+                }
+            }
+            std::vector<Chunk> chunks, motions;
+            for (const Chunk& c : rider.chunks) {
+                const auto m = c.tag == "MTN1" && c.data.size() >= 2 ? of.find(rom_u16(c.data, 0)) : of.end();
+                if (m != of.end()) {
+                    motions.push_back(c);
+                    put_u16(motions.back().data.data(), parts[m->second].name);
+                }
+            }
+            for (const Chunk& c : model.chunks) {
+                if (c.tag == "STRG" || c.tag == "MTN1") {
+                    chunks.insert(chunks.end(), motions.begin(), motions.end());
+                    motions.clear();
+                }
+                if (c.tag != "MTN1") {
+                    chunks.push_back(c);
+                }
+            }
+            return form_file(chunks);
+        }
+
         // MP2's ROM as it is loaded: their files after it.
         void append(std::vector<uint8_t>& rom) {
             for (Set& s : sets) {
@@ -3027,6 +3225,10 @@ namespace {
                         const std::vector<uint8_t> model = decoded(guest_dirs::uncompressed(s.mp3[g]));
                         entry = put((g == 0 ? waluigi_car : daisy_car)(mp2_file(rom, s.dir, s.files[from.character]),
                             model));
+                    }
+                    else if (ours && from.from == From::Rider) {
+                        entry = put(posed_rider(mp2_file(rom, s.dir, s.files[from.character]),
+                            decoded(guest_dirs::uncompressed(s.mp3[g]))));
                     }
                     else if (ours && from.from == From::Portrait) {
                         entry = put(portrait_with(mp2_file(rom, s.dir, s.files[from.character]),

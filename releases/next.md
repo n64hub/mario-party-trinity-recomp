@@ -1,1 +1,0 @@
-- **Waluigi and Daisy wear their own heads in Look Away**: in the 1 vs 3 minigame, Waluigi's face was drawn on Peach's head, crown and blonde hair, and Daisy's on Mario's red cap. Each now shows their own head ([#178](https://github.com/n64hub/mario-party-trinity-recomp/issues/178)).

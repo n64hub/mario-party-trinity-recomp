@@ -70,8 +70,8 @@ the character's dir, the swap doesn't reach it, for MP2's own characters or the 
 
 - Sneak 'n' Snore's player models (0x42 0x06-0x0B): light models made for the minigame. The guests' are MP3's low
   models (below, MP2 minigames with their own character files), as the stand-in's model has another skeleton.
-- Speed Hockey's cars, Shell Shocked's tanks, Bowl Over's pins and Bobsled Run's riders (the guests' made from MP3's
-  low model): models of their own, as the minigame has them.
+- Speed Hockey's cars, Shell Shocked's tanks, Bowl Over's pins, and Bobsled Run's and Sky Pilots' riders (the guests'
+  made from MP3's low model): models of their own, as the minigame has them.
 
 Changing the option takes effect from the next scene. Testing: a frame dump with `COMBINED_CHARACTERS=6753` and the
 survey's event `0x4D50GGII` (GG 02 for MP2, 01 for MP1, II the minigame) in a 4-player minigame's place (MP3's 0x19),
@@ -423,6 +423,8 @@ The minigame's end puts the entry back.
 | 0x26 0x07-0x0C | Filet Relay (its overlay's table at 0x80109274, a row of 16 bytes a character: penguin, penguin, head) | the heads on its progress bar, the files of 0x2A 0x0B-0x10 byte for byte | MP3's 0x21 0x0F and 0x0E, as for 0x2A |
 | 0x26 0x0D-0x12 | Filet Relay (the same table) | each character's penguin: one body (19 objects), its two suit colours COL1 0 and 1, the character's face (texture 1) and the side of their head (2: Luigi's cap and overalls, Peach's hair and earring) in their MP2 model's layout, named after the character (c001n_0) | made at the ROM's load: Luigi's with MP3's Waluigi face (8 0xA0's texture 0; his overalls, texture 1, are not of the side's layout), a violet suit and the side's cap violet, overalls near black and L a Γ (mirrored in the texture, which the cap draws turned a quarter), for Waluigi; Peach's with MP3's Daisy face and hair side (9 0x00's 0 and 4), an orange suit and auburn hair, for Daisy. Named their own (W, D) |
 | 0x23 0x0D-0x12 | Look Away (its overlay's table at 0x80106748, by the character) | each character's head alone, the face pictures (its table at 0x80106760, of the character's dir) put on its face texture: Mario's and Luigi's the head mesh of their high model at rest, Peach's another make of hers, 1.3 times as big and set lower | made at the ROM's load for each slot (`slot_head`): the guest's high model in their dir of the slot (its head and face named the slot character's), every part its root holds but the head's scaled to nothing, the head at rest, and its motions (MTN1, a pose a joint, which would scale them back) left out. Waluigi's at the root's place, of his model's own scale, as Mario's; Daisy's where Peach's is and of its scale. The stand-in's head showed the guest's face (#178) |
+| 0x29 0x0D-0x12 | Sky Pilots (its overlay's tables, by the character) | the heads on its progress bar, 16x16 at 4 bits a pixel, facing right | MP3's 0x21 0x06 and 0x07 as they are (MP3's of the same layout, 0-7 by MP3's character). The stand-in's head was on the bar (#183) |
+| 0x2C 0x18-0x1D, 0x1E-0x23 | Sky Pilots (the same tables) | each character's pilot and passenger: their MP2 low model posed on the glider, its joints where the model has them and turned (the pilot without legs, skirt or Peach's long hair; the passenger the head alone), and a sway of 20 frames (MTN1) | made at the ROM's load (`posed_rider`): MP3's low model (Waluigi's 8 0xA2, Daisy's 9 0x03, named as Luigi's and Peach's) posed as Luigi's rider for Waluigi and Peach's for Daisy (below). The stand-in rode in the glider (#183) |
 
 Day at the Races' bubbles (`bubble_with`): a bubble's own colours are those of its top and bottom four rows. Its ring
 is what a flood from the clear border reaches through those colours; everything else, the old head, becomes the
@@ -442,6 +444,13 @@ face textures are 64x64 like the tanks', and Waluigi's overalls texture has Luig
 `Recoloured`, one file a guest for each slot: the minigame finds a shell's parts by names that are the slot's
 (STRG's "ball1" in Mario's, "ball2" in Luigi's, and their groups'), and Mario's shell in Luigi's slot crashes as the
 minigame loads. So each slot keeps its own file, Mario's ramp texture (1) copied in and turned.
+
+Sky Pilots' riders (`posed_rider`): each rider object stands for the low model's of its name, else for its one object
+of the same part ("kyara-atama_4" for "c001_000-atama_2": the name without its prefix, "_group" and last number).
+The model's root takes the rider's root's position, rotation and scale; each group the rider's rotation but its own
+position, so Waluigi's longer arms stay his; the group the rider's root is the part of (a passenger's head) is put at
+rest under it; every other object is scaled to nothing. The model's motions (MTN1) give way to the rider's, each moved
+to the model's joint of its name (a motion's first u16 is its joint, a STRG index). The textures stay MP3's.
 
 Speed Hockey's cars (`daisy_car`, `waluigi_car`) are each character's MP2 low model's textures on a body of the car's
 own, so a guest's is the car of the one who looks the most like them, rebuilt chunk by chunk (FORM's layout is in the
@@ -475,6 +484,9 @@ Testing them (a frame dump with `COMBINED_CHARACTERS=6767,COMBINED_MP2=2`; stder
 - Look Away (1 vs 3): `COMBINED_CHARACTERS=6731` and the survey (above) with the event `0x4D500214` in a 1 vs 3
   minigame's place (MP3's 0x01) and its groups `0x00010101`: Waluigi is the one at the top, Daisy, Yoshi and Luigi
   the three below; MP2's 0x800FA63C is 0x13 while it plays.
+- Sky Pilots (2 vs 2): `COMBINED_CHARACTERS=1367` and the survey with the event `0x4D50021F` in a 2 vs 2 minigame's
+  place (MP3's 0x0B; its 1 vs 3 ones are 0x01-0x0A, its 2 vs 2 ones 0x0B-0x14) and its sides `0x00000101`: Waluigi and
+  Daisy fly one glider, Luigi and Yoshi the other; MP2's 0x800FA63C is 0x1C while it plays.
 - Day at the Races and Face Lift (Battle): `COMBINED_BOARD=mp2-western-land,COMBINED_BOARD_START=42,
   COMBINED_BOARD_HAPPEN=1` (a Battle space) and `COMBINED_ROULETTE=2:0x0B/2:0x0B/...` (or 0x0C), one per roulette slot, eight.
 
@@ -489,12 +501,12 @@ box. A head
 lags its pin as the pin moves, MP2's own characters' as much as the guests'. Its pins' own table (ROM 0x144170)
 is in dir order too, 0x12, 0x13, 0x15, 0x16, 0x17, 0x14: by character number, the pins are 0x12-0x17 in order.
 
-Not a character's: Coffin Congestion's 0x13 0x05-0x0A, dirs 0x14, 0x21 and 0x28, and Face Lift's models
-(0x31 0x1F-0x26). The results screen's portraits are MP3's own. Bumper Balloon Cars, Sky
-Pilots, Magnet Carta, Crazy Cutters, Driver's Ed and Torpedo Targets have no table of six of their own. Rows of
-motions a character: the duels' (Desert's Quick Draw Corks, Pirate's Saber Swipes) were looked at in a frame dump
-from the Mini-Game Room and are right, as Bob-omb Barrage's are; Rules Land's and the Minigame Coaster's are never
-played here, as the program boots MP2 for its minigames and boards alone, never its menus' modes.
+Not a character's: Coffin Congestion's 0x13 0x05-0x0A, dirs 0x14, 0x21 and 0x28, and Face Lift's models (0x31
+0x1F-0x26). The results screen's portraits are MP3's own. Bumper Balloon Cars, Magnet Carta, Crazy Cutters, Driver's
+Ed and Torpedo Targets have no table of six of their own. Rows of motions a character: the duels' (Desert's Quick Draw
+Corks, Pirate's Saber Swipes) were looked at in a frame dump from the Mini-Game Room and are right, as Bob-omb
+Barrage's are; Rules Land's and the Minigame Coaster's are never played here, as the program boots MP2 for its
+minigames and boards alone, never its menus' modes.
 
 A frame-dump plan to an MP2 duel: the room's (docs/menus.md, Testing) with `COMBINED_ROOM_ALL=1`, A about 17 times to
 open the Duel shelf, R to MP2's page, d for each book along, A, A (View Rules), then until MP2's omovl (0x800FA63C)
