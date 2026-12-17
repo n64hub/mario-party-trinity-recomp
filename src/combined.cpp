@@ -628,6 +628,13 @@ namespace {
         constexpr Line lines[] = { { 0x0F5, 0x262 }, { 0x0FC, 0x26B }, { 0x2CA, 0x26B }, { 0x103, 0x2BD },
             { 0x1B8, 0x2BD }, { 0x4B6, 0x2BD }, { 0x10A, 0x27D }, { 0x111, 0x286 }, { 0x1DF, 0x286 }, { 0x2C3, 0x286 },
             { 0x034, 0x01F }, { 0x03B, 0x028 } };
+        // Move to the Music's dance cries: no line's run but four sounds of each character's own (Mario's 0x195 to
+        // 0x198, "Woohoo!", "Hee hee!", "Yee-hee!", "Oh!", then Luigi's, Peach's, Yoshi's and Wario's; DK's, never a
+        // stand-in's, after them), a step's chosen by the dancer's character from a table of the minigame's own
+        // (0x8010CC0C). So a stand-in's are its slot's character's four, each pointed at MP3's 0x2BD in its own voice,
+        // Daisy's "Yahoo!" and Waluigi's laugh: MP3's other lines are sentences or cries of alarm.
+        constexpr uint16_t CRIES = 0x195, CRY_LINE = 0x2BD;
+        constexpr int CRIES_EACH = 4, CRY_CHARACTERS = 5;
 
         uint32_t be32(std::span<const uint8_t> b, size_t o) {
             return (uint32_t)b[o] << 24 | (uint32_t)b[o + 1] << 16 | (uint32_t)b[o + 2] << 8 | b[o + 3];
@@ -665,7 +672,9 @@ namespace {
         std::vector<Wave> waves;
         // A line's sound for a character, in MP2's bank once grown (append): its offset in the sounds table, and its
         // script's.
-        struct Sound { uint16_t mp2; int character; uint32_t at, script; };
+        // owner -1 for a line's run, whose stand-in's sound is mp2 + its slot; else the character the sound is
+        // (a dance cry), pointed only for that slot's stand-in.
+        struct Sound { uint16_t mp2; int owner, character; uint32_t at, script; };
         std::vector<Sound> sounds;
 
         void take_mp3_waves() {
@@ -800,10 +809,20 @@ namespace {
                 rom.insert(rom.end(), w.samples.begin(), w.samples.end());
             }
 
-            // The sounds table: MP2's, then a sound of one layer for each line and character, as the line's own
-            // (Mario's) but for its wave: MP3's, at MP3's rate and volume.
+            // The sounds table: MP2's, then a sound of one layer for each line or cry and character, as its own
+            // (a line's Mario's) but for its wave: MP3's, at MP3's rate and volume.
             std::vector<uint8_t> sound_table(rom.begin() + old_sounds, rom.begin() + old_sounds + old_sounds_size);
+            struct Own { uint16_t mp2, mp3; int owner; };
+            std::vector<Own> owns;
             for (const Line& line : lines) {
+                owns.push_back({ line.mp2, line.mp3, -1 });
+            }
+            for (int c = 0; c < CRY_CHARACTERS; c++) {
+                for (int i = 0; i < CRIES_EACH; i++) {
+                    owns.push_back({ (uint16_t)(CRIES + CRIES_EACH * c + i), CRY_LINE, c });
+                }
+            }
+            for (const Own& line : owns) {
                 if (line.mp2 >= nsounds) {
                     return;
                 }
@@ -831,7 +850,7 @@ namespace {
                         0x80 };
                     sound_table.insert(sound_table.end(), std::begin(bytes), std::end(bytes));
                     put_be32(sound_table, at + SCRIPT, script);
-                    sounds.push_back({ line.mp2, character, at, script });
+                    sounds.push_back({ line.mp2, line.owner, character, at, script });
                 }
             }
             align(sound_table, 16);
@@ -857,8 +876,11 @@ namespace {
 
         void dress(int stand_in, int character) {
             for (const Sound& s : sounds) {
-                if (s.character == character) {
+                if (s.character == character && s.owner < 0) {
                     pointed.push_back({ 4u * (s.mp2 + stand_in), s.at, s.script });
+                }
+                else if (s.character == character && s.owner == stand_in) {
+                    pointed.push_back({ 4u * s.mp2, s.at, s.script });
                 }
             }
         }
