@@ -180,6 +180,14 @@ are one Hudson SBF0 bank (MP2's boards' and minigames' at ROM 0x190A090, its tit
 voices (MP1's and MP2's minigames play the same samples: MP1's voices below), and MP3's own of a walk and a run.
 Fourteen waves of MP3's are all of Waluigi's and Daisy's in them.
 
+Move to the Music's dance cries are no line's run: each character has four of its own, sounds 0x195-0x1A8 (Mario's
+four, "Woohoo!", "Hee hee!", "Yee-hee!" and "Oh!", then Luigi's, Peach's, Yoshi's and Wario's; DK's after them, never a
+stand-in's), recorded for this minigame alone. A step plays one from a table of the minigame's (0x8010CC0C, seven
+moves of 4 bytes a row, the sound at +2), its row read by the dancer's character, so a stand-in danced with its slot's
+character's cries: Daisy in Mario's slot said "Woohoo!". A stand-in's four are each MP3's 0x2BD in its own voice,
+Daisy's "Yahoo!" and Waluigi's laugh: MP3's other lines are sentences ("Yeah, Daisy's the superstar!") or cries of
+alarm, not a dancer's cheer.
+
 A bank's header (its 0x40 on) gives the offset and size of each table, and MP2's loader (func_80014520) reads them
 into its audio heap (0x802E0000, 512 KiB, a bank using about a third) by those, so the bank can grow:
 
@@ -192,9 +200,9 @@ into its audio heap (0x802E0000, 512 KiB, a bank using about a third) by those, 
 
 src/combined.cpp (guest_voices) grows MP2's bank as its ROM is loaded: the waves table again after the ROM's end, with
 MP3's fourteen waves added as new ones (their samples after the ROM too), and the sounds table with a sound for each
-line's Waluigi and Daisy that plays it, after MP2's own sounds (none of MP2's numbers moves). MP2 loads the bank
-anew each time it leaves its title and menus (func_80079DB4), so the sounds a stand-in's lines play are pointed at
-those while one plays, at each of MP2's frames, and put back as the minigame ends.
+line's or cry's Waluigi and Daisy that plays it, after MP2's own sounds (none of MP2's numbers moves). MP2 loads the bank
+anew each time it leaves its title and menus (func_80079DB4), so the sounds a stand-in's lines play (a line's sound of
+its slot, and its slot's character's cries) are pointed at those while one plays, at each of MP2's frames, and put back as the minigame ends.
 
 ## MP1's models, motions and faces
 
@@ -305,7 +313,15 @@ a character's high and low models:
 
 (an empty cell the high's). Waluigi's body is `c001_000-karada_1` and Daisy's Peach's. So a slot's dir in MP1 also
 names the guest's body as the slot character's model has it, high and low, read from the slot character's own dir
-(1, 2, 6, 3, 4, 5) as the ROM is loaded. MP2's dirs rename the head alone: no MP2 minigame is known to find a body.
+(1, 2, 6, 3, 4, 5) as the ROM is loaded.
+
+MP2's Grab Bag (overlay GrabBag, MP2's minigame 0x07) does the same with a table of six of its own (ROM 0x113B80:
+`karada_2_1_1_1`, `c001_000-karada_1`, `C002_000b-cone7_1_1_1_1_1`, `c003_000-yoshi_body_2_3`,
+`Luigi1-karada_2_1_1`, `c005_000-cyl1_1_3`, Mario's to DK's). With the guest's own body's name in the stand-in's
+slot, Daisy had no bag on the rules screen, Waluigi's hung at his legs and a stray one floated by the title, and in
+play neither had one while Luigi, whose body's name is Waluigi's, had two (issue #182); on Linux the game crashed in MP2's func_800B30D0 (from func_800286FC) as the rules screen faded in, 3 runs of 3, and on Windows (Direct3D 12, 4K) nothing was drawn from the rules screen on, its scene staying 0x5F through 75 s of presses, in v0.1.37 and main alike. So MP2's dirs also name the
+guest's body as the slot character's high, medium and low models (0xD1-0xD3) have it, read from the slot
+character's own dir (2, 3, 7, 4, 5, 6) as the ROM is loaded. The costumes (0xD4-0xDD) keep the guest's own body.
 
 ### The faces, by name
 
@@ -423,7 +439,9 @@ The minigame's end puts the entry back.
 | 0x26 0x07-0x0C | Filet Relay (its overlay's table at 0x80109274, a row of 16 bytes a character: penguin, penguin, head) | the heads on its progress bar, the files of 0x2A 0x0B-0x10 byte for byte | MP3's 0x21 0x0F and 0x0E, as for 0x2A |
 | 0x26 0x0D-0x12 | Filet Relay (the same table) | each character's penguin: one body (19 objects), its two suit colours COL1 0 and 1, the character's face (texture 1) and the side of their head (2: Luigi's cap and overalls, Peach's hair and earring) in their MP2 model's layout, named after the character (c001n_0) | made at the ROM's load: Luigi's with MP3's Waluigi face (8 0xA0's texture 0; his overalls, texture 1, are not of the side's layout), a violet suit and the side's cap violet, overalls near black and L a Γ (mirrored in the texture, which the cap draws turned a quarter), for Waluigi; Peach's with MP3's Daisy face and hair side (9 0x00's 0 and 4), an orange suit and auburn hair, for Daisy. Named their own (W, D) |
 | 0x23 0x0D-0x12 | Look Away (its overlay's table at 0x80106748, by the character) | each character's head alone, the face pictures (its table at 0x80106760, of the character's dir) put on its face texture: Mario's and Luigi's the head mesh of their high model at rest, Peach's another make of hers, 1.3 times as big and set lower | made at the ROM's load for each slot (`slot_head`): the guest's high model in their dir of the slot (its head and face named the slot character's), every part its root holds but the head's scaled to nothing, the head at rest, and its motions (MTN1, a pose a joint, which would scale them back) left out. Waluigi's at the root's place, of his model's own scale, as Mario's; Daisy's where Peach's is and of its scale. The stand-in's head showed the guest's face (#178) |
-| 0x29 0x0D-0x12 | Sky Pilots (its overlay's tables, by the character) | the heads on its progress bar, 16x16 at 4 bits a pixel, facing right | MP3's 0x21 0x06 and 0x07 as they are (MP3's of the same layout, 0-7 by MP3's character). The stand-in's head was on the bar (#183) |
+| 0x29 0x17-0x1C | Bobsled Run | each character's rider in the sled once seated: the head alone, under a root at the seat, its face (texture 0) and the side of the head (1: Luigi's cap, Peach's crown) | made at the ROM's load: Luigi's with MP3's Waluigi face and cap (8 0xA0's textures 0 and 1), for Waluigi; Peach's with MP3's Daisy face (9 0x00's 0, 64x64, sampled to the rider's 48x48), auburn hair and turquoise earrings and crown gems, for Daisy. Named their own (W, D). The stand-in's rider showed once seated (#180) |
+| 0x29 0x1D, 0x21 + 5 * character | Bobsled Run | the rider's seat and ride motions, of the rider's root and joints (1-3, the push and jump, are the player model's and left as they are) | Luigi's for Waluigi, Peach's for Daisy, as their riders are made from those |
+| 0x29 0x0D-0x12 | Sky Pilots and Bobsled Run (their overlays' tables, by the character) | the heads on its progress bar, 16x16 at 4 bits a pixel, facing right | MP3's 0x21 0x06 and 0x07 as they are (MP3's of the same layout, 0-7 by MP3's character). The stand-in's head was on the bar (#183) |
 | 0x2C 0x18-0x1D, 0x1E-0x23 | Sky Pilots (the same tables) | each character's pilot and passenger: their MP2 low model posed on the glider, its joints where the model has them and turned (the pilot without legs, skirt or Peach's long hair; the passenger the head alone), and a sway of 20 frames (MTN1) | made at the ROM's load (`posed_rider`): MP3's low model (Waluigi's 8 0xA2, Daisy's 9 0x03, named as Luigi's and Peach's) posed as Luigi's rider for Waluigi and Peach's for Daisy (below). The stand-in rode in the glider (#183) |
 
 Day at the Races' bubbles (`bubble_with`): a bubble's own colours are those of its top and bottom four rows. Its ring
@@ -481,6 +499,8 @@ Testing them (a frame dump with `COMBINED_CHARACTERS=6767,COMBINED_MP2=2`; stder
   for the other three: the three pins are the stand-ins of players 1-3.
 - Filet Relay (1 vs 3): `COMBINED_MP2_MINIGAME=0x17`, the same pokes as Bowl Over: the three penguins on the rules
   screen and in the race, and the heads on the bar, are players 1-3.
+- Bobsled Run (2 vs 2): `COMBINED_CHARACTERS=6371`, `COMBINED_MP2_MINIGAME=0x1B`, the 2 vs 2 pokes: Waluigi and Yoshi
+  in one sled, Daisy and Luigi in the other; the riders once seated (from about 4 s) and the heads on the bar.
 - Look Away (1 vs 3): `COMBINED_CHARACTERS=6731` and the survey (above) with the event `0x4D500214` in a 1 vs 3
   minigame's place (MP3's 0x01) and its groups `0x00010101`: Waluigi is the one at the top, Daisy, Yoshi and Luigi
   the three below; MP2's 0x800FA63C is 0x13 while it plays.

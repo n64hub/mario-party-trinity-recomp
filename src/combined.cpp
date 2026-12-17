@@ -628,6 +628,13 @@ namespace {
         constexpr Line lines[] = { { 0x0F5, 0x262 }, { 0x0FC, 0x26B }, { 0x2CA, 0x26B }, { 0x103, 0x2BD },
             { 0x1B8, 0x2BD }, { 0x4B6, 0x2BD }, { 0x10A, 0x27D }, { 0x111, 0x286 }, { 0x1DF, 0x286 }, { 0x2C3, 0x286 },
             { 0x034, 0x01F }, { 0x03B, 0x028 } };
+        // Move to the Music's dance cries: no line's run but four sounds of each character's own (Mario's 0x195 to
+        // 0x198, "Woohoo!", "Hee hee!", "Yee-hee!", "Oh!", then Luigi's, Peach's, Yoshi's and Wario's; DK's, never a
+        // stand-in's, after them), a step's chosen by the dancer's character from a table of the minigame's own
+        // (0x8010CC0C). So a stand-in's are its slot's character's four, each pointed at MP3's 0x2BD in its own voice,
+        // Daisy's "Yahoo!" and Waluigi's laugh: MP3's other lines are sentences or cries of alarm.
+        constexpr uint16_t CRIES = 0x195, CRY_LINE = 0x2BD;
+        constexpr int CRIES_EACH = 4, CRY_CHARACTERS = 5;
 
         uint32_t be32(std::span<const uint8_t> b, size_t o) {
             return (uint32_t)b[o] << 24 | (uint32_t)b[o + 1] << 16 | (uint32_t)b[o + 2] << 8 | b[o + 3];
@@ -665,7 +672,9 @@ namespace {
         std::vector<Wave> waves;
         // A line's sound for a character, in MP2's bank once grown (append): its offset in the sounds table, and its
         // script's.
-        struct Sound { uint16_t mp2; int character; uint32_t at, script; };
+        // owner -1 for a line's run, whose stand-in's sound is mp2 + its slot; else the character the sound is
+        // (a dance cry), pointed only for that slot's stand-in.
+        struct Sound { uint16_t mp2; int owner, character; uint32_t at, script; };
         std::vector<Sound> sounds;
 
         void take_mp3_waves() {
@@ -800,10 +809,20 @@ namespace {
                 rom.insert(rom.end(), w.samples.begin(), w.samples.end());
             }
 
-            // The sounds table: MP2's, then a sound of one layer for each line and character, as the line's own
-            // (Mario's) but for its wave: MP3's, at MP3's rate and volume.
+            // The sounds table: MP2's, then a sound of one layer for each line or cry and character, as its own
+            // (a line's Mario's) but for its wave: MP3's, at MP3's rate and volume.
             std::vector<uint8_t> sound_table(rom.begin() + old_sounds, rom.begin() + old_sounds + old_sounds_size);
+            struct Own { uint16_t mp2, mp3; int owner; };
+            std::vector<Own> owns;
             for (const Line& line : lines) {
+                owns.push_back({ line.mp2, line.mp3, -1 });
+            }
+            for (int c = 0; c < CRY_CHARACTERS; c++) {
+                for (int i = 0; i < CRIES_EACH; i++) {
+                    owns.push_back({ (uint16_t)(CRIES + CRIES_EACH * c + i), CRY_LINE, c });
+                }
+            }
+            for (const Own& line : owns) {
                 if (line.mp2 >= nsounds) {
                     return;
                 }
@@ -831,7 +850,7 @@ namespace {
                         0x80 };
                     sound_table.insert(sound_table.end(), std::begin(bytes), std::end(bytes));
                     put_be32(sound_table, at + SCRIPT, script);
-                    sounds.push_back({ line.mp2, character, at, script });
+                    sounds.push_back({ line.mp2, line.owner, character, at, script });
                 }
             }
             align(sound_table, 16);
@@ -857,8 +876,11 @@ namespace {
 
         void dress(int stand_in, int character) {
             for (const Sound& s : sounds) {
-                if (s.character == character) {
+                if (s.character == character && s.owner < 0) {
                     pointed.push_back({ 4u * (s.mp2 + stand_in), s.at, s.script });
+                }
+                else if (s.character == character && s.owner == stand_in) {
+                    pointed.push_back({ 4u * s.mp2, s.at, s.script });
                 }
             }
         }
@@ -1638,6 +1660,19 @@ namespace {
         void append_dirs(std::vector<uint8_t>& rom) {
             // For a test, what is theirs (COMBINED_GUEST_DIRS): 0 nothing, 1 the pictures, 2 the models, 3 both.
             const int what = (int)env_or("COMBINED_GUEST_DIRS", 3);
+            // Each slot's character's body in its own high, medium and low models (0xD1-0xD3), read before the ROM
+            // grows: MP2's Grab Bag hangs a player's bag on it by name (A bag on the body, docs/characters.md). The
+            // costumes (0xD4-0xDD) keep their own body, as no minigame is known to find one there.
+            constexpr int MP2_SLOT_DIRS[SLOTS] = { 2, 3, 7, 4, 5, 6 }; // Mario's to DK's (the table at 0x800CD43C)
+            std::string bodies[SLOTS][3];
+            for (int s = 0; s < SLOTS; s++) {
+                for (int i = 0; i < 3; i++) {
+                    bodies[s][i] = body_name(uncompressed(file_bytes(rom, MP2_FS, MP2_SLOT_DIRS[s], 0xD1 + i)));
+                }
+            }
+            const Bodies body = [&](int slot, uint32_t file) {
+                return file >= 0xD1 && file <= 0xD3 ? bodies[slot][file - 0xD1] : std::string();
+            };
             for (Guest& g : guests) {
                 std::fill(std::begin(g.dirs), std::end(g.dirs), 0);
                 if ((what & 3) == 0) {
@@ -1682,7 +1717,7 @@ namespace {
                         models.push_back({ g.files[i].mp2, &decoded[first] });
                     }
                 }
-                slot_dirs(rom, MP2_FS, tables, at, models, g.head, MP2_HEADS, g.dirs, g.name, {}, g.face);
+                slot_dirs(rom, MP2_FS, tables, at, models, g.head, MP2_HEADS, g.dirs, g.name, body, g.face);
                 g.bytes.clear();
                 fprintf(stderr, "[combined] MP2: %s's dirs at ROM 0x%zX, 0x%zX bytes\n", g.name, tables,
                     rom.size() - tables);
@@ -1857,6 +1892,15 @@ namespace {
         };
         constexpr Flip WALUIGI_PENGUIN_FLIPS[] = { { 2, 5, 8, 11, 10, true } };
         constexpr Hue DAISY_PENGUIN_HUES[] = { { -1, 290, 330, 33, 1.1f, 1.2f }, { -1, 50, 70, 36, 0.95f, 0.8f } };
+        // Bobsled Run's riders (below): Peach's model colours are her earrings' blues and her hair's yellows, its
+        // texture 1 her crown, gold with a red and a blue gem.
+        constexpr Swap WALUIGI_RIDER_SWAPS[] = { { 0, 0 }, { 1, 1 } }, DAISY_RIDER_SWAPS[] = { { 0, 0 } };
+        constexpr Hue DAISY_RIDER_HUES[] = {
+            { -1, 200, 240, 174, 0.9f, 1.0f },
+            { -1, 50, 70, 36, 0.95f, 0.8f },
+            { 1, 200, 240, 174, 1.0f, 1.0f },
+            { 1, -30, 0, 174, 1.0f, 1.0f },
+        };
         Set sets[] = {
             { "Move to the Music, Toad Bandstand, Handcar Havoc (heads)", 0x2A, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
                 { WALUIGI_HEAD, DAISY_HEAD } },
@@ -1903,11 +1947,25 @@ namespace {
             // character's high model alone. A guest had the stand-in's: Waluigi's face on Peach's head (#178).
             { "Look Away (heads)", 0x23, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
                 { { From::Head, -1, 0, 0 }, { From::Head, -1, 0, 0 } } },
-            // Sky Pilots' (its overlay's tables, by the character): the progress bar's heads, 16x16 facing right, of
-            // the layout of MP3's (dir 0x21, 0-7 by MP3's character); the riders, each character's low model posed on
-            // the glider (posed_rider), Waluigi's and Daisy's MP3's posed as Luigi's and Peach's. A guest had the
-            // stand-in's (Mario, Peach) in the glider and on the bar (#183).
-            { "Sky Pilots (heads)", 0x29, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
+            // Bobsled Run's (dir 0x29; the heads on its progress bar, 0x0D-0x12, are Sky Pilots', below): each
+            // character's rider in the sled (its head alone, under a root at the seat) and the rider's two motions of
+            // the five a character (0x1D + 5 * character: 0 its seat, 4 its ride; 1-3, the push and jump, are the
+            // player's model's). A guest rode as the stand-in once seated (#180). Waluigi's rider is Luigi's with his
+            // face and cap (8 0xA0's textures 0 and 1, of the layout of the rider's); Daisy's Peach's with her face
+            // (9 0's 0, 64x64, sampled to the rider's 48x48), auburn hair, and turquoise for the earrings' blue and the
+            // crown's gems. Each rides with its source's motions, made for its root and joints.
+            { "Bobsled Run (riders)", 0x29, { 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_RIDER_SWAPS, {}, 'W' },
+                  { From::Made, 2, 0x09, 0x00, DAISY_RIDER_SWAPS, DAISY_RIDER_HUES, 'D' } } },
+            { "Bobsled Run (riders' seats)", 0x29, { 0x1D, 0x22, 0x27, 0x2C, 0x31, 0x36 },
+                { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
+            { "Bobsled Run (riders' rides)", 0x29, { 0x21, 0x26, 0x2B, 0x30, 0x35, 0x3A },
+                { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
+            // Sky Pilots' (its overlay's tables, by the character): the progress bar's heads (Bobsled Run's bar draws
+            // the same files), 16x16 facing right, of the layout of MP3's (dir 0x21, 0-7 by MP3's character); the
+            // riders, each character's low model posed on the glider (posed_rider), Waluigi's and Daisy's MP3's posed
+            // as Luigi's and Peach's. A guest had the stand-in's (Mario, Peach) in the glider and on the bar (#183).
+            { "Sky Pilots, Bobsled Run (heads)", 0x29, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
                 { { From::Mp3, -1, 0x21, 0x06 }, { From::Mp3, -1, 0x21, 0x07 } } },
             { "Sky Pilots (pilots)", 0x2C, { 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D },
                 { { From::Rider, 1, 0x08, 0xA2 }, { From::Rider, 2, 0x09, 0x03 } } },
@@ -2298,15 +2356,19 @@ namespace {
             return out;
         }
 
-        // `form`'s texture `to` made `mp3`'s texture `from` (the two of one size and bits a pixel): its pixels, and its
-        // colours, merged as bubble_with's when `to`'s palette has fewer. False if they are not alike.
+        // `form`'s texture `to` made `mp3`'s texture `from` (of one bits a pixel, and of one size or `from` a bigger one
+        // of the same shape, each of `to`'s pixels its nearest): its pixels, and its colours, merged as bubble_with's
+        // when `to`'s palette has fewer. False if they are not alike.
         bool swap_texture(std::vector<uint8_t>& form, const Texture& to, const std::vector<uint8_t>& mp3,
             const Texture& from) {
-            if (to.pixels == 0 || from.pixels == 0 || to.w != from.w || to.h != from.h || to.bits != from.bits) {
+            if (to.pixels == 0 || from.pixels == 0 || to.w == 0 || to.h == 0 || to.w > from.w
+                || to.w * from.h != to.h * from.w || to.bits != from.bits) {
                 return false;
             }
             const size_t count = (size_t)to.w * to.h;
+            // `from`'s pixel i of `to`'s: the one of its place.
             auto index = [&](const std::vector<uint8_t>& f, const Texture& t, size_t i) -> int {
+                i = (i / to.w * t.h / to.h) * t.w + i % to.w * t.w / to.w;
                 return t.bits == 8 ? f[t.pixels + i] : f[t.pixels + i / 2] >> (i % 2 ? 0 : 4) & 15;
             };
             std::vector<Colour> colours;
