@@ -978,7 +978,8 @@ board. A player in the Bowser Suit (MP3's, `itemTurn`) is Bowser to its events, 
   three pages: 0x6B2 at the party's first Star, 0x6B3 at the next, 0x6B4 while the fake Toad is out, with his word
   (0x363) as he starts. Page 1; the camera to the Star's place and the Toad grows in (`MB1Ev_StarGuideIn`); page 2;
   the camera to his own place (or, with the fake Toad out, MP2's random order between the Star's and the fake's
-  places, where both Toads stand already and none grows in, as MP2 reads its fake-Toad flag for both); page 3.
+  places); page 3. With the fake Toad out MP2 grows no Toad in (both stand on its board already); here the Star's Toad
+  grows in all the same, as the show is a scene of its own whose Toad at the Star is the one `MB1Ev_StarGuideIn` makes.
 
 Its signs, its bank's piles of coins and the parade's floats are MP2's models, at MP2's places. Its MP2 sounds are a
 pipe's (0x408, as the player jumps in and again as they come out, as MP2's 8010ECC4 plays it) and an office's sign

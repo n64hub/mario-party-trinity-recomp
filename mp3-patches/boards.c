@@ -12785,7 +12785,10 @@ static void bl_star_show(UnkMBGuideData* guide) {
             }
         }
         bl_star_look(guide, at, motion, 3.5f); // MP2's speed for both
-        if (at == star && fake < 0) { // with the fake Toad out both stand already, and MP2 grows neither in
+        // Always, the fake Toad out too: MP2 grows no Toad in then (its show is on the board, where both stand), but
+        // here the show is a scene of its own, whose Toad at the Star is the one MB1Ev_StarGuideIn makes
+        // (D_8011FABC, which the show kills as it ends: without it the end crashed).
+        if (at == star) {
             bl_star_toad();
         }
         bl_star_say(guide, i + 1);
