@@ -216,12 +216,28 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   Bowser and the fake Toad too), so his face shows under the high camera: upright, only his cap showed and MP2's looked
   squashed (issue 81). The next Star's show after a purchase
   (`MB1Ev_StarGuideIn`, MP3's guide pointing at the Star's new place) has that Toad grow in at the new place, in the
-  light MP3's star appears in. On Bowser Land the show's guide is MP2's Baby Bowser, not MP3's Tumble (Bowser Land,
-  below). On an MP2 board Boo (`MB1_TeresaGuideCreate`) is MP2's 0x8, one model where MP3's is
+  light MP3's star appears in. On an MP2 board the show is MP2's own, by the board's own MP2 guide, not MP3's
+  Tumble (MP2's Star show, below). On an MP2 board Boo (`MB1_TeresaGuideCreate`) is MP2's 0x8, one model where MP3's is
   two, which its fades (`teresa_alpha`) allow for, and his event (`mp2_boo_event`, from `GuestBoo`) is MP3's menus and
   steal at the board's own Boo with MP2's coming and going: Boo fades in at his place with MP2's sound, turns to the
   player and the camera goes to him; at the end he fades out and the camera comes back. Chilly's `MB1Ev_Teresa` can't
   play there: it finds its Boo by the space on the player's path, so on a guest board it made a Boo off camera. The bank and the shop are the board's own buildings.
+- **MP2's Star show** (`MB1Ev_StarMapView`, `mp2_star_show`, `mp2_guides`): on an MP2 board the Star's show, at the
+  party's first Star and after each purchase, is MP2's (its boards' `func_80102FFC`, the same on all six), by the
+  board's own MP2 guide in MP3's guide corner and camera (issue 186): Toad in the board's dress, or Baby Bowser on
+  Bowser Land, MP2's model for the board (MP2's `MBGuideCreate`, 0x80050304, and its table at 0x800CC0E0) at MP2's
+  1.43, turned by MP2's angle (0x800CC6C4: 30 degrees on Pirate and Horror Land), with his motion (0x800CC6A8's) at each
+  place. He says one message of MP2's in three pages, the party's first Star's, the next one's, or the one with the
+  fake Toad out (0x6AF, 0x6B0 and 0x6B1; Baby Bowser's 0x6B2, 0x6B3 and 0x6B4), with his word as he starts (Toad's
+  0x11E, Baby Bowser's 0x363). Page 1; the camera to the Star's place and its Toad grows in (`MB1Ev_StarGuideIn`); page
+  2; the camera to Baby Bowser's place (or, with the fake Toad out, MP2's random order between the Star's and the
+  fake's), his motion quicker (MP2's 0x80029FE4, the model's 0x44: 5, 5, 2, 2, 3 and 2 by board) and Toad's face the
+  second one; page 3. Toad's faces are MP2's files 0x80039 and 0x8003A on his face texture (MP2's
+  `MBGuideFaceCreate(guide, 2, 8, face)`, its name `c160n_0_DEF`), loaded from MP2's files by `mp2_guide_face` as MP3's
+  `func_80017790_main` and `func_80017AD8_main` load MP3's (MP3's `DataRead` reads MP3's files only, and patching it
+  would drop the Character Models hook on it); Baby Bowser has none. With the fake Toad out MP2 grows no Toad in (both
+  stand on its board already); here the Star's Toad grows in all the same, as the show is a scene of its own whose Toad
+  at the Star is the one `MB1Ev_StarGuideIn` makes.
 - **MP2's Skeleton Key gates** (`guest_gates_make`, `guest_gate_models`): MP2's gate code, shared by its six boards
   with tables by the board, makes the board's gate model at each gate's place, the second a link of the first, facing
   along its path, its motion paused at its first frame: shut. The gate event (`GuestGate`) opens it as the key is
@@ -984,14 +1000,8 @@ board. A player in the Bowser Suit (MP3's, `itemTurn`) is Bowser to its events, 
   (`bl_happening`).
 - **The Bowser Bank's banker**: MP2 makes no model of its own for him; what stands at the bank is the board's
   background's.
-- **The Star's show** (`MB1Ev_StarMapView`, `bl_star_show`): Baby Bowser shows where the Star is, as MP2's
-  `func_80102FFC` does, where MP3's Tumble did with MP3's lines (issue 186). He is MP2's guide model for the board
-  (0x800B0 at MP2's 1.43, his motion 0x800B2, in MP3's guide corner and camera, which are MP2's), and says MP2's
-  three pages: 0x6B2 at the party's first Star, 0x6B3 at the next, 0x6B4 while the fake Toad is out, with his word
-  (0x363) as he starts. Page 1; the camera to the Star's place and the Toad grows in (`MB1Ev_StarGuideIn`); page 2;
-  the camera to his own place (or, with the fake Toad out, MP2's random order between the Star's and the fake's
-  places); page 3. With the fake Toad out MP2 grows no Toad in (both stand on its board already); here the Star's Toad
-  grows in all the same, as the show is a scene of its own whose Toad at the Star is the one `MB1Ev_StarGuideIn` makes.
+- **The Star's show**: Baby Bowser shows where the Star is, as on every MP2 board (MP2's Star show, above), in his own three pages (0x6B2 at the party's first Star, 0x6B3 at the next, 0x6B4 while the
+  fake Toad is out) and his word (0x363), with no faces to change.
 
 Its signs, its bank's piles of coins and the parade's floats are MP2's models, at MP2's places. Its MP2 sounds are a
 pipe's (0x408, as the player jumps in and again as they come out, as MP2's 8010ECC4 plays it) and an office's sign
