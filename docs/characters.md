@@ -472,7 +472,9 @@ Testing them (a frame dump with `COMBINED_CHARACTERS=6767,COMBINED_MP2=2`; stder
   for the other three: the three pins are the stand-ins of players 1-3.
 - Filet Relay (1 vs 3): `COMBINED_MP2_MINIGAME=0x17`, the same pokes as Bowl Over: the three penguins on the rules
   screen and in the race, and the heads on the bar, are players 1-3.
-- Look Away (1 vs 3): `COMBINED_MP2_MINIGAME=0x14`, the same pokes as Bowl Over: the three heads are players 1-3.
+- Look Away (1 vs 3): `COMBINED_CHARACTERS=6731` and the survey (above) with the event `0x4D500214` in a 1 vs 3
+  minigame's place (MP3's 0x01) and its groups `0x00010101`: Waluigi is the one at the top, Daisy, Yoshi and Luigi
+  the three below; MP2's 0x800FA63C is 0x13 while it plays.
 - Day at the Races and Face Lift (Battle): `COMBINED_BOARD=mp2-western-land,COMBINED_BOARD_START=42,
   COMBINED_BOARD_HAPPEN=1` (a Battle space) and `COMBINED_ROULETTE=2:0x0B/2:0x0B/...` (or 0x0C), one per roulette slot, eight.
 
