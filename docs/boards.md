@@ -521,7 +521,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   space 115, Chilly's first shop keeper's (0x73), so it plays on the second (124 and 110). No guest's bank or shop meets
   both; one that did would play nothing (traced 6: the space, Chilly's, the stand). Traced (35: the shop, 1 the Koopa
   or 2 Baby Bowser, the coins). Their voices are MP2's too: `HuAudFXPlay`
-  plays MP2's effect for MP3's as the character speaks (`guest_voices`: Toad's 0x120, the Koopas' 0xE6, Boo's 0xEB),
+  plays MP2's effect for MP3's as the character speaks (`guest_voices`: Toad's 0x11E greeting when the player can buy a Star, else his 0x120 "Whoa!", as MP2 picks them; the Koopas' 0xE6, Boo's 0xEB),
   and the rest of the event's sounds (coins, the Star's fanfare) stay MP3's. A line MP3 has and MP2 hasn't stays MP3's, as do the
   ones MP3's routine draws itself (the duel's opponent, wager and winner). On an MP1 board where MP1 can't play its
   Star's scene, Toad's at the Star are MP1's too (`mp1_star_lines`); MP1's windows have no portraits and its sounds aren't MP3's to play, so he has MP3's

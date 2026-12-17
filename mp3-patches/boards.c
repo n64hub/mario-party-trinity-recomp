@@ -3616,10 +3616,11 @@ static void guest_voice(s32 line, s32 player) {
 }
 
 // The voices of Chilly's Toad, bank, shopkeeper and Boo, MP2's on an MP2 board: what MP3's character says as a
-// window opens, as MP2's says it (MP2's Western Land plays 0x120 in its Star's event, 0xE6 as its Koopa bank and its
-// Koopa shop greet, 0xEB in Boo's). Only the voice: the coins, the Star's fanfare and the rest stay MP3's.
-static const s16 guest_voices[][3] = { // the event, MP3's effect, MP2's
-    { 0, 0x159, 0x120 }, // the Star: MP3's star, MP2's Toad
+// window opens, as MP2's says it (MP2's Western Land plays Toad's in its Star's event, mp2_toad_voice; 0xE6 as its
+// Koopa bank and its Koopa shop greet, 0xEB in Boo's). Only the voice: the coins, the Star's fanfare and the rest stay
+// MP3's.
+static const s16 guest_voices[][3] = { // the event, MP3's effect, MP2's (0: mp2_toad_voice)
+    { 0, 0x159, 0 },     // the Star: MP3's star, MP2's Toad
     { 1, 0x259, 0xE6 },  // the bank's Koopa
     { 2, 0x298, 0xE6 },  // the Koopa shopkeeper (0x2A0, Baby Bowser's Joint's, stays: MP3's shop is his a third of the time)
     { 2, 0x29A, 0xE6 },
@@ -3629,6 +3630,14 @@ static const s16 guest_voices[][3] = { // the event, MP3's effect, MP2's
 // An MP1 board's Toad greets with MP3's own Toad's voice (his shop's welcome, 10AD50.c's), as he has MP3's Toad's
 // portrait (line_speaker): MP1's sounds are not MP3's to play.
 #define MP3_TOAD_VOICE 0x298
+
+// MP2's Toad at a Star, as Western Land's Star event (0x80108E0C) picks him: 0x11E, his greeting, when the player
+// can buy one (20 coins and fewer than 99 Stars, its two checks), else 0x120, his "Whoa!" (too few coins, or no room).
+static s32 mp2_toad_voice(void) {
+    GW_PLAYER* me = &GwPlayer[GwSystem.current_player_index];
+
+    return me->coin >= 20 && me->star < STARS_MAX ? 0x11E : 0x120;
+}
 
 extern u16 D_800A1902_main;
 s32 func_80007064_main(s32);
@@ -3651,13 +3660,14 @@ RECOMP_PATCH s16 HuAudFXPlay(s16 seId) {
     if ((on[0] | on[1] | on[2] | on[3]) && guest_mp2_board()) {
         if (star_fake_line && seId == 0x159) { // the real Toad greets (MB1Ev_StarMasu): his word on the fake first
             star_fake_line = 0;
-            id = func_80007064_main(combined_board_sound(0x120) >= 0 ? combined_board_sound(0x120) : seId);
+            id = combined_board_sound(mp2_toad_voice());
+            id = func_80007064_main(id >= 0 ? id : seId);
             wl_say(MP2_TOAD_SPEAKER, 0x22C);
             return id;
         }
         for (i = 0; i < ARRAY_COUNT(guest_voices); i++) {
             if (on[guest_voices[i][0]] && seId == guest_voices[i][1]) {
-                if ((id = combined_board_sound(guest_voices[i][2])) >= 0) {
+                if ((id = combined_board_sound(guest_voices[i][2] ? guest_voices[i][2] : mp2_toad_voice())) >= 0) {
                     seId = id;
                 }
                 break;
