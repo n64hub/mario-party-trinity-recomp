@@ -261,6 +261,14 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   draws only its own marks' pictures (`D_801007A0`), so his is a sprite beside them (`baby_bowser_mark`), put up as
   `MBMapFullMain` loads the map's picture (`MBBackLoad`) and taken down as it loads the board's again. Traced (36:
   his place, its Toad space, 1; the mark's place on the screen, 2).
+  A player passing his place is stopped there (`baby_bowser_event`, from `GuestStar`), as by Western Land's
+  `func_80108E0C` (every MP2 board's alike): the camera on him, then with no coins his "You ruined my fun!" (0x422);
+  else he says who he is (0x421), hops twice (MP2's `func_80059120`, 2.0 up and -0.5 a frame, MP3's
+  `func_800EE688_shared_board`), and by the player's place (Stars, then coins) gives 5 coins instead 2, 5, 15 or 20
+  times in 100 for 1st to 4th (his table `801122A4`, 0x424); else takes 5 coins (0x423), or all a player with fewer
+  has (0x425). What he takes is his pile (MP2's `800F8D18`, here boardData's halfword 2, which MP1's boards use for
+  their Koopa): a player in the Bowser Suit is given it (0x426), or 20 coins while it is empty (0x427). Traced (103:
+  his place, the roll or -1, then 0 nothing, 1 gave, 2 took, 3 the Bowser Suit's).
 - **Gates.** `GuestGate` opens with a Skeleton Key.
 - **Items a board can't use** are left out of its prizes (`mp3-patches/items.c`, from the mask
   `combined_item_mask` gives): the Koopa Kard where it has no bank, the Cellular Shopper where it has no shop, the
@@ -353,7 +361,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   MP3's bank alone, with a line on stderr, if the lists would take more. An event plays
   MP2's effect with `guest_sound(fx)`, MP2's own number; a number that isn't listed plays nothing and says so on
   stderr. Each board adds the effects its events play to `guest_sounds`. Western Land's are 0x0C and 0x0D (the
-  direction block's forward and back). Pirate Land's are 0x36D and 0x36E (a Thwomp rises and sinks), 0x3AA and 0x3AB (a cannon fires and hits) and 0x3AD (Sushi's splash). Bowser Land's are 0x408 (a pipe, in and out) and 0x404 (an office's sign turning). Mystery Land's are 0x3EE (a warp), 0x3F4 (the UFO's beam) and 0x3EF (the UFO stopping over the player, before the alien speaks). Horror Land's are 0x3D1 and 0x3D2 (daybreak and nightfall, with MP2's word of it: `hl_turn`, so at a ? space, the round's end, the dance and the Darkness Lamp), 0xEA (a Whomp's voice by day), 0x3D3, 0x3E1 and 0x3DD (Mr. I appearing, lifting the player off, going), 0x379 (the lamp lit) and 0x3E2 (the ghosts' dance, after the ghosts' 0xEB as they come out). MP2's Horror Land code has three more routines with sounds of its own (0x3D4 to 0x3D7, 0x3E8, 0x3EA, at 0x801158C0, 0x8011A7B4 and 0x8011AAE8) that nothing in its overlay calls or lists, so none of its events plays them. Every MP2 board's are the voices of its Toad, Koopas and Boo (0x120, 0xE6, 0xEB) and Multiplying Toads' (0x11E the fake's offer, 0x332 Bowser's word, 0x36C the fake's smoke).
+  direction block's forward and back) and 0x399 (the engine's puff of smoke). Pirate Land's are 0x36D and 0x36E (a Thwomp rises and sinks), 0x3AA and 0x3AB (a cannon fires and hits) and 0x3AD (Sushi's splash). Bowser Land's are 0x408 (a pipe, in and out) and 0x404 (an office's sign turning). Mystery Land's are 0x3EE (a warp), 0x3F4 (the UFO's beam) and 0x3EF (the UFO stopping over the player, before the alien speaks). Horror Land's are 0x3D1 and 0x3D2 (daybreak and nightfall, with MP2's word of it: `hl_turn`, so at a ? space, the round's end, the dance and the Darkness Lamp), 0xEA (a Whomp's voice by day), 0x3D3, 0x3E1 and 0x3DD (Mr. I appearing, lifting the player off, going), 0x379 (the lamp lit) and 0x3E2 (the ghosts' dance, after the ghosts' 0xEB as they come out). MP2's Horror Land code has three more routines with sounds of its own (0x3D4 to 0x3D7, 0x3E8, 0x3EA, at 0x801158C0, 0x8011A7B4 and 0x8011AAE8) that nothing in its overlay calls or lists, so none of its events plays them. Every MP2 board's are the voices of its Toad, Koopas and Boo (0x120, 0xE6, 0xEB) and Multiplying Toads' (0x11E the fake's offer, 0x332 Bowser's word, 0x36C the fake's smoke).
 - **MP1's sound effects.** MP1 has no SBF0 bank: its driver plays an FX ID from its FX table ('T3' at ROM
   0x01832AE0), whose entry names a sound, its rate and either a pan and volume or a script of its own byte code (MP1's
   ops, each with a 16-bit wait). `merge_sfx` makes each ID in `mp1_sounds` one more MP3 effect after MP2's, in the same
@@ -577,7 +585,10 @@ Its train stands at one of three stations. Each station's track is a path, the e
 - **A station** (`WlStation`): asks the player to pay 5 coins and ride. The rider hits MP2's direction block
   (`wl_direction_block`): MP3's star block, made with MP2's model (`guest_block_create`) and hit as MP3's dice are. It
   goes back one time in six, as in MP2, and shows MP2's sign for the way over the player's head with MP2's sound for it.
-  The train runs, knocks the players on its way back to the start, and the rider gets off at the next station. A
+  The train runs, knocks the players on its way back to the start, and the rider gets off at the next station. As in
+  MP2 the engine puffs MP2's smoke (its model 0xA015C, at the stack, growing and fading, with 0x399) at each space it
+  leaves, at MP2's pace (2.0 a frame), and the players it knocks are dazed (MP3's board motion 4, MP2's own number) from
+  the hit until the start shows them again. A
   computer player answers as MP2's (`wl_station_cpu`): never under 25 coins; else by where the star is from that
   station, riding toward it, staying when it is near, and riding one time in two otherwise.
 - **The happening** (`wl_happening`): on a ? space, the train runs forward from its station.
@@ -686,7 +697,8 @@ as on Western Land.
   the water line that draws nothing but its depth, carried with him.
 - **The cannons** (`pl_cannon`): on a ? space along one of the two shores below the pirates' cannons (9, 12, 15, 60 and
   63, or 25 and 47), that cannon fires at each of its shore's spaces a player stands on, and every player there is
-  knocked back to the start.
+  knocked back to the start: MP2's burst (its sprite 0xA015F) shows over each one as it is hit, and they are dazed
+  (as the train's) until the start shows them again.
 
 ### Wario's Battle Canyon
 
@@ -1011,6 +1023,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_BOMB=1` | The first player starts holding a Bowser Bomb, which goes off at the first round's end. |
 | `COMBINED_BOARD_BONUS=1` | MP3's Bonus on, so an MP2 board's hidden blocks are there. |
 | `COMBINED_BOARD_TOADS=1` | On an MP2 board, Bowser's Multiplying Toads' fake Toad at the Star place `COMBINED_BOARD_START` names, the Star at the next place in the order. |
+| `COMBINED_BOARD_BABY=1` | On an MP2 board, Baby Bowser at the Star place `COMBINED_BOARD_START` names, the Star at the next place in the order. |
 | `COMBINED_BOARD_NIGHT=1` | On Horror Land, the party starts at night, its day's two rounds past. |
 | `COMBINED_BOARD_PARADE=1` | On Bowser Land, Bowser's Parade comes at the first round's start, not the fifth's. |
 | `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus` and `minus`, separated by spaces (`-event` turns the Event Block off). |
@@ -1038,7 +1051,7 @@ the last space, the player; 95 the parade: its route (0 to 4), each player's pla
 the signs' byte plus 256 on the last turn (a round's start without it: -1, the rounds left, the turn); 96 a rider set
 down: the player, the coins paid, the space); on every MP1 board 97 its setup's figures: Koopa made, Bowser made, the
 Boos made; on Luigi's Engine Room 98 its warp pipes made; on an MP2 board 100 a portrait made 8-bit (Portraits, above): its
-pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes). |
+pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)). |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the

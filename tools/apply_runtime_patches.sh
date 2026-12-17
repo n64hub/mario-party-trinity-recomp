@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Patches the three games' runtimes: N64Recomp-browser's patches into each game's lib/ (as each game's own build does),
 # then runtime-patches/slots.patch into the host game's N64ModernRuntime (MP3's), which the combined program links,
-# and runtime-patches/launcher.patch into MP3's main.cpp: its launcher calls src/launcher.cpp's, which asks for all three
+# runtime-patches/launcher.patch into MP3's main.cpp: its launcher calls src/launcher.cpp's, which asks for all three
 # ROMs, and the launcher shows the program's own version (COMBINED_VERSION), where cmake/inject.cmake defines
-# COMBINED_LAUNCHER (a plain MP3 build of the same checkout keeps its own).
+# COMBINED_LAUNCHER (a plain MP3 build of the same checkout keeps its own), and runtime-patches/config.patch into MP3's
+# config.cpp: its Graphics tab gets src/settings.cpp's options too, where inject.cmake defines COMBINED_SETTINGS.
 # MP2's and MP1's own lib/ are built only for their game code and headers; the slot patch adds declarations, no
 # layouts, so their objects built without it link against MP3's patched runtime. Safe to run again: apply.cmake puts a runtime it finds changed back first, so the patch goes on a clean one.
 set -euo pipefail
@@ -27,6 +28,7 @@ apply() { # <checkout> <patch> [<files the patch alone changes>...]
 }
 apply lib/mario-party-3-recomp/lib/N64ModernRuntime slots.patch
 apply lib/mario-party-3-recomp launcher.patch src/main/main.cpp
+apply lib/mario-party-3-recomp config.patch src/game/config.cpp
 # mario-party-engine's mp_crash_report::fail and the running game's name beside its scene words (src/combined.cpp's
 # missing_function), in all three games' engines, so the report's Game is one layout in the program; a game whose
 # engine has it already is left as it is. A stopgap: drop these lines and the patch once all three games pin an engine

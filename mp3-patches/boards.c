@@ -2107,6 +2107,7 @@ static void GuestShop(void) {
 
 static s32 star_fake_line; // the real Toad's "calling me a fake?" due, while a fake is out (HuAudFXPlay, his voice)
 static void fake_toad_event(s32 fake);
+static void baby_bowser_event(s32 at);
 static s32 mp1_star_scene(void);
 
 // The board's exit MP3's star event asks for when a Star is bought, for the next star's show (the board's event 4):
@@ -2126,8 +2127,9 @@ static s32 mp1_star_stays(void) {
 }
 
 // The Star's Toad: MP1's own scene on an MP1 board (mp1_star_scene); else Chilly's (MB1Ev_StarMasu), at the guest's
-// Toad; MP2's fake one's own (Multiplying Toads). A Star bought where it stays (mp1_star_stays) drops the board's exit
-// to MP3's next-star show that both ask for, so the walk goes on at once, as in MP1.
+// Toad; MP2's fake one's own (Multiplying Toads); MP2's Baby Bowser's at his place (baby_bowser_event). A Star bought
+// where it stays (mp1_star_stays) drops the board's exit to MP3's next-star show that both ask for, so the walk goes on
+// at once, as in MP1.
 static void GuestStar(void) {
     s32 fake = fake_toad_place();
     s32 cur = GwSystem.current_player_index;
@@ -2136,6 +2138,10 @@ static void GuestStar(void) {
     if (fake >= 0 && MBMasuCurGet() == mb1ev_StarMasu[fake] &&
         fake != GwSystem.star_spawn_indices[GwSystem.current_star_spawn]) {
         fake_toad_event(fake);
+        return;
+    }
+    if (baby_bowser != NULL && baby_bowser_place() >= 0 && MBMasuCurGet() == mb1ev_StarMasu[baby_bowser_place()]) {
+        baby_bowser_event(baby_bowser_place());
         return;
     }
     if (!mp1_star_scene()) {
@@ -2769,6 +2775,7 @@ static s16 guest_blocks[1] = { -1 };
 
 #define TEST_BONUS 0x4000 // GuestBoard's options: a test's Bonus on (COMBINED_BOARD_BONUS): the hidden blocks there
 #define TEST_TOADS 0x8000 // and a test's fake Toad (COMBINED_BOARD_TOADS) at the test's start (test_star)
+#define TEST_BABY 0x1000  // and on an MP2 board, a test's Baby Bowser (COMBINED_BOARD_BABY) at the test's start (test_star)
 #define TEST_NIGHT 0x2000 // and on an MP2 board, a test's night on Horror Land (COMBINED_BOARD_NIGHT): MP1's test bits
                           // share it, on an MP1 board alone
 
@@ -3044,6 +3051,68 @@ static Vec wl_fly_to[4];
 static s8 wl_fly_frame[4];
 
 static void guest_voice(s32 line, s32 player);
+static void guest_sound(s32 fx);
+
+// The engine's smoke, MP2's (its 8010C484, from both ways' runs, 80106FE0 and 801075F8): a puff of model 0xA015C out of
+// the stack, 35 over the engine and 10 ahead of it, at the start of each stretch of track, with sound 0x399. It stays
+// where it was made, grows by 0.3 a frame and fades from whole by 8, and is gone once faded (32 frames).
+#define WL_PUFF_MODEL 0x000A015C
+#define WL_PUFFS 6
+static Object* wl_puff[WL_PUFFS];
+static s16 wl_puff_alpha[WL_PUFFS];
+
+static void wl_puff_make(void) {
+    Object* o;
+    f32 dx = wl_engine->coords.x - wl_car->coords.x;
+    f32 dz = wl_engine->coords.z - wl_car->coords.z;
+    f32 d = sqrtf(dx * dx + dz * dz);
+    s32 i;
+
+    for (i = 0; i < WL_PUFFS && wl_puff[i] != NULL; i++) {
+    }
+    if (i == WL_PUFFS || (o = MBModelFileCreate(GUEST_DATA | WL_PUFF_MODEL, -1, 1.0f, 0.0f, NULL)) == NULL) {
+        return;
+    }
+    // Ahead of the engine: away from the car behind it, whichever way the train runs.
+    if (d < 1.0f) {
+        dx = 0.0f;
+        dz = 1.0f;
+        d = 1.0f;
+    }
+    o->coords.x = wl_engine->coords.x + dx / d * 10.0f;
+    o->coords.y = wl_engine->coords.y + 35.0f;
+    o->coords.z = wl_engine->coords.z + dz / d * 10.0f;
+    // Its materials take an alpha, as MP2's do (func_8002D124, then func_8002D0A0 at 255): without it the puff stays
+    // solid white as it fades.
+    func_8001FA68_main(o->omObj1->model[0]);
+    func_8001F9E4_main(o->omObj1->model[0], 255);
+    wl_puff[i] = o;
+    wl_puff_alpha[i] = 255;
+    guest_sound(0x399);
+}
+
+// Each puff a frame on; all = 1 takes them all down (the run's end).
+static void wl_puffs_step(s32 all) {
+    s32 i;
+
+    for (i = 0; i < WL_PUFFS; i++) {
+        Object* o = wl_puff[i];
+
+        if (o == NULL) {
+            continue;
+        }
+        wl_puff_alpha[i] -= 8;
+        if (all || wl_puff_alpha[i] < 0) {
+            MBModelKill(o);
+            wl_puff[i] = NULL;
+            continue;
+        }
+        o->scale.x += 0.3f;
+        o->scale.y += 0.3f;
+        o->scale.z += 0.3f;
+        func_8001F9E4_main(o->omObj1->model[0], wl_puff_alpha[i]);
+    }
+}
 
 static void wl_fly_step(void) {
     s32 p;
@@ -3064,6 +3133,10 @@ static void wl_fly_step(void) {
         }
     }
 }
+
+// A player the train or Pirate Land's cannon hits is left dazed, MP2's board motion 4 looped (80106F94, 8010FC54),
+// as it flies and as it lands at the start (guest_show_hits), until the camera goes back.
+#define WL_HIT_MOTION 4
 
 static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
     s32 stop = WL_STOP;
@@ -3109,6 +3182,7 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
             steps = 1;
         }
         MBVecDirGet(&from, &end, &lead->rot);
+        wl_puff_make();
         for (k = 1; k <= steps; k++) {
             f32 t = (f32)k / steps;
 
@@ -3140,6 +3214,7 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
                     mask |= 1 << p;
                     MBPlayerVibrate(p, 3);
                     guest_voice(0x111, p);
+                    MBPlayerMotionSet(p, WL_HIT_MOTION, 2);
                     // Knocked away from the train, then gone until it is over; sent to the start.
                     dx = o->coords.x - lead->coords.x;
                     dz = o->coords.z - lead->coords.z;
@@ -3158,6 +3233,7 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
                 }
             }
             wl_fly_step();
+            wl_puffs_step(0);
             if (rider >= 0) {
                 Object* o = GwPlayer[rider].player_obj;
 
@@ -3172,14 +3248,17 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
     GwSystem.boardData.bytes[16] = forward ? (stop + 1) % 3 : leg;
     for (k = 0; k < 30; k++) {
         wl_fly_step();
+        wl_puffs_step(0);
         HuPrcVSleep();
     }
+    wl_puffs_step(1);
     return mask;
 }
 
 // The players knocked off (the train's, Pirate Land's cannon's), at the start (a space): shown falling onto it, each
-// crying MP2's line (a guest_voice line, 0 for none) as it lands, then the camera back.
-static void guest_show_hits(u32 mask, s16 at, s32 cry) {
+// crying MP2's line (a guest_voice line, 0 for none) as it lands, then the camera back. A hit player (hit) is dazed
+// (WL_HIT_MOTION) until then, as MP2 leaves it; Space Land's riders let off aren't.
+static void guest_show_hits(u32 mask, s16 at, s32 cry, s32 hit) {
     Vec* start = wl_space(at);
     s32 p;
     s32 k;
@@ -3198,6 +3277,9 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry) {
             HuVecCopy3F(&wl_fly_to[p], &o->coords);
             o->coords.y += 120.0f;
             wl_player_shown(p, 1);
+            if (hit) {
+                MBPlayerMotionSet(p, WL_HIT_MOTION, 2);
+            }
         }
     }
     wl_fade_in();
@@ -3226,6 +3308,9 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry) {
     for (p = 0; p < 4; p++) {
         if (mask & (1 << p)) {
             MBPlayerPosFixSet(p, 0);
+            if (hit) {
+                MBPlayerMotionSet(p, -1, 2);
+            }
         }
     }
     wl_camera_back();
@@ -3233,7 +3318,7 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry) {
 }
 
 static void wl_show_hits(u32 mask) {
-    guest_show_hits(mask, WL_START, 0xFC);
+    guest_show_hits(mask, WL_START, 0xFC, 1);
 }
 
 // The direction block, MP2's (its func_80048860's): MP3's own block over the player (EE660.c's star block, the model
@@ -3663,6 +3748,97 @@ static void fake_toad_event(s32 fake) {
     } else if (baby != NULL) {
         MBModelKill(baby);
     }
+}
+
+// ---- MP2's Baby Bowser's event: a player passing his place is stopped there, as by Western Land's func_80108E0C (its
+// other boards' alike): the camera on him (sound 0x363 unless the fake Toad is out), then with no coins "You ruined my
+// fun!" (0x422); else he says who he is (0x421) and hops twice (MP2's func_80059120, 2.0 up and -0.5 a frame, here
+// MP3's func_800EE688_shared_board, the same), and by the player's place (func_80059FD0's, mp1_rank's: Stars, then
+// coins) he gives 5 coins instead, 2, 5, 15 or 20 times in 100 for 1st to 4th (his 801122A4), and asks them not to tell
+// (0x424); else takes 5 coins (0x423), or all a player with fewer has (0x425). What he takes is his pile (MP2's
+// 800F8D18): a player in the Bowser Suit (bl_suit) is given it, "I stole these for you" (0x426), or 20 coins when it is
+// empty (0x427). His pile on a guest board is boardData's halfword 2 (MP1's Koopa's on an MP1 board), saved with the
+// party. Traced (103: his place, the roll, what he did: 0 nothing, 1 gave, 2 took, 3 the suit's).
+#define BABY_BOWSER_PILE (GwSystem.boardData.halfWordBytes[2])
+static const u8 baby_bowser_gives[4] = { 2, 5, 15, 20 };
+static void pl_say(s32 speaker, s32 id, s32 n);
+static s32 bl_suit(s32 p);
+
+static void baby_bowser_coins(s32 cur, s32 n) {
+    MBCoinChangeCreate(cur, n);
+    MBCoinTakeCreate(cur, n);
+    HuPrcSleep(30);
+}
+
+static void baby_bowser_hop(void) {
+    func_800EE688_shared_board(baby_bowser, 2.0f, -0.5f);
+    HuPrcVSleep();
+    while (baby_bowser->velocity.z != 0.0f) {
+        HuPrcVSleep();
+    }
+}
+
+static void baby_bowser_event(s32 at) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* me = &GwPlayer[cur];
+    Process* proc;
+    s32 roll = -1;
+    s32 did = 0;
+    s32 n;
+
+    func_800DBEC0_shared_board(cur);
+    MBPlayerMotionSet(-1, -1, 2);
+    func_800ED20C_shared_board(-1, 8, D_8011D37C_ChillyWaters[at]);
+    proc = HuPrcCurrentGet();
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.6f));
+    HuPrcChildWait();
+    if (fake_toad_place() < 0) {
+        guest_sound(0x363);
+    }
+    if (bl_suit(cur)) {
+        n = (u16)BABY_BOWSER_PILE;
+        if (n == 0) {
+            wl_say(MP2_BABY_BOWSER_SPEAKER, 0x427);
+            baby_bowser_coins(cur, 20);
+        } else {
+            pl_say(MP2_BABY_BOWSER_SPEAKER, 0x426, n);
+            baby_bowser_coins(cur, n);
+            BABY_BOWSER_PILE = 0;
+        }
+        did = 3;
+    } else if (me->coin == 0) {
+        wl_say(MP2_BABY_BOWSER_SPEAKER, 0x422);
+    } else {
+        wl_say(MP2_BABY_BOWSER_SPEAKER, 0x421);
+        baby_bowser_hop();
+        baby_bowser_hop();
+        roll = MBRand(100.0f);
+        if (roll < baby_bowser_gives[mp1_rank(cur)]) {
+            wl_window(MP2_BABY_BOWSER_SPEAKER, 0x424); // he gives as its first page closes, then the second
+            MBDlgWinClose();
+            baby_bowser_coins(cur, 5);
+            func_800EC6A8_shared_board();
+            func_800EC9DC_shared_board();
+            MBDlgWinClose();
+            MBDlgWinKill();
+            did = 1;
+        } else {
+            n = me->coin < 5 ? me->coin : 5;
+            if (n < 5) {
+                pl_say(MP2_BABY_BOWSER_SPEAKER, 0x425, n);
+            } else {
+                wl_say(MP2_BABY_BOWSER_SPEAKER, 0x423);
+            }
+            BABY_BOWSER_PILE = (s16)((u16)BABY_BOWSER_PILE + n);
+            baby_bowser_coins(cur, -n);
+            did = 2;
+        }
+    }
+    combined_board_trace(103, at, roll, did);
+    func_800DB884_shared_board(cur);
+    proc = HuPrcCurrentGet();
+    HuPrcChildLink(proc, MBCameraZoomMotStart(1.3f));
+    HuPrcChildWait();
 }
 
 // Bowser's Multiplying Toads landed (guest_scene): the Stars' order shuffled, the Star at its first place and the fake
@@ -8036,11 +8212,29 @@ static void pl_ride(s32 ride) {
     wl_fade_in();
 }
 
+// The ball's burst (MP2's "POW", picture 0xA015F, its func_8010FC54 one at each player hit, played once): over the
+// player where it is hit, up for the 15 frames the player flies off over (MP2's shows for about 14).
+#define PL_BURST 0x000A015F
+
+static void pl_burst_make(GuestSprite* it, s32 p) {
+    Object* o = GwPlayer[p].player_obj;
+    f32 pos2d[2];
+
+    if (!guest_sprite_make(it, PL_BURST, 5)) {
+        return;
+    }
+    HuSprPriSet(it->group, 0, 0x4000);
+    HuSprAttrSet(it->group, 0, 0x1000);
+    MBCamera3Dto2D(&o->coords, pos2d);
+    func_80054904_main(it->group, 0, pos2d[0], pos2d[1]);
+}
+
 // A cannon (c) fires at each of its spaces a player stands on, every player there knocked back to the start.
 static void pl_cannon(s32 c) {
     const s16* hits = pl_cannon_hits[c];
     Vec* gun = wl_space(pl_cannon_at[c]);
     Vec mid = { 0.0f, 0.0f, 0.0f };
+    GuestSprite burst[4];
     u32 mask = 0;
     s32 n;
     s32 j;
@@ -8089,11 +8283,15 @@ static void pl_cannon(s32 c) {
         for (p = 0; p < 4; p++) {
             Object* o = GwPlayer[p].player_obj;
 
+            burst[p].group = -1;
             if (!(here & (1 << p))) {
                 continue;
             }
+            pl_burst_make(&burst[p], p);
+            combined_board_trace(102, p, burst[p].group, burst[p].sprite);
             MBPlayerVibrate(p, 3);
             guest_voice(0x111, p);
+            MBPlayerMotionSet(p, WL_HIT_MOTION, 2);
             HuVecCopy3F(&wl_fly_from[p], &o->coords);
             wl_fly_to[p].x = o->coords.x + (o->coords.x - gun->x) * 0.3f;
             wl_fly_to[p].y = o->coords.y;
@@ -8106,6 +8304,9 @@ static void pl_cannon(s32 c) {
             wl_fly_step();
             HuPrcVSleep();
         }
+        for (p = 0; p < 4; p++) {
+            guest_sprite_kill(&burst[p]);
+        }
     }
     for (k = 0; k < 30; k++) {
         wl_fly_step();
@@ -8113,7 +8314,7 @@ static void pl_cannon(s32 c) {
     }
     combined_board_trace(43, c, mask, MBMasuLinkMasuIdGet(0, 0));
     if (mask != 0) {
-        guest_show_hits(mask, MBMasuLinkMasuIdGet(0, 0), 0xFC);
+        guest_show_hits(mask, MBMasuLinkMasuIdGet(0, 0), 0xFC, 1);
     } else {
         wl_fade_out();
         wl_camera_back();
@@ -8673,7 +8874,7 @@ static void sl_police(s32 t) {
     }
     combined_board_trace(54, sl_let_off[r], mask, SL_TRAP(t));
     if (mask != 0) {
-        guest_show_hits(mask, sl_let_off[r], 0); // MP2's riders say nothing as they get off
+        guest_show_hits(mask, sl_let_off[r], 0, 0); // MP2's riders say nothing as they get off
     } else {
         wl_fade_out();
         wl_camera_back();
@@ -12174,7 +12375,9 @@ static void test_star(GuestBoard* g) {
     }
     for (i = 0; i < g->stars; i++) {
         if (mb1ev_StarMasu[GwSystem.star_spawn_indices[i]] == (g->testStart & 0x7FF)) {
-            if (g->game == GAME_MP2 && (g->options & TEST_TOADS) && g->stars > 1) {
+            if (g->game == GAME_MP2 && (g->options & TEST_BABY) && g->stars > 1) {
+                i = (i + 1) % g->stars; // the Star at the next place, so Baby Bowser stands here (baby_bowser_place)
+            } else if (g->game == GAME_MP2 && (g->options & TEST_TOADS) && g->stars > 1) {
                 FAKE_TOAD = GwSystem.star_spawn_indices[i] + 1; // MP2's fake Toad there, the Star at the next place
                 i = (i + 1) % g->stars;
             }

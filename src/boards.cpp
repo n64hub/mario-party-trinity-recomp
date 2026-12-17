@@ -36,6 +36,8 @@
 //   COMBINED_BOARD_BONUS  and MP3's Bonus on, so the board's hidden blocks are there
 //   COMBINED_BOARD_TOADS  and on an MP2 board, Bowser's Multiplying Toads' fake Toad at the start's Star place (with
 //                         COMBINED_BOARD_START there), the Star at the next place in the order
+//   COMBINED_BOARD_BABY   and on an MP2 board, Baby Bowser at the start's Star place (with COMBINED_BOARD_START there),
+//                         the Star at the next place in the order
 //   COMBINED_BOARD_NIGHT  and on Horror Land, the party started at night (its day's two rounds past)
 //   COMBINED_BOARD_PARADE and on Bowser Land, Bowser's Parade at the first round's start (not the fifth's)
 //   COMBINED_MP1_OPTIONS, COMBINED_EVENT_BLOCK, COMBINED_MP1_BLOCK  an MP1 board's party options (mp1_options)
@@ -887,6 +889,7 @@ namespace {
         // Horror Land: daybreak and nightfall, a Whomp's voice, Mr. I appearing, lifting off and going, the Darkness
         // Lamp lit, the ghosts' dance
         0x3D1, 0x3D2, 0xEA, 0x3D3, 0x3E1, 0x3DD, 0x379, 0x3E2,
+        0x399, // Western Land: the engine's puff of smoke
     };
     constexpr int guest_sound_count = sizeof(guest_sounds) / sizeof(guest_sounds[0]);
     int sfx_base = -1; // MP3's effect of guest_sounds[0], -1 without
@@ -2264,6 +2267,8 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     h(0x64E, (int16_t)(mp1_options(g.game == combined_roms::MP1) |
         (std::getenv("COMBINED_BOARD_BONUS") != nullptr ? 0x4000 : 0) | // a test's: MP3's Bonus on
         (std::getenv("COMBINED_BOARD_TOADS") != nullptr ? 0x8000 : 0) | // and MP2's fake Toad
+        // and MP2's Baby Bowser (MP1's test bits share it, on an MP1 board alone)
+        (g.game != combined_roms::MP1 && std::getenv("COMBINED_BOARD_BABY") != nullptr ? 0x1000 : 0) |
         // and Horror Land's night, or Bowser Land's parade at the first round (MP1's test bits share it, on an MP1
         // board alone)
         (g.game != combined_roms::MP1 && (std::getenv("COMBINED_BOARD_NIGHT") != nullptr ||
