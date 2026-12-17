@@ -1458,6 +1458,158 @@ namespace {
             return result;
         }
 
+        // MP3's Waluigi stands with his root scaled 1.201 (his model's root group, the motions' joint 0), the rest of
+        // him under it so; his own motions put his root 75.4 up and scale it so again. Luigi's motions, his in MP1 and
+        // MP2 (and MP3's), have no scale track and put the root at Luigi's height, 68.852: on Waluigi the scale stays
+        // the model's, so his legs below the root are 1.2 times Luigi's and his feet end some 14 below the ground, his
+        // shoes in the floor but for their toes and heels (#188). So each motion of his dir has its root's position
+        // scaled as the model's root is: the whole of Luigi's pose 1.2 times as big, from the ground. Daisy's root is
+        // 1, as Peach's: nothing to do.
+        // A model's root scale (its OBJ1's first group's, Y); 1 if it has none. `model` as the file system holds it,
+        // decoded (its size, compression 0, its data).
+        float root_scale(const std::vector<uint8_t>& model) {
+            if (model.size() < 20 || be32(model, 4) != 0 || memcmp(&model[8], "FORM", 4) != 0) {
+                return 1;
+            }
+            for (size_t at = 20; at + 8 <= model.size();) {
+                const uint32_t size = be32(model, at + 4);
+                if (at + 8 + size > model.size()) {
+                    return 1;
+                }
+                if (memcmp(&model[at], "OBJ1", 4) != 0) {
+                    at += 8 + size + (size & 1);
+                    continue;
+                }
+                const size_t end = at + 8 + size;
+                size_t p = at + 8 + 5;
+                for (uint32_t i = 0, count = size < 5 ? 0 : rom_u16(model, at + 8); i < count && p + 6 <= end; i++) {
+                    if (model[p + 1] == 0x3D) { // a group: its name, its children's count and names, then 9 floats
+                        const size_t scale = p + 2 + 4 + 2 * (size_t)rom_u16(model, p + 4) + 24;
+                        if (scale + 12 > end || scale + 12 > p + 2 + model[p]) {
+                            return 1;
+                        }
+                        const uint32_t bits = be32(model, scale + 4);
+                        float y;
+                        memcpy(&y, &bits, 4);
+                        return std::isfinite(y) && y > 0.25f && y < 4 ? y : 1;
+                    }
+                    p += 2 + model[p];
+                }
+                return 1;
+            }
+            return 1;
+        }
+        // An MTNX (from its magic, `size` bytes at `data`) with its root's (joint 0's) position tracks (X, Y, Z: kinds
+        // 0x1745-0x1747) scaled by `k`, in place: a Hermite key's value and its two slopes (MP3 and MP1 number Hermite
+        // 0x23CD, MP2 0x23 and any byte), a linear one's (0x4954) value. False (and left) if it is not one so, or if a
+        // value of theirs is also another track's.
+        bool scale_root(uint8_t* data, size_t size, float k) {
+            auto u16 = [&](size_t at) { return (uint32_t)data[at] << 8 | data[at + 1]; };
+            auto u32 = [&](size_t at) { return u16(at) << 16 | u16(at + 2); };
+            if (size < 0x18 || u32(0) != 0x4D544E58) { // "MTNX"
+                return false;
+            }
+            const uint32_t tracks = u16(8), values = u32(0x14);
+            if (0x18 + 4 * (size_t)tracks > size || values > size) {
+                return false;
+            }
+            std::vector<uint8_t> owner((size - values) / 4); // 1 the root's position, 2 another track's
+            std::vector<std::pair<uint32_t, uint32_t>> root; // its values: first, count
+            for (uint32_t t = 0; t < tracks; t++) {
+                const size_t track = u32(0x18 + 4 * (size_t)t);
+                if (track + 16 > size || data[track + 8] != 0x80) {
+                    return false;
+                }
+                const uint32_t kind = u16(track), interpolation = u16(track + 2), keys = u16(track + 14);
+                const uint32_t first = u16(track + 12);
+                const bool hermite = interpolation >> 8 == 0x23;
+                if (!hermite && interpolation != 0x4954) {
+                    return false;
+                }
+                const uint32_t count = hermite && keys > 1 ? 3 * keys : keys;
+                const uint8_t mine = data[track + 9] == 0 && kind >= 0x1745 && kind <= 0x1747 ? 1 : 2;
+                if (first + (size_t)count > owner.size()) {
+                    return false;
+                }
+                for (uint32_t v = first; v < first + count; v++) {
+                    if (owner[v] != 0 && owner[v] != mine) {
+                        return false;
+                    }
+                    owner[v] = mine;
+                }
+                if (mine == 1) {
+                    root.push_back({ first, count });
+                }
+            }
+            std::vector<bool> done(owner.size());
+            for (const auto& [first, count] : root) {
+                for (uint32_t v = first; v < first + count; v++) {
+                    if (done[v]) {
+                        continue;
+                    }
+                    done[v] = true;
+                    uint8_t* at = data + values + 4 * (size_t)v;
+                    uint32_t bits = (uint32_t)at[0] << 24 | (uint32_t)at[1] << 16 | (uint32_t)at[2] << 8 | at[3];
+                    float f;
+                    memcpy(&f, &bits, 4);
+                    f *= k;
+                    memcpy(&bits, &f, 4);
+                    put_u32(at, bits);
+                }
+            }
+            return true;
+        }
+        // Every motion among the first `files` of the dir copied at `at` (its end the ROM's) with its root's position
+        // scaled by the root scale of `model` (decoded, as root_scale): one stored uncompressed in place (MP1's), one
+        // compressed (MP2's, LZSS 1 or 2, which every game numbers so) decoded, scaled and appended, stored
+        // uncompressed, its entry pointed at it. How many.
+        int scale_root_motions(std::vector<uint8_t>& rom, size_t at, uint32_t files, const std::vector<uint8_t>& model,
+            const char* game, const char* name) {
+            const float k = root_scale(model);
+            const size_t end = rom.size();
+            const uint32_t count = be32(rom, at);
+            if (std::fabs(k - 1) < 1e-4f || at + 4 + 4 * (size_t)count > end) {
+                return 0;
+            }
+            std::vector<size_t> starts;
+            for (uint32_t f = 0; f < count; f++) {
+                starts.push_back(at + be32(rom, at + 4 + 4 * f));
+            }
+            int done = 0;
+            for (uint32_t f = 0; f < std::min(files, count); f++) {
+                const size_t start = starts[f];
+                size_t stop = end;
+                for (const size_t other : starts) {
+                    if (other > start && other < stop) {
+                        stop = other;
+                    }
+                }
+                if (start + 8 + 0x18 > stop) {
+                    continue;
+                }
+                const uint32_t size = be32(rom, start), kind = be32(rom, start + 4);
+                if (kind == 0) {
+                    done += start + 8 + size <= stop && scale_root(&rom[start + 8], size, k);
+                    continue;
+                }
+                if (kind != 1 && kind != 2) {
+                    continue;
+                }
+                std::vector<uint8_t> file = uncompressed(std::vector<uint8_t>(rom.begin() + start, rom.begin() + stop));
+                if (file.size() < 8 || !scale_root(&file[8], file.size() - 8, k)) {
+                    continue;
+                }
+                rom.resize((rom.size() + 15) & ~(size_t)15);
+                put_be32(rom, at + 4 + 4 * f, (uint32_t)(rom.size() - at));
+                rom.insert(rom.end(), file.begin(), file.end());
+                done++;
+            }
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            fprintf(stderr, "[combined] %s: %s's root scale %.3f: %d motions with their root's position so\n", game, name,
+                k, done);
+            return done;
+        }
+
         // On MP3's thread, MP3's ROM in place: their files, as MP3 has them.
         void take_mp3_files() {
             const std::span<const uint8_t> rom = recomp::get_rom();
@@ -1681,6 +1833,9 @@ namespace {
                 rom.resize(tables + SLOTS * ((4 + 4 * DIR_FILES + 15) & ~15u));
                 const size_t at = rom.size();
                 rom.insert(rom.end(), copy.begin(), copy.end());
+                if (what & 2) { // its motions, 0-0xD0, on their model
+                    scale_root_motions(rom, at, 0xD1, uncompressed(g.bytes[0]), "MP2", g.name);
+                }
                 std::vector<std::vector<uint8_t>> decoded(g.files.size());
                 std::vector<std::pair<uint32_t, const std::vector<uint8_t>*>> models;
                 for (size_t i = 0; i < g.files.size(); i++) {
@@ -4245,6 +4400,7 @@ namespace {
                 const size_t at = rom.size();
                 rom.insert(rom.end(), copy.begin(), copy.end());
                 const int motions = remap_motions(rom, at, g.joints);
+                guest_dirs::scale_root_motions(rom, at, DIR_FILES, g.high_bytes, "MP1", g.name);
                 const std::vector<std::pair<uint32_t, const std::vector<uint8_t>*>> models = { { HIGH, &g.high_bytes },
                     { LOW, &g.low_bytes } };
                 for (const auto& [file, bytes] : models) {
