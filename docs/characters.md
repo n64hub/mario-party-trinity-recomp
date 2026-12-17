@@ -305,7 +305,15 @@ a character's high and low models:
 
 (an empty cell the high's). Waluigi's body is `c001_000-karada_1` and Daisy's Peach's. So a slot's dir in MP1 also
 names the guest's body as the slot character's model has it, high and low, read from the slot character's own dir
-(1, 2, 6, 3, 4, 5) as the ROM is loaded. MP2's dirs rename the head alone: no MP2 minigame is known to find a body.
+(1, 2, 6, 3, 4, 5) as the ROM is loaded.
+
+MP2's Grab Bag (overlay GrabBag, MP2's minigame 0x07) does the same with a table of six of its own (ROM 0x113B80:
+`karada_2_1_1_1`, `c001_000-karada_1`, `C002_000b-cone7_1_1_1_1_1`, `c003_000-yoshi_body_2_3`,
+`Luigi1-karada_2_1_1`, `c005_000-cyl1_1_3`, Mario's to DK's). With the guest's own body's name in the stand-in's
+slot, Daisy had no bag on the rules screen, Waluigi's hung at his legs and a stray one floated by the title, and in
+play neither had one while Luigi, whose body's name is Waluigi's, had two (issue #182). So MP2's dirs also name the
+guest's body as the slot character's high, medium and low models (0xD1-0xD3) have it, read from the slot
+character's own dir (2, 3, 7, 4, 5, 6) as the ROM is loaded. The costumes (0xD4-0xDD) keep the guest's own body.
 
 ### The faces, by name
 
