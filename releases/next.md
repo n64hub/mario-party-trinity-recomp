@@ -1,0 +1,1 @@
+- **Waluigi and Daisy stay themselves in Bobsled Run**: in the 2 vs 2 minigame, once seated in the sleds they turned into Mario and Peach. Both now ride as themselves; their heads on the progress bar have been their own since v0.1.38 ([#180](https://github.com/n64hub/mario-party-trinity-recomp/issues/180)).
