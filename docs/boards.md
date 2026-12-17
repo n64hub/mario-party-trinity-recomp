@@ -261,6 +261,14 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   draws only its own marks' pictures (`D_801007A0`), so his is a sprite beside them (`baby_bowser_mark`), put up as
   `MBMapFullMain` loads the map's picture (`MBBackLoad`) and taken down as it loads the board's again. Traced (36:
   his place, its Toad space, 1; the mark's place on the screen, 2).
+  A player passing his place is stopped there (`baby_bowser_event`, from `GuestStar`), as by Western Land's
+  `func_80108E0C` (every MP2 board's alike): the camera on him, then with no coins his "You ruined my fun!" (0x422);
+  else he says who he is (0x421), hops twice (MP2's `func_80059120`, 2.0 up and -0.5 a frame, MP3's
+  `func_800EE688_shared_board`), and by the player's place (Stars, then coins) gives 5 coins instead 2, 5, 15 or 20
+  times in 100 for 1st to 4th (his table `801122A4`, 0x424); else takes 5 coins (0x423), or all a player with fewer
+  has (0x425). What he takes is his pile (MP2's `800F8D18`, here boardData's halfword 2, which MP1's boards use for
+  their Koopa): a player in the Bowser Suit is given it (0x426), or 20 coins while it is empty (0x427). Traced (103:
+  his place, the roll or -1, then 0 nothing, 1 gave, 2 took, 3 the Bowser Suit's).
 - **Gates.** `GuestGate` opens with a Skeleton Key.
 - **Items a board can't use** are left out of its prizes (`mp3-patches/items.c`, from the mask
   `combined_item_mask` gives): the Koopa Kard where it has no bank, the Cellular Shopper where it has no shop, the
@@ -1015,6 +1023,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_BOMB=1` | The first player starts holding a Bowser Bomb, which goes off at the first round's end. |
 | `COMBINED_BOARD_BONUS=1` | MP3's Bonus on, so an MP2 board's hidden blocks are there. |
 | `COMBINED_BOARD_TOADS=1` | On an MP2 board, Bowser's Multiplying Toads' fake Toad at the Star place `COMBINED_BOARD_START` names, the Star at the next place in the order. |
+| `COMBINED_BOARD_BABY=1` | On an MP2 board, Baby Bowser at the Star place `COMBINED_BOARD_START` names, the Star at the next place in the order. |
 | `COMBINED_BOARD_NIGHT=1` | On Horror Land, the party starts at night, its day's two rounds past. |
 | `COMBINED_BOARD_PARADE=1` | On Bowser Land, Bowser's Parade comes at the first round's start, not the fifth's. |
 | `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus` and `minus`, separated by spaces (`-event` turns the Event Block off). |
@@ -1042,7 +1051,7 @@ the last space, the player; 95 the parade: its route (0 to 4), each player's pla
 the signs' byte plus 256 on the last turn (a round's start without it: -1, the rounds left, the turn); 96 a rider set
 down: the player, the coins paid, the space); on every MP1 board 97 its setup's figures: Koopa made, Bowser made, the
 Boos made; on Luigi's Engine Room 98 its warp pipes made; on an MP2 board 100 a portrait made 8-bit (Portraits, above): its
-pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture). |
+pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)). |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
