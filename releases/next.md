@@ -1,0 +1,1 @@
+- **Toad greets you when you can buy a Star on Mario Party 2's boards**: he played his disappointed "Whoa!" every time a player reached him, even with 20 coins or more. He now plays his greeting when the player can buy a Star, and the "Whoa!" only when they can't, as in Mario Party 2 ([#185](https://github.com/n64hub/mario-party-trinity-recomp/issues/185)).
