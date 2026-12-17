@@ -12785,7 +12785,7 @@ static void bl_star_show(UnkMBGuideData* guide) {
             }
         }
         bl_star_look(guide, at, motion, 3.5f); // MP2's speed for both
-        if (at == star) {
+        if (at == star && fake < 0) { // with the fake Toad out both stand already, and MP2 grows neither in
             bl_star_toad();
         }
         bl_star_say(guide, i + 1);
