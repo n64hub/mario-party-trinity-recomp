@@ -13,7 +13,7 @@ mp1 recomp_zoom_2d_backgrounds recomp_bg_zoom_2d
 # See-Through Models: 1 when it is Smooth (src/settings.cpp; MP2's src/game/faded_models.cpp and crane_game_wash.cpp
 # ask it, as int mp2_see_through_smooth(void)).
 mp2 mp2_see_through_smooth mp2_see_through_smooth
-# Message Box Text: 1 when it is Hide During Animation (lib/mario-party-engine's src/window_text.cpp, in MP3's
-# settings): a guest's message box hides its text while it opens and closes (the engine's patches/window_text.c).
+# Message Box Text: 1 when it is Hide During Animation (MP3's recomp_window_text_clean): a guest's message box hides
+# its text while it opens and closes (lib/mario-party-engine's patches/window_text.c).
 mp1 recomp_window_text_clean recomp_window_text_clean
 mp2 recomp_window_text_clean recomp_window_text_clean
