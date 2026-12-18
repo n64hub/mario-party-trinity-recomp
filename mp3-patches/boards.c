@@ -3008,6 +3008,25 @@ static void wl_fade_in(void) {
     HuPrcSleep(17);
 }
 
+// Those, or a guest's own wipe through its picture pic (guest_wipe's), where pic is one (>= 0).
+void guest_wipe(s32 pic, s32 out, s32 frames);
+
+static void wl_wipe_out(s32 pic) {
+    if (pic < 0) {
+        wl_fade_out();
+    } else {
+        guest_wipe(pic, 1, 16);
+    }
+}
+
+static void wl_wipe_in(s32 pic) {
+    if (pic < 0) {
+        wl_fade_in();
+    } else {
+        guest_wipe(pic, 0, 16);
+    }
+}
+
 // The camera back on the current player, as MP3's own events leave it.
 static void wl_camera_back(void) {
     MBCameraFocusModeSet(1);
@@ -3257,13 +3276,14 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
 
 // The players knocked off (the train's, Pirate Land's cannon's), at the start (a space): shown falling onto it, each
 // crying MP2's line (a guest_voice line, 0 for none) as it lands, then the camera back. A hit player (hit) is dazed
-// (WL_HIT_MOTION) until then, as MP2 leaves it; Space Land's riders let off aren't.
-static void guest_show_hits(u32 mask, s16 at, s32 cry, s32 hit) {
+// (WL_HIT_MOTION) until then, as MP2 leaves it; Space Land's riders let off aren't. Its wipes are MP3's stripes, or the
+// guest's picture wipe (wl_wipe_out's).
+static void guest_show_hits(u32 mask, s16 at, s32 cry, s32 hit, s32 wipe) {
     Vec* start = wl_space(at);
     s32 p;
     s32 k;
 
-    wl_fade_out();
+    wl_wipe_out(wipe);
     MBCameraFocusModeSet(2);
     MBCameraFocusStaticPosSet(start);
     MBCameraPos3DSet(start);
@@ -3282,7 +3302,7 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry, s32 hit) {
             }
         }
     }
-    wl_fade_in();
+    wl_wipe_in(wipe);
     for (k = 1; k <= 80; k++) {
         f32 fall = k < 20 ? 1.0f - k / 20.0f : 0.0f;
 
@@ -3304,7 +3324,7 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry, s32 hit) {
         }
         HuPrcVSleep();
     }
-    wl_fade_out();
+    wl_wipe_out(wipe);
     for (p = 0; p < 4; p++) {
         if (mask & (1 << p)) {
             MBPlayerPosFixSet(p, 0);
@@ -3314,11 +3334,11 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry, s32 hit) {
         }
     }
     wl_camera_back();
-    wl_fade_in();
+    wl_wipe_in(wipe);
 }
 
 static void wl_show_hits(u32 mask) {
-    guest_show_hits(mask, WL_START, 0xFC, 1);
+    guest_show_hits(mask, WL_START, 0xFC, 1, -1);
 }
 
 // The direction block, MP2's (its func_80048860's): MP3's own block over the player (EE660.c's star block, the model
@@ -8316,7 +8336,7 @@ static void pl_cannon(s32 c) {
     }
     combined_board_trace(43, c, mask, MBMasuLinkMasuIdGet(0, 0));
     if (mask != 0) {
-        guest_show_hits(mask, MBMasuLinkMasuIdGet(0, 0), 0xFC, 1);
+        guest_show_hits(mask, MBMasuLinkMasuIdGet(0, 0), 0xFC, 1, -1);
     } else {
         wl_fade_out();
         wl_camera_back();
@@ -8797,7 +8817,9 @@ static void SlPatrol(void) {
 
 // The police car down road t (MP2's 8011012C): from the road's start to its end, each player standing on the road
 // riding it from where it passes them; let off at the end, MP2's place for it. With the road's trap set, it runs on
-// past the Snifit, who gives chase, and the trap is taken up.
+// past the Snifit, who gives chase, and the trap is taken up. MP2 closes on its question mark and opens on the car with
+// it (its wipe type 4, a ? space's happening's), and again on the way off; MP3's stripes crossed them in black bands.
+#define SL_POLICE_WIPE 24 // MP2's wipe type 4 (chance_time.c's MP2_WIPE)
 static void sl_police(s32 t) {
     s32 r = t * 2 + SL_TRAP(t);
     const s16* road = sl_roads[r];
@@ -8819,7 +8841,7 @@ static void sl_police(s32 t) {
     if (car == NULL) {
         return;
     }
-    wl_fade_out();
+    wl_wipe_out(SL_POLICE_WIPE);
     HuVecCopy3F(&car->coords, wl_space(road[0]));
     face_to(car, wl_space(road[1]));
     MBModelDispOn(car);
@@ -8827,7 +8849,7 @@ static void sl_police(s32 t) {
     MBCameraFocusVecSet(&car->coords);
     MBCameraPos3DSet(&car->coords);
     HuPrcSleep(5);
-    wl_fade_in();
+    wl_wipe_in(SL_POLICE_WIPE);
     guest_sound(0x3BA);
     for (j = 1; j < n; j++) {
         Vec* to = wl_space(road[j]);
@@ -8895,11 +8917,11 @@ static void sl_police(s32 t) {
     }
     combined_board_trace(54, sl_let_off[r], mask, SL_TRAP(t));
     if (mask != 0) {
-        guest_show_hits(mask, sl_let_off[r], 0, 0); // MP2's riders say nothing as they get off
+        guest_show_hits(mask, sl_let_off[r], 0, 0, SL_POLICE_WIPE); // MP2's riders say nothing as they get off
     } else {
-        wl_fade_out();
+        wl_wipe_out(SL_POLICE_WIPE);
         wl_camera_back();
-        wl_fade_in();
+        wl_wipe_in(SL_POLICE_WIPE);
     }
 }
 
