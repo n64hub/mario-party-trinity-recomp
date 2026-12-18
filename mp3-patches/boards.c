@@ -12200,7 +12200,7 @@ static void bl_firework(void) {
 }
 
 static void bl_title(void) {
-    GuestSprite title;
+    GuestSprite title = { -1, -1 };
     s32 k;
 
     // As MP2's: a group of priority 5, the sprite's 0x10, and drawn as a screen picture (MP2's attribute 0x5000; MP3's
