@@ -34,7 +34,7 @@ index da87827..a9d4a10 100644
      bool sram_allowed();
      bool flashram_allowed();
 diff --git a/librecomp/include/librecomp/overlays.hpp b/librecomp/include/librecomp/overlays.hpp
-index 35703bd..159ff60 100644
+index 35703bd..75d44e4 100644
 --- a/librecomp/include/librecomp/overlays.hpp
 +++ b/librecomp/include/librecomp/overlays.hpp
 @@ -58,6 +58,14 @@ namespace recomp {
@@ -66,7 +66,7 @@ index 075a601..5ad6c67 100644
          void constants_init();
  
 diff --git a/librecomp/src/overlays.cpp b/librecomp/src/overlays.cpp
-index 68771e8..47d3124 100644
+index 68771e8..e061a32 100644
 --- a/librecomp/src/overlays.cpp
 +++ b/librecomp/src/overlays.cpp
 @@ -46,6 +46,45 @@ extern "C" {
@@ -411,7 +411,7 @@ index 1cb3f6a..632aa80 100644
  uint16_t rspReciprocals[512];
  uint16_t rspInverseSquareRoots[512];
 diff --git a/ultramodern/include/ultramodern/ultramodern.hpp b/ultramodern/include/ultramodern/ultramodern.hpp
-index 864b399..25f051c 100644
+index c40346a..eb49985 100644
 --- a/ultramodern/include/ultramodern/ultramodern.hpp
 +++ b/ultramodern/include/ultramodern/ultramodern.hpp
 @@ -8,6 +8,7 @@
@@ -459,7 +459,7 @@ index 864b399..25f051c 100644
 +}
  } // namespace ultramodern
  
- #define MIN(a, b) ((a) < (b) ? (a) : (b))
+ namespace ultramodern {
 diff --git a/ultramodern/src/audio.cpp b/ultramodern/src/audio.cpp
 index 212234e..46d3518 100644
 --- a/ultramodern/src/audio.cpp
@@ -526,7 +526,7 @@ index 212234e..46d3518 100644
  }
  
 diff --git a/ultramodern/src/events.cpp b/ultramodern/src/events.cpp
-index 7a58fb0..d6833f0 100644
+index 99fe0d6..c26aebc 100644
 --- a/ultramodern/src/events.cpp
 +++ b/ultramodern/src/events.cpp
 @@ -43,7 +43,12 @@ struct PrepareForGameAction {
@@ -571,7 +571,7 @@ index 7a58fb0..d6833f0 100644
  #endif
  
          // If the game has started, handle sending VI and AI events.
-@@ -547,6 +559,9 @@ void dp_complete() {
+@@ -550,6 +562,9 @@ void dp_complete() {
      ultramodern::enqueue_external_message_src(events_context.dp.mq, events_context.dp.msg, false, ultramodern::EventMessageSource::Dp);
  }
  
@@ -581,7 +581,7 @@ index 7a58fb0..d6833f0 100644
  void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_ready) {
      ultramodern::set_native_thread_name("SP Task Thread");
      ultramodern::set_native_thread_priority(ultramodern::ThreadPriority::Normal);
-@@ -570,6 +585,7 @@ void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_r
+@@ -573,6 +588,7 @@ void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_r
  
          // Tell the game that the RSP has completed
          sp_complete();
@@ -589,7 +589,7 @@ index 7a58fb0..d6833f0 100644
      }
  }
  
-@@ -691,6 +707,9 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
+@@ -694,6 +710,9 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
                  renderer_context->prepare_for_game();
                  prepare_action->done->signal();
              }
@@ -599,7 +599,7 @@ index 7a58fb0..d6833f0 100644
          }
      }
  
-@@ -756,7 +775,94 @@ void ultramodern::set_present_at_swap(bool present_at_swap_) {
+@@ -759,7 +778,94 @@ void ultramodern::set_present_at_swap(bool present_at_swap_) {
      present_at_swap.store(present_at_swap_, std::memory_order_relaxed);
  }
  
@@ -694,7 +694,7 @@ index 7a58fb0..d6833f0 100644
      std::lock_guard lock{ events_context.message_mutex };
      events_context.vi.get_next_state()->framebuffer = frameBufPtr;
  #if ULTRAMODERN_SCREEN_UPDATE_AFTER_VI
-@@ -881,6 +987,7 @@ void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_) {
+@@ -884,6 +990,7 @@ void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_) {
      }
      // Set all other tasks as the RSP task
      else {
@@ -817,7 +817,7 @@ index fb774ec..ccb5491 100644
  static PTR(OSThread)* queue_to_ptr(RDRAM_ARG PTR(PTR(OSThread)) queue) {
      if (queue == ultramodern::running_queue) {
 diff --git a/ultramodern/src/timer.cpp b/ultramodern/src/timer.cpp
-index 9c00296..1f7d40a 100644
+index 2a31b9d..c14a250 100644
 --- a/ultramodern/src/timer.cpp
 +++ b/ultramodern/src/timer.cpp
 @@ -70,7 +70,16 @@ struct RemoveTimerAction {
