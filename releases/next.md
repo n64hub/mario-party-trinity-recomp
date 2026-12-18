@@ -1,0 +1,1 @@
+- Mario Party 3 moves on to its main, which carries its next release, v0.2.107: sixteen more minigames, Story Mode and the opening fill a wide window at Zoom to Fill, and the Millennium Star's sparkles at a board's opening move every frame above 30 fps.
