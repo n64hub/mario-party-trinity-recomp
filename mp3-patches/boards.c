@@ -8526,6 +8526,23 @@ static void sl_look(s16 space) {
     sl_look_at(wl_space(space));
 }
 
+// The beam's own way in and out: MP2 closes on the counter and opens on Bowser's station with its wipe type 3, Bowser's
+// face (BL_WIPE_PIC, as the parade's), and closes the beam's sweep and opens on the hub with it again; MP3's stripes
+// (wl_fade_out/in) crossed them in black bands. closed: the screen is already closed on the old view.
+void guest_wipe(s32 pic, s32 out, s32 frames);
+#define SL_WIPE 0x17 // MP2's wipe type 3, Bowser's face
+
+static void sl_wipe_to(Vec* at, s32 closed) {
+    if (!closed) {
+        guest_wipe(SL_WIPE, 1, 16);
+    }
+    MBCameraFocusModeSet(2);
+    MBCameraFocusStaticPosSet(at);
+    MBCameraPos3DSet(at);
+    HuPrcSleep(5);
+    guest_wipe(SL_WIPE, 0, 16);
+}
+
 // A model's walk from where it stands to a space, over some frames, facing its way.
 static void sl_walk(Object* o, Vec* to, s32 frames) {
     Vec from;
@@ -8609,6 +8626,7 @@ static void sl_beam_fire(void) {
     s32 n = ARRAY_COUNT(sl_beam_path);
     u32 hit = 0;
     u32 broke = 0;
+    s32 closed = 0;
     s32 p;
     s32 j;
     s32 k;
@@ -8630,11 +8648,11 @@ static void sl_beam_fire(void) {
     sl_beam_from.x -= 10.0f;
     sl_beam_from.y += 5.0f;
     sl_beam_from.z += 10.0f;
-    sl_look_at(&sl_beam_from); // the charge's pictures are over the gun in this view
+    sl_wipe_to(&sl_beam_from, 0); // the charge's pictures are over the gun in this view
     if (hit == 0) {
         guest_sound(0x125);
         pl_say(SL_BOWSER_SPEAKER, broke != 0 ? 0x257 : 0x256, 0);
-        sl_look(SL_HUB);
+        sl_wipe_to(wl_space(SL_HUB), 0);
         return;
     }
     guest_sound(0x123);
@@ -8673,15 +8691,16 @@ static void sl_beam_fire(void) {
         to.y = sl_beam->coords.y;
         to.z = sl_beam->coords.z + 165.0f;
         sl_beam_move(&to, 5.0f);
-        wl_fade_out();
+        guest_wipe(SL_WIPE, 1, 16);
         omDelPrcObj(stretch);
         MBModelDispOff(sl_beam);
+        closed = 1;
     } else {
         for (k = 0; k < 20; k++) {
             HuPrcVSleep();
         }
     }
-    sl_look(SL_HUB);
+    sl_wipe_to(wl_space(SL_HUB), closed);
     guest_sound(0x122);
     pl_say(SL_BOWSER_SPEAKER, 0x254, 0);
     for (p = 0; p < 4; p++) {
