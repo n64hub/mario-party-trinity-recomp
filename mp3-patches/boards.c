@@ -10154,6 +10154,9 @@ static void hl_mri_go(void) {
     MBModelDispOff(hl_mri);
 }
 
+void MBStatusHideAll(void); // the players' panels hidden, and shown again
+void MBStatusShowAll(void);
+
 // A point's step toward another, at most some distance; the distance left over once there, else -1.
 static f32 hl_step(Vec* at, Vec* to, f32 step) {
     f32 d = HuVecDistance(at, to);
@@ -10172,7 +10175,8 @@ static f32 hl_step(Vec* at, Vec* to, f32 step) {
 static const s8 hl_mri_slot[4][2] = { { 0, 0 }, { -5, -5 }, { 5, 5 }, { -10, -10 } };
 
 // Mr. I's roll (MP2's 80110F2C and 801109A4): he rolls on the ground, his own motion looped, straight from his place to
-// the other Mr. I's, 2.5 a frame, as the camera moves on as fast from the player to the other side and back onto them.
+// the other Mr. I's, 2.5 a frame, as the camera moves on as fast from the player to the other side and back onto them,
+// the players' panels hidden meanwhile (MP2's 80061518 to 80061584).
 // Every player standing on his way runs ahead of him (MP2's motion 1) once he comes within 31 of their space (5 more
 // for each player before them), on along the rest of his way as fast, to the landing space, each at their own place
 // there; any already on the landing space are put in their places at once.
@@ -10189,6 +10193,9 @@ static void hl_mri_roll(s32 n, s16 space) {
     Vec* far = wl_space(hl_mri_at[!n]);
     Vec* end = wl_space(hl_mri_stand[!n]);
     s32 focus_back = 0;
+    s32 frames = 0;
+    s32 mri_frames = -1; // when he was there, and the camera back
+    s32 focus_frames = -1;
     s32 done;
     s32 i;
     s32 p;
@@ -10221,6 +10228,7 @@ static void hl_mri_roll(s32 n, s16 space) {
     HuVecCopy3F(&focus, &GwPlayer[cur].player_obj->coords);
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(&focus);
+    MBStatusHideAll();
     guest_sound(0x3E1);
     if (hl_mri != NULL) {
         hl_mri_own();
@@ -10229,6 +10237,8 @@ static void hl_mri_roll(s32 n, s16 space) {
         done = 1;
         if (hl_mri != NULL && hl_step(&hl_mri->coords, end, HL_MRI_SPEED) < 0.0f) {
             done = 0;
+        } else if (mri_frames < 0) {
+            mri_frames = frames;
         }
         if (!focus_back) {
             if (hl_step(&focus, far, HL_MRI_SPEED) < 0.0f || !done) {
@@ -10239,6 +10249,8 @@ static void hl_mri_roll(s32 n, s16 space) {
         }
         if (focus_back && hl_step(&focus, &GwPlayer[cur].player_obj->coords, HL_MRI_SPEED) < 0.0f) {
             done = 0;
+        } else if (focus_back && focus_frames < 0) {
+            focus_frames = frames;
         }
         for (i = 0; i < riders; i++) {
             Object* o = GwPlayer[rider[i]].player_obj;
@@ -10291,11 +10303,15 @@ static void hl_mri_roll(s32 n, s16 space) {
             }
         }
         HuPrcVSleep();
+        frames++;
     } while (!done);
+    MBStatusShowAll();
+    combined_board_trace(105, mri_frames, focus_frames, frames);
 }
 
 // Mr. I (passed, MP2's 801114F0 and 8011150C): for 10 coins (5 at night) he rolls across the board to the other side,
 // the player running ahead of him (hl_mri_roll), and the walk goes on there. A computer's answer is MP2's (hl_mri_cpu).
+// The camera comes closer for it (1.6) and goes back (1.3) at its end, as MP2's.
 static void HlMrI(void) {
     s32 cur = GwSystem.current_player_index;
     Object* me = GwPlayer[cur].player_obj;
@@ -10311,6 +10327,8 @@ static void HlMrI(void) {
     }
     combined_board_trace(64, space, GwPlayer[cur].coin, fee);
     dk_turn_to(hl_mri_stand[n]);
+    HuPrcChildLink(HuPrcCurrentGet(), MBCameraZoomMotStart(1.6f));
+    HuPrcChildWait();
     if (hl_mri != NULL) {
         HuVecCopy3F(&hl_mri->coords, wl_space(hl_mri_stand[n]));
         MBVecDirGet(&me->coords, &hl_mri->coords, &hl_mri->rot);
@@ -10335,6 +10353,8 @@ static void HlMrI(void) {
         hl_mri_go();
         dk_turn_back();
     }
+    HuPrcChildLink(HuPrcCurrentGet(), MBCameraZoomMotStart(1.3f));
+    HuPrcChildWait();
 }
 
 // A computer's yes to the Mystery Mansion's lamp or the graveyard's dance, by MP2's one table for both (80114620,
@@ -12115,6 +12135,51 @@ static void bl_wipe(s32 out, s32 frames) {
     guest_wipe(BL_WIPE_PIC, out, frames);
 }
 
+// The parade's opening, MP2's (8011056C to 80110870): the camera on space 0x73 as Bowser's face opens, its fanfare
+// (0x40F), the players' panels hidden till the parade is over (MP3's MBStatusHideAll; MP2 plays the parade with none),
+// and its title before Baby Bowser's word: MP2's 8010F56C, its picture (0xA0220) at the screen's middle, and five
+// fireworks 5 frames apart (8010F400), each its model (0x9C to 0x9E) over the castle with its bang (0x409) for 30 frames,
+// the title gone 20 frames after the last.
+#define BL_PARADE_VIEW 0x73
+#define BL_TITLE 0xA0220
+static const u8 bl_firework_model[5] = { 0x9C, 0x9D, 0x9E, 0x9C, 0x9D };
+static const s16 bl_firework_at[5][3] = { { -50, 200, -40 }, { 0, 200, -20 }, { 50, 200, 0 }, { -30, 200, -10 },
+                                          { 30, 200, -30 } };
+static const u8 bl_firework_size[5] = { 20, 10, 20, 15, 10 };
+
+static void bl_firework(void) {
+    s32 k = (s32)HuPrcCurrentGet()->user_data;
+    Object* o;
+
+    guest_sound(0x409);
+    if ((o = guest_model(bl_firework_model[k])) != NULL) {
+        o->coords.x = bl_firework_at[k][0];
+        o->coords.y = bl_firework_at[k][1];
+        o->coords.z = bl_firework_at[k][2];
+        ml_size(o, bl_firework_size[k]);
+        HuPrcSleep(30);
+        MBModelKill(o);
+    }
+    omDelPrcObj(NULL);
+}
+
+static void bl_title(void) {
+    GuestSprite title;
+    s32 k;
+
+    if (guest_sprite_make(&title, BL_TITLE, 0x10)) {
+        func_80054904_main(title.group, 0, 160, 120);
+    }
+    for (k = 0; k < 5; k++) {
+        Process* fw = omAddPrcObj(bl_firework, 0x3000, 0, 0);
+
+        fw->user_data = (void*)k;
+        HuPrcSleep(5);
+    }
+    HuPrcSleep(20);
+    guest_sprite_kill(&title);
+}
+
 // Bowser's Parade (the round's start, MP2's 8011056C): every fifth round, its floats run their route, and every player
 // standing on it rides along, a coin owed for each space it carries them over (one more for the ride), and set down at
 // its end. With nobody on its way it is called off. The next is in five rounds, none after the last turn.
@@ -12147,6 +12212,9 @@ static void bl_parade(void) {
     }
     combined_board_trace(95, route, (on[0] & 0xFF) | (on[1] & 0xFF) << 8 | (on[2] & 0xFF) << 16 | (on[3] & 0xFF) << 24,
                          BL_SIGNS | last << 8);
+    guest_sound(0x40F);
+    MBStatusHideAll();
+    bl_title();
     if (rider_count == 0) {
         wl_say(BL_OFFICE_SPEAKER, last ? 0x507 : 0x506);
         return;
@@ -12296,9 +12364,14 @@ static void bl_round_start(void) {
     // MP2's: a cut to black and Bowser's face opening on the parade, and Bowser's face closing and a cut back after it.
     bl_wipe(1, 1);
     func_800F27D0_shared_board();
+    MBCameraFocusModeSet(2);
+    MBCameraFocusStaticPosSet(wl_space(BL_PARADE_VIEW));
+    MBCameraPos3DSet(wl_space(BL_PARADE_VIEW));
+    HuPrcSleep(2);
     bl_wipe(0, 16);
     bl_parade();
     bl_wipe(1, 16);
+    MBStatusShowAll();
     func_800F2834_shared_board();
     if (cur >= 0 && cur < 4) {
         wl_camera_back();
