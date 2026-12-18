@@ -9517,9 +9517,38 @@ static void ml_beam_ride(Object* me, s32 up) {
     HuVecCopy3F(&me->scale, &size);
 }
 
-// A relic (passed, MP2's 8010F910): for 10 coins, the UFO (0x89) flies in, its beam takes the player up, and it carries
-// them to the other relic (one time in six, its navigation fails and sets them down at the board's far corner), the
-// walk going on from there. A computer goes as MP2's does (its 8010F6B0's 801116DC and 801116F4): with the Star at
+void MBStatusHideAll(void); // the players' panels hidden, and shown again
+void MBStatusShowAll(void);
+
+// The player walked straight to a place at MP2's walk (2 a frame: its 80056FD4 at 2.0), facing it.
+static void ml_walk(Object* me, Vec* to) {
+    MBPlayerMotionSet(-1, 1, 2);
+    sl_walk(me, to, (s32)(HuVecDistance(to, &me->coords) / 2.0f) + 1);
+    MBPlayerMotionSet(-1, 0, 2);
+}
+
+// The camera eased from one place to another, held there (no fade: MP2's UFO ride has none).
+static void ml_pan(Vec* from, Vec* to, s32 frames) {
+    Vec at;
+    s32 k;
+
+    MBCameraFocusModeSet(2);
+    for (k = 1; k <= frames; k++) {
+        f32 t = (f32)k / frames;
+
+        t = t * t * (3.0f - 2.0f * t);
+        at.x = from->x + (to->x - from->x) * t;
+        at.y = from->y + (to->y - from->y) * t;
+        at.z = from->z + (to->z - from->z) * t;
+        MBCameraFocusStaticPosSet(&at);
+        HuPrcVSleep();
+    }
+}
+
+// A relic (passed, MP2's 8010F910): for 10 coins, the player walks up onto its top, the UFO (0x89) flies in, its beam
+// takes them up, and it carries them (the panels hidden, at MP2's 2 a frame) to the other relic's top (one time in six,
+// its navigation fails and sets them down at the board's far corner), where they walk down to its space and go on
+// from there; no fade, as MP2's has none. A computer goes as MP2's does (its 8010F6B0's 801116DC and 801116F4): with the Star at
 // places 2 to 5 from the first relic, 0, 1 or 6 from the second, 8 times in 10 (an easy one 5), else never.
 static void MlUfo(void) {
     s32 cur = GwSystem.current_player_index;
@@ -9552,6 +9581,10 @@ static void MlUfo(void) {
         ret = pl_ask(-1, 0x6CE, ML_UFO_FEE, star_at(r ? 0x43 : 0x3C) ? mp2_cpu(0, 80, 50) : 1);
     }
     if (ret == 0 && ml_ufo != NULL && ml_beam != NULL) {
+        // Up onto the relic's top first, as MP2's player walks (8010FA88 to 8010FB3C).
+        HuPrcSleep(10);
+        ml_walk(me, wl_space(ml_relic_pad[r]));
+        HuPrcSleep(5);
         MBCoinChangeCreate(cur, -ML_UFO_FEE);
         MBCoinTakeCreate(cur, -ML_UFO_FEE);
         HuPrcSleep(30);
@@ -9579,13 +9612,17 @@ static void MlUfo(void) {
         combined_board_trace(60, space, to, fail);
         if (space_place(to, &link, &at_link)) {
             // Away to the other relic's pad (or the far corner), the camera after it.
+            // MP2 hides the panels for the flight (its 80061518 and 80061584).
             Vec* land = wl_space(fail ? ML_FAR_CORNER : ml_relic_pad[r ^ 1]);
-            s32 frames = (s32)(HuVecDistance(land, &ml_ufo->coords) / 6.0f);
+            s32 frames = (s32)(HuVecDistance(land, &ml_ufo->coords) / 2.0f) + 1;
 
+            MBStatusHideAll();
             MBCameraFocusModeSet(4);
             MBCameraFocusVecSet(&ml_ufo->coords);
             MBCameraPos3DSet(&ml_ufo->coords);
-            sl_walk(ml_ufo, land, frames < 45 ? 45 : frames > 150 ? 150 : frames);
+            sl_walk(ml_ufo, land, frames);
+            MBStatusShowAll();
+            combined_board_trace(60, to, frames, fail);
             // There, the camera on the pad, where the beam sets the player down.
             MBCameraFocusModeSet(2);
             MBCameraFocusStaticPosSet(land);
@@ -9607,19 +9644,21 @@ static void MlUfo(void) {
             sl_walk(ml_ufo, &away, 15);
             MBModelDispOff(ml_ufo);
             if (!fail) {
-                sl_walk(me, wl_space(to), 15);
+                // Down off the relic to its space, as MP2's (80110194 to 80110260).
+                face_to(me, wl_space(to));
+                HuPrcSleep(5);
+                ml_walk(me, wl_space(to));
             }
             MBMoveMasuSet(cur, link, at_link);
             MBPlayerPosFixSet(cur, 0);
+            ml_pan(&at, &me->coords, 15);
         } else {
             wl_player_shown(cur, 1);
             MBModelDispOff(ml_ufo);
         }
     }
     func_800DB884_shared_board(cur);
-    wl_fade_out();
-    wl_camera_back();
-    wl_fade_in();
+    MBCameraFocusModeSet(1);
     proc = HuPrcCurrentGet();
     HuPrcChildLink(proc, MBCameraZoomMotStart(1.3f));
     HuPrcChildWait();
@@ -10153,9 +10192,6 @@ static void hl_mri_go(void) {
     }
     MBModelDispOff(hl_mri);
 }
-
-void MBStatusHideAll(void); // the players' panels hidden, and shown again
-void MBStatusShowAll(void);
 
 // A point's step toward another, at most some distance; the distance left over once there, else -1.
 static f32 hl_step(Vec* at, Vec* to, f32 step) {
