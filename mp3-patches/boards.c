@@ -12203,9 +12203,14 @@ static void bl_title(void) {
     GuestSprite title;
     s32 k;
 
-    if (guest_sprite_make(&title, BL_TITLE, 0x10)) {
+    // As MP2's: a group of priority 5, the sprite's 0x10, and drawn as a screen picture (MP2's attribute 0x5000; MP3's
+    // 0x1000, as its other board pictures here, where MP2's 0x4000 has no match).
+    if (guest_sprite_make(&title, BL_TITLE, 5)) {
+        HuSprPriSet(title.group, 0, 0x10);
+        HuSprAttrSet(title.group, 0, 0x1000);
         func_80054904_main(title.group, 0, 160, 120);
     }
+    combined_board_trace(106, title.group, title.sprite, 0);
     for (k = 0; k < 5; k++) {
         Process* fw = omAddPrcObj(bl_firework, 0x3000, 0, 0);
 
