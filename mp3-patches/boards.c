@@ -8475,10 +8475,13 @@ static s16 sl_count_anim = -1;
 static Vec sl_beam_from; // where the beam fires from: the station's gun, by space 112 (MP2's 801130D0)
 
 // The countdown's number on its model, the passes left to fire: MP2's 801069D8, its texture's frame (MP3's
-// func_80032FF8_main, as Woody Woods' count, w06's func_801088B4).
+// func_80032FF8_main, as Woody Woods' count, w06's func_801088B4). The passes as stored, not SL_PASSES: at the fifth,
+// as the beam fires, MP2 shows its red 0, which SL_PASSES (% 5) turned into the green 5 it starts again at.
 static void sl_count_show(void) {
     if (sl_count != NULL && sl_count_anim != -1) {
-        func_80032FF8_main(sl_count_anim, (u8)(5 - SL_PASSES));
+        u8 passes = (u8)GwSystem.boardData.bytes[14];
+
+        func_80032FF8_main(sl_count_anim, (u8)(5 - (passes > 5 ? 5 : passes)));
         func_8001C448_main(sl_count->omObj1->model[0]);
     }
 }
