@@ -13032,6 +13032,8 @@ RECOMP_PATCH void MB1_SaveInit(void) {
 //  - two of them, the player's choice, as at a fork (guest_choose_way): asked on going on, so where a walk ends on one
 //    the first is kept;
 //  - none (a start), on along the way forward, as MP3's start does, the walk turning back past it.
+// Where the walk ends, its back is set to the space's way forward, which MP3's end of a reversed walk swaps into the
+// next turn's way on (else, ended just past a start it turned at, the next turn walked back to it).
 // A space's forward way events (a join's, a fork's, a gate's, a board's own fork's) stand aside while a player walks
 // backward (guest_reverse_skip). Traced as 107: the space, the event (1 arriving, 8 going on) times 16 plus the spaces
 // found before it (0 none: the way forward), the next space.
@@ -13254,6 +13256,13 @@ void guest_reverse_walk(s16 space, s16 activation) {
         MBMoveNextMasuSet(-1, p->blink, p->bidx);
     } else {
         MBMoveNextMasuSet(-1, p->clink, p->cidx);
+    }
+    // The walk ends here (its last count spent, after the space's own events): the way back left as the walk's back,
+    // which MP3's end of a reversed walk swaps with the next, so the next turn's walk goes on forward, not back
+    // where this one came from (the start, where it turned).
+    if (activation == 1 && mbWalkNum == 0 && guest_ways_on(p->clink, p->cidx, ways) > 0) {
+        p->blink = ways[0].link;
+        p->bidx = ways[0].idx;
     }
     combined_board_trace(107, space, activation * 16 + n, MBMasuLinkMasuIdGet(p->nlink, p->nidx));
 }

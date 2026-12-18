@@ -298,7 +298,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   space, but not the space just left, nor a path nothing comes into (a party's start, only ever left), nor from its
   end a path a player pays or uses a key to enter (a gate's open way, a Thwomp's guarded one: `guest_paid_way`). Two
   are the player's choice, asked as a fork's are (`guest_choose_way`) as they go on; none, at a start, turns the walk
-  onto the way forward, as MP3's start does: from Pirate Land's start (114) the ship's 113, then 0, 83, 82. The forward
+  onto the way forward, as MP3's start does: from Pirate Land's start (114) the ship's 113, then 0, 83, 82. Where the walk ends, the space's way forward is left as its back, which MP3's end of a reversed walk swaps into the next turn's way on: a walk ended on 0 just past the start goes on to 11, not back to the ship. The forward
   joins', forks' and gates' events stand aside while a player walks backward (`guest_reverse_skip`). Only Pirate Land's
   own forks (its Thwomps') are known so far; another board's own forks' paths read as nothing coming into them, so a
   reversed walk turns forward there. Traced (107).
