@@ -287,6 +287,21 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   their Koopa): a player in the Bowser Suit is given it (0x426), or 20 coins while it is empty (0x427). Traced (103:
   his place, the roll or -1, then 0 nothing, 1 gave, 2 took, 3 the Bowser Suit's).
 - **Gates.** `GuestGate` opens with a Skeleton Key.
+- **A reversed walk** (a Reverse Mushroom's: `guest_reverse_walk`, from `MBMasuEventCall`). MP3 walks a reversed
+  player back along a path by its places on it, and leaves turning where a path begins to Chilly Waters' own reverse
+  events at its joins and forks; its start sends a player on to the space past it either way. A guest's paths have only
+  their forward events, so a reversed walk went on past a path's first space into what lies before its list (from
+  Pirate Land's start, across the board and into the sea) and kept that place as the next turn's way on. Now each step's
+  next space, set as the player goes on from a space (event 8) and as they arrive (1), is one a forward walk comes to
+  this space from: on the walk's first step the one they came from, as MP3's; then the place before on the path, or
+  each path's last space whose way on (its MERGE, GATE or SPLIT, or a board's own fork, `guest_fork_ways`) is this
+  space, but not the space just left, nor a path nothing comes into (a party's start, only ever left), nor from its
+  end a path a player pays or uses a key to enter (a gate's open way, a Thwomp's guarded one: `guest_paid_way`). Two
+  are the player's choice, asked as a fork's are (`guest_choose_way`) as they go on; none, at a start, turns the walk
+  onto the way forward, as MP3's start does: from Pirate Land's start (114) the ship's 113, then 0, 83, 82. Where the walk ends, the space's way forward is left as its back, which MP3's end of a reversed walk swaps into the next turn's way on: a walk ended on 0 just past the start goes on to 11, not back to the ship. The forward
+  joins', forks' and gates' events stand aside while a player walks backward (`guest_reverse_skip`). Only Pirate Land's
+  own forks (its Thwomps') are known so far; another board's own forks' paths read as nothing coming into them, so a
+  reversed walk turns forward there. Traced (107).
 - **Items a board can't use** are left out of its prizes (`mp3-patches/items.c`, from the mask
   `combined_item_mask` gives): the Koopa Kard where it has no bank, the Cellular Shopper where it has no shop, the
   Skeleton Key where it has no gate a key opens, the Lamps where its Star doesn't move, and the Bowser Bomb off MP2's
@@ -1082,7 +1097,7 @@ the last space, the player; 95 the parade: its route (0 to 4), each player's pla
 the signs' byte plus 256 on the last turn (a round's start without it: -1, the rounds left, the turn); 96 a rider set
 down: the player, the coins paid, the space); on every MP1 board 97 its setup's figures: Koopa made, Bowser made, the
 Boos made; on Luigi's Engine Room 98 its warp pipes made; on an MP2 board 100 a portrait made 8-bit (Portraits, above): its
-pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all; 106 the parade's title (`bl_title`): its sprite group and sprite (-1, none: its picture not found), and 0. |
+pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all; 106 the parade's title (`bl_title`): its sprite group and sprite (-1, none: its picture not found), and 0; 107 a reversed walk's next space (A reversed walk, above): the space, the event (1 arriving, 8 going on) times 16 plus the spaces found before it (0 none: the way forward), the next space. |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the

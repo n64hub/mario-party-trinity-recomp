@@ -1191,6 +1191,10 @@ void mp1_event_block_land(s16 space);
 void mp1_block_after(void);
 // boards.c's: a guest board's own at the round's start, before the board's own events then.
 void combined_round_start(void);
+// boards.c's: a reversed walk on a guest board, its next space set after a space's events, which stand aside where
+// they are a forward way's.
+void guest_reverse_walk(s16 space, s16 activation);
+s32 guest_reverse_skip(s16 space, s16 activation, void (*fn)(void));
 RECOMP_PATCH s32 MBMasuEventCall(s16 arg0, s16 arg1) {
     event_list_entry *entry;
     Process *proc;
@@ -1226,7 +1230,7 @@ RECOMP_PATCH s32 MBMasuEventCall(s16 arg0, s16 arg1) {
 
     if (entry != NULL) {
         while (entry->activation_type != 0) {
-            if (entry->activation_type == arg1) {
+            if (entry->activation_type == arg1 && !(arg0 >= 0 && guest_reverse_skip(arg0, arg1, entry->event_fn))) {
                 D_80105288_shared_board = 0;
                 switch (entry->execution_type) {
                     case 1:
@@ -1248,6 +1252,9 @@ RECOMP_PATCH s32 MBMasuEventCall(s16 arg0, s16 arg1) {
     }
     if (arg1 == 9) {
         mp1_block_after();
+    }
+    if (arg0 >= 0) {
+        guest_reverse_walk(arg0, arg1);
     }
 
     MBMasuCurSet(prevSpace);

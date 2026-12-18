@@ -1721,9 +1721,10 @@ static DecisionTreeNonLeafNode* fork_trees[4];
 static s16 fork_masu[4][3];
 static BranchLink fork_links[4][2];
 
-// The current player's choice of two paths (each from a space of it: its index), as MP3's forks ask it; returns the
-// path taken, which is the player's next too.
-static s32 guest_choose_at(s16 left, s16 left_at, s16 right, s16 right_at) {
+// The current player's choice of two paths (each from a space of it: its index), as MP3's forks ask it, walking on
+// backward after it when rev is 1 (a reversed walk's, guest_reverse_walk); returns the path taken, which is the
+// player's next too.
+static s32 guest_choose_way(s16 left, s16 left_at, s16 right, s16 right_at, s32 rev) {
     s32 row;
     s32 chances = fork_pick >= 0 ? CERTAIN : CHANCES;
 
@@ -1744,14 +1745,18 @@ static s32 guest_choose_at(s16 left, s16 left_at, s16 right, s16 right_at) {
         fork_masu[row][2] = -1;
         fork_links[row][0].link = left;
         fork_links[row][0].idx = left_at;
-        fork_links[row][0].rev = 0;
+        fork_links[row][0].rev = rev;
         fork_links[row][1].link = right;
         fork_links[row][1].idx = right_at;
-        fork_links[row][1].rev = 0;
+        fork_links[row][1].rev = rev;
         fork_trees[row] = fork_tree;
     }
     MB1Ev_BranchMain(fork_masu, fork_links, fork_trees);
     return GwPlayer[GwSystem.current_player_index].nlink;
+}
+
+static s32 guest_choose_at(s16 left, s16 left_at, s16 right, s16 right_at) {
+    return guest_choose_way(left, left_at, right, right_at, 0);
 }
 
 // The same, each path from its first space.
@@ -13008,6 +13013,271 @@ RECOMP_PATCH void MB1_SaveInit(void) {
     }
     MP1_EVENT_SPACE = 0;
     omOvlReturnEx(1);
+}
+
+// ---- A reversed walk (a Reverse Mushroom's) on a guest board.
+// MP3 walks a reversed player back along a path by its places on it, each step's next place one before, and leaves
+// turning where a path begins to the board's own events: Chilly Waters has a reverse event at each of its joins and
+// forks (MB1Ev_Branch1Rev and the rest), and its start's sends a player on to the space past it either way. A guest's
+// paths have their forward events alone (MERGE, SPLIT, GATE and the board's own), so a reversed walk went on past a
+// path's first space into what lies before its list, not spaces (from Pirate Land's start, across the board and into
+// the sea), and kept that place as the way on for the next turn's walk. Here a reversed walk's next space is always
+// one a forward walk comes to this one from, set before each step (MBMasuEventCall's 8, after the space's own events)
+// and on each arrival (its 1, so that a walk ending here leaves a real one, which MP3 keeps as the way back):
+//  - on the walk's first step, the space the player came here from, as MP3's (it sets that before the walk);
+//  - else, of the spaces a forward walk comes here from, those but the one just left: the place before on the path,
+//    and each path's last space whose way on (its MERGE, GATE or SPLIT, a board's own fork: guest_fork_ways) is this
+//    one. Not a path nothing comes into (a party's start, which as MP3's is only left), nor from its end a path a player
+//    pays or uses a key to enter (a gate's open way, a Thwomp's: guest_paid_way);
+//  - two of them, the player's choice, as at a fork (guest_choose_way): asked on going on, so where a walk ends on one
+//    the first is kept;
+//  - none (a start), on along the way forward, as MP3's start does, the walk turning back past it.
+// Where the walk ends, its back is set to the space's way forward, which MP3's end of a reversed walk swaps into the
+// next turn's way on (else, ended just past a start it turned at, the next turn walked back to it).
+// A space's forward way events (a join's, a fork's, a gate's, a board's own fork's) stand aside while a player walks
+// backward (guest_reverse_skip). Traced as 107: the space, the event (1 arriving, 8 going on) times 16 plus the spaces
+// found before it (0 none: the way forward), the next space.
+typedef struct {
+    s8 link;
+    s8 idx;
+} GuestPlace;
+
+#define REV_WAYS 6
+static s32 rev_first;            // a reversed walk's first step is next (MBMasuEventCall's 9, just before the walk)
+static GuestPlace rev_choice[2]; // the two ways asked at a fork walked backward (GuestReverseFork)
+
+static s32 place_valid(s32 link, s32 idx) {
+    return link >= 0 && link < D_80105212_shared_board && idx >= 0 && idx < D_80105218_shared_board[link].chainIndicies;
+}
+
+// The paths a board's own fork sends a player on from its space, by the board's tables: Pirate Land's Thwomps', the
+// way round and the way the Thwomp guards. Not yet any other board's (each its own events' forks), which a reversed
+// walk takes as paths nothing comes into.
+static s32 guest_fork_ways(s16 space, s16* out) {
+    s32 t;
+
+    if (guest_read == PIRATE_LAND) {
+        for (t = 0; t < 2; t++) {
+            if (pl_thwomp_fork[t] == space) {
+                out[0] = pl_thwomp_paths[t][0];
+                out[1] = pl_thwomp_paths[t][1];
+                return 2;
+            }
+        }
+    }
+    return 0;
+}
+
+// Whether a path is one a player pays or uses a key to enter: a gate's open way, a Pirate Land Thwomp's.
+static s32 guest_paid_way(s32 link) {
+    s32 i;
+
+    for (i = 0; i < guest.events; i++) {
+        if (guest.event[i].kind == GATE && guest.event[i].b == link) {
+            return 1;
+        }
+    }
+    if (guest_read == PIRATE_LAND) {
+        for (i = 0; i < 2; i++) {
+            if (pl_thwomp_paths[i][1] == link) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+// Where a forward walk goes on from a place: the next on its path, else from the path's last space where its events
+// send a player (a join's place, a gate's or a fork's two paths, a board's own fork's), else a board's own way
+// (next_spaces': Magma Mountain's, Eternal Star's), found on the paths.
+static s32 guest_ways_on(s32 link, s32 idx, GuestPlace* out) {
+    LinkData* l = &D_80105218_shared_board[link];
+    s16 space = l->spaces[idx];
+    GuestEvent* e;
+    s16 ids[2];
+    s32 at_link;
+    s32 at;
+    s32 n;
+    s32 i;
+    s32 k;
+
+    if (idx + 1 < l->chainIndicies) {
+        out[0].link = link;
+        out[0].idx = idx + 1;
+        return 1;
+    }
+    if ((e = guest_event(space, MERGE)) != NULL) {
+        out[0].link = e->a;
+        out[0].idx = e->b;
+        return 1;
+    }
+    if ((e = guest_event(space, GATE)) != NULL || (e = guest_event(space, SPLIT)) != NULL) {
+        out[0].link = e->a;
+        out[0].idx = 0;
+        out[1].link = e->b;
+        out[1].idx = 0;
+        return 2;
+    }
+    if ((n = guest_fork_ways(space, ids)) > 0) {
+        for (i = 0; i < n; i++) {
+            out[i].link = ids[i];
+            out[i].idx = 0;
+        }
+        return n;
+    }
+    n = next_spaces(space, ids);
+    for (i = 0, k = 0; i < n; i++) {
+        if (space_place(ids[i], &at_link, &at)) {
+            out[k].link = at_link;
+            out[k].idx = at;
+            k++;
+        }
+    }
+    return k;
+}
+
+// Whether any path's end leads on to a path's first space.
+static s32 guest_path_entered(s32 link) {
+    s16 first = MBMasuLinkMasuIdGet(link, 0);
+    GuestPlace on[2];
+    s32 l;
+    s32 n;
+
+    for (l = 0; l < D_80105212_shared_board; l++) {
+        n = guest_ways_on(l, D_80105218_shared_board[l].chainIndicies - 1, on);
+        while (n-- > 0) {
+            if (place_valid(on[n].link, on[n].idx) && MBMasuLinkMasuIdGet(on[n].link, on[n].idx) == first) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+// The places a forward walk comes to a place from, but the space back (-1 none), as the head says.
+static s32 guest_ways_back(s32 link, s32 idx, s16 back, GuestPlace* out) {
+    s16 space = MBMasuLinkMasuIdGet(link, idx);
+    GuestPlace on[2];
+    LinkData* l;
+    s32 n = 0;
+    s32 m;
+    s32 L;
+    s32 i;
+
+    for (L = 0; L < D_80105212_shared_board && n < REV_WAYS; L++) {
+        l = &D_80105218_shared_board[L];
+        if (!guest_path_entered(L)) {
+            continue;
+        }
+        for (i = 0; i < l->chainIndicies && n < REV_WAYS; i++) {
+            if (l->spaces[i] == back) {
+                continue;
+            }
+            if (i + 1 < l->chainIndicies) {
+                if (l->spaces[i + 1] != space) {
+                    continue;
+                }
+            } else {
+                if (guest_paid_way(L)) {
+                    continue;
+                }
+                m = guest_ways_on(L, i, on);
+                while (m-- > 0) {
+                    if (place_valid(on[m].link, on[m].idx) && MBMasuLinkMasuIdGet(on[m].link, on[m].idx) == space) {
+                        break;
+                    }
+                }
+                if (m < 0) {
+                    continue;
+                }
+            }
+            out[n].link = L;
+            out[n].idx = i;
+            n++;
+        }
+    }
+    return n;
+}
+
+static void GuestReverseFork(void) {
+    guest_choose_way(rev_choice[0].link, rev_choice[0].idx, rev_choice[1].link, rev_choice[1].idx, 1);
+    omDelPrcObj(NULL);
+}
+
+// MBMasuEventCall's (mp3-patches/bowser_bomb.c's), after a space's own events: a reversed walk's next space, as the
+// head says.
+void guest_reverse_walk(s16 space, s16 activation) {
+    s32 cur = GwSystem.current_player_index;
+    GuestPlace ways[REV_WAYS];
+    GW_PLAYER* p;
+    Process* proc;
+    s16 back;
+    s16 next;
+    s32 n;
+    s32 i;
+
+    if (cur >= 4 || space < 0 || guest_board() == NULL || !(GwPlayer[cur].rev & 1)) {
+        return;
+    }
+    p = &GwPlayer[cur];
+    if (activation == 9) {
+        rev_first = 1;
+        return;
+    }
+    if ((activation != 1 && activation != 8) || !place_valid(p->clink, p->cidx)) {
+        return;
+    }
+    if (activation == 8 && rev_first) {
+        rev_first = 0;
+        if (place_valid(p->nlink, p->nidx)) {
+            next = MBMasuLinkMasuIdGet(p->nlink, p->nidx);
+            n = guest_ways_back(p->clink, p->cidx, -1, ways);
+            for (i = 0; i < n; i++) {
+                if (MBMasuLinkMasuIdGet(ways[i].link, ways[i].idx) == next) {
+                    combined_board_trace(107, space, activation * 16 + n, next);
+                    return;
+                }
+            }
+        }
+    }
+    back = place_valid(p->blink, p->bidx) ? MBMasuLinkMasuIdGet(p->blink, p->bidx) : -1;
+    n = guest_ways_back(p->clink, p->cidx, back, ways);
+    if (n >= 2 && activation == 8) {
+        rev_choice[0] = ways[0];
+        rev_choice[1] = ways[1];
+        proc = HuPrcCurrentGet();
+        HuPrcChildLink(proc, omAddPrcObj(GuestReverseFork, 0x4800, 0, 0));
+        HuPrcChildWait();
+    } else if (n > 0) {
+        MBMoveNextMasuSet(-1, ways[0].link, ways[0].idx);
+    } else if (guest_ways_on(p->clink, p->cidx, ways) > 0) {
+        MBMoveNextMasuSet(-1, ways[0].link, ways[0].idx);
+    } else if (back >= 0) {
+        MBMoveNextMasuSet(-1, p->blink, p->bidx);
+    } else {
+        MBMoveNextMasuSet(-1, p->clink, p->cidx);
+    }
+    // The walk ends here (its last count spent, after the space's own events): the way back left as the walk's back,
+    // which MP3's end of a reversed walk swaps with the next, so the next turn's walk goes on forward, not back
+    // where this one came from (the start, where it turned).
+    if (activation == 1 && mbWalkNum == 0 && guest_ways_on(p->clink, p->cidx, ways) > 0) {
+        p->blink = ways[0].link;
+        p->bidx = ways[0].idx;
+    }
+    combined_board_trace(107, space, activation * 16 + n, MBMasuLinkMasuIdGet(p->nlink, p->nidx));
+}
+
+// MBMasuEventCall's, before each of a space's events: whether it stands aside, a forward way's while a player walks
+// backward on a guest board (the head above).
+s32 guest_reverse_skip(s16 space, s16 activation, void (*fn)(void)) {
+    s32 cur = GwSystem.current_player_index;
+    s16 paths[2];
+
+    if ((activation != 1 && activation != 8) || cur >= 4 || space < 0 || !(GwPlayer[cur].rev & 1) ||
+        guest_board() == NULL) {
+        return 0;
+    }
+    return fn == GuestMerge || fn == GuestFork || fn == GuestGate || guest_fork_ways(space, paths) > 0;
 }
 
 static void item_hooks_set(void) {
