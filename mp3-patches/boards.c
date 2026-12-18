@@ -898,6 +898,27 @@ RECOMP_PATCH void MBBackLoad(s32 arg0) {
     baby_bowser_mark(guest_board() != NULL && arg0 == HOST_MAP_BG);
 }
 
+// MP2's background loader (its 80050B20, at 80050C58): a background whose eye, once five times its file's, stands 5000
+// or higher has its eye and its board model scale (MBBackMdlScaleGet) a 1.2th smaller, which MP3's (MBBackCreate) never
+// does. MP2's spaces (its 8005485C), players and models are placed and drawn at that scale, while its speeds stay in
+// world units (the UFO's 2 a frame), so without it every move on such a board took 1.2 times as long: Mystery Land's
+// UFO flight 204 frames against MP2's 170. MBBackCreate calls this between the five times and setting the camera by
+// the eye; so does MP3's own code later, when the eye is no longer its file's five times, and then nothing is done.
+extern s32 D_80104070_shared_board;
+static s32 guest_mp2_board(void);
+
+RECOMP_PATCH void func_800E6FBC_shared_board(void) {
+    BackHeader* back = (BackHeader*)D_80101248_shared_board;
+
+    D_80104070_shared_board = 3;
+    if (guest_mp2_board() && back != NULL && back->eye.y == D_80103450_shared_board.y * 5.0f && back->eye.y >= 5000.0f) {
+        back->eye.x /= 1.2f;
+        back->eye.y /= 1.2f;
+        back->eye.z /= 1.2f;
+        back->scale /= 1.2f;
+    }
+}
+
 // FA250.c's: the backgrounds' table, but for the host's board background and Board view picture, the guest's while it
 // plays (guest_backs_set).
 RECOMP_PATCH void func_800E6630_shared_board(u32 arg0) {
