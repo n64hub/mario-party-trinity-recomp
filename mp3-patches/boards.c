@@ -9228,8 +9228,34 @@ static void ml_width(Object* o, f32 size, f32 share) {
 
 // A zone's warp (landing on one of its ? spaces, MP2's 8010E738): in MP2's sparkles, the lander thins to a line over
 // 15 frames and is gone; MP2's wipe (its type 6, a square closing on the middle, 16 frames) closes on them, opens on
-// the zone's place, and there they widen back in from a line in the sparkles, where the turn ends.
+// the zone's place, and there they widen back in from a line in the sparkles, then are paid for the space they are on.
 #define ML_WARP_WIPE 26 // MP2's wipe type 6 (chance_time.c's MP2_WIPE)
+
+// MP2 pays a landing by the space the player stands on once its event is over, so a warp's lander is paid as on the
+// blue space it set them down on: 3 coins (6 in the last five turns), their panel turned blue, as in the reporter's
+// MP2 clip. MP3's landing (10C230.c) pays by the space landed on, the ? space, so it is done here as MP3 does it for a
+// blue (or red) space.
+void MBPlayerMasuColorSet(s16 playerNo, s16 spaceType);
+void MBStatusColorSet(u32 playerNo, s32 turnStatus);
+static void ml_warp_pay(s32 cur, s16 space) {
+    s32 type = MBMasuGet(space)->space_type;
+    s32 n;
+
+    if (type != 1 && type != 2) {
+        return;
+    }
+    n = (GWBoardFlagCheck(2) != 0) ? 6 : 3;
+    if (type == 2) {
+        n = -n;
+    }
+    MBPlayerMasuColorSet(-1, type);
+    MBStatusColorSet(cur, GwPlayer[cur].color);
+    MBCoinChangeCreate(cur, n);
+    MBCoinTakeCreate(cur, n);
+    HuPrcSleep(30);
+    combined_board_trace(57, space, n, GwPlayer[cur].coin);
+}
+
 static void ml_warp(s32 zone) {
     s32 cur = GwSystem.current_player_index;
     Object* me = GwPlayer[cur].player_obj;
@@ -9278,6 +9304,7 @@ static void ml_warp(s32 zone) {
     ml_sparkles_for(me, 5);
     ml_sparkles_kill();
     combined_board_trace(57, MBMasuCurGet(), link, at);
+    ml_warp_pay(cur, ml_zone_to[zone]);
 }
 
 static s32 ml_zone_of(s16 space) {
