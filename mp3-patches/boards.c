@@ -7589,6 +7589,8 @@ static void magma_spaces(s32 from, s32 to, s32 draw) {
 // rumble's sounds; beside it the camera pans up to the crater, where the screen flashes red twice and the blue spaces
 // turn red (0x800F7B50, 0x800F79D4), and the fireballs rain on the rocks' path (0x800F7D60, 0x800F7C8C).
 void guest_wipe(s32 pic, s32 out, s32 frames);
+void guest_wipe_start(s32 pic, s32 out, s32 frames);
+void guest_wipe_end(void);
 s32 func_8001F1FC_main(void*, s32);
 void func_8002D4B8_main(s16);
 #define MAGMA_WIPE 47           // MP1's fade type 4, its question mark (MRC_WIPE_WHAT)
@@ -9106,8 +9108,84 @@ static void ml_cloud_show(s32 p, s32 up) {
     }
 }
 
-// A zone's warp (landing on one of its ? spaces, MP2's 8010E738): the lander shrinks away, and grows back at the
-// zone's place, where the turn ends.
+// The warp's sparkles, MP2's (its emitter 80049B2C, type 3, on the player): one a frame of its model 0xA00E3, made 10
+// over the player, up to 5 off on each axis at random, where it stays; it grows as the sine of 90/16 degrees a frame
+// and is gone after 16 frames (80049900), so 16 are out at once.
+#define ML_SPARKLE_MODEL 0x000A00E3
+#define ML_SPARKLES 16
+static Object* ml_sparkle[ML_SPARKLES];
+static s8 ml_sparkle_age[ML_SPARKLES];
+
+static f32 ml_jitter(void) {
+    return (rand8() % 200 - 100) * 0.05f;
+}
+
+// The sparkles a frame on, and a new one over o (NULL: none).
+static void ml_sparkles_step(Object* o) {
+    s32 i;
+
+    for (i = 0; i < ML_SPARKLES; i++) {
+        if (ml_sparkle[i] == NULL || ml_sparkle_age[i] < 0) {
+            continue;
+        }
+        if (++ml_sparkle_age[i] >= 16) {
+            MBModelDispOff(ml_sparkle[i]);
+            ml_sparkle_age[i] = -1;
+            continue;
+        }
+        ml_size(ml_sparkle[i], pl_sin(ml_sparkle_age[i] * (90.0f / 16)));
+    }
+    if (o == NULL) {
+        return;
+    }
+    for (i = 0; i < ML_SPARKLES && ml_sparkle[i] != NULL && ml_sparkle_age[i] >= 0; i++) {
+    }
+    if (i == ML_SPARKLES) {
+        return;
+    }
+    if (ml_sparkle[i] == NULL &&
+        (ml_sparkle[i] = MBModelFileCreate(GUEST_DATA | ML_SPARKLE_MODEL, -1, 1.0f, 0.0f, NULL)) == NULL) {
+        return;
+    }
+    ml_sparkle[i]->coords.x = o->coords.x + ml_jitter();
+    ml_sparkle[i]->coords.y = o->coords.y + 10.0f + ml_jitter();
+    ml_sparkle[i]->coords.z = o->coords.z + ml_jitter();
+    ml_size(ml_sparkle[i], 0.0f);
+    MBModelDispOn(ml_sparkle[i]);
+    ml_sparkle_age[i] = 0;
+}
+
+// Some frames of sparkles over o.
+static void ml_sparkles_for(Object* o, s32 frames) {
+    while (frames-- > 0) {
+        ml_sparkles_step(o);
+        HuPrcVSleep();
+    }
+}
+
+// All of them gone at once (MP2's 80049FA0).
+static void ml_sparkles_kill(void) {
+    s32 i;
+
+    for (i = 0; i < ML_SPARKLES; i++) {
+        if (ml_sparkle[i] != NULL) {
+            MBModelKill(ml_sparkle[i]);
+            ml_sparkle[i] = NULL;
+        }
+    }
+}
+
+// The player's width (x and z) at a share of their size, their height whole: MP2's warp thins them to a line.
+static void ml_width(Object* o, f32 size, f32 share) {
+    o->scale.x = size * share;
+    o->scale.y = size;
+    o->scale.z = size * share;
+}
+
+// A zone's warp (landing on one of its ? spaces, MP2's 8010E738): in MP2's sparkles, the lander thins to a line over
+// 15 frames and is gone; MP2's wipe (its type 6, a square closing on the middle, 16 frames) closes on them, opens on
+// the zone's place, and there they widen back in from a line in the sparkles, where the turn ends.
+#define ML_WARP_WIPE 26 // MP2's wipe type 6 (chance_time.c's MP2_WIPE)
 static void ml_warp(s32 zone) {
     s32 cur = GwSystem.current_player_index;
     Object* me = GwPlayer[cur].player_obj;
@@ -9125,25 +9203,36 @@ static void ml_warp(s32 zone) {
     }
     MBPlayerMotionSet(-1, -1, 2);
     guest_sound(0x3EE);
-    HuPrcSleep(10);
-    for (k = 1; k <= 15; k++) {
-        ml_size(me, size * (1.0f - k / 15.0f));
+    ml_sparkles_for(me, 10);
+    for (k = 0; k < 15; k++) {
+        ml_width(me, size, 1.0f - k / 15.0f);
+        ml_sparkles_for(me, 1);
+    }
+    ml_size(me, 0.0f);
+    ml_sparkles_for(me, 1);
+    wl_player_shown(cur, 0);
+    // The sparkles left behind die away as the wipe closes; MP2's new ones are at the zone's place, out of sight.
+    guest_wipe_start(ML_WARP_WIPE, 1, 16);
+    for (k = 0; k <= 16; k++) {
+        ml_sparkles_step(NULL);
         HuPrcVSleep();
     }
-    wl_player_shown(cur, 0);
-    wl_fade_out();
+    guest_wipe_end();
+    ml_sparkles_kill();
     MBMoveMasuSet(cur, link, at);
     MBPlayerPosFixSet(cur, 0);
     wl_camera_back();
-    wl_fade_in();
+    guest_wipe(ML_WARP_WIPE, 0, 16);
     guest_sound(0x3EE);
     wl_player_shown(cur, 1);
+    ml_sparkles_for(me, 10);
     for (k = 1; k <= 15; k++) {
-        ml_size(me, size * k / 15.0f);
-        HuPrcVSleep();
+        ml_width(me, size, k / 15.0f);
+        ml_sparkles_for(me, 1);
     }
     ml_size(me, size);
-    HuPrcSleep(5);
+    ml_sparkles_for(me, 5);
+    ml_sparkles_kill();
     combined_board_trace(57, MBMasuCurGet(), link, at);
 }
 
@@ -9964,19 +10053,214 @@ static s32 hl_mri_cpu(s32 n) {
     return star_at(n == 0 ? 0x30 : 0x43) ? mp2_cpu(0, 100, 70) : mp2_cpu(1, 100, 70);
 }
 
-// Mr. I (passed, MP2's 801114F0 and 8011150C): for 10 coins (5 at night) he flies the player over the board to the
-// other side, where the walk goes on. A computer's answer is MP2's (hl_mri_cpu).
+// Mr. I's coming (MP2's motion 0 for him, its file 0xA022C, once to its end) and his going (it backwards from its end,
+// MP2's 80029E80(m, 1, 4), MP3's func_8001C814_main the same), with MP2's sound for each. The file is read for the
+// event as Magma Mountain's Bowser's is (magma_erupt), its load letting it go itself, and the motion freed at his going.
+#define HL_MRI_SPEED 2.5f
+#define HL_MRI_COME 0x000A022C
+static s16 hl_mri_motion = -1;
+static f32 hl_mri_end;          // that motion's last frame, read at its end
+
+static void hl_mri_come(void) {
+    GuestBoard* g = guest_board();
+    void* file;
+    s16 model;
+    s32 k;
+
+    guest_sound(0x3D3);
+    if (hl_mri == NULL || g == NULL || (file = guest_file(g->fs, HL_MRI_COME >> 16, HL_MRI_COME & 0xFFFF)) == NULL) {
+        return;
+    }
+    model = hl_mri->omObj1->model[0];
+    hl_mri_motion = func_8001F1FC_main(file, 8);
+    func_8001F304_main(model, hl_mri_motion);
+    func_8001C814_main(model, -1, 0);
+    HuPrcVSleep();
+    for (k = 0; k < 120 && !MBMotionCheck(hl_mri); k++) {
+        HuPrcVSleep();
+    }
+    hl_mri_end = HmfModelData[model].unk40;
+}
+
+// His own motion again (looped), or none where his model has none.
+static void hl_mri_own(void) {
+    if (hl_mri->unk44 >= 0) {
+        MBMotionSet(hl_mri, -1, 2);
+    } else {
+        func_8001F304_main(hl_mri->omObj1->model[0], 0xFF);
+    }
+}
+
+static void hl_mri_go(void) {
+    guest_sound(0x3DD);
+    if (hl_mri == NULL) {
+        return;
+    }
+    if (hl_mri_motion >= 0) {
+        s16 model = hl_mri->omObj1->model[0];
+
+        func_8001F304_main(model, hl_mri_motion);
+        HmfModelData[model].unk40 = hl_mri_end;
+        func_8001C814_main(model, -1, 4);
+        HuPrcSleep(30);
+        hl_mri_own();
+        func_8002D4B8_main(hl_mri_motion);
+        hl_mri_motion = -1;
+    }
+    MBModelDispOff(hl_mri);
+}
+
+// A point's step toward another, at most some distance; the distance left over once there, else -1.
+static f32 hl_step(Vec* at, Vec* to, f32 step) {
+    f32 d = HuVecDistance(at, to);
+
+    if (d <= step) {
+        HuVecCopy3F(at, to);
+        return step - d;
+    }
+    at->x += (to->x - at->x) / d * step;
+    at->y += (to->y - at->y) / d * step;
+    at->z += (to->z - at->z) / d * step;
+    return -1.0f;
+}
+
+// The players' places at the landing (MP2's 80114528), each rider's in turn.
+static const s8 hl_mri_slot[4][2] = { { 0, 0 }, { -5, -5 }, { 5, 5 }, { -10, -10 } };
+
+// Mr. I's roll (MP2's 80110F2C and 801109A4): he rolls on the ground, his own motion looped, straight from his place to
+// the other Mr. I's, 2.5 a frame, as the camera moves on as fast from the player to the other side and back onto them.
+// Every player standing on his way runs ahead of him (MP2's motion 1) once he comes within 31 of their space (5 more
+// for each player before them), on along the rest of his way as fast, to the landing space, each at their own place
+// there; any already on the landing space are put in their places at once.
+static void hl_mri_roll(s32 n, s16 space) {
+    s32 cur = GwSystem.current_player_index;
+    s32 count = ARRAY_COUNT(hl_mri_route);
+    s16 way[ARRAY_COUNT(hl_mri_route)];
+    s32 rider[4];
+    s32 step[4]; // each rider's next point on his way (count: the landing; -1 waiting; count + 1 there)
+    s32 riders = 0;
+    s32 slots;
+    Vec focus;
+    Vec* land = wl_space(hl_mri_land[n]);
+    Vec* far = wl_space(hl_mri_at[!n]);
+    Vec* end = wl_space(hl_mri_stand[!n]);
+    s32 focus_back = 0;
+    s32 done;
+    s32 i;
+    s32 p;
+
+    for (i = 0; i < count; i++) {
+        way[i] = hl_mri_route[n ? count - 1 - i : i];
+    }
+    for (p = 0; p < 4; p++) {
+        s16 at = p == cur ? space : MBMasuLinkMasuIdGet(GwPlayer[p].clink, GwPlayer[p].cidx);
+
+        for (i = 0; i < count && way[i] != at; i++) {
+        }
+        if (i < count) {
+            rider[riders] = p;
+            step[riders++] = -1 - i; // waiting, at way[i]
+        }
+    }
+    slots = riders;
+    for (p = 0; p < 4; p++) {
+        s32 link;
+        s32 idx;
+
+        if (slots < 4 && MBMasuLinkMasuIdGet(GwPlayer[p].clink, GwPlayer[p].cidx) == hl_mri_land[n] &&
+            space_place(hl_mri_land[n], &link, &idx)) {
+            GwPlayer[p].player_obj->coords.x = land->x + hl_mri_slot[slots][0];
+            GwPlayer[p].player_obj->coords.z = land->z + hl_mri_slot[slots][1];
+            slots++;
+        }
+    }
+    HuVecCopy3F(&focus, &GwPlayer[cur].player_obj->coords);
+    MBCameraFocusModeSet(4);
+    MBCameraFocusVecSet(&focus);
+    guest_sound(0x3E1);
+    if (hl_mri != NULL) {
+        hl_mri_own();
+    }
+    do {
+        done = 1;
+        if (hl_mri != NULL && hl_step(&hl_mri->coords, end, HL_MRI_SPEED) < 0.0f) {
+            done = 0;
+        }
+        if (!focus_back) {
+            if (hl_step(&focus, far, HL_MRI_SPEED) < 0.0f || !done) {
+                done = 0;
+            } else {
+                focus_back = 1;
+            }
+        }
+        if (focus_back && hl_step(&focus, &GwPlayer[cur].player_obj->coords, HL_MRI_SPEED) < 0.0f) {
+            done = 0;
+        }
+        for (i = 0; i < riders; i++) {
+            Object* o = GwPlayer[rider[i]].player_obj;
+            f32 left = HL_MRI_SPEED;
+
+            if (step[i] < 0) {
+                if (hl_mri != NULL) {
+                    MBVecDirGet(&o->coords, &hl_mri->coords, &o->rot);
+                }
+                done = 0;
+                if (hl_mri != NULL &&
+                    HuVecDistance(&hl_mri->coords, wl_space(way[-1 - step[i]])) >= 31.0f + 5.0f * i) {
+                    continue;
+                }
+                step[i] = -step[i]; // the next point: the one after their space
+                guest_voice(0x111, rider[i]);
+                MBPlayerVibrate(rider[i], 2);
+                MBPlayerMotionSet(rider[i], 1, 2);
+            }
+            while (step[i] <= count && left > 0.0f) {
+                Vec to;
+
+                if (step[i] < count) {
+                    HuVecCopy3F(&to, wl_space(way[step[i]]));
+                } else {
+                    to.x = land->x + hl_mri_slot[i][0];
+                    to.y = land->y;
+                    to.z = land->z + hl_mri_slot[i][1];
+                }
+                MBVecDirGet(&o->coords, &to, &o->rot);
+                if ((left = hl_step(&o->coords, &to, left)) < 0.0f) {
+                    break;
+                }
+                step[i]++;
+            }
+            if (step[i] <= count) {
+                done = 0;
+            } else if (step[i] == count + 1) {
+                s32 link;
+                s32 idx;
+
+                MBPlayerMotionSet(rider[i], -1, 2);
+                if (space_place(hl_mri_land[n], &link, &idx)) {
+                    MBMoveMasuSet(rider[i], link, idx);
+                }
+                MBPlayerPosFixSet(rider[i], 0);
+                o->coords.x = land->x + hl_mri_slot[i][0];
+                o->coords.z = land->z + hl_mri_slot[i][1];
+                step[i]++;
+            }
+        }
+        HuPrcVSleep();
+    } while (!done);
+}
+
+// Mr. I (passed, MP2's 801114F0 and 8011150C): for 10 coins (5 at night) he rolls across the board to the other side,
+// the player running ahead of him (hl_mri_roll), and the walk goes on there. A computer's answer is MP2's (hl_mri_cpu).
 static void HlMrI(void) {
     s32 cur = GwSystem.current_player_index;
     Object* me = GwPlayer[cur].player_obj;
     s16 space = MBMasuCurGet();
     s32 n = space == hl_mri_at[1];
     s32 fee = HL_NIGHT ? 5 : 10;
-    s32 count = ARRAY_COUNT(hl_mri_route);
     s32 ret = -1;
     s32 link;
     s32 at;
-    s32 i;
 
     if (cur >= 4 || (space != hl_mri_at[0] && space != hl_mri_at[1])) {
         return;
@@ -9988,53 +10272,23 @@ static void HlMrI(void) {
         MBVecDirGet(&me->coords, &hl_mri->coords, &hl_mri->rot);
         MBModelDispOn(hl_mri);
     }
-    guest_sound(0x3D3); // MP2's Mr. I appearing
+    hl_mri_come();
     if (GwPlayer[cur].coin < fee) {
         wl_say(HL_MRI_SPEAKER, 0xE7);
     } else if ((ret = wl_ask(HL_MRI_SPEAKER, HL_NIGHT ? 0xE6 : 0xE5, hl_mri_cpu(n))) != 0) {
         wl_say(HL_MRI_SPEAKER, 0xE8);
     }
     if (ret == 0 && space_place(hl_mri_land[n], &link, &at)) {
-        Vec to;
-
         MBCoinChangeCreate(cur, -fee);
         MBCoinTakeCreate(cur, -fee);
         HuPrcSleep(30);
         wl_say(HL_MRI_SPEAKER, 0xE9);
-        if (hl_mri != NULL) {
-            MBModelDispOff(hl_mri);
-        }
-        guest_voice(0x111, cur); // as he takes hold (MP2's 801109A4)
-        MBPlayerMotionSet(-1, 1, 2);
-        MBCameraFocusModeSet(4);
-        MBCameraFocusVecSet(&me->coords);
-        guest_sound(0x3E1); // MP2's lift-off
-        // Up, over each space of his way in turn, and down onto the other side.
-        HuVecCopy3F(&to, &me->coords);
-        to.y += 60.0f;
-        sl_walk(me, &to, 20);
-        for (i = 1; i < count; i++) {
-            Vec* over = wl_space(hl_mri_route[n ? count - 1 - i : i]);
-            s32 frames;
-
-            to.x = over->x;
-            to.y = over->y + 60.0f;
-            to.z = over->z;
-            frames = (s32)(HuVecDistance(&to, &me->coords) / 8.0f);
-            sl_walk(me, &to, frames < 4 ? 4 : frames);
-        }
-        sl_walk(me, wl_space(hl_mri_land[n]), 20);
-        MBPlayerMotionSet(-1, -1, 2);
-        MBMoveMasuSet(cur, link, at);
-        MBPlayerPosFixSet(cur, 0);
+        hl_mri_roll(n, space);
         combined_board_trace(64, space, hl_mri_land[n], MBMasuCurGet());
-        guest_sound(0x3DD); // MP2's Mr. I going, once the player is down
+        hl_mri_go();
         wl_camera_back();
     } else {
-        if (hl_mri != NULL) {
-            MBModelDispOff(hl_mri);
-        }
-        guest_sound(0x3DD);
+        hl_mri_go();
         dk_turn_back();
     }
 }
@@ -11721,13 +11975,22 @@ RECOMP_PATCH void* func_800635F4_main(s32 id) {
 // A wipe, frames long, through the guest's picture pic (its data number): MP3's shape wipe with the guest's own mask.
 // The guest's scenes are played between two of them too (mp3-patches/chance_time.c's guest_scene_play).
 void guest_wipe(s32 pic, s32 out, s32 frames) {
+    guest_wipe_start(pic, out, frames);
+    HuPrcSleep(frames + 1);
+    guest_wipe_end();
+}
+
+// guest_wipe in two halves, for a caller with work of its own each frame while it runs (its frames + 1).
+void guest_wipe_start(s32 pic, s32 out, s32 frames) {
     bl_wipe_pic = pic;
     if (out) {
         WipeCreateOut(BL_WIPE_SHAPE, frames);
     } else {
         WipeCreateIn(BL_WIPE_SHAPE, frames);
     }
-    HuPrcSleep(frames + 1);
+}
+
+void guest_wipe_end(void) {
     bl_wipe_pic = -1;
 }
 
