@@ -378,7 +378,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   MP3's bank alone, with a line on stderr, if the lists would take more. An event plays
   MP2's effect with `guest_sound(fx)`, MP2's own number; a number that isn't listed plays nothing and says so on
   stderr. Each board adds the effects its events play to `guest_sounds`. Western Land's are 0x0C and 0x0D (the
-  direction block's forward and back) and 0x399 (the engine's puff of smoke). Pirate Land's are 0x36D and 0x36E (a Thwomp rises and sinks), 0x3AA and 0x3AB (a cannon fires and hits) and 0x3AD (Sushi's splash). Bowser Land's are 0x408 (a pipe, in and out) and 0x404 (an office's sign turning). Mystery Land's are 0x3EE (a warp), 0x3F4 (the UFO's beam) and 0x3EF (the UFO stopping over the player, before the alien speaks). Horror Land's are 0x3D1 and 0x3D2 (daybreak and nightfall, with MP2's word of it: `hl_turn`, so at a ? space, the round's end, the dance and the Darkness Lamp), 0xEA (a Whomp's voice by day), 0x3D3, 0x3E1 and 0x3DD (Mr. I appearing, lifting the player off, going), 0x379 (the lamp lit) and 0x3E2 (the ghosts' dance, after the ghosts' 0xEB as they come out). MP2's Horror Land code has three more routines with sounds of its own (0x3D4 to 0x3D7, 0x3E8, 0x3EA, at 0x801158C0, 0x8011A7B4 and 0x8011AAE8) that nothing in its overlay calls or lists, so none of its events plays them. Every MP2 board's are the voices of its Toad, Koopas and Boo (0x120, 0xE6, 0xEB) and Multiplying Toads' (0x11E the fake's offer, 0x332 Bowser's word, 0x36C the fake's smoke).
+  direction block's forward and back) and 0x399 (the engine's puff of smoke). Pirate Land's are 0x36D and 0x36E (a Thwomp rises and sinks), 0x3AA and 0x3AB (a cannon fires and hits) and 0x3AD (Sushi's splash). Bowser Land's are 0x408 (a pipe, in and out), 0x404 (an office's sign turning), and the parade's fanfare and its title's fireworks (0x40F, 0x409). Mystery Land's are 0x3EE (a warp), 0x3F4 (the UFO's beam) and 0x3EF (the UFO stopping over the player, before the alien speaks). Horror Land's are 0x3D1 and 0x3D2 (daybreak and nightfall, with MP2's word of it: `hl_turn`, so at a ? space, the round's end, the dance and the Darkness Lamp), 0xEA (a Whomp's voice by day), 0x3D3, 0x3E1 and 0x3DD (Mr. I appearing, lifting the player off, going), 0x379 (the lamp lit) and 0x3E2 (the ghosts' dance, after the ghosts' 0xEB as they come out). MP2's Horror Land code has three more routines with sounds of its own (0x3D4 to 0x3D7, 0x3E8, 0x3EA, at 0x801158C0, 0x8011A7B4 and 0x8011AAE8) that nothing in its overlay calls or lists, so none of its events plays them. Every MP2 board's are the voices of its Toad, Koopas and Boo (0x120, 0xE6, 0xEB) and Multiplying Toads' (0x11E the fake's offer, 0x332 Bowser's word, 0x36C the fake's smoke).
 - **MP1's sound effects.** MP1 has no SBF0 bank: its driver plays an FX ID from its FX table ('T3' at ROM
   0x01832AE0), whose entry names a sound, its rate and either a pan and volume or a script of its own byte code (MP1's
   ops, each with a 16-bit wait). `merge_sfx` makes each ID in `mp1_sounds` one more MP3 effect after MP2's, in the same
@@ -773,7 +773,9 @@ two-way forks are MP3's.
   coins, he holds his fire, with MP2's line for each. Before it fires it charges as MP2's does (`sl_beam_charge`):
   two of MP2's pictures over the gun, a glow (0xA01EC) growing from nothing and a ring (0xA01EB) closing in on it again
   and again, faster each time, for 100 frames. As in MP2 the camera is on the gun itself meanwhile (not on space 112), and
-  the hub (space 120) is back in view for his line and the coins lost. The countdown is kept as the passes so far in byte 14.
+  the hub (space 120) is back in view for his line and the coins lost. The view goes to the station and back through
+  MP2's Bowser-face wipe (its wipe 3, `guest_wipe`), and the countdown shows MP2's red 0 while the beam fires, its 5
+  again only after. The countdown is kept as the passes so far in byte 14.
 - **The Snifit Patrol** (`SlPatrol`): passing space 7 or 3, the Patrol's Snifit offers to set a speed trap on that
   road for 5 coins; set, it walks out to its trap (space 133 or 136) and stays there until the police car runs. A
   computer player answers as MP2's (`sl_patrol_cpu`), by where the star is and its coins. The traps are bytes 12 and
@@ -782,7 +784,8 @@ two-way forks are MP3's.
   on the second; MP2's own landing event there), the car runs down the road, and each player standing on it rides from
   where it passes them to the road's end (space 53 or 28), running with it at MP2's places by the car (80111AB4:
   on the road, not lifted onto it). With the road's trap set, the car runs on past the Snifit,
-  who gives chase, to further (space 61 or 55), and the trap is taken up.
+  who gives chase, to further (space 61 or 55), and the trap is taken up. The run opens and closes through MP2's
+  question-mark wipe (its wipe 4, `guest_wipe`).
 - **The hub's fork** (`SlFork4`): at space 120 the player picks one of four ways with MP3's arrows (Chilly Waters'
   four-way window). A computer takes MP2's way (`sl_hub_cpu`): its three tables for the first three ways in turn, by
   where the star is, its coins, its steps left and a Skeleton Key, else the fourth.
@@ -827,9 +830,12 @@ plays them (Sound effects, above), and Big Boo's voice is the Boo's.
   one who declines, or can't pay, goes the open way. At night magic holds them where they stand, and the blocked way
   stays shut. Passing a Whomp's place by day (`HlWhompPass`) moves it there, behind the player, as in MP2. A computer
   takes MP2's way at each fork (`hl_whomp_cpu`, by where the star is) and, on the blocked way, pays, as MP2's does.
-- **Mr. I** (`HlMrI`): passing its spaces (1 and 13), the player can pay 10 coins by day, 5 at night, to fly across
-  the board along MP2's route, coming down on space 109 or 99. A computer goes, as MP2's (`hl_mri_cpu`), when the star
-  is on the other side (from space 1 only with 30 coins).
+- **Mr. I** (`HlMrI`): passing its spaces (1 and 13), the player can pay 10 coins by day, 5 at night, and Mr. I rolls
+  across the board on the ground to the other Mr. I's place at MP2's speed (2.5 a frame, `hl_mri_roll`), the camera
+  moving on as fast to the other side and back. Every player standing on MP2's route runs ahead of him once he comes
+  near, along the route to space 109 or 99. As in MP2 the camera comes closer for it (1.6) and the players' panels are
+  hidden while he rolls. A computer goes, as MP2's (`hl_mri_cpu`), when the star is on the other side (from space 1
+  only with 30 coins).
 - **The Mansion** (`HlMansion`): passing its door (space 14) by day, the player can pay 10 coins to light its lamp,
   which turns the board to night. A computer pays as MP2's (`hl_spend_cpu`): the more coins, the likelier, 7 times in
   10 with 50.
@@ -976,7 +982,9 @@ board. A player in the Bowser Suit (MP3's, `itemTurn`) is Bowser to its events, 
   set down at space 128, where they pay what they owe or all they have. With nobody on its way it is called off.
   It opens and closes as MP2's does (its wipe type 3): a cut to black, an iris in the shape of Bowser's face (MP2's
   data 0/0x17, drawn by MP3's shape wipe, type 0xC, in place of its Boo: `bl_wipe`), and that iris closing and a cut
-  back after it.
+  back after it. As MP2's, the camera is on space 0x73 as the face opens, MP2's fanfare (0x40F) plays, and its title
+  shows before Baby Bowser speaks (`bl_title`: MP2's picture 0xA0220 at the screen's middle and five fireworks, its
+  models 0x9C to 0x9E over the castle, each with its bang, 0x409); the players' panels are hidden till it is over.
 - **The Parade Planning Offices** (`BlOffice`, passed: spaces 130, 150 and 152): for 5 coins (Bowser free) the
   office's sign turns to another way (byte 12). The first's has three ways, the player's pick of the
   other two shown as a fork's arrows at their first spaces (39, 60 and 40); the other two each have two. Not on the
@@ -1070,7 +1078,7 @@ the last space, the player; 95 the parade: its route (0 to 4), each player's pla
 the signs' byte plus 256 on the last turn (a round's start without it: -1, the rounds left, the turn); 96 a rider set
 down: the player, the coins paid, the space); on every MP1 board 97 its setup's figures: Koopa made, Bowser made, the
 Boos made; on Luigi's Engine Room 98 its warp pipes made; on an MP2 board 100 a portrait made 8-bit (Portraits, above): its
-pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out). |
+pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all. |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
