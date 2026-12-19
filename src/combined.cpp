@@ -2142,9 +2142,10 @@ namespace {
                 { { From::Made, 1, 0, 0, {}, WALUIGI_PLAYER_PIN_HUES }, { From::Made, 2, 0, 0, {}, DAISY_PLAYER_PIN_HUES } } },
             { "Bowl Over (striped pins)", 0x1E, { 0x12, 0x13, 0x14, 0x15, 0x16, 0x17 },
                 { { From::Made, 1, 0, 0, {}, WALUIGI_PIN_HUES, 'W' }, { From::Made, 2, 0, 0, {}, DAISY_PIN_HUES, 'D' } } },
-            // Each character's car: Wario's with Waluigi's low model's face and colours, Peach's with Daisy's.
+            // Each character's car: Luigi's with Waluigi's low model's face and colours, Peach's with Daisy's, each's
+            // textures named its own.
             { "Speed Hockey (cars)", 0x2D, { 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20 },
-                { { From::Car, 4, 8, 0xA2 }, { From::Car, 2, 9, 0x03 } } },
+                { { From::Car, 1, 8, 0xA2 }, { From::Car, 2, 9, 0x03 } } },
             // Sneak 'n' Snore's players: each its character's model of few polygons (dir 0x42, 6 + MP2's character,
             // func_8000C6FC), Mario's to DK's a light one of the full model's skeleton, textures and names; the guests'
             // MP3's low ones (Waluigi's 8 0xA2, Daisy's 9 3), as Speed Hockey's drivers. With the stand-in's (Luigi's,
@@ -2820,7 +2821,8 @@ namespace {
         // Speed Hockey's cars (dir 0x2D, 0x1B-0x20) are each character's low model's textures on a small posed body of
         // their own (head, torso, gloves, shoes); Wario's even keeps Luigi's object names. A guest's is the car of the
         // one who looks the most like them made theirs: Peach's with Daisy's low model's textures (MP3's, Peach's
-        // layout), or Wario's with Waluigi's face, his colours and his cap's emblem.
+        // layout), or Luigi's with Waluigi's face, his colours and his cap's emblem. Each is then named its own
+        // (own_named): with Peach's own car in the game too, Daisy's wore Peach's dress and crown.
         //
         // A model's chunks, as MP2 and MP3 have them: BMP1 a texture (u16 id, u8 1, u8 format, 0x28 4 bits a pixel,
         // u8 colours, u16 w, h, u16 its PAL1's id, u16 0, u32 pixel bytes, the pixels, the left one the high nibble);
@@ -2975,98 +2977,109 @@ namespace {
             return all.empty() || pressed == 0 ? std::vector<uint8_t>{} : form_file(car.chunks);
         }
 
-        // Waluigi's: Wario's car. Its face (texture 0xC) his (his low model's 0x1F), its rows stretched to put his eyes
-        // and teeth where Wario's are. Its body (0xB): Wario's yellow and purple his purples, his shoes orange, the
-        // gloves' marks white, and the cap's W his Γ. Both halves of the cap's front sample the same pixels, the W's
-        // right half mirrored: so those rows are copied up into the texture's free top and the front's right half
-        // made to sample the copy, and each half drawn his emblem's half (from his body texture, 0x1D), in palette
-        // entries the W and the gloves' marks had.
-        std::vector<uint8_t> waluigi_car(const std::vector<uint8_t>& wario, const std::vector<uint8_t>& waluigi) {
-            Car car{ form_chunks(wario) }, guest{ form_chunks(waluigi) };
-            Chunk *face = car.chunk("BMP1", 0xC), *body = car.chunk("BMP1", 0xB), *col = car.chunk("COL1");
+        // Waluigi's: Luigi's car, the slim one (his MP3 model is built on Luigi's skeleton, its objects of the same
+        // names; on Wario's, squat and wide, he was squashed). Its face (texture 0xC, ATR1's attribute 1) his low
+        // model's 0x1F, drawn on the face's front as seen from ahead: each face of it that lies in front (each corner
+        // past z 400, sampling more than a few texels) takes its corners' u and v from their x and y across the
+        // front's box. The nose (the box reaching past z 990) his pink, a 16th colour of the face's palette in a
+        // corner the front never samples (its chin is narrower than its brow); the rest of the head the face is on
+        // (ears, sides, jaw) a texel of his skin. Its body (0xB): Luigi's greens his purples, the blues his black,
+        // the shoes his orange, the hair and skin his; and the cap's L his Γ in yellow: the cap's front is drawn with
+        // the texture turned a quarter, so the L, mirrored across its circle, is a Γ.
+        std::vector<uint8_t> waluigi_car(const std::vector<uint8_t>& luigi, const std::vector<uint8_t>& waluigi) {
+            Car car{ form_chunks(luigi) }, guest{ form_chunks(waluigi) };
+            Chunk *face = car.chunk("BMP1", 0xC), *body = car.chunk("BMP1", 0xB), *atr = car.chunk("ATR1");
             Chunk *vtx = car.chunk("VTX1"), *fac = car.chunk("FAC1");
-            const Chunk *their_face = guest.chunk("BMP1", 0x1F), *their_body = guest.chunk("BMP1", 0x1D);
-            if (!face || !body || !col || !vtx || !fac || !their_body || !four_bits(body) || !four_bits(their_body)
-                || rom_u32(body->data, 5) != (64u << 16 | 64) || rom_u32(their_body->data, 5) != (64u << 16 | 64)
-                || !their_face || !put_texture(car, *face, guest, *their_face)) {
+            const Chunk* their_face = guest.chunk("BMP1", 0x1F);
+            constexpr int FACE = 1; // ATR1's attribute of texture 0xC: u16 count, 13 bytes each, its texture at 10
+            if (!face || !body || !atr || !vtx || !fac || !four_bits(body) || rom_u32(body->data, 5) != (64u << 16 | 64)
+                || atr->data.size() < 2 + 13 * (FACE + 1) || rom_u16(atr->data, 2 + 13 * FACE + 10) != 0xC
+                || !their_face || rom_u32(their_face->data, 5) != (64u << 16 | 64)
+                || !put_texture(car, *face, guest, *their_face)) {
                 return {};
             }
-            // The face's rows: (its row, his row) knots between which they are stretched.
-            const Chunk theirs = *face;
-            constexpr int KNOTS[][2] = { { 0, 0 }, { 19, 6 }, { 37, 22 }, { 45, 45 }, { 57, 56 }, { 63, 63 } };
-            for (int y = 0; y < 64; y++) {
-                int from = y;
-                for (int k = 0; k + 1 < (int)std::size(KNOTS); k++) {
-                    if (y >= KNOTS[k][0] && y <= KNOTS[k + 1][0]) {
-                        from = (int)std::nearbyint(KNOTS[k][1] + (double)(KNOTS[k + 1][1] - KNOTS[k][1])
-                            * (y - KNOTS[k][0]) / (KNOTS[k + 1][0] - KNOTS[k][0]));
-                        break;
+            Chunk *face_palette = car.palette(*face), *body_palette = car.palette(*body);
+            const int skin = face_palette ? entry(*face_palette, 0xE19556) : -1;
+            if (!face_palette || !body_palette || skin < 0 || rom_u16(face_palette->data, 2) != 15
+                || face_palette->data.size() != 4 + 4 * 15) {
+                return {};
+            }
+            int skin_at = -1;
+            for (int i = 21 * 64; i < 64 * 64 && skin_at < 0; i++) {
+                skin_at = pixel(*face, i) == skin ? i : -1;
+            }
+            constexpr int NOSE_X = 62, NOSE_Y = 62;
+            face_palette->data[2] = 0;
+            face_palette->data[3] = 16;
+            face_palette->data.insert(face_palette->data.end(), { 0xED, 0x1A, 0x72, 0xFF });
+            for (int y = NOSE_Y - 1; y <= NOSE_Y + 1; y++) {
+                for (int x = NOSE_X - 1; x <= NOSE_X + 1; x++) {
+                    put_pixel(*face, y * 64 + x, 15);
+                }
+            }
+            // Each face of the face texture's: its part, and the front's box.
+            enum Part { OTHER, FRONT, NOSE };
+            const std::vector<Face> all = faces(*fac);
+            std::vector<Part> part(all.size(), OTHER);
+            int x0 = 1 << 30, x1 = -(1 << 30), y0 = 1 << 30, y1 = -(1 << 30), fronts = 0, noses = 0;
+            const size_t vertices = rom_u16(vtx->data, 0);
+            for (size_t f = 0; f < all.size(); f++) {
+                if (all[f].attribute != FACE) {
+                    continue;
+                }
+                int near = 1 << 30, far = -(1 << 30);
+                float span = 0;
+                for (int i = 0; i < all[f].count; i++) {
+                    const size_t a = all[f].corners + 12 * i;
+                    const int v = rom_u16(fac->data, a);
+                    if ((size_t)v >= vertices || 8 + 9 * (size_t)v + 6 > vtx->data.size()) {
+                        return {};
+                    }
+                    near = std::min<int>(near, vertex(*vtx, v, 2));
+                    far = std::max<int>(far, vertex(*vtx, v, 2));
+                    for (int j = 0; j < all[f].count; j++) {
+                        const size_t b = all[f].corners + 12 * j;
+                        span = std::max(span, std::abs(corner_float(*fac, a + 4) - corner_float(*fac, b + 4))
+                            + std::abs(corner_float(*fac, a + 8) - corner_float(*fac, b + 8)));
                     }
                 }
-                for (int x = 0; x < 64; x++) {
-                    put_pixel(*face, y * 64 + x, pixel(theirs, from * 64 + x));
+                part[f] = far >= 990 ? NOSE : near >= 400 && span * 64 > 4 ? FRONT : OTHER;
+                fronts += part[f] == FRONT;
+                noses += part[f] == NOSE;
+                for (int i = 0; i < all[f].count && part[f] == FRONT; i++) {
+                    const int v = rom_u16(fac->data, all[f].corners + 12 * i);
+                    x0 = std::min<int>(x0, vertex(*vtx, v, 0));
+                    x1 = std::max<int>(x1, vertex(*vtx, v, 0));
+                    y0 = std::min<int>(y0, vertex(*vtx, v, 1));
+                    y1 = std::max<int>(y1, vertex(*vtx, v, 1));
                 }
             }
-            Chunk *palette = car.palette(*body);
-            const Chunk* their_palette = guest.palette(*their_body);
-            if (!palette || !their_palette) {
+            if (skin_at < 0 || fronts == 0 || noses == 0 || x1 <= x0 || y1 <= y0) {
                 return {};
             }
-            const int w_light = entry(*palette, 0x0072FD), w_pale = entry(*palette, 0x83BCFD);
-            const int w_edge = entry(*palette, 0x827C6B), cap = entry(*palette, 0xFDBF00);
-            const int white = entry(*palette, 0xFDFDFD), mark = entry(*palette, 0x0080FD), mark_pale = entry(*palette, 0x80BFFD);
-            const int dark = entry(*palette, 0x3D006B);
-            if (std::min({ w_light, w_pale, w_edge, cap, white, mark, mark_pale, dark }) < 0) {
-                return {};
-            }
-            // The W's box: to the texture's right edge, where the cap's front meets in the middle.
-            int x0 = 64, y0 = 64, y1 = -1;
-            for (int i = 0; i < 64 * 64; i++) {
-                if (pixel(*body, i) == w_light || pixel(*body, i) == w_pale) {
-                    x0 = std::min(x0, i % 64);
-                    y0 = std::min(y0, i / 64);
-                    y1 = std::max(y1, i / 64);
-                }
-            }
-            constexpr int SHIFT = 19, TOP = 20, BOTTOM = 38, LEFT = 26; // the rows the front samples, and where
-            if (y1 < 0 || y0 < TOP || y1 >= BOTTOM || x0 < LEFT) {
-                return {};
-            }
-            for (int y = y0; y <= y1; y++) {
-                for (int x = x0; x < 64; x++) {
-                    const int v = pixel(*body, y * 64 + x);
-                    if (v == w_light || v == w_pale || v == w_edge) {
-                        put_pixel(*body, y * 64 + x, cap);
+            for (size_t f = 0; f < all.size(); f++) {
+                for (int i = 0; i < all[f].count && all[f].attribute == FACE; i++) {
+                    const size_t at = all[f].corners + 12 * i;
+                    const int v = rom_u16(fac->data, at);
+                    float u = (NOSE_X + .5f) / 64, w = (NOSE_Y + .5f) / 64;
+                    if (part[f] == FRONT) {
+                        u = (float)(vertex(*vtx, v, 0) - x0) / (x1 - x0);
+                        w = (float)(y1 - vertex(*vtx, v, 1)) / (y1 - y0);
                     }
+                    else if (part[f] == OTHER) {
+                        u = (skin_at % 64 + .5f) / 64;
+                        w = (skin_at / 64 + .5f) / 64;
+                    }
+                    put_corner_float(*fac, at + 4, u);
+                    put_corner_float(*fac, at + 8, w);
                 }
             }
-            for (int i = 0; i < 64 * 64; i++) {
-                if (pixel(*body, i) == mark || pixel(*body, i) == mark_pale) {
-                    put_pixel(*body, i, white);
-                }
-            }
-            for (int y = TOP; y < BOTTOM; y++) {
-                for (int x = LEFT; x < 64; x++) {
-                    put_pixel(*body, (y - SHIFT) * 64 + x, pixel(*body, y * 64 + x));
-                }
-            }
-            // His emblem: its colours' box in his body texture, and which of the car's entries each takes.
-            const std::pair<uint32_t, int> EMBLEM[] = { { 0xFDFF00, mark }, { 0x907959, mark_pale }, { 0x9CACD3, w_light },
-                { 0xFDFDFD, white }, { 0x6E48BA, w_pale }, { 0x110041, dark } };
-            int slot[16];
-            std::fill(std::begin(slot), std::end(slot), -1);
-            for (const auto& [rgb, to] : EMBLEM) {
-                const int e = entry(*their_palette, rgb);
-                if (e < 0 || e >= 16) {
-                    return {};
-                }
-                slot[e] = to;
-            }
+            // The emblem: the box of what is not the cap in the texture's top left (the circle, its outline, the L).
+            const int cap = entry(*body_palette, 0x008E00), yellow = entry(*body_palette, 0xFDFF00);
             int ex0 = 64, ex1 = -1, ey0 = 64, ey1 = -1;
-            for (int y = 40; y < 64; y++) {
-                for (int x = 22; x < 52; x++) {
-                    const int e = pixel(*their_body, y * 64 + x);
-                    if (slot[e] >= 0 && slot[e] != dark) {
+            for (int y = 0; y < 28; y++) {
+                for (int x = 0; x < 20; x++) {
+                    if (pixel(*body, y * 64 + x) != cap) {
                         ex0 = std::min(ex0, x);
                         ex1 = std::max(ex1, x);
                         ey0 = std::min(ey0, y);
@@ -3074,54 +3087,47 @@ namespace {
                     }
                 }
             }
-            if (ex1 < 0) {
+            if (cap < 0 || yellow < 0 || ex1 < 0) {
                 return {};
             }
-            const int half = 64 - x0, rows = y1 - y0 + 1;
-            for (int y = y0; y <= y1; y++) {
-                for (int c = x0; c < 64; c++) {
-                    // The left half in the W's own rows, the right half in the copy: -1 at the cap's left edge to 1.
-                    for (const auto& [side, row] : { std::pair{ -1, y }, std::pair{ 1, y - SHIFT } }) {
-                        const double across = side * (63.5 - c) / half;
-                        const int sx = std::min(ex1, (int)(ex0 + (across + 1) / 2 * (ex1 - ex0 + 1)));
-                        const int sy = (int)(ey0 + (y - y0 + .5) / rows * (ey1 - ey0 + 1));
-                        const int to = slot[pixel(*their_body, sy * 64 + sx)];
-                        if (to >= 0) {
-                            put_pixel(*body, row * 64 + c, to);
-                        }
+            for (int y = ey0; y <= ey1; y++) {
+                int row[64];
+                for (int x = 0; x < 64; x++) {
+                    row[x] = pixel(*body, y * 64 + x);
+                }
+                int left = 64, right = -1;
+                for (int x = ex0; x <= ex1; x++) {
+                    put_pixel(*body, y * 64 + x, row[ex0 + ex1 - x]);
+                    if (row[ex0 + ex1 - x] != cap) {
+                        left = std::min(left, x);
+                        right = std::max(right, x);
+                    }
+                }
+                for (int x = left; x <= right; x++) {
+                    if (pixel(*body, y * 64 + x) == cap) {
+                        put_pixel(*body, y * 64 + x, yellow);
                     }
                 }
             }
-            // The cap front's right half (body texture, attribute 0; x >= 0) samples the copy.
-            int moved = 0;
-            const std::vector<Face> all = faces(*fac);
-            for (const Face& f : all) {
-                bool right = f.attribute == 0, inside = true;
-                bool off_middle = false;
-                for (int i = 0; i < f.count; i++) {
-                    const size_t at = f.corners + 12 * i;
-                    const int x = vertex(*vtx, rom_u16(fac->data, at), 0);
-                    const float u = corner_float(*fac, at + 4), v = corner_float(*fac, at + 8);
-                    right = right && x >= 0;
-                    off_middle = off_middle || x > 0;
-                    inside = inside && v >= TOP / 64.0f && v <= BOTTOM / 64.0f && u >= LEFT / 64.0f;
-                }
-                if (right && off_middle && inside) {
-                    for (int i = 0; i < f.count; i++) {
-                        const size_t at = f.corners + 12 * i + 8;
-                        put_corner_float(*fac, at, corner_float(*fac, at) - SHIFT / 64.0f);
-                    }
-                    moved++;
-                }
-            }
-            if (moved == 0) {
+            if (recolour(*body_palette, { { 0x008E00, 0x340080 }, { 0x54B354, 0x6E48BA }, { 0x007726, 0x1A005D },
+                    { 0x9CD49C, 0x9C7CD8 }, { 0x0000FD, 0x111223 }, { 0x0000C1, 0x000001 }, { 0x000090, 0x000000 },
+                    { 0x3F1F00, 0xE63300 }, { 0x381F00, 0x674B00 }, { 0x664824, 0x5D3B00 }, { 0xFDBF87, 0xE19556 },
+                    { 0xB18254, 0xAF6E46 } }) != 12) {
                 return {};
             }
-            recolour(*palette, { { 0xFDBF00, 0x5A2AA8 }, { 0x9E6400, 0x2E0A6A }, { 0x7C00BC, 0x1E0A4A }, { 0x3D006B, 0x0C0426 },
-                { 0x0080FD, 0xFDFF00 }, { 0x80BFFD, 0x907959 }, { 0x0072FD, 0x9CACD3 }, { 0x83BCFD, 0x6E48BA },
-                { 0x007000, 0xE63300 } });
-            recolour(*col, { { 0x7F5F00, 0x2A0C5A }, { 0xFEBE00, 0x5A2AA8 } }, 2);
             return form_file(car.chunks);
+        }
+
+        // A model file (8 bytes, then its FORM) with its textures' and palettes' names its own (own_names, ending in
+        // `last`). MP2 draws one texture of a name for every model loaded with it, so a car made of Peach's, with
+        // her car's names, wore her car's textures in a game she plays in. Empty if it is not one.
+        std::vector<uint8_t> own_named(std::vector<uint8_t> file, char last) {
+            std::vector<uint8_t> form(file.begin() + std::min<size_t>(8, file.size()), file.end());
+            if (file.size() < 8 || !own_names(form, last)) {
+                return {};
+            }
+            std::copy(form.begin(), form.end(), file.begin() + 8);
+            return file;
         }
 
         // A model (a file of no compression) as its head alone: each part its root holds but the one holding the
@@ -3501,8 +3507,8 @@ namespace {
                     }
                     else if (ours && from.from == From::Car) {
                         const std::vector<uint8_t> model = decoded(guest_dirs::uncompressed(s.mp3[g]));
-                        entry = put((g == 0 ? waluigi_car : daisy_car)(mp2_file(rom, s.dir, s.files[from.character]),
-                            model));
+                        const std::vector<uint8_t> car = mp2_file(rom, s.dir, s.files[from.character]);
+                        entry = put(own_named((g == 0 ? waluigi_car : daisy_car)(car, model), g == 0 ? 'W' : 'D'));
                     }
                     else if (ours && from.from == From::Rider) {
                         entry = put(posed_rider(mp2_file(rom, s.dir, s.files[from.character]),
