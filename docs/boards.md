@@ -452,7 +452,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   Pirate Land's 0x80112360, Horror Land's 0x801158C0). Trace 77: MP2's line, the player, and what `CharFXPlay`
   returned.
 - **Board costumes.** On Western, Pirate, Space, Mystery and Horror Land, MP2 dresses its six characters for the
-  board (Bowser Land has none): a cowboy's, a pirate's, a space suit, an explorer's, a ghost hunter's. The party's
+  board (Bowser Land has none): a cowboy's, a pirate's, a space suit, an explorer's, a wizard's. The party's
   opening plays in MP2 and shows them, but the players' pieces are MP3's own (`MBPlayerModelCreate`, the shared
   board's 105D50.c), which made each character's MP3 model, so they changed back once play began (issue #214). The
   patched `MBPlayerModelCreate` asks `combined_board_costume` for the costume: each MP2 character's dir has five
