@@ -7349,6 +7349,10 @@ extern "C" void combined_mp2_last5(uint8_t* rdram, recomp_context* ctx) {
     if (board < 0) {
         return;
     }
+    if (env_or("COMBINED_MP3_LAST5", 0) != 0) {
+        fprintf(stderr, "[combined] %.3f s: Last 5 Turns: MP3's own (COMBINED_MP3_LAST5)\n", seconds());
+        return;
+    }
     const Minigame scene{ .kind = Kind::Scene, .game = 2, .id = mp2::LAST5, .pot = board, .player = 0,
         .stake = (int32_t)ctx->r5 & 0xFFFF, .outcome = 0 };
     ctx->r2 = play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r4, "MP2's Last 5 Turns") ? 1 : 0;
