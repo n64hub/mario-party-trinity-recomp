@@ -13775,8 +13775,9 @@ static void mp1_figures(GuestBoard* g) {
 // tile from its bytes. Each animated board's pack, and the picture it is for: Horror Land's is its night's alone, its
 // day has none, as in MP2; Mystery Land has none. MP2 stops them for some of its events (its 80053F7C, back with its
 // 80053F54): guest_banks_hold, for Space Land's beam and Bowser Land's parade title (and Mystery Land's UFO
-// flight, which has none to stop). Its map views stop them too, as MP3's does here: the map view draws another picture, which has no banks. Its hidden
-// blocks and its shaking screen stop them as well; a hidden block here is MP3's own, and the shake is not done.
+// flight, which has none to stop). Its map views stop them too; here the map view draws another picture, which has
+// none, and the board's comes back on its own tiles (MP2's on the bank it was at). Its hidden blocks and its shaking
+// screen stop them as well; a hidden block here is MP3's own, and the shake is not done.
 #define MP2_BANKS 0x16EC470 // MP2's packs of banks in its ROM: their count, then each one's offset from here
 #define GUEST_BANKS_MAX 4
 #define GUEST_BANK_TILES_MAX 64
