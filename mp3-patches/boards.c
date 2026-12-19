@@ -51,6 +51,8 @@ void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
 __asm__(".globl combined_board_guest\n combined_board_guest = 0x8F000F40\n"
         ".globl combined_board_info\n combined_board_info = 0x8F000F44\n"
         ".globl combined_board_trace\n combined_board_trace = 0x8F000F48\n");
+s32 combined_board_costume(s32 id, s32 chr);
+__asm__(".globl combined_board_costume\n combined_board_costume = 0x8F000F98\n");
 
 // The sound driver's settings copied from its defaults (0x6C bytes), as MP3's boot (lib/marioparty3's src/gameman.c)
 // does just before it starts the driver (func_800007FC_main), with combined_boards_map first: the guest ROMs mapped and
@@ -465,6 +467,58 @@ static Object* guest_model_as(s32 index, u32 data) {
 
 static Object* guest_model(s32 index) {
     return guest_model_as(index, 0);
+}
+
+// A player's piece on the board (MP3's shared board, 105D50.c): on an MP2 board with costumes, MP2's six wear the
+// board's (combined_board_costume), as in MP2, which puts its players in them for the whole party; MP3 made them in
+// MP3's own models, so they wore their costumes in MP2's opening and lost them as play began. The costume models share
+// the character's skeleton, so MP3's motions (arg1) play on them; made as MP3's piece is (its row of the board models'
+// table, D_80100850, for the shadow and scales). Waluigi, Daisy, and the Bowser Suit's pieces (arg2 1 and 2) are MP3's.
+typedef struct BoardModelRow {
+    s32 data;
+    s32 shadow;
+    f32 scale;
+    f32 shadowScale;
+} BoardModelRow;
+extern BoardModelRow D_80100850_shared_board[];
+extern u8 D_80101754_shared_board[];
+extern u8 D_8010175C_shared_board[];
+void func_800F248C_shared_board_001060AC(void);
+
+RECOMP_PATCH void MBPlayerModelCreate(s16 playerNo, u32* arg1, s32 arg2) {
+    GW_PLAYER* player = MBPlayerGet(playerNo);
+    Process* proc;
+    BoardModelRow* row;
+    u8 chr;
+    s32 costume;
+
+    player->turn = playerNo;
+    chr = player->chr;
+
+    switch (arg2) {
+        case 0:
+            costume = 0;
+            if (guest_board() != NULL && guest.game == GAME_MP2) {
+                costume = combined_board_costume(guest_read, chr);
+            }
+            if (costume != 0) {
+                row = &D_80100850_shared_board[D_80101754_shared_board[chr]];
+                player->player_obj = MBModelFileCreate(GUEST_DATA | costume, row->shadow, row->scale, row->shadowScale,
+                                                       arg1);
+                player->player_obj->unk8 = D_80101754_shared_board[chr];
+            } else {
+                player->player_obj = MBModelCreate(D_80101754_shared_board[chr], arg1);
+            }
+            break;
+        case 1:
+        case 2:
+            player->player_obj = MBModelCreate(D_8010175C_shared_board[chr], arg1);
+            break;
+    }
+
+    proc = omAddPrcObj(func_800F248C_shared_board_001060AC, 0x5000, 0, 0);
+    player->unk_20 = proc;
+    proc->user_data = player;
 }
 
 // MP2's space types are MP3's, but for a few MP3 hasn't or has as others: Toad's and Baby Bowser's places, MP2's
