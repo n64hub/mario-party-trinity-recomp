@@ -13164,6 +13164,54 @@ static s32 guest_paid_way(s32 link) {
     return 0;
 }
 
+// A path that ends with no way on: no event at its last space, no board's own fork there. The game walks such a path
+// past its end, to whatever is read there (MP2's leftover memory, here the board's space 0), so a player leaving it is
+// put somewhere across the board. Where that last space is partway along another path, the path is that path's start
+// over again, and it now goes on along it: a join (MERGE) to the next place on that path, as a board's own joins do.
+// Space Land's first path (Start, then 10 and 21 of the road) is one; Western Land's track paths, each ending on the
+// first space of the next, are not (their ways on are the board's own), nor is a path ending on another's last space.
+static void guest_path_joins(GuestBoard* g) {
+    LinkData* l;
+    LinkData* o;
+    GuestEvent* e;
+    s16 ids[2];
+    s16 space;
+    s32 c;
+    s32 c2;
+    s32 i;
+    s32 k;
+
+    for (c = 0; c < D_80105212_shared_board; c++) {
+        l = &D_80105218_shared_board[c];
+        if (l->chainIndicies <= 0) {
+            continue;
+        }
+        space = l->spaces[l->chainIndicies - 1];
+        for (k = 0; k < g->events && g->event[k].space != space; k++) {
+        }
+        if (k < g->events || guest_fork_ways(space, ids) > 0 || g->events >= GUEST_EVENTS) {
+            continue;
+        }
+        for (c2 = 0; c2 < D_80105212_shared_board; c2++) {
+            o = &D_80105218_shared_board[c2];
+            for (i = 1; c2 != c && i + 1 < o->chainIndicies && o->spaces[i] != space; i++) {
+            }
+            if (c2 != c && i + 1 < o->chainIndicies) {
+                e = &g->event[g->events++];
+                e->space = space;
+                e->kind = MERGE;
+                e->act = 1;
+                e->exec = 1;
+                e->a = c2;
+                e->b = i + 1;
+                e->fn = 0;
+                combined_board_trace(108, space, c2, i + 1);
+                break;
+            }
+        }
+    }
+}
+
 // Where a forward walk goes on from a place: the next on its path, else from the path's last space where its events
 // send a player (a join's place, a gate's or a fork's two paths, a board's own fork's), else a board's own way
 // (next_spaces': Magma Mountain's, Eternal Star's), found on the paths.
@@ -13695,6 +13743,7 @@ static void guest_object_setup(GuestBoard* g) {
     test_happen(g);
     test_start(g);
     func_800EBDAC_shared_board();
+    guest_path_joins(g);
     guest_events_add(g);
     combined_board_trace(3, D_80105212_shared_board, D_80105218_shared_board[0].chainIndicies,
         MBMasuLinkMasuIdGet(0, 0));
