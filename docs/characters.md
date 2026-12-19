@@ -457,7 +457,7 @@ The minigame's end puts the entry back.
 | 0x4A 0x18-0x1D, 0x24-0x29 | Torpedo Targets (its overlay's tables, one for each side) | each character's head in their sub's hatch: Luigi's textures are Filet Relay's penguin's (0x26 0x0E's 1 and 2) byte for byte, Peach's Bobsled Run's rider's (0x29 0x19's) | made at the ROM's load as those are: Luigi's with MP3's Waluigi face, a violet cap, near black overalls and the L a Γ, for Waluigi; Peach's as Bobsled Run's Daisy rider, for Daisy. Named their own (W, D). The stand-ins' heads were in the subs (#221) |
 | 0x1E 0x0B-0x10 | Bowl Over | the pin a player stands as, low-poly, in model colours alone, with the skeleton its head is put on | made at the ROM's load: Luigi's indigo pin, its green bands turned violet, for Waluigi; Peach's, its pinks orange-yellow, for Daisy |
 | 0x1E 0x12-0x17 | Bowl Over | a striped pin of each character's, drawn in the bowler's far view in place of the pin a player stands as: one 16x64 texture of stripes shared by all six, each pin's UVs on its own character's stripe, and model colours | made the same way: Luigi's, its greens (stripe and model) violet, for Waluigi; Peach's, its pinks orange-yellow and its yellow hair auburn, for Daisy. All six name the texture alike (`114_pin0_DEF`, its palette `114_pin0`), and of the models loaded together MP2 draws one's texture for all of a name, so the made ones' names end in a letter of their own (W, D) |
-| 0x2D 0x1B-0x20 | Speed Hockey | each character's car: a small posed body (head, torso, gloves, shoes) in their low model's textures | made at the ROM's load: Peach's car with MP3's Daisy's textures, Wario's with Waluigi's face, colours and cap |
+| 0x2D 0x1B-0x20 | Speed Hockey | each character's car: a small posed body (head, torso, gloves, shoes) in their low model's textures | made at the ROM's load: Peach's car with MP3's Daisy's textures, Luigi's with Waluigi's face, colours and cap; their textures named their own (W, D) |
 | 0x32 0x0C-0x11 | Shell Shocked | each character's shell, one colour ramp | made at the ROM's load for each slot: the slot's own shell with Mario's red ramp turned orange-yellow for Daisy, violet (bluer than Wario's purple) for Waluigi |
 | 0x0A 0x167, 0x16C-0x170 | Chance Time, Bowser's scenes (main's table at 0x800CCB84) | the status box: 112x38 at 8 bits a pixel, the box's frame with the character's face in a black square | made at the ROM's load (`portrait_with`): Luigi's box for Waluigi, Peach's for Daisy, with MP3's face from its own status box (dir 0x13 0x10D, 0x10E: 98x38, a frame of another shape) in place of theirs |
 | 0x42 0x06-0x0B | Sneak 'n' Snore (overlay 0x32's func_80106EA4 makes 0x42 6 + the character) | each character's player model, a light one of the full model's skeleton, textures and names | MP3's low models as they are (Waluigi's 8 0xA2, Daisy's 9 0x03): the stand-in's (Luigi's 29 joints under Peach's motions of 35) was drawn mangled, and a game crashed at the close-up of a guest's win (#79) |
@@ -504,11 +504,16 @@ code) and written uncompressed:
   the same size: face, crown, dress. The 4x32 strip, the gloves' and dress's, stays Peach's with her pink made Daisy's
   yellow, as Daisy's strip has skin where the car has gloves. The hair's three COL1 yellows become her auburn, and what
   of the hair hangs below the face is pressed up to 15%, a bob.
-- Waluigi: Wario's car (0x1F). Its face becomes MP3's Waluigi low model's (dir 8 file 0xA2, texture 0x1F), its rows
-  stretched so his eyes and teeth sit where Wario's do. Its body texture's yellows and purples become his purples, the
-  shoes orange and the gloves' marks white, and the cap's W his Γ. Both halves of the cap's front sample the same
-  pixels, the W's right half mirrored, so those rows are copied into the texture's unused top rows and the front's
-  right-half faces made to sample the copy; each half then gets its half of his emblem (from his body texture 0x1D).
+- Waluigi: Luigi's car (0x1C), the slim one: MP3's Waluigi is built on Luigi's skeleton (his low model, dir 8 file
+  0xA2, has the car's objects by name), and on Wario's squat car he was squashed. Its face texture becomes his low
+  model's 0x1F, drawn on the face's front from straight ahead (each front face's UVs from its corners' x and y across
+  the front), the nose box his pink (a 16th colour in a corner of the face the front never samples) and the rest of
+  the head (ears, sides, jaw) his skin. Its body texture's greens become his purples, the blues his black, the shoes
+  orange, the hair and skin his; the cap's front shows the texture turned a quarter, so the L mirrored across its
+  circle, in yellow, is his Γ.
+- Both are then named their own (`own_named`, the names ending in W and D): of the models loaded together MP2 draws
+  one's texture for all of a name, so with Peach in the game Daisy's car, still named as Peach's, and Peach's
+  wore one dress between them: Daisy in Peach's pink (seen in v0.1.41) or Peach in Daisy's yellow.
 
 Testing them (a frame dump with `COMBINED_CHARACTERS=6767,COMBINED_MP2=2`; stderr names each file it swaps,
 "MP2's Mario's file 0x2A000B is Waluigi's"):
