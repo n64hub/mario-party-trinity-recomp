@@ -547,6 +547,18 @@ box. A head
 lags its pin as the pin moves, MP2's own characters' as much as the guests'. Its pins' own table (ROM 0x144170)
 is in dir order too, 0x12, 0x13, 0x15, 0x16, 0x17, 0x14: by character number, the pins are 0x12-0x17 in order.
 
+Two of MP2's minigames read a row of their own a character in a table of the overlay's (in the ROM, DMA'd with it),
+not a file: Shy Guy Says (0x36) the names of the hand bones each player's flags hang from (ROM 0x24D6D8, 0x40 bytes a
+character, `c001_000-migi-te2_2` Luigi's) and the flag files (ROM 0x24D858, 0x10 bytes a character), and
+Mecha-Marathon (0x29) each character's wind-up files (ROM 0x1F6DA8, 8 words a character: its word 1 dir 0x35's
+`0x22 + character`, a FORM with the wind-up's MTN1 made for that character's skeleton, and word 6 the character dir's
+0x55 or 0x56). A guest's model has its source's skeleton (Luigi's, Peach's), so the stand-in's row named bones it
+does not have (the flags fell to Waluigi's feet, or were not drawn) and wound it up with the stand-in's joints
+(Daisy bent double, Waluigi sunk into his Fly Guy) (#223). While each plays `stand_in_rom` copies the source's row
+over the stand-in's (`source_rows`, from the ROM's own rows), and the ROM is put back after. Stderr's "Shy Guy Says
+(hands, flags): MP2's character 0's are Waluigi's source's" says it ran. Tests: `COMBINED_CHARACTERS=6767`,
+`COMBINED_MP2_MINIGAME=0x36` (or 0x29), the 4-player pokes above.
+
 Not a character's: Coffin Congestion's 0x13 0x05-0x0A, dirs 0x14, 0x21 and 0x28, and Face Lift's models (0x31
 0x1F-0x26). The results screen's portraits are MP3's own. Bumper Balloon Cars, Crazy Cutters and Driver's Ed have no table of
 six of their own (Magnet Carta's and Torpedo Targets' heads are their own files, above). Rows of motions a character: the duels' (Desert's Quick Draw
@@ -649,3 +661,14 @@ Crane Game plays, `dress_doll` points dir 0x36's entry for the stand-in at their
 `undress` puts it back. Stderr's "Waluigi's Crane Game doll at ROM ..." and "MP1's character 1's Crane Game doll is
 Waluigi's" say it ran. A test: `COMBINED_CHARACTERS=3761` and the survey with the event `0x4D500123` in a 1 vs 3
 minigame's place (MP3's 0x01) and its groups `0x00010101`; MP1's 0x800F09F4 is 0x23 while it plays.
+
+### Shy Guy Says' flags
+
+MP1's Shy Guy Says (minigame 0x28) draws each player's red and white flags from dir 0x3C, `0x0B + character` and
+`0x11 + character`, hung on their hands by two mesh numbers a character in its overlay's table (ROM 0x1E0778, at
+0x800FD6C8: 9 and 12 for Mario and Luigi, 5 and 8 for Peach). A guest's model numbers its meshes as its source's
+(Luigi's, Peach's), so with the stand-in's numbers the flags hung from the wrong parts of the body, or were not drawn
+(#223). While it plays, `dress_flags` points the stand-in's two flag entries at the source's and puts the source's
+row in the table (the ROM's bytes, kept and put back at `undress`). Stderr's "MP1's character 0 holds Shy Guy Says'
+flags as Waluigi" says it ran. A test: `COMBINED_MP1=2,COMBINED_MP2=0,COMBINED_MP1_MINIGAME=0x28` and
+`COMBINED_CHARACTERS=6767`, the 4-player pokes.
