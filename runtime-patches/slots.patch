@@ -459,7 +459,7 @@ index 864b399..25f051c 100644
 +}
  } // namespace ultramodern
  
- #define MIN(a, b) ((a) < (b) ? (a) : (b))
+ namespace ultramodern {
 diff --git a/ultramodern/src/audio.cpp b/ultramodern/src/audio.cpp
 index 212234e..46d3518 100644
 --- a/ultramodern/src/audio.cpp
