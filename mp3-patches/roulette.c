@@ -43,8 +43,9 @@ __asm__(".globl combined_logo\n combined_logo = 0x8F000F14\n");
 // combined_logo numbers them, the ID + 1 0 for any of the game's; 0 for none.
 s32 combined_roulette_test(s32 i);
 __asm__(".globl combined_roulette_test\n combined_roulette_test = 0x8F000F58\n");
-// MP3's native (its patches/syms.ld), told the row the cursor is on while the list spins: the engine unpairs the frame
-// it wraps from the last name to the first, so the hand and the green highlight are not slid up the list between.
+// MP3's native (its patches/syms.ld), told the row the cursor is on while the list spins: the engine unpairs each game
+// frame the cursor moves in, so the hand and the green highlight are not slid between the rows, nor up the list at the
+// wrap from the last name to the first, and the highlighted name stays in its bar (#218).
 void recomp_hud_cursor_at(u32 key, s32 row);
 
 // F2910.c's.
