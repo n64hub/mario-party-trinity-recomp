@@ -13100,10 +13100,13 @@ RECOMP_PATCH void MB1_SaveInit(void) {
 //  - on the walk's first step, the space the player came here from, as MP3's (it sets that before the walk);
 //  - else, of the spaces a forward walk comes here from, those but the one just left: the place before on the path,
 //    and each place whose way across is this one (a path's last space's MERGE, GATE or SPLIT, a board's own fork's
-//    ways from its space: guest_ways_across). Not across into a path nothing comes into (a party's start, which as
-//    MP3's is only left), nor into one a forward walk could only take now by paying, with a key or not at all (a gate's
-//    open way, a Thwomp's or a Whomp's guarded one, a shut door's: guest_barred_way). A board's own send (a warp, a
-//    cannon, a pipe) is no step: the walk turns forward at the first space it sends a player to, as at a start;
+//    ways from its space: guest_ways_across), each space once. Not a place no forward walk comes to (a party's
+//    start, which as MP3's is only left, and its path up to where a join leads into it: guest_paths_entered), nor
+//    into another path a forward walk could only take now by paying, with a key or not at all (a gate's open way, a
+//    Thwomp's or a Whomp's guarded one, a shut door's: guest_barred_way), across or where it ends on this space (the
+//    Flower Lottery's way, back round to its fork), nor back out of one the player is not on (a shut door's way,
+//    from the space it comes to). A board's own send (a warp, a cannon, a pipe) is no step: the walk turns forward
+//    at the first space it sends a player to, as at a start;
 //  - two of them, the player's choice, as at a fork (guest_choose_way): asked on going on, so where a walk ends on one
 //    the first is kept;
 //  - none (a start), on along the way forward, as MP3's start does, the walk turning back past it.
@@ -13375,17 +13378,19 @@ static s32 guest_ways_on(s32 link, s32 idx, GuestPlace* out) {
     return n;
 }
 
-// The paths some place's way across leads into, at their first space (entered[path] set), the rest not.
-static void guest_paths_entered(s8* entered) {
+// Where a forward walk first comes onto each path (from[path], its place; past its end where none does): the first
+// place on it some place's way across leads to, by path and place, as the walk goes on there. A start's path (a party's
+// start, which as MP3's is only left) is come onto past the start, if a join leads into it, or not at all; so is a
+// board's list of spaces that no walk goes along (Magma Mountain's two of nearly all its spaces, in no walk's order),
+// though it begins on a space a join leads to.
+static void guest_paths_entered(s16* from) {
     GuestPlace on[ON_WAYS];
-    s16 to;
     s32 L;
     s32 i;
     s32 m;
-    s32 k;
 
     for (L = 0; L < MAX_PATHS; L++) {
-        entered[L] = L >= D_80105212_shared_board;
+        from[L] = L < D_80105212_shared_board ? D_80105218_shared_board[L].chainIndicies : 0;
     }
     for (L = 0; L < D_80105212_shared_board && L < MAX_PATHS; L++) {
         for (i = 0; i < D_80105218_shared_board[L].chainIndicies; i++) {
@@ -13394,11 +13399,8 @@ static void guest_paths_entered(s8* entered) {
                 if (!place_valid(on[m].link, on[m].idx)) {
                     continue;
                 }
-                to = MBMasuLinkMasuIdGet(on[m].link, on[m].idx);
-                for (k = 0; k < D_80105212_shared_board && k < MAX_PATHS; k++) {
-                    if (MBMasuLinkMasuIdGet(k, 0) == to) {
-                        entered[k] = 1;
-                    }
+                if (on[m].link < MAX_PATHS && on[m].idx < from[on[m].link]) {
+                    from[on[m].link] = on[m].idx;
                 }
             }
         }
@@ -13408,7 +13410,7 @@ static void guest_paths_entered(s8* entered) {
 // The places a forward walk comes to a place from, but the space back (-1 none), as the head says.
 static s32 guest_ways_back(s32 link, s32 idx, s16 back, GuestPlace* out) {
     s16 space = MBMasuLinkMasuIdGet(link, idx);
-    s8 entered[MAX_PATHS];
+    s16 from[MAX_PATHS];
     GuestPlace on[ON_WAYS];
     LinkData* l;
     s32 n = 0;
@@ -13416,21 +13418,28 @@ static s32 guest_ways_back(s32 link, s32 idx, s16 back, GuestPlace* out) {
     s32 L;
     s32 i;
 
-    guest_paths_entered(entered);
+    guest_paths_entered(from);
     for (L = 0; L < D_80105212_shared_board && n < REV_WAYS; L++) {
         l = &D_80105218_shared_board[L];
         for (i = 0; i < l->chainIndicies && n < REV_WAYS; i++) {
-            if (l->spaces[i] == back) {
+            if (l->spaces[i] == back || (L < MAX_PATHS && i < from[L])) {
+                continue;
+            }
+            for (m = 0; m < n && MBMasuLinkMasuIdGet(out[m].link, out[m].idx) != l->spaces[i]; m++) {
+            }
+            if (m < n) {
+                continue;
+            }
+            if (L != link && guest_barred_way(L)) {
                 continue;
             }
             if (i + 1 < l->chainIndicies && l->spaces[i + 1] == space) {
                 m = 0;
-            } else if ((L < MAX_PATHS && !entered[L]) || guest_barred_way(L)) {
-                continue;
             } else {
                 m = guest_ways_across(L, i, on);
                 while (m-- > 0) {
-                    if (place_valid(on[m].link, on[m].idx) && MBMasuLinkMasuIdGet(on[m].link, on[m].idx) == space) {
+                    if (place_valid(on[m].link, on[m].idx) && MBMasuLinkMasuIdGet(on[m].link, on[m].idx) == space &&
+                        (on[m].link == link || !guest_barred_way(on[m].link))) {
                         break;
                     }
                 }

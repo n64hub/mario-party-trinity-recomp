@@ -330,12 +330,18 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   next space, set as the player goes on from a space (event 8) and as they arrive (1), is one a forward walk comes to
   this space from: on the walk's first step the one they came from, as MP3's; then the place before on the path, or
   each place whose way across is this space (a path's last space's MERGE, GATE or SPLIT, or a board's own fork's ways
-  from its space, `guest_fork_ways`), but not the space just left, nor across into a path nothing comes into (a party's
-  start, only ever left), nor into one a forward walk could only take now by paying, with a key or not at all (a gate's
-  open way, a Thwomp's or a Whomp's guarded one, the Flower Lottery's winner's way, a Magma Mountain shortcut, a door's
-  way while shut or the way past it while open: `guest_barred_way`). A board's own send (Eternal Star's warps and
-  Bowser's visit, Wario's cannons, Luigi's pipes) is no step: the walk turns forward at the space it sends a player
-  to, as at a start. Two
+  from its space, `guest_fork_ways`), each space once, but not the space just left, nor a place no forward walk comes
+  to (a party's start, only ever left, and its path up to where a join leads into it, `guest_paths_entered`: on DK's
+  Jungle Adventure the loop joins the start's path at 81, so a walk comes back from the Whomps' paths to their fork at
+  116 and on to 81, not to the start; nor a board's list of spaces no walk goes along, as Magma Mountain's two of
+  nearly all its spaces), nor into another path a forward walk could only take now by paying, with a key or not at
+  all (a gate's open way, a Thwomp's or a Whomp's guarded one, the Flower Lottery's winner's way, a Magma Mountain
+  shortcut, a door's way while shut or the way past it while open: `guest_barred_way`), across or where it ends on this
+  space (the Flower Lottery's way ends back on its fork at 81, so a walk there goes back to 8, not into it), nor back
+  out of one the player is not on (Luigi's Engine Room's door at 107 leads to 99 past the way round by 24: shut, a walk
+  back from 99 that came round by 24 goes back to 24 only; one that came through the door may go back through it). A
+  board's own send (Eternal Star's warps and Bowser's visit, Wario's cannons, Luigi's pipes) is no step: the walk
+  turns forward at the space it sends a player to, as at a start. Two
   are the player's choice, asked as a fork's are (`guest_choose_way`) as they go on; none, at a start, turns the walk
   onto the way forward, as MP3's start does: from Pirate Land's start (114) the ship's 113, then 0, 83, 82. Where the walk ends, the space's way forward is left as its back, which MP3's end of a reversed walk swaps into the next turn's way on: a walk ended on 0 just past the start goes on to 11, not back to the ship. The forward
   joins', forks' and gates' events stand aside while a player walks backward (`guest_reverse_skip`), and so do each
