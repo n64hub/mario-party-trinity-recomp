@@ -1892,6 +1892,34 @@ extern "C" void combined_board_guest(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = playable(chosen) ? chosen : 0;
 }
 
+// lib/mario-party-engine's Character Models option (MP3's own models swap by it): whether it is High Detail.
+namespace mp_character_models { bool high(); }
+
+// combined_board_costume(guest, chr): the MP2 data number (dir << 16 | file) of MP3's character chr's costume on guest
+// board, 0 for none (mp3-patches/boards.c's MBPlayerModelCreate). On five of its boards MP2's players wear the board's
+// costume the whole party (Bowser Land has none): a low and a high model in each character's directory, files 0xD4 to
+// 0xDD, a pair a board in MP2's own order (Western, Pirate, Horror, Space, Mystery Land). MP2's six are MP3's first
+// six; Waluigi and Daisy have none. The directory is MP2's table's at 0x800CD438 (ROM 0xCE038, 0x18 bytes a
+// character, dir << 16 at 4), and the model the high one where Character Models is High Detail, as MP2's own swap
+// reads it (lib/mario-party-2-recomp's src/game/character_models.cpp).
+extern "C" void combined_board_costume(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    static const char* const costumed[] = { "mp2-western-land", "mp2-pirate-land", "mp2-horror-land",
+                                            "mp2-space-land", "mp2-mystery-land" };
+    const int id = (int)(int32_t)ctx->r4;
+    const int chr = (int)(int32_t)ctx->r5;
+    ctx->r2 = 0;
+    if (!playable(id) || chr < 0 || chr >= 6) return;
+    for (uint32_t i = 0; i < sizeof(costumed) / sizeof(costumed[0]); i++) {
+        if (std::strcmp(boards[id - 1].name, costumed[i]) != 0) continue;
+        const uint32_t dir = word(guests[G_MP2], 0xCE038 + chr * 0x18 + 4) & 0xFFFF0000;
+        if (dir != 0) {
+            ctx->r2 = (gpr)(int32_t)(dir | (0xD4 + i * 2 + (mp_character_models::high() ? 1 : 0)));
+        }
+        return;
+    }
+}
+
 // combined_board_slot(game, slot, char text[256]): board select's board of a guest game (2 MP2, 1 MP1) in a slot (MP2's
 // 0 to 5, MP1's 0 to 7, each game's own order), its text in text and its guest number (0: not made yet); -1, without
 // that game's ROM or past its boards, for none.
