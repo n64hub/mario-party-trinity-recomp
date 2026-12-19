@@ -259,24 +259,43 @@ void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
 // or 15 frames (10C230.c: walk_speed * 5 + 5; a jump 7, 15 or 30), however long it is: its spaces are about evenly
 // apart. MP1 walks at a speed, so its long steps take longer, and on an MP1 board MP3's frames made them fly by (DK's
 // Jungle Adventure's bridges, crossed in a third of a second). On an MP1 board a walking step takes MP1's time, its
-// length over MP1_WALK_SPEED, at the option's middle speed and scaled by it as MP3 scales its own (frames over 10); a
-// jump, or a move with frames of its own, keeps them. MP3's and MP2's boards are as they were.
+// length over MP1_WALK_SPEED, at the option's middle speed and scaled by it as MP3 scales its own (frames over 10).
+// MP3 hops a player off or onto a space another player stands on (func_800F9A68: a jump of 7, 15 or 30 frames, its
+// height its own, gone in about 16 frames at the middle speed); MP1 never hops. A hop as long as MP1's step keeps it,
+// but a longer step is walked in MP1's time, unhopped (#226: four players on the space before DK's plank, the first
+// to go flew across it in a hop). A move with frames of its own keeps them. Each step is traced (101: from, to, MP3's
+// frames * 1000 + the frames taken). MP3's and MP2's boards are as they were.
+static const s8 mp3_hop_frames[3] = { 7, 15, 30 };
+
 RECOMP_PATCH void MBPlayerPosMoveSet(s16 playerNo, s32 frames) {
     Vec from;
     Vec to;
     Process* move;
+    s32 walk = GwSystem.walk_speed * 5 + 5;
+    s32 hop = GwSystem.walk_speed >= 0 && GwSystem.walk_speed < 3 ? mp3_hop_frames[GwSystem.walk_speed] : 0;
     s32 n;
     GW_PLAYER* player = MBPlayerGet(playerNo);
 
     MBMasuPosGet(playerNo, MBMasuLinkMasuIdGet(player->clink, player->cidx), &from);
     MBMasuPosGet(playerNo, MBMasuLinkMasuIdGet(player->nlink, player->nidx), &to);
     MBVecDirGet(&from, &to, &player->player_obj->rot);
-    if (combined_board_scale() > 1.0f && frames == GwSystem.walk_speed * 5 + 5) {
-        n = (s32)(HuVecDistance(&from, &to) / MP1_WALK_SPEED * frames / 10.0f + 0.5f);
+    if (combined_board_scale() > 1.0f && (frames == walk || frames == hop)) {
+        n = (s32)(HuVecDistance(&from, &to) / MP1_WALK_SPEED * walk / 10.0f + 0.5f);
         n = n < 1 ? 1 : n;
         combined_board_trace(101, MBMasuLinkMasuIdGet(player->clink, player->cidx),
-                             MBMasuLinkMasuIdGet(player->nlink, player->nidx), frames * 1000 + n);
-        frames = n;
+                             MBMasuLinkMasuIdGet(player->nlink, player->nidx), frames * 1000 + (frames == walk || n > frames ? n : frames));
+        if (frames == walk) {
+            frames = n;
+        } else if (n > frames) {
+            player->player_obj->velocity.x = 0.0f;
+            player->player_obj->velocity.y = 0.0f;
+            player->player_obj->velocity.z = 0.0f;
+            MBPlayerMotionSet(-1, 0, 2);
+            frames = n;
+        }
+    } else if (combined_board_scale() > 1.0f) {
+        combined_board_trace(101, MBMasuLinkMasuIdGet(player->clink, player->cidx),
+                             MBMasuLinkMasuIdGet(player->nlink, player->nidx), frames * 1000 + frames);
     }
     move = MBPlayerPosMoveCreate(&from, &to, &player->player_obj->coords, frames);
     HuPrcChildLink(HuPrcCurrentGet(), move);
