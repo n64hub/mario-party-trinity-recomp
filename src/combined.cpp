@@ -2064,6 +2064,37 @@ namespace {
             { 1, 200, 240, 174, 1.0f, 1.0f },
             { 1, -30, 0, 174, 1.0f, 1.0f },
         };
+        // Magnet Carta's drivers' heads (dir 0x30, 0x0D-0x12; the karts, 0x0B and 0x0C, are the teams'): Luigi's of
+        // his face and his overalls and cap (c001l_0, c001l_1, the layout of MP3's 8 0xA0's 0 and 1, as Bobsled Run's
+        // rider's); Peach's of her face and her dress and crown (c002l_4: the dress's pink, the crown's blue and red
+        // gems), her hair and earrings model colours. Waluigi's is Luigi's with MP3's two; Daisy's Peach's with MP3's
+        // face, an orange dress, turquoise gems and earrings and auburn hair (as on Shell Shocked's tank).
+        constexpr Swap DAISY_HEAD_SWAPS[] = { { 0, 0 } };
+        constexpr Hue DAISY_HEAD_HUES[] = {
+            { 1, 290, 332, 33, 1.15f, 1.3f },
+            { 1, 333, 360, 174, 1.0f, 1.0f },
+            { 1, 200, 235, 174, 1.0f, 1.0f },
+            { -1, 50, 70, 36, 0.95f, 0.8f },
+            { -1, 200, 240, 174, 0.9f, 1.0f },
+        };
+        // Archer-ival's (dir 0x27, two a character, Mario's first): the archer seen from behind (0x0E + 2 * character:
+        // the overalls, Luigi's c001l_1, or Peach's dress and crown, c002l_4, and the bow) and the target's cutout
+        // of the character (0x0F + 2 * character: the same overalls, or Peach's earring and dress, c002l_2 and
+        // c002l_3, and the target's board and arrows). MP3's Waluigi's overalls (8 0xA0's 1) and Daisy's earring and
+        // dress (9 0's 2 and 3) are of those layouts; Peach's c002l_4 is turned as Magnet Carta's head's. The six
+        // name their textures alike (the bow, the board), so the guests' are named their own.
+        constexpr Swap WALUIGI_ARCHER_SWAPS[] = { { 0, 1 } }, DAISY_CUTOUT_SWAPS[] = { { 0, 2 }, { 1, 3 } };
+        constexpr Hue DAISY_ARCHER_HUES[] = {
+            { 0, 290, 332, 33, 1.15f, 1.3f },
+            { 0, 333, 360, 174, 1.0f, 1.0f },
+            { 0, 200, 235, 174, 1.0f, 1.0f },
+        };
+        // Torpedo Targets' heads in the subs (dir 0x4A, 0x18-0x1D and 0x24-0x29, a set each side): Luigi's the
+        // textures of Filet Relay's penguin's head (c001n_0 and c001n_1, byte for byte), Peach's of Bobsled Run's
+        // rider (c002n_0, c002n_1), so Waluigi's and Daisy's are made as those are.
+        constexpr Swap WALUIGI_SUB_SWAPS[] = { { 0, 0 } };
+        constexpr Hue WALUIGI_SUB_HUES[] = { { 1, 90, 160, 266, 1.0f, 0.9f }, { 1, 200, 260, 245, 0.7f, 0.2f } };
+        constexpr Flip WALUIGI_SUB_FLIPS[] = { { 1, 5, 8, 11, 10, true } };
         Set sets[] = {
             { "Move to the Music, Toad Bandstand, Handcar Havoc (heads)", 0x2A, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
                 { WALUIGI_HEAD, DAISY_HEAD } },
@@ -2077,13 +2108,28 @@ namespace {
                 { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
             // Each character's head in a speech bubble of their colours: Luigi's or Peach's, with MP3's head.
             { "Day at the Races (bubbles)", 0x1B, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
-                { { From::Bubble, 1, 0x21, 0x0E }, { From::Bubble, 2, 0x21, 0x0F } } },
+                { { From::Bubble, 1, 0x21, 0x0E, {}, {}, 'W' }, { From::Bubble, 2, 0x21, 0x0F, {}, {}, 'D' } } },
             { "Shell Shocked (tanks)", 0x32, { 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A },
-                { { From::Made, 1, 0x08, 0xA0, WALUIGI_TANK_SWAPS, WALUIGI_TANK_HUES },
-                  { From::Made, 2, 0x09, 0x00, DAISY_TANK_SWAPS, DAISY_TANK_HUES } } },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_TANK_SWAPS, WALUIGI_TANK_HUES, 'W' },
+                  { From::Made, 2, 0x09, 0x00, DAISY_TANK_SWAPS, DAISY_TANK_HUES, 'D' } } },
             { "Shell Shocked (shells)", 0x32, { 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11 },
                 { { From::Recoloured, 0, 0, 0, SHELL_SWAPS, WALUIGI_SHELL_HUES },
                   { From::Recoloured, 0, 0, 0, SHELL_SWAPS, DAISY_SHELL_HUES } } },
+            { "Magnet Carta (heads)", 0x30, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_RIDER_SWAPS, {}, 'W' },
+                  { From::Made, 2, 0x09, 0x00, DAISY_HEAD_SWAPS, DAISY_HEAD_HUES, 'D' } } },
+            { "Archer-ival (archers)", 0x27, { 0x0E, 0x10, 0x12, 0x14, 0x16, 0x18 },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_ARCHER_SWAPS, {}, 'W' },
+                  { From::Made, 2, 0, 0, {}, DAISY_ARCHER_HUES, 'D' } } },
+            { "Archer-ival (cutouts)", 0x27, { 0x0F, 0x11, 0x13, 0x15, 0x17, 0x19 },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_ARCHER_SWAPS, {}, 'W' },
+                  { From::Made, 2, 0x09, 0x00, DAISY_CUTOUT_SWAPS, {}, 'D' } } },
+            { "Torpedo Targets (heads)", 0x4A, { 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_SUB_SWAPS, WALUIGI_SUB_HUES, 'W', WALUIGI_SUB_FLIPS },
+                  { From::Made, 2, 0x09, 0x00, DAISY_RIDER_SWAPS, DAISY_RIDER_HUES, 'D' } } },
+            { "Torpedo Targets (heads, other side)", 0x4A, { 0x24, 0x25, 0x26, 0x27, 0x28, 0x29 },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_SUB_SWAPS, WALUIGI_SUB_HUES, 'W', WALUIGI_SUB_FLIPS },
+                  { From::Made, 2, 0x09, 0x00, DAISY_RIDER_SWAPS, DAISY_RIDER_HUES, 'D' } } },
             { "Bowl Over (players' pins)", 0x1E, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
                 { { From::Made, 1, 0, 0, {}, WALUIGI_PLAYER_PIN_HUES }, { From::Made, 2, 0, 0, {}, DAISY_PLAYER_PIN_HUES } } },
             { "Bowl Over (striped pins)", 0x1E, { 0x12, 0x13, 0x14, 0x15, 0x16, 0x17 },
@@ -2240,13 +2286,16 @@ namespace {
             }
         }
 
+        bool own_names(std::vector<uint8_t>& form, char last);
+
         // Day at the Races' bubble of a character (`bubble`, decoded) with MP3's head picture (`head`, decoded) in it,
         // as a file of no compression; empty if either is not as expected. The bubble's own colours are those of its
         // top and bottom four rows (clear, its outline, its inside and the blends between them). Its ring, the pixels
         // of those joined to the outside but its inside's, stays, and the rest is made its inside (the colour left of
         // the head). The head goes where the old one was, in the palette's other entries: its colours merged, the
-        // nearest first, till they fit.
-        std::vector<uint8_t> bubble_with(std::vector<uint8_t> bubble, const std::vector<uint8_t>& head) {
+        // nearest first, till they fit. Its texture's and palette's names end in `last` (own_names): each character's
+        // bubble names its own (111_ruige, Luigi's), and with Luigi playing too, one of the two was drawn for both.
+        std::vector<uint8_t> bubble_with(std::vector<uint8_t> bubble, const std::vector<uint8_t>& head, char last) {
             const Texture t = form_texture(bubble);
             int hw = 0, hh = 0;
             const std::vector<Rgba> face = picture_pixels(head, hw, hh);
@@ -2360,6 +2409,9 @@ namespace {
                     }
                     put(left + x, top + y, free[nearest(colours, { p.r, p.g, p.b, 255, 0 })]);
                 }
+            }
+            if (!own_names(bubble, last)) {
+                return {};
             }
             std::vector<uint8_t> out(8);
             put_u32(&out[0], (uint32_t)bubble.size());
@@ -3414,7 +3466,7 @@ namespace {
                         entry = put(file);
                     }
                     else if (ours && from.from == From::Bubble) {
-                        entry = put(bubble_with(mp2_file(rom, s.dir, s.files[from.character]), decoded(s.mp3[g])));
+                        entry = put(bubble_with(mp2_file(rom, s.dir, s.files[from.character]), decoded(s.mp3[g]), from.own_name));
                     }
                     else if (ours && from.from == From::Made) {
                         std::vector<uint8_t> model;
@@ -3658,6 +3710,7 @@ namespace {
             uint32_t face = 0;   // their face's file (FACE_DIR << 16 | file); 0 none
             uint32_t sign = 0;   // their pot sign's model (FACE_DIR << 16 | file); 0 none
             uint32_t bobsled[SLOTS][6]{}; // their Bobsled Run files by slot (bobsled_file), in the ROM; 0 none
+            uint32_t doll = 0;   // their Crane Game doll (append_dolls), in the ROM; 0 none
         };
         // MP3's models: Waluigi's 0xA0 high, 0xA2 low; Daisy's 0 high, 3 low (her 1 and 2 are medium ones).
         Guest guests[] = {
@@ -3981,6 +4034,62 @@ namespace {
             rom.resize((rom.size() + 15) & ~(size_t)15);
             fprintf(stderr, "[combined] MP1: %s's Bobsled Run rider at ROM 0x%X, its motions on MP3's joints, %d"
                 " retimed to a slot's length and %d cut to it\n", g.name, at, fitted, cut);
+        }
+
+        // Crane Game (minigame 0x23) puts a doll of each other player's character in the machine: dir 0x36's file
+        // 2 + the character (its table at 0x800FFC00, by the character, func_800FA154), a plush of MP1's own textures
+        // (Luigi's: lu_DEF his overalls and shirt, the low model's, and ng01_DEF his face and cap, its L at 10, 7 in a
+        // white disc; Peach's: ng03_DEF her face and hair, peach_2_DEF her dress, peach_3_DEF her crown, earring and
+        // dress), none of MP3's layouts. So a guest's doll was the stand-in's (Luigi's or Yoshi's, #221). Theirs, made
+        // as the ROM is loaded: Waluigi's Luigi's with a violet shirt and cap, near black overalls and the L a Γ (his,
+        // upside down); Daisy's Peach's with auburn hair, an orange dress, and turquoise gems and earring. MP1 keeps
+        // textures by name, as MP2 does, and the low models' share them (lu_DEF), so theirs are named their own. While
+        // the minigame plays, dir 0x36's table names theirs for the stand-in (dress_doll); undress puts it back.
+        constexpr int CRANE_GAME = 0x23, DOLL_DIR = 0x36, DOLL = 2;
+        constexpr guest_files::Hue WALUIGI_DOLL_HUES[] = {
+            { 0, 90, 190, 268, 1.0f, 0.85f },
+            { 0, 200, 260, 245, 0.7f, 0.2f },
+            { 1, 90, 160, 266, 1.0f, 0.9f },
+        };
+        constexpr guest_files::Flip WALUIGI_DOLL_FLIPS[] = { { 1, 10, 7, 10, 10 } };
+        constexpr guest_files::Hue DAISY_DOLL_HUES[] = {
+            { 0, 40, 62, 24, 1.0f, 0.8f },
+            { 1, 290, 332, 33, 1.15f, 1.3f },
+            { 1, 200, 245, 174, 1.0f, 1.0f },
+            { 2, 290, 332, 33, 1.15f, 1.3f },
+            { 2, 333, 360, 174, 1.0f, 1.0f },
+            { 2, 200, 235, 174, 1.0f, 1.0f },
+        };
+
+        void append_dolls(std::vector<uint8_t>& rom, Guest& g) {
+            using guest_files::From;
+            g.doll = 0;
+            const auto [dir, dir_end] = guest_dirs::dir_range(rom, MP1_FS, DOLL_DIR);
+            const int source = (int)(std::find(std::begin(SLOT_DIRS), std::end(SLOT_DIRS), g.source_dir) - SLOT_DIRS);
+            if (dir_end == 0 || source >= SLOTS || be32(rom, dir) < (uint32_t)(DOLL + SLOTS)) {
+                fprintf(stderr, "[combined] MP1: no Crane Game doll for %s: the stand-in's is in the machine\n", g.name);
+                return;
+            }
+            const bool waluigi = g.mp3_character == 6;
+            const guest_files::Source from{ From::Made, source, 0, 0, {},
+                waluigi ? std::span<const guest_files::Hue>(WALUIGI_DOLL_HUES) : std::span<const guest_files::Hue>(DAISY_DOLL_HUES),
+                waluigi ? 'W' : 'D',
+                waluigi ? std::span<const guest_files::Flip>(WALUIGI_DOLL_FLIPS) : std::span<const guest_files::Flip>() };
+            const std::vector<uint8_t> file = guest_dirs::uncompressed(
+                guest_dirs::file_bytes(rom, MP1_FS, DOLL_DIR, DOLL + source));
+            const std::vector<uint8_t> doll = file.size() > 8 && be32(file, 4) == 0
+                ? guest_files::made(std::vector<uint8_t>(file.begin() + 8, file.end()), from, {})
+                : std::vector<uint8_t>();
+            if (doll.empty()) {
+                fprintf(stderr, "[combined] MP1: Crane Game's doll 0x%X is not as expected: %s's stand-in's is in the"
+                    " machine\n", DOLL + source, g.name);
+                return;
+            }
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            g.doll = (uint32_t)rom.size();
+            rom.insert(rom.end(), doll.begin(), doll.end());
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            fprintf(stderr, "[combined] MP1: %s's Crane Game doll at ROM 0x%X\n", g.name, g.doll);
         }
 
         // MP1 colours a face by its material only in part: func_8002E488 gives the material's diffuse to one
@@ -4433,6 +4542,7 @@ namespace {
                     body);
                 const auto [fitted, cut] = fit_motions(rom, at, g);
                 append_bobsled(rom, g);
+                append_dolls(rom, g);
                 g.high_bytes.clear();
                 g.low_bytes.clear();
                 fprintf(stderr, "[combined] MP1: %s's dirs at ROM 0x%zX, 0x%zX bytes, %d motions on MP3's joints, %d"
@@ -4496,6 +4606,25 @@ namespace {
                     put_entry(rdram, dir, file, g.bobsled[stand_in][i] - (uint32_t)(MP1_FS + dir));
                 }
                 fprintf(stderr, "[combined] MP1's character %d rides Bobsled Run as %s\n", stand_in, g.name);
+            }
+        }
+
+        // In Crane Game, MP1's character `stand_in` played by MP3's `character`: their doll in the machine.
+        void dress_doll(uint8_t* rdram, int stand_in, int character) {
+            for (const Guest& g : guests) {
+                if (g.mp3_character != character || stand_in < 0 || stand_in >= SLOTS || g.doll == 0
+                    || mp1_rom == nullptr) {
+                    continue;
+                }
+                const uint32_t dir = (uint32_t)MEM_W(DOLL_DIR * 4, (gpr)(int32_t)MEM_W(0, FS_DIRS));
+                const std::span<const uint8_t> rom(mp1_rom, mp1_rom_size);
+                const uint32_t file = DOLL + stand_in;
+                if (MP1_FS + (size_t)dir + 4 > rom.size() || be32(rom, MP1_FS + dir) <= file) {
+                    continue;
+                }
+                riders.push_back({ dir, file, be32(rom, MP1_FS + dir + 4 + 4 * file) });
+                put_entry(rdram, dir, file, g.doll - (uint32_t)(MP1_FS + dir));
+                fprintf(stderr, "[combined] MP1's character %d's Crane Game doll is %s's\n", stand_in, g.name);
             }
         }
 
@@ -6628,6 +6757,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
                 minigame.kind == Kind::Scene || minigame.kind == Kind::Ending);
             if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::BOBSLED) {
                 mp1_guest_dirs::dress_bobsled(rdram, characters[i], p.character);
+            }
+            if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::CRANE_GAME) {
+                mp1_guest_dirs::dress_doll(rdram, characters[i], p.character);
             }
             mp1_names::dress(rdram, characters[i], p.character);
             mp1_voices::dress(characters[i], p.character);
