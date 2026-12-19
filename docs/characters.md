@@ -138,16 +138,16 @@ The message bank's names (ROM 0x1142DD0, messages 0x46 + character and 0x4C + ch
 are not read in a minigame: there the bank gives the explanation its minigame's name (0x3D9 + its number) and little
 else. The explanation writes no player's name; the results after a minigame are MP3's.
 
-The board's text, which plays in the party's end MP2 plays for its own boards (docs/boards.md), names a player by a
-picture, not a message: control code 0x18 and a character's number ("goes to \x18\x03!" in the Bonus Stars' awards,
+The board's text, which plays in MP2's own scenes of its boards (docs/boards.md: the opening's turn order, the
+Bowser space, Chance Time, Last 5 Turns and the party's end), names a player by a picture, not a message: control code 0x18 and a character's number ("goes to \x18\x03!" in the Bonus Stars' awards,
 "Captain \x18\x03!!!" in the Superstar's story) draws that character's name in green capitals. func_8008AA90 draws it
 as a sprite from a file of dir 0 (Mario 0x46, Luigi 0x47, Peach 0x48, Yoshi 0x49, Wario 0x4B, DK 0x4A: a 38x12 4-bit
 picture of the name's letters from column 0), named by a 12-byte row of a table in MP2's main data at 0x800CD988 (the
 file at +4, the room the text gives the name at +9). MP2 has no picture of WALUIGI or DAISY, so src/combined.cpp
 (window_name_for) puts them together from the letters of MP2's own names as it loads the ROM, a column apart (WALUIGI
-needs 40 columns, so its picture is widened). They go in the ROM's free end, and while MP2 plays the party's end the
+needs 40 columns, so its picture is widened). They go in the ROM's free end, and while MP2 plays one of those scenes the
 stand-in's dir 0 entry points at its player's picture and its row's room is made the picture's, MP2's own again
-after. Only there: with it in every minigame, Move to the Music's first allocation found MP2's heap broken as it
+after (stand_in_rom's board_text). Not in a minigame: with it in every minigame, Move to the Music's first allocation found MP2's heap broken as it
 started, as it did when the message bank's offsets were changed instead, a cause not found.
 
 Some minigames draw a name as a picture instead: Slot Car Derby's corners (MARIO over its speed), Deep Sea Salvage's
