@@ -90,7 +90,8 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 Bowser space played in MP2 (`src/combined.cpp`, beside Chance Time's 0x8F000F0C); 0x8F000F78 is `combined_mp1_options(set)`, MP1's options the party's setup shows (`mp3-patches/mp1_options.c`); 0x8F000F64 is `combined_mp1_scene(scene, player, changes, turns)`, one of MP1's own scenes played in MP1 from an MP1 board (`src/combined.cpp`, A board's own scenes below); 0x8F000F70 is `combined_mp2_opening(changes)`, an MP2 board's party opening played in MP2 (The party's opening, below); 0x8F000F68 is
 `combined_menu_colour(game, form)` and 0x8F000F6C `combined_logo_tab(kind, dst, look, detail)`, the menus' look
 (`src/logos.cpp`, `docs/menus.md`); 0x8F000F90 is `combined_guest_ending(changes, bonus, turns)`, the party's end
-played in the guest game (The party's end, below). 0x8F000F80, 0x8F000F84
+played in the guest game (The party's end, below); 0x8F000F9C is `combined_mp2_last5(changes, turns)`, an MP2
+board's Last 5 Turns played in MP2 (Last 5 Turns, below). 0x8F000F80, 0x8F000F84
 and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 
 ## What the patch does with it
@@ -186,6 +187,18 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   play it, MP3's own opening plays. MP3's screen stays closed from the scene before (its own opening, which opens it,
   never runs), so opboard's watcher (`func_80108C0C_opboard`, patched) leaves for the board without its star-grid wipe
   out: a wipe out starts from an open screen, and showed the board without its players at full brightness first.
+- **Last 5 Turns.** At the end of the round five turns before the last, MP3's board calls its `last5` (overlay 0x51,
+  event 0, stat 0x192: the Millennium Star's or Bowser's scene and a player's 10 coins) with its screen black, and goes
+  on to the next round when it returns. MP2's board calls its own at the same point: overlay 0x40, the land's Toad in
+  his costume (Baby Bowser in Bowser Land) on the land's own stage, and a guest (Koopa, Whomp, or Bowser in Bowser
+  Land) who picks a winner and gives that player a 10-coin present (Bowser one of those last). On an MP2 board that
+  one plays in MP3's place, in MP2, as its scenes are: the patched setup (`func_801059A0_last5`,
+  `mp3-patches/last5.c`) calls `combined_mp2_last5` (`src/combined.cpp`), which plays it as a trip (`Kind::Scene`,
+  id `mp2::LAST5`) with the players, coins and Stars, the board and the turns. It reads nothing else (no flags, not
+  whose turn), gives the coins in `gPlayers` itself and leaves by `omOvlReturnEx(1)`, where the trip ends; the coins
+  come back as the changes (s16[8]) and the patch gives them by `MBPlayerCoinAdd`, then returns to the board as
+  MP3's own does. MP1 has no such scene, so an MP1 board keeps MP3's, as does an MP2 board where MP2 is not there
+  or with `COMBINED_MP3_LAST5=1` (for a before-and-after).
 - **The party's end.** After the last turn MP3 goes to `boardresult` (overlay 0x4F: its Bonus Stars and "YOU ARE
   THE WINNER") and from it to the Results board (0x55). On a guest board the guest game's own end plays in its place,
   in that game, up to the fade after its Superstar, and MP3's Results follow it. The patched setup
@@ -1091,6 +1104,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_PARADE=1` | On Bowser Land, Bowser's Parade comes at the first round's start, not the fifth's. |
 | `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus` and `minus`, separated by spaces (`-event` turns the Event Block off). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing on an MP1 board, with that outcome: `koopa`, `boo` or `bowser`. |
+| `COMBINED_MP3_LAST5=1` | MP3's own Last 5 Turns (the Millennium Star's or Bowser's scene) on an MP2 board, not MP2's (Last 5 Turns, above). |
 | `COMBINED_MP3_ENDING=1` | MP3's own party end (its Bonus Stars and "YOU ARE THE WINNER") on every board, not the guest game's (The party's end, above). |
 | `COMBINED_MP1_BLOCK=plus` | Every plain roll on an MP1 board that block, where the options have it: `plus`, `minus`, `speed`, `slow` or `warp`. |
 | `COMBINED_BOARD_TRACE=1` | A line with the time for each of MP2's or MP1's sounds a guest board's event plays (`combined_board_sound`), and `combined_board_trace` lines on stderr (14 an MP2 board's Skeleton Key gates: as they're made their model and whether each was, then as one opens or shuts its space, the gate, 1 opened or 0 shut; 27 an MP1 ! or Bowser space, 29 a board's own event's step (on Peach's Birthday Cake, a Piranha Plant robbing in MP1: its space, what MP1's scene returned, the owner), 30 the
