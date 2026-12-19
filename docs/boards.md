@@ -125,6 +125,16 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   recompiled decoder (`func_8007FAC0`, `func_8007F54C`, which `tools/build.sh` exports as `mp1_func_...`, the names the
   Windows build gives them too), run on a memory of its own since its globals sit where MP3's code is, and writes them
   that way into a background directory after the guest ROMs: MP1's file 0, MP3's own HVQ-MPS tables, then the tiles.
+- **Background animations.** MP2 animates a board's background by banks: other pictures of some of its tiles (Western
+  Land's windmill, Pirate Land's sea, Space Land's lights...), a pack of them per board at 0x16EC470 of its ROM, which
+  the board's start loads (MP2's 80053AA0) and a process steps through (its 800539A8): the next bank every 16 frames
+  the camera stays still, then the picture's own tiles again. Western Land has two banks, Pirate, Horror, Space and
+  Bowser Land one; Horror Land's is its night's picture's alone, and Mystery Land has none. MP3's tile streamer still
+  has MP2's banks (`D_8010345C_shared_board` and on) but never sets one, and read a banked tile's map bytes, so
+  lib/mario-party-3-recomp reads it from the bank's. `guest_banks_start` loads the guest's pack and runs MP2's stepper
+  (`GuestBankMain`), only while the board's own picture is drawn: `MBBackLoad` and the scene's end put the map's tiles
+  back. Its process has stat bit 0x80, as MP2's has (80053D98), so it goes on in the map view, where the others stop.
+  MP2 also holds them still for some of its events, which is not done.
 - **Board view picture.** MP3's Board view (`MBMapFullMain`) swaps the background for the one `MBObjectSetup` was
   given (Chilly Waters' 5, its whole-board picture), and its camera with it. On a guest board that slot points at the
   guest's own whole-board picture (`map_bg`, `GuestBoard`'s `mapBg`): MP2's are 8 (Western Land), 15, 22 (Horror Land
