@@ -7161,27 +7161,22 @@ void combined_round_start(void) {
 // A fork the doors decide (passed; MP1's D_800F9D30 lists the doors' states, of which these read their own):
 // at 0x6B the way down to the pipe (path 1) is open with door 3; at 0x68 path 2 with door 5, else path 6; at 0x6A path
 // 3 with door 7; at 0x6F path 14 with door 9, else path 15; at 0x67 the player picks path 13 or 11 with door 0, else
-// path 7. A door's way is the one through it: open, it is taken.
+// path 7. A door's way is the one through it: open, it is taken. Each row: the space, its door, the way through it
+// (-2 the pick of 13 and 11) and the way while it is shut (-1 on along the space's own path).
+static const s16 luigi_door_way[5][4] = {
+    { 0x6B, 3, 1, -1 }, { 0x68, 5, 2, 6 }, { 0x6A, 7, 3, -1 }, { 0x6F, 9, 0xE, 0xF }, { 0x67, 0, -2, 7 },
+};
+#define LUIGI_FORK_AT 0x6E // the fork of paths 9 and 10 (LuigiFork)
+
 static void LuigiDoorWay(void) {
     s16 space = MBMasuCurGet();
     s32 path = -1;
+    s32 i;
 
-    switch (space) {
-        case 0x6B:
-            path = luigi_shut(3) ? -1 : 1;
-            break;
-        case 0x68:
-            path = luigi_shut(5) ? 6 : 2;
-            break;
-        case 0x6A:
-            path = luigi_shut(7) ? -1 : 3;
-            break;
-        case 0x6F:
-            path = luigi_shut(9) ? 0xF : 0xE;
-            break;
-        case 0x67:
-            path = luigi_shut(0) ? 7 : -2;
-            break;
+    for (i = 0; i < 5; i++) {
+        if (luigi_door_way[i][0] == space) {
+            path = luigi_shut(luigi_door_way[i][1]) ? luigi_door_way[i][3] : luigi_door_way[i][2];
+        }
     }
     combined_board_trace(71, space, LUIGI_DOORS, path);
     if (path == -2) {
@@ -7191,7 +7186,7 @@ static void LuigiDoorWay(void) {
     }
 }
 
-// The fork at 0x6E (passed): the player's pick, path 9 or 10.
+// The fork at 0x6E (LUIGI_FORK_AT, passed): the player's pick, path 9 or 10.
 static void LuigiFork(void) {
     combined_board_trace(71, MBMasuCurGet(), LUIGI_DOORS, -2);
     guest_choose(9, 0xA);
@@ -11731,7 +11726,8 @@ static void BlOffice(void) {
     }
     combined_board_trace(91, space, BL_SIGNS, ret);
     dk_turn_back();
-    if (o == 0) {
+    // The fork stands aside for a player walking backward, as the other forks' events do (guest_reverse_skip).
+    if (o == 0 && !(GwPlayer[cur].rev & 1)) {
         guest_choose_cpu(0xD, 0xF, GwPlayer[cur].stat & 1 ? bl_fork_cpu() : 0);
     }
 }
@@ -13101,23 +13097,28 @@ RECOMP_PATCH void MB1_SaveInit(void) {
 // and on each arrival (its 1, so that a walk ending here leaves a real one, which MP3 keeps as the way back):
 //  - on the walk's first step, the space the player came here from, as MP3's (it sets that before the walk);
 //  - else, of the spaces a forward walk comes here from, those but the one just left: the place before on the path,
-//    and each path's last space whose way on (its MERGE, GATE or SPLIT, a board's own fork: guest_fork_ways) is this
-//    one. Not a path nothing comes into (a party's start, which as MP3's is only left), nor from its end a path a player
-//    pays or uses a key to enter (a gate's open way, a Thwomp's: guest_paid_way);
+//    and each place whose way across is this one (a path's last space's MERGE, GATE or SPLIT, a board's own fork's
+//    ways from its space: guest_ways_across). Not across into a path nothing comes into (a party's start, which as
+//    MP3's is only left), nor into one a forward walk could only take now by paying, with a key or not at all (a gate's
+//    open way, a Thwomp's or a Whomp's guarded one, a shut door's: guest_barred_way). A board's own send (a warp, a
+//    cannon, a pipe) is no step: the walk turns forward at the first space it sends a player to, as at a start;
 //  - two of them, the player's choice, as at a fork (guest_choose_way): asked on going on, so where a walk ends on one
 //    the first is kept;
 //  - none (a start), on along the way forward, as MP3's start does, the walk turning back past it.
 // Where the walk ends, its back is set to the space's way forward, which MP3's end of a reversed walk swaps into the
 // next turn's way on (else, ended just past a start it turned at, the next turn walked back to it).
-// A space's forward way events (a join's, a fork's, a gate's, a board's own fork's) stand aside while a player walks
-// backward (guest_reverse_skip). Traced as 107: the space, the event (1 arriving, 8 going on) times 16 plus the spaces
-// found before it (0 none: the way forward), the next space.
+// A space's forward way events (a join's, a fork's, a gate's, a board's own fork's: guest_fork_event) stand aside
+// while a player walks backward (guest_reverse_skip). Traced as 107: the space, the event (1 arriving, 8 going on)
+// times 16 plus the spaces found before it (0 none: the way forward), the next space.
 typedef struct {
     s8 link;
     s8 idx;
 } GuestPlace;
 
 #define REV_WAYS 6
+#define FORK_WAYS 4 // the most ways a board's own fork sends a player (Space Land's hub)
+#define ON_WAYS (FORK_WAYS + 2)
+#define MAX_PATHS 64
 static s32 rev_first;            // a reversed walk's first step is next (MBMasuEventCall's 9, just before the walk)
 static GuestPlace rev_choice[2]; // the two ways asked at a fork walked backward (GuestReverseFork)
 
@@ -13125,26 +13126,119 @@ static s32 place_valid(s32 link, s32 idx) {
     return link >= 0 && link < D_80105212_shared_board && idx >= 0 && idx < D_80105218_shared_board[link].chainIndicies;
 }
 
-// The paths a board's own fork sends a player on from its space, by the board's tables: Pirate Land's Thwomps', the
-// way round and the way the Thwomp guards. Not yet any other board's (each its own events' forks), which a reversed
-// walk takes as paths nothing comes into.
-static s32 guest_fork_ways(s16 space, s16* out) {
-    s32 t;
-
-    if (guest_read == PIRATE_LAND) {
-        for (t = 0; t < 2; t++) {
-            if (pl_thwomp_fork[t] == space) {
-                out[0] = pl_thwomp_paths[t][0];
-                out[1] = pl_thwomp_paths[t][1];
-                return 2;
-            }
-        }
+static s32 way_add(GuestPlace* out, s32 n, s32 link, s32 idx) {
+    if (link >= 0 && n < FORK_WAYS) {
+        out[n].link = link;
+        out[n].idx = idx;
+        n++;
     }
-    return 0;
+    return n;
 }
 
-// Whether a path is one a player pays or uses a key to enter: a gate's open way, a Pirate Land Thwomp's.
-static s32 guest_paid_way(s32 link) {
+// The ways a board's own fork sends a player on from its space (each a path from its first space, but Magma Mountain's
+// own places), by the board's tables: the ways its event may set, whatever it costs.
+static s32 guest_fork_ways(s16 space, GuestPlace* out) {
+    s32 n = 0;
+    s32 i;
+
+    switch (guest_read) {
+        case PIRATE_LAND: // its Thwomps': the way round, the way the Thwomp guards
+            for (i = 0; i < 2; i++) {
+                if (pl_thwomp_fork[i] == space) {
+                    n = way_add(out, n, pl_thwomp_paths[i][0], 0);
+                    n = way_add(out, n, pl_thwomp_paths[i][1], 0);
+                }
+            }
+            break;
+        case DK_JUNGLE: // its Whomps' two, and its gates': through, past
+            for (i = 0; i < 3; i++) {
+                if (dk_whomp_at[i] == space) {
+                    n = way_add(out, n, dk_whomp_paths[i][0], 0);
+                    n = way_add(out, n, dk_whomp_paths[i][1], 0);
+                }
+            }
+            for (i = 0; i < 2; i++) {
+                if (dk_gate_at[i] == space) {
+                    n = way_add(out, n, dk_gate_paths[i][0], 0);
+                    n = way_add(out, n, dk_gate_paths[i][1], 0);
+                }
+            }
+            break;
+        case YOSHI_ISLAND: // its Thwomps': the same island, the bridge
+            for (i = 0; i < 2; i++) {
+                if (yti_fork[i] == space) {
+                    n = way_add(out, n, yti_paths[i][0], 0);
+                    n = way_add(out, n, yti_paths[i][1], 0);
+                }
+            }
+            break;
+        case PEACH_CAKE: // the Flower Lottery's: Toad's, the winner's detour
+            if (space == PEACH_LOTTERY_AT) {
+                n = way_add(out, n, 0, 0);
+                n = way_add(out, n, 2, 0);
+            }
+            break;
+        case LUIGI_ENGINE: // the doors' forks (through a door, and the way while it is shut) and the fork at 0x6E
+            for (i = 0; i < 5; i++) {
+                if (luigi_door_way[i][0] == space) {
+                    if (luigi_door_way[i][2] == -2) {
+                        n = way_add(out, n, 0xD, 0);
+                        n = way_add(out, n, 0xB, 0);
+                    } else {
+                        n = way_add(out, n, luigi_door_way[i][2], 0);
+                    }
+                    n = way_add(out, n, luigi_door_way[i][3], 0);
+                }
+            }
+            if (space == LUIGI_FORK_AT) {
+                n = way_add(out, n, 9, 0);
+                n = way_add(out, n, 0xA, 0);
+            }
+            break;
+        case MAGMA_MOUNTAIN: // its roulette forks' two, and the road roulette's
+            if ((i = magma_fork_of(space)) >= 0) {
+                n = way_add(out, n, magma_fork[i][1], magma_fork[i][2]);
+                n = way_add(out, n, magma_fork[i][3], magma_fork[i][4]);
+            } else if (space == MAGMA_COURSE) {
+                n = way_add(out, n, 6, 0);
+                n = way_add(out, n, 7, 0);
+            }
+            break;
+        case SPACE_LAND: // the hub's four
+            if (space == SL_HUB) {
+                for (i = 0; i < 4; i++) {
+                    n = way_add(out, n, sl_hub_paths[i], 0);
+                }
+            }
+            break;
+        case HORROR_LAND: // its Whomps' two
+            for (i = 0; i < 3; i++) {
+                if (hl_whomp_fork[i] == space) {
+                    n = way_add(out, n, hl_link(hl_whomp_place[i][0]), 0);
+                    n = way_add(out, n, hl_link(hl_whomp_place[i][1]), 0);
+                }
+            }
+            break;
+        case ETERNAL_STAR: // its forks' two (its warps and Bowser's visit are sends)
+            if ((i = es_fork_of(space)) >= 0) {
+                n = way_add(out, n, es_fork[i][1], 0);
+                n = way_add(out, n, es_fork[i][2], 0);
+            }
+            break;
+        case BOWSER_LAND: // the fork at the first Parade Planning Office (BlOffice)
+            if (space == bl_office[0]) {
+                n = way_add(out, n, 0xD, 0);
+                n = way_add(out, n, 0xF, 0);
+            }
+            break;
+    }
+    return n;
+}
+
+// Whether a path is one a forward walk could only take now by paying, with a key or not at all: a gate's open way
+// (BoardEntry's, DK's), a Thwomp's or a Whomp's guarded way, the Flower Lottery's winner's, a Magma Mountain shortcut
+// (its roulette's), a door's way through it while shut or the way past it while open.
+static s32 guest_barred_way(s32 link) {
     s32 i;
 
     for (i = 0; i < guest.events; i++) {
@@ -13152,111 +13246,139 @@ static s32 guest_paid_way(s32 link) {
             return 1;
         }
     }
-    if (guest_read == PIRATE_LAND) {
-        for (i = 0; i < 2; i++) {
-            if (pl_thwomp_paths[i][1] == link) {
-                return 1;
+    switch (guest_read) {
+        case PIRATE_LAND:
+            return pl_thwomp_paths[0][1] == link || pl_thwomp_paths[1][1] == link;
+        case DK_JUNGLE:
+            for (i = 0; i < 3; i++) {
+                if (dk_whomp_paths[i][(DK_WHOMPS >> i) & 1] == link) {
+                    return 1;
+                }
             }
-        }
+            return dk_gate_paths[0][0] == link || dk_gate_paths[1][0] == link;
+        case YOSHI_ISLAND:
+            return yti_paths[0][1] == link || yti_paths[1][1] == link;
+        case PEACH_CAKE:
+            return link == 2;
+        case LUIGI_ENGINE:
+            for (i = 0; i < 5; i++) {
+                const s16* d = luigi_door_way[i];
+
+                if (luigi_shut(d[1]) ? d[2] == link || (d[2] == -2 && (link == 0xD || link == 0xB)) : d[3] == link) {
+                    return 1;
+                }
+            }
+            return 0;
+        case MAGMA_MOUNTAIN:
+            for (i = 0; i < 3; i++) {
+                if (magma_fork[i][1 + magma_fork[i][5] * 2] == link) {
+                    return 1;
+                }
+            }
+            return 0;
+        case HORROR_LAND:
+            for (i = 0; i < 3; i++) {
+                if (hl_link(hl_whomp_place[i][(HL_WHOMPS >> i) & 1]) == link) {
+                    return 1;
+                }
+            }
+            return 0;
     }
     return 0;
 }
 
-// Where a forward walk goes on from a place: the next on its path, else from the path's last space where its events
-// send a player (a join's place, a gate's or a fork's two paths, a board's own fork's), else a board's own way
-// (next_spaces': Magma Mountain's, Eternal Star's), found on the paths.
-static s32 guest_ways_on(s32 link, s32 idx, GuestPlace* out) {
+// Where a forward walk goes on from a place other than the next on its path: a board's own fork's ways from its space,
+// and from the path's last space where its events send a player (a join's place, a gate's or a fork's two paths).
+static s32 guest_ways_across(s32 link, s32 idx, GuestPlace* out) {
     LinkData* l = &D_80105218_shared_board[link];
     s16 space = l->spaces[idx];
     GuestEvent* e;
-    s16 ids[2];
-    s32 at_link;
-    s32 at;
-    s32 n;
-    s32 i;
-    s32 k;
+    s32 n = guest_fork_ways(space, out);
 
     if (idx + 1 < l->chainIndicies) {
-        out[0].link = link;
-        out[0].idx = idx + 1;
-        return 1;
-    }
-    if ((e = guest_event(space, MERGE)) != NULL) {
-        out[0].link = e->a;
-        out[0].idx = e->b;
-        return 1;
-    }
-    if ((e = guest_event(space, GATE)) != NULL || (e = guest_event(space, SPLIT)) != NULL) {
-        out[0].link = e->a;
-        out[0].idx = 0;
-        out[1].link = e->b;
-        out[1].idx = 0;
-        return 2;
-    }
-    if ((n = guest_fork_ways(space, ids)) > 0) {
-        for (i = 0; i < n; i++) {
-            out[i].link = ids[i];
-            out[i].idx = 0;
-        }
         return n;
     }
-    n = next_spaces(space, ids);
-    for (i = 0, k = 0; i < n; i++) {
-        if (space_place(ids[i], &at_link, &at)) {
-            out[k].link = at_link;
-            out[k].idx = at;
-            k++;
-        }
+    if ((e = guest_event(space, MERGE)) != NULL) {
+        out[n].link = e->a;
+        out[n].idx = e->b;
+        return n + 1;
     }
-    return k;
+    if ((e = guest_event(space, GATE)) != NULL || (e = guest_event(space, SPLIT)) != NULL) {
+        out[n].link = e->a;
+        out[n].idx = 0;
+        out[n + 1].link = e->b;
+        out[n + 1].idx = 0;
+        return n + 2;
+    }
+    return n;
 }
 
-// Whether any path's end leads on to a path's first space.
-static s32 guest_path_entered(s32 link) {
-    s16 first = MBMasuLinkMasuIdGet(link, 0);
-    GuestPlace on[2];
-    s32 l;
-    s32 n;
+// Where a forward walk goes on from a place: those, and the next on its path.
+static s32 guest_ways_on(s32 link, s32 idx, GuestPlace* out) {
+    s32 n = guest_ways_across(link, idx, out);
 
-    for (l = 0; l < D_80105212_shared_board; l++) {
-        n = guest_ways_on(l, D_80105218_shared_board[l].chainIndicies - 1, on);
-        while (n-- > 0) {
-            if (place_valid(on[n].link, on[n].idx) && MBMasuLinkMasuIdGet(on[n].link, on[n].idx) == first) {
-                return 1;
+    if (idx + 1 < D_80105218_shared_board[link].chainIndicies) {
+        out[n].link = link;
+        out[n].idx = idx + 1;
+        n++;
+    }
+    return n;
+}
+
+// The paths some place's way across leads into, at their first space (entered[path] set), the rest not.
+static void guest_paths_entered(s8* entered) {
+    GuestPlace on[ON_WAYS];
+    s16 to;
+    s32 L;
+    s32 i;
+    s32 m;
+    s32 k;
+
+    for (L = 0; L < MAX_PATHS; L++) {
+        entered[L] = L >= D_80105212_shared_board;
+    }
+    for (L = 0; L < D_80105212_shared_board && L < MAX_PATHS; L++) {
+        for (i = 0; i < D_80105218_shared_board[L].chainIndicies; i++) {
+            m = guest_ways_across(L, i, on);
+            while (m-- > 0) {
+                if (!place_valid(on[m].link, on[m].idx)) {
+                    continue;
+                }
+                to = MBMasuLinkMasuIdGet(on[m].link, on[m].idx);
+                for (k = 0; k < D_80105212_shared_board && k < MAX_PATHS; k++) {
+                    if (MBMasuLinkMasuIdGet(k, 0) == to) {
+                        entered[k] = 1;
+                    }
+                }
             }
         }
     }
-    return 0;
 }
 
 // The places a forward walk comes to a place from, but the space back (-1 none), as the head says.
 static s32 guest_ways_back(s32 link, s32 idx, s16 back, GuestPlace* out) {
     s16 space = MBMasuLinkMasuIdGet(link, idx);
-    GuestPlace on[2];
+    s8 entered[MAX_PATHS];
+    GuestPlace on[ON_WAYS];
     LinkData* l;
     s32 n = 0;
     s32 m;
     s32 L;
     s32 i;
 
+    guest_paths_entered(entered);
     for (L = 0; L < D_80105212_shared_board && n < REV_WAYS; L++) {
         l = &D_80105218_shared_board[L];
-        if (!guest_path_entered(L)) {
-            continue;
-        }
         for (i = 0; i < l->chainIndicies && n < REV_WAYS; i++) {
             if (l->spaces[i] == back) {
                 continue;
             }
-            if (i + 1 < l->chainIndicies) {
-                if (l->spaces[i + 1] != space) {
-                    continue;
-                }
+            if (i + 1 < l->chainIndicies && l->spaces[i + 1] == space) {
+                m = 0;
+            } else if ((L < MAX_PATHS && !entered[L]) || guest_barred_way(L)) {
+                continue;
             } else {
-                if (guest_paid_way(L)) {
-                    continue;
-                }
-                m = guest_ways_on(L, i, on);
+                m = guest_ways_across(L, i, on);
                 while (m-- > 0) {
                     if (place_valid(on[m].link, on[m].idx) && MBMasuLinkMasuIdGet(on[m].link, on[m].idx) == space) {
                         break;
@@ -13342,17 +13464,29 @@ void guest_reverse_walk(s16 space, s16 activation) {
     combined_board_trace(107, space, activation * 16 + n, MBMasuLinkMasuIdGet(p->nlink, p->nidx));
 }
 
+// The events that set a forward walk's way on: a join's, a fork's, a gate's and each board's own forks' (those whose
+// ways guest_fork_ways gives; Bowser Land's is BlOffice's end, which stands aside there itself).
+static void (*const guest_fork_event[])(void) = {
+    GuestMerge, GuestFork, GuestGate, PlThwomp, DkWhomp, DkGate, YtiThwomp, PeachLottery, LuigiDoorWay, LuigiFork,
+    MagmaRoulette, MagmaCourse, SlFork4, HlWhomp, EsFork,
+};
+
 // MBMasuEventCall's, before each of a space's events: whether it stands aside, a forward way's while a player walks
 // backward on a guest board (the head above).
 s32 guest_reverse_skip(s16 space, s16 activation, void (*fn)(void)) {
     s32 cur = GwSystem.current_player_index;
-    s16 paths[2];
+    u32 i;
 
     if ((activation != 1 && activation != 8) || cur >= 4 || space < 0 || !(GwPlayer[cur].rev & 1) ||
         guest_board() == NULL) {
         return 0;
     }
-    return fn == GuestMerge || fn == GuestFork || fn == GuestGate || guest_fork_ways(space, paths) > 0;
+    for (i = 0; i < sizeof(guest_fork_event) / sizeof(guest_fork_event[0]); i++) {
+        if (fn == guest_fork_event[i]) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static void item_hooks_set(void) {
