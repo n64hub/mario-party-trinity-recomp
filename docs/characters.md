@@ -538,7 +538,10 @@ by the row's dir. A guest's dir of the slot names its head as the slot's charact
 above), but its pin is Peach's or Luigi's (each pin's dummy has a name of its own: Mario's `114_Bowring0-kaodamy_4`,
 Luigi's `114_Bowring1-kaodamy_2`), so while Bowl Over plays a stand-in's entry takes Peach's or Luigi's dummy's name
 (`bowl_over_heads`), and the ROM's back after. With the wrong dummy's name the pin's face dummy is drawn as a bare
-box. A head
+box. Its rules (the explanation's overlay 0x5F, ROM 0x3AB9A0 at 0x80102800) stand the pin players' pins, heads on,
+by a table of their own (ROM 0x3BD0E4, at 0x80113F44: 12 bytes a character, Mario's to DK's, the pin's file 0x0B on
+and pointers to the head bone's and the dummy's names), so a stand-in's row there takes Peach's or Luigi's dummy's
+pointer too; else the rules show its pin without a face. A head
 lags its pin as the pin moves, MP2's own characters' as much as the guests'. Its pins' own table (ROM 0x144170)
 is in dir order too, 0x12, 0x13, 0x15, 0x16, 0x17, 0x14: by character number, the pins are 0x12-0x17 in order.
 

@@ -5641,8 +5641,13 @@ namespace {
     // head joined to the pin by the two names. A guest's dir of the slot (guest_dirs::slot_dirs) names its head as the
     // slot's character, but its pin (guest_files) is Luigi's or Peach's, with its dummy's name: so the stand-in's entry
     // takes Luigi's or Peach's dummy's name, else the pin is drawn headless, its dummy a bare box.
+    // Its rules (the explanation's overlay 0x5F, ROM 0x3AB9A0 at 0x80102800) draw the pins with their heads again, by
+    // their own table (ROM 0x3BD0E4, 12 bytes a character, Mario's to DK's: the pin's file, 0x0B on, and pointers to the
+    // same two names): so there the stand-in's row takes Luigi's or Peach's dummy's pointer, else its pin stands faceless.
     constexpr int BOWL_OVER = 0x0F; // MP2's minigame
     constexpr uint32_t BOWL_OVER_HEADS = 0x143FC0, BOWL_OVER_ROW = 72, BOWL_OVER_NAMES = 8, BOWL_OVER_NAME = 32;
+    constexpr uint32_t BOWL_OVER_RULES = 0x3BD0E4, BOWL_OVER_RULES_ROW = 12, BOWL_OVER_RULES_DUMMY = 8, BOWL_OVER_PIN = 0x0B;
+    constexpr uint32_t EXPLANATION_ROM = 0x3AB9A0, EXPLANATION_VRAM = 0x80102800, EXPLANATION_SIZE = 0x125C0;
 
     template <typename Write> void bowl_over_heads(uint8_t* rdram, Write write) {
         if (BOWL_OVER_HEADS + 6 * BOWL_OVER_ROW > mp2_rom_size) {
@@ -5655,6 +5660,19 @@ namespace {
                 return;
             }
         }
+        const std::span<const uint8_t> rom(mp2_rom, mp2_rom_size);
+        bool rules = BOWL_OVER_RULES + mp2::CHARACTERS * BOWL_OVER_RULES_ROW <= mp2_rom_size;
+        uint32_t dummies[mp2::CHARACTERS]{}; // the rules' own pointers, as the names
+        for (int c = 0; rules && c < mp2::CHARACTERS; c++) {
+            const uint32_t at = BOWL_OVER_RULES + BOWL_OVER_RULES_ROW * (uint32_t)c;
+            dummies[c] = guest_dirs::be32(rom, at + BOWL_OVER_RULES_DUMMY);
+            rules = guest_dirs::be32(rom, at) == BOWL_OVER_PIN + (uint32_t)c && dummies[c] >= EXPLANATION_VRAM
+                && dummies[c] < EXPLANATION_VRAM + EXPLANATION_SIZE;
+        }
+        if (!rules) {
+            fprintf(stderr, "[combined] Bowl Over's rules' pin heads are not at ROM 0x%X: left as they are\n", BOWL_OVER_RULES);
+        }
+        auto rules_row = [&](int dir) { return (int)guest_dirs::be32(rom, row(dir) + 4) - (int)BOWL_OVER_PIN; };
         char names[8][2 * BOWL_OVER_NAME + 1]{}; // the ROM's own, as one stand-in's entry may be another's source
         for (int dir = 2; dir <= 7; dir++) {
             memcpy(names[dir], &mp2_rom[row(dir) + BOWL_OVER_NAMES], 2 * BOWL_OVER_NAME);
@@ -5673,6 +5691,16 @@ namespace {
                 }
                 fprintf(stderr, "[combined] Bowl Over: dir %d's pin takes %s's head on its dummy %s\n", dir, g.name,
                     names[g.source_dir] + BOWL_OVER_NAME);
+                const int mine = rules_row(dir), source = rules_row(g.source_dir);
+                if (rules && mine >= 0 && mine < mp2::CHARACTERS && source >= 0 && source < mp2::CHARACTERS) {
+                    uint8_t to[4];
+                    put_u32(to, dummies[source]);
+                    for (int i = 0; i < 4; i++) {
+                        write(BOWL_OVER_RULES + BOWL_OVER_RULES_ROW * (uint32_t)mine + BOWL_OVER_RULES_DUMMY + i, to[i]);
+                    }
+                    fprintf(stderr, "[combined] Bowl Over's rules: pin 0x%X takes %s's head on pin 0x%X's dummy\n",
+                        BOWL_OVER_PIN + mine, g.name, BOWL_OVER_PIN + source);
+                }
             }
         }
     }
