@@ -3039,7 +3039,8 @@ namespace {
                 if (all[f].attribute != FACE) {
                     continue;
                 }
-                int near = 1 << 30, far = -(1 << 30);
+                // Not near and far: the Windows headers define both as macros.
+                int nearest = 1 << 30, farthest = -(1 << 30);
                 float span = 0;
                 for (int i = 0; i < all[f].count; i++) {
                     const size_t a = all[f].corners + 12 * i;
@@ -3047,15 +3048,15 @@ namespace {
                     if ((size_t)v >= vertices || 8 + 9 * (size_t)v + 6 > vtx->data.size()) {
                         return {};
                     }
-                    near = std::min<int>(near, vertex(*vtx, v, 2));
-                    far = std::max<int>(far, vertex(*vtx, v, 2));
+                    nearest = std::min<int>(nearest, vertex(*vtx, v, 2));
+                    farthest = std::max<int>(farthest, vertex(*vtx, v, 2));
                     for (int j = 0; j < all[f].count; j++) {
                         const size_t b = all[f].corners + 12 * j;
                         span = std::max(span, std::abs(corner_float(*fac, a + 4) - corner_float(*fac, b + 4))
                             + std::abs(corner_float(*fac, a + 8) - corner_float(*fac, b + 8)));
                     }
                 }
-                part[f] = far >= 990 ? NOSE : near >= 400 && span * 64 > 4 ? FRONT : OTHER;
+                part[f] = farthest >= 990 ? NOSE : nearest >= 400 && span * 64 > 4 ? FRONT : OTHER;
                 fronts += part[f] == FRONT;
                 noses += part[f] == NOSE;
                 for (int i = 0; i < all[f].count && part[f] == FRONT; i++) {
