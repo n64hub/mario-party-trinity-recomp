@@ -555,8 +555,11 @@ Mecha-Marathon (0x29) each character's wind-up files (ROM 0x1F6DA8, 8 words a ch
 0x55 or 0x56). A guest's model has its source's skeleton (Luigi's, Peach's), so the stand-in's row named bones it
 does not have (the flags fell to Waluigi's feet, or were not drawn) and wound it up with the stand-in's joints
 (Daisy bent double, Waluigi sunk into his Fly Guy) (#223). While each plays `stand_in_rom` copies the source's row
-over the stand-in's (`source_rows`, from the ROM's own rows), and the ROM is put back after. Stderr's "Shy Guy Says
-(hands, flags): MP2's character 0's are Waluigi's source's" says it ran. Tests: `COMBINED_CHARACTERS=6767`,
+over the stand-in's (`source_rows`, from the ROM's own rows; Shy Guy Says' hand names alone), and the ROM is put back
+after. Shy Guy Says' flag files (dir 0x41, `4 * character` + 0-3, a gloved hand holding a flag) are four sets of
+`guest_files`: Luigi's cuff is his shirt (`c001l_1`), so Waluigi's are made as his archer is (MP3's overalls texture),
+and Daisy's are Peach's turned as her archer is. Stderr's "Shy Guy Says (hands): MP2's character 0's are Waluigi's
+source's" and "MP2's Mario's file 0x410000 is Waluigi's (Shy Guy Says (flag hands))" say it ran. Tests: `COMBINED_CHARACTERS=6767`,
 `COMBINED_MP2_MINIGAME=0x36` (or 0x29), the 4-player pokes above.
 
 Not a character's: Coffin Congestion's 0x13 0x05-0x0A, dirs 0x14, 0x21 and 0x28, and Face Lift's models (0x31
@@ -669,6 +672,9 @@ MP1's Shy Guy Says (minigame 0x28) draws each player's red and white flags from 
 0x800FD6C8: 9 and 12 for Mario and Luigi, 5 and 8 for Peach). A guest's model numbers its meshes as its source's
 (Luigi's, Peach's), so with the stand-in's numbers the flags hung from the wrong parts of the body, or were not drawn
 (#223). While it plays, `dress_flags` points the stand-in's two flag entries at the source's and puts the source's
-row in the table (the ROM's bytes, kept and put back at `undress`). Stderr's "MP1's character 0 holds Shy Guy Says'
-flags as Waluigi" says it ran. A test: `COMBINED_MP1=2,COMBINED_MP2=0,COMBINED_MP1_MINIGAME=0x28` and
+row in the table (the ROM's bytes, kept and put back at `undress`). Daisy holds Peach's flag hands, whose white gloves
+are hers. Luigi's have his green shirt for cuffs (`lu_DEF`, the files' one texture), so Waluigi's are made as the ROM
+is loaded (`append_flags`): Luigi's with his doll's turns of `lu_DEF` (green to violet, blue near black) and the
+texture named his own. Stderr's "MP1: Waluigi's Shy Guy Says flag hands at ROM ..." says they were made, and "MP1's
+character 0 holds Shy Guy Says' flags as Waluigi" that a minigame used them. A test: `COMBINED_MP1=2,COMBINED_MP2=0,COMBINED_MP1_MINIGAME=0x28` and
 `COMBINED_CHARACTERS=6767`, the 4-player pokes.

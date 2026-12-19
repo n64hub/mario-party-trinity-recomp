@@ -2182,6 +2182,21 @@ namespace {
             // the same files), 16x16 facing right, of the layout of MP3's (dir 0x21, 0-7 by MP3's character); the
             // riders, each character's low model posed on the glider (posed_rider), Waluigi's and Daisy's MP3's posed
             // as Luigi's and Peach's. A guest had the stand-in's (Mario, Peach) in the glider and on the bar (#183).
+            // Shy Guy Says' flag hands (dir 0x41, four a character: 4 * character + 0-3; shy_guy_says_hands): a gloved
+            // hand holding a flag, Luigi's cuff his shirt (c001l_1, as the archer's overalls), Peach's of her dress
+            // (c002l_4). With Luigi's, Waluigi's cuffs were green; so they are made as the archers are.
+            { "Shy Guy Says (flag hands)", 0x41, { 0x00, 0x04, 0x08, 0x0C, 0x10, 0x14 },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_ARCHER_SWAPS, {}, 'W' },
+                  { From::Made, 2, 0, 0, {}, DAISY_ARCHER_HUES, 'D' } } },
+            { "Shy Guy Says (flag hands)", 0x41, { 0x01, 0x05, 0x09, 0x0D, 0x11, 0x15 },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_ARCHER_SWAPS, {}, 'W' },
+                  { From::Made, 2, 0, 0, {}, DAISY_ARCHER_HUES, 'D' } } },
+            { "Shy Guy Says (flag hands)", 0x41, { 0x02, 0x06, 0x0A, 0x0E, 0x12, 0x16 },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_ARCHER_SWAPS, {}, 'W' },
+                  { From::Made, 2, 0, 0, {}, DAISY_ARCHER_HUES, 'D' } } },
+            { "Shy Guy Says (flag hands)", 0x41, { 0x03, 0x07, 0x0B, 0x0F, 0x13, 0x17 },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_ARCHER_SWAPS, {}, 'W' },
+                  { From::Made, 2, 0, 0, {}, DAISY_ARCHER_HUES, 'D' } } },
             { "Sky Pilots, Bobsled Run (heads)", 0x29, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
                 { { From::Mp3, -1, 0x21, 0x06 }, { From::Mp3, -1, 0x21, 0x07 } } },
             { "Sky Pilots (pilots)", 0x2C, { 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D },
@@ -3719,6 +3734,7 @@ namespace {
             uint32_t sign = 0;   // their pot sign's model (FACE_DIR << 16 | file); 0 none
             uint32_t bobsled[SLOTS][6]{}; // their Bobsled Run files by slot (bobsled_file), in the ROM; 0 none
             uint32_t doll = 0;   // their Crane Game doll (append_dolls), in the ROM; 0 none
+            uint32_t flags[2]{}; // their Shy Guy Says red and white flag hands (append_flags), in the ROM; 0 none
         };
         // MP3's models: Waluigi's 0xA0 high, 0xA2 low; Daisy's 0 high, 3 low (her 1 and 2 are medium ones).
         Guest guests[] = {
@@ -4099,6 +4115,50 @@ namespace {
             rom.insert(rom.end(), doll.begin(), doll.end());
             rom.resize((rom.size() + 15) & ~(size_t)15);
             fprintf(stderr, "[combined] MP1: %s's Crane Game doll at ROM 0x%X\n", g.name, g.doll);
+        }
+
+        // Shy Guy Says' flag hands (dir 0x3C's 0x0B + character red, 0x11 + character white; dress_flags). Daisy
+        // holds Peach's, whose white gloves are hers too. Luigi's cuffs are his green shirt (lu_DEF, the files' one
+        // texture), so Waluigi's are Luigi's made as his doll is: lu_DEF's greens his violet, its blues near black,
+        // and the texture named his own (MP1 keeps textures by name, and a Luigi may play beside him).
+        constexpr int SHY_GUY_SAYS = 0x28, FLAGS_DIR = 0x3C, RED_FLAGS = 0x0B, WHITE_FLAGS = 0x11;
+
+        void append_flags(std::vector<uint8_t>& rom, Guest& g) {
+            using guest_files::From;
+            g.flags[0] = g.flags[1] = 0;
+            const auto [dir, dir_end] = guest_dirs::dir_range(rom, MP1_FS, FLAGS_DIR);
+            const int source = (int)(std::find(std::begin(SLOT_DIRS), std::end(SLOT_DIRS), g.source_dir) - SLOT_DIRS);
+            if (g.mp3_character != 6) {
+                return;
+            }
+            if (dir_end == 0 || source >= SLOTS || be32(rom, dir) < (uint32_t)(WHITE_FLAGS + SLOTS)) {
+                fprintf(stderr, "[combined] MP1: no Shy Guy Says flag hands for %s: Luigi's are held\n", g.name);
+                return;
+            }
+            const guest_files::Source from{ From::Made, source, 0, 0, {},
+                std::span<const guest_files::Hue>(WALUIGI_DOLL_HUES).first(2), 'W' };
+            std::vector<uint8_t> made[2];
+            for (int i = 0; i < 2; i++) {
+                const int file = (i == 0 ? RED_FLAGS : WHITE_FLAGS) + source;
+                const std::vector<uint8_t> bytes = guest_dirs::uncompressed(
+                    guest_dirs::file_bytes(rom, MP1_FS, FLAGS_DIR, file));
+                made[i] = bytes.size() > 8 && be32(bytes, 4) == 0
+                    ? guest_files::made(std::vector<uint8_t>(bytes.begin() + 8, bytes.end()), from, {})
+                    : std::vector<uint8_t>();
+                if (made[i].empty()) {
+                    fprintf(stderr, "[combined] MP1: Shy Guy Says' flag hands 0x%X are not as expected: %s holds"
+                        " Luigi's\n", file, g.name);
+                    return;
+                }
+            }
+            for (int i = 0; i < 2; i++) {
+                rom.resize((rom.size() + 15) & ~(size_t)15);
+                g.flags[i] = (uint32_t)rom.size();
+                rom.insert(rom.end(), made[i].begin(), made[i].end());
+            }
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            fprintf(stderr, "[combined] MP1: %s's Shy Guy Says flag hands at ROM 0x%X, 0x%X\n", g.name, g.flags[0],
+                g.flags[1]);
         }
 
         // MP1 colours a face by its material only in part: func_8002E488 gives the material's diffuse to one
@@ -4552,6 +4612,7 @@ namespace {
                 const auto [fitted, cut] = fit_motions(rom, at, g);
                 append_bobsled(rom, g);
                 append_dolls(rom, g);
+                append_flags(rom, g);
                 g.high_bytes.clear();
                 g.low_bytes.clear();
                 fprintf(stderr, "[combined] MP1: %s's dirs at ROM 0x%zX, 0x%zX bytes, %d motions on MP3's joints, %d"
@@ -4596,9 +4657,8 @@ namespace {
         // place. A stand-in kept its character's row and files: Waluigi in Yoshi's slot had Yoshi's 4 and 7, his feet,
         // drawn from Yoshi's flag model, and Daisy in Luigi's had Luigi's flag hands on her legs (issue #223). MP3's
         // Waluigi and Daisy number their meshes as MP1's Luigi and Peach do (each MP1's model's names, in its order),
-        // so while Shy Guy Says plays the stand-in's row and files are their source's (Luigi's 9 and 12, Peach's 5 and
-        // 8): Luigi's or Peach's gloved hand and flag, in the guest's hand.
-        constexpr int SHY_GUY_SAYS = 0x28, FLAGS_DIR = 0x3C, RED_FLAGS = 0x0B, WHITE_FLAGS = 0x11;
+        // so while Shy Guy Says plays the stand-in's row is their source's (Luigi's 9 and 12, Peach's 5 and 8) and its
+        // files their source's flag hands: Peach's in Daisy's hands, Luigi's made Waluigi's (append_flags) in his.
         constexpr uint32_t FLAG_HANDS = 0x1E0778;
         constexpr uint8_t FLAG_HANDS_BYTES[SLOTS * 4] = { 0, 9, 0, 12, 0, 9, 0, 12, 0, 5, 0, 8, 0, 4, 0, 7, 0, 9,
             0, 11, 0, 5, 0, 8 };
@@ -4669,7 +4729,9 @@ namespace {
                 }
                 for (const int first : { RED_FLAGS, WHITE_FLAGS }) {
                     const uint32_t file = (uint32_t)(first + stand_in);
-                    const uint32_t theirs = own_entry((uint32_t)(first + source));
+                    const uint32_t made = g.flags[first == RED_FLAGS ? 0 : 1];
+                    const uint32_t theirs = made != 0 ? made - (uint32_t)(MP1_FS + dir)
+                        : own_entry((uint32_t)(first + source));
                     riders.push_back({ dir, file, own_entry(file) });
                     put_entry(rdram, dir, file, theirs);
                 }
@@ -5918,7 +5980,9 @@ namespace {
     // 0x80109F48: 16 bytes a character), a gloved hand holding a flag, in that mesh's place. A stand-in kept its
     // character's names, which a guest's model has none of (Waluigi's hands are MP3's "c001_000-migi-te2_2", Daisy's
     // "C002_000b-bmerge14", as MP2's Luigi's and Peach's), so nothing was found and they held no flags (issue #223).
-    // While it plays, the stand-in's names and flag models are their source's: Luigi's for Waluigi, Peach's for Daisy.
+    // While it plays, the stand-in's names are their source's (Luigi's for Waluigi, Peach's for Daisy), and its four
+    // flag models the guest's (guest_files' "Shy Guy Says (flag hands)": Luigi's with Waluigi's sleeves, Peach's
+    // turned Daisy's), its row of their numbers left its own.
     constexpr int SHY_GUY_SAYS = 0x36; // MP2's minigame
     constexpr uint32_t SHY_GUY_HANDS = 0x24D6D8, SHY_GUY_FLAGS = 0x24D858;
     // Mecha-Marathon (minigame 0x29, its overlay at ROM 0x1F1540, 0x80102800) gives each player the motions of a row
@@ -5938,7 +6002,7 @@ namespace {
             fprintf(stderr, "[combined] Shy Guy Says' hands are not at ROM 0x%X: left as they are\n", SHY_GUY_HANDS);
             return;
         }
-        source_rows(write, { { SHY_GUY_HANDS, 0x40 }, { SHY_GUY_FLAGS, 0x10 } }, "Shy Guy Says (hands, flags)");
+        source_rows(write, { { SHY_GUY_HANDS, 0x40 } }, "Shy Guy Says (hands)");
     }
 
     template <typename Write> void mecha_marathon_motions(Write write) {
