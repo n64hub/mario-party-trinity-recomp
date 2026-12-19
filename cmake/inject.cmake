@@ -31,6 +31,12 @@ set_property(DIRECTORY "${CMAKE_SOURCE_DIR}" APPEND PROPERTY CMAKE_CONFIGURE_DEP
 # came in only once inside 4:3 (#217). RT64_DRAW_PAST_SIDES still draws such a pass, as MP2's own build has it on for.
 # MP2's patch (widescreen.c's widescreen_parade) already moves the places they run between past the window's edges.
 set(RT64_DRAW_PAST_SIDES ON)
+# MP1's Coin Block Blitz (0x14) puts its ? blocks' square shadows a little above the grass, up to four times its depth's
+# slope, and RT64 passes a decal only within one: one or two of the eight shadows showed, one cut in half, the rest
+# none (#224). RT64_RDP_DECAL_TOLERANCE passes a decal within the RDP's own tolerance, 2 to 4 times its slope, as MP1's
+# own build has it on for. The huge shadow a hit ? block throws, which would then darken the whole floor, MP1's own
+# src/game/huge_forms.cpp hides, linked with the rest of MP1's game code.
+set(RT64_RDP_DECAL_TOLERANCE ON)
 
 function(combined_add_guest)
     set_target_properties(MarioParty3Recompiled PROPERTIES OUTPUT_NAME "${COMBINED_PROGRAM_ID}")
