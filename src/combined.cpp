@@ -1958,6 +1958,7 @@ namespace {
             Portrait,  // a status box of another character with MP3's face from its own (portrait_with)
             Head,      // each slot's: the guest's high model in its dir of the slot, its head alone (head_alone)
             Rider,     // MP3's low model posed as another character's Sky Pilots rider (posed_rider)
+            Face,      // each slot's: its strip of three frames with MP3's face picture of one in each (face_strip)
         };
         // Made, Recoloured: the model's `texture`th texture (BMP1, in the file's order) is the `from_texture`th of
         // MP3's model (Made) or of `character`'s file (Recoloured), pixels and colours (the two of one size and bits
@@ -2164,6 +2165,17 @@ namespace {
             // character's high model alone. A guest had the stand-in's: Waluigi's face on Peach's head (#178).
             { "Look Away (heads)", 0x23, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
                 { { From::Head, -1, 0, 0 }, { From::Head, -1, 0, 0 } } },
+            // Look Away's faces of its own (the overlay's table at 0x801066E0, three by the character; face_strip): the
+            // one a head turns with, and the two the top player's mouth takes in turn as it calls. MP3's nearest of
+            // the guest's: Waluigi's wide eyes, his open mouth and his teeth; Daisy's open eyes, her smile (9 0x27,
+            // a strip of three frames as it is) and her round mouth. A guest had the stand-in's, Daisy Luigi's eyes
+            // and moustache, Waluigi Yoshi's green (#222).
+            { "Look Away (faces)", 0x23, { 0x13, 0x16, 0x19, 0x1C, 0x1F, 0x22 },
+                { { From::Face, -1, 0x08, 0xAA }, { From::Face, -1, 0x09, 0x25 } } },
+            { "Look Away (faces)", 0x23, { 0x14, 0x17, 0x1A, 0x1D, 0x20, 0x23 },
+                { { From::Face, -1, 0x08, 0xA8 }, { From::Mp3, -1, 0x09, 0x27 } } },
+            { "Look Away (faces)", 0x23, { 0x15, 0x18, 0x1B, 0x1E, 0x21, 0x24 },
+                { { From::Face, -1, 0x08, 0xA5 }, { From::Face, -1, 0x09, 0x24 } } },
             // Bobsled Run's (dir 0x29; the heads on its progress bar, 0x0D-0x12, are Sky Pilots', below): each
             // character's rider in the sled (its head alone, under a root at the seat) and the rider's two motions of
             // the five a character (0x1D + 5 * character: 0 its seat, 4 its ride; 1-3, the push and jump, are the
@@ -3254,7 +3266,8 @@ namespace {
         // pictures the minigame puts on it (read from the slot's dir) are theirs. MP2's Mario's and Luigi's heads
         // there are their high model's head mesh as it is, at rest: so is Waluigi's, at his model's own scale.
         // Peach's is her head of another make, 1.3 times as big and set lower: Daisy's, of Peach's skeleton, is
-        // where Peach's is and of its scale.
+        // where Peach's is and of its scale, her hair folded in as Peach's is there (hair_folded_like).
+        std::vector<uint8_t> hair_folded_like(std::vector<uint8_t> head, const std::vector<uint8_t>& like);
         std::vector<uint8_t> slot_head(const std::vector<uint8_t>& rom, int g, int c) {
             const uint32_t d = guest_dirs::guests[g].dirs[c];
             constexpr uint32_t HIGH = 0xD1;
@@ -3268,8 +3281,10 @@ namespace {
                 return {};
             }
             std::vector<uint8_t> model(rom.begin() + file, rom.begin() + file + 8 + be32(rom, file));
+            constexpr uint32_t LOOK_AWAY = 0x23, PEACHS_HEAD = 0x0F;
             return g == 0 ? head_alone(std::move(model), guest_dirs::MP2_HEADS[c], 0, 0, 0)
-                          : head_alone(std::move(model), guest_dirs::MP2_HEADS[c], -7.116f, -5.366f, 1.3f);
+                          : hair_folded_like(head_alone(std::move(model), guest_dirs::MP2_HEADS[c], -7.116f, -5.366f, 1.3f),
+                                mp2_file(rom, LOOK_AWAY, PEACHS_HEAD));
         }
 
         // A model's objects (its OBJ1 chunk's data, as head_alone reads it), in its order: the name (STRG's), the
@@ -3334,6 +3349,96 @@ namespace {
                 name.resize(last);
             }
             return name;
+        }
+
+        // Peach's skeleton holds her hair in two joints under the head: one at its top (cone7_2_1) and the long one it
+        // holds down her back (cone7_3_1). Her head of Look Away (`like`, a FORM, decoded) has them folded in: the top
+        // one shorter (scale 1, 0.60, 0.68) and both turned further forward. Daisy's head there (`head`, a model in a
+        // file of no compression, of Peach's skeleton) had them as her model's rest has them, out behind her head: a
+        // long spike as she turned it (#222). So each joint of `head` takes the rotation and scale of `like`'s of its
+        // name (after the model's prefix), the held one its place under the other too. `head` as it is if either has
+        // not both.
+        std::vector<uint8_t> hair_folded_like(std::vector<uint8_t> head, const std::vector<uint8_t>& like) {
+            static constexpr const char* JOINTS[] = { "cone7_2_1_group", "cone7_3_1_group" };
+            if (head.size() < 20 || be32(head, 4) != 0) {
+                return head;
+            }
+            std::vector<Chunk> ours = form_chunks(std::vector<uint8_t>(head.begin() + 8, head.end()));
+            const std::vector<Chunk> theirs = form_chunks(like);
+            // A model's OBJ1 chunk (its index; the count if none), its objects and their names (STRG's).
+            struct Parts { size_t obj; std::vector<Object> objects; std::vector<std::string> names; };
+            auto parts = [](const std::vector<Chunk>& chunks) {
+                Parts p{ chunks.size(), {}, {} };
+                for (size_t i = 0; i < chunks.size(); i++) {
+                    if (chunks[i].tag == "OBJ1") {
+                        p.obj = i;
+                        p.objects = objects(chunks[i].data);
+                    }
+                    else if (chunks[i].tag == "STRG") {
+                        p.names = strg_names(chunks[i].data);
+                    }
+                }
+                return p;
+            };
+            const Parts a = parts(ours), b = parts(theirs);
+            // Where a joint's transform is in its OBJ1 chunk; 0 if it is not there.
+            auto joint = [](const Parts& p, const std::vector<Chunk>& chunks, const std::string& name) -> size_t {
+                for (const Object& o : p.objects) {
+                    if (o.kind == 0x3D && o.name < p.names.size()) {
+                        const std::string& n = p.names[o.name];
+                        const size_t dash = n.find('-');
+                        if ((dash == std::string::npos ? n : n.substr(dash + 1)) == name) {
+                            return o.transform + 36 <= chunks[p.obj].data.size() ? o.transform : 0;
+                        }
+                    }
+                }
+                return 0;
+            };
+            size_t to[2], from[2];
+            for (int i = 0; i < 2; i++) {
+                to[i] = a.obj < ours.size() ? joint(a, ours, JOINTS[i]) : 0;
+                from[i] = b.obj < theirs.size() ? joint(b, theirs, JOINTS[i]) : 0;
+                if (to[i] == 0 || from[i] == 0) {
+                    return head;
+                }
+            }
+            const std::vector<uint8_t>& like_obj = theirs[b.obj].data;
+            for (int i = 0; i < 2; i++) {
+                const size_t first = i == 0 ? 12 : 0; // the top one stays where Daisy's head holds it
+                std::copy(like_obj.begin() + from[i] + first, like_obj.begin() + from[i] + 36,
+                    ours[a.obj].data.begin() + to[i] + first);
+            }
+            return form_file(ours);
+        }
+
+        // Look Away's faces of its own (From::Face; dir 0x23 0x13-0x24, three a character) are each a strip of three
+        // frames of one look, open, half shut and shut: 64x192 at 4 bits a pixel in one palette, of the layout of
+        // MP3's face pictures of one frame but for the frames' table (the frame count at 0x10, its data from 0x24). A
+        // guest's is the slot's `strip` (decoded) with MP3's face `face` (decoded, 64x64 at 4 bits) in each frame, and
+        // its palette: as a file of no compression, empty if they are not as expected.
+        std::vector<uint8_t> face_strip(const std::vector<uint8_t>& strip, const std::vector<uint8_t>& face) {
+            constexpr size_t FRAME = 64 * 64 / 2;
+            auto picture = [](const std::vector<uint8_t>& f, int h) {
+                return f.size() >= 0x1C && rom_u16(f, 0x14) == 64 && rom_u16(f, 0x16) == h && rom_u16(f, 0x18) == 4;
+            };
+            if (!picture(strip, 192) || !picture(face, 64)) {
+                return {};
+            }
+            const uint32_t pixels = rom_u32(strip, 0x8), from = rom_u32(face, 0x8), palette = rom_u32(face, 0xC);
+            const size_t colours = face[0x1A];
+            if (rom_u32(strip, 0xC) != pixels + 3 * FRAME || pixels < 0x1C || pixels > strip.size()
+                || from + FRAME > face.size() || colours == 0 || colours > 16 || palette + 2 * colours > face.size()) {
+                return {};
+            }
+            std::vector<uint8_t> out(8);
+            out.insert(out.end(), strip.begin(), strip.begin() + pixels);
+            for (int i = 0; i < 3; i++) {
+                out.insert(out.end(), face.begin() + from, face.begin() + from + FRAME);
+            }
+            out.insert(out.end(), face.begin() + palette, face.begin() + palette + 2 * colours);
+            out[8 + 0x1A] = (uint8_t)colours;
+            put_u32(&out[0], (uint32_t)(out.size() - 8));
+            return out;
         }
 
         // Sky Pilots' riders (From::Rider; dir 0x2C, by MP2's character: the pilot 0x18-0x1D, the passenger 0x1E-0x23)
@@ -3518,6 +3623,8 @@ namespace {
                             ? put(made(mp2_file(rom, s.dir, s.files[c]), from,
                                   mp2_file(rom, s.dir, s.files[from.character])))
                             : ours && from.from == From::Head ? put(slot_head(rom, g, c))
+                            : ours && from.from == From::Face
+                            ? put(face_strip(mp2_file(rom, s.dir, s.files[c]), decoded(guest_dirs::uncompressed(s.mp3[g]))))
                             : entry;
                         all = all && s.entry[g][c] != 0;
                     }
