@@ -892,6 +892,7 @@ static void guest_backs_set(GuestBoard* g, u32 base) {
 
 static void guest_clip_set(void);
 static void baby_bowser_mark(s32 on);
+static void guest_bank_off(void);
 
 // A background's header (FA250.c's UnkModelStruct, the first file of its archive): its picture's tiles, then the 3D
 // frame it was drawn in, which the models over it are drawn in: the fov, the scale of a board model
@@ -942,6 +943,7 @@ static void results_camera_set(void) {
 // view (MBMapFullMain) loads its picture, and back the board's, by it. Baby Bowser's mark is on the Board view's alone
 // (baby_bowser_mark): it loads the picture with the screen wiped, its camera set, just before it places its own marks.
 RECOMP_PATCH void MBBackLoad(s32 arg0) {
+    guest_bank_off(); // the banks (guest_banks_start) only once the board's picture is back
     MBBackCreate(arg0, 1);
     if (guest_board() != NULL && arg0 == HOST_RESULTS_BG && host_results_bg != 0) {
         results_camera_set();
@@ -13622,6 +13624,149 @@ static void mp1_figures(GuestBoard* g) {
     combined_board_trace(97, koopa != NULL, bowser != NULL, boos);
 }
 
+// ---- An MP2 board's background animations (issue 211): MP2 animates a board's picture by banks, other pictures of
+// some of its tiles (the windmill, the sea, the lights...), the board's pack of them loaded at its start (its
+// 80053AA0, from the table at 0x16EC470 of its ROM) and a process (its 800539A8) going to the next one every 16
+// frames the camera has not moved, back to the picture's own after the last. MP3's background (MBBackCreate's) still
+// has the banks MP2's had (D_8010345C and on), but nothing in MP3 sets one; lib/mario-party-3-recomp reads a bank's
+// tile from its bytes. Each animated board's pack, and the picture it is for: Horror Land's is its night's alone, its
+// day has none, as in MP2; Mystery Land has none. MP2's pausing them for some of its events is not done.
+#define MP2_BANKS 0x16EC470 // MP2's packs of banks in its ROM: their count, then each one's offset from here
+#define GUEST_BANKS_MAX 4
+#define GUEST_BANK_TILES_MAX 64
+#define GUEST_BANK_WAIT 16
+
+typedef struct {
+    s32 count; // its tiles, plus one
+    s32* ids;  // each one's number on the map (as MP3's tile streamer numbers them)
+    u32* rom;  // where each one's bytes start, its number first; one more, where the last one ends
+} GuestTileBank;     // MP3's (lib/mario-party-3-recomp's patches/background.c's TileBank)
+
+extern s32 D_8010345C_shared_board;   // the bank drawn, 0 for the picture's own tiles
+extern s32 D_80103460_shared_board;   // its place in D_80103464, one less
+extern void* D_80103464_shared_board; // the banks
+extern s32 D_80105990_shared_board;   // the background MBBackCreate loaded last
+extern u32* D_80101244_shared_board;  // its files' offsets, NULL with none loaded
+extern s16 D_80102DC2_shared_board;   // the camera's place on it
+extern s16 D_80102DC4_shared_board;
+
+static const struct {
+    s16 board;
+    s16 bg; // guest_bg's
+    s16 pack;
+} guest_bank_packs[] = {
+    { WESTERN_LAND, 2, 0 }, { PIRATE_LAND, 10, 1 }, { HORROR_LAND, HL_BG_NIGHT, 2 }, { SPACE_LAND, 24, 3 },
+    { BOWSER_LAND, 37, 4 },
+};
+
+static GuestTileBank guest_banks[GUEST_BANKS_MAX];
+static s32 guest_bank_ids[GUEST_BANK_TILES_MAX];
+static u32 guest_bank_rom[GUEST_BANK_TILES_MAX];
+static s32 guest_bank_count; // the banks loaded
+static s32 guest_bank_bg = -1; // the picture they are for
+
+// The bank drawn: 0, the picture's own tiles, or 1 to guest_bank_count.
+static void guest_bank_show(s32 bank) {
+    D_8010345C_shared_board = bank;
+    D_80103460_shared_board = bank > 0 ? bank - 1 : 0;
+}
+
+static void guest_bank_off(void) {
+    guest_bank_show(0);
+}
+
+// The guest's pack of banks, if it has one: their count.
+static s32 guest_bank_load(GuestBoard* g) {
+    u32 at;
+    s32 used = 0;
+    s32 frames;
+    s32 f;
+    s32 i;
+
+    guest_bank_count = 0;
+    guest_bank_bg = -1;
+    if (g->game != GAME_MP2) {
+        return 0;
+    }
+    for (i = 0; i < ARRAY_COUNT(guest_bank_packs); i++) {
+        if (guest_bank_packs[i].board == guest_read) {
+            break;
+        }
+    }
+    if (i == ARRAY_COUNT(guest_bank_packs)) {
+        return 0;
+    }
+    guest_bank_bg = guest_bank_packs[i].bg;
+    at = g->rom + MP2_BANKS + rom_word(g->rom + MP2_BANKS + 4 + guest_bank_packs[i].pack * 4);
+    frames = (s32)rom_word(at);
+    for (f = 0; f < frames && f < GUEST_BANKS_MAX; f++) {
+        u32 frame = at + rom_word(at + 4 + f * 4);
+        s32 count = (s32)rom_word(frame);
+
+        if (count < 2 || used + count > GUEST_BANK_TILES_MAX) {
+            break;
+        }
+        for (i = 0; i < count; i++) {
+            guest_bank_rom[used + i] = frame + rom_word(frame + 4 + i * 4);
+        }
+        for (i = 0; i < count - 1; i++) {
+            guest_bank_ids[used + i] = (s32)rom_word(guest_bank_rom[used + i]);
+        }
+        guest_banks[f].count = count;
+        guest_banks[f].ids = &guest_bank_ids[used];
+        guest_banks[f].rom = &guest_bank_rom[used];
+        used += count;
+        guest_bank_count = f + 1;
+    }
+    return guest_bank_count;
+}
+
+// Whether the banks are for the background drawn now: the board's own picture, of the time they are for.
+static s32 guest_bank_on(void) {
+    GuestBoard* g = guest_board();
+
+    return g != NULL && guest_bank_count > 0 && D_80101244_shared_board != NULL &&
+           D_80105990_shared_board == HOST_BG && guest_bg(g) == guest_bank_bg;
+}
+
+// MP2's 800539A8: the next bank every 16 frames the camera stays where it was, back to the picture's own after the
+// last; the picture's own while another background is drawn, and once the board's scene ends.
+static void GuestBankMain(void) {
+    s16 x = D_80102DC2_shared_board;
+    s16 y = D_80102DC4_shared_board;
+    s32 wait = GUEST_BANK_WAIT;
+    s32 bank = 0;
+
+    omPrcSetDestructor(0, guest_bank_off);
+    D_80103464_shared_board = guest_banks;
+    guest_bank_off();
+    while (1) {
+        HuPrcVSleep();
+        if (!guest_bank_on()) {
+            if (D_8010345C_shared_board != 0) {
+                guest_bank_off();
+            }
+            bank = 0;
+            wait = GUEST_BANK_WAIT;
+        } else if (x == D_80102DC2_shared_board && y == D_80102DC4_shared_board && --wait == 0) {
+            wait = GUEST_BANK_WAIT;
+            bank = bank >= guest_bank_count ? 0 : bank + 1;
+            D_80103464_shared_board = guest_banks;
+            guest_bank_show(bank);
+        }
+        x = D_80102DC2_shared_board;
+        y = D_80102DC4_shared_board;
+    }
+}
+
+static void guest_banks_start(GuestBoard* g) {
+    guest_bank_off();
+    if (guest_bank_load(g) > 0) {
+        // Going on in the map view too, as MP2's does (it sets the same bit on its process).
+        omPrcSetStatBit(omAddPrcObj(GuestBankMain, 0x1001, 0, 0), 0x80);
+    }
+}
+
 static void guest_object_setup(GuestBoard* g) {
     s32 last = g->stars - 1;
     s32 i;
@@ -13631,6 +13776,7 @@ static void guest_object_setup(GuestBoard* g) {
     HmfLightColorSet(2, 0xC8, 0xC8, 0xC8);
     MBObjectSetup(HOST_BG, 0x23A, 5, 0);
     guest_clip_set();
+    guest_banks_start(g);
     guest_blocks_set(g);
     if (g->options & TEST_BONUS) {
         _SetFlag(0x1B); // MP3's Bonus, which the party's start reads into the board's flag 0xF
