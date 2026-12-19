@@ -13328,7 +13328,7 @@ static void item_hooks_set(void) {
 }
 
 // The board camera's near and far (FA250.c's func_800E9358): its eye's distance from what it looks at, less and more
-// 1000. MP2's backgrounds look from about five times as far as MP3's (11130 for Western Land, 2121 for Chilly Waters),
+// 1000. MP2's backgrounds look from about four times as far as MP3's (about 9300 for Western Land, 2121 for Chilly Waters),
 // and there 2 near far / (far - near), a term of the projection, is past the 32767 a matrix's 16.16 holds: every
 // model in that camera (players, spaces, the board's own) drew nowhere. Half the distance for near keeps it in.
 static void guest_clip_set(void) {

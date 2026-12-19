@@ -96,8 +96,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 
 - **Spaces.** `MBMasuCreate` reads the guest's board file in place of the host's. Space types MP3 hasn't become blank
   ones (`guest_space_types`). MP3 places spaces at five times their file's coordinates and the board's scale
-  (`MBBackMdlScaleGet`: 0.1 on MP3's and MP2's boards, 1.0 on MP1's), and so do the guests: MP2's loader (8005485C)
-  at five times and its board's scale, MP1's (`LoadBoardSpaces`) at five times on a board drawn at 1.0. So a guest
+  (`MBBackMdlScaleGet`: 0.1 on MP3's boards, 0.1 over 1.2 on MP2's, 1.0 on MP1's), and so do the guests: MP2's loader
+  (8005485C) at five times and its board's scale, MP1's (`LoadBoardSpaces`) at five times on a board drawn at 1.0. So a guest
   board's events use their game's distances and speeds as they are. MP1's board file has a longer
   header, made MP3's, and space types of its own: its Mini-Game spaces are MP3's Item spaces (where MP1's 1-player
   minigames play), and its Mushroom spaces ? spaces that give MP3's Mushroom or Poison Mushroom item
@@ -147,12 +147,18 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 - **Camera clip.** MP2's backgrounds look from about five times as far as MP3's. At that distance a term of the board
   camera's projection overflows a matrix's 16.16, and every model in that camera draws nowhere. `guest_clip_set`
   halves the near distance, after every background MP3 loads (`MBBackLoad`): a load resets the clip.
-- **Board scale.** MP3 draws its board models at the background's scale (`MBBackMdlScaleGet`): 0.1 on MP3's and
-  MP2's boards, 1.0 on MP1's, whose world is ten times as big. That is right for models on the board, but MP3's guide
+- **Board scale.** MP3 draws its board models at the background's scale (`MBBackMdlScaleGet`): 0.1 on MP3's boards,
+  1.0 on MP1's, whose world is ten times as big. On MP2's it is 0.1 over 1.2: MP2's background loader (its 80050B20,
+  at 80050C58) divides a background's eye and scale by 1.2 when the eye, at five times its file's, stands 5000 or
+  higher, which every MP2 board's background and its alternate view do (their results, duel and event pictures don't).
+  MP3's `MBBackCreate` has no such step, so `func_800E6FBC_shared_board`, which it calls between the five times and
+  setting the camera, does it on an MP2 board. Without it an MP2 board was 1.2 times as big while MP2's speeds stayed
+  as they were, and every event that moves at a speed took 1.2 times as long (Mystery Land's UFO 204 frames, MP2's
+  170). That is right for models on the board, but MP3's guide
   Toad (`MBGuideCreate`: the party's opening, the Star's map) is a board model in a camera of its own, made for 0.1. On
   a guest board its camera (`MBGuideCameraCreate`) stands back by the board's scale over 0.1. A model of MP3's put in a
   camera other than the board's needs the same. Sizes and distances MP3 wrote as numbers for 0.1 are ten times too
-  small on MP1's boards too: `combined_board_scale()` (10 on MP1's, 1 on MP2's and MP3's own) multiplies them, in
+  small on MP1's boards too: `combined_board_scale()` (10 on MP1's, 1 on MP3's own, 1 over 1.2 on MP2's) multiplies them, in
   `mp3-patches/board_scale.c`: the dice block's size and height over the player, the hop that hits it, players sharing
   a space standing apart (`MBPlayerPosFixSet`), a fork's arrows, the point the board camera looks at
   (`MBCameraPos3DSet`), the coins number over a player (`MBCoinChangeCreate`) and the height of the Toad who pops up

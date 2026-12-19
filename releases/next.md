@@ -1,1 +1,2 @@
 - Mario Party 3 moves on to its main, which carries its next release, v0.2.107: sixteen more minigames, Story Mode and the opening fill a wide window at Zoom to Fill, and the Millennium Star's sparkles at a board's opening move every frame above 30 fps.
+- Events on MP2's boards that move at a set speed (Mystery Land's UFO, Horror Land's Mr. I and the others) take as long as in Mario Party 2: they took 1.2 times as long. Nothing on screen changes size.
