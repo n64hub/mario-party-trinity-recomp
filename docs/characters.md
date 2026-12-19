@@ -512,8 +512,8 @@ code) and written uncompressed:
   orange, the hair and skin his; the cap's front shows the texture turned a quarter, so the L mirrored across its
   circle, in yellow, is his Γ.
 - Both are then named their own (`own_named`, the names ending in W and D): of the models loaded together MP2 draws
-  one's texture for all of a name, so with Peach in the game Daisy's car, still named as Peach's, wore Peach's dress,
-  crown and brooch.
+  one's texture for all of a name, so with Peach in the game Daisy's car, still named as Peach's, and Peach's
+  wore one dress between them: Daisy in Peach's pink (seen in v0.1.41) or Peach in Daisy's yellow.
 
 Testing them (a frame dump with `COMBINED_CHARACTERS=6767,COMBINED_MP2=2`; stderr names each file it swaps,
 "MP2's Mario's file 0x2A000B is Waluigi's"):
