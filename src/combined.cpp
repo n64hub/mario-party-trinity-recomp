@@ -2077,13 +2077,18 @@ namespace {
             { -1, 50, 70, 36, 0.95f, 0.8f },
             { -1, 200, 240, 174, 0.9f, 1.0f },
         };
-        // Archer-ival's (dir 0x27, two a character, Mario's first): the archer seen from behind (0x0E + 2 * character:
-        // the overalls, Luigi's c001l_1, or Peach's dress and crown, c002l_4, and the bow) and the target's cutout
-        // of the character (0x0F + 2 * character: the same overalls, or Peach's earring and dress, c002l_2 and
-        // c002l_3, and the target's board and arrows). MP3's Waluigi's overalls (8 0xA0's 1) and Daisy's earring and
-        // dress (9 0's 2 and 3) are of those layouts; Peach's c002l_4 is turned as Magnet Carta's head's. The six
-        // name their textures alike (the bow, the board), so the guests' are named their own.
+        // Archer-ival's (dir 0x27): the archer seen from behind, two a character, Mario's first (0x0E + 2 * character:
+        // the overalls, Luigi's c001l_1, or Peach's dress and crown, c002l_4, and the bow; 0x0F + 2 * character: the
+        // same overalls, or Peach's earring and dress, c002l_2 and c002l_3, and the quiver). MP3's Waluigi's overalls
+        // (8 0xA0's 1) and Daisy's earring and dress (9 0's 2 and 3) are of those layouts; Peach's c002l_4 is turned
+        // as Magnet Carta's head's. The six name their textures alike (the bow, the quiver), so the guests' are named
+        // their own. The targets the others shoot at are a board a character (0x00 + character, Mario's to DK's): a
+        // 32x48 picture of them running on wood, mato_l Luigi's (its texture 0), mato_p Peach's (1, after Mario's
+        // board, mato_m, which every one of them holds). The guests' are Luigi's and Peach's turned: Waluigi's greens
+        // violet and blues near black; Daisy's pinks orange and yellow hair auburn (the wood, about 30 degrees, stays).
         constexpr Swap WALUIGI_ARCHER_SWAPS[] = { { 0, 1 } }, DAISY_CUTOUT_SWAPS[] = { { 0, 2 }, { 1, 3 } };
+        constexpr Hue WALUIGI_TARGET_HUES[] = { { 0, 90, 160, 266, 1.0f, 0.9f }, { 0, 190, 265, 245, 0.7f, 0.25f } };
+        constexpr Hue DAISY_TARGET_HUES[] = { { 1, 290, 340, 36, 1.1f, 1.15f }, { 1, 45, 65, 22, 0.9f, 0.75f } };
         constexpr Hue DAISY_ARCHER_HUES[] = {
             { 0, 290, 332, 33, 1.15f, 1.3f },
             { 0, 333, 360, 174, 1.0f, 1.0f },
@@ -2121,9 +2126,12 @@ namespace {
             { "Archer-ival (archers)", 0x27, { 0x0E, 0x10, 0x12, 0x14, 0x16, 0x18 },
                 { { From::Made, 1, 0x08, 0xA0, WALUIGI_ARCHER_SWAPS, {}, 'W' },
                   { From::Made, 2, 0, 0, {}, DAISY_ARCHER_HUES, 'D' } } },
-            { "Archer-ival (cutouts)", 0x27, { 0x0F, 0x11, 0x13, 0x15, 0x17, 0x19 },
+            { "Archer-ival (archers, quiver)", 0x27, { 0x0F, 0x11, 0x13, 0x15, 0x17, 0x19 },
                 { { From::Made, 1, 0x08, 0xA0, WALUIGI_ARCHER_SWAPS, {}, 'W' },
                   { From::Made, 2, 0x09, 0x00, DAISY_CUTOUT_SWAPS, {}, 'D' } } },
+            { "Archer-ival (targets)", 0x27, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05 },
+                { { From::Made, 1, 0, 0, {}, WALUIGI_TARGET_HUES, 'W' },
+                  { From::Made, 2, 0, 0, {}, DAISY_TARGET_HUES, 'D' } } },
             { "Torpedo Targets (heads)", 0x4A, { 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D },
                 { { From::Made, 1, 0x08, 0xA0, WALUIGI_SUB_SWAPS, WALUIGI_SUB_HUES, 'W', WALUIGI_SUB_FLIPS },
                   { From::Made, 2, 0x09, 0x00, DAISY_RIDER_SWAPS, DAISY_RIDER_HUES, 'D' } } },
@@ -4056,6 +4064,7 @@ namespace {
             { 0, 40, 62, 24, 1.0f, 0.8f },
             { 1, 290, 332, 33, 1.15f, 1.3f },
             { 1, 200, 245, 174, 1.0f, 1.0f },
+            { 1, 50, 65, 24, 1.0f, 0.8f },
             { 2, 290, 332, 33, 1.15f, 1.3f },
             { 2, 333, 360, 174, 1.0f, 1.0f },
             { 2, 200, 235, 174, 1.0f, 1.0f },
