@@ -11,7 +11,7 @@ set(COMBINED_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/..")
 set(COMBINED_PROGRAM_NAME "Mario Party Trinity: Recompiled")
 # The program's version, its own and not MP3's: the launcher shows it (runtime-patches/launcher.patch), and a release
 # is tagged v<it> (tools/release.sh). A release bumps it.
-set(COMBINED_VERSION "0.1.44")
+set(COMBINED_VERSION "0.1.45")
 set(COMBINED_REPO "n64hub/mario-party-trinity-recomp")
 string(REGEX REPLACE "[^A-Za-z0-9]" "" COMBINED_PROGRAM_ID "${COMBINED_PROGRAM_NAME}")
 # For the build scripts' staging, beside the program in the build folder: its id, and MP3's recomplauncher.json (the
@@ -23,6 +23,14 @@ string(REPLACE "\"n64hub/mario-party-3-recomp\"" "\"${COMBINED_REPO}\"" launcher
 string(REPLACE "MarioParty3Recompiled" "${COMBINED_PROGRAM_ID}" launcher "${launcher}")
 file(WRITE "${CMAKE_BINARY_DIR}/recomplauncher.json" "${launcher}")
 set_property(DIRECTORY "${CMAKE_SOURCE_DIR}" APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/recomplauncher.json")
+
+# RT64's options are MP3's CMakeLists.txt's, which adds RT64 after this file is read, and a guest needs one MP3 leaves
+# off. An MP2 board's opening parade (overlay 0x55: Toad and the players running across under the board's name) draws
+# its runners in an RSP task of their own, apart from their shadows, and RT64 dropped a pass whose triangles all lay
+# past 4:3's sides: in a wide window each runner vanished short of the window's edge with its shadow running on, and
+# came in only once inside 4:3 (#217). RT64_DRAW_PAST_SIDES still draws such a pass, as MP2's own build has it on for.
+# MP2's patch (widescreen.c's widescreen_parade) already moves the places they run between past the window's edges.
+set(RT64_DRAW_PAST_SIDES ON)
 
 function(combined_add_guest)
     set_target_properties(MarioParty3Recompiled PROPERTIES OUTPUT_NAME "${COMBINED_PROGRAM_ID}")
