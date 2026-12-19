@@ -77,6 +77,7 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 | 0x8F000F44 | `combined_board_info(GuestBoard*, guest)`: a guest board's data. |
 | 0x8F000F48 | `combined_board_trace(what, a, b, c)`: a line on stderr under `COMBINED_BOARD_TRACE=1`. |
 | 0x8F000F94 | `combined_slot_wrong(process, had, slot)`: a line on stderr, always, that a process's slot number was wrong (`mp3-patches/object_slots.c`). |
+| 0x8F000F98 | `combined_board_costume(guest, chr)`: on an MP2 board with costumes, the MP2 costume model a player of MP2's six wears there (Board costumes, below), as a guest file, high or low by Character Models; 0 on any other board, and for Waluigi and Daisy. |
 | 0x8F000F4C | `combined_board_slot(game, slot, text)`: board select's board of a guest game in a slot, its text and its guest number. |
 | 0x8F000F50 | `combined_board_pick(guest)`: board select's pick. |
 | 0x8F000F88 | `combined_board_picture(game, slot, dst)`: that board's picture, as an MP3 sprite file. |
@@ -450,6 +451,16 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   (`mp3-patches/bowser_bomb.c` plays MP3's own voice there) and routines nothing calls (Western Land's 0x80113C18,
   Pirate Land's 0x80112360, Horror Land's 0x801158C0). Trace 77: MP2's line, the player, and what `CharFXPlay`
   returned.
+- **Board costumes.** On Western, Pirate, Space, Mystery and Horror Land, MP2 dresses its six characters for the
+  board (Bowser Land has none): a cowboy's, a pirate's, a space suit, an explorer's, a ghost hunter's. The party's
+  opening plays in MP2 and shows them, but the players' pieces are MP3's own (`MBPlayerModelCreate`, the shared
+  board's 105D50.c), which made each character's MP3 model, so they changed back once play began (issue #214). The
+  patched `MBPlayerModelCreate` asks `combined_board_costume` for the costume: each MP2 character's dir has five
+  pairs, low then high, 0xD4/0xD5 to 0xDC/0xDD, in MP2's board order (Western, Pirate, Horror, Space, Mystery), the dir
+  read from MP2's character table (ROM 0xCE038, 0x18 bytes a character, the dir at 4). The piece is made from that
+  file (`MBModelFileCreate`, GUEST_DATA) with MP3's shadow and scale for the character, and plays MP3's motions, as
+  MP2's costumes share its characters' skeletons. Character Models picks the pair's high or low model as the piece is
+  made. Waluigi and Daisy, with no MP2 costumes, and the Bowser Suit's piece keep MP3's.
 - **Portraits.** A board window shows MP2's speaker's portrait: the event passes the speaker number MP2's code passes
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,
