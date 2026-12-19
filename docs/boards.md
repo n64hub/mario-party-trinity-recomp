@@ -344,7 +344,9 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   back from 99 that came round by 24 goes back to 24 only; one that came through the door may go back through it). A
   board's own send (Eternal Star's warps and Bowser's visit, Wario's cannons, Luigi's pipes) is no step: the walk
   turns forward at the space it sends a player to, as at a start. Two
-  are the player's choice, asked as a fork's are (`guest_choose_way`) as they go on; none, at a start, turns the walk
+  are the player's choice, asked as a fork's are (`guest_choose_way`) as they go on; more (Space Land's hub at 120,
+  where paths 9, 14 and 18 end) with MP3's arrows, one toward each, as the hub asks going forward
+  (`guest_choose_arrows`), a computer taking the one nearest the Star at a fork's chance (`guest_reverse_cpu`); none, at a start, turns the walk
   onto the way forward, as MP3's start does: from Pirate Land's start (114) the ship's 113, then 0, 83, 82. Where the walk ends, the space's way forward is left as its back, which MP3's end of a reversed walk swaps into the next turn's way on: a walk ended on 0 just past the start goes on to 11, not back to the ship. The forward
   joins', forks' and gates' events stand aside while a player walks backward (`guest_reverse_skip`), and so do each
   board's own forks' (`guest_fork_event`): Pirate Land's and Yoshi's Tropical Island's Thwomps, DK's and Horror Land's
