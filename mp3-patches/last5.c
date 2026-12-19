@@ -22,7 +22,7 @@
 // party's MP2 board and leaves each player's change of coins, then of Stars, in changes; turns the party's (current
 // turn << 8 | its turns). 0 if it was not played (no MP2, or not on an MP2 board), and nothing changed.
 s32 combined_mp2_last5(s16* changes, s32 turns);
-__asm__(".globl combined_mp2_last5\n combined_mp2_last5 = 0x8F000F98\n");
+__asm__(".globl combined_mp2_last5\n combined_mp2_last5 = 0x8F000F9C\n");
 
 // MP3's own's copy of the board (its bss's first byte: written, never read).
 #define LAST5_BOARD (*(u8*)0x80107550)
