@@ -13580,7 +13580,8 @@ static void GuestBankMain(void) {
 static void guest_banks_start(GuestBoard* g) {
     guest_bank_off();
     if (guest_bank_load(g) > 0) {
-        omAddPrcObj(GuestBankMain, 0x1001, 0, 0);
+        // Going on in the map view too, as MP2's does (it sets the same bit on its process).
+        omPrcSetStatBit(omAddPrcObj(GuestBankMain, 0x1001, 0, 0), 0x80);
     }
 }
 

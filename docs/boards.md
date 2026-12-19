@@ -133,7 +133,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   has MP2's banks (`D_8010345C_shared_board` and on) but never sets one, and read a banked tile's map bytes, so
   lib/mario-party-3-recomp reads it from the bank's. `guest_banks_start` loads the guest's pack and runs MP2's stepper
   (`GuestBankMain`), only while the board's own picture is drawn: `MBBackLoad` and the scene's end put the map's tiles
-  back. MP2 also holds them still for some of its events, which is not done.
+  back. Its process has stat bit 0x80, as MP2's has (80053D98), so it goes on in the map view, where the others stop.
+  MP2 also holds them still for some of its events, which is not done.
 - **Board view picture.** MP3's Board view (`MBMapFullMain`) swaps the background for the one `MBObjectSetup` was
   given (Chilly Waters' 5, its whole-board picture), and its camera with it. On a guest board that slot points at the
   guest's own whole-board picture (`map_bg`, `GuestBoard`'s `mapBg`): MP2's are 8 (Western Land), 15, 22 (Horror Land
