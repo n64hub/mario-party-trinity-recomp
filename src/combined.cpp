@@ -160,7 +160,8 @@ namespace {
 
     // The kinds of minigame MP2 and MP1 play for MP3, in none's numbering. Chance Time is no minigame but a scene of
     // MP2's own (its overlay 0x34), Bowser's or its ! space's, played the same way; and Scene one of MP1's board scenes
-    // (its id the overlay: Chance Time, the Bowser space, Boo, the Event Block's Koopa and Bowser); and Ending a guest
+    // (its id the overlay: Chance Time, the Bowser space, Boo, the Event Block's Koopa and Bowser) or MP2's opening
+    // (mp2::OPENING) or Last 5 Turns (mp2::LAST5); and Ending a guest
     // board's party end, its own game's (the bonus Stars and its Superstar, combined_guest_ending).
     enum class Kind { None, FourPlayer, OneVsThree, TwoVsTwo, Battle, Item, Duel, ChanceTime, BowserSpace, Scene, Ending };
     constexpr const char* kind_names[] = { "none", "4-player", "1 vs 3", "2 vs 2", "Battle", "Item", "Duel",
@@ -274,6 +275,13 @@ namespace {
         // takes and gives coins in gPlayers itself, and leaves by omOvlReturnEx(1) but for 2 and 5.
         constexpr int32_t BOWSER_SPACE = 0x53;
         constexpr int32_t BOWSER_SPACE_STAT = 0x192;
+        // Last 5 Turns (overlay 0x40), as MP2's board's turn end calls it (event 0, stat 0x192) at the end of the round
+        // five turns before the last: the land's Toad (Baby Bowser in Bowser Land, board 5) on the land's own stage, and
+        // a guest who picks a winner and gives that player a 10-coin present (Bowser in Bowser Land, to one of those
+        // last). It reads only current_board_index and gPlayers' characters, ports, coins and Stars, gives the coins in
+        // gPlayers itself, and leaves by omOvlReturnEx(1).
+        constexpr int32_t LAST5 = 0x40;
+        constexpr int32_t LAST5_STAT = 0x192;
         constexpr gpr BOWSER_OUTCOME = addr(0x80105DC4);
         constexpr int BOWSER_CHANCE_TIME = 2, BOWSER_APPEARING_ACT = 4, BOWSER_TOADS = 5;
         // s16, set by the Appearing Act: Bowser walks from Baby Bowser's space at the turn's end, as for a Bowser Bomb
@@ -6231,7 +6239,9 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             minigame.appearing_act = MEM_H(0, mp2::APPEARING_ACT) != 0;
             MEM_H(0, mp2::APPEARING_ACT) = 0;
         }
-        if (minigame.kind == Kind::ChanceTime || minigame.kind == Kind::BowserSpace || minigame.kind == Kind::Ending) {
+        const bool last5 = minigame.kind == Kind::Scene && minigame.id == mp2::LAST5;
+        if (minigame.kind == Kind::ChanceTime || minigame.kind == Kind::BowserSpace || minigame.kind == Kind::Ending ||
+            last5) {
             for (int i = 0; i < 4; i++) {
                 const gpr player = mp2::PLAYERS + i * mp2::PLAYER_SIZE;
                 minigame.players[i].coins_after = (int16_t)MEM_H(mp2::COINS, player);
@@ -6239,7 +6249,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             }
             set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_BOWSER_CHANCE_TIME, false);
         }
-        if (minigame.kind == Kind::Scene) {
+        if (minigame.kind == Kind::Scene && !last5) {
             // The opening (mp2::OPENING): the turn order its dice picked. Its 10 coins each are MP3's own start's to
             // give, so no coins or Stars come back.
             int whose[4];
@@ -6295,7 +6305,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         playing = mp2::BOWSER_SPACE;
     }
     else if (minigame.kind == Kind::Scene) {
-        playing = mp2::OPENING;
+        playing = minigame.id == mp2::LAST5 ? mp2::LAST5 : mp2::OPENING;
     }
     else if (minigame.kind == Kind::Ending) {
         playing = mp2::ENDING;
@@ -6380,6 +6390,18 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         *stat = mp2::BOWSER_SPACE_STAT;
         break;
     case Kind::Scene:
+        if (minigame.id == mp2::LAST5) {
+            // Last 5 Turns, as its board's turn end calls it: the board, and the party's turns as MP2's own has them
+            // there (its current turn already the next, its first player's).
+            MEM_H(0, mp2::CURRENT_BOARD) = (int16_t)minigame.pot;
+            MEM_H(0, mp2::TOTAL_TURNS) = (int16_t)(minigame.stake & 0xFF);
+            MEM_H(0, mp2::CURRENT_TURN) = (int16_t)(minigame.stake >> 8);
+            MEM_H(0, mp2::CURRENT_PLAYER) = 0;
+            set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_BOWSER_CHANCE_TIME, false);
+            *overlay = mp2::LAST5;
+            *stat = mp2::LAST5_STAT;
+            break;
+        }
         // The opening, as a new party's board starts: by 0x3D, which has the board's event 1 set its players up
         // before it (mp2::BOARD_START). Its return is where the trip ends.
         MEM_H(0, mp2::CURRENT_BOARD) = (int16_t)minigame.pot;
@@ -7314,6 +7336,22 @@ extern "C" void combined_mp2_opening(uint8_t* rdram, recomp_context* ctx) {
     if (play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r4, "MP2's opening")) {
         ctx->r2 = (gpr)(0x100 | minigame.outcome);
     }
+}
+
+// mp3-patches/last5.c's native: an MP2 board's Last 5 Turns, from MP3's (its overlay 0x51's start, with MP3's screen
+// black). combined_mp2_last5(changes, turns): MP2's own (mp2::LAST5: the land's Toad, a guest's pick of the winner and
+// a 10-coin present for that player), played in MP2 (play_guest_scene, mp2_goto_hook) with MP3's players, coins and
+// Stars in; turns the party's (current turn << 8 | its turns). 0 if it was not played (no MP2, or not on an MP2 board),
+// else 1, with each player's change of coins and Stars in changes.
+extern "C" void combined_mp2_last5(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = 0;
+    const int board = combined_boards_mp2_board(rdram);
+    if (board < 0) {
+        return;
+    }
+    const Minigame scene{ .kind = Kind::Scene, .game = 2, .id = mp2::LAST5, .pot = board, .player = 0,
+        .stake = (int32_t)ctx->r5 & 0xFFFF, .outcome = 0 };
+    ctx->r2 = play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r4, "MP2's Last 5 Turns") ? 1 : 0;
 }
 
 // mp3-patches/chance_time.c's native: one of an MP1 board's own scenes, played in MP1 (play_guest_scene, mp1_goto_hook).
