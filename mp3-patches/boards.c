@@ -5902,7 +5902,9 @@ static void yti_face(Object* o, s16 space) {
 }
 
 // Toad and Bowser traded (the star from island from): the star's place on Toad's island now, and the two at each
-// other's stand if snap (else there already), facing its place.
+// other's stand if snap (else there already), Bowser facing its place and Toad the screen, as he was made: his tilt
+// back towards the camera (guest_toad_face) is his model's own, which his facing doesn't turn, so Toad turned to the
+// place lay on his side (#228).
 static void yti_swap(s32 from, s32 snap) {
     Object* toad = D_8011FA70_ChillyWaters;
 
@@ -5915,7 +5917,7 @@ static void yti_swap(s32 from, s32 snap) {
         if (snap) {
             HuVecCopy3F(&toad->coords, wl_space(yti_stand[from ^ 1]));
         }
-        yti_face(toad, yti_place[from ^ 1]);
+        guest_face(toad, 0.0f);
     }
     if (yti_bowser != NULL) {
         if (snap) {
@@ -5969,8 +5971,7 @@ static void yti_happening(void) {
     HuPrcSleep(20);
     HuAudFXPlay(0xB2);
     if (toad != NULL) {
-        HuVecCopy3F(&toad_at, &toad->coords);
-        MBVecDirGet(&toad_at, toad_to, &toad->rot);
+        HuVecCopy3F(&toad_at, &toad->coords); // he leaps facing the screen, tilted as he stands (yti_swap)
     }
     if (yti_bowser != NULL) {
         HuVecCopy3F(&bowser_at, &yti_bowser->coords);
