@@ -4840,6 +4840,122 @@ static Vec* dk_whomp_to(s32 w) {
     return wl_space(dk_whomp_place[w][(DK_WHOMPS >> w) & 1]);
 }
 
+s32 func_8001F1FC_main(void*, s32);
+void func_8002D4B8_main(s16);
+f32 atan2df(f32 y, f32 x);
+#define DK_WHOMP_WALK 0x00000068 // the Whomp's walk: model 0xA's motion list at MP1's 0x800F9984 ({1, 0x68})
+#define DK_WHOMP_TURN 10         // MP1's move (0x800F8114): a turn to its place, the walk there, a turn back to its fork
+#define DK_WHOMP_STEPS 25
+
+static s8 dk_whomp_phase[3]; // 0 still, 1 turning to its place, 2 walking there, 3 turning to its fork
+static s8 dk_whomp_frame[3];
+static Vec dk_whomp_from[3];
+static Vec dk_whomp_dest[3];
+static f32 dk_whomp_yaw[3];  // the turn's start
+static f32 dk_whomp_turn[3]; // and its size, the short way
+static s16 dk_whomp_motion[3] = { -1, -1, -1 };
+
+static f32 dk_yaw(Vec* dir) {
+    return atan2df(dir->x, dir->z); // MBVecRotateY's: +z turned by the yaw is (sin, 0, cos)
+}
+
+static void dk_whomp_turn_to(s32 w, Vec* place) {
+    Object* o = dk_whomp[w];
+    Vec dir;
+    f32 turn;
+
+    MBVecDirGet(&o->coords, place, &dir);
+    dk_whomp_yaw[w] = dk_yaw(&o->rot);
+    turn = dk_yaw(&dir) - dk_whomp_yaw[w];
+    while (turn > 180.0f) {
+        turn -= 360.0f;
+    }
+    while (turn < -180.0f) {
+        turn += 360.0f;
+    }
+    dk_whomp_turn[w] = turn;
+}
+
+// The Whomp's walk motion, looped as MP1's MBMotionSet(whomp, 0, 2), from the guest's file (its load lets it go, as
+// magma_erupt's); then its own again.
+static void dk_whomp_walk(s32 w, s32 on) {
+    Object* o = dk_whomp[w];
+    s16 model = o->omObj1->model[0];
+    GuestBoard* g;
+    void* file;
+
+    if (on) {
+        g = guest_board();
+        file = g != NULL ? guest_file(g->fs, (DK_WHOMP_WALK >> 16) & 0x3FFF, DK_WHOMP_WALK & 0xFFFF) : NULL;
+        if (file != NULL) {
+            dk_whomp_motion[w] = func_8001F1FC_main(file, 8);
+            func_8001F304_main(model, dk_whomp_motion[w]);
+            func_8001C814_main(model, -1, 2);
+        }
+        return;
+    }
+    if (dk_whomp_motion[w] < 0) {
+        return;
+    }
+    if (o->unk44 >= 0) {
+        MBMotionSet(o, -1, 2);
+    } else {
+        func_8001F304_main(model, 0xFF);
+    }
+    func_8002D4B8_main(dk_whomp_motion[w]);
+    dk_whomp_motion[w] = -1;
+}
+
+// A Whomp's move to its place, MP1's (0x800F8114): its walk, turning to the place over 10 frames, walking there in a
+// line over 25, turning back to its fork over 10. Returns 1 while it moves.
+static s32 dk_whomp_step(s32 w) {
+    Object* o = dk_whomp[w];
+    Vec* fork = wl_space(dk_whomp_at[w]);
+    f32 t;
+
+    switch (dk_whomp_phase[w]) {
+    case 0:
+        if (HuVecDistance(dk_whomp_to(w), &o->coords) <= 0.5f) {
+            face_to(o, fork);
+            return 0;
+        }
+        HuVecCopy3F(&dk_whomp_from[w], &o->coords);
+        HuVecCopy3F(&dk_whomp_dest[w], dk_whomp_to(w));
+        dk_whomp_turn_to(w, &dk_whomp_dest[w]);
+        dk_whomp_walk(w, 1);
+        dk_whomp_phase[w] = 1;
+        dk_whomp_frame[w] = 0;
+        return 1;
+    case 1:
+    case 3:
+        t = (f32)++dk_whomp_frame[w] / DK_WHOMP_TURN;
+        guest_face(o, dk_whomp_yaw[w] + dk_whomp_turn[w] * t);
+        if (dk_whomp_frame[w] < DK_WHOMP_TURN) {
+            return 1;
+        }
+        dk_whomp_frame[w] = 0;
+        if (dk_whomp_phase[w] == 1) {
+            dk_whomp_phase[w] = 2;
+            return 1;
+        }
+        face_to(o, fork);
+        dk_whomp_walk(w, 0);
+        dk_whomp_phase[w] = 0;
+        return HuVecDistance(dk_whomp_to(w), &o->coords) > 0.5f; // sent elsewhere meanwhile: again
+    default:
+        t = (f32)++dk_whomp_frame[w] / DK_WHOMP_STEPS;
+        o->coords.x = dk_whomp_from[w].x + (dk_whomp_dest[w].x - dk_whomp_from[w].x) * t;
+        o->coords.y = dk_whomp_from[w].y + (dk_whomp_dest[w].y - dk_whomp_from[w].y) * t;
+        o->coords.z = dk_whomp_from[w].z + (dk_whomp_dest[w].z - dk_whomp_from[w].z) * t;
+        if (dk_whomp_frame[w] == DK_WHOMP_STEPS) {
+            dk_whomp_turn_to(w, fork);
+            dk_whomp_phase[w] = 3;
+            dk_whomp_frame[w] = 0;
+        }
+        return 1;
+    }
+}
+
 // The board's moving pieces: each Whomp walks to its place, then faces its fork; each gate rises or sinks to its height.
 static void dk_mover(void) {
     s32 busy = 1;
@@ -4848,27 +4964,8 @@ static void dk_mover(void) {
     while (busy) {
         busy = 0;
         for (w = 0; w < 3; w++) {
-            Object* o = dk_whomp[w];
-            Vec* to = dk_whomp_to(w);
-            f32 d;
-
-            if (o == NULL) {
-                continue;
-            }
-            d = HuVecDistance(to, &o->coords);
-            if (d > 0.5f) {
-                f32 step = 2.0f;
-
-                face_to(o, to);
-                if (step > d) {
-                    step = d;
-                }
-                o->coords.x += (to->x - o->coords.x) * step / d;
-                o->coords.y += (to->y - o->coords.y) * step / d;
-                o->coords.z += (to->z - o->coords.z) * step / d;
+            if (dk_whomp[w] != NULL && dk_whomp_step(w)) {
                 busy = 1;
-            } else {
-                face_to(o, wl_space(dk_whomp_at[w]));
             }
         }
         for (w = 0; w < 2; w++) {
@@ -5491,6 +5588,8 @@ static void dk_setup(GuestBoard* g) {
 
     for (w = 0; w < 3; w++) {
         dk_whomp[w] = dk_model(0xA, 0.8f);
+        dk_whomp_phase[w] = 0;
+        dk_whomp_motion[w] = -1;
         if (dk_whomp[w] != NULL) {
             HuVecCopy3F(&dk_whomp[w]->coords, dk_whomp_to(w));
             face_to(dk_whomp[w], wl_space(dk_whomp_at[w]));
@@ -5533,9 +5632,17 @@ static const f32 yti_cheep_yaw[7] = { 16.0f, 70.0f, 130.0f, 50.0f, 270.0f, 300.0
 extern Object* D_8011FA70_ChillyWaters; // the star's Toad (MB1_StarGuideCreate's)
 
 static Object* yti_thwomp[2];
-static f32 yti_thwomp_to[2]; // its height over its space: up while a player crosses its bridge
+static f32 yti_thwomp_to[2];   // its height over its space: up while a player crosses its bridge
+static f32 yti_thwomp_fall[2]; // its speed down
 static Object* yti_bowser;
 static s32 yti_moving;
+
+// MP1's Thwomp up over its bridge: 200 (its units, 1000 here) over its space. MP1's toll scene (0x4D) raises it 10 a
+// frame for 20 frames, and its bridge's first space (0x800F7B4C) drops it, from still, 10 a frame faster each frame (a
+// slam of six frames): 50 here, MP1's units being a fifth of these.
+#define YTI_THWOMP_UP 1000.0f
+#define YTI_THWOMP_RISE 50.0f
+#define YTI_THWOMP_PULL 50.0f
 
 static void yti_mover(void) {
     s32 busy = 1;
@@ -5552,11 +5659,15 @@ static void yti_mover(void) {
             }
             to = wl_space(yti_thwomp_at[t])->y + yti_thwomp_to[t];
             if (o->coords.y < to) {
-                o->coords.y = o->coords.y + 4.0f < to ? o->coords.y + 4.0f : to;
+                o->coords.y = o->coords.y + YTI_THWOMP_RISE < to ? o->coords.y + YTI_THWOMP_RISE : to;
+                yti_thwomp_fall[t] = 0.0f;
                 busy = 1;
             } else if (o->coords.y > to) {
-                o->coords.y = o->coords.y - 8.0f > to ? o->coords.y - 8.0f : to;
+                yti_thwomp_fall[t] += YTI_THWOMP_PULL;
+                o->coords.y = o->coords.y - yti_thwomp_fall[t] > to ? o->coords.y - yti_thwomp_fall[t] : to;
                 busy = 1;
+            } else {
+                yti_thwomp_fall[t] = 0.0f;
             }
         }
         HuPrcVSleep();
@@ -5749,7 +5860,7 @@ static void YtiThwomp(void) {
         HuPrcSleep(30);
         wl_say(CHAR_THWOMP, 0x1B1);
         GwSystem.boardData.bytes[12 + t] = pay < YTI_TOLL_MAX ? pay : YTI_TOLL_MAX - 1;
-        yti_thwomp_to[t] = 60.0f;
+        yti_thwomp_to[t] = YTI_THWOMP_UP;
         yti_move_wait(1);
         MBMoveNextMasuSet(-1, yti_paths[t][1], 0);
     } else {
@@ -5834,9 +5945,9 @@ void yti_scene_over(s32 scene, s32 played) {
         return;
     }
     if (scene == MP1_SCENE_THWOMP_YOSHI && (played & MP1_THWOMP_PAID)) {
-        yti_thwomp_to[yti_asking] = 60.0f;
+        yti_thwomp_to[yti_asking] = YTI_THWOMP_UP;
         if (yti_thwomp[yti_asking] != NULL) {
-            yti_thwomp[yti_asking]->coords.y = wl_space(yti_thwomp_at[yti_asking])->y + 60.0f;
+            yti_thwomp[yti_asking]->coords.y = wl_space(yti_thwomp_at[yti_asking])->y + YTI_THWOMP_UP;
         }
     }
 }
