@@ -1958,6 +1958,7 @@ namespace {
             Portrait,  // a status box of another character with MP3's face from its own (portrait_with)
             Head,      // each slot's: the guest's high model in its dir of the slot, its head alone (head_alone)
             Rider,     // MP3's low model posed as another character's Sky Pilots rider (posed_rider)
+            Face,      // each slot's: its strip of three frames with MP3's face picture of one in each (face_strip)
         };
         // Made, Recoloured: the model's `texture`th texture (BMP1, in the file's order) is the `from_texture`th of
         // MP3's model (Made) or of `character`'s file (Recoloured), pixels and colours (the two of one size and bits
@@ -2064,6 +2065,42 @@ namespace {
             { 1, 200, 240, 174, 1.0f, 1.0f },
             { 1, -30, 0, 174, 1.0f, 1.0f },
         };
+        // Magnet Carta's drivers' heads (dir 0x30, 0x0D-0x12; the karts, 0x0B and 0x0C, are the teams'): Luigi's of
+        // his face and his overalls and cap (c001l_0, c001l_1, the layout of MP3's 8 0xA0's 0 and 1, as Bobsled Run's
+        // rider's); Peach's of her face and her dress and crown (c002l_4: the dress's pink, the crown's blue and red
+        // gems), her hair and earrings model colours. Waluigi's is Luigi's with MP3's two; Daisy's Peach's with MP3's
+        // face, an orange dress, turquoise gems and earrings and auburn hair (as on Shell Shocked's tank).
+        constexpr Swap DAISY_HEAD_SWAPS[] = { { 0, 0 } };
+        constexpr Hue DAISY_HEAD_HUES[] = {
+            { 1, 290, 332, 33, 1.15f, 1.3f },
+            { 1, 333, 360, 174, 1.0f, 1.0f },
+            { 1, 200, 235, 174, 1.0f, 1.0f },
+            { -1, 50, 70, 36, 0.95f, 0.8f },
+            { -1, 200, 240, 174, 0.9f, 1.0f },
+        };
+        // Archer-ival's (dir 0x27): the archer seen from behind, two a character, Mario's first (0x0E + 2 * character:
+        // the overalls, Luigi's c001l_1, or Peach's dress and crown, c002l_4, and the bow; 0x0F + 2 * character: the
+        // same overalls, or Peach's earring and dress, c002l_2 and c002l_3, and the quiver). MP3's Waluigi's overalls
+        // (8 0xA0's 1) and Daisy's earring and dress (9 0's 2 and 3) are of those layouts; Peach's c002l_4 is turned
+        // as Magnet Carta's head's. The six name their textures alike (the bow, the quiver), so the guests' are named
+        // their own. The targets the others shoot at are a board a character (0x00 + character, Mario's to DK's): a
+        // 32x48 picture of them running on wood, mato_l Luigi's (its texture 0), mato_p Peach's (1, after Mario's
+        // board, mato_m, which every one of them holds). The guests' are Luigi's and Peach's turned: Waluigi's greens
+        // violet and blues near black; Daisy's pinks orange and yellow hair auburn (the wood, about 30 degrees, stays).
+        constexpr Swap WALUIGI_ARCHER_SWAPS[] = { { 0, 1 } }, DAISY_CUTOUT_SWAPS[] = { { 0, 2 }, { 1, 3 } };
+        constexpr Hue WALUIGI_TARGET_HUES[] = { { 0, 90, 160, 266, 1.0f, 0.9f }, { 0, 190, 265, 245, 0.7f, 0.25f } };
+        constexpr Hue DAISY_TARGET_HUES[] = { { 1, 290, 340, 36, 1.1f, 1.15f }, { 1, 45, 65, 22, 0.9f, 0.75f } };
+        constexpr Hue DAISY_ARCHER_HUES[] = {
+            { 0, 290, 332, 33, 1.15f, 1.3f },
+            { 0, 333, 360, 174, 1.0f, 1.0f },
+            { 0, 200, 235, 174, 1.0f, 1.0f },
+        };
+        // Torpedo Targets' heads in the subs (dir 0x4A, 0x18-0x1D and 0x24-0x29, a set each side): Luigi's the
+        // textures of Filet Relay's penguin's head (c001n_0 and c001n_1, byte for byte), Peach's of Bobsled Run's
+        // rider (c002n_0, c002n_1), so Waluigi's and Daisy's are made as those are.
+        constexpr Swap WALUIGI_SUB_SWAPS[] = { { 0, 0 } };
+        constexpr Hue WALUIGI_SUB_HUES[] = { { 1, 90, 160, 266, 1.0f, 0.9f }, { 1, 200, 260, 245, 0.7f, 0.2f } };
+        constexpr Flip WALUIGI_SUB_FLIPS[] = { { 1, 5, 8, 11, 10, true } };
         Set sets[] = {
             { "Move to the Music, Toad Bandstand, Handcar Havoc (heads)", 0x2A, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
                 { WALUIGI_HEAD, DAISY_HEAD } },
@@ -2077,20 +2114,39 @@ namespace {
                 { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
             // Each character's head in a speech bubble of their colours: Luigi's or Peach's, with MP3's head.
             { "Day at the Races (bubbles)", 0x1B, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
-                { { From::Bubble, 1, 0x21, 0x0E }, { From::Bubble, 2, 0x21, 0x0F } } },
+                { { From::Bubble, 1, 0x21, 0x0E, {}, {}, 'W' }, { From::Bubble, 2, 0x21, 0x0F, {}, {}, 'D' } } },
             { "Shell Shocked (tanks)", 0x32, { 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A },
-                { { From::Made, 1, 0x08, 0xA0, WALUIGI_TANK_SWAPS, WALUIGI_TANK_HUES },
-                  { From::Made, 2, 0x09, 0x00, DAISY_TANK_SWAPS, DAISY_TANK_HUES } } },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_TANK_SWAPS, WALUIGI_TANK_HUES, 'W' },
+                  { From::Made, 2, 0x09, 0x00, DAISY_TANK_SWAPS, DAISY_TANK_HUES, 'D' } } },
             { "Shell Shocked (shells)", 0x32, { 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11 },
                 { { From::Recoloured, 0, 0, 0, SHELL_SWAPS, WALUIGI_SHELL_HUES },
                   { From::Recoloured, 0, 0, 0, SHELL_SWAPS, DAISY_SHELL_HUES } } },
+            { "Magnet Carta (heads)", 0x30, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_RIDER_SWAPS, {}, 'W' },
+                  { From::Made, 2, 0x09, 0x00, DAISY_HEAD_SWAPS, DAISY_HEAD_HUES, 'D' } } },
+            { "Archer-ival (archers)", 0x27, { 0x0E, 0x10, 0x12, 0x14, 0x16, 0x18 },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_ARCHER_SWAPS, {}, 'W' },
+                  { From::Made, 2, 0, 0, {}, DAISY_ARCHER_HUES, 'D' } } },
+            { "Archer-ival (archers, quiver)", 0x27, { 0x0F, 0x11, 0x13, 0x15, 0x17, 0x19 },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_ARCHER_SWAPS, {}, 'W' },
+                  { From::Made, 2, 0x09, 0x00, DAISY_CUTOUT_SWAPS, {}, 'D' } } },
+            { "Archer-ival (targets)", 0x27, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05 },
+                { { From::Made, 1, 0, 0, {}, WALUIGI_TARGET_HUES, 'W' },
+                  { From::Made, 2, 0, 0, {}, DAISY_TARGET_HUES, 'D' } } },
+            { "Torpedo Targets (heads)", 0x4A, { 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_SUB_SWAPS, WALUIGI_SUB_HUES, 'W', WALUIGI_SUB_FLIPS },
+                  { From::Made, 2, 0x09, 0x00, DAISY_RIDER_SWAPS, DAISY_RIDER_HUES, 'D' } } },
+            { "Torpedo Targets (heads, other side)", 0x4A, { 0x24, 0x25, 0x26, 0x27, 0x28, 0x29 },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_SUB_SWAPS, WALUIGI_SUB_HUES, 'W', WALUIGI_SUB_FLIPS },
+                  { From::Made, 2, 0x09, 0x00, DAISY_RIDER_SWAPS, DAISY_RIDER_HUES, 'D' } } },
             { "Bowl Over (players' pins)", 0x1E, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
                 { { From::Made, 1, 0, 0, {}, WALUIGI_PLAYER_PIN_HUES }, { From::Made, 2, 0, 0, {}, DAISY_PLAYER_PIN_HUES } } },
             { "Bowl Over (striped pins)", 0x1E, { 0x12, 0x13, 0x14, 0x15, 0x16, 0x17 },
                 { { From::Made, 1, 0, 0, {}, WALUIGI_PIN_HUES, 'W' }, { From::Made, 2, 0, 0, {}, DAISY_PIN_HUES, 'D' } } },
-            // Each character's car: Wario's with Waluigi's low model's face and colours, Peach's with Daisy's.
+            // Each character's car: Luigi's with Waluigi's low model's face and colours, Peach's with Daisy's, each's
+            // textures named its own.
             { "Speed Hockey (cars)", 0x2D, { 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20 },
-                { { From::Car, 4, 8, 0xA2 }, { From::Car, 2, 9, 0x03 } } },
+                { { From::Car, 1, 8, 0xA2 }, { From::Car, 2, 9, 0x03 } } },
             // Sneak 'n' Snore's players: each its character's model of few polygons (dir 0x42, 6 + MP2's character,
             // func_8000C6FC), Mario's to DK's a light one of the full model's skeleton, textures and names; the guests'
             // MP3's low ones (Waluigi's 8 0xA2, Daisy's 9 3), as Speed Hockey's drivers. With the stand-in's (Luigi's,
@@ -2110,6 +2166,17 @@ namespace {
             // character's high model alone. A guest had the stand-in's: Waluigi's face on Peach's head (#178).
             { "Look Away (heads)", 0x23, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
                 { { From::Head, -1, 0, 0 }, { From::Head, -1, 0, 0 } } },
+            // Look Away's faces of its own (the overlay's table at 0x801066E0, three by the character; face_strip): the
+            // one a head turns with, and the two the top player's mouth takes in turn as it calls. MP3's nearest of
+            // the guest's: Waluigi's wide eyes, his open mouth and his teeth; Daisy's open eyes, her smile (9 0x27,
+            // a strip of three frames as it is) and her round mouth. A guest had the stand-in's, Daisy Luigi's eyes
+            // and moustache, Waluigi Yoshi's green (#222).
+            { "Look Away (faces)", 0x23, { 0x13, 0x16, 0x19, 0x1C, 0x1F, 0x22 },
+                { { From::Face, -1, 0x08, 0xAA }, { From::Face, -1, 0x09, 0x25 } } },
+            { "Look Away (faces)", 0x23, { 0x14, 0x17, 0x1A, 0x1D, 0x20, 0x23 },
+                { { From::Face, -1, 0x08, 0xA8 }, { From::Mp3, -1, 0x09, 0x27 } } },
+            { "Look Away (faces)", 0x23, { 0x15, 0x18, 0x1B, 0x1E, 0x21, 0x24 },
+                { { From::Face, -1, 0x08, 0xA5 }, { From::Face, -1, 0x09, 0x24 } } },
             // Bobsled Run's (dir 0x29; the heads on its progress bar, 0x0D-0x12, are Sky Pilots', below): each
             // character's rider in the sled (its head alone, under a root at the seat) and the rider's two motions of
             // the five a character (0x1D + 5 * character: 0 its seat, 4 its ride; 1-3, the push and jump, are the
@@ -2128,6 +2195,21 @@ namespace {
             // the same files), 16x16 facing right, of the layout of MP3's (dir 0x21, 0-7 by MP3's character); the
             // riders, each character's low model posed on the glider (posed_rider), Waluigi's and Daisy's MP3's posed
             // as Luigi's and Peach's. A guest had the stand-in's (Mario, Peach) in the glider and on the bar (#183).
+            // Shy Guy Says' flag hands (dir 0x41, four a character: 4 * character + 0-3; shy_guy_says_hands): a gloved
+            // hand holding a flag, Luigi's cuff his shirt (c001l_1, as the archer's overalls), Peach's of her dress
+            // (c002l_4). With Luigi's, Waluigi's cuffs were green; so they are made as the archers are.
+            { "Shy Guy Says (flag hands)", 0x41, { 0x00, 0x04, 0x08, 0x0C, 0x10, 0x14 },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_ARCHER_SWAPS, {}, 'W' },
+                  { From::Made, 2, 0, 0, {}, DAISY_ARCHER_HUES, 'D' } } },
+            { "Shy Guy Says (flag hands)", 0x41, { 0x01, 0x05, 0x09, 0x0D, 0x11, 0x15 },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_ARCHER_SWAPS, {}, 'W' },
+                  { From::Made, 2, 0, 0, {}, DAISY_ARCHER_HUES, 'D' } } },
+            { "Shy Guy Says (flag hands)", 0x41, { 0x02, 0x06, 0x0A, 0x0E, 0x12, 0x16 },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_ARCHER_SWAPS, {}, 'W' },
+                  { From::Made, 2, 0, 0, {}, DAISY_ARCHER_HUES, 'D' } } },
+            { "Shy Guy Says (flag hands)", 0x41, { 0x03, 0x07, 0x0B, 0x0F, 0x13, 0x17 },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_ARCHER_SWAPS, {}, 'W' },
+                  { From::Made, 2, 0, 0, {}, DAISY_ARCHER_HUES, 'D' } } },
             { "Sky Pilots, Bobsled Run (heads)", 0x29, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
                 { { From::Mp3, -1, 0x21, 0x06 }, { From::Mp3, -1, 0x21, 0x07 } } },
             { "Sky Pilots (pilots)", 0x2C, { 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D },
@@ -2240,13 +2322,16 @@ namespace {
             }
         }
 
+        bool own_names(std::vector<uint8_t>& form, char last);
+
         // Day at the Races' bubble of a character (`bubble`, decoded) with MP3's head picture (`head`, decoded) in it,
         // as a file of no compression; empty if either is not as expected. The bubble's own colours are those of its
         // top and bottom four rows (clear, its outline, its inside and the blends between them). Its ring, the pixels
         // of those joined to the outside but its inside's, stays, and the rest is made its inside (the colour left of
         // the head). The head goes where the old one was, in the palette's other entries: its colours merged, the
-        // nearest first, till they fit.
-        std::vector<uint8_t> bubble_with(std::vector<uint8_t> bubble, const std::vector<uint8_t>& head) {
+        // nearest first, till they fit. Its texture's and palette's names end in `last` (own_names): each character's
+        // bubble names its own (111_ruige, Luigi's), and with Luigi playing too, one of the two was drawn for both.
+        std::vector<uint8_t> bubble_with(std::vector<uint8_t> bubble, const std::vector<uint8_t>& head, char last) {
             const Texture t = form_texture(bubble);
             int hw = 0, hh = 0;
             const std::vector<Rgba> face = picture_pixels(head, hw, hh);
@@ -2360,6 +2445,9 @@ namespace {
                     }
                     put(left + x, top + y, free[nearest(colours, { p.r, p.g, p.b, 255, 0 })]);
                 }
+            }
+            if (!own_names(bubble, last)) {
+                return {};
             }
             std::vector<uint8_t> out(8);
             put_u32(&out[0], (uint32_t)bubble.size());
@@ -2745,7 +2833,8 @@ namespace {
         // Speed Hockey's cars (dir 0x2D, 0x1B-0x20) are each character's low model's textures on a small posed body of
         // their own (head, torso, gloves, shoes); Wario's even keeps Luigi's object names. A guest's is the car of the
         // one who looks the most like them made theirs: Peach's with Daisy's low model's textures (MP3's, Peach's
-        // layout), or Wario's with Waluigi's face, his colours and his cap's emblem.
+        // layout), or Luigi's with Waluigi's face, his colours and his cap's emblem. Each is then named its own
+        // (own_named): with Peach's own car in the game too, Daisy's wore Peach's dress and crown.
         //
         // A model's chunks, as MP2 and MP3 have them: BMP1 a texture (u16 id, u8 1, u8 format, 0x28 4 bits a pixel,
         // u8 colours, u16 w, h, u16 its PAL1's id, u16 0, u32 pixel bytes, the pixels, the left one the high nibble);
@@ -2900,98 +2989,109 @@ namespace {
             return all.empty() || pressed == 0 ? std::vector<uint8_t>{} : form_file(car.chunks);
         }
 
-        // Waluigi's: Wario's car. Its face (texture 0xC) his (his low model's 0x1F), its rows stretched to put his eyes
-        // and teeth where Wario's are. Its body (0xB): Wario's yellow and purple his purples, his shoes orange, the
-        // gloves' marks white, and the cap's W his Γ. Both halves of the cap's front sample the same pixels, the W's
-        // right half mirrored: so those rows are copied up into the texture's free top and the front's right half
-        // made to sample the copy, and each half drawn his emblem's half (from his body texture, 0x1D), in palette
-        // entries the W and the gloves' marks had.
-        std::vector<uint8_t> waluigi_car(const std::vector<uint8_t>& wario, const std::vector<uint8_t>& waluigi) {
-            Car car{ form_chunks(wario) }, guest{ form_chunks(waluigi) };
-            Chunk *face = car.chunk("BMP1", 0xC), *body = car.chunk("BMP1", 0xB), *col = car.chunk("COL1");
+        // Waluigi's: Luigi's car, the slim one (his MP3 model is built on Luigi's skeleton, its objects of the same
+        // names; on Wario's, squat and wide, he was squashed). Its face (texture 0xC, ATR1's attribute 1) his low
+        // model's 0x1F, drawn on the face's front as seen from ahead: each face of it that lies in front (each corner
+        // past z 400, sampling more than a few texels) takes its corners' u and v from their x and y across the
+        // front's box. The nose (the box reaching past z 990) his pink, a 16th colour of the face's palette in a
+        // corner the front never samples (its chin is narrower than its brow); the rest of the head the face is on
+        // (ears, sides, jaw) a texel of his skin. Its body (0xB): Luigi's greens his purples, the blues his black,
+        // the shoes his orange, the hair and skin his; and the cap's L his Γ in yellow: the cap's front is drawn with
+        // the texture turned a quarter, so the L, mirrored across its circle, is a Γ.
+        std::vector<uint8_t> waluigi_car(const std::vector<uint8_t>& luigi, const std::vector<uint8_t>& waluigi) {
+            Car car{ form_chunks(luigi) }, guest{ form_chunks(waluigi) };
+            Chunk *face = car.chunk("BMP1", 0xC), *body = car.chunk("BMP1", 0xB), *atr = car.chunk("ATR1");
             Chunk *vtx = car.chunk("VTX1"), *fac = car.chunk("FAC1");
-            const Chunk *their_face = guest.chunk("BMP1", 0x1F), *their_body = guest.chunk("BMP1", 0x1D);
-            if (!face || !body || !col || !vtx || !fac || !their_body || !four_bits(body) || !four_bits(their_body)
-                || rom_u32(body->data, 5) != (64u << 16 | 64) || rom_u32(their_body->data, 5) != (64u << 16 | 64)
-                || !their_face || !put_texture(car, *face, guest, *their_face)) {
+            const Chunk* their_face = guest.chunk("BMP1", 0x1F);
+            constexpr int FACE = 1; // ATR1's attribute of texture 0xC: u16 count, 13 bytes each, its texture at 10
+            if (!face || !body || !atr || !vtx || !fac || !four_bits(body) || rom_u32(body->data, 5) != (64u << 16 | 64)
+                || atr->data.size() < 2 + 13 * (FACE + 1) || rom_u16(atr->data, 2 + 13 * FACE + 10) != 0xC
+                || !their_face || rom_u32(their_face->data, 5) != (64u << 16 | 64)
+                || !put_texture(car, *face, guest, *their_face)) {
                 return {};
             }
-            // The face's rows: (its row, his row) knots between which they are stretched.
-            const Chunk theirs = *face;
-            constexpr int KNOTS[][2] = { { 0, 0 }, { 19, 6 }, { 37, 22 }, { 45, 45 }, { 57, 56 }, { 63, 63 } };
-            for (int y = 0; y < 64; y++) {
-                int from = y;
-                for (int k = 0; k + 1 < (int)std::size(KNOTS); k++) {
-                    if (y >= KNOTS[k][0] && y <= KNOTS[k + 1][0]) {
-                        from = (int)std::nearbyint(KNOTS[k][1] + (double)(KNOTS[k + 1][1] - KNOTS[k][1])
-                            * (y - KNOTS[k][0]) / (KNOTS[k + 1][0] - KNOTS[k][0]));
-                        break;
+            Chunk *face_palette = car.palette(*face), *body_palette = car.palette(*body);
+            const int skin = face_palette ? entry(*face_palette, 0xE19556) : -1;
+            if (!face_palette || !body_palette || skin < 0 || rom_u16(face_palette->data, 2) != 15
+                || face_palette->data.size() != 4 + 4 * 15) {
+                return {};
+            }
+            int skin_at = -1;
+            for (int i = 21 * 64; i < 64 * 64 && skin_at < 0; i++) {
+                skin_at = pixel(*face, i) == skin ? i : -1;
+            }
+            constexpr int NOSE_X = 62, NOSE_Y = 62;
+            face_palette->data[2] = 0;
+            face_palette->data[3] = 16;
+            face_palette->data.insert(face_palette->data.end(), { 0xED, 0x1A, 0x72, 0xFF });
+            for (int y = NOSE_Y - 1; y <= NOSE_Y + 1; y++) {
+                for (int x = NOSE_X - 1; x <= NOSE_X + 1; x++) {
+                    put_pixel(*face, y * 64 + x, 15);
+                }
+            }
+            // Each face of the face texture's: its part, and the front's box.
+            enum Part { OTHER, FRONT, NOSE };
+            const std::vector<Face> all = faces(*fac);
+            std::vector<Part> part(all.size(), OTHER);
+            int x0 = 1 << 30, x1 = -(1 << 30), y0 = 1 << 30, y1 = -(1 << 30), fronts = 0, noses = 0;
+            const size_t vertices = rom_u16(vtx->data, 0);
+            for (size_t f = 0; f < all.size(); f++) {
+                if (all[f].attribute != FACE) {
+                    continue;
+                }
+                int near = 1 << 30, far = -(1 << 30);
+                float span = 0;
+                for (int i = 0; i < all[f].count; i++) {
+                    const size_t a = all[f].corners + 12 * i;
+                    const int v = rom_u16(fac->data, a);
+                    if ((size_t)v >= vertices || 8 + 9 * (size_t)v + 6 > vtx->data.size()) {
+                        return {};
+                    }
+                    near = std::min<int>(near, vertex(*vtx, v, 2));
+                    far = std::max<int>(far, vertex(*vtx, v, 2));
+                    for (int j = 0; j < all[f].count; j++) {
+                        const size_t b = all[f].corners + 12 * j;
+                        span = std::max(span, std::abs(corner_float(*fac, a + 4) - corner_float(*fac, b + 4))
+                            + std::abs(corner_float(*fac, a + 8) - corner_float(*fac, b + 8)));
                     }
                 }
-                for (int x = 0; x < 64; x++) {
-                    put_pixel(*face, y * 64 + x, pixel(theirs, from * 64 + x));
+                part[f] = far >= 990 ? NOSE : near >= 400 && span * 64 > 4 ? FRONT : OTHER;
+                fronts += part[f] == FRONT;
+                noses += part[f] == NOSE;
+                for (int i = 0; i < all[f].count && part[f] == FRONT; i++) {
+                    const int v = rom_u16(fac->data, all[f].corners + 12 * i);
+                    x0 = std::min<int>(x0, vertex(*vtx, v, 0));
+                    x1 = std::max<int>(x1, vertex(*vtx, v, 0));
+                    y0 = std::min<int>(y0, vertex(*vtx, v, 1));
+                    y1 = std::max<int>(y1, vertex(*vtx, v, 1));
                 }
             }
-            Chunk *palette = car.palette(*body);
-            const Chunk* their_palette = guest.palette(*their_body);
-            if (!palette || !their_palette) {
+            if (skin_at < 0 || fronts == 0 || noses == 0 || x1 <= x0 || y1 <= y0) {
                 return {};
             }
-            const int w_light = entry(*palette, 0x0072FD), w_pale = entry(*palette, 0x83BCFD);
-            const int w_edge = entry(*palette, 0x827C6B), cap = entry(*palette, 0xFDBF00);
-            const int white = entry(*palette, 0xFDFDFD), mark = entry(*palette, 0x0080FD), mark_pale = entry(*palette, 0x80BFFD);
-            const int dark = entry(*palette, 0x3D006B);
-            if (std::min({ w_light, w_pale, w_edge, cap, white, mark, mark_pale, dark }) < 0) {
-                return {};
-            }
-            // The W's box: to the texture's right edge, where the cap's front meets in the middle.
-            int x0 = 64, y0 = 64, y1 = -1;
-            for (int i = 0; i < 64 * 64; i++) {
-                if (pixel(*body, i) == w_light || pixel(*body, i) == w_pale) {
-                    x0 = std::min(x0, i % 64);
-                    y0 = std::min(y0, i / 64);
-                    y1 = std::max(y1, i / 64);
-                }
-            }
-            constexpr int SHIFT = 19, TOP = 20, BOTTOM = 38, LEFT = 26; // the rows the front samples, and where
-            if (y1 < 0 || y0 < TOP || y1 >= BOTTOM || x0 < LEFT) {
-                return {};
-            }
-            for (int y = y0; y <= y1; y++) {
-                for (int x = x0; x < 64; x++) {
-                    const int v = pixel(*body, y * 64 + x);
-                    if (v == w_light || v == w_pale || v == w_edge) {
-                        put_pixel(*body, y * 64 + x, cap);
+            for (size_t f = 0; f < all.size(); f++) {
+                for (int i = 0; i < all[f].count && all[f].attribute == FACE; i++) {
+                    const size_t at = all[f].corners + 12 * i;
+                    const int v = rom_u16(fac->data, at);
+                    float u = (NOSE_X + .5f) / 64, w = (NOSE_Y + .5f) / 64;
+                    if (part[f] == FRONT) {
+                        u = (float)(vertex(*vtx, v, 0) - x0) / (x1 - x0);
+                        w = (float)(y1 - vertex(*vtx, v, 1)) / (y1 - y0);
                     }
+                    else if (part[f] == OTHER) {
+                        u = (skin_at % 64 + .5f) / 64;
+                        w = (skin_at / 64 + .5f) / 64;
+                    }
+                    put_corner_float(*fac, at + 4, u);
+                    put_corner_float(*fac, at + 8, w);
                 }
             }
-            for (int i = 0; i < 64 * 64; i++) {
-                if (pixel(*body, i) == mark || pixel(*body, i) == mark_pale) {
-                    put_pixel(*body, i, white);
-                }
-            }
-            for (int y = TOP; y < BOTTOM; y++) {
-                for (int x = LEFT; x < 64; x++) {
-                    put_pixel(*body, (y - SHIFT) * 64 + x, pixel(*body, y * 64 + x));
-                }
-            }
-            // His emblem: its colours' box in his body texture, and which of the car's entries each takes.
-            const std::pair<uint32_t, int> EMBLEM[] = { { 0xFDFF00, mark }, { 0x907959, mark_pale }, { 0x9CACD3, w_light },
-                { 0xFDFDFD, white }, { 0x6E48BA, w_pale }, { 0x110041, dark } };
-            int slot[16];
-            std::fill(std::begin(slot), std::end(slot), -1);
-            for (const auto& [rgb, to] : EMBLEM) {
-                const int e = entry(*their_palette, rgb);
-                if (e < 0 || e >= 16) {
-                    return {};
-                }
-                slot[e] = to;
-            }
+            // The emblem: the box of what is not the cap in the texture's top left (the circle, its outline, the L).
+            const int cap = entry(*body_palette, 0x008E00), yellow = entry(*body_palette, 0xFDFF00);
             int ex0 = 64, ex1 = -1, ey0 = 64, ey1 = -1;
-            for (int y = 40; y < 64; y++) {
-                for (int x = 22; x < 52; x++) {
-                    const int e = pixel(*their_body, y * 64 + x);
-                    if (slot[e] >= 0 && slot[e] != dark) {
+            for (int y = 0; y < 28; y++) {
+                for (int x = 0; x < 20; x++) {
+                    if (pixel(*body, y * 64 + x) != cap) {
                         ex0 = std::min(ex0, x);
                         ex1 = std::max(ex1, x);
                         ey0 = std::min(ey0, y);
@@ -2999,54 +3099,47 @@ namespace {
                     }
                 }
             }
-            if (ex1 < 0) {
+            if (cap < 0 || yellow < 0 || ex1 < 0) {
                 return {};
             }
-            const int half = 64 - x0, rows = y1 - y0 + 1;
-            for (int y = y0; y <= y1; y++) {
-                for (int c = x0; c < 64; c++) {
-                    // The left half in the W's own rows, the right half in the copy: -1 at the cap's left edge to 1.
-                    for (const auto& [side, row] : { std::pair{ -1, y }, std::pair{ 1, y - SHIFT } }) {
-                        const double across = side * (63.5 - c) / half;
-                        const int sx = std::min(ex1, (int)(ex0 + (across + 1) / 2 * (ex1 - ex0 + 1)));
-                        const int sy = (int)(ey0 + (y - y0 + .5) / rows * (ey1 - ey0 + 1));
-                        const int to = slot[pixel(*their_body, sy * 64 + sx)];
-                        if (to >= 0) {
-                            put_pixel(*body, row * 64 + c, to);
-                        }
+            for (int y = ey0; y <= ey1; y++) {
+                int row[64];
+                for (int x = 0; x < 64; x++) {
+                    row[x] = pixel(*body, y * 64 + x);
+                }
+                int left = 64, right = -1;
+                for (int x = ex0; x <= ex1; x++) {
+                    put_pixel(*body, y * 64 + x, row[ex0 + ex1 - x]);
+                    if (row[ex0 + ex1 - x] != cap) {
+                        left = std::min(left, x);
+                        right = std::max(right, x);
+                    }
+                }
+                for (int x = left; x <= right; x++) {
+                    if (pixel(*body, y * 64 + x) == cap) {
+                        put_pixel(*body, y * 64 + x, yellow);
                     }
                 }
             }
-            // The cap front's right half (body texture, attribute 0; x >= 0) samples the copy.
-            int moved = 0;
-            const std::vector<Face> all = faces(*fac);
-            for (const Face& f : all) {
-                bool right = f.attribute == 0, inside = true;
-                bool off_middle = false;
-                for (int i = 0; i < f.count; i++) {
-                    const size_t at = f.corners + 12 * i;
-                    const int x = vertex(*vtx, rom_u16(fac->data, at), 0);
-                    const float u = corner_float(*fac, at + 4), v = corner_float(*fac, at + 8);
-                    right = right && x >= 0;
-                    off_middle = off_middle || x > 0;
-                    inside = inside && v >= TOP / 64.0f && v <= BOTTOM / 64.0f && u >= LEFT / 64.0f;
-                }
-                if (right && off_middle && inside) {
-                    for (int i = 0; i < f.count; i++) {
-                        const size_t at = f.corners + 12 * i + 8;
-                        put_corner_float(*fac, at, corner_float(*fac, at) - SHIFT / 64.0f);
-                    }
-                    moved++;
-                }
-            }
-            if (moved == 0) {
+            if (recolour(*body_palette, { { 0x008E00, 0x340080 }, { 0x54B354, 0x6E48BA }, { 0x007726, 0x1A005D },
+                    { 0x9CD49C, 0x9C7CD8 }, { 0x0000FD, 0x111223 }, { 0x0000C1, 0x000001 }, { 0x000090, 0x000000 },
+                    { 0x3F1F00, 0xE63300 }, { 0x381F00, 0x674B00 }, { 0x664824, 0x5D3B00 }, { 0xFDBF87, 0xE19556 },
+                    { 0xB18254, 0xAF6E46 } }) != 12) {
                 return {};
             }
-            recolour(*palette, { { 0xFDBF00, 0x5A2AA8 }, { 0x9E6400, 0x2E0A6A }, { 0x7C00BC, 0x1E0A4A }, { 0x3D006B, 0x0C0426 },
-                { 0x0080FD, 0xFDFF00 }, { 0x80BFFD, 0x907959 }, { 0x0072FD, 0x9CACD3 }, { 0x83BCFD, 0x6E48BA },
-                { 0x007000, 0xE63300 } });
-            recolour(*col, { { 0x7F5F00, 0x2A0C5A }, { 0xFEBE00, 0x5A2AA8 } }, 2);
             return form_file(car.chunks);
+        }
+
+        // A model file (8 bytes, then its FORM) with its textures' and palettes' names its own (own_names, ending in
+        // `last`). MP2 draws one texture of a name for every model loaded with it, so a car made of Peach's, with
+        // her car's names, wore her car's textures in a game she plays in. Empty if it is not one.
+        std::vector<uint8_t> own_named(std::vector<uint8_t> file, char last) {
+            std::vector<uint8_t> form(file.begin() + std::min<size_t>(8, file.size()), file.end());
+            if (file.size() < 8 || !own_names(form, last)) {
+                return {};
+            }
+            std::copy(form.begin(), form.end(), file.begin() + 8);
+            return file;
         }
 
         // A model (a file of no compression) as its head alone: each part its root holds but the one holding the
@@ -3179,7 +3272,8 @@ namespace {
         // pictures the minigame puts on it (read from the slot's dir) are theirs. MP2's Mario's and Luigi's heads
         // there are their high model's head mesh as it is, at rest: so is Waluigi's, at his model's own scale.
         // Peach's is her head of another make, 1.3 times as big and set lower: Daisy's, of Peach's skeleton, is
-        // where Peach's is and of its scale.
+        // where Peach's is and of its scale, her hair folded in as Peach's is there (hair_folded_like).
+        std::vector<uint8_t> hair_folded_like(std::vector<uint8_t> head, const std::vector<uint8_t>& like);
         std::vector<uint8_t> slot_head(const std::vector<uint8_t>& rom, int g, int c) {
             const uint32_t d = guest_dirs::guests[g].dirs[c];
             constexpr uint32_t HIGH = 0xD1;
@@ -3193,8 +3287,10 @@ namespace {
                 return {};
             }
             std::vector<uint8_t> model(rom.begin() + file, rom.begin() + file + 8 + be32(rom, file));
+            constexpr uint32_t LOOK_AWAY = 0x23, PEACHS_HEAD = 0x0F;
             return g == 0 ? head_alone(std::move(model), guest_dirs::MP2_HEADS[c], 0, 0, 0)
-                          : head_alone(std::move(model), guest_dirs::MP2_HEADS[c], -7.116f, -5.366f, 1.3f);
+                          : hair_folded_like(head_alone(std::move(model), guest_dirs::MP2_HEADS[c], -7.116f, -5.366f, 1.3f),
+                                mp2_file(rom, LOOK_AWAY, PEACHS_HEAD));
         }
 
         // A model's objects (its OBJ1 chunk's data, as head_alone reads it), in its order: the name (STRG's), the
@@ -3259,6 +3355,96 @@ namespace {
                 name.resize(last);
             }
             return name;
+        }
+
+        // Peach's skeleton holds her hair in two joints under the head: one at its top (cone7_2_1) and the long one it
+        // holds down her back (cone7_3_1). Her head of Look Away (`like`, a FORM, decoded) has them folded in: the top
+        // one shorter (scale 1, 0.60, 0.68) and both turned further forward. Daisy's head there (`head`, a model in a
+        // file of no compression, of Peach's skeleton) had them as her model's rest has them, out behind her head: a
+        // long spike as she turned it (#222). So each joint of `head` takes the rotation and scale of `like`'s of its
+        // name (after the model's prefix), the held one its place under the other too. `head` as it is if either has
+        // not both.
+        std::vector<uint8_t> hair_folded_like(std::vector<uint8_t> head, const std::vector<uint8_t>& like) {
+            static constexpr const char* JOINTS[] = { "cone7_2_1_group", "cone7_3_1_group" };
+            if (head.size() < 20 || be32(head, 4) != 0) {
+                return head;
+            }
+            std::vector<Chunk> ours = form_chunks(std::vector<uint8_t>(head.begin() + 8, head.end()));
+            const std::vector<Chunk> theirs = form_chunks(like);
+            // A model's OBJ1 chunk (its index; the count if none), its objects and their names (STRG's).
+            struct Parts { size_t obj; std::vector<Object> objects; std::vector<std::string> names; };
+            auto parts = [](const std::vector<Chunk>& chunks) {
+                Parts p{ chunks.size(), {}, {} };
+                for (size_t i = 0; i < chunks.size(); i++) {
+                    if (chunks[i].tag == "OBJ1") {
+                        p.obj = i;
+                        p.objects = objects(chunks[i].data);
+                    }
+                    else if (chunks[i].tag == "STRG") {
+                        p.names = strg_names(chunks[i].data);
+                    }
+                }
+                return p;
+            };
+            const Parts a = parts(ours), b = parts(theirs);
+            // Where a joint's transform is in its OBJ1 chunk; 0 if it is not there.
+            auto joint = [](const Parts& p, const std::vector<Chunk>& chunks, const std::string& name) -> size_t {
+                for (const Object& o : p.objects) {
+                    if (o.kind == 0x3D && o.name < p.names.size()) {
+                        const std::string& n = p.names[o.name];
+                        const size_t dash = n.find('-');
+                        if ((dash == std::string::npos ? n : n.substr(dash + 1)) == name) {
+                            return o.transform + 36 <= chunks[p.obj].data.size() ? o.transform : 0;
+                        }
+                    }
+                }
+                return 0;
+            };
+            size_t to[2], from[2];
+            for (int i = 0; i < 2; i++) {
+                to[i] = a.obj < ours.size() ? joint(a, ours, JOINTS[i]) : 0;
+                from[i] = b.obj < theirs.size() ? joint(b, theirs, JOINTS[i]) : 0;
+                if (to[i] == 0 || from[i] == 0) {
+                    return head;
+                }
+            }
+            const std::vector<uint8_t>& like_obj = theirs[b.obj].data;
+            for (int i = 0; i < 2; i++) {
+                const size_t first = i == 0 ? 12 : 0; // the top one stays where Daisy's head holds it
+                std::copy(like_obj.begin() + from[i] + first, like_obj.begin() + from[i] + 36,
+                    ours[a.obj].data.begin() + to[i] + first);
+            }
+            return form_file(ours);
+        }
+
+        // Look Away's faces of its own (From::Face; dir 0x23 0x13-0x24, three a character) are each a strip of three
+        // frames of one look, open, half shut and shut: 64x192 at 4 bits a pixel in one palette, of the layout of
+        // MP3's face pictures of one frame but for the frames' table (the frame count at 0x10, its data from 0x24). A
+        // guest's is the slot's `strip` (decoded) with MP3's face `face` (decoded, 64x64 at 4 bits) in each frame, and
+        // its palette: as a file of no compression, empty if they are not as expected.
+        std::vector<uint8_t> face_strip(const std::vector<uint8_t>& strip, const std::vector<uint8_t>& face) {
+            constexpr size_t FRAME = 64 * 64 / 2;
+            auto picture = [](const std::vector<uint8_t>& f, int h) {
+                return f.size() >= 0x1C && rom_u16(f, 0x14) == 64 && rom_u16(f, 0x16) == h && rom_u16(f, 0x18) == 4;
+            };
+            if (!picture(strip, 192) || !picture(face, 64)) {
+                return {};
+            }
+            const uint32_t pixels = rom_u32(strip, 0x8), from = rom_u32(face, 0x8), palette = rom_u32(face, 0xC);
+            const size_t colours = face[0x1A];
+            if (rom_u32(strip, 0xC) != pixels + 3 * FRAME || pixels < 0x1C || pixels > strip.size()
+                || from + FRAME > face.size() || colours == 0 || colours > 16 || palette + 2 * colours > face.size()) {
+                return {};
+            }
+            std::vector<uint8_t> out(8);
+            out.insert(out.end(), strip.begin(), strip.begin() + pixels);
+            for (int i = 0; i < 3; i++) {
+                out.insert(out.end(), face.begin() + from, face.begin() + from + FRAME);
+            }
+            out.insert(out.end(), face.begin() + palette, face.begin() + palette + 2 * colours);
+            out[8 + 0x1A] = (uint8_t)colours;
+            put_u32(&out[0], (uint32_t)(out.size() - 8));
+            return out;
         }
 
         // Sky Pilots' riders (From::Rider; dir 0x2C, by MP2's character: the pilot 0x18-0x1D, the passenger 0x1E-0x23)
@@ -3414,7 +3600,7 @@ namespace {
                         entry = put(file);
                     }
                     else if (ours && from.from == From::Bubble) {
-                        entry = put(bubble_with(mp2_file(rom, s.dir, s.files[from.character]), decoded(s.mp3[g])));
+                        entry = put(bubble_with(mp2_file(rom, s.dir, s.files[from.character]), decoded(s.mp3[g]), from.own_name));
                     }
                     else if (ours && from.from == From::Made) {
                         std::vector<uint8_t> model;
@@ -3426,8 +3612,8 @@ namespace {
                     }
                     else if (ours && from.from == From::Car) {
                         const std::vector<uint8_t> model = decoded(guest_dirs::uncompressed(s.mp3[g]));
-                        entry = put((g == 0 ? waluigi_car : daisy_car)(mp2_file(rom, s.dir, s.files[from.character]),
-                            model));
+                        const std::vector<uint8_t> car = mp2_file(rom, s.dir, s.files[from.character]);
+                        entry = put(own_named((g == 0 ? waluigi_car : daisy_car)(car, model), g == 0 ? 'W' : 'D'));
                     }
                     else if (ours && from.from == From::Rider) {
                         entry = put(posed_rider(mp2_file(rom, s.dir, s.files[from.character]),
@@ -3443,6 +3629,8 @@ namespace {
                             ? put(made(mp2_file(rom, s.dir, s.files[c]), from,
                                   mp2_file(rom, s.dir, s.files[from.character])))
                             : ours && from.from == From::Head ? put(slot_head(rom, g, c))
+                            : ours && from.from == From::Face
+                            ? put(face_strip(mp2_file(rom, s.dir, s.files[c]), decoded(guest_dirs::uncompressed(s.mp3[g]))))
                             : entry;
                         all = all && s.entry[g][c] != 0;
                     }
@@ -3658,6 +3846,8 @@ namespace {
             uint32_t face = 0;   // their face's file (FACE_DIR << 16 | file); 0 none
             uint32_t sign = 0;   // their pot sign's model (FACE_DIR << 16 | file); 0 none
             uint32_t bobsled[SLOTS][6]{}; // their Bobsled Run files by slot (bobsled_file), in the ROM; 0 none
+            uint32_t doll = 0;   // their Crane Game doll (append_dolls), in the ROM; 0 none
+            uint32_t flags[2]{}; // their Shy Guy Says red and white flag hands (append_flags), in the ROM; 0 none
         };
         // MP3's models: Waluigi's 0xA0 high, 0xA2 low; Daisy's 0 high, 3 low (her 1 and 2 are medium ones).
         Guest guests[] = {
@@ -3981,6 +4171,107 @@ namespace {
             rom.resize((rom.size() + 15) & ~(size_t)15);
             fprintf(stderr, "[combined] MP1: %s's Bobsled Run rider at ROM 0x%X, its motions on MP3's joints, %d"
                 " retimed to a slot's length and %d cut to it\n", g.name, at, fitted, cut);
+        }
+
+        // Crane Game (minigame 0x23) puts a doll of each other player's character in the machine: dir 0x36's file
+        // 2 + the character (its table at 0x800FFC00, by the character, func_800FA154), a plush of MP1's own textures
+        // (Luigi's: lu_DEF his overalls and shirt, the low model's, and ng01_DEF his face and cap, its L at 10, 7 in a
+        // white disc; Peach's: ng03_DEF her face and hair, peach_2_DEF her dress, peach_3_DEF her crown, earring and
+        // dress), none of MP3's layouts. So a guest's doll was the stand-in's (Luigi's or Yoshi's, #221). Theirs, made
+        // as the ROM is loaded: Waluigi's Luigi's with a violet shirt and cap, near black overalls and the L a Γ (his,
+        // upside down); Daisy's Peach's with auburn hair, an orange dress, and turquoise gems and earring. MP1 keeps
+        // textures by name, as MP2 does, and the low models' share them (lu_DEF), so theirs are named their own. While
+        // the minigame plays, dir 0x36's table names theirs for the stand-in (dress_doll); undress puts it back.
+        constexpr int CRANE_GAME = 0x23, DOLL_DIR = 0x36, DOLL = 2;
+        constexpr guest_files::Hue WALUIGI_DOLL_HUES[] = {
+            { 0, 90, 190, 268, 1.0f, 0.85f },
+            { 0, 200, 260, 245, 0.7f, 0.2f },
+            { 1, 90, 160, 266, 1.0f, 0.9f },
+        };
+        constexpr guest_files::Flip WALUIGI_DOLL_FLIPS[] = { { 1, 10, 7, 10, 10 } };
+        constexpr guest_files::Hue DAISY_DOLL_HUES[] = {
+            { 0, 40, 62, 24, 1.0f, 0.8f },
+            { 1, 290, 332, 33, 1.15f, 1.3f },
+            { 1, 200, 245, 174, 1.0f, 1.0f },
+            { 1, 50, 65, 24, 1.0f, 0.8f },
+            { 2, 290, 332, 33, 1.15f, 1.3f },
+            { 2, 333, 360, 174, 1.0f, 1.0f },
+            { 2, 200, 235, 174, 1.0f, 1.0f },
+        };
+
+        void append_dolls(std::vector<uint8_t>& rom, Guest& g) {
+            using guest_files::From;
+            g.doll = 0;
+            const auto [dir, dir_end] = guest_dirs::dir_range(rom, MP1_FS, DOLL_DIR);
+            const int source = (int)(std::find(std::begin(SLOT_DIRS), std::end(SLOT_DIRS), g.source_dir) - SLOT_DIRS);
+            if (dir_end == 0 || source >= SLOTS || be32(rom, dir) < (uint32_t)(DOLL + SLOTS)) {
+                fprintf(stderr, "[combined] MP1: no Crane Game doll for %s: the stand-in's is in the machine\n", g.name);
+                return;
+            }
+            const bool waluigi = g.mp3_character == 6;
+            const guest_files::Source from{ From::Made, source, 0, 0, {},
+                waluigi ? std::span<const guest_files::Hue>(WALUIGI_DOLL_HUES) : std::span<const guest_files::Hue>(DAISY_DOLL_HUES),
+                waluigi ? 'W' : 'D',
+                waluigi ? std::span<const guest_files::Flip>(WALUIGI_DOLL_FLIPS) : std::span<const guest_files::Flip>() };
+            const std::vector<uint8_t> file = guest_dirs::uncompressed(
+                guest_dirs::file_bytes(rom, MP1_FS, DOLL_DIR, DOLL + source));
+            const std::vector<uint8_t> doll = file.size() > 8 && be32(file, 4) == 0
+                ? guest_files::made(std::vector<uint8_t>(file.begin() + 8, file.end()), from, {})
+                : std::vector<uint8_t>();
+            if (doll.empty()) {
+                fprintf(stderr, "[combined] MP1: Crane Game's doll 0x%X is not as expected: %s's stand-in's is in the"
+                    " machine\n", DOLL + source, g.name);
+                return;
+            }
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            g.doll = (uint32_t)rom.size();
+            rom.insert(rom.end(), doll.begin(), doll.end());
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            fprintf(stderr, "[combined] MP1: %s's Crane Game doll at ROM 0x%X\n", g.name, g.doll);
+        }
+
+        // Shy Guy Says' flag hands (dir 0x3C's 0x0B + character red, 0x11 + character white; dress_flags). Daisy
+        // holds Peach's, whose white gloves are hers too. Luigi's cuffs are his green shirt (lu_DEF, the files' one
+        // texture), so Waluigi's are Luigi's made as his doll is: lu_DEF's greens his violet, its blues near black,
+        // and the texture named his own (MP1 keeps textures by name, and a Luigi may play beside him).
+        constexpr int SHY_GUY_SAYS = 0x28, FLAGS_DIR = 0x3C, RED_FLAGS = 0x0B, WHITE_FLAGS = 0x11;
+
+        void append_flags(std::vector<uint8_t>& rom, Guest& g) {
+            using guest_files::From;
+            g.flags[0] = g.flags[1] = 0;
+            const auto [dir, dir_end] = guest_dirs::dir_range(rom, MP1_FS, FLAGS_DIR);
+            const int source = (int)(std::find(std::begin(SLOT_DIRS), std::end(SLOT_DIRS), g.source_dir) - SLOT_DIRS);
+            if (g.mp3_character != 6) {
+                return;
+            }
+            if (dir_end == 0 || source >= SLOTS || be32(rom, dir) < (uint32_t)(WHITE_FLAGS + SLOTS)) {
+                fprintf(stderr, "[combined] MP1: no Shy Guy Says flag hands for %s: Luigi's are held\n", g.name);
+                return;
+            }
+            const guest_files::Source from{ From::Made, source, 0, 0, {},
+                std::span<const guest_files::Hue>(WALUIGI_DOLL_HUES).first(2), 'W' };
+            std::vector<uint8_t> made[2];
+            for (int i = 0; i < 2; i++) {
+                const int file = (i == 0 ? RED_FLAGS : WHITE_FLAGS) + source;
+                const std::vector<uint8_t> bytes = guest_dirs::uncompressed(
+                    guest_dirs::file_bytes(rom, MP1_FS, FLAGS_DIR, file));
+                made[i] = bytes.size() > 8 && be32(bytes, 4) == 0
+                    ? guest_files::made(std::vector<uint8_t>(bytes.begin() + 8, bytes.end()), from, {})
+                    : std::vector<uint8_t>();
+                if (made[i].empty()) {
+                    fprintf(stderr, "[combined] MP1: Shy Guy Says' flag hands 0x%X are not as expected: %s holds"
+                        " Luigi's\n", file, g.name);
+                    return;
+                }
+            }
+            for (int i = 0; i < 2; i++) {
+                rom.resize((rom.size() + 15) & ~(size_t)15);
+                g.flags[i] = (uint32_t)rom.size();
+                rom.insert(rom.end(), made[i].begin(), made[i].end());
+            }
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            fprintf(stderr, "[combined] MP1: %s's Shy Guy Says flag hands at ROM 0x%X, 0x%X\n", g.name, g.flags[0],
+                g.flags[1]);
         }
 
         // MP1 colours a face by its material only in part: func_8002E488 gives the material's diffuse to one
@@ -4433,6 +4724,8 @@ namespace {
                     body);
                 const auto [fitted, cut] = fit_motions(rom, at, g);
                 append_bobsled(rom, g);
+                append_dolls(rom, g);
+                append_flags(rom, g);
                 g.high_bytes.clear();
                 g.low_bytes.clear();
                 fprintf(stderr, "[combined] MP1: %s's dirs at ROM 0x%zX, 0x%zX bytes, %d motions on MP3's joints, %d"
@@ -4466,6 +4759,22 @@ namespace {
         uint32_t icon_entry = 0; // DataDirTbl's entry of ICON_DIR while the copy's is there; 0 none
         struct Rider { uint32_t dir; uint32_t file; uint32_t entry; }; // dir 0x30's (its start), a file, its entry
         std::vector<Rider> riders;
+        std::vector<std::pair<uint32_t, uint8_t>> rom_kept; // ROM bytes of an overlay's, to put back
+
+        // MP1's Shy Guy Says (minigame 0x28, its overlay at ROM 0x1D9690, 0x800F65E0) puts flags in its players'
+        // hands by drawing two of each player's meshes from another model of the player's character: dir 0x3C's
+        // 0x0B + character (red) and 0x11 + character (white), each a whole model of the character with a flag in
+        // each hand. A table in its data (ROM FLAG_HANDS, 0x800FD6C8: two u16 a character, Mario's to DK's) names the
+        // two hands by their mesh number (the Nth object of kind 0x3A in OBJ1), and the overlay (func_800F7C0C) makes
+        // the group of the player's model that holds that mesh draw its meshes from the flag model, in that group's
+        // place. A stand-in kept its character's row and files: Waluigi in Yoshi's slot had Yoshi's 4 and 7, his feet,
+        // drawn from Yoshi's flag model, and Daisy in Luigi's had Luigi's flag hands on her legs (issue #223). MP3's
+        // Waluigi and Daisy number their meshes as MP1's Luigi and Peach do (each MP1's model's names, in its order),
+        // so while Shy Guy Says plays the stand-in's row is their source's (Luigi's 9 and 12, Peach's 5 and 8) and its
+        // files their source's flag hands: Peach's in Daisy's hands, Luigi's made Waluigi's (append_flags) in his.
+        constexpr uint32_t FLAG_HANDS = 0x1E0778;
+        constexpr uint8_t FLAG_HANDS_BYTES[SLOTS * 4] = { 0, 9, 0, 12, 0, 9, 0, 12, 0, 5, 0, 8, 0, 4, 0, 7, 0, 9,
+            0, 11, 0, 5, 0, 8 };
 
         // A file's entry in the table of the dir at `dir` (from the file system's start), in the ROM and in the kept
         // dir's table if it is that one.
@@ -4496,6 +4805,74 @@ namespace {
                     put_entry(rdram, dir, file, g.bobsled[stand_in][i] - (uint32_t)(MP1_FS + dir));
                 }
                 fprintf(stderr, "[combined] MP1's character %d rides Bobsled Run as %s\n", stand_in, g.name);
+            }
+        }
+
+        // In Shy Guy Says, MP1's character `stand_in` played by MP3's `character`: their source's flag hands.
+        void dress_flags(uint8_t* rdram, int stand_in, int character) {
+            for (const Guest& g : guests) {
+                const int source = (int)(std::find(std::begin(SLOT_DIRS), std::end(SLOT_DIRS), g.source_dir)
+                    - SLOT_DIRS);
+                if (g.mp3_character != character || stand_in < 0 || stand_in >= SLOTS || source >= SLOTS
+                    || mp1_rom == nullptr || FLAG_HANDS + sizeof(FLAG_HANDS_BYTES) > mp1_rom_size) {
+                    continue;
+                }
+                const uint32_t dir = (uint32_t)MEM_W(FLAGS_DIR * 4, (gpr)(int32_t)MEM_W(0, FS_DIRS));
+                const std::span<const uint8_t> rom(mp1_rom, mp1_rom_size);
+                // The ROM's own, as another stand-in's may have been changed already and be this one's source.
+                auto own_byte = [&](uint32_t at) {
+                    const auto k = std::find_if(rom_kept.begin(), rom_kept.end(),
+                        [&](const std::pair<uint32_t, uint8_t>& b) { return b.first == at; });
+                    return k != rom_kept.end() ? k->second : mp1_rom[at];
+                };
+                auto own_entry = [&](uint32_t file) {
+                    const auto r = std::find_if(riders.begin(), riders.end(),
+                        [&](const Rider& x) { return x.dir == dir && x.file == file; });
+                    return r != riders.end() ? r->entry : be32(rom, MP1_FS + dir + 4 + 4 * file);
+                };
+                bool same = true;
+                for (uint32_t i = 0; i < sizeof(FLAG_HANDS_BYTES); i++) {
+                    same = same && own_byte(FLAG_HANDS + i) == FLAG_HANDS_BYTES[i];
+                }
+                if (!same || MP1_FS + (size_t)dir + 4 > rom.size()
+                    || be32(rom, MP1_FS + dir) <= WHITE_FLAGS + SLOTS - 1) {
+                    fprintf(stderr, "[combined] MP1's Shy Guy Says is not as expected: %s holds the flags of"
+                        " character %d\n", g.name, stand_in);
+                    continue;
+                }
+                for (const int first : { RED_FLAGS, WHITE_FLAGS }) {
+                    const uint32_t file = (uint32_t)(first + stand_in);
+                    const uint32_t made = g.flags[first == RED_FLAGS ? 0 : 1];
+                    const uint32_t theirs = made != 0 ? made - (uint32_t)(MP1_FS + dir)
+                        : own_entry((uint32_t)(first + source));
+                    riders.push_back({ dir, file, own_entry(file) });
+                    put_entry(rdram, dir, file, theirs);
+                }
+                for (uint32_t i = 0; i < 4; i++) {
+                    const uint32_t at = FLAG_HANDS + 4 * (uint32_t)stand_in + i;
+                    rom_kept.push_back({ at, mp1_rom[at] });
+                    mp1_rom[at] = FLAG_HANDS_BYTES[4 * source + i];
+                }
+                fprintf(stderr, "[combined] MP1's character %d holds Shy Guy Says' flags as %s\n", stand_in, g.name);
+            }
+        }
+
+        // In Crane Game, MP1's character `stand_in` played by MP3's `character`: their doll in the machine.
+        void dress_doll(uint8_t* rdram, int stand_in, int character) {
+            for (const Guest& g : guests) {
+                if (g.mp3_character != character || stand_in < 0 || stand_in >= SLOTS || g.doll == 0
+                    || mp1_rom == nullptr) {
+                    continue;
+                }
+                const uint32_t dir = (uint32_t)MEM_W(DOLL_DIR * 4, (gpr)(int32_t)MEM_W(0, FS_DIRS));
+                const std::span<const uint8_t> rom(mp1_rom, mp1_rom_size);
+                const uint32_t file = DOLL + stand_in;
+                if (MP1_FS + (size_t)dir + 4 > rom.size() || be32(rom, MP1_FS + dir) <= file) {
+                    continue;
+                }
+                riders.push_back({ dir, file, be32(rom, MP1_FS + dir + 4 + 4 * file) });
+                put_entry(rdram, dir, file, g.doll - (uint32_t)(MP1_FS + dir));
+                fprintf(stderr, "[combined] MP1's character %d's Crane Game doll is %s's\n", stand_in, g.name);
             }
         }
 
@@ -4556,6 +4933,10 @@ namespace {
                 put_entry(rdram, r->dir, r->file, r->entry);
             }
             riders.clear();
+            for (auto k = rom_kept.rbegin(); k != rom_kept.rend(); ++k) {
+                mp1_rom[k->first] = k->second;
+            }
+            rom_kept.clear();
             for (auto f = faces.rbegin(); f != faces.rend(); ++f) {
                 MEM_W(0, f->at) = (int32_t)f->entry;
             }
@@ -5705,6 +6086,78 @@ namespace {
         }
     }
 
+    // Rows of tables by character in a minigame's overlay data (each its ROM offset and row size): a stand-in's row
+    // made its guest's source's (Luigi's for Waluigi, Peach's for Daisy) by `write`, for the minigame's `what`.
+    struct Rows { uint32_t at, size; };
+    template <typename Write> void source_rows(Write write, std::initializer_list<Rows> tables, const char* what) {
+        constexpr int DIRS[mp2::CHARACTERS] = { 2, 3, 7, 4, 5, 6 }; // each character's dir: Mario's to DK's
+        // The ROM's own, as one stand-in's row may be another's source.
+        std::vector<std::vector<uint8_t>> own;
+        for (const Rows& t : tables) {
+            own.emplace_back(mp2_rom + t.at, mp2_rom + t.at + mp2::CHARACTERS * t.size);
+        }
+        for (int c = 0; c < mp2::CHARACTERS; c++) {
+            for (const guest_dirs::Guest& g : guest_dirs::guests) {
+                const int source = (int)(std::find(std::begin(DIRS), std::end(DIRS), g.source_dir) - DIRS);
+                if (g.mp3_character != stand_in[c] || g.dirs[c] == 0 || source == c || source >= mp2::CHARACTERS) {
+                    continue;
+                }
+                size_t k = 0;
+                for (const Rows& t : tables) {
+                    for (uint32_t i = 0; i < t.size; i++) {
+                        write(t.at + t.size * c + i, own[k][t.size * source + i]);
+                    }
+                    k++;
+                }
+                fprintf(stderr, "[combined] %s: MP2's character %d's are %s's source's\n", what, c, g.name);
+            }
+        }
+    }
+
+    // Shy Guy Says (minigame 0x36, its overlay at ROM 0x246110, 0x80102800) puts flags in its players' hands: for each
+    // player it finds the two hand meshes in the character's model by the names in a table in its data (ROM
+    // SHY_GUY_HANDS, 0x80109DC8: two of 32 bytes a character, Mario's to DK's, Luigi's "c001_000-migi-te2_2" and
+    // "-te2_3"), and draws each from a model of dir 0x41 (four by character, their numbers in SHY_GUY_FLAGS,
+    // 0x80109F48: 16 bytes a character), a gloved hand holding a flag, in that mesh's place. A stand-in kept its
+    // character's names, which a guest's model has none of (Waluigi's hands are MP3's "c001_000-migi-te2_2", Daisy's
+    // "C002_000b-bmerge14", as MP2's Luigi's and Peach's), so nothing was found and they held no flags (issue #223).
+    // While it plays, the stand-in's names are their source's (Luigi's for Waluigi, Peach's for Daisy), and its four
+    // flag models the guest's (guest_files' "Shy Guy Says (flag hands)": Luigi's with Waluigi's sleeves, Peach's
+    // turned Daisy's), its row of their numbers left its own.
+    constexpr int SHY_GUY_SAYS = 0x36; // MP2's minigame
+    constexpr uint32_t SHY_GUY_HANDS = 0x24D6D8, SHY_GUY_FLAGS = 0x24D858;
+    // Mecha-Marathon (minigame 0x29, its overlay at ROM 0x1F1540, 0x80102800) gives each player the motions of a row
+    // of its data (ROM MECHA_MARATHON_MOTIONS, 0x80108068: eight words a character, Mario's to DK's), each a file of
+    // the character's dir but the second, the winding up of the Mecha Fly Guy: a file of its dir 0x35 (0x22 + the
+    // character), a model with a motion (MTN1) made for that character's skeleton. A stand-in played its character's:
+    // Daisy in Mario's slot wound up with Mario's 13 joints on her 16 and was drawn bent at the waist into her dress,
+    // Waluigi with Mario's arms in the Fly Guy (#223). The row's seventh, 0x55 for Peach and Yoshi and 0x56 for the
+    // rest, is another the stand-in's too. While it plays, the stand-in's row is the source's.
+    constexpr int MECHA_MARATHON = 0x29;
+    constexpr uint32_t MECHA_MARATHON_MOTIONS = 0x1F6DA8;
+
+    template <typename Write> void shy_guy_says_hands(Write write) {
+        constexpr char LUIGI[] = "c001_000-migi-te2_2";
+        if (SHY_GUY_FLAGS + mp2::CHARACTERS * 0x10 > mp2_rom_size
+            || memcmp(&mp2_rom[SHY_GUY_HANDS + 0x40], LUIGI, sizeof(LUIGI)) != 0) {
+            fprintf(stderr, "[combined] Shy Guy Says' hands are not at ROM 0x%X: left as they are\n", SHY_GUY_HANDS);
+            return;
+        }
+        source_rows(write, { { SHY_GUY_HANDS, 0x40 } }, "Shy Guy Says (hands)");
+    }
+
+    template <typename Write> void mecha_marathon_motions(Write write) {
+        constexpr uint8_t LUIGI[0x20] = { 0, 0, 0, 0, 0, 0, 0, 0x23, 0, 0, 0, 2, 0, 0, 0, 0x0F, 0, 0, 0, 0x4E, 0, 0, 0,
+            0x4F, 0, 0, 0, 0x56, 0, 0, 0, 1 };
+        if (MECHA_MARATHON_MOTIONS + mp2::CHARACTERS * 0x20 > mp2_rom_size
+            || memcmp(&mp2_rom[MECHA_MARATHON_MOTIONS + 0x20], LUIGI, sizeof(LUIGI)) != 0) {
+            fprintf(stderr, "[combined] Mecha-Marathon's motions are not at ROM 0x%X: left as they are\n",
+                MECHA_MARATHON_MOTIONS);
+            return;
+        }
+        source_rows(write, { { MECHA_MARATHON_MOTIONS, 0x20 } }, "Mecha-Marathon (motions)");
+    }
+
     // The ROM's bytes stand_in_rom changed, each with its own, to be put back; and MP2's RDRAM's (its main data's).
     std::vector<std::pair<uint32_t, uint8_t>> rom_kept;
     std::vector<std::pair<gpr, uint8_t>> ram_kept;
@@ -5736,6 +6189,10 @@ namespace {
         };
         const uint32_t dir0 = mp2::FS + ((uint32_t)mp2_rom[mp2::FS + 4] << 24 | mp2_rom[mp2::FS + 5] << 16
             | mp2_rom[mp2::FS + 6] << 8 | mp2_rom[mp2::FS + 7]);
+        // MP2's board scenes, whose text names players by MP2's name pictures: its opening (the turn order), Last 5
+        // Turns, Bowser space, Chance Time and the party's end. Not its minigames.
+        const bool board_text = minigame.kind == Kind::Scene || minigame.kind == Kind::BowserSpace
+            || minigame.kind == Kind::ChanceTime || minigame.kind == Kind::Ending;
         for (int c = 0; theirs && c < mp2::CHARACTERS; c++) {
             if (stand_in[c] < 6) {
                 continue;
@@ -5754,12 +6211,13 @@ namespace {
                     write(mp2::CHANCE_TIME_NAMES[c] + i, i < (int)strlen(name) ? name[i] : 0);
                 }
             }
-            // The board's text's name for the slot ("goes to YOSHI!"), in the party's end, where that text is: the
-            // picture's entry in dir 0 made the stand-in's, and the room its row gives it, in MP2's main data, made the
-            // picture's. Only there: with it in every minigame, Move to the Music's first HuMemMemoryAllocPerm found
-            // MP2's heap broken (as with the message offsets before it), a cause not found.
+            // The board's text's name for the slot ("goes to YOSHI!", "YOSHI is First.", Bowser's "Well, well, well!
+            // YOSHI!"), in MP2's board scenes, where that text is (board_text): the picture's entry in dir 0 made the
+            // stand-in's, and the room its row gives it, in MP2's main data, made the picture's. Not in a minigame:
+            // with it in every minigame, Move to the Music's first HuMemMemoryAllocPerm found MP2's heap broken (as
+            // with the message offsets before it), a cause not found.
             const gpr row = mp2::WINDOW_NAMES + mp2::WINDOW_NAME_ROW * c;
-            if (minigame.kind == Kind::Ending && window_name[stand_in[c]] != 0
+            if (board_text && window_name[stand_in[c]] != 0
                 && MEM_W(mp2::WINDOW_NAME_FILE, row) == mp2::WINDOW_NAME_FILES[c]) {
                 uint8_t to[4];
                 put_u32(to, window_name[stand_in[c]]);
@@ -5770,7 +6228,7 @@ namespace {
                 MEM_B(mp2::WINDOW_NAME_WIDTH, row) = window_name_width[stand_in[c]];
             }
             fprintf(stderr, "[combined] MP2's %s's name picture, Chance Time name%s are %s's in this"
-                " minigame\n", mp3_names[c], minigame.kind == Kind::Ending ? " and text's name" : "", name);
+                " minigame\n", mp3_names[c], board_text ? " and text's name" : "", name);
         }
         if (theirs && minigame.kind == Kind::Item) {
             item_sets(rdram, write);
@@ -5781,6 +6239,12 @@ namespace {
         }
         if (theirs && minigame.kind == Kind::OneVsThree && minigame.id == BOWL_OVER) {
             bowl_over_heads(rdram, write);
+        }
+        if (theirs && minigame.kind == Kind::FourPlayer && minigame.id == SHY_GUY_SAYS) {
+            shy_guy_says_hands(write);
+        }
+        if (theirs && minigame.kind == Kind::FourPlayer && minigame.id == MECHA_MARATHON) {
+            mecha_marathon_motions(write);
         }
         // DataRead's kept file table (of dir 0, or of one guest_files changed), the ROM's as it is now: the whole of
         // the kept dir's, when it has as many files as the table. Not when none is kept yet: DataInit leaves the file
@@ -6656,6 +7120,12 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
                 minigame.kind == Kind::Scene || minigame.kind == Kind::Ending);
             if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::BOBSLED) {
                 mp1_guest_dirs::dress_bobsled(rdram, characters[i], p.character);
+            }
+            if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::SHY_GUY_SAYS) {
+                mp1_guest_dirs::dress_flags(rdram, characters[i], p.character);
+            }
+            if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::CRANE_GAME) {
+                mp1_guest_dirs::dress_doll(rdram, characters[i], p.character);
             }
             mp1_names::dress(rdram, characters[i], p.character);
             mp1_voices::dress(characters[i], p.character);

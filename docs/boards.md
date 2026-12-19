@@ -125,6 +125,16 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   recompiled decoder (`func_8007FAC0`, `func_8007F54C`, which `tools/build.sh` exports as `mp1_func_...`, the names the
   Windows build gives them too), run on a memory of its own since its globals sit where MP3's code is, and writes them
   that way into a background directory after the guest ROMs: MP1's file 0, MP3's own HVQ-MPS tables, then the tiles.
+- **Background animations.** MP2 animates a board's background by banks: other pictures of some of its tiles (Western
+  Land's windmill, Pirate Land's sea, Space Land's lights...), a pack of them per board at 0x16EC470 of its ROM, which
+  the board's start loads (MP2's 80053AA0) and a process steps through (its 800539A8): the next bank every 16 frames
+  the camera stays still, then the picture's own tiles again. Western Land has two banks, Pirate, Horror, Space and
+  Bowser Land one; Horror Land's is its night's picture's alone, and Mystery Land has none. MP3's tile streamer still
+  has MP2's banks (`D_8010345C_shared_board` and on) but never sets one, and read a banked tile's map bytes, so
+  lib/mario-party-3-recomp reads it from the bank's. `guest_banks_start` loads the guest's pack and runs MP2's stepper
+  (`GuestBankMain`), only while the board's own picture is drawn: `MBBackLoad` and the scene's end put the map's tiles
+  back. Its process has stat bit 0x80, as MP2's has (80053D98), so it goes on in the map view, where the others stop.
+  MP2 also holds them still for some of its events, which is not done.
 - **Board view picture.** MP3's Board view (`MBMapFullMain`) swaps the background for the one `MBObjectSetup` was
   given (Chilly Waters' 5, its whole-board picture), and its camera with it. On a guest board that slot points at the
   guest's own whole-board picture (`map_bg`, `GuestBoard`'s `mapBg`): MP2's are 8 (Western Land), 15, 22 (Horror Land
@@ -174,7 +184,9 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   boards: it takes every step in the walk speed option's 5, 10 or 15 frames, its spaces being about evenly apart, where
   MP1 walks at 19 a frame and its long steps (DK's bridges) take longer. On an MP1 board a walking step
   (`MBPlayerPosMoveSet`) takes its length over 19 frames, scaled by the option as MP3 scales its own (frames over 10);
-  a jump keeps MP3's frames.
+  a jump to a space the board marks as one (0x8000, as MP1's walk does at 0x8005CB1C) is MP1's: as high (180) and in
+  its 20 frames, scaled by the option as MP3's 15, where MP3's, a tenth of its height there, slid the player through
+  a pipe's side (#228). A jump past players in the way is MP3's, ten times as high.
 - **The party's opening.** MP3's (overlay `opboard`: the Millennium Star's welcome and the dice for the turn order,
   over the host's background and badge, which it loads by the board's number) gives way to the guest game's own,
   played in that game while MP3's screen stays black, as its scenes are (A board's own scenes, below): MP1's overlay
@@ -319,14 +331,27 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   Pirate Land's start, across the board and into the sea) and kept that place as the next turn's way on. Now each step's
   next space, set as the player goes on from a space (event 8) and as they arrive (1), is one a forward walk comes to
   this space from: on the walk's first step the one they came from, as MP3's; then the place before on the path, or
-  each path's last space whose way on (its MERGE, GATE or SPLIT, or a board's own fork, `guest_fork_ways`) is this
-  space, but not the space just left, nor a path nothing comes into (a party's start, only ever left), nor from its
-  end a path a player pays or uses a key to enter (a gate's open way, a Thwomp's guarded one: `guest_paid_way`). Two
+  each place whose way across is this space (a path's last space's MERGE, GATE or SPLIT, or a board's own fork's ways
+  from its space, `guest_fork_ways`), each space once, but not the space just left, nor a place no forward walk comes
+  to (a party's start, only ever left, and its path up to where a join leads into it, `guest_paths_entered`: on DK's
+  Jungle Adventure the loop joins the start's path at 81, so a walk comes back from the Whomps' paths to their fork at
+  116 and on to 81, not to the start; nor a board's list of spaces no walk goes along, as Magma Mountain's two of
+  nearly all its spaces), nor into another path a forward walk could only take now by paying, with a key or not at
+  all (a gate's open way, a Thwomp's or a Whomp's guarded one, the Flower Lottery's winner's way, a Magma Mountain
+  shortcut, a door's way while shut or the way past it while open: `guest_barred_way`), across or where it ends on this
+  space (the Flower Lottery's way ends back on its fork at 81, so a walk there goes back to 8, not into it), nor back
+  out of one the player is not on (Luigi's Engine Room's door at 107 leads to 99 past the way round by 24: shut, a walk
+  back from 99 that came round by 24 goes back to 24 only; one that came through the door may go back through it). A
+  board's own send (Eternal Star's warps and Bowser's visit, Wario's cannons, Luigi's pipes) is no step: the walk
+  turns forward at the space it sends a player to, as at a start. Two
   are the player's choice, asked as a fork's are (`guest_choose_way`) as they go on; none, at a start, turns the walk
   onto the way forward, as MP3's start does: from Pirate Land's start (114) the ship's 113, then 0, 83, 82. Where the walk ends, the space's way forward is left as its back, which MP3's end of a reversed walk swaps into the next turn's way on: a walk ended on 0 just past the start goes on to 11, not back to the ship. The forward
-  joins', forks' and gates' events stand aside while a player walks backward (`guest_reverse_skip`). Only Pirate Land's
-  own forks (its Thwomps') are known so far; another board's own forks' paths read as nothing coming into them, so a
-  reversed walk turns forward there. Traced (107).
+  joins', forks' and gates' events stand aside while a player walks backward (`guest_reverse_skip`), and so do each
+  board's own forks' (`guest_fork_event`): Pirate Land's and Yoshi's Tropical Island's Thwomps, DK's and Horror Land's
+  Whomps and DK's gates, the Flower Lottery, Luigi's doors and fork, Magma Mountain's roulettes, Space Land's hub,
+  Eternal Star's forks, and the fork after Bowser Land's first Parade Planning Office (its office still asks). A
+  board's other events passed (a toll, an offer, a Whomp or Thwomp stepping behind the player) happen both ways, as
+  MP3's own pass events do. Traced (107).
 - **Items a board can't use** are left out of its prizes (`mp3-patches/items.c`, from the mask
   `combined_item_mask` gives): the Koopa Kard where it has no bank, the Cellular Shopper where it has no shop, the
   Skeleton Key where it has no gate a key opens, the Lamps where its Star doesn't move, and the Bowser Bomb off MP2's
@@ -739,10 +764,12 @@ Its Koopa at the start is MP1's own, and Bowser's place is his visit, MP1's own 
   `MB1Ev_StarNextPos` does nothing on this board.
 - **The swap** (`yti_happening`): on a ? space, Toad and Bowser trade islands, and the star moves with Toad. It is
   MP1's own scene (0x4E, Bubba's trick, told in MP1's words before the island Toad leaves), played in MP1 with Toad's
-  island in `boardWork[5]`; the board opens again with the two traded (`yti_scene_over`). Without MP1, MP3's version
-  on the board: MP1 has a Cheep Cheep carry Toad; here they leap.
+  island in `boardWork[5]`; the board opens again with the two traded (`yti_scene_over`), Bowser facing his place
+  and Toad the screen, as he stands from the start: his lean back towards the camera (`guest_toad_face`) is a tilt his
+  facing doesn't turn, so turned to his place he lay on his side (#228). Without MP1, MP3's version on the board: MP1
+  has a Cheep Cheep carry Toad; here they leap.
 - **Its Yoshis**: the pink one (0x72) on space 61 and the blue one (0x73) on space 60, each turned to face the other
-  as MP1 turns them (`yti_face`, which also turns Toad and Bowser to their places). They are low shells made to be
+  as MP1 turns them (`yti_face`, which also turns Bowser to his place). They are low shells made to be
   seen from the front only: turned away, MP3 culls their back faces and only scraps of them are drawn.
 
 ### Pirate Land
@@ -933,7 +960,8 @@ Bowser spaces, its Boo, its Koopa at the start (passing space 94) and Bowser's v
 - **The pipe** (`LuigiPipe`), MP1's 800F8258: the player turns to face the screen over 8 frames and sinks into the
   pipe at 10 a frame to the floor. Hidden, it slides under the board to space 98's pipe at 20 a frame in a straight
   line, and the camera, following it as it follows a walk, pans across the board after it, with no wipe (MP1 moves its
-  camera no other way). Shown again, it rises out of that pipe at 10 a frame and walks on along the board's path 5.
+  camera no other way). Shown again, it rises out of that pipe at 10 a frame and walks on along the board's
+  path 5, jumping down off it as MP1's walk jumps (on an MP1 board a jump is MP1's, above), as onto a pipe.
 - **The warp pipes**: MP1's five (model 0x16) at spaces 98 to 102, on the floor as MP1 sets them.
 - **The steam** (`luigi_happening`), MP1's 800F87A4: on its ? spaces 62 and 61, once the camera rests, the ? space
   goes (blank, the grate under it showing) and the steam puffs out of it, `luigi_puffs`: 20 of MP1's model 0x57, one
@@ -1133,7 +1161,7 @@ the last space, the player; 95 the parade: its route (0 to 4), each player's pla
 the signs' byte plus 256 on the last turn (a round's start without it: -1, the rounds left, the turn); 96 a rider set
 down: the player, the coins paid, the space); on every MP1 board 97 its setup's figures: Koopa made, Bowser made, the
 Boos made; on Luigi's Engine Room 98 its warp pipes made; on an MP2 board 100 a portrait made 8-bit (Portraits, above): its
-pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all; 106 the parade's title (`bl_title`): its sprite group and sprite (-1, none: its picture not found), and 0; 107 a reversed walk's next space (A reversed walk, above): the space, the event (1 arriving, 8 going on) times 16 plus the spaces found before it (0 none: the way forward), the next space.; 108 a path's end joined to the path it is partway along (Paths, above): its last space, the path joined, the place on it. |
+pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all; 106 the parade's title (`bl_title`): its sprite group and sprite (-1, none: its picture not found), and 0; 107 a reversed walk's next space (A reversed walk, above): the space, the event (1 arriving, 8 going on) times 16 plus the spaces found before it (0 none: the way forward), the next space.; 108 a path's end joined to the path it is partway along (Paths, above): its last space, the path joined, the place on it.; on an MP1 board 109 a step that is a jump: its space, the next, MP3's frames times 1000 plus the frames it takes. |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the

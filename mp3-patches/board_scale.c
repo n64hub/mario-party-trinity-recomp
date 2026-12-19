@@ -260,18 +260,46 @@ void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
 // apart. MP1 walks at a speed, so its long steps take longer, and on an MP1 board MP3's frames made them fly by (DK's
 // Jungle Adventure's bridges, crossed in a third of a second). On an MP1 board a walking step takes MP1's time, its
 // length over MP1_WALK_SPEED, at the option's middle speed and scaled by it as MP3 scales its own (frames over 10); a
-// jump, or a move with frames of its own, keeps them. MP3's and MP2's boards are as they were.
+// move with frames of its own keeps them. MP3's and MP2's boards are as they were.
+//
+// A step that is a jump (MBMain's: to a space marked 0x8000, or past players in the way, the player's speed up and its
+// fall set right before, 8 and -2, 4 and -0.5 or 2 and -0.125, landing in the option's 7, 15 or 30 frames) rises 12 to
+// 16 (func_800D93C0: each frame the speed plus the fall, the height plus the speed), made for 0.1: on an MP1 board a
+// tenth of a jump, so a player stepping off a pipe's top on Luigi's Engine Room, down to the space beside it, slid
+// through its side (#228). MP1's walk jumps to a marked space with a speed up of 40 and a fall of 4 in 20 frames
+// (0x8005CB1C), as high as 180: on an MP1 board a jump to a marked space is MP1's, in its frames scaled by the option as
+// MP3's (over 15: 9, 20 or 40) and landing as they end, and a jump past players MP3's, as high for the board's players
+// (func_800EE688_shared_board's).
+#define MP1_JUMP_HEIGHT 180.0f
+#define MP1_JUMP_FRAMES 20
+
 RECOMP_PATCH void MBPlayerPosMoveSet(s16 playerNo, s32 frames) {
     Vec from;
     Vec to;
     Process* move;
     s32 n;
     GW_PLAYER* player = MBPlayerGet(playerNo);
+    Object* o = player->player_obj;
+    f32 k = combined_board_scale();
 
     MBMasuPosGet(playerNo, MBMasuLinkMasuIdGet(player->clink, player->cidx), &from);
     MBMasuPosGet(playerNo, MBMasuLinkMasuIdGet(player->nlink, player->nidx), &to);
     MBVecDirGet(&from, &to, &player->player_obj->rot);
-    if (combined_board_scale() > 1.0f && frames == GwSystem.walk_speed * 5 + 5) {
+    if (k > 1.0f && o->velocity.z < 0.0f && o->velocity.x == 0.0f &&
+        frames == (GwSystem.walk_speed == 0 ? 7 : GwSystem.walk_speed == 1 ? 15 : 30)) {
+        if (MBMasuGet(MBMasuLinkMasuIdGet(player->nlink, player->nidx))->unk_02 & 0x8000) {
+            n = (frames * MP1_JUMP_FRAMES + 7) / 15;
+            o->velocity.z = -8.0f * MP1_JUMP_HEIGHT / (f32)(n * n);
+            o->velocity.y = -o->velocity.z * (n + 1) / 2.0f;
+        } else {
+            n = frames;
+            o->velocity.y *= k;
+            o->velocity.z *= k;
+        }
+        combined_board_trace(109, MBMasuLinkMasuIdGet(player->clink, player->cidx),
+                             MBMasuLinkMasuIdGet(player->nlink, player->nidx), frames * 1000 + n);
+        frames = n;
+    } else if (k > 1.0f && frames == GwSystem.walk_speed * 5 + 5) {
         n = (s32)(HuVecDistance(&from, &to) / MP1_WALK_SPEED * frames / 10.0f + 0.5f);
         n = n < 1 ? 1 : n;
         combined_board_trace(101, MBMasuLinkMasuIdGet(player->clink, player->cidx),

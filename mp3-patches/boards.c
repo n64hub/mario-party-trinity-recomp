@@ -892,6 +892,7 @@ static void guest_backs_set(GuestBoard* g, u32 base) {
 
 static void guest_clip_set(void);
 static void baby_bowser_mark(s32 on);
+static void guest_bank_off(void);
 
 // A background's header (FA250.c's UnkModelStruct, the first file of its archive): its picture's tiles, then the 3D
 // frame it was drawn in, which the models over it are drawn in: the fov, the scale of a board model
@@ -942,6 +943,7 @@ static void results_camera_set(void) {
 // view (MBMapFullMain) loads its picture, and back the board's, by it. Baby Bowser's mark is on the Board view's alone
 // (baby_bowser_mark): it loads the picture with the screen wiped, its camera set, just before it places its own marks.
 RECOMP_PATCH void MBBackLoad(s32 arg0) {
+    guest_bank_off(); // the banks (guest_banks_start) only once the board's picture is back
     MBBackCreate(arg0, 1);
     if (guest_board() != NULL && arg0 == HOST_RESULTS_BG && host_results_bg != 0) {
         results_camera_set();
@@ -3078,6 +3080,9 @@ static s32 wl_ask(s32 speaker, s32 id, s32 cpu) {
     }
 }
 
+void MBStatusHideAll(void); // the players' panels hidden, and shown again
+void MBStatusShowAll(void);
+
 static void wl_fade_out(void) {
     WipeCreateOut(0, 16);
     HuPrcSleep(17);
@@ -3090,6 +3095,11 @@ static void wl_fade_in(void) {
 
 // Those, or a guest's own wipe through its picture pic (guest_wipe's), where pic is one (>= 0).
 void guest_wipe(s32 pic, s32 out, s32 frames);
+
+// MP2's wipe pictures (its data directory 0, file 20 + its wipe type: chance_time.c's MP2_WIPE), for its boards' events.
+#define MP2_WIPE_CIRCLE 21    // type 1
+#define MP2_WIPE_WHAT 24      // type 4, a ? space's happening's question mark
+#define MP2_WIPE_SHYGUY_HAT 32 // type 12, the Shy Guy's curse's
 
 static void wl_wipe_out(s32 pic) {
     if (pic < 0) {
@@ -3113,6 +3123,37 @@ static void wl_camera_back(void) {
     MBCameraPos3DSet(&GwPlayer[GwSystem.current_player_index].player_obj->coords);
     HuPrcSleep(5);
 }
+
+// The camera eased from one place to another over some frames (focus mode 2), held there: MP2's events glide their
+// camera between their places (its 80056B78, and 80053980's speed) where MP3's stripes cut; setting its place once is a cut.
+static void wl_pan(Vec* from, Vec* to, s32 frames) {
+    Vec at;
+    s32 k;
+
+    MBCameraFocusModeSet(2);
+    for (k = 1; k <= frames; k++) {
+        f32 t = (f32)k / frames;
+
+        t = t * t * (3.0f - 2.0f * t);
+        at.x = from->x + (to->x - from->x) * t;
+        at.y = from->y + (to->y - from->y) * t;
+        at.z = from->z + (to->z - from->z) * t;
+        MBCameraFocusStaticPosSet(&at);
+        HuPrcVSleep();
+    }
+}
+
+// The camera eased from a place back onto the current player (wl_pan), following them again.
+static void wl_pan_back(Vec* from, s32 frames) {
+    Vec to;
+
+    HuVecCopy3F(&to, &GwPlayer[GwSystem.current_player_index].player_obj->coords);
+    wl_pan(from, &to, frames);
+    wl_camera_back();
+}
+
+// The camera's glide between an event's places, MP2's (about half a second in the reporter's N64 clips).
+#define WL_PAN 15
 
 // A model's jump to a place over some frames, an arc of some height, facing where it jumps (MBVecDirGet(a, b): from a
 // to b).
@@ -3356,14 +3397,15 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
 
 // The players knocked off (the train's, Pirate Land's cannon's), at the start (a space): shown falling onto it, each
 // crying MP2's line (a guest_voice line, 0 for none) as it lands, then the camera back. A hit player (hit) is dazed
-// (WL_HIT_MOTION) until then, as MP2 leaves it; Space Land's riders let off aren't. Its wipes are MP3's stripes, or the
-// guest's picture wipe (wl_wipe_out's).
+// (WL_HIT_MOTION) until then, as MP2 leaves it; Space Land's riders let off aren't. It wipes to the start through the
+// guest's picture wipe (wl_wipe_out's: MP2's own, or MP3's stripes for none), and glides back.
 static void guest_show_hits(u32 mask, s16 at, s32 cry, s32 hit, s32 wipe) {
     Vec* start = wl_space(at);
     s32 p;
     s32 k;
 
     wl_wipe_out(wipe);
+    MBStatusShowAll(); // MP2 has them back at the start, hidden before it for the train, the cannon and the police car
     MBCameraFocusModeSet(2);
     MBCameraFocusStaticPosSet(start);
     MBCameraPos3DSet(start);
@@ -3404,7 +3446,6 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry, s32 hit, s32 wipe) {
         }
         HuPrcVSleep();
     }
-    wl_wipe_out(wipe);
     for (p = 0; p < 4; p++) {
         if (mask & (1 << p)) {
             MBPlayerPosFixSet(p, 0);
@@ -3413,12 +3454,14 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry, s32 hit, s32 wipe) {
             }
         }
     }
-    wl_camera_back();
-    wl_wipe_in(wipe);
+    // Back to the current player with no wipe: MP2's train, cannon and police car end on the start (the reporter's
+    // N64 clips), where a second wipe here crossed the screen again.
+    wl_pan_back(start, WL_PAN);
 }
 
-static void wl_show_hits(u32 mask) {
-    guest_show_hits(mask, WL_START, 0xFC, 1, -1);
+// The train's, through MP2's wipe for it: its circle on a ride (80110794), its question mark on a ? space (80110F78).
+static void wl_show_hits(u32 mask, s32 wipe) {
+    guest_show_hits(mask, WL_START, 0xFC, 1, wipe);
 }
 
 // The direction block, MP2's (its func_80048860's): MP3's own block over the player (EE660.c's star block, the model
@@ -4685,6 +4728,7 @@ static void WlStation(void) {
         to.z = wl_car->coords.z;
         guest_voice(0x42, cur);
         wl_jump(me->player_obj, &to, 20, 15.0f);
+        MBStatusHideAll(); // MP2 hides the players' panels for the ride (its 80110AD8 to 80110DB4)
         HuPrcSleep(10);
         wl_say(WL_STATION_SPEAKER, 0x671);
         forward = wl_direction_block(cur);
@@ -4693,13 +4737,14 @@ static void WlStation(void) {
         mask = wl_train_run(forward, cur, cur);
         combined_board_trace(17, stop, forward, mask);
         if (mask != 0) {
-            wl_show_hits(mask);
+            wl_show_hits(mask, MP2_WIPE_CIRCLE);
         }
         wl_say(WL_STATION_SPEAKER, 0x674);
         stop = WL_STOP;
         guest_voice(0x42, cur);
         wl_jump(me->player_obj, wl_space(wl_stations[stop]), 20, 15.0f);
         MBMoveMasuSet(cur, wl_station_at[stop][0], wl_station_at[stop][1]);
+        MBStatusShowAll();
     }
     func_800DB884_shared_board(cur);
     proc = HuPrcCurrentGet();
@@ -4707,24 +4752,27 @@ static void WlStation(void) {
     HuPrcChildWait();
 }
 
-// The happening (its ? spaces): the train runs on a leg, over anyone on its track, the lander too.
+// The happening (its ? spaces): the train runs on a leg, over anyone on its track, the lander too. MP2 closes on its
+// question mark and opens on the train with it (its 80110F78's wipe type 4), where MP3's stripes crossed it in bands.
 static void wl_happening(void) {
     u32 mask;
 
-    wl_fade_out();
+    wl_wipe_out(MP2_WIPE_WHAT);
+    MBStatusHideAll(); // MP2 hides the players' panels for the ride (its 80110FF4 to 801110A4)
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(&wl_engine->coords);
     MBCameraPos3DSet(&wl_engine->coords);
     HuPrcSleep(5);
-    wl_fade_in();
+    wl_wipe_in(MP2_WIPE_WHAT);
     mask = wl_train_run(1, -1, -1);
     combined_board_trace(18, WL_STOP, 1, mask);
     if (mask != 0) {
-        wl_show_hits(mask);
+        wl_show_hits(mask, MP2_WIPE_WHAT);
     } else {
-        wl_fade_out();
+        wl_wipe_out(MP2_WIPE_WHAT);
+        MBStatusShowAll();
         wl_camera_back();
-        wl_fade_in();
+        wl_wipe_in(MP2_WIPE_WHAT);
     }
 }
 
@@ -4732,6 +4780,62 @@ static void wl_happening(void) {
 // 8010FB50's 801126BC): with the Star at place 3 an easy one one time in 10, another never; else one time in 5, or 1 in
 // 20. MP2's table would have it pay more often with another player near the Star, but its test for that (its 0xE) never
 // passes, so those rows are left out.
+// The Hootenanny's guests walking up, MP2's (8010FF80 to 80110184), where MP3's stripes cut to them on the space: the
+// others set down at space 76, up the road from the bar, each at its own corner of it (MP2's 8011271C, 7 off on x and
+// z), and walked over 60 frames to the same corner of the payer's space, the payer to its first corner over 10.
+#define WL_HOOTENANNY_FROM 76
+static const f32 wl_hootenanny_off[4][2] = { { -7.0f, 7.0f }, { -7.0f, -7.0f }, { 7.0f, -7.0f }, { 7.0f, 7.0f } };
+
+static void wl_hootenanny_gather(s32 cur) {
+    Vec from[4];
+    Vec to[4];
+    s32 frames[4];
+    Vec* here = wl_space(MBMasuLinkMasuIdGet(GwPlayer[cur].clink, GwPlayer[cur].cidx));
+    Vec* there = wl_space(WL_HOOTENANNY_FROM);
+    s32 corner = 1;
+    s32 p;
+    s32 k;
+
+    for (p = 0; p < 4; p++) {
+        Object* o = GwPlayer[p].player_obj;
+        s32 c = p == cur ? 0 : corner++;
+
+        if (p == cur) {
+            HuVecCopy3F(&from[p], &o->coords);
+        } else {
+            HuVecCopy3F(&from[p], there);
+            from[p].x += wl_hootenanny_off[c][0];
+            from[p].z += wl_hootenanny_off[c][1];
+            HuVecCopy3F(&o->coords, &from[p]);
+        }
+        HuVecCopy3F(&to[p], here);
+        to[p].x += wl_hootenanny_off[c][0];
+        to[p].z += wl_hootenanny_off[c][1];
+        frames[p] = p == cur ? 10 : 60;
+        MBVecDirGet(&from[p], &to[p], &o->rot);
+        MBPlayerMotionSet(p, 1, 2);
+    }
+    for (k = 1; k <= 60; k++) {
+        for (p = 0; p < 4; p++) {
+            Object* o = GwPlayer[p].player_obj;
+            f32 t;
+
+            if (k > frames[p]) {
+                continue;
+            }
+            t = (f32)k / frames[p];
+            o->coords.x = from[p].x + (to[p].x - from[p].x) * t;
+            o->coords.y = from[p].y + (to[p].y - from[p].y) * t;
+            o->coords.z = from[p].z + (to[p].z - from[p].z) * t;
+            if (k == frames[p]) {
+                MBPlayerMotionSet(p, 0, 2);
+            }
+        }
+        HuPrcVSleep();
+    }
+    HuPrcSleep(10);
+}
+
 static void WlHootenanny(void) {
     s32 cur = GwSystem.current_player_index;
     GW_PLAYER* me = &GwPlayer[cur];
@@ -4756,31 +4860,28 @@ static void WlHootenanny(void) {
         MBCoinTakeCreate(cur, -20);
         HuPrcSleep(30);
         wl_say(WL_HOOTENANNY_SPEAKER, 0xF2);
-        wl_fade_out();
-        // Everyone on the space, laid out as MP3 lays out players who share one.
+        wl_hootenanny_gather(cur);
+        combined_board_trace(19, cur, me->clink, me->cidx);
+        wl_say(WL_HOOTENANNY_SPEAKER, 0xF3);
+        // MP2's (its 8011025C on): everyone cheers; its circle closes (801102C0), everyone is put on the space, laid
+        // out as MP3 lays out players who share one, and it opens (801103CC) on the one who paid, glum.
+        for (p = 0; p < 4; p++) {
+            MBPlayerMotionSet(p, 5, 2);
+            guest_voice(0x103, p);
+        }
+        HuPrcSleep(60);
+        wl_wipe_out(MP2_WIPE_CIRCLE);
         for (p = 0; p < 4; p++) {
             if (p != cur) {
                 MBMoveMasuSet(p, me->clink, me->cidx);
             }
         }
         for (p = 0; p < 4; p++) {
-            if (p != cur) {
-                MBPlayerPosFixSet(p, 0);
-            }
-        }
-        wl_fade_in();
-        combined_board_trace(19, cur, me->clink, me->cidx);
-        wl_say(WL_HOOTENANNY_SPEAKER, 0xF3);
-        // MP2's (its 8011025C on): everyone cheers, then the one who paid is left glum.
-        for (p = 0; p < 4; p++) {
-            MBPlayerMotionSet(p, 5, 2);
-            guest_voice(0x103, p);
-        }
-        HuPrcSleep(60);
-        for (p = 0; p < 4; p++) {
+            MBPlayerPosFixSet(p, 0);
             MBPlayerMotionSet(p, p == cur ? 4 : -1, 2);
         }
         HuPrcSleep(15);
+        wl_wipe_in(MP2_WIPE_CIRCLE);
         guest_voice(0xFC, cur);
         HuPrcSleep(60);
         MBPlayerMotionSet(cur, -1, 2);
@@ -5801,7 +5902,9 @@ static void yti_face(Object* o, s16 space) {
 }
 
 // Toad and Bowser traded (the star from island from): the star's place on Toad's island now, and the two at each
-// other's stand if snap (else there already), facing its place.
+// other's stand if snap (else there already), Bowser facing its place and Toad the screen, as he was made: his tilt
+// back towards the camera (guest_toad_face) is his model's own, which his facing doesn't turn, so Toad turned to the
+// place lay on his side (#228).
 static void yti_swap(s32 from, s32 snap) {
     Object* toad = D_8011FA70_ChillyWaters;
 
@@ -5814,7 +5917,7 @@ static void yti_swap(s32 from, s32 snap) {
         if (snap) {
             HuVecCopy3F(&toad->coords, wl_space(yti_stand[from ^ 1]));
         }
-        yti_face(toad, yti_place[from ^ 1]);
+        guest_face(toad, 0.0f);
     }
     if (yti_bowser != NULL) {
         if (snap) {
@@ -5868,8 +5971,7 @@ static void yti_happening(void) {
     HuPrcSleep(20);
     HuAudFXPlay(0xB2);
     if (toad != NULL) {
-        HuVecCopy3F(&toad_at, &toad->coords);
-        MBVecDirGet(&toad_at, toad_to, &toad->rot);
+        HuVecCopy3F(&toad_at, &toad->coords); // he leaps facing the screen, tilted as he stands (yti_swap)
     }
     if (yti_bowser != NULL) {
         HuVecCopy3F(&bowser_at, &yti_bowser->coords);
@@ -7161,27 +7263,22 @@ void combined_round_start(void) {
 // A fork the doors decide (passed; MP1's D_800F9D30 lists the doors' states, of which these read their own):
 // at 0x6B the way down to the pipe (path 1) is open with door 3; at 0x68 path 2 with door 5, else path 6; at 0x6A path
 // 3 with door 7; at 0x6F path 14 with door 9, else path 15; at 0x67 the player picks path 13 or 11 with door 0, else
-// path 7. A door's way is the one through it: open, it is taken.
+// path 7. A door's way is the one through it: open, it is taken. Each row: the space, its door, the way through it
+// (-2 the pick of 13 and 11) and the way while it is shut (-1 on along the space's own path).
+static const s16 luigi_door_way[5][4] = {
+    { 0x6B, 3, 1, -1 }, { 0x68, 5, 2, 6 }, { 0x6A, 7, 3, -1 }, { 0x6F, 9, 0xE, 0xF }, { 0x67, 0, -2, 7 },
+};
+#define LUIGI_FORK_AT 0x6E // the fork of paths 9 and 10 (LuigiFork)
+
 static void LuigiDoorWay(void) {
     s16 space = MBMasuCurGet();
     s32 path = -1;
+    s32 i;
 
-    switch (space) {
-        case 0x6B:
-            path = luigi_shut(3) ? -1 : 1;
-            break;
-        case 0x68:
-            path = luigi_shut(5) ? 6 : 2;
-            break;
-        case 0x6A:
-            path = luigi_shut(7) ? -1 : 3;
-            break;
-        case 0x6F:
-            path = luigi_shut(9) ? 0xF : 0xE;
-            break;
-        case 0x67:
-            path = luigi_shut(0) ? 7 : -2;
-            break;
+    for (i = 0; i < 5; i++) {
+        if (luigi_door_way[i][0] == space) {
+            path = luigi_shut(luigi_door_way[i][1]) ? luigi_door_way[i][3] : luigi_door_way[i][2];
+        }
     }
     combined_board_trace(71, space, LUIGI_DOORS, path);
     if (path == -2) {
@@ -7191,7 +7288,7 @@ static void LuigiDoorWay(void) {
     }
 }
 
-// The fork at 0x6E (passed): the player's pick, path 9 or 10.
+// The fork at 0x6E (LUIGI_FORK_AT, passed): the player's pick, path 9 or 10.
 static void LuigiFork(void) {
     combined_board_trace(71, MBMasuCurGet(), LUIGI_DOORS, -2);
     guest_choose(9, 0xA);
@@ -8309,9 +8406,9 @@ static void pl_ride(s32 ride) {
     }
     MBPlayerPosFixSet(cur, 0);
     combined_board_trace(42, pl_ride_to[ride], link, at);
-    wl_fade_out();
-    wl_camera_back();
-    wl_fade_in();
+    // The camera glides from Sushi (where it has followed the ride) to the player: MP2's ride ends with no wipe.
+    HuVecCopy3F(&from, &pl_sushi->coords);
+    wl_pan_back(&from, WL_PAN);
 }
 
 // The ball's burst (MP2's "POW", picture 0xA015F, its func_8010FC54 one at each player hit, played once): over the
@@ -8330,6 +8427,8 @@ static void pl_burst_make(GuestSprite* it, s32 p) {
     MBCamera3Dto2D(&o->coords, pos2d);
     func_80054904_main(it->group, 0, pos2d[0], pos2d[1]);
 }
+
+static void sl_look_at(Vec* at); // the camera glide, defined with Space Land below
 
 // A cannon (c) fires at each of its spaces a player stands on, every player there knocked back to the start.
 static void pl_cannon(s32 c) {
@@ -8351,12 +8450,10 @@ static void pl_cannon(s32 c) {
     mid.x /= n;
     mid.y /= n;
     mid.z /= n;
-    wl_fade_out();
-    MBCameraFocusModeSet(2);
-    MBCameraFocusStaticPosSet(&mid);
-    MBCameraPos3DSet(&mid);
-    HuPrcSleep(5);
-    wl_fade_in();
+    // MP2's cannon (its 8010FD98) glides its camera to the bridge, and wipes only to the start, through its question
+    // mark (guest_show_hits); MP3's stripes crossed both in black bands.
+    MBStatusHideAll(); // MP2 hides the players' panels for the cannon (its 8010FE20 to 801101F4)
+    sl_look_at(&mid);
     HuPrcSleep(20);
     for (p = 0; p < 4; p++) {
         wl_fly_frame[p] = 0;
@@ -8416,11 +8513,10 @@ static void pl_cannon(s32 c) {
     }
     combined_board_trace(43, c, mask, MBMasuLinkMasuIdGet(0, 0));
     if (mask != 0) {
-        guest_show_hits(mask, MBMasuLinkMasuIdGet(0, 0), 0xFC, 1, -1);
+        guest_show_hits(mask, MBMasuLinkMasuIdGet(0, 0), 0xFC, 1, MP2_WIPE_WHAT);
     } else {
-        wl_fade_out();
-        wl_camera_back();
-        wl_fade_in();
+        wl_pan_back(&mid, WL_PAN);
+        MBStatusShowAll();
     }
 }
 
@@ -8615,14 +8711,13 @@ static void sl_beam_move(Vec* to, f32 speed) {
     }
 }
 
-// The camera on a place, or a space, faded to.
+// The camera on a place, or a space, glided to from the current player (wl_pan): MP2's countdown and Patrol have no
+// wipe (its 8010EA40 and 8010F8E0 call none), where MP3's stripes crossed them in black bands.
 static void sl_look_at(Vec* at) {
-    wl_fade_out();
-    MBCameraFocusModeSet(2);
-    MBCameraFocusStaticPosSet(at);
-    MBCameraPos3DSet(at);
-    HuPrcSleep(5);
-    wl_fade_in();
+    Vec from;
+
+    HuVecCopy3F(&from, &GwPlayer[GwSystem.current_player_index].player_obj->coords);
+    wl_pan(&from, at, WL_PAN);
 }
 
 static void sl_look(s16 space) {
@@ -8631,13 +8726,19 @@ static void sl_look(s16 space) {
 
 // The beam's own way in and out: MP2 closes on the counter and opens on Bowser's station with its wipe type 3, Bowser's
 // face (BL_WIPE_PIC, as the parade's), and closes the beam's sweep and opens on the hub with it again; MP3's stripes
-// (wl_fade_out/in) crossed them in black bands. closed: the screen is already closed on the old view.
+// (wl_fade_out/in) crossed them in black bands. closed: the screen is already closed on the old view. While it is
+// closed the players' panels go (shown 0) or come back (1): MP2 hides them for the beam (its 80061518 to 80061584).
 void guest_wipe(s32 pic, s32 out, s32 frames);
 #define SL_WIPE 0x17 // MP2's wipe type 3, Bowser's face
 
-static void sl_wipe_to(Vec* at, s32 closed) {
+static void sl_wipe_to(Vec* at, s32 closed, s32 shown) {
     if (!closed) {
         guest_wipe(SL_WIPE, 1, 16);
+    }
+    if (shown) {
+        MBStatusShowAll();
+    } else {
+        MBStatusHideAll();
     }
     MBCameraFocusModeSet(2);
     MBCameraFocusStaticPosSet(at);
@@ -8751,11 +8852,11 @@ static void sl_beam_fire(void) {
     sl_beam_from.x -= 10.0f;
     sl_beam_from.y += 5.0f;
     sl_beam_from.z += 10.0f;
-    sl_wipe_to(&sl_beam_from, 0); // the charge's pictures are over the gun in this view
+    sl_wipe_to(&sl_beam_from, 0, 0); // the charge's pictures are over the gun in this view
     if (hit == 0) {
         guest_sound(0x125);
         pl_say(SL_BOWSER_SPEAKER, broke != 0 ? 0x257 : 0x256, 0);
-        sl_wipe_to(wl_space(SL_HUB), 0);
+        sl_wipe_to(wl_space(SL_HUB), 0, 1);
         return;
     }
     guest_sound(0x123);
@@ -8803,7 +8904,7 @@ static void sl_beam_fire(void) {
             HuPrcVSleep();
         }
     }
-    sl_wipe_to(wl_space(SL_HUB), closed);
+    sl_wipe_to(wl_space(SL_HUB), closed, 1);
     guest_sound(0x122);
     pl_say(SL_BOWSER_SPEAKER, 0x254, 0);
     for (p = 0; p < 4; p++) {
@@ -8824,6 +8925,7 @@ static void SlLaser(void) {
     s32 passes = SL_PASSES + 1;
 
     combined_board_trace(51, MBMasuCurGet(), 5 - passes, GwSystem.current_player_index);
+    func_800DBEC0_shared_board(GwSystem.current_player_index); // the steps left hidden, as MP2 shows none here
     sl_look(SL_HUB);
     guest_sound(0x3BF);
     HuPrcSleep(30);
@@ -8837,9 +8939,8 @@ static void SlLaser(void) {
         sl_count_show();
         HuPrcSleep(10);
     }
-    wl_fade_out();
-    wl_camera_back();
-    wl_fade_in();
+    wl_pan_back(wl_space(SL_HUB), WL_PAN);
+    func_800DB884_shared_board(GwSystem.current_player_index);
 }
 
 // A computer's answer at a Patrol desk, MP2's (its 8010F680, by the desk: 80111964 at space 7, 801119A0 at 3). With
@@ -8870,6 +8971,7 @@ static void SlPatrol(void) {
         return;
     }
     combined_board_trace(53, space, SL_TRAP(t), GwPlayer[cur].coin);
+    func_800DBEC0_shared_board(cur); // the steps left hidden, as MP2 shows none at the desk
     sl_look(sl_patrol_desk[t]);
     if (SL_TRAP(t)) {
         pl_say(-1, 0x42A, 0);
@@ -8893,9 +8995,8 @@ static void SlPatrol(void) {
         }
     }
     combined_board_trace(53, space, SL_TRAP(t), ret);
-    wl_fade_out();
-    wl_camera_back();
-    wl_fade_in();
+    wl_pan_back(wl_space(sl_patrol_desk[t]), WL_PAN);
+    func_800DB884_shared_board(cur);
 }
 
 // The police car down road t (MP2's 8011012C): from the road's start to its end, each player standing on the road
@@ -8925,6 +9026,7 @@ static void sl_police(s32 t) {
         return;
     }
     wl_wipe_out(SL_POLICE_WIPE);
+    MBStatusHideAll(); // MP2 hides the players' panels for the ride (its 80110334 to 801105E8)
     HuVecCopy3F(&car->coords, wl_space(road[0]));
     face_to(car, wl_space(road[1]));
     MBModelDispOn(car);
@@ -9003,6 +9105,7 @@ static void sl_police(s32 t) {
         guest_show_hits(mask, sl_let_off[r], 0, 0, SL_POLICE_WIPE); // MP2's riders say nothing as they get off
     } else {
         wl_wipe_out(SL_POLICE_WIPE);
+        MBStatusShowAll();
         wl_camera_back();
         wl_wipe_in(SL_POLICE_WIPE);
     }
@@ -9455,7 +9558,8 @@ static void ml_choices_text(s32 id, u32 drop) {
 // A shrine (passed, MP2's 8010F098): for 5 coins, the Slow Curse cast on a player not cursed already (the caster
 // too), shown over their head till their next turn, when they roll 1 to 3. A computer never casts it, as MP2's never
 // does: its table (8010EB20's 80111200) would cast with the Star at places 4 to 6 and another player near it, but its
-// test for that (its 0xE) never passes, so it says no.
+// test for that (its 0xE) never passes, so it says no. To another player and back it wipes through its Shy Guy mask
+// (its wipe type 12), where MP3's stripes crossed it in black bands.
 static void MlCurse(void) {
     s32 cur = GwSystem.current_player_index;
     s16 space = MBMasuCurGet();
@@ -9523,12 +9627,12 @@ static void MlCurse(void) {
         HuPrcSleep(30);
         GwSystem.boardData.bytes[12] = ML_CURSED | 1 << who;
         if (who != cur) {
-            wl_fade_out();
+            wl_wipe_out(MP2_WIPE_SHYGUY_HAT);
             MBCameraFocusModeSet(4);
             MBCameraFocusVecSet(&GwPlayer[who].player_obj->coords);
             MBCameraPos3DSet(&GwPlayer[who].player_obj->coords);
             HuPrcSleep(5);
-            wl_fade_in();
+            wl_wipe_in(MP2_WIPE_SHYGUY_HAT);
         }
         guest_sound(0xD);
         ml_cloud_show(who, 1);
@@ -9540,9 +9644,9 @@ static void MlCurse(void) {
         MBDlgWinClose();
         MBDlgWinKill();
         if (who != cur) {
-            wl_fade_out();
+            wl_wipe_out(MP2_WIPE_SHYGUY_HAT);
             wl_camera_back();
-            wl_fade_in();
+            wl_wipe_in(MP2_WIPE_SHYGUY_HAT);
         }
     }
     func_800DB884_shared_board(cur);
@@ -9624,8 +9728,6 @@ static void ml_beam_ride(Object* me, s32 up) {
     HuVecCopy3F(&me->scale, &size);
 }
 
-void MBStatusHideAll(void); // the players' panels hidden, and shown again
-void MBStatusShowAll(void);
 
 // The player walked straight to a place at MP2's walk (2 a frame: its 80056FD4 at 2.0), facing it.
 static void ml_walk(Object* me, Vec* to) {
@@ -9636,20 +9738,7 @@ static void ml_walk(Object* me, Vec* to) {
 
 // The camera eased from one place to another, held there (no fade: MP2's UFO ride has none).
 static void ml_pan(Vec* from, Vec* to, s32 frames) {
-    Vec at;
-    s32 k;
-
-    MBCameraFocusModeSet(2);
-    for (k = 1; k <= frames; k++) {
-        f32 t = (f32)k / frames;
-
-        t = t * t * (3.0f - 2.0f * t);
-        at.x = from->x + (to->x - from->x) * t;
-        at.y = from->y + (to->y - from->y) * t;
-        at.z = from->z + (to->z - from->z) * t;
-        MBCameraFocusStaticPosSet(&at);
-        HuPrcVSleep();
-    }
+    wl_pan(from, to, frames);
 }
 
 // A relic (passed, MP2's 8010F910): for 10 coins, the player walks up onto its top, the UFO (0x89) flies in, its beam
@@ -10095,9 +10184,13 @@ static void hl_pieces(void) {
     }
 }
 
-// Day to night or night to day: under a fade, the board's background MP2's of that time (MBBackCreate's, which
+// Day to night or night to day: under a wipe, the board's background MP2's of that time (MBBackCreate's, which
 // resets the camera's zoom and speed: kept; and its near and far, which MP2's far camera needs set again, or every
-// model on the board draws nowhere), and its pieces; then MP2's word of it (its message id).
+// model on the board draws nowhere), and its pieces; then MP2's word of it (its message id). MP2's wipe for it is its
+// sun (wipe type 10) closing in white, the screen then black, and opening on the new time (the reporter's N64 clip of a
+// Darkness Lamp); MP3's stripes crossed it in black bands.
+#define HL_WIPE_SUN 30 // MP2's wipe type 10
+
 static void hl_turn(s32 night, s32 id) {
     GuestBoard* g = guest_board();
     f32 zoom;
@@ -10107,7 +10200,10 @@ static void hl_turn(s32 night, s32 id) {
     if (night == HL_NIGHT) {
         return;
     }
-    wl_fade_out();
+    WipeColorSet(255, 255, 255);
+    guest_wipe(HL_WIPE_SUN, 1, 16);
+    HuPrcSleep(8);
+    WipeColorSet(0, 0, 0);
     GwSystem.boardData.bytes[12] = night ? 2 : 0;
     if (g != NULL && D_80101240_shared_board != NULL) {
         zoom = MBCameraZoomGet();
@@ -10120,7 +10216,7 @@ static void hl_turn(s32 night, s32 id) {
     }
     hl_pieces();
     wl_camera_back();
-    wl_fade_in();
+    guest_wipe(HL_WIPE_SUN, 0, 16);
     guest_sound(night ? 0x3D2 : 0x3D1); // MP2's nightfall or daybreak, with its word of it
     wl_say(-1, id);
 }
@@ -11549,6 +11645,7 @@ static const s16 bl_route_end[] = { 137, 138, 139, 141, 142, 143 };
 // The lead float's followers, two line-ups (MP2's 801139CC, 801139D4), and each one's place behind the one before.
 static const u8 bl_lineup[2][6] = { { 0x91, 0x92, 0x93, 0x94, 0x95, 0x96 }, { 0x97, 0x98, 0x98, 0x98, 0x9A, 0x9B } };
 #define BL_GAP 15.0f
+#define BL_PEEL 30 // the frames the riders take to step off the lead float to the drop space
 // Where the riders are set down, each by their place among them (MP2's 80113A24).
 static const f32 bl_drop_off[4][2] = { { 0.0f, 0.0f }, { 5.0f, 5.0f }, { -5.0f, -5.0f }, { 10.0f, 10.0f } };
 
@@ -11731,7 +11828,8 @@ static void BlOffice(void) {
     }
     combined_board_trace(91, space, BL_SIGNS, ret);
     dk_turn_back();
-    if (o == 0) {
+    // The fork stands aside for a player walking backward, as the other forks' events do (guest_reverse_skip).
+    if (o == 0 && !(GwPlayer[cur].rev & 1)) {
         guest_choose_cpu(0xD, 0xF, GwPlayer[cur].stat & 1 ? bl_fork_cpu() : 0);
     }
 }
@@ -12279,7 +12377,7 @@ static void bl_wipe(s32 out, s32 frames) {
 }
 
 // The parade's opening, MP2's (8011056C to 80110870): the camera on space 0x73 as Bowser's face opens, its fanfare
-// (0x40F), the players' panels hidden till the parade is over (MP3's MBStatusHideAll; MP2 plays the parade with none),
+// (0x40F), the players' panels hidden till its charge (MP3's MBStatusHideAll; MP2 plays the parade with none),
 // and its title before Baby Bowser's word: MP2's 8010F56C, its picture (0xA0220) at the screen's middle, and five
 // fireworks 5 frames apart (8010F400), each its model (0x9C to 0x9E) over the castle with its bang (0x409) for 30 frames,
 // the title gone 20 frames after the last.
@@ -12345,6 +12443,13 @@ static void bl_parade(void) {
     s32 passed = 0;
     f32 d = 0.0f;
     f32 total = 0.0f;
+    Vec peel_from[4];
+    Vec peel_to[4];
+    Vec view;
+    s32 peel = 0;
+    s32 link0;
+    s32 idx0;
+    s16 drop = space_place(BL_DROP, &link0, &idx0) ? BL_DROP : 0;
     s32 i;
     s32 p;
     s32 n;
@@ -12436,6 +12541,11 @@ static void bl_parade(void) {
                 }
             }
         }
+        // The riders ride the lead float to the route's end, then step off it to their places by the drop space as the
+        // floats go on, in MP2's view (its clip has no wipe there: the camera stays on them).
+        if (d > total) {
+            peel++;
+        }
         for (i = 0; i < n; i++) {
             Object* me = GwPlayer[riders[i]].player_obj;
 
@@ -12443,11 +12553,31 @@ static void bl_parade(void) {
                 me->coords.x = model[0]->coords.x + bl_drop_off[i][0];
                 me->coords.y = model[0]->coords.y + 10.0f;
                 me->coords.z = model[0]->coords.z + bl_drop_off[i][1];
+            } else if (peel == 1) {
+                HuVecCopy3F(&peel_from[i], &me->coords);
+                peel_to[i].x = wl_space(drop)->x + bl_drop_off[i][0];
+                peel_to[i].y = wl_space(drop)->y;
+                peel_to[i].z = wl_space(drop)->z + bl_drop_off[i][1];
+                MBVecDirGet(&peel_from[i], &peel_to[i], &me->rot);
+                MBPlayerMotionSet(riders[i], 1, 2);
+            }
+            if (peel >= 1 && peel <= BL_PEEL) {
+                f32 t = (f32)peel / BL_PEEL;
+
+                me->coords.x = peel_from[i].x + (peel_to[i].x - peel_from[i].x) * t;
+                me->coords.y = peel_from[i].y + (peel_to[i].y - peel_from[i].y) * t;
+                me->coords.z = peel_from[i].z + (peel_to[i].z - peel_from[i].z) * t;
+                if (peel == BL_PEEL) {
+                    MBPlayerMotionSet(riders[i], 0, 2);
+                }
             }
         }
         HuPrcVSleep();
     }
-    bl_wipe(1, 16);
+    // The camera held where the lead went in (its float is gone), and glided to the drop space.
+    HuVecCopy3F(&view, model[0] != NULL ? &model[0]->coords : wl_space(bl_route[bl_route_count - 1]));
+    MBCameraFocusModeSet(2);
+    MBCameraFocusStaticPosSet(&view);
     for (i = 0; i < 7; i++) {
         if (model[i] != NULL) {
             MBModelKill(model[i]);
@@ -12461,7 +12591,6 @@ static void bl_parade(void) {
     for (i = 0; i < n; i++) {
         s32 link;
         s32 idx;
-        s16 drop = space_place(BL_DROP, &link, &idx) ? BL_DROP : 0;
 
         p = riders[i];
         if (space_place(drop, &link, &idx)) {
@@ -12471,11 +12600,9 @@ static void bl_parade(void) {
         GwPlayer[p].player_obj->coords.x = wl_space(drop)->x + bl_drop_off[i][0];
         GwPlayer[p].player_obj->coords.z = wl_space(drop)->z + bl_drop_off[i][1];
     }
-    MBCameraFocusModeSet(4);
-    MBCameraFocusVecSet(wl_space(BL_DROP));
-    MBCameraPos3DSet(wl_space(BL_DROP));
-    HuPrcSleep(5);
-    bl_wipe(0, 16);
+    wl_pan(&view, wl_space(drop), WL_PAN);
+    // MP2's panels come back for the charge (its clip: the coins taken over them).
+    MBStatusShowAll();
     for (i = 0; i < n; i++) {
         p = riders[i];
         if (owe[p] > GwPlayer[p].coin) {
@@ -13101,23 +13228,31 @@ RECOMP_PATCH void MB1_SaveInit(void) {
 // and on each arrival (its 1, so that a walk ending here leaves a real one, which MP3 keeps as the way back):
 //  - on the walk's first step, the space the player came here from, as MP3's (it sets that before the walk);
 //  - else, of the spaces a forward walk comes here from, those but the one just left: the place before on the path,
-//    and each path's last space whose way on (its MERGE, GATE or SPLIT, a board's own fork: guest_fork_ways) is this
-//    one. Not a path nothing comes into (a party's start, which as MP3's is only left), nor from its end a path a player
-//    pays or uses a key to enter (a gate's open way, a Thwomp's: guest_paid_way);
+//    and each place whose way across is this one (a path's last space's MERGE, GATE or SPLIT, a board's own fork's
+//    ways from its space: guest_ways_across), each space once. Not a place no forward walk comes to (a party's
+//    start, which as MP3's is only left, and its path up to where a join leads into it: guest_paths_entered), nor
+//    into another path a forward walk could only take now by paying, with a key or not at all (a gate's open way, a
+//    Thwomp's or a Whomp's guarded one, a shut door's: guest_barred_way), across or where it ends on this space (the
+//    Flower Lottery's way, back round to its fork), nor back out of one the player is not on (a shut door's way,
+//    from the space it comes to). A board's own send (a warp, a cannon, a pipe) is no step: the walk turns forward
+//    at the first space it sends a player to, as at a start;
 //  - two of them, the player's choice, as at a fork (guest_choose_way): asked on going on, so where a walk ends on one
 //    the first is kept;
 //  - none (a start), on along the way forward, as MP3's start does, the walk turning back past it.
 // Where the walk ends, its back is set to the space's way forward, which MP3's end of a reversed walk swaps into the
 // next turn's way on (else, ended just past a start it turned at, the next turn walked back to it).
-// A space's forward way events (a join's, a fork's, a gate's, a board's own fork's) stand aside while a player walks
-// backward (guest_reverse_skip). Traced as 107: the space, the event (1 arriving, 8 going on) times 16 plus the spaces
-// found before it (0 none: the way forward), the next space.
+// A space's forward way events (a join's, a fork's, a gate's, a board's own fork's: guest_fork_event) stand aside
+// while a player walks backward (guest_reverse_skip). Traced as 107: the space, the event (1 arriving, 8 going on)
+// times 16 plus the spaces found before it (0 none: the way forward), the next space.
 typedef struct {
     s8 link;
     s8 idx;
 } GuestPlace;
 
 #define REV_WAYS 6
+#define FORK_WAYS 4 // the most ways a board's own fork sends a player (Space Land's hub)
+#define ON_WAYS (FORK_WAYS + 2)
+#define MAX_PATHS 64
 static s32 rev_first;            // a reversed walk's first step is next (MBMasuEventCall's 9, just before the walk)
 static GuestPlace rev_choice[2]; // the two ways asked at a fork walked backward (GuestReverseFork)
 
@@ -13125,26 +13260,119 @@ static s32 place_valid(s32 link, s32 idx) {
     return link >= 0 && link < D_80105212_shared_board && idx >= 0 && idx < D_80105218_shared_board[link].chainIndicies;
 }
 
-// The paths a board's own fork sends a player on from its space, by the board's tables: Pirate Land's Thwomps', the
-// way round and the way the Thwomp guards. Not yet any other board's (each its own events' forks), which a reversed
-// walk takes as paths nothing comes into.
-static s32 guest_fork_ways(s16 space, s16* out) {
-    s32 t;
-
-    if (guest_read == PIRATE_LAND) {
-        for (t = 0; t < 2; t++) {
-            if (pl_thwomp_fork[t] == space) {
-                out[0] = pl_thwomp_paths[t][0];
-                out[1] = pl_thwomp_paths[t][1];
-                return 2;
-            }
-        }
+static s32 way_add(GuestPlace* out, s32 n, s32 link, s32 idx) {
+    if (link >= 0 && n < FORK_WAYS) {
+        out[n].link = link;
+        out[n].idx = idx;
+        n++;
     }
-    return 0;
+    return n;
 }
 
-// Whether a path is one a player pays or uses a key to enter: a gate's open way, a Pirate Land Thwomp's.
-static s32 guest_paid_way(s32 link) {
+// The ways a board's own fork sends a player on from its space (each a path from its first space, but Magma Mountain's
+// own places), by the board's tables: the ways its event may set, whatever it costs.
+static s32 guest_fork_ways(s16 space, GuestPlace* out) {
+    s32 n = 0;
+    s32 i;
+
+    switch (guest_read) {
+        case PIRATE_LAND: // its Thwomps': the way round, the way the Thwomp guards
+            for (i = 0; i < 2; i++) {
+                if (pl_thwomp_fork[i] == space) {
+                    n = way_add(out, n, pl_thwomp_paths[i][0], 0);
+                    n = way_add(out, n, pl_thwomp_paths[i][1], 0);
+                }
+            }
+            break;
+        case DK_JUNGLE: // its Whomps' two, and its gates': through, past
+            for (i = 0; i < 3; i++) {
+                if (dk_whomp_at[i] == space) {
+                    n = way_add(out, n, dk_whomp_paths[i][0], 0);
+                    n = way_add(out, n, dk_whomp_paths[i][1], 0);
+                }
+            }
+            for (i = 0; i < 2; i++) {
+                if (dk_gate_at[i] == space) {
+                    n = way_add(out, n, dk_gate_paths[i][0], 0);
+                    n = way_add(out, n, dk_gate_paths[i][1], 0);
+                }
+            }
+            break;
+        case YOSHI_ISLAND: // its Thwomps': the same island, the bridge
+            for (i = 0; i < 2; i++) {
+                if (yti_fork[i] == space) {
+                    n = way_add(out, n, yti_paths[i][0], 0);
+                    n = way_add(out, n, yti_paths[i][1], 0);
+                }
+            }
+            break;
+        case PEACH_CAKE: // the Flower Lottery's: Toad's, the winner's detour
+            if (space == PEACH_LOTTERY_AT) {
+                n = way_add(out, n, 0, 0);
+                n = way_add(out, n, 2, 0);
+            }
+            break;
+        case LUIGI_ENGINE: // the doors' forks (through a door, and the way while it is shut) and the fork at 0x6E
+            for (i = 0; i < 5; i++) {
+                if (luigi_door_way[i][0] == space) {
+                    if (luigi_door_way[i][2] == -2) {
+                        n = way_add(out, n, 0xD, 0);
+                        n = way_add(out, n, 0xB, 0);
+                    } else {
+                        n = way_add(out, n, luigi_door_way[i][2], 0);
+                    }
+                    n = way_add(out, n, luigi_door_way[i][3], 0);
+                }
+            }
+            if (space == LUIGI_FORK_AT) {
+                n = way_add(out, n, 9, 0);
+                n = way_add(out, n, 0xA, 0);
+            }
+            break;
+        case MAGMA_MOUNTAIN: // its roulette forks' two, and the road roulette's
+            if ((i = magma_fork_of(space)) >= 0) {
+                n = way_add(out, n, magma_fork[i][1], magma_fork[i][2]);
+                n = way_add(out, n, magma_fork[i][3], magma_fork[i][4]);
+            } else if (space == MAGMA_COURSE) {
+                n = way_add(out, n, 6, 0);
+                n = way_add(out, n, 7, 0);
+            }
+            break;
+        case SPACE_LAND: // the hub's four
+            if (space == SL_HUB) {
+                for (i = 0; i < 4; i++) {
+                    n = way_add(out, n, sl_hub_paths[i], 0);
+                }
+            }
+            break;
+        case HORROR_LAND: // its Whomps' two
+            for (i = 0; i < 3; i++) {
+                if (hl_whomp_fork[i] == space) {
+                    n = way_add(out, n, hl_link(hl_whomp_place[i][0]), 0);
+                    n = way_add(out, n, hl_link(hl_whomp_place[i][1]), 0);
+                }
+            }
+            break;
+        case ETERNAL_STAR: // its forks' two (its warps and Bowser's visit are sends)
+            if ((i = es_fork_of(space)) >= 0) {
+                n = way_add(out, n, es_fork[i][1], 0);
+                n = way_add(out, n, es_fork[i][2], 0);
+            }
+            break;
+        case BOWSER_LAND: // the fork at the first Parade Planning Office (BlOffice)
+            if (space == bl_office[0]) {
+                n = way_add(out, n, 0xD, 0);
+                n = way_add(out, n, 0xF, 0);
+            }
+            break;
+    }
+    return n;
+}
+
+// Whether a path is one a forward walk could only take now by paying, with a key or not at all: a gate's open way
+// (BoardEntry's, DK's), a Thwomp's or a Whomp's guarded way, the Flower Lottery's winner's, a Magma Mountain shortcut
+// (its roulette's), a door's way through it while shut or the way past it while open.
+static s32 guest_barred_way(s32 link) {
     s32 i;
 
     for (i = 0; i < guest.events; i++) {
@@ -13152,12 +13380,43 @@ static s32 guest_paid_way(s32 link) {
             return 1;
         }
     }
-    if (guest_read == PIRATE_LAND) {
-        for (i = 0; i < 2; i++) {
-            if (pl_thwomp_paths[i][1] == link) {
-                return 1;
+    switch (guest_read) {
+        case PIRATE_LAND:
+            return pl_thwomp_paths[0][1] == link || pl_thwomp_paths[1][1] == link;
+        case DK_JUNGLE:
+            for (i = 0; i < 3; i++) {
+                if (dk_whomp_paths[i][(DK_WHOMPS >> i) & 1] == link) {
+                    return 1;
+                }
             }
-        }
+            return dk_gate_paths[0][0] == link || dk_gate_paths[1][0] == link;
+        case YOSHI_ISLAND:
+            return yti_paths[0][1] == link || yti_paths[1][1] == link;
+        case PEACH_CAKE:
+            return link == 2;
+        case LUIGI_ENGINE:
+            for (i = 0; i < 5; i++) {
+                const s16* d = luigi_door_way[i];
+
+                if (luigi_shut(d[1]) ? d[2] == link || (d[2] == -2 && (link == 0xD || link == 0xB)) : d[3] == link) {
+                    return 1;
+                }
+            }
+            return 0;
+        case MAGMA_MOUNTAIN:
+            for (i = 0; i < 3; i++) {
+                if (magma_fork[i][1 + magma_fork[i][5] * 2] == link) {
+                    return 1;
+                }
+            }
+            return 0;
+        case HORROR_LAND:
+            for (i = 0; i < 3; i++) {
+                if (hl_link(hl_whomp_place[i][(HL_WHOMPS >> i) & 1]) == link) {
+                    return 1;
+                }
+            }
+            return 0;
     }
     return 0;
 }
@@ -13172,7 +13431,7 @@ static void guest_path_joins(GuestBoard* g) {
     LinkData* l;
     LinkData* o;
     GuestEvent* e;
-    s16 ids[2];
+    GuestPlace ids[FORK_WAYS];
     s16 space;
     s32 c;
     s32 c2;
@@ -13210,103 +13469,106 @@ static void guest_path_joins(GuestBoard* g) {
     }
 }
 
-// Where a forward walk goes on from a place: the next on its path, else from the path's last space where its events
-// send a player (a join's place, a gate's or a fork's two paths, a board's own fork's), else a board's own way
-// (next_spaces': Magma Mountain's, Eternal Star's), found on the paths.
-static s32 guest_ways_on(s32 link, s32 idx, GuestPlace* out) {
+// Where a forward walk goes on from a place other than the next on its path: a board's own fork's ways from its space,
+// and from the path's last space where its events send a player (a join's place, a gate's or a fork's two paths).
+static s32 guest_ways_across(s32 link, s32 idx, GuestPlace* out) {
     LinkData* l = &D_80105218_shared_board[link];
     s16 space = l->spaces[idx];
     GuestEvent* e;
-    s16 ids[2];
-    s32 at_link;
-    s32 at;
-    s32 n;
-    s32 i;
-    s32 k;
+    s32 n = guest_fork_ways(space, out);
 
     if (idx + 1 < l->chainIndicies) {
-        out[0].link = link;
-        out[0].idx = idx + 1;
-        return 1;
-    }
-    if ((e = guest_event(space, MERGE)) != NULL) {
-        out[0].link = e->a;
-        out[0].idx = e->b;
-        return 1;
-    }
-    if ((e = guest_event(space, GATE)) != NULL || (e = guest_event(space, SPLIT)) != NULL) {
-        out[0].link = e->a;
-        out[0].idx = 0;
-        out[1].link = e->b;
-        out[1].idx = 0;
-        return 2;
-    }
-    if ((n = guest_fork_ways(space, ids)) > 0) {
-        for (i = 0; i < n; i++) {
-            out[i].link = ids[i];
-            out[i].idx = 0;
-        }
         return n;
     }
-    n = next_spaces(space, ids);
-    for (i = 0, k = 0; i < n; i++) {
-        if (space_place(ids[i], &at_link, &at)) {
-            out[k].link = at_link;
-            out[k].idx = at;
-            k++;
-        }
+    if ((e = guest_event(space, MERGE)) != NULL) {
+        out[n].link = e->a;
+        out[n].idx = e->b;
+        return n + 1;
     }
-    return k;
+    if ((e = guest_event(space, GATE)) != NULL || (e = guest_event(space, SPLIT)) != NULL) {
+        out[n].link = e->a;
+        out[n].idx = 0;
+        out[n + 1].link = e->b;
+        out[n + 1].idx = 0;
+        return n + 2;
+    }
+    return n;
 }
 
-// Whether any path's end leads on to a path's first space.
-static s32 guest_path_entered(s32 link) {
-    s16 first = MBMasuLinkMasuIdGet(link, 0);
-    GuestPlace on[2];
-    s32 l;
-    s32 n;
+// Where a forward walk goes on from a place: those, and the next on its path.
+static s32 guest_ways_on(s32 link, s32 idx, GuestPlace* out) {
+    s32 n = guest_ways_across(link, idx, out);
 
-    for (l = 0; l < D_80105212_shared_board; l++) {
-        n = guest_ways_on(l, D_80105218_shared_board[l].chainIndicies - 1, on);
-        while (n-- > 0) {
-            if (place_valid(on[n].link, on[n].idx) && MBMasuLinkMasuIdGet(on[n].link, on[n].idx) == first) {
-                return 1;
+    if (idx + 1 < D_80105218_shared_board[link].chainIndicies) {
+        out[n].link = link;
+        out[n].idx = idx + 1;
+        n++;
+    }
+    return n;
+}
+
+// Where a forward walk first comes onto each path (from[path], its place; past its end where none does): the first
+// place on it some place's way across leads to, by path and place, as the walk goes on there. A start's path (a party's
+// start, which as MP3's is only left) is come onto past the start, if a join leads into it, or not at all; so is a
+// board's list of spaces that no walk goes along (Magma Mountain's two of nearly all its spaces, in no walk's order),
+// though it begins on a space a join leads to.
+static void guest_paths_entered(s16* from) {
+    GuestPlace on[ON_WAYS];
+    s32 L;
+    s32 i;
+    s32 m;
+
+    for (L = 0; L < MAX_PATHS; L++) {
+        from[L] = L < D_80105212_shared_board ? D_80105218_shared_board[L].chainIndicies : 0;
+    }
+    for (L = 0; L < D_80105212_shared_board && L < MAX_PATHS; L++) {
+        for (i = 0; i < D_80105218_shared_board[L].chainIndicies; i++) {
+            m = guest_ways_across(L, i, on);
+            while (m-- > 0) {
+                if (!place_valid(on[m].link, on[m].idx)) {
+                    continue;
+                }
+                if (on[m].link < MAX_PATHS && on[m].idx < from[on[m].link]) {
+                    from[on[m].link] = on[m].idx;
+                }
             }
         }
     }
-    return 0;
 }
 
 // The places a forward walk comes to a place from, but the space back (-1 none), as the head says.
 static s32 guest_ways_back(s32 link, s32 idx, s16 back, GuestPlace* out) {
     s16 space = MBMasuLinkMasuIdGet(link, idx);
-    GuestPlace on[2];
+    s16 from[MAX_PATHS];
+    GuestPlace on[ON_WAYS];
     LinkData* l;
     s32 n = 0;
     s32 m;
     s32 L;
     s32 i;
 
+    guest_paths_entered(from);
     for (L = 0; L < D_80105212_shared_board && n < REV_WAYS; L++) {
         l = &D_80105218_shared_board[L];
-        if (!guest_path_entered(L)) {
-            continue;
-        }
         for (i = 0; i < l->chainIndicies && n < REV_WAYS; i++) {
-            if (l->spaces[i] == back) {
+            if (l->spaces[i] == back || (L < MAX_PATHS && i < from[L])) {
                 continue;
             }
-            if (i + 1 < l->chainIndicies) {
-                if (l->spaces[i + 1] != space) {
-                    continue;
-                }
+            for (m = 0; m < n && MBMasuLinkMasuIdGet(out[m].link, out[m].idx) != l->spaces[i]; m++) {
+            }
+            if (m < n) {
+                continue;
+            }
+            if (L != link && guest_barred_way(L)) {
+                continue;
+            }
+            if (i + 1 < l->chainIndicies && l->spaces[i + 1] == space) {
+                m = 0;
             } else {
-                if (guest_paid_way(L)) {
-                    continue;
-                }
-                m = guest_ways_on(L, i, on);
+                m = guest_ways_across(L, i, on);
                 while (m-- > 0) {
-                    if (place_valid(on[m].link, on[m].idx) && MBMasuLinkMasuIdGet(on[m].link, on[m].idx) == space) {
+                    if (place_valid(on[m].link, on[m].idx) && MBMasuLinkMasuIdGet(on[m].link, on[m].idx) == space &&
+                        (on[m].link == link || !guest_barred_way(on[m].link))) {
                         break;
                     }
                 }
@@ -13390,17 +13652,29 @@ void guest_reverse_walk(s16 space, s16 activation) {
     combined_board_trace(107, space, activation * 16 + n, MBMasuLinkMasuIdGet(p->nlink, p->nidx));
 }
 
+// The events that set a forward walk's way on: a join's, a fork's, a gate's and each board's own forks' (those whose
+// ways guest_fork_ways gives; Bowser Land's is BlOffice's end, which stands aside there itself).
+static void (*const guest_fork_event[])(void) = {
+    GuestMerge, GuestFork, GuestGate, PlThwomp, DkWhomp, DkGate, YtiThwomp, PeachLottery, LuigiDoorWay, LuigiFork,
+    MagmaRoulette, MagmaCourse, SlFork4, HlWhomp, EsFork,
+};
+
 // MBMasuEventCall's, before each of a space's events: whether it stands aside, a forward way's while a player walks
 // backward on a guest board (the head above).
 s32 guest_reverse_skip(s16 space, s16 activation, void (*fn)(void)) {
     s32 cur = GwSystem.current_player_index;
-    s16 paths[2];
+    u32 i;
 
     if ((activation != 1 && activation != 8) || cur >= 4 || space < 0 || !(GwPlayer[cur].rev & 1) ||
         guest_board() == NULL) {
         return 0;
     }
-    return fn == GuestMerge || fn == GuestFork || fn == GuestGate || guest_fork_ways(space, paths) > 0;
+    for (i = 0; i < sizeof(guest_fork_event) / sizeof(guest_fork_event[0]); i++) {
+        if (fn == guest_fork_event[i]) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static void item_hooks_set(void) {
@@ -13488,6 +13762,149 @@ static void mp1_figures(GuestBoard* g) {
     combined_board_trace(97, koopa != NULL, bowser != NULL, boos);
 }
 
+// ---- An MP2 board's background animations (issue 211): MP2 animates a board's picture by banks, other pictures of
+// some of its tiles (the windmill, the sea, the lights...), the board's pack of them loaded at its start (its
+// 80053AA0, from the table at 0x16EC470 of its ROM) and a process (its 800539A8) going to the next one every 16
+// frames the camera has not moved, back to the picture's own after the last. MP3's background (MBBackCreate's) still
+// has the banks MP2's had (D_8010345C and on), but nothing in MP3 sets one; lib/mario-party-3-recomp reads a bank's
+// tile from its bytes. Each animated board's pack, and the picture it is for: Horror Land's is its night's alone, its
+// day has none, as in MP2; Mystery Land has none. MP2's pausing them for some of its events is not done.
+#define MP2_BANKS 0x16EC470 // MP2's packs of banks in its ROM: their count, then each one's offset from here
+#define GUEST_BANKS_MAX 4
+#define GUEST_BANK_TILES_MAX 64
+#define GUEST_BANK_WAIT 16
+
+typedef struct {
+    s32 count; // its tiles, plus one
+    s32* ids;  // each one's number on the map (as MP3's tile streamer numbers them)
+    u32* rom;  // where each one's bytes start, its number first; one more, where the last one ends
+} GuestTileBank;     // MP3's (lib/mario-party-3-recomp's patches/background.c's TileBank)
+
+extern s32 D_8010345C_shared_board;   // the bank drawn, 0 for the picture's own tiles
+extern s32 D_80103460_shared_board;   // its place in D_80103464, one less
+extern void* D_80103464_shared_board; // the banks
+extern s32 D_80105990_shared_board;   // the background MBBackCreate loaded last
+extern u32* D_80101244_shared_board;  // its files' offsets, NULL with none loaded
+extern s16 D_80102DC2_shared_board;   // the camera's place on it
+extern s16 D_80102DC4_shared_board;
+
+static const struct {
+    s16 board;
+    s16 bg; // guest_bg's
+    s16 pack;
+} guest_bank_packs[] = {
+    { WESTERN_LAND, 2, 0 }, { PIRATE_LAND, 10, 1 }, { HORROR_LAND, HL_BG_NIGHT, 2 }, { SPACE_LAND, 24, 3 },
+    { BOWSER_LAND, 37, 4 },
+};
+
+static GuestTileBank guest_banks[GUEST_BANKS_MAX];
+static s32 guest_bank_ids[GUEST_BANK_TILES_MAX];
+static u32 guest_bank_rom[GUEST_BANK_TILES_MAX];
+static s32 guest_bank_count; // the banks loaded
+static s32 guest_bank_bg = -1; // the picture they are for
+
+// The bank drawn: 0, the picture's own tiles, or 1 to guest_bank_count.
+static void guest_bank_show(s32 bank) {
+    D_8010345C_shared_board = bank;
+    D_80103460_shared_board = bank > 0 ? bank - 1 : 0;
+}
+
+static void guest_bank_off(void) {
+    guest_bank_show(0);
+}
+
+// The guest's pack of banks, if it has one: their count.
+static s32 guest_bank_load(GuestBoard* g) {
+    u32 at;
+    s32 used = 0;
+    s32 frames;
+    s32 f;
+    s32 i;
+
+    guest_bank_count = 0;
+    guest_bank_bg = -1;
+    if (g->game != GAME_MP2) {
+        return 0;
+    }
+    for (i = 0; i < ARRAY_COUNT(guest_bank_packs); i++) {
+        if (guest_bank_packs[i].board == guest_read) {
+            break;
+        }
+    }
+    if (i == ARRAY_COUNT(guest_bank_packs)) {
+        return 0;
+    }
+    guest_bank_bg = guest_bank_packs[i].bg;
+    at = g->rom + MP2_BANKS + rom_word(g->rom + MP2_BANKS + 4 + guest_bank_packs[i].pack * 4);
+    frames = (s32)rom_word(at);
+    for (f = 0; f < frames && f < GUEST_BANKS_MAX; f++) {
+        u32 frame = at + rom_word(at + 4 + f * 4);
+        s32 count = (s32)rom_word(frame);
+
+        if (count < 2 || used + count > GUEST_BANK_TILES_MAX) {
+            break;
+        }
+        for (i = 0; i < count; i++) {
+            guest_bank_rom[used + i] = frame + rom_word(frame + 4 + i * 4);
+        }
+        for (i = 0; i < count - 1; i++) {
+            guest_bank_ids[used + i] = (s32)rom_word(guest_bank_rom[used + i]);
+        }
+        guest_banks[f].count = count;
+        guest_banks[f].ids = &guest_bank_ids[used];
+        guest_banks[f].rom = &guest_bank_rom[used];
+        used += count;
+        guest_bank_count = f + 1;
+    }
+    return guest_bank_count;
+}
+
+// Whether the banks are for the background drawn now: the board's own picture, of the time they are for.
+static s32 guest_bank_on(void) {
+    GuestBoard* g = guest_board();
+
+    return g != NULL && guest_bank_count > 0 && D_80101244_shared_board != NULL &&
+           D_80105990_shared_board == HOST_BG && guest_bg(g) == guest_bank_bg;
+}
+
+// MP2's 800539A8: the next bank every 16 frames the camera stays where it was, back to the picture's own after the
+// last; the picture's own while another background is drawn, and once the board's scene ends.
+static void GuestBankMain(void) {
+    s16 x = D_80102DC2_shared_board;
+    s16 y = D_80102DC4_shared_board;
+    s32 wait = GUEST_BANK_WAIT;
+    s32 bank = 0;
+
+    omPrcSetDestructor(0, guest_bank_off);
+    D_80103464_shared_board = guest_banks;
+    guest_bank_off();
+    while (1) {
+        HuPrcVSleep();
+        if (!guest_bank_on()) {
+            if (D_8010345C_shared_board != 0) {
+                guest_bank_off();
+            }
+            bank = 0;
+            wait = GUEST_BANK_WAIT;
+        } else if (x == D_80102DC2_shared_board && y == D_80102DC4_shared_board && --wait == 0) {
+            wait = GUEST_BANK_WAIT;
+            bank = bank >= guest_bank_count ? 0 : bank + 1;
+            D_80103464_shared_board = guest_banks;
+            guest_bank_show(bank);
+        }
+        x = D_80102DC2_shared_board;
+        y = D_80102DC4_shared_board;
+    }
+}
+
+static void guest_banks_start(GuestBoard* g) {
+    guest_bank_off();
+    if (guest_bank_load(g) > 0) {
+        // Going on in the map view too, as MP2's does (it sets the same bit on its process).
+        omPrcSetStatBit(omAddPrcObj(GuestBankMain, 0x1001, 0, 0), 0x80);
+    }
+}
+
 static void guest_object_setup(GuestBoard* g) {
     s32 last = g->stars - 1;
     s32 i;
@@ -13497,6 +13914,7 @@ static void guest_object_setup(GuestBoard* g) {
     HmfLightColorSet(2, 0xC8, 0xC8, 0xC8);
     MBObjectSetup(HOST_BG, 0x23A, 5, 0);
     guest_clip_set();
+    guest_banks_start(g);
     guest_blocks_set(g);
     if (g->options & TEST_BONUS) {
         _SetFlag(0x1B); // MP3's Bonus, which the party's start reads into the board's flag 0xF
