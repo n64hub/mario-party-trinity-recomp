@@ -3003,6 +3003,9 @@ static s32 wl_ask(s32 speaker, s32 id, s32 cpu) {
     }
 }
 
+void MBStatusHideAll(void); // the players' panels hidden, and shown again
+void MBStatusShowAll(void);
+
 static void wl_fade_out(void) {
     WipeCreateOut(0, 16);
     HuPrcSleep(17);
@@ -3015,6 +3018,11 @@ static void wl_fade_in(void) {
 
 // Those, or a guest's own wipe through its picture pic (guest_wipe's), where pic is one (>= 0).
 void guest_wipe(s32 pic, s32 out, s32 frames);
+
+// MP2's wipe pictures (its data directory 0, file 20 + its wipe type: chance_time.c's MP2_WIPE), for its boards' events.
+#define MP2_WIPE_CIRCLE 21    // type 1
+#define MP2_WIPE_WHAT 24      // type 4, a ? space's happening's question mark
+#define MP2_WIPE_SHYGUY_HAT 32 // type 12, the Shy Guy's curse's
 
 static void wl_wipe_out(s32 pic) {
     if (pic < 0) {
@@ -3038,6 +3046,37 @@ static void wl_camera_back(void) {
     MBCameraPos3DSet(&GwPlayer[GwSystem.current_player_index].player_obj->coords);
     HuPrcSleep(5);
 }
+
+// The camera eased from one place to another over some frames (focus mode 2), held there: MP2's events glide their
+// camera between their places (its 80056B78, and 80053980's speed) where MP3's stripes cut; setting its place once is a cut.
+static void wl_pan(Vec* from, Vec* to, s32 frames) {
+    Vec at;
+    s32 k;
+
+    MBCameraFocusModeSet(2);
+    for (k = 1; k <= frames; k++) {
+        f32 t = (f32)k / frames;
+
+        t = t * t * (3.0f - 2.0f * t);
+        at.x = from->x + (to->x - from->x) * t;
+        at.y = from->y + (to->y - from->y) * t;
+        at.z = from->z + (to->z - from->z) * t;
+        MBCameraFocusStaticPosSet(&at);
+        HuPrcVSleep();
+    }
+}
+
+// The camera eased from a place back onto the current player (wl_pan), following them again.
+static void wl_pan_back(Vec* from, s32 frames) {
+    Vec to;
+
+    HuVecCopy3F(&to, &GwPlayer[GwSystem.current_player_index].player_obj->coords);
+    wl_pan(from, &to, frames);
+    wl_camera_back();
+}
+
+// The camera's glide between an event's places, MP2's (about half a second in the reporter's N64 clips).
+#define WL_PAN 15
 
 // A model's jump to a place over some frames, an arc of some height, facing where it jumps (MBVecDirGet(a, b): from a
 // to b).
@@ -3281,14 +3320,15 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
 
 // The players knocked off (the train's, Pirate Land's cannon's), at the start (a space): shown falling onto it, each
 // crying MP2's line (a guest_voice line, 0 for none) as it lands, then the camera back. A hit player (hit) is dazed
-// (WL_HIT_MOTION) until then, as MP2 leaves it; Space Land's riders let off aren't. Its wipes are MP3's stripes, or the
-// guest's picture wipe (wl_wipe_out's).
+// (WL_HIT_MOTION) until then, as MP2 leaves it; Space Land's riders let off aren't. It wipes to the start through the
+// guest's picture wipe (wl_wipe_out's: MP2's own, or MP3's stripes for none), and glides back.
 static void guest_show_hits(u32 mask, s16 at, s32 cry, s32 hit, s32 wipe) {
     Vec* start = wl_space(at);
     s32 p;
     s32 k;
 
     wl_wipe_out(wipe);
+    MBStatusShowAll(); // MP2 has them back at the start, hidden before it for the train, the cannon and the police car
     MBCameraFocusModeSet(2);
     MBCameraFocusStaticPosSet(start);
     MBCameraPos3DSet(start);
@@ -3329,7 +3369,6 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry, s32 hit, s32 wipe) {
         }
         HuPrcVSleep();
     }
-    wl_wipe_out(wipe);
     for (p = 0; p < 4; p++) {
         if (mask & (1 << p)) {
             MBPlayerPosFixSet(p, 0);
@@ -3338,12 +3377,14 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry, s32 hit, s32 wipe) {
             }
         }
     }
-    wl_camera_back();
-    wl_wipe_in(wipe);
+    // Back to the current player with no wipe: MP2's train, cannon and police car end on the start (the reporter's
+    // N64 clips), where a second wipe here crossed the screen again.
+    wl_pan_back(start, WL_PAN);
 }
 
-static void wl_show_hits(u32 mask) {
-    guest_show_hits(mask, WL_START, 0xFC, 1, -1);
+// The train's, through MP2's wipe for it: its circle on a ride (80110794), its question mark on a ? space (80110F78).
+static void wl_show_hits(u32 mask, s32 wipe) {
+    guest_show_hits(mask, WL_START, 0xFC, 1, wipe);
 }
 
 // The direction block, MP2's (its func_80048860's): MP3's own block over the player (EE660.c's star block, the model
@@ -4610,6 +4651,7 @@ static void WlStation(void) {
         to.z = wl_car->coords.z;
         guest_voice(0x42, cur);
         wl_jump(me->player_obj, &to, 20, 15.0f);
+        MBStatusHideAll(); // MP2 hides the players' panels for the ride (its 80110AD8 to 80110DB4)
         HuPrcSleep(10);
         wl_say(WL_STATION_SPEAKER, 0x671);
         forward = wl_direction_block(cur);
@@ -4618,13 +4660,14 @@ static void WlStation(void) {
         mask = wl_train_run(forward, cur, cur);
         combined_board_trace(17, stop, forward, mask);
         if (mask != 0) {
-            wl_show_hits(mask);
+            wl_show_hits(mask, MP2_WIPE_CIRCLE);
         }
         wl_say(WL_STATION_SPEAKER, 0x674);
         stop = WL_STOP;
         guest_voice(0x42, cur);
         wl_jump(me->player_obj, wl_space(wl_stations[stop]), 20, 15.0f);
         MBMoveMasuSet(cur, wl_station_at[stop][0], wl_station_at[stop][1]);
+        MBStatusShowAll();
     }
     func_800DB884_shared_board(cur);
     proc = HuPrcCurrentGet();
@@ -4632,24 +4675,27 @@ static void WlStation(void) {
     HuPrcChildWait();
 }
 
-// The happening (its ? spaces): the train runs on a leg, over anyone on its track, the lander too.
+// The happening (its ? spaces): the train runs on a leg, over anyone on its track, the lander too. MP2 closes on its
+// question mark and opens on the train with it (its 80110F78's wipe type 4), where MP3's stripes crossed it in bands.
 static void wl_happening(void) {
     u32 mask;
 
-    wl_fade_out();
+    wl_wipe_out(MP2_WIPE_WHAT);
+    MBStatusHideAll(); // MP2 hides the players' panels for the ride (its 80110FF4 to 801110A4)
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(&wl_engine->coords);
     MBCameraPos3DSet(&wl_engine->coords);
     HuPrcSleep(5);
-    wl_fade_in();
+    wl_wipe_in(MP2_WIPE_WHAT);
     mask = wl_train_run(1, -1, -1);
     combined_board_trace(18, WL_STOP, 1, mask);
     if (mask != 0) {
-        wl_show_hits(mask);
+        wl_show_hits(mask, MP2_WIPE_WHAT);
     } else {
-        wl_fade_out();
+        wl_wipe_out(MP2_WIPE_WHAT);
+        MBStatusShowAll();
         wl_camera_back();
-        wl_fade_in();
+        wl_wipe_in(MP2_WIPE_WHAT);
     }
 }
 
@@ -8234,9 +8280,9 @@ static void pl_ride(s32 ride) {
     }
     MBPlayerPosFixSet(cur, 0);
     combined_board_trace(42, pl_ride_to[ride], link, at);
-    wl_fade_out();
-    wl_camera_back();
-    wl_fade_in();
+    // The camera glides from Sushi (where it has followed the ride) to the player: MP2's ride ends with no wipe.
+    HuVecCopy3F(&from, &pl_sushi->coords);
+    wl_pan_back(&from, WL_PAN);
 }
 
 // The ball's burst (MP2's "POW", picture 0xA015F, its func_8010FC54 one at each player hit, played once): over the
@@ -8255,6 +8301,8 @@ static void pl_burst_make(GuestSprite* it, s32 p) {
     MBCamera3Dto2D(&o->coords, pos2d);
     func_80054904_main(it->group, 0, pos2d[0], pos2d[1]);
 }
+
+static void sl_look_at(Vec* at); // the camera glide, defined with Space Land below
 
 // A cannon (c) fires at each of its spaces a player stands on, every player there knocked back to the start.
 static void pl_cannon(s32 c) {
@@ -8276,12 +8324,10 @@ static void pl_cannon(s32 c) {
     mid.x /= n;
     mid.y /= n;
     mid.z /= n;
-    wl_fade_out();
-    MBCameraFocusModeSet(2);
-    MBCameraFocusStaticPosSet(&mid);
-    MBCameraPos3DSet(&mid);
-    HuPrcSleep(5);
-    wl_fade_in();
+    // MP2's cannon (its 8010FD98) glides its camera to the bridge, and wipes only to the start, through its question
+    // mark (guest_show_hits); MP3's stripes crossed both in black bands.
+    MBStatusHideAll(); // MP2 hides the players' panels for the cannon (its 8010FE20 to 801101F4)
+    sl_look_at(&mid);
     HuPrcSleep(20);
     for (p = 0; p < 4; p++) {
         wl_fly_frame[p] = 0;
@@ -8341,11 +8387,10 @@ static void pl_cannon(s32 c) {
     }
     combined_board_trace(43, c, mask, MBMasuLinkMasuIdGet(0, 0));
     if (mask != 0) {
-        guest_show_hits(mask, MBMasuLinkMasuIdGet(0, 0), 0xFC, 1, -1);
+        guest_show_hits(mask, MBMasuLinkMasuIdGet(0, 0), 0xFC, 1, MP2_WIPE_WHAT);
     } else {
-        wl_fade_out();
-        wl_camera_back();
-        wl_fade_in();
+        wl_pan_back(&mid, WL_PAN);
+        MBStatusShowAll();
     }
 }
 
@@ -8540,14 +8585,13 @@ static void sl_beam_move(Vec* to, f32 speed) {
     }
 }
 
-// The camera on a place, or a space, faded to.
+// The camera on a place, or a space, glided to from the current player (wl_pan): MP2's countdown and Patrol have no
+// wipe (its 8010EA40 and 8010F8E0 call none), where MP3's stripes crossed them in black bands.
 static void sl_look_at(Vec* at) {
-    wl_fade_out();
-    MBCameraFocusModeSet(2);
-    MBCameraFocusStaticPosSet(at);
-    MBCameraPos3DSet(at);
-    HuPrcSleep(5);
-    wl_fade_in();
+    Vec from;
+
+    HuVecCopy3F(&from, &GwPlayer[GwSystem.current_player_index].player_obj->coords);
+    wl_pan(&from, at, WL_PAN);
 }
 
 static void sl_look(s16 space) {
@@ -8556,13 +8600,19 @@ static void sl_look(s16 space) {
 
 // The beam's own way in and out: MP2 closes on the counter and opens on Bowser's station with its wipe type 3, Bowser's
 // face (BL_WIPE_PIC, as the parade's), and closes the beam's sweep and opens on the hub with it again; MP3's stripes
-// (wl_fade_out/in) crossed them in black bands. closed: the screen is already closed on the old view.
+// (wl_fade_out/in) crossed them in black bands. closed: the screen is already closed on the old view. While it is
+// closed the players' panels go (shown 0) or come back (1): MP2 hides them for the beam (its 80061518 to 80061584).
 void guest_wipe(s32 pic, s32 out, s32 frames);
 #define SL_WIPE 0x17 // MP2's wipe type 3, Bowser's face
 
-static void sl_wipe_to(Vec* at, s32 closed) {
+static void sl_wipe_to(Vec* at, s32 closed, s32 shown) {
     if (!closed) {
         guest_wipe(SL_WIPE, 1, 16);
+    }
+    if (shown) {
+        MBStatusShowAll();
+    } else {
+        MBStatusHideAll();
     }
     MBCameraFocusModeSet(2);
     MBCameraFocusStaticPosSet(at);
@@ -8676,11 +8726,11 @@ static void sl_beam_fire(void) {
     sl_beam_from.x -= 10.0f;
     sl_beam_from.y += 5.0f;
     sl_beam_from.z += 10.0f;
-    sl_wipe_to(&sl_beam_from, 0); // the charge's pictures are over the gun in this view
+    sl_wipe_to(&sl_beam_from, 0, 0); // the charge's pictures are over the gun in this view
     if (hit == 0) {
         guest_sound(0x125);
         pl_say(SL_BOWSER_SPEAKER, broke != 0 ? 0x257 : 0x256, 0);
-        sl_wipe_to(wl_space(SL_HUB), 0);
+        sl_wipe_to(wl_space(SL_HUB), 0, 1);
         return;
     }
     guest_sound(0x123);
@@ -8728,7 +8778,7 @@ static void sl_beam_fire(void) {
             HuPrcVSleep();
         }
     }
-    sl_wipe_to(wl_space(SL_HUB), closed);
+    sl_wipe_to(wl_space(SL_HUB), closed, 1);
     guest_sound(0x122);
     pl_say(SL_BOWSER_SPEAKER, 0x254, 0);
     for (p = 0; p < 4; p++) {
@@ -8762,9 +8812,7 @@ static void SlLaser(void) {
         sl_count_show();
         HuPrcSleep(10);
     }
-    wl_fade_out();
-    wl_camera_back();
-    wl_fade_in();
+    wl_pan_back(wl_space(SL_HUB), WL_PAN);
 }
 
 // A computer's answer at a Patrol desk, MP2's (its 8010F680, by the desk: 80111964 at space 7, 801119A0 at 3). With
@@ -8818,9 +8866,7 @@ static void SlPatrol(void) {
         }
     }
     combined_board_trace(53, space, SL_TRAP(t), ret);
-    wl_fade_out();
-    wl_camera_back();
-    wl_fade_in();
+    wl_pan_back(wl_space(sl_patrol_desk[t]), WL_PAN);
 }
 
 // The police car down road t (MP2's 8011012C): from the road's start to its end, each player standing on the road
@@ -8850,6 +8896,7 @@ static void sl_police(s32 t) {
         return;
     }
     wl_wipe_out(SL_POLICE_WIPE);
+    MBStatusHideAll(); // MP2 hides the players' panels for the ride (its 80110334 to 801105E8)
     HuVecCopy3F(&car->coords, wl_space(road[0]));
     face_to(car, wl_space(road[1]));
     MBModelDispOn(car);
@@ -8928,6 +8975,7 @@ static void sl_police(s32 t) {
         guest_show_hits(mask, sl_let_off[r], 0, 0, SL_POLICE_WIPE); // MP2's riders say nothing as they get off
     } else {
         wl_wipe_out(SL_POLICE_WIPE);
+        MBStatusShowAll();
         wl_camera_back();
         wl_wipe_in(SL_POLICE_WIPE);
     }
@@ -9380,7 +9428,8 @@ static void ml_choices_text(s32 id, u32 drop) {
 // A shrine (passed, MP2's 8010F098): for 5 coins, the Slow Curse cast on a player not cursed already (the caster
 // too), shown over their head till their next turn, when they roll 1 to 3. A computer never casts it, as MP2's never
 // does: its table (8010EB20's 80111200) would cast with the Star at places 4 to 6 and another player near it, but its
-// test for that (its 0xE) never passes, so it says no.
+// test for that (its 0xE) never passes, so it says no. To another player and back it wipes through its Shy Guy mask
+// (its wipe type 12), where MP3's stripes crossed it in black bands.
 static void MlCurse(void) {
     s32 cur = GwSystem.current_player_index;
     s16 space = MBMasuCurGet();
@@ -9448,12 +9497,12 @@ static void MlCurse(void) {
         HuPrcSleep(30);
         GwSystem.boardData.bytes[12] = ML_CURSED | 1 << who;
         if (who != cur) {
-            wl_fade_out();
+            wl_wipe_out(MP2_WIPE_SHYGUY_HAT);
             MBCameraFocusModeSet(4);
             MBCameraFocusVecSet(&GwPlayer[who].player_obj->coords);
             MBCameraPos3DSet(&GwPlayer[who].player_obj->coords);
             HuPrcSleep(5);
-            wl_fade_in();
+            wl_wipe_in(MP2_WIPE_SHYGUY_HAT);
         }
         guest_sound(0xD);
         ml_cloud_show(who, 1);
@@ -9465,9 +9514,9 @@ static void MlCurse(void) {
         MBDlgWinClose();
         MBDlgWinKill();
         if (who != cur) {
-            wl_fade_out();
+            wl_wipe_out(MP2_WIPE_SHYGUY_HAT);
             wl_camera_back();
-            wl_fade_in();
+            wl_wipe_in(MP2_WIPE_SHYGUY_HAT);
         }
     }
     func_800DB884_shared_board(cur);
@@ -9549,8 +9598,6 @@ static void ml_beam_ride(Object* me, s32 up) {
     HuVecCopy3F(&me->scale, &size);
 }
 
-void MBStatusHideAll(void); // the players' panels hidden, and shown again
-void MBStatusShowAll(void);
 
 // The player walked straight to a place at MP2's walk (2 a frame: its 80056FD4 at 2.0), facing it.
 static void ml_walk(Object* me, Vec* to) {
@@ -9561,20 +9608,7 @@ static void ml_walk(Object* me, Vec* to) {
 
 // The camera eased from one place to another, held there (no fade: MP2's UFO ride has none).
 static void ml_pan(Vec* from, Vec* to, s32 frames) {
-    Vec at;
-    s32 k;
-
-    MBCameraFocusModeSet(2);
-    for (k = 1; k <= frames; k++) {
-        f32 t = (f32)k / frames;
-
-        t = t * t * (3.0f - 2.0f * t);
-        at.x = from->x + (to->x - from->x) * t;
-        at.y = from->y + (to->y - from->y) * t;
-        at.z = from->z + (to->z - from->z) * t;
-        MBCameraFocusStaticPosSet(&at);
-        HuPrcVSleep();
-    }
+    wl_pan(from, to, frames);
 }
 
 // A relic (passed, MP2's 8010F910): for 10 coins, the player walks up onto its top, the UFO (0x89) flies in, its beam
@@ -10020,9 +10054,13 @@ static void hl_pieces(void) {
     }
 }
 
-// Day to night or night to day: under a fade, the board's background MP2's of that time (MBBackCreate's, which
+// Day to night or night to day: under a wipe, the board's background MP2's of that time (MBBackCreate's, which
 // resets the camera's zoom and speed: kept; and its near and far, which MP2's far camera needs set again, or every
-// model on the board draws nowhere), and its pieces; then MP2's word of it (its message id).
+// model on the board draws nowhere), and its pieces; then MP2's word of it (its message id). MP2's wipe for it is its
+// sun (wipe type 10) closing in white, the screen then black, and opening on the new time (the reporter's N64 clip of a
+// Darkness Lamp); MP3's stripes crossed it in black bands.
+#define HL_WIPE_SUN 30 // MP2's wipe type 10
+
 static void hl_turn(s32 night, s32 id) {
     GuestBoard* g = guest_board();
     f32 zoom;
@@ -10032,7 +10070,10 @@ static void hl_turn(s32 night, s32 id) {
     if (night == HL_NIGHT) {
         return;
     }
-    wl_fade_out();
+    WipeColorSet(255, 255, 255);
+    guest_wipe(HL_WIPE_SUN, 1, 16);
+    HuPrcSleep(8);
+    WipeColorSet(0, 0, 0);
     GwSystem.boardData.bytes[12] = night ? 2 : 0;
     if (g != NULL && D_80101240_shared_board != NULL) {
         zoom = MBCameraZoomGet();
@@ -10045,7 +10086,7 @@ static void hl_turn(s32 night, s32 id) {
     }
     hl_pieces();
     wl_camera_back();
-    wl_fade_in();
+    guest_wipe(HL_WIPE_SUN, 0, 16);
     guest_sound(night ? 0x3D2 : 0x3D1); // MP2's nightfall or daybreak, with its word of it
     wl_say(-1, id);
 }
