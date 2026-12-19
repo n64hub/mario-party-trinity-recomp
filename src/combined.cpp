@@ -4466,6 +4466,23 @@ namespace {
         uint32_t icon_entry = 0; // DataDirTbl's entry of ICON_DIR while the copy's is there; 0 none
         struct Rider { uint32_t dir; uint32_t file; uint32_t entry; }; // dir 0x30's (its start), a file, its entry
         std::vector<Rider> riders;
+        std::vector<std::pair<uint32_t, uint8_t>> rom_kept; // ROM bytes of an overlay's, to put back
+
+        // MP1's Shy Guy Says (minigame 0x28, its overlay at ROM 0x1D9690, 0x800F65E0) puts flags in its players'
+        // hands by drawing two of each player's meshes from another model of the player's character: dir 0x3C's
+        // 0x0B + character (red) and 0x11 + character (white), each a whole model of the character with a flag in
+        // each hand. A table in its data (ROM FLAG_HANDS, 0x800FD6C8: two u16 a character, Mario's to DK's) names the
+        // two hands by their mesh number (the Nth object of kind 0x3A in OBJ1), and the overlay (func_800F7C0C) makes
+        // the group of the player's model that holds that mesh draw its meshes from the flag model, in that group's
+        // place. A stand-in kept its character's row and files: Waluigi in Yoshi's slot had Yoshi's 4 and 7, his feet,
+        // drawn from Yoshi's flag model, and Daisy in Luigi's had Luigi's flag hands on her legs (issue #223). MP3's
+        // Waluigi and Daisy number their meshes as MP1's Luigi and Peach do (each MP1's model's names, in its order),
+        // so while Shy Guy Says plays the stand-in's row and files are their source's (Luigi's 9 and 12, Peach's 5 and
+        // 8): Luigi's or Peach's gloved hand and flag, in the guest's hand.
+        constexpr int SHY_GUY_SAYS = 0x28, FLAGS_DIR = 0x3C, RED_FLAGS = 0x0B, WHITE_FLAGS = 0x11;
+        constexpr uint32_t FLAG_HANDS = 0x1E0778;
+        constexpr uint8_t FLAG_HANDS_BYTES[SLOTS * 4] = { 0, 9, 0, 12, 0, 9, 0, 12, 0, 5, 0, 8, 0, 4, 0, 7, 0, 9,
+            0, 11, 0, 5, 0, 8 };
 
         // A file's entry in the table of the dir at `dir` (from the file system's start), in the ROM and in the kept
         // dir's table if it is that one.
@@ -4496,6 +4513,53 @@ namespace {
                     put_entry(rdram, dir, file, g.bobsled[stand_in][i] - (uint32_t)(MP1_FS + dir));
                 }
                 fprintf(stderr, "[combined] MP1's character %d rides Bobsled Run as %s\n", stand_in, g.name);
+            }
+        }
+
+        // In Shy Guy Says, MP1's character `stand_in` played by MP3's `character`: their source's flag hands.
+        void dress_flags(uint8_t* rdram, int stand_in, int character) {
+            for (const Guest& g : guests) {
+                const int source = (int)(std::find(std::begin(SLOT_DIRS), std::end(SLOT_DIRS), g.source_dir)
+                    - SLOT_DIRS);
+                if (g.mp3_character != character || stand_in < 0 || stand_in >= SLOTS || source >= SLOTS
+                    || mp1_rom == nullptr || FLAG_HANDS + sizeof(FLAG_HANDS_BYTES) > mp1_rom_size) {
+                    continue;
+                }
+                const uint32_t dir = (uint32_t)MEM_W(FLAGS_DIR * 4, (gpr)(int32_t)MEM_W(0, FS_DIRS));
+                const std::span<const uint8_t> rom(mp1_rom, mp1_rom_size);
+                // The ROM's own, as another stand-in's may have been changed already and be this one's source.
+                auto own_byte = [&](uint32_t at) {
+                    const auto k = std::find_if(rom_kept.begin(), rom_kept.end(),
+                        [&](const std::pair<uint32_t, uint8_t>& b) { return b.first == at; });
+                    return k != rom_kept.end() ? k->second : mp1_rom[at];
+                };
+                auto own_entry = [&](uint32_t file) {
+                    const auto r = std::find_if(riders.begin(), riders.end(),
+                        [&](const Rider& x) { return x.dir == dir && x.file == file; });
+                    return r != riders.end() ? r->entry : be32(rom, MP1_FS + dir + 4 + 4 * file);
+                };
+                bool same = true;
+                for (uint32_t i = 0; i < sizeof(FLAG_HANDS_BYTES); i++) {
+                    same = same && own_byte(FLAG_HANDS + i) == FLAG_HANDS_BYTES[i];
+                }
+                if (!same || MP1_FS + (size_t)dir + 4 > rom.size()
+                    || be32(rom, MP1_FS + dir) <= WHITE_FLAGS + SLOTS - 1) {
+                    fprintf(stderr, "[combined] MP1's Shy Guy Says is not as expected: %s holds the flags of"
+                        " character %d\n", g.name, stand_in);
+                    continue;
+                }
+                for (const int first : { RED_FLAGS, WHITE_FLAGS }) {
+                    const uint32_t file = (uint32_t)(first + stand_in);
+                    const uint32_t theirs = own_entry((uint32_t)(first + source));
+                    riders.push_back({ dir, file, own_entry(file) });
+                    put_entry(rdram, dir, file, theirs);
+                }
+                for (uint32_t i = 0; i < 4; i++) {
+                    const uint32_t at = FLAG_HANDS + 4 * (uint32_t)stand_in + i;
+                    rom_kept.push_back({ at, mp1_rom[at] });
+                    mp1_rom[at] = FLAG_HANDS_BYTES[4 * source + i];
+                }
+                fprintf(stderr, "[combined] MP1's character %d holds Shy Guy Says' flags as %s\n", stand_in, g.name);
             }
         }
 
@@ -4556,6 +4620,10 @@ namespace {
                 put_entry(rdram, r->dir, r->file, r->entry);
             }
             riders.clear();
+            for (auto k = rom_kept.rbegin(); k != rom_kept.rend(); ++k) {
+                mp1_rom[k->first] = k->second;
+            }
+            rom_kept.clear();
             for (auto f = faces.rbegin(); f != faces.rend(); ++f) {
                 MEM_W(0, f->at) = (int32_t)f->entry;
             }
@@ -5677,6 +5745,76 @@ namespace {
         }
     }
 
+    // Rows of tables by character in a minigame's overlay data (each its ROM offset and row size): a stand-in's row
+    // made its guest's source's (Luigi's for Waluigi, Peach's for Daisy) by `write`, for the minigame's `what`.
+    struct Rows { uint32_t at, size; };
+    template <typename Write> void source_rows(Write write, std::initializer_list<Rows> tables, const char* what) {
+        constexpr int DIRS[mp2::CHARACTERS] = { 2, 3, 7, 4, 5, 6 }; // each character's dir: Mario's to DK's
+        // The ROM's own, as one stand-in's row may be another's source.
+        std::vector<std::vector<uint8_t>> own;
+        for (const Rows& t : tables) {
+            own.emplace_back(mp2_rom + t.at, mp2_rom + t.at + mp2::CHARACTERS * t.size);
+        }
+        for (int c = 0; c < mp2::CHARACTERS; c++) {
+            for (const guest_dirs::Guest& g : guest_dirs::guests) {
+                const int source = (int)(std::find(std::begin(DIRS), std::end(DIRS), g.source_dir) - DIRS);
+                if (g.mp3_character != stand_in[c] || g.dirs[c] == 0 || source == c || source >= mp2::CHARACTERS) {
+                    continue;
+                }
+                size_t k = 0;
+                for (const Rows& t : tables) {
+                    for (uint32_t i = 0; i < t.size; i++) {
+                        write(t.at + t.size * c + i, own[k][t.size * source + i]);
+                    }
+                    k++;
+                }
+                fprintf(stderr, "[combined] %s: MP2's character %d's are %s's source's\n", what, c, g.name);
+            }
+        }
+    }
+
+    // Shy Guy Says (minigame 0x36, its overlay at ROM 0x246110, 0x80102800) puts flags in its players' hands: for each
+    // player it finds the two hand meshes in the character's model by the names in a table in its data (ROM
+    // SHY_GUY_HANDS, 0x80109DC8: two of 32 bytes a character, Mario's to DK's, Luigi's "c001_000-migi-te2_2" and
+    // "-te2_3"), and draws each from a model of dir 0x41 (four by character, their numbers in SHY_GUY_FLAGS,
+    // 0x80109F48: 16 bytes a character), a gloved hand holding a flag, in that mesh's place. A stand-in kept its
+    // character's names, which a guest's model has none of (Waluigi's hands are MP3's "c001_000-migi-te2_2", Daisy's
+    // "C002_000b-bmerge14", as MP2's Luigi's and Peach's), so nothing was found and they held no flags (issue #223).
+    // While it plays, the stand-in's names and flag models are their source's: Luigi's for Waluigi, Peach's for Daisy.
+    constexpr int SHY_GUY_SAYS = 0x36; // MP2's minigame
+    constexpr uint32_t SHY_GUY_HANDS = 0x24D6D8, SHY_GUY_FLAGS = 0x24D858;
+    // Mecha-Marathon (minigame 0x29, its overlay at ROM 0x1F1540, 0x80102800) gives each player the motions of a row
+    // of its data (ROM MECHA_MARATHON_MOTIONS, 0x80108068: eight words a character, Mario's to DK's), each a file of
+    // the character's dir but the second, the winding up of the Mecha Fly Guy: a file of its dir 0x35 (0x22 + the
+    // character), a model with a motion (MTN1) made for that character's skeleton. A stand-in played its character's:
+    // Daisy in Mario's slot wound up with Mario's 13 joints on her 16 and was drawn bent at the waist into her dress,
+    // Waluigi with Mario's arms in the Fly Guy (#223). The row's seventh, 0x55 for Peach and Yoshi and 0x56 for the
+    // rest, is another the stand-in's too. While it plays, the stand-in's row is the source's.
+    constexpr int MECHA_MARATHON = 0x29;
+    constexpr uint32_t MECHA_MARATHON_MOTIONS = 0x1F6DA8;
+
+    template <typename Write> void shy_guy_says_hands(Write write) {
+        constexpr char LUIGI[] = "c001_000-migi-te2_2";
+        if (SHY_GUY_FLAGS + mp2::CHARACTERS * 0x10 > mp2_rom_size
+            || memcmp(&mp2_rom[SHY_GUY_HANDS + 0x40], LUIGI, sizeof(LUIGI)) != 0) {
+            fprintf(stderr, "[combined] Shy Guy Says' hands are not at ROM 0x%X: left as they are\n", SHY_GUY_HANDS);
+            return;
+        }
+        source_rows(write, { { SHY_GUY_HANDS, 0x40 }, { SHY_GUY_FLAGS, 0x10 } }, "Shy Guy Says (hands, flags)");
+    }
+
+    template <typename Write> void mecha_marathon_motions(Write write) {
+        constexpr uint8_t LUIGI[0x20] = { 0, 0, 0, 0, 0, 0, 0, 0x23, 0, 0, 0, 2, 0, 0, 0, 0x0F, 0, 0, 0, 0x4E, 0, 0, 0,
+            0x4F, 0, 0, 0, 0x56, 0, 0, 0, 1 };
+        if (MECHA_MARATHON_MOTIONS + mp2::CHARACTERS * 0x20 > mp2_rom_size
+            || memcmp(&mp2_rom[MECHA_MARATHON_MOTIONS + 0x20], LUIGI, sizeof(LUIGI)) != 0) {
+            fprintf(stderr, "[combined] Mecha-Marathon's motions are not at ROM 0x%X: left as they are\n",
+                MECHA_MARATHON_MOTIONS);
+            return;
+        }
+        source_rows(write, { { MECHA_MARATHON_MOTIONS, 0x20 } }, "Mecha-Marathon (motions)");
+    }
+
     // The ROM's bytes stand_in_rom changed, each with its own, to be put back; and MP2's RDRAM's (its main data's).
     std::vector<std::pair<uint32_t, uint8_t>> rom_kept;
     std::vector<std::pair<gpr, uint8_t>> ram_kept;
@@ -5753,6 +5891,12 @@ namespace {
         }
         if (theirs && minigame.kind == Kind::OneVsThree && minigame.id == BOWL_OVER) {
             bowl_over_heads(rdram, write);
+        }
+        if (theirs && minigame.kind == Kind::FourPlayer && minigame.id == SHY_GUY_SAYS) {
+            shy_guy_says_hands(write);
+        }
+        if (theirs && minigame.kind == Kind::FourPlayer && minigame.id == MECHA_MARATHON) {
+            mecha_marathon_motions(write);
         }
         // DataRead's kept file table (of dir 0, or of one guest_files changed), the ROM's as it is now: the whole of
         // the kept dir's, when it has as many files as the table. Not when none is kept yet: DataInit leaves the file
@@ -6628,6 +6772,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
                 minigame.kind == Kind::Scene || minigame.kind == Kind::Ending);
             if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::BOBSLED) {
                 mp1_guest_dirs::dress_bobsled(rdram, characters[i], p.character);
+            }
+            if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::SHY_GUY_SAYS) {
+                mp1_guest_dirs::dress_flags(rdram, characters[i], p.character);
             }
             mp1_names::dress(rdram, characters[i], p.character);
             mp1_voices::dress(characters[i], p.character);
