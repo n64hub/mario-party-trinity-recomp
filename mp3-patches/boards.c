@@ -4780,6 +4780,62 @@ static void wl_happening(void) {
 // 8010FB50's 801126BC): with the Star at place 3 an easy one one time in 10, another never; else one time in 5, or 1 in
 // 20. MP2's table would have it pay more often with another player near the Star, but its test for that (its 0xE) never
 // passes, so those rows are left out.
+// The Hootenanny's guests walking up, MP2's (8010FF80 to 80110184), where MP3's stripes cut to them on the space: the
+// others set down at space 76, up the road from the bar, each at its own corner of it (MP2's 8011271C, 7 off on x and
+// z), and walked over 60 frames to the same corner of the payer's space, the payer to its first corner over 10.
+#define WL_HOOTENANNY_FROM 76
+static const f32 wl_hootenanny_off[4][2] = { { -7.0f, 7.0f }, { -7.0f, -7.0f }, { 7.0f, -7.0f }, { 7.0f, 7.0f } };
+
+static void wl_hootenanny_gather(s32 cur) {
+    Vec from[4];
+    Vec to[4];
+    s32 frames[4];
+    Vec* here = wl_space(MBMasuLinkMasuIdGet(GwPlayer[cur].clink, GwPlayer[cur].cidx));
+    Vec* there = wl_space(WL_HOOTENANNY_FROM);
+    s32 corner = 1;
+    s32 p;
+    s32 k;
+
+    for (p = 0; p < 4; p++) {
+        Object* o = GwPlayer[p].player_obj;
+        s32 c = p == cur ? 0 : corner++;
+
+        if (p == cur) {
+            HuVecCopy3F(&from[p], &o->coords);
+        } else {
+            HuVecCopy3F(&from[p], there);
+            from[p].x += wl_hootenanny_off[c][0];
+            from[p].z += wl_hootenanny_off[c][1];
+            HuVecCopy3F(&o->coords, &from[p]);
+        }
+        HuVecCopy3F(&to[p], here);
+        to[p].x += wl_hootenanny_off[c][0];
+        to[p].z += wl_hootenanny_off[c][1];
+        frames[p] = p == cur ? 10 : 60;
+        MBVecDirGet(&from[p], &to[p], &o->rot);
+        MBPlayerMotionSet(p, 1, 2);
+    }
+    for (k = 1; k <= 60; k++) {
+        for (p = 0; p < 4; p++) {
+            Object* o = GwPlayer[p].player_obj;
+            f32 t;
+
+            if (k > frames[p]) {
+                continue;
+            }
+            t = (f32)k / frames[p];
+            o->coords.x = from[p].x + (to[p].x - from[p].x) * t;
+            o->coords.y = from[p].y + (to[p].y - from[p].y) * t;
+            o->coords.z = from[p].z + (to[p].z - from[p].z) * t;
+            if (k == frames[p]) {
+                MBPlayerMotionSet(p, 0, 2);
+            }
+        }
+        HuPrcVSleep();
+    }
+    HuPrcSleep(10);
+}
+
 static void WlHootenanny(void) {
     s32 cur = GwSystem.current_player_index;
     GW_PLAYER* me = &GwPlayer[cur];
@@ -4804,31 +4860,28 @@ static void WlHootenanny(void) {
         MBCoinTakeCreate(cur, -20);
         HuPrcSleep(30);
         wl_say(WL_HOOTENANNY_SPEAKER, 0xF2);
-        wl_fade_out();
-        // Everyone on the space, laid out as MP3 lays out players who share one.
+        wl_hootenanny_gather(cur);
+        combined_board_trace(19, cur, me->clink, me->cidx);
+        wl_say(WL_HOOTENANNY_SPEAKER, 0xF3);
+        // MP2's (its 8011025C on): everyone cheers; its circle closes (801102C0), everyone is put on the space, laid
+        // out as MP3 lays out players who share one, and it opens (801103CC) on the one who paid, glum.
+        for (p = 0; p < 4; p++) {
+            MBPlayerMotionSet(p, 5, 2);
+            guest_voice(0x103, p);
+        }
+        HuPrcSleep(60);
+        wl_wipe_out(MP2_WIPE_CIRCLE);
         for (p = 0; p < 4; p++) {
             if (p != cur) {
                 MBMoveMasuSet(p, me->clink, me->cidx);
             }
         }
         for (p = 0; p < 4; p++) {
-            if (p != cur) {
-                MBPlayerPosFixSet(p, 0);
-            }
-        }
-        wl_fade_in();
-        combined_board_trace(19, cur, me->clink, me->cidx);
-        wl_say(WL_HOOTENANNY_SPEAKER, 0xF3);
-        // MP2's (its 8011025C on): everyone cheers, then the one who paid is left glum.
-        for (p = 0; p < 4; p++) {
-            MBPlayerMotionSet(p, 5, 2);
-            guest_voice(0x103, p);
-        }
-        HuPrcSleep(60);
-        for (p = 0; p < 4; p++) {
+            MBPlayerPosFixSet(p, 0);
             MBPlayerMotionSet(p, p == cur ? 4 : -1, 2);
         }
         HuPrcSleep(15);
+        wl_wipe_in(MP2_WIPE_CIRCLE);
         guest_voice(0xFC, cur);
         HuPrcSleep(60);
         MBPlayerMotionSet(cur, -1, 2);
@@ -8876,6 +8929,7 @@ static void SlLaser(void) {
     s32 passes = SL_PASSES + 1;
 
     combined_board_trace(51, MBMasuCurGet(), 5 - passes, GwSystem.current_player_index);
+    func_800DBEC0_shared_board(GwSystem.current_player_index); // the steps left hidden, as MP2 shows none here
     sl_look(SL_HUB);
     guest_sound(0x3BF);
     HuPrcSleep(30);
@@ -8890,6 +8944,7 @@ static void SlLaser(void) {
         HuPrcSleep(10);
     }
     wl_pan_back(wl_space(SL_HUB), WL_PAN);
+    func_800DB884_shared_board(GwSystem.current_player_index);
 }
 
 // A computer's answer at a Patrol desk, MP2's (its 8010F680, by the desk: 80111964 at space 7, 801119A0 at 3). With
@@ -8920,6 +8975,7 @@ static void SlPatrol(void) {
         return;
     }
     combined_board_trace(53, space, SL_TRAP(t), GwPlayer[cur].coin);
+    func_800DBEC0_shared_board(cur); // the steps left hidden, as MP2 shows none at the desk
     sl_look(sl_patrol_desk[t]);
     if (SL_TRAP(t)) {
         pl_say(-1, 0x42A, 0);
@@ -8944,6 +9000,7 @@ static void SlPatrol(void) {
     }
     combined_board_trace(53, space, SL_TRAP(t), ret);
     wl_pan_back(wl_space(sl_patrol_desk[t]), WL_PAN);
+    func_800DB884_shared_board(cur);
 }
 
 // The police car down road t (MP2's 8011012C): from the road's start to its end, each player standing on the road
@@ -11592,6 +11649,7 @@ static const s16 bl_route_end[] = { 137, 138, 139, 141, 142, 143 };
 // The lead float's followers, two line-ups (MP2's 801139CC, 801139D4), and each one's place behind the one before.
 static const u8 bl_lineup[2][6] = { { 0x91, 0x92, 0x93, 0x94, 0x95, 0x96 }, { 0x97, 0x98, 0x98, 0x98, 0x9A, 0x9B } };
 #define BL_GAP 15.0f
+#define BL_PEEL 30 // the frames the riders take to step off the lead float to the drop space
 // Where the riders are set down, each by their place among them (MP2's 80113A24).
 static const f32 bl_drop_off[4][2] = { { 0.0f, 0.0f }, { 5.0f, 5.0f }, { -5.0f, -5.0f }, { 10.0f, 10.0f } };
 
@@ -12322,7 +12380,7 @@ static void bl_wipe(s32 out, s32 frames) {
 }
 
 // The parade's opening, MP2's (8011056C to 80110870): the camera on space 0x73 as Bowser's face opens, its fanfare
-// (0x40F), the players' panels hidden till the parade is over (MP3's MBStatusHideAll; MP2 plays the parade with none),
+// (0x40F), the players' panels hidden till its charge (MP3's MBStatusHideAll; MP2 plays the parade with none),
 // and its title before Baby Bowser's word: MP2's 8010F56C, its picture (0xA0220) at the screen's middle, and five
 // fireworks 5 frames apart (8010F400), each its model (0x9C to 0x9E) over the castle with its bang (0x409) for 30 frames,
 // the title gone 20 frames after the last.
@@ -12388,6 +12446,13 @@ static void bl_parade(void) {
     s32 passed = 0;
     f32 d = 0.0f;
     f32 total = 0.0f;
+    Vec peel_from[4];
+    Vec peel_to[4];
+    Vec view;
+    s32 peel = 0;
+    s32 link0;
+    s32 idx0;
+    s16 drop = space_place(BL_DROP, &link0, &idx0) ? BL_DROP : 0;
     s32 i;
     s32 p;
     s32 n;
@@ -12479,6 +12544,11 @@ static void bl_parade(void) {
                 }
             }
         }
+        // The riders ride the lead float to the route's end, then step off it to their places by the drop space as the
+        // floats go on, in MP2's view (its clip has no wipe there: the camera stays on them).
+        if (d > total) {
+            peel++;
+        }
         for (i = 0; i < n; i++) {
             Object* me = GwPlayer[riders[i]].player_obj;
 
@@ -12486,11 +12556,31 @@ static void bl_parade(void) {
                 me->coords.x = model[0]->coords.x + bl_drop_off[i][0];
                 me->coords.y = model[0]->coords.y + 10.0f;
                 me->coords.z = model[0]->coords.z + bl_drop_off[i][1];
+            } else if (peel == 1) {
+                HuVecCopy3F(&peel_from[i], &me->coords);
+                peel_to[i].x = wl_space(drop)->x + bl_drop_off[i][0];
+                peel_to[i].y = wl_space(drop)->y;
+                peel_to[i].z = wl_space(drop)->z + bl_drop_off[i][1];
+                MBVecDirGet(&peel_from[i], &peel_to[i], &me->rot);
+                MBPlayerMotionSet(riders[i], 1, 2);
+            }
+            if (peel >= 1 && peel <= BL_PEEL) {
+                f32 t = (f32)peel / BL_PEEL;
+
+                me->coords.x = peel_from[i].x + (peel_to[i].x - peel_from[i].x) * t;
+                me->coords.y = peel_from[i].y + (peel_to[i].y - peel_from[i].y) * t;
+                me->coords.z = peel_from[i].z + (peel_to[i].z - peel_from[i].z) * t;
+                if (peel == BL_PEEL) {
+                    MBPlayerMotionSet(riders[i], 0, 2);
+                }
             }
         }
         HuPrcVSleep();
     }
-    bl_wipe(1, 16);
+    // The camera held where the lead went in (its float is gone), and glided to the drop space.
+    HuVecCopy3F(&view, model[0] != NULL ? &model[0]->coords : wl_space(bl_route[bl_route_count - 1]));
+    MBCameraFocusModeSet(2);
+    MBCameraFocusStaticPosSet(&view);
     for (i = 0; i < 7; i++) {
         if (model[i] != NULL) {
             MBModelKill(model[i]);
@@ -12504,7 +12594,6 @@ static void bl_parade(void) {
     for (i = 0; i < n; i++) {
         s32 link;
         s32 idx;
-        s16 drop = space_place(BL_DROP, &link, &idx) ? BL_DROP : 0;
 
         p = riders[i];
         if (space_place(drop, &link, &idx)) {
@@ -12514,11 +12603,9 @@ static void bl_parade(void) {
         GwPlayer[p].player_obj->coords.x = wl_space(drop)->x + bl_drop_off[i][0];
         GwPlayer[p].player_obj->coords.z = wl_space(drop)->z + bl_drop_off[i][1];
     }
-    MBCameraFocusModeSet(4);
-    MBCameraFocusVecSet(wl_space(BL_DROP));
-    MBCameraPos3DSet(wl_space(BL_DROP));
-    HuPrcSleep(5);
-    bl_wipe(0, 16);
+    wl_pan(&view, wl_space(drop), WL_PAN);
+    // MP2's panels come back for the charge (its clip: the coins taken over them).
+    MBStatusShowAll();
     for (i = 0; i < n; i++) {
         p = riders[i];
         if (owe[p] > GwPlayer[p].coin) {
