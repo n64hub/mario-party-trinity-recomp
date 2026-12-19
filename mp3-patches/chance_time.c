@@ -180,8 +180,10 @@ static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
         wbc_scene_over(scene & 0xFF, played);
     }
     // MP1's board starts its song over after a scene that played one of its own, as it comes back: MP3's, held where
-    // it was under that song (src/combined.cpp's mp3_music), does too, rather than go on from there.
-    if ((scene & 0x100) && (played & MP1_SCENE_SONG)) {
+    // it was under that song (src/combined.cpp's mp3_music), does too, rather than go on from there. So does MP2's
+    // after its Chance Time and Bowser space, which always play their own (its board overlay, loaded again, starts
+    // the song): MP3's, stopped where it was while MP2 played, starts over too.
+    if (played && (!(scene & 0x100) || (played & MP1_SCENE_SONG))) {
         func_8004A950_main();
         combined_board_trace(99, D_800CE198_main, HuAudSeqPlay(D_800CE198_main), 3);
     }
