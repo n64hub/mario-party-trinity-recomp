@@ -9816,12 +9816,10 @@ static void MlUfo(void) {
             s32 frames = (s32)(HuVecDistance(land, &ml_ufo->coords) / 2.0f) + 1;
 
             MBStatusHideAll();
-            guest_banks_hold(1); // and stops the banks for it
             MBCameraFocusModeSet(4);
             MBCameraFocusVecSet(&ml_ufo->coords);
             MBCameraPos3DSet(&ml_ufo->coords);
             sl_walk(ml_ufo, land, frames);
-            guest_banks_hold(0);
             MBStatusShowAll();
             combined_board_trace(60, to, frames, fail);
             // There, the camera on the pad, where the beam sets the player down.
@@ -13776,8 +13774,8 @@ static void mp1_figures(GuestBoard* g) {
 // has the banks MP2's had (D_8010345C and on), but nothing in MP3 sets one; lib/mario-party-3-recomp reads a bank's
 // tile from its bytes. Each animated board's pack, and the picture it is for: Horror Land's is its night's alone, its
 // day has none, as in MP2; Mystery Land has none. MP2 stops them for some of its events (its 80053F7C, back with its
-// 80053F54): guest_banks_hold, for Space Land's beam, Mystery Land's UFO flight and Bowser Land's parade title. Its
-// map views stop them too, as MP3's does here: the map view draws another picture, which has no banks. Its hidden
+// 80053F54): guest_banks_hold, for Space Land's beam and Bowser Land's parade title (and Mystery Land's UFO
+// flight, which has none to stop). Its map views stop them too, as MP3's does here: the map view draws another picture, which has no banks. Its hidden
 // blocks and its shaking screen stop them as well; a hidden block here is MP3's own, and the shake is not done.
 #define MP2_BANKS 0x16EC470 // MP2's packs of banks in its ROM: their count, then each one's offset from here
 #define GUEST_BANKS_MAX 4
