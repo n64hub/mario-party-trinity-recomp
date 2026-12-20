@@ -9177,21 +9177,20 @@ static s32 sl_hub_cpu(void) {
     return 3;
 }
 
-// The hub's four-way fork (passed, MP2's 8010E828): MP3's arrows, any number of ways (Chilly Waters' MB1Ev_Branch4's
-// window), one toward each way. A computer's way is MP2's (sl_hub_cpu).
+// The current player's choice of n ways (arrows: the space each leads to, then -1) with MP3's arrows, any number of
+// ways (Chilly Waters' MB1Ev_Branch4's window), one toward each way; a computer takes best. Returns the way's index.
 void MB1_BranchHelpStart(void);
 
-static void SlFork4(void) {
+static s32 guest_choose_arrows(s16* arrows, s32 n, s32 best) {
     s32 cur = GwSystem.current_player_index;
     UnkEA790Struct* win;
-    s32 best = MBPlayerComCheck(-1) != 0 ? sl_hub_cpu() : -1;
     s32 sel;
     s32 i;
 
     MBPlayerMotionSet(-1, -1, 2);
     HuPrcVSleep();
     MB1_BranchHelpStart();
-    win = func_800D76A0_shared_board(cur, sl_hub_arrows);
+    win = func_800D76A0_shared_board(cur, arrows);
     func_800D742C_shared_board(win, cur, 0);
     if (MBPlayerComCheck(-1) != 0) {
         for (i = 0; i < best; i++) {
@@ -9202,7 +9201,15 @@ static void SlFork4(void) {
     sel = func_800D7518_shared_board(win);
     func_800D6CA0_shared_board(win);
     MB1_BranchHelpEnd();
-    sel = sel < 0 || sel > 3 ? 0 : sel;
+    return sel < 0 || sel >= n ? 0 : sel;
+}
+
+// The hub's four-way fork (passed, MP2's 8010E828), MP3's arrows (guest_choose_arrows). A computer's way is MP2's
+// (sl_hub_cpu).
+static void SlFork4(void) {
+    s32 best = MBPlayerComCheck(-1) != 0 ? sl_hub_cpu() : -1;
+    s32 sel = guest_choose_arrows(sl_hub_arrows, 4, best);
+
     combined_board_trace(56, MBMasuCurGet(), sel, best);
     MBMoveNextMasuSet(-1, sl_hub_paths[sel], 0);
 }
@@ -13241,8 +13248,10 @@ RECOMP_PATCH void MB1_SaveInit(void) {
 //    Flower Lottery's way, back round to its fork), nor back out of one the player is not on (a shut door's way,
 //    from the space it comes to). A board's own send (a warp, a cannon, a pipe) is no step: the walk turns forward
 //    at the first space it sends a player to, as at a start;
-//  - two of them, the player's choice, as at a fork (guest_choose_way): asked on going on, so where a walk ends on one
-//    the first is kept;
+//  - two or more of them, the player's choice, asked on going on, so where a walk ends on one the first is kept: two as
+//    at a fork (guest_choose_way), more (up to a board's own fork's four: Space Land's hub, three) with MP3's arrows
+//    as that fork asks going forward (guest_choose_arrows), a computer taking the way nearest the Star as at a fork,
+//    by the same chance (guest_reverse_cpu);
 //  - none (a start), on along the way forward, as MP3's start does, the walk turning back past it.
 // Where the walk ends, its back is set to the space's way forward, which MP3's end of a reversed walk swaps into the
 // next turn's way on (else, ended just past a start it turned at, the next turn walked back to it).
@@ -13259,7 +13268,8 @@ typedef struct {
 #define ON_WAYS (FORK_WAYS + 2)
 #define MAX_PATHS 64
 static s32 rev_first;            // a reversed walk's first step is next (MBMasuEventCall's 9, just before the walk)
-static GuestPlace rev_choice[2]; // the two ways asked at a fork walked backward (GuestReverseFork)
+static GuestPlace rev_choice[FORK_WAYS]; // the ways asked at a fork walked backward (GuestReverseFork)
+static s32 rev_choices;                  // how many
 
 static s32 place_valid(s32 link, s32 idx) {
     return link >= 0 && link < D_80105212_shared_board && idx >= 0 && idx < D_80105218_shared_board[link].chainIndicies;
@@ -13589,8 +13599,49 @@ static s32 guest_ways_back(s32 link, s32 idx, s16 back, GuestPlace* out) {
     return n;
 }
 
+// A computer's way of more than two walked backward: the one nearest the Star (on Eternal Star, the nearest of its Stars
+// not won yet), by GuestForkRightIsShorter's measure, at its difficulty's chance in CHANCES, else one of the others.
+static s32 guest_reverse_cpu(void) {
+    s16 star = mb1ev_StarMasu[GwSystem.star_spawn_indices[GwSystem.current_star_spawn]];
+    s32 diff = GwPlayer[GwSystem.current_player_index].cpu_difficulty;
+    s32 chance = (CHANCES >> (7 * (diff < 3 ? diff : 3))) & 0x7F;
+    s32 best = 0;
+    s32 best_d = 0;
+    s32 d;
+    s32 i;
+
+    for (i = 0; i < rev_choices; i++) {
+        s16 at = MBMasuLinkMasuIdGet(rev_choice[i].link, rev_choice[i].idx);
+
+        d = guest_read == ETERNAL_STAR ? es_star_distance(at) : distance(at, star);
+        if (i == 0 || d < best_d) {
+            best = i;
+            best_d = d;
+        }
+    }
+    if (rand8() * 100 >> 8 >= chance) {
+        best = (best + 1 + rand8() % (rev_choices - 1)) % rev_choices;
+    }
+    return best;
+}
+
 static void GuestReverseFork(void) {
-    guest_choose_way(rev_choice[0].link, rev_choice[0].idx, rev_choice[1].link, rev_choice[1].idx, 1);
+    s16 arrows[FORK_WAYS + 1];
+    s32 best;
+    s32 sel;
+    s32 i;
+
+    if (rev_choices == 2) {
+        guest_choose_way(rev_choice[0].link, rev_choice[0].idx, rev_choice[1].link, rev_choice[1].idx, 1);
+    } else {
+        for (i = 0; i < rev_choices; i++) {
+            arrows[i] = MBMasuLinkMasuIdGet(rev_choice[i].link, rev_choice[i].idx);
+        }
+        arrows[i] = -1;
+        best = MBPlayerComCheck(-1) != 0 ? guest_reverse_cpu() : -1;
+        sel = guest_choose_arrows(arrows, rev_choices, best);
+        MBMoveNextMasuSet(-1, rev_choice[sel].link, rev_choice[sel].idx);
+    }
     omDelPrcObj(NULL);
 }
 
@@ -13633,8 +13684,10 @@ void guest_reverse_walk(s16 space, s16 activation) {
     back = place_valid(p->blink, p->bidx) ? MBMasuLinkMasuIdGet(p->blink, p->bidx) : -1;
     n = guest_ways_back(p->clink, p->cidx, back, ways);
     if (n >= 2 && activation == 8) {
-        rev_choice[0] = ways[0];
-        rev_choice[1] = ways[1];
+        rev_choices = n < FORK_WAYS ? n : FORK_WAYS;
+        for (i = 0; i < rev_choices; i++) {
+            rev_choice[i] = ways[i];
+        }
         proc = HuPrcCurrentGet();
         HuPrcChildLink(proc, omAddPrcObj(GuestReverseFork, 0x4800, 0, 0));
         HuPrcChildWait();
