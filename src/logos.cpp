@@ -27,6 +27,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <fstream>
 #include <functional>
 #include <memory>
@@ -530,6 +531,74 @@ namespace {
         return std::hypot(std::max(qx, 0.0f), std::max(qy, 0.0f)) + std::min(std::max(qx, qy), 0.0f) - r;
     }
 
+    // MP3's logo without its 3, the MARIO PARTY lettering and its TM whole. The letters' white outlines touch the 3's,
+    // so no column parts them (a cut at one left a sliver of the 3's outline by the Y's foot): the 3's body, its
+    // coloured and dark pixels, is the piece of those found from the logo's right edge, which white alone parts from
+    // the Y's and the TM's, and each pixel left (the white outlines, the soft edge) goes with the body it is nearest.
+    // Empty if the 3's body reaches past the logo's middle, which MP3's US logo's doesn't.
+    Image logo_without_three(const Image& mp3) {
+        const int w = mp3.w, h = mp3.h;
+        auto at = [&](int x, int y) { return &mp3.rgba[((size_t)y * w + x) * 4]; };
+        auto body = [&](int x, int y) {
+            const uint8_t* p = at(x, y);
+            return p[3] >= 16 && !(p[0] > 200 && p[1] > 200 && p[2] > 200);
+        };
+        enum : uint8_t { NONE, LETTERS, THREE };
+        std::vector<uint8_t> owner((size_t)w * h, NONE);
+        std::deque<std::pair<int, int>> todo;
+        for (int x = w - 1; x >= 0 && todo.empty(); x--) { // the 3: the body nearest the right edge, at mid height
+            if (body(x, h / 2)) {
+                owner[(size_t)(h / 2) * w + x] = THREE;
+                todo.push_back({ x, h / 2 });
+            }
+        }
+        const int step[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        int three_x = w;
+        while (!todo.empty()) {
+            const auto [x, y] = todo.front();
+            todo.pop_front();
+            three_x = std::min(three_x, x);
+            for (const auto& d : step) {
+                const int nx = x + d[0], ny = y + d[1];
+                if (nx >= 0 && nx < w && ny >= 0 && ny < h && owner[(size_t)ny * w + nx] == NONE && body(nx, ny)) {
+                    owner[(size_t)ny * w + nx] = THREE;
+                    todo.push_back({ nx, ny });
+                }
+            }
+        }
+        if (three_x < w / 2) {
+            return {};
+        }
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if (owner[(size_t)y * w + x] == NONE && body(x, y)) {
+                    owner[(size_t)y * w + x] = LETTERS;
+                }
+                if (owner[(size_t)y * w + x] != NONE) {
+                    todo.push_back({ x, y });
+                }
+            }
+        }
+        while (!todo.empty()) { // every bodies' pixels at once, out over the rest: each goes with the nearest
+            const auto [x, y] = todo.front();
+            todo.pop_front();
+            for (const auto& d : step) {
+                const int nx = x + d[0], ny = y + d[1];
+                if (nx >= 0 && nx < w && ny >= 0 && ny < h && owner[(size_t)ny * w + nx] == NONE && at(nx, ny)[3] > 0) {
+                    owner[(size_t)ny * w + nx] = owner[(size_t)y * w + x];
+                    todo.push_back({ nx, ny });
+                }
+            }
+        }
+        Image out = mp3;
+        for (size_t i = 0; i < owner.size(); i++) {
+            if (owner[i] != LETTERS) {
+                std::memset(&out.rgba[i * 4], 0, 4);
+            }
+        }
+        return out;
+    }
+
     // The combined game's title logo, made from MP3's: its MARIO PARTY lettering without the 3, a 1 2 3 in red, green
     // and blue (the three games, in their order) at its right, tilted, and a red ribbon with TRINITY under it, all on
     // a soft shadow. In MP3's logo's pixels, which the title draws as it drew MP3's.
@@ -540,10 +609,16 @@ namespace {
         const int keep = (int)std::lround(mp3.w * 0.83); // MARIO PARTY and its TM: the 3 is to their right
         const int W = mp3.w + 96, H = mp3.h + 36, ox = 4, oy = 4;
         Image out{ W, H, std::vector<uint8_t>((size_t)W * H * 4) };
-        for (int y = 0; y < mp3.h; y++) {
-            for (int x = 0; x < keep; x++) {
-                std::memcpy(&out.rgba[((size_t)(y + oy) * W + x + ox) * 4], &mp3.rgba[((size_t)y * mp3.w + x) * 4], 4);
+        Image lettering = logo_without_three(mp3);
+        if (lettering.empty()) { // not the logo looked for: its columns left of the 3, as near as they can be told
+            fprintf(stderr, "[combined] title logo: MP3's 3 not parted from its lettering, cut at a column\n");
+            lettering = mp3;
+            for (int y = 0; y < mp3.h; y++) {
+                std::memset(&lettering.rgba[((size_t)y * mp3.w + keep) * 4], 0, (size_t)(mp3.w - keep) * 4);
             }
+        }
+        for (int y = 0; y < mp3.h; y++) {
+            std::memcpy(&out.rgba[((size_t)(y + oy) * W + ox) * 4], &lettering.rgba[(size_t)y * mp3.w * 4], (size_t)mp3.w * 4);
         }
         // 1 2 3, tilted 8 degrees up to the right, over the lettering's end.
         const float dh = 40, dgap = 7, turn = -10 * 3.14159265f / 180;
@@ -568,9 +643,30 @@ namespace {
         for (int i = 0; i < 3; i++) {
             paint_strokes(out, digits[i], dr, digit[i]);
         }
-        // The ribbon: a red band with a gold edge, its tails' notched ends behind it, and TRINITY in gold on it.
+        // The ribbon: a red band with a gold edge, its tails' notched ends behind it, and TRINITY in gold on it,
+        // centred under the lettering and the digits together (the logo the title centres), its top 2 below the
+        // lettering's lowest pixel over its width.
         const float rh = 17, rgap = 4, rw = text_width("TRINITY", rh, rgap);
-        const float rcx = ox + keep / 2.0f + 18, rcy = oy + mp3.h + 7, hw = rw / 2 + 14, hh = rh / 2 + 7;
+        const float hw = rw / 2 + 14, hh = rh / 2 + 7;
+        int left = W, right = -1;
+        for (int y = 0; y < H; y++) {
+            for (int x = 0; x < W; x++) {
+                if (out.rgba[((size_t)y * W + x) * 4 + 3] >= 16) {
+                    left = std::min(left, x);
+                    right = std::max(right, x);
+                }
+            }
+        }
+        const float rcx = (left + right + 1) / 2.0f, reach = hw + 4 + 12; // the tails' far ends
+        int bottom = oy;
+        for (int y = 0; y < H; y++) {
+            for (int x = std::max(0, (int)(rcx - reach)); x < std::min(W, (int)(rcx + reach) + 1); x++) {
+                if (out.rgba[((size_t)y * W + x) * 4 + 3] >= 16) {
+                    bottom = std::max(bottom, y);
+                }
+            }
+        }
+        const float rcy = bottom + 3 + hh;
         const uint8_t tail[4] = { 130, 12, 24, 255 }, band[4] = { 205, 32, 42, 255 }, gold[4] = { 255, 222, 110, 255 };
         const uint8_t ink[4] = { 255, 240, 130, 255 }, dark[4] = { 90, 20, 0, 255 };
         for (int side = -1; side <= 1; side += 2) {
