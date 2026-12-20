@@ -914,8 +914,9 @@ plays them (Sound effects, above), and Big Boo's voice is the Boo's.
   to MP2's night picture (21) and back, the Whomps change, and MP2's line says so. A ? space turns it at once
   (`hl_happening`), as in MP2.
 - **The time's medallion** (`hl_medal_main`): MP2's picture of the time at the top centre of the screen (160, 36):
-  the sun over a cloud for day's first round, the sun for its second, the moon for each round of night, as MP2 draws
-  it (its 8005F954 from 8005FE10, the picture by byte 12). It changes as the time does and hides with the players' panels.
+  the sun for day's first round, the sun over a cloud for its second, the moon for night's first, the moon over a cloud
+  for its second, as MP2 draws it (its 8005F954 from 8005FE10, the picture by byte 12). It changes as the time does and
+  hides with the players' panels.
 - **The Whomps** (`HlWhomp`): three, at the forks at spaces 4, 16 and 9, each blocking one of its two ways (a bit
   each in byte 13). By day, a player who picks the blocked way can pay 5 coins for the Whomp to step to the other;
   one who declines, or can't pay, goes the open way. At night magic holds them where they stand, and the blocked way
