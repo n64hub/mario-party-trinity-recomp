@@ -1876,6 +1876,19 @@ extern "C" void combined_board_trace(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
+// combined_wipe_fill_start(gfx) and combined_wipe_fill_end(gfx): around MP3's wipe fill, which mp3-patches/boards.c
+// replaces (its MP2 shutter), what MP3's hooks of it do (us.toml's func_8006231C_main): the engine's widescreen fill.
+extern "C" void mp_wipe_fill_start(uint8_t* rdram, gpr gfx);
+extern "C" void mp_wipe_fill_end(uint8_t* rdram, gpr gfx);
+
+extern "C" void combined_wipe_fill_start(uint8_t* rdram, recomp_context* ctx) {
+    mp_wipe_fill_start(rdram, ctx->r4);
+}
+
+extern "C" void combined_wipe_fill_end(uint8_t* rdram, recomp_context* ctx) {
+    mp_wipe_fill_end(rdram, ctx->r4);
+}
+
 // combined_slot_wrong(process, had, slot): one line on stderr, always, that a process's slot number (Process's dtor_idx)
 // was wrong as it ended or set its destructor (mp3-patches/object_slots.c): the number it had and the slot that does
 // hold it, -1 for none.

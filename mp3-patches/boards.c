@@ -12512,10 +12512,20 @@ s32 scene_map_closed_take(void) {
 #define WIPE_FRAMES_ALL (*(f32*)0x800D0A3C)
 #define WIPE_FRAME (*(s32*)0x800D51F4)
 
-static void wipe_start(s32 way, s32 type, s32 frames) {
+// MP2's board closes at a turn's change in its shutter, where MP3's runs its stripes (type 0, which an MP2 board then
+// showed): the board shut from its top and bottom to a line at its middle (the reporter's N64 clip of Pirate Land, #210),
+// held black, and opened from the line again. MP2 squeezes a still of the board into the band left open (its wipe 0xFC,
+// a copy of the frame drawn squeezed) where this leaves the board as it is in the band, which MP3's wipes have no way
+// to do; the bands meet in as many frames as MP2's. It is MP3's fade (WIPE_FADE), the fill below drawn as the two bands
+// while wipe_shutter is set, the band's height the fade's alpha's share of the screen's half.
+static s32 wipe_shutter;
+
+// shutter: whether the wipe is MP2's shutter (wipe_shutter, below).
+static void wipe_start(s32 way, s32 type, s32 frames, s32 shutter) {
     if (WIPE_RUNNING) {
         return;
     }
+    wipe_shutter = shutter;
     WIPE_WAY = way;
     WIPE_RUNNING = 1;
     if ((s16)type != 0xFF) {
@@ -12532,7 +12542,62 @@ static void wipe_start(s32 way, s32 type, s32 frames) {
 #define OVL_MINIGAME_LAST 0x46
 #define WIPE_FADE 0xB
 
+// The wipe's colour (the fill's primitive colour, as the game sets it) and the fill's modes (a display list).
+#define WIPE_RED (*(u8*)0x800CDA74)
+#define WIPE_GREEN (*(u8*)0x800D0598)
+#define WIPE_BLUE (*(u8*)0x800D212E)
+#define WIPE_SETUP ((Gfx*)0x800A26D8)
+#define WIPE_W 320
+#define WIPE_H 240
+
+// The engine's mp_wipe_fill_start and mp_wipe_fill_end (lib/mario-party-engine/src/wipe.cpp, called by src/boards.cpp's
+// combined_wipe_fill_start and _end): the fill reaching the window's sides past 4:3, set before it and put back after.
+// MP3's hooks that call them at the function's start and end go with the function patched (tools/mp3_patches.sh).
+void combined_wipe_fill_start(Gfx** gfx);
+void combined_wipe_fill_end(Gfx** gfx);
+__asm__(".globl combined_wipe_fill_start\n combined_wipe_fill_start = 0x8F000FA0\n"
+        ".globl combined_wipe_fill_end\n combined_wipe_fill_end = 0x8F000FA4\n");
+
+static void gfx_words(Gfx** gfx, u32 w0, u32 w1) {
+    Gfx* g = (*gfx)++;
+
+    g->words.w0 = w0;
+    g->words.w1 = w1;
+}
+
+// A fill rectangle of the screen's whole width, from line top to line bottom (not drawn), in the colour set.
+static void wipe_lines(Gfx** gfx, s32 top, s32 bottom) {
+    gfx_words(gfx, (G_FILLRECT << 24) | ((WIPE_W * 4) << 12) | (bottom * 4), top * 4);
+}
+
+// The wipe's whole-screen rectangle (wipe.c's, for its fades and the screen held closed), in the wipe's colour at
+// alpha: as the game draws it, or while wipe_shutter is set the shutter's two bands, opaque.
+RECOMP_PATCH void func_8006231C_main(Gfx** gfx, u8 alpha) {
+    u32 colour = ((u32)WIPE_RED << 24) | (WIPE_GREEN << 16) | (WIPE_BLUE << 8);
+    s32 band;
+
+    combined_wipe_fill_start(gfx);
+    gSPDisplayList((*gfx)++, WIPE_SETUP);
+    gfx_words(gfx, 0xE200001C, 0x005041C8); // its render mode
+    gfx_words(gfx, 0xFCFFFFFF, 0xFFFDF6FB); // the primitive colour alone
+    if (!wipe_shutter || WIPE_TYPE != WIPE_FADE) {
+        gfx_words(gfx, G_SETPRIMCOLOR << 24, colour | alpha);
+        wipe_lines(gfx, 0, WIPE_H);
+    } else {
+        band = (alpha * (WIPE_H / 2) + 127) / 255;
+        gfx_words(gfx, G_SETPRIMCOLOR << 24, colour | 0xFF);
+        if (band > 0) {
+            wipe_lines(gfx, 0, band);
+            wipe_lines(gfx, WIPE_H - band, WIPE_H);
+        }
+    }
+    combined_wipe_fill_end(gfx);
+}
+
 RECOMP_PATCH s32 WipeCreateOut(s32 type, s32 frames) {
+    s32 shutter;
+
+    combined_board_trace(199, type, frames, (OMOVL << 16) | (u16)D_80105664_shared_board); // TEMP
     // A minigame closes with a fade to black, whatever wipe it asks for (its stripes, mostly: WipeCreateOut(0, 20)), and
     // its results, which open with the type the last wipe left (WipeCreateIn(0xFF, 0x10)), fade in: one look after
     // every minigame, as after a guest's, which fades out itself (src/combined.cpp's mp3_wipe_after_guest).
@@ -12543,14 +12608,20 @@ RECOMP_PATCH s32 WipeCreateOut(s32 type, s32 frames) {
         scene_map_closed = 1;
         guest_wipe(SCENE_MAP_WIPE, 1, SCENE_MAP_FRAMES);
     } else {
-        wipe_start(2, type, frames);
+        // The board left at a turn's change (func_800F93A4_shared_board's WipeCreateOut(0, 0x10), with its turn to
+        // pass on, D_80105664_shared_board's 1).
+        shutter = type == 0 && frames == 0x10 && (D_80105664_shared_board & 1) && guest_mp2_board() &&
+                  !(OMOVL >= OVL_MINIGAME_FIRST && OMOVL <= OVL_MINIGAME_LAST);
+        wipe_start(2, shutter ? WIPE_FADE : type, frames, shutter);
     }
     return 0;
 }
 
 RECOMP_PATCH void WipeCreateIn(s32 type, s32 frames) {
+    combined_board_trace(198, type, frames, (OMOVL << 16) | (u16)D_80105664_shared_board); // TEMP
+    // The board back (MBStart's WipeCreateIn(0xFF, 0x10)) opens as the last wipe closed it: the shutter again.
     if (!scene_map_up) {
-        wipe_start(1, type, frames);
+        wipe_start(1, type, frames, (s16)type == 0xFF && wipe_shutter && guest_mp2_board());
     }
 }
 

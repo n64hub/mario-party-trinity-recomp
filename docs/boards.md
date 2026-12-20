@@ -91,7 +91,9 @@ Bowser space played in MP2 (`src/combined.cpp`, beside Chance Time's 0x8F000F0C)
 `combined_menu_colour(game, form)` and 0x8F000F6C `combined_logo_tab(kind, dst, look, detail)`, the menus' look
 (`src/logos.cpp`, `docs/menus.md`); 0x8F000F90 is `combined_guest_ending(changes, bonus, turns)`, the party's end
 played in the guest game (The party's end, below); 0x8F000F9C is `combined_mp2_last5(changes, turns)`, an MP2
-board's Last 5 Turns played in MP2 (Last 5 Turns, below). 0x8F000F80, 0x8F000F84
+board's Last 5 Turns played in MP2 (Last 5 Turns, below); 0x8F000FA0 and 0x8F000FA4 are
+`combined_wipe_fill_start(gfx)` and `combined_wipe_fill_end(gfx)`, the engine's widescreen fill around MP3's wipe
+fill, which `mp3-patches/boards.c` replaces for MP2's shutter (The turn's change, below). 0x8F000F80, 0x8F000F84
 and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 
 ## What the patch does with it
@@ -551,6 +553,16 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   MP3's map view ends with its own blinds and opens on the board; MP1 goes from its map to the scene in one wipe. So
   while the map is up for a scene (`scene_map`), `WipeCreateOut` draws MP1's there, the opening after it is left out,
   and the scene plays from the closed screen (`scene_map_closed_take`).
+- **The turn's change.** MP2's board closes at a turn's change in its shutter (its wipe 0xFC, `func_80090460`): the
+  board, held still, squeezed from the top and bottom into a band that narrows to the screen's middle, black above and
+  below it, and the next player's turn opening out of that line again. MP3's turn change (`func_800F93A4_shared_board`,
+  `WipeCreateOut(0, 0x10)`, then `MBStart`'s `WipeCreateIn(0xFF, 0x10)`) runs its stripes there, which on an MP2
+  board, and wide, left a black bar at the right while the stripes ran. On an MP2 board that wipe is MP3's fade
+  (`WIPE_FADE`) with `wipe_shutter` set, and MP3's fill (`func_8006231C_main`, patched) draws it as two black bands
+  from the top and bottom, the band's height the fade's share of half the screen, through the engine's widescreen fill
+  (0x8F000FA0, 0x8F000FA4) so they reach the window's sides. The way back opens the same way. The board in the band is
+  left as it is, not squeezed: MP3 has no still of the board to draw squeezed. Every other wipe on the board, the
+  pause, the map and the ? warp's own, keeps its type.
 - **MP1's own scenes.** An MP1 board's ! and Bowser spaces are ? spaces of its own (above), so MP3 sets no scene going
   there: their happening plays MP1's (`guest_mp1_space`), and its Boo places and the Event Block play theirs the same
   way. `combined_mp1_play(overlay, player)` (`mp3-patches/chance_time.c`) closes the board (the wipes, above), and the native
