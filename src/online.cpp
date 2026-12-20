@@ -121,6 +121,11 @@ void combined_online_init() {
     mp_netplay::Hooks& h = mp_netplay::hooks();
     const mp_netplay::Hooks mp3 = h;
     games[0] = taken(mp3);
+    // Here MP3's sound heap is not where its own list says (0x802E0000): mp3-patches/boards.c moves it to 1 MB at
+    // 0x80400000, for the guest boards' banks. Its mix commands there are made on the sound clock, which differs from
+    // PC to PC (a first online run went out of step on them at frame 40, before any switch).
+    games[0].noise.push_back({ { 0x00400000u, 0x00500000u }, -1,
+        "MP3's sound heap, moved to 0x80400000 by mp3-patches/boards.c (AUDIO_HEAP): voices and mix commands" });
     h = {};
     mp2_init_netplay();
     games[1] = taken(h);
