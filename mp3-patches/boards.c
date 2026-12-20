@@ -12708,7 +12708,6 @@ RECOMP_PATCH void func_8006231C_main(Gfx** gfx, u8 alpha) {
 RECOMP_PATCH s32 WipeCreateOut(s32 type, s32 frames) {
     s32 shutter;
 
-    combined_board_trace(199, type, frames, (OMOVL << 16) | (u16)D_80105664_shared_board); // TEMP
     // A minigame closes with a fade to black, whatever wipe it asks for (its stripes, mostly: WipeCreateOut(0, 20)), and
     // its results, which open with the type the last wipe left (WipeCreateIn(0xFF, 0x10)), fade in: one look after
     // every minigame, as after a guest's, which fades out itself (src/combined.cpp's mp3_wipe_after_guest).
@@ -12729,7 +12728,6 @@ RECOMP_PATCH s32 WipeCreateOut(s32 type, s32 frames) {
 }
 
 RECOMP_PATCH void WipeCreateIn(s32 type, s32 frames) {
-    combined_board_trace(198, type, frames, (OMOVL << 16) | (u16)D_80105664_shared_board); // TEMP
     // The board back (MBStart's WipeCreateIn(0xFF, 0x10)) opens as the last wipe closed it: the shutter again.
     if (!scene_map_up) {
         wipe_start(1, type, frames, (s16)type == 0xFF && wipe_shutter && guest_mp2_board());
