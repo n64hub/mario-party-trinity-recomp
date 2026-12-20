@@ -889,9 +889,10 @@ Boo and duel are MP2's as on Western Land. Its two gates (spaces 107 and 110) ta
   their panel turned blue), as MP3 pays a blue space (`ml_warp_pay`).
 - **The Slow Curse** (`MlCurse`): passing a shrine (space 105 or 111), MP2's voice offers to curse a rival for 5 coins.
   The player picks who from the others not cursed already, or looks at the map first; a computer player never casts
-  it, as MP2's never does (`docs/decisions.md`, 50). MP2's curse, a see-through hooded figure, then floats over the
-  cursed player, and at their next turn's start they roll MP3's slow dice (1 to 3), with MP2's line, and it goes. The
-  cursed players are byte 12.
+  it, as MP2's never does (`docs/decisions.md`, 50). MP2's curse, a see-through hooded figure, then fades in over the
+  cursed player, who shudders (MP2's motion 4), and from the curse's message on it circles over their head, as MP2's
+  does (`ml_cloud_mover`: 5 degrees a frame, its circle growing out to 5 from the head). At their next turn's start they roll
+  MP3's slow dice (1 to 3), with MP2's line, and it fades away. The cursed players are byte 12.
 - **The UFO** (`MlUfo`): passing a relic (space 103 or 109), the player can pay 10 coins for a ride. As in MP2
   (0x8010F910), they walk up onto the relic's top (its pad, space 89 or 88) and pay, and the UFO, only its shadow (MP2's
   `ufo_kage`), slides in over them; its beam comes down and they shrink up into it. The players' panels hidden, the
