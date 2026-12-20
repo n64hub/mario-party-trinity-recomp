@@ -36,3 +36,8 @@ apply lib/mario-party-3-recomp config.patch src/game/config.cpp
 for game in lib/mario-party-3-recomp lib/mario-party-2-recomp lib/mario-party-recomp; do
     apply $game/lib/mario-party-engine crash_fail.patch src/crash_report.cpp src/crash_report.h
 done
+# mario-party-engine's mp_netplay::set_extra_save, in MP3's engine (the one netplay the program links, src/online.cpp):
+# the program's own files (the guests' minigame records, the Mini-Game Room's played list) go with the host's save. A
+# stopgap: drop this line and the patch once MP3 pins an engine with mario-party-engine #235 merged.
+apply lib/mario-party-3-recomp/lib/mario-party-engine extra_save.patch src/netplay/netplay.h src/netplay/session.cpp \
+    src/netplay/engine_native.h src/netplay/engine_native.cpp

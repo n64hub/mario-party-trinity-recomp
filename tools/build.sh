@@ -4,9 +4,11 @@
 #   2. MP2's game, all of it but its main.cpp (RecompiledFuncs, PatchesLib and its game/ and engine sources), linked
 #      into one object, build/mp2_all.o, whose own names are made local, so MP2's 191-249 names that MP3 has too never
 #      meet MP3's. Five are kept, renamed mp2_*, for src/combined.cpp: its overlays' and patches' registration, its
-#      entrypoint (and its address) and its audio microcode; and MP2's three of its picture decoder, for src/logos.cpp.
-#      What it calls outside itself (the runtime, RT64, RecompFrontend, libc) is MP3's, and so are the settings
-#      tools/guest_settings.txt names (2D Backgrounds), its own switch for each left unused;
+#      entrypoint (and its address) and its audio microcode; two for src/online.cpp: its init_netplay and its engine's
+#      set_play_aspect_source; and MP2's three of its picture decoder, for src/logos.cpp. What it calls outside itself
+#      (the runtime, RT64, RecompFrontend, libc) is MP3's, and so are the settings tools/guest_settings.txt names (2D
+#      Backgrounds), its own switch for each left unused, and its engine's netplay, its own copy left out of the object
+#      (tools/netplay_layout.sh checks the hooks it fills are laid out as MP3's);
 #   3. MP1 the same way (lib/mario-party-recomp, build/mp1_all.o, mp1_*);
 #   4. plain MP3 (no guests) into build/plain, for the size the guests add (COMBINED_PLAIN=0 leaves it out), then MP3 by
 #      its own CMakeLists.txt with cmake/inject.cmake, adding build/mp2_all.o, build/mp1_all.o and src/combined.cpp, and with
@@ -25,6 +27,8 @@ git config --global --add safe.directory '*'
 mkdir -p build
 # The runtimes patched here, in the image (cmake): the build host runs this script before it, where it may have none.
 bash tools/apply_runtime_patches.sh
+# The guests' netplay code fills MP3's netplay hooks (src/online.cpp): one layout in all three engines, or no build.
+bash tools/netplay_layout.sh
 # A ROM in roms/ (release.sh's other place for them) is linked into its recomp's roms/, where its recompile reads it.
 for g in mario-party-recomp:marioparty mario-party-2-recomp:marioparty2 mario-party-3-recomp:marioparty3; do
     rom=${g#*:}.us.z64 dir=lib/${g%%:*}/roms
@@ -51,8 +55,9 @@ guest() {
 
     step "$name: one object of its game"
     local b=$dir/build/combined objs patches survey sym renames name_
+    # Not its engine's netplay (src/online.cpp): its calls of it are left undefined, to link to MP3's, the program's one.
     objs=$(find $b/CMakeFiles/$target.dir -name '*.o' ! -name 'main.cpp.o' ! -name '*_bytes.c.o' \
-        ! -name 'window_icon_bmp.c.o' | sort)
+        ! -name 'window_icon_bmp.c.o' ! -path '*/mario-party-engine/src/netplay/*' | sort)
     echo "$objs" | sed "s|$b/CMakeFiles/$target.dir/||" | tr '\n' ' '; echo
     patches=$(find $b -name 'libPatchesLib.a' | head -1)
     # The patches before the recompiled code: a patched function is weak in both, and the first one linked is the one
@@ -84,9 +89,12 @@ guest() {
         [ "$own" = "$mp3_name" ] || renames+=(--redefine-sym "$own=$mp3_name")
         echo "  $own -> MP3's $mp3_name"
     done
-    for name_ in register_overlays register_patches recomp_entrypoint get_entrypoint_address aspMain_run; do
+    # init_netplay and its engine's set_play_aspect_source are src/online.cpp's: the game's netplay hooks, and the
+    # window shape its engine plays by, taken from MP3's match.
+    for name_ in register_overlays register_patches recomp_entrypoint get_entrypoint_address aspMain_run init_netplay \
+        set_play_aspect_source; do
         sym=$(nm --defined-only build/${p}_raw.o | awk '$2 == "T" || $2 == "W" { print $3 }' |
-            grep -E "(^|[0-9])${name_}(E?v|Ev|P[A-Za-z0-9_]*)?$" || true)
+            grep -E "(^|[0-9])${name_}(E?v|Ev|E?P[A-Za-z0-9_]*)?$" || true)
         [ "$(echo "$sym" | grep -c .)" = 1 ] || { echo "${p}_all.o: '$name_' is not one function: [$sym]"; exit 1; }
         renames+=(--redefine-sym "$sym=${p}_$name_")
         echo "  $sym -> ${p}_$name_"

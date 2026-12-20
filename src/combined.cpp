@@ -106,6 +106,7 @@
 #include <map>
 #include <mutex>
 #include <set>
+#include <sstream>
 #include <span>
 #include <string>
 #include <vector>
@@ -6544,6 +6545,11 @@ extern "C" void combined_baby_bowser_test(uint8_t* rdram, recomp_context* ctx) {
 // launcher's ROMs ("MP2 1 4950" a line: the game, the record's index in its GwCommon, the value), put in the guest's
 // GwCommon before each of its minigames and read back after it, a changed one kept. One never set stays the guest's
 // default (book() has them, for the room's books).
+//
+// In an online match these and the Mini-Game Room's played list are the host's (combined_use_own_files, below), for the
+// rest of the run: none is written over the player's own file from then on, as the match plays on a save of its own.
+static bool own_files_online = false;
+
 namespace records {
     struct Game {
         gpr at;
@@ -6582,6 +6588,9 @@ namespace records {
     }
 
     void save() {
+        if (own_files_online) {
+            return;
+        }
         std::error_code ec;
         std::filesystem::create_directories(recomp::get_config_path(), ec);
         std::ofstream out(path(), std::ios::trunc);
@@ -7441,7 +7450,7 @@ namespace {
     }
 
     void minigame_played(int game, int id) {
-        if (!played_minigames().emplace(game, id).second) {
+        if (!played_minigames().emplace(game, id).second || own_files_online) {
             return;
         }
         std::error_code ec;
@@ -7549,6 +7558,58 @@ extern "C" void combined_room_unlocked(uint8_t* rdram, recomp_context* ctx) {
         return;
     }
     ctx->r2 = all || played_minigames().count({ game, id }) != 0 ? 1 : 0;
+}
+
+// The program's own files a game reads, for an online match's save (src/online.cpp: the engine sends them after the
+// host's save): the guests' minigame records ("R MP2 1 4950" a line) and the room's played list ("P MP2 0x25").
+std::vector<uint8_t> combined_own_files() {
+    std::string text;
+    char line[48];
+    for (const auto& [key, value] : records::kept()) {
+        std::snprintf(line, sizeof(line), "R MP%d %d %u\n", key.first, key.second, (unsigned)value);
+        text += line;
+    }
+    for (const auto& [game, id] : played_minigames()) {
+        std::snprintf(line, sizeof(line), "P MP%d 0x%02X\n", game, id);
+        text += line;
+    }
+    return std::vector<uint8_t>(text.begin(), text.end());
+}
+
+// Every player, the host too, as the match starts: the host's (empty for a new save), in place of this PC's own for the
+// rest of the run, which are never written over from then on. The bytes are the host's, so only lines that read as one
+// are taken, as the files are read.
+void combined_use_own_files(const std::vector<uint8_t>& bytes) {
+    own_files_online = true;
+    records::kept().clear();
+    played_minigames().clear();
+    std::istringstream in(std::string(bytes.begin(), bytes.end()));
+    std::string line;
+    int records_taken = 0, played_taken = 0;
+    while (std::getline(in, line)) {
+        std::istringstream words(line);
+        std::string kind, game, id;
+        words >> kind >> game >> id;
+        const int g = game == "MP1" ? 1 : game == "MP2" ? 2 : 0;
+        if (g == 0 || id.empty()) {
+            continue;
+        }
+        if (kind == "R") {
+            const int index = std::atoi(id.c_str());
+            long value = -1;
+            words >> value;
+            if (index >= 0 && index < records::game_of(g).count && value >= 0 && value <= 0xFFFF) {
+                records::kept()[{ g, index }] = (uint16_t)value;
+                records_taken++;
+            }
+        }
+        else if (kind == "P") {
+            played_minigames().emplace(g, (int)std::strtol(id.c_str(), nullptr, 0));
+            played_taken++;
+        }
+    }
+    fprintf(stderr, "[combined] online: the host's %d minigame records and %d played minigames, for this run\n",
+        records_taken, played_taken);
 }
 
 // combined_room_play(game, id, skip_rules): the guest's minigame picked in the room, played when MP3 leaves for its

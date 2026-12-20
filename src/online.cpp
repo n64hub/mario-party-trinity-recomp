@@ -1,0 +1,155 @@
+// Online play in the combined program: the engine's netplay (lib/mario-party-engine's docs/netplay.md) with every
+// player on the same game, MP3's or a guest's, frame for frame.
+//
+// One netplay, MP3's. Each game's patches call the engine's native mp_netplay_flush from their own pad flush, and the
+// guests' netplay code (their src/game/netplay.cpp) asks the engine for the match. Built alone, each game has its own
+// copy of the engine's netplay; here the guests' copies are left out of the link (tools/build.sh,
+// tools/build_windows.sh), so their calls reach MP3's: one match, one frame count, whichever game is playing. That
+// needs one layout of the engine's netplay hooks in all three games, which tools/netplay_layout.sh checks before the
+// guests are linked.
+//
+// Each game's hooks. Every game fills mp_netplay::hooks() in its own init_netplay: its noise list, the bytes of state
+// its patches keep, its own noise each frame. MP3's main.cpp runs MP3's; online_init (from the launcher, before any
+// match) runs the guests' in turn, keeps what each filled, and leaves the hooks MP3's but for the noise, which the
+// checker then asks for each frame by the game playing (the runtime's slots: MP3 0, MP2 1, MP1 2). All three games
+// share one RDRAM, swapped in by the slot playing, so the checker hashes whichever game is live with no change.
+//
+// The checker's area past the 8 MB covers the patches' state of the game that keeps the most (MP3's 0x7000); for a game
+// that keeps less, the rest is noise while it plays.
+//
+// The settings two players must share are MP3's (the guests' switches are MP3's here: tools/guest_settings.txt), and
+// 2D Backgrounds, as Zoom to Fill moves a guest's sprites in its memory. The play options, the held screen and the
+// message box are MP3's.
+//
+// The window shape a match plays by is the engine's for MP3 (its own native); each guest's own engine code (its
+// widening, its sprite drop bounds) reads it from MP3's match too.
+//
+// The program's own files the games read go with the host's save (combined_own_files, src/combined.cpp).
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include <type_traits>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "ultramodern/ultramodern.hpp"
+#include "recompui/config.h"
+#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/engine_native.h"
+
+// Each guest's own (tools/build.sh and tools/coff_names.py name them so): its game's init_netplay, which fills
+// mp_netplay::hooks(), and its engine's mp_display_list::set_play_aspect_source.
+extern "C" void mp2_init_netplay();
+extern "C" void mp1_init_netplay();
+extern "C" void mp2_set_play_aspect_source(float (*source)());
+extern "C" void mp1_set_play_aspect_source(float (*source)());
+
+// src/combined.cpp: the program's own files a game reads (the guests' minigame records, the Mini-Game Room's played
+// list), as bytes, and taking the host's for the match.
+std::vector<uint8_t> combined_own_files();
+void combined_use_own_files(const std::vector<uint8_t>& bytes);
+
+namespace {
+    constexpr int GAMES = 3; // the runtime's slots: MP3, MP2, MP1
+    const char* const NAMES[GAMES] = { "MP3", "MP2", "MP1" };
+    constexpr uint32_t PATCHES = 0x00801000u; // the runtime's patch_rdram_start, as an offset
+
+    struct GameHooks {
+        std::vector<netplay::NoiseRange> noise;
+        uint32_t patch_state = 0;
+        std::function<void(const uint8_t* rdram, std::vector<netplay::Range>& dynamic, uint32_t& noise_mask)> dynamic_noise;
+    };
+    GameHooks games[GAMES];
+    uint32_t patch_state = 0; // the most any game keeps: the checker's
+
+    GameHooks taken(const mp_netplay::Hooks& h) {
+        return { h.noise, h.patch_state, h.dynamic_noise };
+    }
+
+    // The live game's noise: its own this frame, its list's lines this frame's mask turns on, and the patches' area
+    // past its state.
+    void live_noise(const uint8_t* rdram, std::vector<netplay::Range>& dynamic, uint32_t& noise_mask) {
+        const int slot = ultramodern::slots::active();
+        noise_mask = 0;
+        if (slot < 0 || slot >= GAMES) {
+            return;
+        }
+        const GameHooks& g = games[slot];
+        uint32_t mask = 0;
+        if (g.dynamic_noise) {
+            g.dynamic_noise(rdram, dynamic, mask);
+        }
+        for (const netplay::NoiseRange& n : g.noise) {
+            if (n.when < 0 || (n.when < 32 && (mask >> n.when & 1) != 0)) {
+                dynamic.push_back(n.range);
+            }
+        }
+        if (g.patch_state < patch_state) {
+            dynamic.push_back({ PATCHES + g.patch_state, netplay::RDRAM_8MB + netplay::BUCKET_SIZE });
+        }
+    }
+
+    std::string value_text(const recomp::config::ConfigValueVariant& value) {
+        return std::visit([](const auto& v) -> std::string {
+            using T = std::decay_t<decltype(v)>;
+            if constexpr (std::is_same_v<T, std::string>) {
+                return v;
+            }
+            else if constexpr (std::is_arithmetic_v<T>) {
+                return std::to_string(v);
+            }
+            else {
+                return "?";
+            }
+        }, value);
+    }
+
+    float match_aspect() {
+        netplay::Session* s = mp_netplay::session();
+        return s != nullptr ? s->play_aspect() : 0.0f;
+    }
+}
+
+// Once, after MP3's init_netplay and before any match: the launcher's (src/launcher.cpp), before its Online option.
+void combined_online_init() {
+    static bool done = false;
+    if (done) {
+        return;
+    }
+    done = true;
+    mp_netplay::Hooks& h = mp_netplay::hooks();
+    const mp_netplay::Hooks mp3 = h;
+    games[0] = taken(mp3);
+    h = {};
+    mp2_init_netplay();
+    games[1] = taken(h);
+    h = {};
+    mp1_init_netplay();
+    games[2] = taken(h);
+
+    h = mp3;
+    h.noise.clear();
+    patch_state = 0;
+    for (const GameHooks& g : games) {
+        patch_state = std::max(patch_state, g.patch_state);
+    }
+    h.patch_state = patch_state;
+    h.dynamic_noise = live_noise;
+    h.settings = [mp3_settings = mp3.settings]() {
+        std::vector<std::pair<std::string, std::string>> out;
+        if (mp3_settings) {
+            out = mp3_settings();
+        }
+        out.emplace_back("bg_2d_mode", value_text(recompui::config::get_graphics_config().get_option_value("bg_2d_mode")));
+        return out;
+    };
+    mp2_set_play_aspect_source(match_aspect);
+    mp1_set_play_aspect_source(match_aspect);
+    mp_netplay::set_extra_save(combined_own_files, combined_use_own_files);
+    for (int i = 0; i < GAMES; i++) {
+        fprintf(stderr, "[combined] online: %s's noise list %zu ranges, %s, patches' state 0x%X\n", NAMES[i],
+            games[i].noise.size(), games[i].dynamic_noise ? "its own noise each frame" : "no noise of its own",
+            games[i].patch_state);
+    }
+}
