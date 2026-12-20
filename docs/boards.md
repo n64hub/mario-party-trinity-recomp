@@ -682,11 +682,17 @@ Its train stands at one of three stations. Each station's track is a path, the e
   The train runs, knocks the players on its way back to the start, and the rider gets off at the next station. As in
   MP2 the engine puffs MP2's smoke (its model 0xA015C, at the stack, growing and fading, with 0x399) at each space it
   leaves, at MP2's pace (2.0 a frame), and the players it knocks are dazed (MP3's board motion 4, MP2's own number) from
-  the hit until the start shows them again. A
+  the hit until the start shows them again, while the rider (or who landed on the ? space) cheers once (motion 5). The
+  knocked players are others than the current one, and MP3's `MBPlayerMotionSet` moves the current player alone (as
+  MP2's own 8005DD68 does), so their motions are set on their models (`guest_player_motion`: MP3's `MBMotionSet`,
+  MP2's 80044494), as MP2's are. A
   computer player answers as MP2's (`wl_station_cpu`): never under 25 coins; else by where the star is from that
   station, riding toward it, staying when it is near, and riding one time in two otherwise.
 - **The happening** (`wl_happening`): on a ? space, the train runs forward from its station.
-- **The Hootenanny** (`WlHootenanny`): pay 20 coins; the players are gathered on the space. A computer player pays
+- **The Hootenanny** (`WlHootenanny`): pay 20 coins; the players are gathered on the space, walking up from space 76.
+  As in MP2 (its 8011025C on) they all cheer (motion 5), and behind its circle wipe the others are put on the space
+  before the payer's and stand, and the one who paid is left alone on the space sat dazed (motion 4) as the wipe opens,
+  then stands again. A computer player pays
   as MP2's: one time in 20 (an easy one in 5), never with the star at MP2's place 3 (an easy one in 10).
 - **Chance Time, Bowser, Boo and the duel**, MP2's as on every MP2 board (A board's own scenes and The game's own
   lines, above). MP2's duel starts as MP3's does, when two players share a space in the last five turns, the one who

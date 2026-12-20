@@ -3274,8 +3274,20 @@ static void wl_fly_step(void) {
     }
 }
 
-// A player the train or Pirate Land's cannon hits is left dazed, MP2's board motion 4 looped (80106F94, 8010FC54),
-// as it flies and as it lands at the start (guest_show_hits), until the camera goes back.
+// A player's board motion (an index into its motion list), whoever's turn it is. MP3's MBPlayerMotionSet acts on the
+// current player alone, as MP2's own (its 8005DD68) does, so MP2 sets the others' on their model (its 80044494, as
+// MP3's MBMotionSet): the train's hit (80106F94), the Hootenanny's cheer and its end (8011027C, 80110358). The
+// current player's still goes through MBPlayerMotionSet, which moves its Koopa Kid suit with it.
+static void guest_player_motion(s32 p, s16 motion, u16 mode) {
+    if (p == GwSystem.current_player_index) {
+        MBPlayerMotionSet(p, motion, mode);
+    } else {
+        MBMotionSet(GwPlayer[p].player_obj, motion, mode);
+    }
+}
+
+// A player the train or Pirate Land's cannon hits is left dazed, MP2's board motion 4 looped (80106F94), as it flies
+// and as it lands at the start (guest_show_hits), until the camera goes back.
 #define WL_HIT_MOTION 4
 
 static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
@@ -3354,7 +3366,9 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
                     mask |= 1 << p;
                     MBPlayerVibrate(p, 3);
                     guest_voice(0x111, p);
-                    MBPlayerMotionSet(p, WL_HIT_MOTION, 2);
+                    guest_player_motion(p, WL_HIT_MOTION, 2);
+                    // and the current player (the rider, or who landed on the ? space) cheers once, MP2's 80106FB4
+                    MBPlayerMotionSet(-1, 5, 0);
                     // Knocked away from the train, then gone until it is over; sent to the start.
                     dx = o->coords.x - lead->coords.x;
                     dz = o->coords.z - lead->coords.z;
@@ -3420,7 +3434,7 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry, s32 hit, s32 wipe) {
             o->coords.y += 120.0f;
             wl_player_shown(p, 1);
             if (hit) {
-                MBPlayerMotionSet(p, WL_HIT_MOTION, 2);
+                guest_player_motion(p, WL_HIT_MOTION, 2);
             }
         }
     }
@@ -3450,7 +3464,7 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry, s32 hit, s32 wipe) {
         if (mask & (1 << p)) {
             MBPlayerPosFixSet(p, 0);
             if (hit) {
-                MBPlayerMotionSet(p, -1, 2);
+                guest_player_motion(p, -1, 2);
             }
         }
     }
@@ -4813,7 +4827,7 @@ static void wl_hootenanny_gather(s32 cur) {
         to[p].z += wl_hootenanny_off[c][1];
         frames[p] = p == cur ? 10 : 60;
         MBVecDirGet(&from[p], &to[p], &o->rot);
-        MBPlayerMotionSet(p, 1, 2);
+        guest_player_motion(p, 1, 2);
     }
     for (k = 1; k <= 60; k++) {
         for (p = 0; p < 4; p++) {
@@ -4828,7 +4842,7 @@ static void wl_hootenanny_gather(s32 cur) {
             o->coords.y = from[p].y + (to[p].y - from[p].y) * t;
             o->coords.z = from[p].z + (to[p].z - from[p].z) * t;
             if (k == frames[p]) {
-                MBPlayerMotionSet(p, 0, 2);
+                guest_player_motion(p, 0, 2);
             }
         }
         HuPrcVSleep();
@@ -4863,22 +4877,23 @@ static void WlHootenanny(void) {
         wl_hootenanny_gather(cur);
         combined_board_trace(19, cur, me->clink, me->cidx);
         wl_say(WL_HOOTENANNY_SPEAKER, 0xF3);
-        // MP2's (its 8011025C on): everyone cheers; its circle closes (801102C0), everyone is put on the space, laid
-        // out as MP3 lays out players who share one, and it opens (801103CC) on the one who paid, glum.
+        // MP2's (its 8011025C on): everyone cheers; its circle closes (801102C0), the others are put on the space
+        // before the payer's, headed for it, standing, laid out as MP3 lays out players who share one (801102F4), and
+        // it opens (801103CC) on the one who paid alone on the space, sat dazed (motion 4).
         for (p = 0; p < 4; p++) {
-            MBPlayerMotionSet(p, 5, 2);
+            guest_player_motion(p, 5, 2);
             guest_voice(0x103, p);
         }
         HuPrcSleep(60);
         wl_wipe_out(MP2_WIPE_CIRCLE);
         for (p = 0; p < 4; p++) {
             if (p != cur) {
-                MBMoveMasuSet(p, me->clink, me->cidx);
+                MBMoveMasuSet(p, me->clink, me->cidx > 0 ? me->cidx - 1 : me->cidx);
             }
         }
         for (p = 0; p < 4; p++) {
             MBPlayerPosFixSet(p, 0);
-            MBPlayerMotionSet(p, p == cur ? 4 : -1, 2);
+            guest_player_motion(p, p == cur ? 4 : -1, 2);
         }
         HuPrcSleep(15);
         wl_wipe_in(MP2_WIPE_CIRCLE);
@@ -8490,7 +8505,7 @@ static void pl_cannon(s32 c) {
             combined_board_trace(102, p, burst[p].group, burst[p].sprite);
             MBPlayerVibrate(p, 3);
             guest_voice(0x111, p);
-            MBPlayerMotionSet(p, WL_HIT_MOTION, 2);
+            guest_player_motion(p, WL_HIT_MOTION, 2);
             HuVecCopy3F(&wl_fly_from[p], &o->coords);
             wl_fly_to[p].x = o->coords.x + (o->coords.x - gun->x) * 0.3f;
             wl_fly_to[p].y = o->coords.y;
