@@ -269,7 +269,10 @@ void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
 // through its side (#228). MP1's walk jumps to a marked space with a speed up of 40 and a fall of 4 in 20 frames
 // (0x8005CB1C), as high as 180: on an MP1 board a jump to a marked space is MP1's, in its frames scaled by the option as
 // MP3's (over 15: 9, 20 or 40) and landing as they end, and a jump past players MP3's, as high for the board's players
-// (func_800EE688_shared_board's).
+// (func_800EE688_shared_board's). MP1 never jumps past players, though, and such a step longer than MP3's jump takes
+// is walked in MP1's time instead, on the ground (#226: players on the space before DK's plank, the next to go flew
+// across it in a jump). Each step is traced (109 a jump, 101 a walk: from, to, MP3's frames * 1000 + the frames
+// taken).
 #define MP1_JUMP_HEIGHT 180.0f
 #define MP1_JUMP_FRAMES 20
 
@@ -277,7 +280,9 @@ RECOMP_PATCH void MBPlayerPosMoveSet(s16 playerNo, s32 frames) {
     Vec from;
     Vec to;
     Process* move;
+    s32 walk = GwSystem.walk_speed * 5 + 5;
     s32 n;
+    s32 what = 0;
     GW_PLAYER* player = MBPlayerGet(playerNo);
     Object* o = player->player_obj;
     f32 k = combined_board_scale();
@@ -285,24 +290,30 @@ RECOMP_PATCH void MBPlayerPosMoveSet(s16 playerNo, s32 frames) {
     MBMasuPosGet(playerNo, MBMasuLinkMasuIdGet(player->clink, player->cidx), &from);
     MBMasuPosGet(playerNo, MBMasuLinkMasuIdGet(player->nlink, player->nidx), &to);
     MBVecDirGet(&from, &to, &player->player_obj->rot);
+    n = (s32)(HuVecDistance(&from, &to) / MP1_WALK_SPEED * walk / 10.0f + 0.5f); // MP1's walk
+    n = n < 1 ? 1 : n;
     if (k > 1.0f && o->velocity.z < 0.0f && o->velocity.x == 0.0f &&
         frames == (GwSystem.walk_speed == 0 ? 7 : GwSystem.walk_speed == 1 ? 15 : 30)) {
+        what = 109;
         if (MBMasuGet(MBMasuLinkMasuIdGet(player->nlink, player->nidx))->unk_02 & 0x8000) {
             n = (frames * MP1_JUMP_FRAMES + 7) / 15;
             o->velocity.z = -8.0f * MP1_JUMP_HEIGHT / (f32)(n * n);
             o->velocity.y = -o->velocity.z * (n + 1) / 2.0f;
+        } else if (n > frames) {
+            what = 101;
+            o->velocity.y = 0.0f;
+            o->velocity.z = 0.0f;
+            MBPlayerMotionSet(-1, 0, 2);
         } else {
             n = frames;
             o->velocity.y *= k;
             o->velocity.z *= k;
         }
-        combined_board_trace(109, MBMasuLinkMasuIdGet(player->clink, player->cidx),
-                             MBMasuLinkMasuIdGet(player->nlink, player->nidx), frames * 1000 + n);
-        frames = n;
-    } else if (k > 1.0f && frames == GwSystem.walk_speed * 5 + 5) {
-        n = (s32)(HuVecDistance(&from, &to) / MP1_WALK_SPEED * frames / 10.0f + 0.5f);
-        n = n < 1 ? 1 : n;
-        combined_board_trace(101, MBMasuLinkMasuIdGet(player->clink, player->cidx),
+    } else if (k > 1.0f && frames == walk) {
+        what = 101;
+    }
+    if (what != 0) {
+        combined_board_trace(what, MBMasuLinkMasuIdGet(player->clink, player->cidx),
                              MBMasuLinkMasuIdGet(player->nlink, player->nidx), frames * 1000 + n);
         frames = n;
     }
