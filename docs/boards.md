@@ -861,17 +861,22 @@ two-way forks are MP3's.
   and again, faster each time, for 100 frames. As in MP2 the camera is on the gun itself meanwhile (not on space 112), and
   the hub (space 120) is back in view for his line and the coins lost. The view goes to the station and back through
   MP2's Bowser-face wipe (its wipe 3, `guest_wipe`), and the countdown shows MP2's red 0 while the beam fires, its 5
-  again only after. The countdown is kept as the passes so far in byte 14.
+  again only after. A player hit falls down dazed (MP2's board motion 4) and cries 0xFC, and is up again behind the
+  closing wipe. The countdown is kept as the passes so far in byte 14.
 - **The Snifit Patrol** (`SlPatrol`): passing space 7 or 3, the Patrol's Snifit offers to set a speed trap on that
-  road for 5 coins; set, it walks out to its trap (space 133 or 136) and stays there until the police car runs. A
+  road for 5 coins; set, its cruiser (MP2's 0x84) comes out from the Snifit's post over 20 frames to the trap (space
+  133 or 136), facing its way, and stays there until the police car runs (none is on the board with no trap). A
   computer player answers as MP2's (`sl_patrol_cpu`), by where the star is and its coins. The traps are bytes 12 and
   13.
 - **The police car** (`SlPolice`): landing on one of the roads' ? spaces (10 and 87 on the first road, 30, 37 and 40
   on the second; MP2's own landing event there), the car runs down the road, and each player standing on it rides from
-  where it passes them to the road's end (space 53 or 28), running with it at MP2's places by the car (80111AB4:
-  on the road, not lifted onto it). With the road's trap set, the car runs on past the Snifit,
-  who gives chase, to further (space 61 or 55), and the trap is taken up. The run opens and closes through MP2's
-  question-mark wipe (its wipe 4, `guest_wipe`).
+  where it passes them to the road's end (space 53 or 28), as MP2's riders (8010FE08): each faces the car until it is
+  within 31 of them, then runs ahead of it along the road at its speed (MP2's places beside the road's line, 80111AB4),
+  and at the road's last space but one peels off to the end space while the car goes on. With the road's trap set, the
+  car runs at 3 (not 2.5) on past the Snifit's cruiser, which gives chase from the road's 13th space (8010FBD8), the
+  road runs further (riders off at space 61 or 55), and the trap is taken up. The camera stops following once the car heads for the last space. The
+  players' panels are hidden while it runs, which opens and closes through MP2's question-mark wipe (its wipe 4,
+  `guest_wipe`).
 - **The hub's fork** (`SlFork4`): at space 120 the player picks one of four ways with MP3's arrows (Chilly Waters'
   four-way window). A computer takes MP2's way (`sl_hub_cpu`): its three tables for the first three ways in turn, by
   where the star is, its coins, its steps left and a Skeleton Key, else the fourth.

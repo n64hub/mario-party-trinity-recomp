@@ -8777,8 +8777,8 @@ static const s16* const sl_roads[4] = { sl_road0, sl_road1, sl_road2, sl_road3 }
 static const s16 sl_let_off[4] = { 53, 61, 28, 55 };
 static const s16 sl_police_from[5] = { 10, 87, 30, 37, 40 }; // its ? spaces (landed on: 80110658's road 0, 80110674's 1)
 #define SL_CHASE_STEP 13
-static const s8 sl_ride_x[4] = { -5, 5, -10, 10 }; // each rider's place by the car (80111AB4), x and z alike: MP2 runs
-                                                    // them on the road there (8010FE08), not lifted, and not turned
+static const s8 sl_ride_x[4] = { -5, 5, -10, 10 }; // each rider's place beside the road's line (80111AB4), x
+                                                    // and z alike, as MP2 runs them ahead of the car (8010FE08)
 
 static Object* sl_snifit[2];
 static Object* sl_car[2]; // the car, and the car with its siren on, chased (MP2's 0x85, 0x86)
@@ -8902,6 +8902,8 @@ static void sl_walk(Object* o, Vec* to, s32 frames) {
     }
 }
 
+// The Snifit's cruiser on road t: MP2's (80106820) only while a trap is set there, at the trap, facing the way it came
+// in from the post (post to trap, toward the road), not back at the post. With no trap MP2 has none on the board.
 static void sl_snifit_place(s32 t) {
     Object* o = sl_snifit[t];
 
@@ -8910,12 +8912,11 @@ static void sl_snifit_place(s32 t) {
     }
     if (SL_TRAP(t)) {
         HuVecCopy3F(&o->coords, wl_space(sl_snifit_trap[t]));
-        face_to(o, wl_space(sl_snifit_post[t]));
+        MBVecDirGet(wl_space(sl_snifit_post[t]), wl_space(sl_snifit_trap[t]), &o->rot);
+        MBModelDispOn(o);
     } else {
-        HuVecCopy3F(&o->coords, wl_space(sl_snifit_post[t]));
-        face_to(o, wl_space(sl_snifit_trap[t]));
+        MBModelDispOff(o);
     }
-    MBModelDispOn(o);
 }
 
 static s16 sl_at(s32 p) {
@@ -9023,6 +9024,7 @@ static void sl_beam_fire(void) {
             sl_beam_move(&to, 3.0f);
             for (p = 0; p < 4; p++) {
                 if ((hit & (1 << p)) && sl_at(p) == sl_beam_path[j]) {
+                    guest_player_motion(p, WL_HIT_MOTION, 2); // knocked down dazed, MP2's motion 4, on its model
                     guest_voice(0xFC, p);
                     MBPlayerVibrate(p, 3);
                 }
@@ -9036,6 +9038,11 @@ static void sl_beam_fire(void) {
         guest_wipe(SL_WIPE, 1, 16);
         omDelPrcObj(stretch);
         MBModelDispOff(sl_beam);
+        for (p = 0; p < 4; p++) {
+            if (hit & (1 << p)) {
+                guest_player_motion(p, -1, 2); // up again behind the closed wipe, as MP2 has them at the hub
+            }
+        }
         closed = 1;
     } else {
         for (k = 0; k < 20; k++) {
@@ -9122,9 +9129,14 @@ static void SlPatrol(void) {
             MBCoinTakeCreate(cur, -5);
             HuPrcSleep(30);
             pl_say(SL_SNIFIT_SPEAKER, 0x42C, 0);
+            // MP2's cruiser comes out from the post and over 20 frames to the trap, facing its way (8010F8E0), then
+            // holds there 20 frames before the Snifit speaks again.
             if (sl_snifit[t] != NULL) {
+                HuVecCopy3F(&sl_snifit[t]->coords, wl_space(sl_snifit_post[t]));
+                MBModelDispOn(sl_snifit[t]);
                 sl_walk(sl_snifit[t], wl_space(sl_snifit_trap[t]), 20);
             }
+            HuPrcSleep(20);
             GwSystem.boardData.bytes[12 + t] = 1;
             sl_snifit_place(t);
             pl_say(SL_SNIFIT_SPEAKER, 0x42D, 0);
@@ -9137,20 +9149,164 @@ static void SlPatrol(void) {
     func_800DB884_shared_board(cur);
 }
 
-// The police car down road t (MP2's 8011012C): from the road's start to its end, each player standing on the road
-// riding it from where it passes them; let off at the end, MP2's place for it. With the road's trap set, it runs on
-// past the Snifit, who gives chase, and the trap is taken up. MP2 closes on its question mark and opens on the car with
-// it (its wipe type 4, a ? space's happening's), and again on the way off; MP3's stripes crossed them in black bands.
-#define SL_POLICE_WIPE 24 // MP2's wipe type 4 (chance_time.c's MP2_WIPE)
+// The police car down road t (MP2's 8011012C): from the road's start to its end at MP2's speeds, turning toward each
+// next space over 5 frames, the camera on it until it heads for the road's last space, then held as it drives off.
+// Each player standing on the road waits for it, facing it, and once it is near runs on ahead of it (8010FE08): along
+// the road to the space before its last at the car's speed, each at its own place beside the road's line (80111AB4),
+// then off onto the road's let-off space, where it stays; nobody rides the car. With the road's trap set it is the car
+// with its siren on, a little faster, and once it is past the trap the Snifit's cruiser gives chase behind it down the
+// road to its end (8010FBD8); the trap is taken up. MP2 closes on its question mark and opens on the car with it (its
+// wipe type 4, a ? space's happening's), and closes and opens on the current player with it again at the end; MP3's
+// stripes crossed them in black bands.
+#define SL_POLICE_WIPE 24    // MP2's wipe type 4 (chance_time.c's MP2_WIPE)
+#define SL_POLICE_NEAR 31.0f // how near the car comes before a player on the road runs (8010FE08)
+#define SL_POLICE_FAST 24    // the trap's roads' last run, at half again the speed (80111AA0)
+
+typedef struct {
+    Object* o;
+    Vec to;
+    s32 left;
+} SlTurn;
+
+static const s16* sl_police_road;
+static Object* sl_police_car;
+static f32 sl_police_speed;
+static s16 sl_police_let_off;
+static s8 sl_rider_seat[4];  // each player's place among the riders (80111AB4's, in the road's order), -1 for none
+static s8 sl_rider_phase[4]; // 0 waiting for the car, 1 running the road, 2 onto the let-off space, 3 let off
+static s16 sl_rider_next[4]; // the road's space it runs to (while waiting, the one after its own)
+static Object* sl_chaser;
+static s32 sl_chase_wait; // frames before the cruiser sets off, -1 while it isn't sent
+static s16 sl_chase_next;
+static SlTurn sl_chase_turn;
+
+// An object turned toward a place over 5 frames, the shorter way (MP2's 80056B78), a step a frame.
+static void sl_turn_start(SlTurn* tn, Object* o, Vec* toward) {
+    tn->o = o;
+    MBVecDirGet(&o->coords, toward, &tn->to);
+    tn->left = 5;
+}
+
+static void sl_turn_step(SlTurn* tn) {
+    f32 d;
+
+    if (tn->left <= 0) {
+        return;
+    }
+    d = tn->to.y - tn->o->rot.y;
+    while (d > 180.0f) {
+        d -= 360.0f;
+    }
+    while (d < -180.0f) {
+        d += 360.0f;
+    }
+    tn->o->rot.y += d / tn->left;
+    tn->left--;
+}
+
+// A step toward a place at a speed a frame (MP2's 80056F0C): 1 once there.
+static s32 sl_step(Vec* at, Vec* to, f32 speed) {
+    f32 d = HuVecDistance(to, at);
+
+    if (d <= speed) {
+        HuVecCopy3F(at, to);
+        return 1;
+    }
+    at->x += (to->x - at->x) / d * speed;
+    at->y += (to->y - at->y) / d * speed;
+    at->z += (to->z - at->z) / d * speed;
+    return 0;
+}
+
+// A rider's place by a space: its own offset from the space, x and z alike (80111AB4).
+static void sl_rider_spot(s32 p, s16 space, Vec* out) {
+    HuVecCopy3F(out, wl_space(space));
+    out->x += sl_ride_x[sl_rider_seat[p]];
+    out->z += sl_ride_x[sl_rider_seat[p]];
+}
+
+// A player on the road, a frame of its 8010FE08.
+static void sl_rider_step(s32 p) {
+    Object* o = GwPlayer[p].player_obj;
+    const s16* road = sl_police_road;
+    s32 next = sl_rider_next[p];
+    Vec to;
+
+    switch (sl_rider_phase[p]) {
+    case 0:
+        if (HuVecDistance(wl_space(road[next - 1]), &sl_police_car->coords) >= SL_POLICE_NEAR) {
+            face_to(o, &sl_police_car->coords);
+            return;
+        }
+        guest_voice(0x111, p);
+        MBPlayerVibrate(p, 2);
+        guest_player_motion(p, 1, 2); // running, MP2's motion 1, on its own model
+        combined_board_trace(55, p, road[next - 1], next - 1);
+        sl_rider_phase[p] = road[next + 1] < 0 ? 2 : 1;
+        return;
+    case 1:
+    case 2:
+        sl_rider_spot(p, sl_rider_phase[p] == 1 ? road[next] : sl_police_let_off, &to);
+        face_to(o, &to);
+        if (sl_step(&o->coords, &to, sl_police_speed)) {
+            if (sl_rider_phase[p] == 2) {
+                guest_player_motion(p, -1, 2);
+                sl_rider_phase[p] = 3;
+            } else if (road[next + 2] < 0) {
+                sl_rider_phase[p] = 2;
+            } else {
+                sl_rider_next[p]++;
+            }
+        }
+        return;
+    }
+}
+
+// The cruiser giving chase, a frame of its 8010FBD8: 10 frames after the car passes the trap's space on, from the trap
+// down the road behind the car to the road's end, speeding up from 3 a frame by a 13th each space for its first 11.
+static void sl_chase_step(void) {
+    const s16* road = sl_police_road;
+    s32 k = sl_chase_next - SL_CHASE_STEP + 1;
+
+    if (sl_chaser == NULL || sl_chase_wait < 0 || road[sl_chase_next] < 0) {
+        return;
+    }
+    if (sl_chase_wait > 0) {
+        sl_chase_wait--;
+        return;
+    }
+    sl_turn_step(&sl_chase_turn);
+    if (sl_step(&sl_chaser->coords, wl_space(road[sl_chase_next]), k > 1 && k <= 11 ? 3.0f + k / 13.0f : 3.0f)) {
+        sl_chase_next++;
+        if (road[sl_chase_next] >= 0) {
+            sl_turn_start(&sl_chase_turn, sl_chaser, wl_space(road[sl_chase_next]));
+        }
+    }
+}
+
+static void sl_police_crowd(void) {
+    s32 p;
+
+    while (1) {
+        for (p = 0; p < 4; p++) {
+            if (sl_rider_seat[p] >= 0) {
+                sl_rider_step(p);
+            }
+        }
+        sl_chase_step();
+        HuPrcVSleep();
+    }
+}
+
 static void sl_police(s32 t) {
     s32 r = t * 2 + SL_TRAP(t);
     const s16* road = sl_roads[r];
     Object* car = sl_car[SL_TRAP(t)];
-    Object* chaser = SL_TRAP(t) ? sl_snifit[t] : NULL;
-    f32 speed = (SL_TRAP(t) ? 3.0f : 2.5f);
-    s8 seat[4] = { -1, -1, -1, -1 };
+    Process* crowd;
+    SlTurn turn;
     s32 riders = 0;
     u32 mask = 0;
+    s32 arrived;
     s32 n;
     s32 j;
     s32 p;
@@ -9163,6 +9319,27 @@ static void sl_police(s32 t) {
     if (car == NULL) {
         return;
     }
+    sl_police_road = road;
+    sl_police_car = car;
+    sl_police_speed = SL_TRAP(t) ? 3.0f : 2.5f;
+    sl_police_let_off = sl_let_off[r];
+    sl_chaser = SL_TRAP(t) ? sl_snifit[t] : NULL;
+    sl_chase_wait = -1;
+    turn.left = 0;
+    // The players on the road, in its order from its start (their places beside it by that order).
+    for (p = 0; p < 4; p++) {
+        sl_rider_seat[p] = -1;
+    }
+    for (j = 0; j < n - 1; j++) {
+        for (p = 0; p < 4; p++) {
+            if (sl_rider_seat[p] < 0 && sl_at(p) == road[j]) {
+                sl_rider_seat[p] = riders++;
+                sl_rider_phase[p] = 0;
+                sl_rider_next[p] = j + 1;
+                mask |= 1 << p;
+            }
+        }
+    }
     wl_wipe_out(SL_POLICE_WIPE);
     MBStatusHideAll(); // MP2 hides the players' panels for the ride (its 80110334 to 801105E8)
     HuVecCopy3F(&car->coords, wl_space(road[0]));
@@ -9171,82 +9348,54 @@ static void sl_police(s32 t) {
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(&car->coords);
     MBCameraPos3DSet(&car->coords);
+    crowd = omAddPrcObj(sl_police_crowd, 0x4800, 0, 0);
     HuPrcSleep(5);
     wl_wipe_in(SL_POLICE_WIPE);
     guest_sound(0x3BA);
     for (j = 1; j < n; j++) {
         Vec* to = wl_space(road[j]);
-        f32 d;
+        f32 speed = j - 1 == SL_POLICE_FAST ? sl_police_speed * 1.5f : sl_police_speed;
 
-        face_to(car, to);
-        while ((d = HuVecDistance(to, &car->coords)) > 0.5f) {
-            f32 step = speed < d ? speed : d;
-
-            car->coords.x += (to->x - car->coords.x) * step / d;
-            car->coords.y += (to->y - car->coords.y) * step / d;
-            car->coords.z += (to->z - car->coords.z) * step / d;
-            for (p = 0; p < 4; p++) {
-                Object* o = GwPlayer[p].player_obj;
-
-                if (seat[p] < 0) {
-                    continue;
-                }
-                o->coords.x = car->coords.x + sl_ride_x[seat[p]];
-                o->coords.y = car->coords.y;
-                o->coords.z = car->coords.z + sl_ride_x[seat[p]];
-                HuVecCopy3F(&o->rot, &car->rot);
-            }
-            if (chaser != NULL && j > SL_CHASE_STEP) {
-                Vec* lead = wl_space(road[j - 1]);
-                f32 c = HuVecDistance(lead, &chaser->coords);
-
-                if (c > 0.5f) {
-                    f32 cs = speed < c ? speed : c;
-
-                    face_to(chaser, lead);
-                    chaser->coords.x += (lead->x - chaser->coords.x) * cs / c;
-                    chaser->coords.y += (lead->y - chaser->coords.y) * cs / c;
-                    chaser->coords.z += (lead->z - chaser->coords.z) * cs / c;
-                }
-            }
+        do {
+            arrived = sl_step(&car->coords, to, speed);
+            sl_turn_step(&turn);
             HuPrcVSleep();
-        }
-        for (p = 0; p < 4; p++) {
-            if (seat[p] < 0 && sl_at(p) == road[j]) {
-                seat[p] = riders++;
-                mask |= 1 << p;
-                guest_voice(0x111, p);
-                MBPlayerVibrate(p, 2);
-                MBPlayerMotionSet(p, 1, 2); // running with it, as MP2 sets its motion 1
-                combined_board_trace(55, p, road[j], j);
-            }
-        }
-        if (chaser != NULL && j == SL_CHASE_STEP) {
+        } while (!arrived);
+        if (sl_chaser != NULL && j == SL_CHASE_STEP) {
             guest_sound(0x3B9);
+            sl_chase_next = SL_CHASE_STEP;
+            sl_chase_wait = 10;
+        }
+        if (j + 1 < n) {
+            sl_turn_start(&turn, car, wl_space(road[j + 1]));
+            if (j + 2 >= n) {
+                MBCameraFocusModeSet(3); // held where it is as the car heads off the road's end
+            }
         }
     }
+    wl_wipe_out(SL_POLICE_WIPE);
+    omDelPrcObj(crowd);
     MBModelDispOff(car);
-    if (chaser != NULL) {
+    if (sl_chaser != NULL) {
         GwSystem.boardData.bytes[12 + t] = 0;
-        sl_snifit_place(t);
+        sl_snifit_place(t); // gone with its trap
     }
     for (p = 0; p < 4; p++) {
-        if (seat[p] >= 0) {
-            MBPlayerMotionSet(p, -1, 2);
+        if (sl_rider_seat[p] < 0) {
+            continue;
         }
-        if (seat[p] >= 0 && space_place(sl_let_off[r], &link, &at)) {
+        if (sl_rider_phase[p] != 3) {
+            guest_player_motion(p, -1, 2);
+        }
+        if (space_place(sl_police_let_off, &link, &at)) {
             MBMoveMasuSet(p, link, at);
         }
+        MBPlayerPosFixSet(p, 0);
     }
-    combined_board_trace(54, sl_let_off[r], mask, SL_TRAP(t));
-    if (mask != 0) {
-        guest_show_hits(mask, sl_let_off[r], 0, 0, SL_POLICE_WIPE); // MP2's riders say nothing as they get off
-    } else {
-        wl_wipe_out(SL_POLICE_WIPE);
-        MBStatusShowAll();
-        wl_camera_back();
-        wl_wipe_in(SL_POLICE_WIPE);
-    }
+    combined_board_trace(54, sl_police_let_off, mask, SL_TRAP(t));
+    MBStatusShowAll();
+    wl_camera_back();
+    wl_wipe_in(SL_POLICE_WIPE);
 }
 
 // Landing on one of the roads' ? spaces (MP2's 80110658 for road 0, 80110674 for road 1).
