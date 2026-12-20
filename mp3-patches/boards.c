@@ -10191,6 +10191,45 @@ static void hl_pieces(void) {
     }
 }
 
+// The time's medallion at the screen's top, between the upper panels: a sun over a cloud by day, a moon by night. MP2
+// makes it with the players' panels on this board (its 8005F954, from 8005FE10 on board 2): its picture of the time
+// (its 800CCB9C, by 800F8CE4[0]) at 160, 36, at the panels' priority, hidden while they are (its 80061518 and
+// 80061584 hide and show it with them). Here a process of the board's keeps it the time's picture (the time turns
+// under hl_turn's wipe) and hidden while MP3's panels are (MBStatusHideAll's bit, which every hiding here sets).
+static const s32 hl_medal_pic[4] = { 0xA0242, 0xA0243, 0xA0244, 0xA0247 };
+static GuestSprite hl_medal = { -1, -1 };
+
+static void hl_medal_main(void) {
+    s32 time = -1;
+    s32 shown = -1;
+
+    while (1) {
+        s32 now = HL_TIME & 3;
+        s32 show = !(mbStatusData[0].uiVisible & 1);
+
+        if (now != time) {
+            guest_sprite_kill(&hl_medal);
+            if (guest_sprite_make(&hl_medal, hl_medal_pic[now], 2)) {
+                HuSprPriSet(hl_medal.group, 0, 0x4790);
+                HuSprAttrSet(hl_medal.group, 0, 0x1000);
+                func_80054904_main(hl_medal.group, 0, 160, 36);
+            }
+            combined_board_trace(110, now, hl_medal.group, show);
+            time = now;
+            shown = -1;
+        }
+        if (hl_medal.group >= 0 && show != shown) {
+            if (show) {
+                HuSprAttrReset(hl_medal.group, 0, 0x8000);
+            } else {
+                HuSprAttrSet(hl_medal.group, 0, 0x8000);
+            }
+            shown = show;
+        }
+        HuPrcVSleep();
+    }
+}
+
 // Day to night or night to day: under a wipe, the board's background MP2's of that time (MBBackCreate's, which
 // resets the camera's zoom and speed: kept; and its near and far, which MP2's far camera needs set again, or every
 // model on the board draws nowhere), and its pieces; then MP2's word of it (its message id). MP2's wipe for it is its
@@ -10854,6 +10893,8 @@ static void horror_land_setup(GuestBoard* g) {
     }
     hl_moving = 0;
     hl_pieces();
+    hl_medal.group = -1; // the last board's went with its sprites
+    omAddPrcObj(hl_medal_main, 0x4800, 0, 0);
     guest_happening = hl_happening;
     combined_board_trace(13, HL_TIME, HL_WHOMPS, (hl_whomp[0][0] != NULL) | (hl_whomp[0][1] != NULL) << 1 |
         (hl_mri != NULL) << 2 | (hl_big_boo != NULL) << 3);
