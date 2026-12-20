@@ -10279,42 +10279,86 @@ static s32 hl_link(s16 space) {
     return -1;
 }
 
-// The Whomps walk to their places, then face their forks.
+// A rot turned part of the way from one facing to another (MP2's 80056B78 over its frames), kept a direction.
+static void hl_turn_part(Vec* rot, Vec* from, Vec* to, f32 t) {
+    f32 x = from->x + (to->x - from->x) * t;
+    f32 y = from->y + (to->y - from->y) * t;
+    f32 z = from->z + (to->z - from->z) * t;
+    f32 d = sqrtf(x * x + y * y + z * z);
+
+    if (d > 0.001f) {
+        rot->x = x / d;
+        rot->y = y / d;
+        rot->z = z / d;
+    }
+}
+
+// The Whomps step to their places as MP2's do (its 8010F548 paid, 8010FB24 passed): each that must turns to its new
+// place over 10 frames, walks there over 30 and turns to its fork over 10, the others facing their forks.
+#define HL_STEP_TURN 10
+#define HL_STEP_WALK 30
 static void hl_mover(void) {
-    s32 busy = 1;
+    Vec from[3];
+    Vec face0[3];
+    Vec face1[3];
+    Vec face2[3];
+    s32 going[3];
+    s32 any = 0;
+    s32 f;
     s32 w;
     s32 m;
 
-    while (busy) {
-        busy = 0;
+    for (w = 0; w < 3; w++) {
+        Object* o = hl_whomp[w][0] != NULL ? hl_whomp[w][0] : hl_whomp[w][1];
+        Vec* to = hl_whomp_to(w);
+
+        going[w] = o != NULL && HuVecDistance(to, &o->coords) > 0.5f;
+        if (going[w]) {
+            HuVecCopy3F(&from[w], &o->coords);
+            HuVecCopy3F(&face0[w], &o->rot);
+            MBVecDirGet(&from[w], to, &face1[w]);
+            MBVecDirGet(to, wl_space(hl_whomp_fork[w]), &face2[w]);
+            any = 1;
+        }
+    }
+    for (f = 1; any && f <= HL_STEP_TURN * 2 + HL_STEP_WALK; f++) {
         for (w = 0; w < 3; w++) {
             Vec* to = hl_whomp_to(w);
 
+            if (!going[w]) {
+                continue;
+            }
             for (m = 0; m < 2; m++) {
                 Object* o = hl_whomp[w][m];
-                f32 d;
 
                 if (o == NULL) {
                     continue;
                 }
-                d = HuVecDistance(to, &o->coords);
-                if (d > 0.5f) {
-                    f32 step = 2.0f;
+                if (f <= HL_STEP_TURN) {
+                    hl_turn_part(&o->rot, &face0[w], &face1[w], (f32)f / HL_STEP_TURN);
+                } else if (f <= HL_STEP_TURN + HL_STEP_WALK) {
+                    f32 t = (f32)(f - HL_STEP_TURN) / HL_STEP_WALK;
 
-                    face_to(o, to);
-                    if (step > d) {
-                        step = d;
-                    }
-                    o->coords.x += (to->x - o->coords.x) * step / d;
-                    o->coords.y += (to->y - o->coords.y) * step / d;
-                    o->coords.z += (to->z - o->coords.z) * step / d;
-                    busy = 1;
+                    HuVecCopy3F(&o->rot, &face1[w]);
+                    o->coords.x = from[w].x + (to->x - from[w].x) * t;
+                    o->coords.y = from[w].y + (to->y - from[w].y) * t;
+                    o->coords.z = from[w].z + (to->z - from[w].z) * t;
                 } else {
-                    face_to(o, wl_space(hl_whomp_fork[w]));
+                    hl_turn_part(&o->rot, &face1[w], &face2[w], (f32)(f - HL_STEP_TURN - HL_STEP_WALK) / HL_STEP_TURN);
                 }
             }
         }
         HuPrcVSleep();
+    }
+    for (w = 0; w < 3; w++) {
+        for (m = 0; m < 2; m++) {
+            Object* o = hl_whomp[w][m];
+
+            if (o != NULL) {
+                HuVecCopy3F(&o->coords, hl_whomp_to(w));
+                face_to(o, wl_space(hl_whomp_fork[w]));
+            }
+        }
     }
     hl_moving = 0;
     omDelPrcObj(NULL);
