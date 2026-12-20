@@ -9477,45 +9477,89 @@ static void ml_window(s32 speaker, s32 id, s32 who) {
     guest_portrait = -1;
 }
 
-// The curse's figures (its "clouds" here) over their players' heads, each turn's frame.
+// The curse's figure (its "cloud" here, a Shy Guy) over each cursed player's head, as MP2's (its 801068A8, a process
+// a figure each, 80106B44): on their place 20 up, turned as they are, and circling there, its angle on 5 degrees a
+// frame and its circle's radius out from 0 by 0.25 a frame to 5. It circles from the curse's message on (the cast's
+// 8010F56C), and from the board's start for a player cursed already (80106BBC), till it has faded on their next turn;
+// before that it holds over them.
+static f32 ml_cloud_angle[4];
+static f32 ml_cloud_radius[4];
+static u8 ml_cloud_circling; // bit p: player p's figure circles
+
 static void ml_cloud_mover(void) {
     s32 p;
 
     while (1) {
         for (p = 0; p < 4; p++) {
             Object* o = ml_cloud[p];
+            Object* me = GwPlayer[p].player_obj;
 
-            if (o != NULL && (ML_CURSED >> p & 1)) {
-                o->coords.x = GwPlayer[p].player_obj->coords.x;
-                o->coords.y = GwPlayer[p].player_obj->coords.y + 20.0f;
-                o->coords.z = GwPlayer[p].player_obj->coords.z;
+            if (o == NULL || !((ML_CURSED | ml_cloud_circling) >> p & 1)) {
+                continue;
+            }
+            o->coords.x = me->coords.x;
+            o->coords.y = me->coords.y + 20.0f;
+            o->coords.z = me->coords.z;
+            o->rot = me->rot;
+            if (ml_cloud_circling >> p & 1) {
+                o->coords.x += pl_sin(ml_cloud_angle[p]) * ml_cloud_radius[p];
+                o->coords.z += pl_sin(ml_cloud_angle[p] + 90.0f) * ml_cloud_radius[p];
+                ml_cloud_angle[p] += 5.0f;
+                if (ml_cloud_angle[p] >= 360.0f) {
+                    ml_cloud_angle[p] -= 360.0f;
+                }
+                if (ml_cloud_radius[p] <= 5.0f) {
+                    ml_cloud_radius[p] += 0.25f;
+                }
             }
         }
         HuPrcVSleep();
     }
 }
 
+static void ml_cloud_circle(s32 p, s32 on) {
+    ml_cloud_angle[p] = 0.0f;
+    ml_cloud_radius[p] = 0.0f;
+    ml_cloud_circling = on ? (ml_cloud_circling | 1 << p) : (ml_cloud_circling & ~(1 << p));
+}
+
+// Its see-through: MP2's figure is drawn at alpha 0xA0 (its materials', 8002D0A0 there).
+static void ml_cloud_alpha(Object* o, s32 a) {
+    func_8001F9E4_main(o->omObj1->model[0], a);
+}
+
+// It fades in over the player's head (the cast, 8010F450: alpha 0 up by 12 a frame to 0xA0) or out (the cursed
+// player's next turn, 8010E6AC: from 0xA0 down by 12 a frame), as MP2's does; it never grows or shrinks.
 static void ml_cloud_show(s32 p, s32 up) {
     Object* o = ml_cloud[p];
-    s32 k;
+    s32 a;
 
     if (o == NULL) {
         return;
     }
     if (up) {
-        ml_size(o, 0.0f);
+        ml_cloud_circle(p, 0);
+        ml_size(o, 1.0f);
         o->coords.x = GwPlayer[p].player_obj->coords.x;
         o->coords.y = GwPlayer[p].player_obj->coords.y + 20.0f;
         o->coords.z = GwPlayer[p].player_obj->coords.z;
+        ml_cloud_alpha(o, 0);
         MBModelDispOn(o);
+        for (a = 0; a <= 0xA0; a += 12) {
+            ml_cloud_alpha(o, a);
+            HuPrcVSleep();
+        }
+        ml_cloud_alpha(o, 0xA0);
+        return;
     }
-    for (k = 1; k <= 12; k++) {
-        ml_size(o, up ? k / 12.0f : 1.0f - k / 12.0f);
+    for (a = 0xA0; a >= 0; a -= 12) {
+        ml_cloud_alpha(o, a);
         HuPrcVSleep();
     }
-    if (!up) {
-        MBModelDispOff(o);
-    }
+    ml_cloud_alpha(o, 0);
+    MBModelDispOff(o);
+    ml_cloud_alpha(o, 0xA0);
+    ml_cloud_circle(p, 0);
 }
 
 // The warp's sparkles, MP2's (its emitter 80049B2C, type 3, on the player): one a frame of its model 0xA00E3, made 10
@@ -9819,6 +9863,7 @@ static void MlCurse(void) {
         }
         guest_sound(0xD);
         ml_cloud_show(who, 1);
+        guest_player_motion(who, 4, 2); // the cursed player's start, MP2's motion 4 (8010F4C4, 8010F4E4)
         guest_voice(0xFC, who);
         MBPlayerVibrate(who, 2);
         HuPrcSleep(20);
@@ -9826,6 +9871,7 @@ static void MlCurse(void) {
         func_800EC9DC_shared_board();
         MBDlgWinClose();
         MBDlgWinKill();
+        ml_cloud_circle(who, 1);
         if (who != cur) {
             wl_wipe_out(MP2_WIPE_SHYGUY_HAT);
             wl_camera_back();
@@ -10080,7 +10126,8 @@ static void mystery_land_setup(GuestBoard* g) {
         if ((ml_cloud[p] = guest_model(0x8A)) != NULL) {
             // MP2's see-through curse: its materials take an alpha (func_8002D124, func_8002D0A0 there).
             func_8001FA68_main(ml_cloud[p]->omObj1->model[0]);
-            func_8001F9E4_main(ml_cloud[p]->omObj1->model[0], 0xA0);
+            ml_cloud_alpha(ml_cloud[p], 0xA0);
+            ml_cloud_circle(p, ML_CURSED >> p & 1);
             if (ML_CURSED >> p & 1) {
                 MBModelDispOn(ml_cloud[p]);
             } else {
