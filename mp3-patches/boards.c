@@ -54,6 +54,19 @@ __asm__(".globl combined_board_guest\n combined_board_guest = 0x8F000F40\n"
 s32 combined_board_costume(s32 id, s32 chr);
 __asm__(".globl combined_board_costume\n combined_board_costume = 0x8F000F98\n");
 
+// A player's motion, whoever's turn it is (p, or -1 for the current player): MP3's MBPlayerMotionSet plays it on the
+// current player alone (and on the Koopa Kid's suit they may wear) and does nothing to anyone else, so a player Pirate
+// Land's cannon or Western Land's train hit on another's turn stood upright and stiff through the whole flight and
+// at the start. MP2 sets a hit player's on their model (its cannon's 80044494(player's model, 4, 2)), as MP3's own
+// boards do for a player not on their turn (w06's MBMotionSet(player's model, 4, 2)).
+static void guest_player_motion(s32 p, s16 motion, u16 flags) {
+    if ((p < 0) || (p == GwSystem.current_player_index)) {
+        MBPlayerMotionSet(p, motion, flags);
+    } else {
+        MBMotionSet(GwPlayer[p].player_obj, motion, flags);
+    }
+}
+
 // The sound driver's settings copied from its defaults (0x6C bytes), as MP3's boot (lib/marioparty3's src/gameman.c)
 // does just before it starts the driver (func_800007FC_main), with combined_boards_map first: the guest ROMs mapped and
 // their boards' songs merged into MP3's music bank (src/boards.cpp) before the driver reads the bank's header, whose
@@ -3354,7 +3367,7 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
                     mask |= 1 << p;
                     MBPlayerVibrate(p, 3);
                     guest_voice(0x111, p);
-                    MBPlayerMotionSet(p, WL_HIT_MOTION, 2);
+                    guest_player_motion(p, WL_HIT_MOTION, 2);
                     // Knocked away from the train, then gone until it is over; sent to the start.
                     dx = o->coords.x - lead->coords.x;
                     dz = o->coords.z - lead->coords.z;
@@ -3420,7 +3433,7 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry, s32 hit, s32 wipe) {
             o->coords.y += 120.0f;
             wl_player_shown(p, 1);
             if (hit) {
-                MBPlayerMotionSet(p, WL_HIT_MOTION, 2);
+                guest_player_motion(p, WL_HIT_MOTION, 2);
             }
         }
     }
@@ -3450,7 +3463,7 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry, s32 hit, s32 wipe) {
         if (mask & (1 << p)) {
             MBPlayerPosFixSet(p, 0);
             if (hit) {
-                MBPlayerMotionSet(p, -1, 2);
+                guest_player_motion(p, -1, 2);
             }
         }
     }
@@ -8341,6 +8354,15 @@ static void pl_sushi_rise(s32 up) {
     }
 }
 
+// A hop of the riding player's (to a place, over 20 frames, 15 high) with MP2's jump: its ride plays the player's motion
+// 2 once for each hop on and off Sushi (8010F448's 8005DD68(-1, 2, ...)), which MP3's lists have as the same jump (the
+// one a player hits a block with), and stands them as they land (-1, the model's own, looped).
+static void pl_hop(s32 p, Vec* to) {
+    MBPlayerMotionSet(p, 2, 0);
+    wl_jump(GwPlayer[p].player_obj, to, 20, 15.0f);
+    MBPlayerMotionSet(p, -1, 2);
+}
+
 // Sushi's ride (ride, from pl_ride_from[ride]): 5 coins, or all the player has (none, free), and Sushi
 // carries the player over the sea, on to the next ? space, where the player's walk ends.
 static void pl_ride(s32 ride) {
@@ -8361,7 +8383,7 @@ static void pl_ride(s32 ride) {
         return;
     }
     dk_turn_to(pl_ride_shore[ride][0]);
-    wl_jump(o, wl_space(pl_ride_shore[ride][0]), 20, 15.0f);
+    pl_hop(cur, wl_space(pl_ride_shore[ride][0]));
     HuVecCopy3F(&pl_sushi->coords, wl_space(pl_ride_sea[ride][0]));
     face_to(pl_sushi, wl_space(pl_ride_sea[ride][1]));
     pl_sushi_rise(1);
@@ -8375,7 +8397,7 @@ static void pl_ride(s32 ride) {
     to.y = pl_sushi->coords.y + 10.0f;
     to.z = pl_sushi->coords.z;
     guest_voice(0x42, cur);
-    wl_jump(o, &to, 20, 15.0f);
+    pl_hop(cur, &to);
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(&pl_sushi->coords);
     HuVecCopy3F(&from, &pl_sushi->coords);
@@ -8398,9 +8420,9 @@ static void pl_ride(s32 ride) {
         HuPrcVSleep();
     }
     guest_voice(0x42, cur);
-    wl_jump(o, wl_space(pl_ride_shore[ride][1]), 20, 15.0f);
+    pl_hop(cur, wl_space(pl_ride_shore[ride][1]));
     pl_sushi_rise(0);
-    wl_jump(o, wl_space(pl_ride_to[ride]), 20, 15.0f);
+    pl_hop(cur, wl_space(pl_ride_to[ride]));
     if (space_place(pl_ride_to[ride], &link, &at)) {
         MBMoveMasuSet(cur, link, at);
     }
@@ -8425,6 +8447,11 @@ static void pl_burst_make(GuestSprite* it, s32 p) {
     HuSprPriSet(it->group, 0, 0x4000);
     HuSprAttrSet(it->group, 0, 0x1000);
     MBCamera3Dto2D(&o->coords, pos2d);
+    // MP3 draws the board's 3D on a viewport its camera's zoom (MBCameraZoomGet, 1.3 at this view) scales about the
+    // screen's middle, which MBCamera3Dto2D leaves out: the burst stood at 1/1.3 of the player's distance from the
+    // middle, short of them toward it (a quarter of the way on both axes).
+    pos2d[0] = 160.0f + (pos2d[0] - 160.0f) * MBCameraZoomGet();
+    pos2d[1] = 120.0f + (pos2d[1] - 120.0f) * MBCameraZoomGet();
     func_80054904_main(it->group, 0, pos2d[0], pos2d[1]);
 }
 
@@ -8490,7 +8517,7 @@ static void pl_cannon(s32 c) {
             combined_board_trace(102, p, burst[p].group, burst[p].sprite);
             MBPlayerVibrate(p, 3);
             guest_voice(0x111, p);
-            MBPlayerMotionSet(p, WL_HIT_MOTION, 2);
+            guest_player_motion(p, WL_HIT_MOTION, 2);
             HuVecCopy3F(&wl_fly_from[p], &o->coords);
             wl_fly_to[p].x = o->coords.x + (o->coords.x - gun->x) * 0.3f;
             wl_fly_to[p].y = o->coords.y;
