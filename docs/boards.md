@@ -188,7 +188,9 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   (`MBPlayerPosMoveSet`) takes its length over 19 frames, scaled by the option as MP3 scales its own (frames over 10);
   a jump to a space the board marks as one (0x8000, as MP1's walk does at 0x8005CB1C) is MP1's: as high (180) and in
   its 20 frames, scaled by the option as MP3's 15, where MP3's, a tenth of its height there, slid the player through
-  a pipe's side (#228). A jump past players in the way is MP3's, ten times as high.
+  a pipe's side (#228). A jump past players in the way is MP3's, ten times as high, but MP1 never jumps past players,
+  and one longer than MP1's walk there would take is walked in MP1's time, on the ground: with players on the space
+  before DK's plank, the next to go flew across it in a jump of 15 frames (#226).
 - **The party's opening.** MP3's (overlay `opboard`: the Millennium Star's welcome and the dice for the turn order,
   over the host's background and badge, which it loads by the board's number) gives way to the guest game's own,
   played in that game while MP3's screen stays black, as its scenes are (A board's own scenes, below): MP1's overlay
@@ -714,7 +716,9 @@ MP1's own, played in MP1 (above), and so are its Koopa at the start (passing spa
   them the player takes the other path. The asking is MP1's own scene (0x47, `dk_whomp_scene`: the Whomp close up
   before the player, pay, refuse or See Map, as MP1's board plays it with 10 coins and its path picked), played in MP1
   with the Whomp in `boardWork[15]` and its place in `boardWork[w]`, which it turns when paid; without MP1, the Whomp's
-  window on the board. Passing the Whomp's path (`DkWhompPass`) moves it to the path just taken.
+  window on the board. Passing the Whomp's path (`DkWhompPass`) moves it to the path just taken. It moves as MP1's
+  (0x800F8114, `dk_whomp_step`): its walk motion looped (dir 0 file 0x68), 10 frames turning to its place, 25 walking
+  there, 10 turning back to its fork; it had slid there at 2 a frame with no motion (#226).
   A computer player takes MP1's way (`dk_whomp_cpu`, a table for each Whomp): by the path it blocks, where the star is,
   its coins and its steps left; on the Whomp's path, it pays.
 - **Gates** (`DkGate`): two, at 122 and 123. With 20 coins the gate sinks and the player picks a path, through it or
@@ -772,8 +776,11 @@ Its Koopa at the start is MP1's own, and Bowser's place is his visit, MP1's own 
   MP3 has no picker, so the least is paid, and the toll rises by one each crossing. A computer
   player takes MP1's way (`yti_thwomp_cpu`: by its steps left, the star's island, its coins over the toll and its
   place) and pays MP1's amount (`yti_pay_cpu`: 1 to 4 over the toll, more the more coins it has). Without
-  enough coins the Thwomp sends the player along the island. The Thwomp rises while the player crosses and comes down
-  behind them on the bridge's first space (`YtiThwompClose`).
+  enough coins the Thwomp sends the player along the island. The Thwomp is up while the player crosses and comes down
+  behind them on the bridge's first space (`YtiThwompClose`), as MP1's: up 1000 over its space (MP1's 200), risen at 50
+  a frame (its scene raises it 10 a frame), and dropped from still, 50 a frame faster each frame (MP1's 10, at
+  0x800F7B4C), a slam of six frames. It had stood 60 up, its own height, so it stayed down on the bridge and the
+  player walked through it (#226).
 - **The star** (`YtiPlace`): bought at its place, MP3's star event. It stays where it is when bought:
   `MB1Ev_StarNextPos` does nothing on this board.
 - **The swap** (`yti_happening`): on a ? space, Toad and Bowser trade islands, and the star moves with Toad. It is
