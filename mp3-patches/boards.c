@@ -6559,8 +6559,8 @@ static void peach_setup(GuestBoard* g) {
 // who for 10 coins carries the player to Bowser's plateau or brings another player here; and the swap (its ? spaces),
 // every cannon turning to another plateau. MP1's as MP3 code on MP3's rules, their text MP1's own. The party's first
 // cannon firing, the swap and the Fly Guy are MP1's own scenes where MP1 is there (its 0x50, 0x51 and 0x52), as are
-// Bowser's visit (0x53), its Boo and its Chance Time and Bowser spaces; the flights between plateaus are the board's,
-// the camera gliding after the player as MP1's does.
+// Bowser's visit (0x53), its Boo and its Chance Time and Bowser spaces; a cannon's shot is MP1's (wbc_fire),
+// the Fly Guy's ride the board's, the camera gliding with the player.
 #define WARIO_CANYON 6 // its boards[] number (src/boards.cpp)
 // bit 0, the cannons' targets (MP1's GwCommon 0x72: 0 as at the start, 1 swapped); bit 1, a cannon fired this party
 // (MP1's flag 0x4F, its first firing's longer order). Cleared at the party's start with the rest of boardData.
