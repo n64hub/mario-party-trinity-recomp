@@ -434,10 +434,10 @@ RECOMP_PATCH void MBGuideCameraCreate_000F9960(void) {
 static const u8 mp2_moving[] = { 0x06, 0x0B, 0x17, 0x18, 0x1D, 0x6C, 0x73, 0x74, 0x75, 0x7B, 0x7C, 0x80, 0x81, 0x82,
                                  0x83, 0x84, 0x85, 0x88, 0x90, 0xA4 };
 
-// MP1's board models whose own motion MP1 plays from the moment it makes them, here so far only Yoshi's Tropical
-// Island's own pieces: its overlay calls func_8003E174 (MP3's MBModelTempAllocFree again) right after MBModelCreate on
-// the two Yoshis (0x72, 0x73) and the whirlpools (0x75).
-static const u8 mp1_moving[] = { 0x72, 0x73, 0x75 };
+// MP1's board models whose own motion MP1 plays from the moment it makes them, here so far Yoshi's Tropical Island's
+// own pieces and Eternal Star's keeper: their overlays call func_8003E174 (MP3's MBModelTempAllocFree again) right
+// after MBModelCreate on the two Yoshis (0x72, 0x73), the whirlpools (0x75) and the keeper (0x79).
+static const u8 mp1_moving[] = { 0x72, 0x73, 0x75, 0x79 };
 
 static s32 guest_moving(s32 index) {
     u32 i;
@@ -11915,7 +11915,9 @@ static void map_marks_drop(Object* o) {
 }
 
 // The Stars' spaces and keepers as the Stars won say: a Star space with its keeper (on the map too) where not won, a
-// Chance Time space where won; drawn again.
+// Chance Time space where won; drawn again. A keeper is made as MP1's (Eternal Star's 800F709C): in his own motion
+// (mp1_moving), turned to the board camera and tilted back towards it (guest_toad_face, MP1's func_8004CDCC), then put
+// at his place. Turned to face his Star's space instead, he stood side on to the camera and wasn't seen (issue 227).
 static void es_stars_set(void) {
     s32 k;
 
@@ -11935,8 +11937,9 @@ static void es_stars_set(void) {
         MBMasuTypeSet(space, 0xE);
         guest_marks[space] = 0;
         if (es_keeper[k] == NULL && (es_keeper[k] = guest_model(ES_KEEPER_MODEL)) != NULL) {
+            es_keeper[k]->flags |= 2;
+            guest_toad_face(es_keeper[k]);
             HuVecCopy3F(&es_keeper[k]->coords, wl_space(es_keeper_at[k]));
-            MBVecDirGet(&es_keeper[k]->coords, wl_space(space), &es_keeper[k]->rot);
             func_800D771C_shared_board(0xB, es_keeper[k], 0, 0);
         }
     }
