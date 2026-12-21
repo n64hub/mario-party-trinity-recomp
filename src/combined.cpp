@@ -1974,7 +1974,10 @@ namespace {
         // Made: each face drawn of the `texture`th texture whose corners' UVs are all within (u0, v0)-(u1, v1) drawn of
         // the `to`th instead, every corner at (u, v) (one colour of it, a texel's middle). For the parts a swapped
         // texture has no colour for where the model looks: the rules in order, so one can take faces off another's.
-        struct Repoint { int texture; float u0, v0, u1, v1; int to; float u, v; };
+        // With a `paint` (0xRRGGBB) the `to`th texture (4 bits a pixel, under 16 colours) first gets that colour, a
+        // palette entry of its own, on the 3x3 texels about (u, v): a colour none of the model's textures has
+        // (Waluigi's nose's pink on a head with no texture of his clothes).
+        struct Repoint { int texture; float u0, v0, u1, v1; int to; float u, v; uint32_t paint = 0; };
         struct Source {
             From from;
             int character;              // Character, Bubble, Made, Recoloured, Car: whose of the six
@@ -2068,14 +2071,38 @@ namespace {
         // eight-sided tube, of his face's (c001l_0's) skin at about (0.63-0.66, 0.73-0.75), and its ears and neck of
         // the skin about it (to 0.73, 0.79): the skin over his moustache. MP3's Waluigi's face has his teeth there, so
         // his were white and grey (#222). His nose is drawn of the pink of his overalls and cap's texture (8 0xA0's 1:
-        // his nose's, at 58-63, 9-15), the rest of his skin (the face's top left, 0-13, 0-4).
+        // his nose's, at 58-63, 9-15), the rest of his skin (the face's top left, 0-13, 0-4). The sides of the head,
+        // temples to jaw, draw the face's lower right (0.52-0.99, 0.65-0.99: Luigi's moustache's end), where MP3's
+        // Waluigi has the right half of his grin, so his teeth wrapped onto his cheeks (#221): his skin too.
         constexpr Repoint WALUIGI_RIDER_REPOINTS[] = {
             { 0, 0.630f, 0.725f, 0.660f, 0.755f, 1, 62.5f / 64, 14.5f / 64 },
             { 0, 0.615f, 0.740f, 0.735f, 0.790f, 0, 6.5f / 64, 2.5f / 64 },
+            { 0, 0.515f, 0.630f, 1.000f, 1.000f, 0, 6.5f / 64, 2.5f / 64 },
         };
         constexpr Repoint WALUIGI_TANK_REPOINTS[] = { // the tank's face is its texture 2, the overalls 3
             { 2, 0.630f, 0.725f, 0.660f, 0.755f, 3, 62.5f / 64, 14.5f / 64 },
             { 2, 0.615f, 0.740f, 0.735f, 0.790f, 2, 6.5f / 64, 2.5f / 64 },
+            { 2, 0.515f, 0.630f, 1.000f, 1.000f, 2, 6.5f / 64, 2.5f / 64 },
+        };
+        // Filet Relay's penguin's head and Torpedo Targets' sub's (one mesh, its face c001n_0, another layout of
+        // Luigi's: his moustache at the lower left, his mouth at the lower right) has the same faults as the rider's
+        // at other places (#221): its nose, an eight-sided tube, draws the skin between them (0.33-0.40, 0.69-0.76),
+        // MP3's Waluigi's teeth; the neck under the chin the skin about it (to 0.42, 0.77); the sides of the head the
+        // moustache (0.01-0.40, 0.66-0.98), the left half of his grin; and the ears Luigi's ear at the top right
+        // (0.88-1.04, 0-0.23), his brow's end and the blue of his eye. The head has no texture of his clothes, so the
+        // nose takes his pink (MP3's, as Speed Hockey's car's) as a 15th colour of the face at 58-60, 16-18, which
+        // no face draws; the rest his skin.
+        constexpr Repoint WALUIGI_PENGUIN_REPOINTS[] = {
+            { 1, 0.322f, 0.685f, 0.410f, 0.762f, 1, 59.5f / 64, 17.5f / 64, 0xED1A72 },
+            { 1, 0.310f, 0.700f, 0.420f, 0.770f, 1, 6.5f / 64, 2.5f / 64 },
+            { 1, -0.010f, 0.650f, 0.405f, 0.990f, 1, 6.5f / 64, 2.5f / 64 },
+            { 1, 0.870f, -0.030f, 1.040f, 0.235f, 1, 6.5f / 64, 2.5f / 64 },
+        };
+        constexpr Repoint WALUIGI_SUB_REPOINTS[] = { // the sub's face is its texture 0
+            { 0, 0.322f, 0.685f, 0.410f, 0.762f, 0, 59.5f / 64, 17.5f / 64, 0xED1A72 },
+            { 0, 0.310f, 0.700f, 0.420f, 0.770f, 0, 6.5f / 64, 2.5f / 64 },
+            { 0, -0.010f, 0.650f, 0.405f, 0.990f, 0, 6.5f / 64, 2.5f / 64 },
+            { 0, 0.870f, -0.030f, 1.040f, 0.235f, 0, 6.5f / 64, 2.5f / 64 },
         };
         constexpr Hue DAISY_RIDER_HUES[] = {
             { -1, 200, 240, 174, 0.9f, 1.0f },
@@ -2125,7 +2152,8 @@ namespace {
             // The heads on its progress bar: the files of the set above, byte for byte.
             { "Filet Relay (heads)", 0x26, { 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C }, { WALUIGI_HEAD, DAISY_HEAD } },
             { "Filet Relay (penguins)", 0x26, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
-                { { From::Made, 1, 0x08, 0xA0, WALUIGI_PENGUIN_SWAPS, WALUIGI_PENGUIN_HUES, 'W', WALUIGI_PENGUIN_FLIPS },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_PENGUIN_SWAPS, WALUIGI_PENGUIN_HUES, 'W', WALUIGI_PENGUIN_FLIPS,
+                    WALUIGI_PENGUIN_REPOINTS },
                   { From::Made, 2, 0x09, 0x00, DAISY_PENGUIN_SWAPS, DAISY_PENGUIN_HUES, 'D' } } },
             // A glove of each character's colour: MP3 has none of theirs. Luigi's white one, Peach's long one.
             { "Face Lift (gloves)", 0x31, { 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B },
@@ -2152,10 +2180,12 @@ namespace {
                 { { From::Made, 1, 0, 0, {}, WALUIGI_TARGET_HUES, 'W' },
                   { From::Made, 2, 0, 0, {}, DAISY_TARGET_HUES, 'D' } } },
             { "Torpedo Targets (heads)", 0x4A, { 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D },
-                { { From::Made, 1, 0x08, 0xA0, WALUIGI_SUB_SWAPS, WALUIGI_SUB_HUES, 'W', WALUIGI_SUB_FLIPS },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_SUB_SWAPS, WALUIGI_SUB_HUES, 'W', WALUIGI_SUB_FLIPS,
+                    WALUIGI_SUB_REPOINTS },
                   { From::Made, 2, 0x09, 0x00, DAISY_RIDER_SWAPS, DAISY_RIDER_HUES, 'D' } } },
             { "Torpedo Targets (heads, other side)", 0x4A, { 0x24, 0x25, 0x26, 0x27, 0x28, 0x29 },
-                { { From::Made, 1, 0x08, 0xA0, WALUIGI_SUB_SWAPS, WALUIGI_SUB_HUES, 'W', WALUIGI_SUB_FLIPS },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_SUB_SWAPS, WALUIGI_SUB_HUES, 'W', WALUIGI_SUB_FLIPS,
+                    WALUIGI_SUB_REPOINTS },
                   { From::Made, 2, 0x09, 0x00, DAISY_RIDER_SWAPS, DAISY_RIDER_HUES, 'D' } } },
             { "Bowl Over (players' pins)", 0x1E, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
                 { { From::Made, 1, 0, 0, {}, WALUIGI_PLAYER_PIN_HUES }, { From::Made, 2, 0, 0, {}, DAISY_PLAYER_PIN_HUES } } },
@@ -2963,11 +2993,36 @@ namespace {
                 return {};
             }
             std::vector<int> ids; // each texture's (BMP1's) id, in the file's order
-            for (const Chunk& c : model.chunks) {
+            std::vector<Chunk*> bmps; // and the texture
+            for (Chunk& c : model.chunks) {
                 if (c.tag == "BMP1") {
                     ids.push_back(rom_u16(c.data, 0));
+                    bmps.push_back(&c);
                 }
             }
+            // A rule's paint: its colour a new entry of the `to`th texture's palette, on the 3x3 texels about (u, v).
+            auto paint = [&](const Repoint& r) {
+                Chunk* texture = (size_t)r.to < bmps.size() ? bmps[r.to] : nullptr;
+                Chunk* palette = four_bits(texture) ? model.palette(*texture) : nullptr;
+                if (!palette || palette->data.size() < 4) {
+                    return false;
+                }
+                const int w = rom_u16(texture->data, 5), h = rom_u16(texture->data, 7);
+                const int x = (int)(r.u * w), y = (int)(r.v * h), colour = rom_u16(palette->data, 2);
+                if (colour >= 16 || palette->data.size() != 4 + 4 * (size_t)colour || x < 1 || y < 1 || x + 1 >= w
+                    || y + 1 >= h) {
+                    return false;
+                }
+                put_u16(&palette->data[2], (uint16_t)(colour + 1));
+                palette->data.insert(palette->data.end(),
+                    { (uint8_t)(r.paint >> 16), (uint8_t)(r.paint >> 8), (uint8_t)r.paint, 0xFF });
+                for (int j = -1; j <= 1; j++) {
+                    for (int i = -1; i <= 1; i++) {
+                        put_pixel(*texture, (y + j) * w + x + i, colour);
+                    }
+                }
+                return true;
+            };
             const int attributes = rom_u16(atr->data, 0);
             auto texture_of = [&](int attribute) { // an attribute's texture (its index), -1 none
                 if (attribute < 0 || attribute >= attributes || 2 + 13 * (size_t)attribute + 12 > atr->data.size()) {
@@ -2985,7 +3040,7 @@ namespace {
                 for (int a = 0; a < attributes && to < 0; a++) {
                     to = texture_of(a) == r.to ? a : -1;
                 }
-                if (to < 0 || r.texture < 0 || (size_t)r.texture >= ids.size()) {
+                if (to < 0 || r.texture < 0 || (size_t)r.texture >= ids.size() || (r.paint != 0 && !paint(r))) {
                     return {};
                 }
                 for (const Face& f : all) {
@@ -4277,6 +4332,7 @@ namespace {
             { 2, 290, 332, 33, 1.15f, 1.3f },
             { 2, 333, 360, 174, 1.0f, 1.0f },
             { 2, 200, 235, 174, 1.0f, 1.0f },
+            { 2, 50, 58, 24, 1.0f, 0.8f }, // her hair's back: Peach's hair yellow (55 degrees), not the crown's (61)
         };
 
         void append_dolls(std::vector<uint8_t>& rom, Guest& g) {
