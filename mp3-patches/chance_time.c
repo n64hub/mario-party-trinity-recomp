@@ -151,6 +151,12 @@ static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
     if (!scene_map_closed_take()) {
         scene_wipe(scene, 1, bowser, 0);
     }
+    // MP2's scenes play their own song, and the board's starts over after them (below): it is stopped here, with the
+    // board closed and before MP2 takes over, so that MP3's sound comes back with no song in it. Stopped only once MP3
+    // was back, its first frames went on with the song where it was held, then cut it off: a pop as the board opened.
+    if (!(scene & 0x100)) {
+        func_8004A950_main();
+    }
     if (scene & 0x100) {
         played = combined_mp1_scene(scene & 0xFF, holder, changes,
                                     (bowser << 16) | (GwSystem.current_turn << 8) | GwSystem.total_turns);
@@ -182,9 +188,11 @@ static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
     // MP1's board starts its song over after a scene that played one of its own, as it comes back: MP3's, held where
     // it was under that song (src/combined.cpp's mp3_music), does too, rather than go on from there. So does MP2's
     // after its Chance Time and Bowser space, which always play their own (its board overlay, loaded again, starts
-    // the song): MP3's, stopped where it was while MP2 played, starts over too.
-    if (played && (!(scene & 0x100) || (played & MP1_SCENE_SONG))) {
-        func_8004A950_main();
+    // the song): MP3's, stopped before MP2 played (above), starts over too, and so it does where MP2 played nothing.
+    if (!(scene & 0x100) || (played & MP1_SCENE_SONG)) {
+        if (scene & 0x100) {
+            func_8004A950_main();
+        }
         combined_board_trace(99, D_800CE198_main, HuAudSeqPlay(D_800CE198_main), 3);
     }
     scene_wipe(scene, 0, bowser, (scene & 0x100) && (played & MP1_SCENE_MAP));
