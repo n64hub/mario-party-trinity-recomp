@@ -498,7 +498,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   on the start with 0xFC. Horror Land's Mr. I lifts the player off with 0x111. Space Land's beam's hit players cry
   0xFC and its police car's riders 0x111 as it picks them up (they get off without a word, as in MP2); Mystery Land's
   cursed player cries 0xFC as the curse lands (MP2's shrine has no voice of its own, and its cursed player's turn says
-  only its line); Bowser Land's parade riders 0x111. MP2's other calls in these overlays are its Bowser Bomb's
+  only its line); Bowser Land's parade runners 0x111 as they start and 0xFC as they stop. MP2's other calls in these overlays are its Bowser Bomb's
   (`mp3-patches/bowser_bomb.c` plays MP3's own voice there) and routines nothing calls (Western Land's 0x80113C18,
   Pirate Land's 0x80112360, Horror Land's 0x801158C0). Trace 77: MP2's line, the player, and what `CharFXPlay`
   returned.
@@ -688,11 +688,17 @@ Its train stands at one of three stations. Each station's track is a path, the e
   The train runs, knocks the players on its way back to the start, and the rider gets off at the next station. As in
   MP2 the engine puffs MP2's smoke (its model 0xA015C, at the stack, growing and fading, with 0x399) at each space it
   leaves, at MP2's pace (2.0 a frame), and the players it knocks are dazed (MP3's board motion 4, MP2's own number) from
-  the hit until the start shows them again. A
+  the hit until the start shows them again, while the rider (or who landed on the ? space) cheers once (motion 5). The
+  knocked players are others than the current one, and MP3's `MBPlayerMotionSet` moves the current player alone (as
+  MP2's own 8005DD68 does), so their motions are set on their models (`guest_player_motion`: MP3's `MBMotionSet`,
+  MP2's 80044494), as MP2's are. A
   computer player answers as MP2's (`wl_station_cpu`): never under 25 coins; else by where the star is from that
   station, riding toward it, staying when it is near, and riding one time in two otherwise.
 - **The happening** (`wl_happening`): on a ? space, the train runs forward from its station.
-- **The Hootenanny** (`WlHootenanny`): pay 20 coins; the players are gathered on the space. A computer player pays
+- **The Hootenanny** (`WlHootenanny`): pay 20 coins; the players are gathered on the space, walking up from space 76.
+  As in MP2 (its 8011025C on) they all cheer (motion 5), and behind its circle wipe the others are put on the space
+  before the payer's and stand, and the one who paid is left alone on the space sat dazed (motion 4) as the wipe opens,
+  then stands again. A computer player pays
   as MP2's: one time in 20 (an easy one in 5), never with the star at MP2's place 3 (an easy one in 10).
 - **Chance Time, Bowser, Boo and the duel**, MP2's as on every MP2 board (A board's own scenes and The game's own
   lines, above). MP2's duel starts as MP3's does, when two players share a space in the last five turns, the one who
@@ -1088,10 +1094,18 @@ and its two gates (spaces 148 and 132) take a Skeleton Key. The Bowser Bank is i
 board. A player in the Bowser Suit (MP3's, `itemTurn`) is Bowser to its events, as MP2's is: they serve him free.
 
 - **Bowser's Parade** (`bl_parade`, from MP3's round start, `combined_round_start`): every fifth round (byte 14 counts
-  the rounds down), its floats, MP2's lead float and one of its two line-ups of followers (byte 13), run the route
-  the three signs set, from the castle (space 130) home past the end's spaces. Every player standing on its way rides
-  along, owing a coin for the ride and one for each space it carries them over of a kind a player stops on, and is
-  set down at space 128, where they pay what they owe or all they have. With nobody on its way it is called off.
+  the rounds down), its floats come out of the castle's door (space 146) to the office (130) and run the route the
+  three signs set home past the end's spaces: MP2's lead float (0x7B), five more by the parades so far (byte 13, MP2's
+  four line-ups, `bl_lineup_make`: the first Bowser's head and shell and three of 0x91-0x96 in a shuffled order) and a
+  clone of the lead at the rear. Only the lead moves, at 2 a frame (a 1.3th of that heading across the screen); each
+  float behind is where the lead was 15 frames before the one ahead (MP2's ring of the lead's places, `bl_trail_back`),
+  so they keep MP2's spacing and turn where it turned. The camera stays on the castle for the first leg, follows the
+  lead, and glides to space 128 as the lead reaches the start. Every player standing on its way faces the lead until it
+  is within 20 of their space, then runs on ahead of it at its speed (MP2's motion 2, voice 0x111), space by space,
+  each at their own offset by their order along the route, to the start and onto space 128, where they turn to the
+  front and cheer (motion 4, voice 0xFC) as the floats go on. They owe 2 coins for each space of a kind a player stops
+  on that they run to and 2 more at the start, each count popping two of the bank's coins (0x6C) out of them, and pay
+  what they owe or all they have, all at once. With nobody on its way it is called off.
   It opens and closes as MP2's does (its wipe type 3): a cut to black, an iris in the shape of Bowser's face (MP2's
   data 0/0x17, drawn by MP3's shape wipe, type 0xC, in place of its Boo: `bl_wipe`), and that iris closing and a cut
   back after it. As MP2's, the camera is on space 0x73 as the face opens, MP2's fanfare (0x40F) plays, and its title
@@ -1188,8 +1202,9 @@ space, the debt, landed (1) plus 2 for Bowser, then its space, the debt after, t
 Bowser's Item Shop: its space, the item, the coins plus 4096 for Bowser, then its line, the item given (-1 none), the
 coins paid; 94 the show: its space, its entrance's place (-1 none), its yard's (-1 none), then where the walk ended,
 the last space, the player; 95 the parade: its route (0 to 4), each player's place on it (a byte each, 0xFF none),
-the signs' byte plus 256 on the last turn (a round's start without it: -1, the rounds left, the turn); 96 a rider set
-down: the player, the coins paid, the space); on every MP1 board 97 its setup's figures: Koopa made, Bowser made, the
+the signs' byte plus 256 on the last turn plus 4096 times the line-up (a round's start without it: -1, the rounds left,
+the turn); 96 a runner: as the lead reaches them, the player, their space, -1; once set down, the player, the coins
+paid, the space); on every MP1 board 97 its setup's figures: Koopa made, Bowser made, the
 Boos made; on Luigi's Engine Room 98 its warp pipes made; on an MP2 board 100 a portrait made 8-bit (Portraits, above): its
 pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all; 106 the parade's title (`bl_title`): its sprite group and sprite (-1, none: its picture not found), and 0; 107 a reversed walk's next space (A reversed walk, above): the space, the event (1 arriving, 8 going on) times 16 plus the spaces found before it (0 none: the way forward), the next space.; 108 a path's end joined to the path it is partway along (Paths, above): its last space, the path joined, the place on it.; on an MP1 board 109 a step that is a jump: its space, the next, MP3's frames times 1000 plus the frames it takes.; on Horror Land 110 the time's medallion as the time changes: the time (byte 12), the sprite's group (-1: its picture not found), 1 if shown (the panels not hidden). |
 
