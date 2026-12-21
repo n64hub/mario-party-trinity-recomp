@@ -1971,6 +1971,10 @@ namespace {
         // Made: the `texture`th texture's pixels from (x, y), w by h, turned upside down (`across`: mirrored left to
         // right).
         struct Flip { int texture, x, y, w, h; bool across = false; };
+        // Made: each face drawn of the `texture`th texture whose corners' UVs are all within (u0, v0)-(u1, v1) drawn of
+        // the `to`th instead, every corner at (u, v) (one colour of it, a texel's middle). For the parts a swapped
+        // texture has no colour for where the model looks: the rules in order, so one can take faces off another's.
+        struct Repoint { int texture; float u0, v0, u1, v1; int to; float u, v; };
         struct Source {
             From from;
             int character;              // Character, Bubble, Made, Recoloured, Car: whose of the six
@@ -1981,6 +1985,7 @@ namespace {
             // texture of a name: of the models loaded together, one's is drawn for all that name it.
             char own_name = 0;
             std::span<const Flip> flips{};
+            std::span<const Repoint> repoints{};
         };
         struct Set {
             const char* minigames;
@@ -2059,6 +2064,19 @@ namespace {
         // Bobsled Run's riders (below): Peach's model colours are her earrings' blues and her hair's yellows, its
         // texture 1 her crown, gold with a red and a blue gem.
         constexpr Swap WALUIGI_RIDER_SWAPS[] = { { 0, 0 }, { 1, 1 } }, DAISY_RIDER_SWAPS[] = { { 0, 0 } };
+        // Luigi's head (Bobsled Run's rider, Magnet Carta's driver, Shell Shocked's tank: one mesh) draws its nose, an
+        // eight-sided tube, of his face's (c001l_0's) skin at about (0.63-0.66, 0.73-0.75), and its ears and neck of
+        // the skin about it (to 0.73, 0.79): the skin over his moustache. MP3's Waluigi's face has his teeth there, so
+        // his were white and grey (#222). His nose is drawn of the pink of his overalls and cap's texture (8 0xA0's 1:
+        // his nose's, at 58-63, 9-15), the rest of his skin (the face's top left, 0-13, 0-4).
+        constexpr Repoint WALUIGI_RIDER_REPOINTS[] = {
+            { 0, 0.630f, 0.725f, 0.660f, 0.755f, 1, 62.5f / 64, 14.5f / 64 },
+            { 0, 0.615f, 0.740f, 0.735f, 0.790f, 0, 6.5f / 64, 2.5f / 64 },
+        };
+        constexpr Repoint WALUIGI_TANK_REPOINTS[] = { // the tank's face is its texture 2, the overalls 3
+            { 2, 0.630f, 0.725f, 0.660f, 0.755f, 3, 62.5f / 64, 14.5f / 64 },
+            { 2, 0.615f, 0.740f, 0.735f, 0.790f, 2, 6.5f / 64, 2.5f / 64 },
+        };
         constexpr Hue DAISY_RIDER_HUES[] = {
             { -1, 200, 240, 174, 0.9f, 1.0f },
             { -1, 50, 70, 36, 0.95f, 0.8f },
@@ -2116,13 +2134,13 @@ namespace {
             { "Day at the Races (bubbles)", 0x1B, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
                 { { From::Bubble, 1, 0x21, 0x0E, {}, {}, 'W' }, { From::Bubble, 2, 0x21, 0x0F, {}, {}, 'D' } } },
             { "Shell Shocked (tanks)", 0x32, { 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A },
-                { { From::Made, 1, 0x08, 0xA0, WALUIGI_TANK_SWAPS, WALUIGI_TANK_HUES, 'W' },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_TANK_SWAPS, WALUIGI_TANK_HUES, 'W', {}, WALUIGI_TANK_REPOINTS },
                   { From::Made, 2, 0x09, 0x00, DAISY_TANK_SWAPS, DAISY_TANK_HUES, 'D' } } },
             { "Shell Shocked (shells)", 0x32, { 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11 },
                 { { From::Recoloured, 0, 0, 0, SHELL_SWAPS, WALUIGI_SHELL_HUES },
                   { From::Recoloured, 0, 0, 0, SHELL_SWAPS, DAISY_SHELL_HUES } } },
             { "Magnet Carta (heads)", 0x30, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
-                { { From::Made, 1, 0x08, 0xA0, WALUIGI_RIDER_SWAPS, {}, 'W' },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_RIDER_SWAPS, {}, 'W', {}, WALUIGI_RIDER_REPOINTS },
                   { From::Made, 2, 0x09, 0x00, DAISY_HEAD_SWAPS, DAISY_HEAD_HUES, 'D' } } },
             { "Archer-ival (archers)", 0x27, { 0x0E, 0x10, 0x12, 0x14, 0x16, 0x18 },
                 { { From::Made, 1, 0x08, 0xA0, WALUIGI_ARCHER_SWAPS, {}, 'W' },
@@ -2185,7 +2203,7 @@ namespace {
             // (9 0's 0, 64x64, sampled to the rider's 48x48), auburn hair, and turquoise for the earrings' blue and the
             // crown's gems. Each rides with its source's motions, made for its root and joints.
             { "Bobsled Run (riders)", 0x29, { 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C },
-                { { From::Made, 1, 0x08, 0xA0, WALUIGI_RIDER_SWAPS, {}, 'W' },
+                { { From::Made, 1, 0x08, 0xA0, WALUIGI_RIDER_SWAPS, {}, 'W', {}, WALUIGI_RIDER_REPOINTS },
                   { From::Made, 2, 0x09, 0x00, DAISY_RIDER_SWAPS, DAISY_RIDER_HUES, 'D' } } },
             { "Bobsled Run (riders' seats)", 0x29, { 0x1D, 0x22, 0x27, 0x2C, 0x31, 0x36 },
                 { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
@@ -2736,6 +2754,7 @@ namespace {
             return true;
         }
 
+        std::vector<uint8_t> repointed(const std::vector<uint8_t>& form, std::span<const Repoint> rules);
         // A Made or Recoloured file: `form` (an MP2 character's, decoded) with `from`'s swaps from `model` (decoded:
         // MP3's model, or another MP2 character's) and its hues, as a file of no compression; empty if a texture is
         // not as expected.
@@ -2787,6 +2806,9 @@ namespace {
             }
             if (from.own_name != 0 && !own_names(form, from.own_name)) {
                 return {};
+            }
+            if (!from.repoints.empty()) {
+                return repointed(form, from.repoints);
             }
             std::vector<uint8_t> out(8);
             put_u32(&out[0], (uint32_t)form.size());
@@ -2932,6 +2954,63 @@ namespace {
             put_u32(&fac.data[at], bits);
         }
         int16_t vertex(const Chunk& vtx, int v, int axis) { return (int16_t)rom_u16(vtx.data, 8 + 9 * (size_t)v + 2 * axis); }
+        // `form` (a model) with `rules`' faces drawn of their other texture (Repoint), as a file of no compression;
+        // empty if a rule's texture is not one of its, or not one a face can draw (ATR1).
+        std::vector<uint8_t> repointed(const std::vector<uint8_t>& form, std::span<const Repoint> rules) {
+            Car model{ form_chunks(form) };
+            Chunk *fac = model.chunk("FAC1"), *atr = model.chunk("ATR1");
+            if (model.chunks.empty() || !fac || !atr || atr->data.size() < 2) {
+                return {};
+            }
+            std::vector<int> ids; // each texture's (BMP1's) id, in the file's order
+            for (const Chunk& c : model.chunks) {
+                if (c.tag == "BMP1") {
+                    ids.push_back(rom_u16(c.data, 0));
+                }
+            }
+            const int attributes = rom_u16(atr->data, 0);
+            auto texture_of = [&](int attribute) { // an attribute's texture (its index), -1 none
+                if (attribute < 0 || attribute >= attributes || 2 + 13 * (size_t)attribute + 12 > atr->data.size()) {
+                    return -1;
+                }
+                const auto it = std::find(ids.begin(), ids.end(), rom_u16(atr->data, 2 + 13 * attribute + 10));
+                return it == ids.end() ? -1 : (int)(it - ids.begin());
+            };
+            const std::vector<Face> all = faces(*fac);
+            if (all.empty()) {
+                return {};
+            }
+            for (const Repoint& r : rules) {
+                int to = -1;
+                for (int a = 0; a < attributes && to < 0; a++) {
+                    to = texture_of(a) == r.to ? a : -1;
+                }
+                if (to < 0 || r.texture < 0 || (size_t)r.texture >= ids.size()) {
+                    return {};
+                }
+                for (const Face& f : all) {
+                    const size_t at = f.corners + 12 * (size_t)f.count; // its material, then its attribute
+                    if (texture_of((int16_t)rom_u16(fac->data, at + 2)) != r.texture) {
+                        continue;
+                    }
+                    bool in = true;
+                    for (int c = 0; c < f.count; c++) {
+                        const float u = corner_float(*fac, f.corners + 12 * c + 4);
+                        const float v = corner_float(*fac, f.corners + 12 * c + 8);
+                        in = in && u >= r.u0 && u <= r.u1 && v >= r.v0 && v <= r.v1;
+                    }
+                    if (!in) {
+                        continue;
+                    }
+                    put_u16(&fac->data[at + 2], (uint16_t)to);
+                    for (int c = 0; c < f.count; c++) {
+                        put_corner_float(*fac, f.corners + 12 * c + 4, r.u);
+                        put_corner_float(*fac, f.corners + 12 * c + 8, r.v);
+                    }
+                }
+            }
+            return form_file(model.chunks);
+        }
 
         // Daisy's: Peach's car, each texture her low model's of its size (her face, crown, dress; the 4x32 strip, the
         // gloves' and dress's, stays Peach's, her pink made Daisy's yellow: Daisy's has skin where the car has gloves).
@@ -5704,8 +5783,16 @@ namespace {
     }
 
     // The minigame's names (mp2::NAMES): a slot a stand-in plays says its player's MP3 name (theirs), or MP2's own
-    // again (!theirs). In MP2's RDRAM, so while MP2 is the slot running.
-    void minigame_names(uint8_t* rdram, bool theirs) {
+    // again (!theirs). In MP2's RDRAM, so while MP2 is the slot running. `characters`: each player's MP2 character
+    // (guest_characters), for a 2 vs 2's teams.
+    //
+    // MP2 centres each name in its 7 letters (" MARIO ") and a 2 vs 2's banner draws a team's two names side by side,
+    // so its own always had a letter or two between them. WALUIGI fills all 7: by a centred name ("WALUIGI" " DAISY ")
+    // the two touched, DAISYWALUIGI (#222). So a 7-letter name's teammate is put to the far side of its 7, away from
+    // it: the banner draws the team's lower player first (as Bobsled Run's riders: MP2's code at 0x8010562C gives
+    // a team's first rider to its first player), so that one's on the left ("DAISY  "), the other's on the right.
+    void minigame_names(uint8_t* rdram, bool theirs, const int* characters = nullptr) {
+        gpr names[mp2::CHARACTERS]{};
         for (int c = 0; c < mp2::CHARACTERS; c++) {
             const gpr name = (int32_t)MEM_W(c * 4, mp2::NAMES);
             if ((uint32_t)name < 0x80000000u || (uint32_t)name >= 0x80800000u - mp2::NAME_SIZE) {
@@ -5713,6 +5800,7 @@ namespace {
                     (uint32_t)name);
                 continue;
             }
+            names[c] = name;
             if (!theirs) {
                 for (size_t i = 0; i < mp2_names[c].size(); i++) {
                     MEM_B(i, name) = mp2_names[c][i];
@@ -5720,23 +5808,58 @@ namespace {
                 mp2_names[c].clear();
                 continue;
             }
-            if (stand_in[c] < 0) {
-                continue;
-            }
-            // MP2's own, kept, and the MP3 name centred in its 7 letters as MP2 centres its own.
             mp2_names[c].clear();
             for (int i = 0; i < mp2::NAME_SIZE; i++) {
                 mp2_names[c] += (char)MEM_B(i, name);
             }
-            const std::string text = mp3_names[stand_in[c]];
-            const size_t left = (mp2::NAME_SIZE - text.size()) / 2;
-            std::string centred = std::string(left, ' ') + text;
-            centred.resize(mp2::NAME_SIZE, ' ');
+        }
+        if (!theirs) {
+            return;
+        }
+        // Each one's text, and where it goes in its 7: -1 left, 0 centred (MP2's way), 1 right.
+        std::string texts[mp2::CHARACTERS];
+        int sides[mp2::CHARACTERS]{};
+        for (int c = 0; c < mp2::CHARACTERS; c++) {
+            if (stand_in[c] >= 0) {
+                texts[c] = mp3_names[stand_in[c]];
+            }
+            else {
+                const std::string& own = mp2_names[c];
+                const size_t first = own.find_first_not_of(' ');
+                texts[c] = first == std::string::npos ? "" : own.substr(first, own.find_last_not_of(' ') + 1 - first);
+            }
+        }
+        if (minigame.kind == Kind::TwoVsTwo && characters) {
+            for (int a = 0; a < 4; a++) {
+                for (int b = a + 1; b < 4; b++) {
+                    const int ca = characters[a], cb = characters[b];
+                    if (minigame.players[a].group != minigame.players[b].group || ca < 0 || cb < 0 ||
+                        ca >= mp2::CHARACTERS || cb >= mp2::CHARACTERS) {
+                        continue;
+                    }
+                    if (texts[cb].size() >= (size_t)mp2::NAME_SIZE) {
+                        sides[ca] = -1;
+                    }
+                    if (texts[ca].size() >= (size_t)mp2::NAME_SIZE) {
+                        sides[cb] = 1;
+                    }
+                }
+            }
+        }
+        for (int c = 0; c < mp2::CHARACTERS; c++) {
+            if (!names[c] || (stand_in[c] < 0 && sides[c] == 0)) {
+                continue;
+            }
+            const std::string& text = texts[c];
+            const size_t room = text.size() < (size_t)mp2::NAME_SIZE ? mp2::NAME_SIZE - text.size() : 0;
+            const size_t left = sides[c] < 0 ? 0 : sides[c] > 0 ? room : room / 2;
+            std::string placed = std::string(left, ' ') + text;
+            placed.resize(mp2::NAME_SIZE, ' ');
             for (int i = 0; i < mp2::NAME_SIZE; i++) {
-                MEM_B(i, name) = centred[i];
+                MEM_B(i, names[c]) = placed[i];
             }
             fprintf(stderr, "[combined] MP2's \"%s\" says \"%s\" in this minigame\n", mp2_names[c].c_str(),
-                centred.c_str());
+                placed.c_str());
         }
     }
 
@@ -6835,7 +6958,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(mp2::COINS_MG_BONUS, player) = 0;
         MEM_B(mp2::ITEM, player) = (uint8_t)-1;
     }
-    minigame_names(rdram, true);
+    minigame_names(rdram, true, characters);
     stand_in_rom(rdram, true);
     guest_voices::apply(rdram);
     records::put_in(rdram, 2);
