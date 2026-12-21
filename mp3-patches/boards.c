@@ -38,6 +38,7 @@
 #include "overlays/ovl_80_shared_board/EE660.h"
 #include "overlays/ovl_80_shared_board/FFB10.h"
 #include "overlays/ovl_80_shared_board/106A50.h"
+#include "overlays/ovl_80_shared_board/1063F0.h"
 #include "overlays/ovl_80_shared_board/F5070.h"
 #include "overlays/ovl_80_shared_board/F9DE0.h"
 #include "overlays/ovl_80_shared_board/EA790.h"
@@ -1176,6 +1177,76 @@ static s32 guest_mp1_board(void) {
     GuestBoard* g = guest_board();
 
     return g != NULL && g->game == GAME_MP1;
+}
+
+// The board's view closed and opened at a turn's change (1063F0.c: MBMain closes it before the camera cuts to the next
+// player and opens it after). Mario Party 3 wipes it sideways, the scissor's left edge 32 pixels a frame across the
+// console's border (16..304) to close it, then its right edge to open it. Mario Party 2 closes it from the top and
+// bottom to a line across the middle and opens it from there, 18 lines a frame for 6 frames each way (the N64's own
+// play of Pirate Land's cannon, issue 210), so on its boards the scissor's sides stay at the border's and its top and
+// bottom move. A scissor at the border's sides is drawn to the window's edges (camera_view_scissor), so in a wide
+// window the band crosses the whole window, where the sideways wipe left a black bar at its right while it opened.
+extern RectF D_80101770_shared_board;
+
+#define MP2_BAND_STEP 18.0f
+#define MP2_BAND_FRAMES 6
+
+static void board_view_band(s32 open) {
+    s32 i;
+
+    D_80101770_shared_board.x1 = 16.0f;
+    D_80101770_shared_board.x2 = 304.0f;
+    D_80101770_shared_board.y1 = open ? 120.0f : 12.0f;
+    D_80101770_shared_board.y2 = open ? 120.0f : 228.0f;
+    for (i = 0; i < MP2_BAND_FRAMES; i++) {
+        HuPrcVSleep();
+        D_80101770_shared_board.y1 += open ? -MP2_BAND_STEP : MP2_BAND_STEP;
+        D_80101770_shared_board.y2 -= open ? -MP2_BAND_STEP : MP2_BAND_STEP;
+        CameraScissorSet(0, &D_80101770_shared_board);
+    }
+    omDelPrcObj(NULL);
+}
+
+static void board_view_band_close(void) {
+    board_view_band(0);
+}
+
+static void board_view_band_open(void) {
+    board_view_band(1);
+}
+
+// Mario Party 3's own (func_800F288C_shared_board, func_800F2958_shared_board).
+static void board_view_sweep(s32 open) {
+    s32 i;
+
+    D_80101770_shared_board.x1 = 16.0f;
+    D_80101770_shared_board.x2 = open ? 16.0f : 304.0f;
+    for (i = 0; i < 9; i++) {
+        HuPrcVSleep();
+        if (open) {
+            D_80101770_shared_board.x2 += 32.0f;
+        } else {
+            D_80101770_shared_board.x1 += 32.0f;
+        }
+        CameraScissorSet(0, &D_80101770_shared_board);
+    }
+    omDelPrcObj(NULL);
+}
+
+static void board_view_sweep_close(void) {
+    board_view_sweep(0);
+}
+
+static void board_view_sweep_open(void) {
+    board_view_sweep(1);
+}
+
+RECOMP_PATCH Process* func_800F292C_shared_board(void) {
+    return omAddPrcObj(guest_mp2_board() ? board_view_band_close : board_view_sweep_close, 0x1002, 0, 0);
+}
+
+RECOMP_PATCH Process* func_800F29EC_shared_board(void) {
+    return omAddPrcObj(guest_mp2_board() ? board_view_band_open : board_view_sweep_open, 0x1002, 0, 0);
 }
 
 // The guest's Toad for a Star's place; NULL, MP3's star (no guest board, or its model not read).
