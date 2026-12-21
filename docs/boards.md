@@ -889,7 +889,9 @@ two-way forks are MP3's.
   within 31 of them, then runs ahead of it along the road at its speed (MP2's places beside the road's line, 80111AB4),
   and at the road's last space but one peels off to the end space while the car goes on. With the road's trap set, the
   car runs at 3 (not 2.5) on past the Snifit's cruiser, which gives chase from the road's 13th space (8010FBD8), the
-  road runs further (riders off at space 61 or 55), and the trap is taken up. The camera stops following once the car heads for the last space. The
+  road runs further (riders off at space 61 or 55), and the trap is taken up. The car and the cruiser turn to their
+  next space over 5 frames at each of the road's corners (the cruiser too as it leaves its trap for the road), by
+  their facing (`rot`, a direction as MBVecDirGet writes, `guest_yaw`), not its y alone. The camera stops following once the car heads for the last space. The
   players' panels are hidden while it runs, which opens and closes through MP2's question-mark wipe (its wipe 4,
   `guest_wipe`).
 - **The hub's fork** (`SlFork4`): at space 120 the player picks one of four ways with MP3's arrows (Chilly Waters'
@@ -1179,6 +1181,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_BABY=1` | On an MP2 board, Baby Bowser at the Star place `COMBINED_BOARD_START` names, the Star at the next place in the order. |
 | `COMBINED_BOARD_NIGHT=1` | On Horror Land, the party starts at night, its day's two rounds past. |
 | `COMBINED_BOARD_PARADE=1` | On Bowser Land, Bowser's Parade comes at the first round's start, not the fifth's. |
+| `COMBINED_BOARD_TRAP=1` | On Space Land, the Snifit Patrol's speed trap set on both roads, so a ? space's police chase has both cruisers on the board. |
 | `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus` and `minus`, separated by spaces (`-event` turns the Event Block off). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing on an MP1 board, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_MP3_LAST5=1` | MP3's own Last 5 Turns (the Millennium Star's or Bowser's scene) on an MP2 board, not MP2's (Last 5 Turns, above). |
