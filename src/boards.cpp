@@ -40,6 +40,7 @@
 //                         the Star at the next place in the order
 //   COMBINED_BOARD_NIGHT  and on Horror Land, the party started at night (its day's two rounds past)
 //   COMBINED_BOARD_PARADE and on Bowser Land, Bowser's Parade at the first round's start (not the fifth's)
+//   COMBINED_BOARD_TRAP   and on Space Land, the Snifit Patrol's speed trap set on both roads
 //   COMBINED_MP1_OPTIONS, COMBINED_EVENT_BLOCK, COMBINED_MP1_BLOCK  an MP1 board's party options (mp1_options)
 
 #include <algorithm>
@@ -2299,10 +2300,11 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
         (std::getenv("COMBINED_BOARD_TOADS") != nullptr ? 0x8000 : 0) | // and MP2's fake Toad
         // and MP2's Baby Bowser (MP1's test bits share it, on an MP1 board alone)
         (g.game != combined_roms::MP1 && std::getenv("COMBINED_BOARD_BABY") != nullptr ? 0x1000 : 0) |
-        // and Horror Land's night, or Bowser Land's parade at the first round (MP1's test bits share it, on an MP1
-        // board alone)
+        // and Horror Land's night, Bowser Land's parade at the first round or Space Land's speed traps (MP1's test
+        // bits share it, on an MP1 board alone)
         (g.game != combined_roms::MP1 && (std::getenv("COMBINED_BOARD_NIGHT") != nullptr ||
-            std::getenv("COMBINED_BOARD_PARADE") != nullptr) ? 0x2000 : 0)));
+            std::getenv("COMBINED_BOARD_PARADE") != nullptr || std::getenv("COMBINED_BOARD_TRAP") != nullptr) ?
+            0x2000 : 0)));
     MEM_W(0x650, out) = g.base;
     MEM_W(0x654, out) = g.base + g.models;
     MEM_W(0x668, out) = b.game == G_MP1 ? mp1_signs[0] : 0;
