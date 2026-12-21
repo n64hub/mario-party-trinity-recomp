@@ -19,7 +19,7 @@
 // combined_boards_guest_rom), read where their boots read them (src/roms.h's read_guest) only if it has none; MP3's
 // is the running one. Neither is copied: a whole ROM read or copied on the game thread, at board select, is a hitch.
 // COMBINED_LOGO_DUMP=<dir> writes each logo read there as a .tga (title_logo.tga game 0's), and MP2's whole title
-// picture, to check them by.
+// picture and the patch MP2 draws over its logo (mp2_title_patch.tga), to check them by.
 
 #include <algorithm>
 #include <chrono>
@@ -248,6 +248,10 @@ namespace {
         if (!sprite_image(file, RGBA32, 4, pw, ph, at) || pw != W || ph != H) {
             fprintf(stderr, "[combined] MP2's title patch could not be read: no MP2 logo\n");
             return {};
+        }
+        if (std::getenv("COMBINED_LOGO_DUMP") != nullptr) {
+            dump(Image{ W, H, std::vector<uint8_t>(file.begin() + at, file.begin() + at + (size_t)W * H * 4) },
+                "mp2_title_patch");
         }
         auto under = [&](int x, int y, int c) {
             const int v = (picture[(size_t)(Y + y) * TITLE_W + X + x] >> (11 - c * 5)) & 0x1F;
