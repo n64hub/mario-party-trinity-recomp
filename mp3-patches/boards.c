@@ -6559,8 +6559,8 @@ static void peach_setup(GuestBoard* g) {
 // who for 10 coins carries the player to Bowser's plateau or brings another player here; and the swap (its ? spaces),
 // every cannon turning to another plateau. MP1's as MP3 code on MP3's rules, their text MP1's own. The party's first
 // cannon firing, the swap and the Fly Guy are MP1's own scenes where MP1 is there (its 0x50, 0x51 and 0x52), as are
-// Bowser's visit (0x53), its Boo and its Chance Time and Bowser spaces; the flights between plateaus are the board's,
-// the camera gliding after the player as MP1's does.
+// Bowser's visit (0x53), its Boo and its Chance Time and Bowser spaces; a cannon's shot is MP1's (wbc_fire),
+// the Fly Guy's ride the board's, the camera gliding with the player.
 #define WARIO_CANYON 6 // its boards[] number (src/boards.cpp)
 // bit 0, the cannons' targets (MP1's GwCommon 0x72: 0 as at the start, 1 swapped); bit 1, a cannon fired this party
 // (MP1's flag 0x4F, its first firing's longer order). Cleared at the party's start with the rest of boardData.
@@ -6579,6 +6579,10 @@ static void peach_setup(GuestBoard* g) {
 #define WBC_BOWSER_HOLD 20 // Bowser's plateau held, the player gone, as the board opens after his visit
 #define WBC_FLIGHT_PAN 45 // the camera from his plateau to the one the player is shot to
 #define WBC_LAND_PAN 15 // the camera from the plateau's middle onto the player landed
+#define WBC_SHOT_SCROLL 40 // the camera from a cannon (or Bowser's plateau) to the plateau it fired to, MP1's even scroll
+#define WBC_IN_MODEL 0x45 // MP1's player looking out of a cannon, Mario's (0x45 + the character, to DK's 0x4A)
+#define WBC_SMOKE_MODEL 0x67 // a shot's puff of smoke
+#define WBC_SMOKES 16
 // MP1's own scenes (combined_mp1_play_passes; wbc_scene_over as each ends, before the board opens again): the party's
 // first firing (the cannon | the targets << 2), the swap (the targets before it) and the Fly Guy (wbc_fly_guy_scene).
 #define MP1_SCENE_CANNON_WARIO 0x50
@@ -6736,13 +6740,171 @@ static void wbc_glide(Vec* from, Vec* to, s32 frames, Object* rider, Object* car
     }
 }
 
-static void wbc_pan(Vec* from, Vec* to, s32 frames) {
-    wbc_glide(from, to, frames, NULL, NULL);
+// The player in a cannon, MP1's (0x800F86A8's): their piece hidden in its barrel, and MP1's own model of them looking
+// out of it (0x45 and on, Mario's to DK's; MP1 has none of Waluigi or Daisy, who stay hidden in it) 210 over the barrel
+// and 110 ahead along its aim, turned as the barrel is; the camera cut onto the barrel at the board's zoom, as MP1's is
+// (no close-up). Its smoke (wbc_smoke_make) comes out where that model is.
+static const f32 wbc_sin30[12] = { 0.0f, 0.5f, 0.8660254f, 1.0f, 0.8660254f, 0.5f,
+                                   0.0f, -0.5f, -0.8660254f, -1.0f, -0.8660254f, -0.5f }; // sin of 30i degrees
+static Object* wbc_in;
+static Vec wbc_muzzle;
+static f32 wbc_aim_x; // the barrel's aim along the ground, a unit vector
+static f32 wbc_aim_z;
+static Object* wbc_smoke[WBC_SMOKES];
+static Vec wbc_smoke_way[WBC_SMOKES];
+static s8 wbc_smoke_age[WBC_SMOKES];
+
+// The camera's zoom at a step of a shot (trace 29: the space, 0x5700 + the step, the zoom in thousandths).
+static void wbc_zoom_trace(s32 step) {
+    combined_board_trace(29, MBMasuCurGet(), 0x5700 + step, (s32)(MBCameraZoomGet() * 1000.0f));
 }
 
-// The current player's flight to a plateau: up from where they are (a barrel, or a stand) with carrier (the Fly Guy,
-// or NULL) above them, the camera gliding from look (where the event had it) to the plateau's middle with them, as
-// MP1's camera follows the flight, at the board's zoom (no fade: MP1's has none); then down onto it (wbc_land).
+static void wbc_load_in(s32 c) {
+    s32 cur = GwSystem.current_player_index;
+    s32 chr = GwPlayer[cur].chr & 7;
+    Vec* at = wbc_barrel[c] != NULL ? &wbc_barrel[c]->coords : wl_space(wbc_barrel_at[c]);
+    Vec* to = wl_space(wbc_plateau_mid[wbc_targets[WBC_SET][c]]);
+    f32 dx = to->x - at->x;
+    f32 dz = to->z - at->z;
+    f32 d = sqrtf(dx * dx + dz * dz);
+
+    HuVecCopy3F(&GwPlayer[cur].player_obj->coords, at);
+    wl_player_shown(cur, 0);
+    if (d < 1.0f) {
+        dx = 0.0f;
+        dz = 1.0f;
+        d = 1.0f;
+    }
+    wbc_aim_x = dx / d;
+    wbc_aim_z = dz / d;
+    wbc_muzzle.x = at->x + wbc_aim_x * 110.0f;
+    wbc_muzzle.y = at->y + 210.0f;
+    wbc_muzzle.z = at->z + wbc_aim_z * 110.0f;
+    if (wbc_in != NULL) {
+        MBModelKill(wbc_in);
+        wbc_in = NULL;
+    }
+    if (chr < 6 && (wbc_in = dk_model(WBC_IN_MODEL + chr, 0.8f)) != NULL) {
+        HuVecCopy3F(&wbc_in->coords, &wbc_muzzle);
+        if (wbc_barrel[c] != NULL) {
+            HuVecCopy3F(&wbc_in->rot, &wbc_barrel[c]->rot);
+        } else {
+            face_to(wbc_in, to);
+        }
+    }
+    MBCameraFocusModeSet(2);
+    MBCameraFocusStaticPosSet(at);
+    MBCameraPos3DSet(at);
+    MBCameraZoomSet(WBC_ZOOM);
+}
+
+// A puff of the shot's smoke, MP1's (0x800F8314's, model 0x67) out of the muzzle: its way (x, y, z) in the barrel's
+// own frame, z along it, tilted up 45 degrees as the barrel is and turned to its aim, times speed.
+static void wbc_smoke_make(f32 x, f32 y, f32 z, f32 speed) {
+    f32 up = (y + z) * 0.70710678f;
+    f32 on = (z - y) * 0.70710678f;
+    Object* o;
+    s32 i;
+
+    for (i = 0; i < WBC_SMOKES && wbc_smoke[i] != NULL; i++) {
+    }
+    if (i == WBC_SMOKES || (o = guest_model(WBC_SMOKE_MODEL)) == NULL) {
+        return;
+    }
+    HuVecCopy3F(&o->coords, &wbc_muzzle);
+    func_8001FA68_main(o->omObj1->model[0]);
+    func_8001F9E4_main(o->omObj1->model[0], 255);
+    wbc_smoke_way[i].x = (x * wbc_aim_z + on * wbc_aim_x) * speed;
+    wbc_smoke_way[i].y = up * speed;
+    wbc_smoke_way[i].z = (on * wbc_aim_z - x * wbc_aim_x) * speed;
+    wbc_smoke_age[i] = 0;
+    wbc_smoke[i] = o;
+}
+
+// Each puff a frame on, MP1's (0x800F8164's): on by its way over 1 + 1.3 a frame of its age, so it slows, fading from
+// whole by 20 a frame, gone after 13. all = 1 takes them all down.
+static void wbc_smoke_step(s32 all) {
+    s32 i;
+
+    for (i = 0; i < WBC_SMOKES; i++) {
+        Object* o = wbc_smoke[i];
+        f32 d;
+
+        if (o == NULL) {
+            continue;
+        }
+        if (all || wbc_smoke_age[i] >= 13) {
+            MBModelKill(o);
+            wbc_smoke[i] = NULL;
+            continue;
+        }
+        d = 1.0f + 1.3f * wbc_smoke_age[i];
+        o->coords.x += wbc_smoke_way[i].x / d;
+        o->coords.y += wbc_smoke_way[i].y / d;
+        o->coords.z += wbc_smoke_way[i].z / d;
+        wbc_smoke_age[i]++;
+        func_8001F9E4_main(o->omObj1->model[0], 255 - 20 * wbc_smoke_age[i]);
+    }
+}
+
+// The camera scrolled from one place to another at an even speed (focus mode 2), its zoom left as it is: MP1's after a
+// shot, at the board's zoom all the way. Any smoke goes on as it scrolls.
+static void wbc_scroll(Vec* from, Vec* to, s32 frames) {
+    Vec at;
+    s32 k;
+
+    MBCameraFocusModeSet(2);
+    for (k = 1; k <= frames; k++) {
+        f32 t = (f32)k / frames;
+
+        at.x = from->x + (to->x - from->x) * t;
+        at.y = from->y + (to->y - from->y) * t;
+        at.z = from->z + (to->z - from->z) * t;
+        MBCameraFocusStaticPosSet(&at);
+        wbc_smoke_step(0);
+        HuPrcVSleep();
+    }
+    wbc_smoke_step(1);
+}
+
+// Cannon c's shot, the player in it (wbc_load_in), MP1's (0x800F88A0's): 15 frames on, its smoke out of the muzzle (12
+// puffs at once around the barrel's line, then one a frame for 4 more along it, a little off it) and MP1's model of the
+// player gone with it; 2 frames on, the boom and a rumble. The player is never seen in the air: the camera holds on the
+// barrel 12 frames more, then scrolls to the plateau it is aimed at, where they drop onto the target (wbc_land).
+static void wbc_fire(s32 c) {
+    s32 cur = GwSystem.current_player_index;
+    s32 plateau = wbc_targets[WBC_SET][c];
+    s32 k;
+
+    wbc_zoom_trace(1);
+    HuPrcSleep(15);
+    for (k = 0; k < 12; k++) {
+        wbc_smoke_make(wbc_sin30[k], wbc_sin30[(k + 3) % 12], 0.6f, 56.0f);
+    }
+    if (wbc_in != NULL) {
+        MBModelKill(wbc_in);
+        wbc_in = NULL;
+    }
+    for (k = 0; k < 14; k++) {
+        if (k >= 1 && k <= 4) {
+            wbc_smoke_make(((s32)(rand8() % 200) - 100) * 0.0015f, ((s32)(rand8() % 200) - 100) * 0.0015f, 1.0f,
+                           72.0f);
+        }
+        if (k == 2) {
+            wbc_shot();
+            MBPlayerVibrate(cur, 3);
+        }
+        wbc_smoke_step(0);
+        HuPrcVSleep();
+    }
+    wbc_scroll(wbc_barrel[c] != NULL ? &wbc_barrel[c]->coords : wl_space(wbc_barrel_at[c]),
+               wl_space(wbc_plateau_mid[plateau]), WBC_SHOT_SCROLL);
+    wbc_land(plateau, NULL);
+}
+
+// The current player's flight to a plateau: up from where they are (a stand) with carrier (the Fly Guy, or NULL) above
+// them, the camera gliding from look (where the event had it) to the plateau's middle with them; then down onto it
+// (wbc_land). The Fly Guy's ride, and Bowser's shot where MP1 isn't there to play his scene; a cannon's is wbc_fire.
 static void wbc_fly(s32 plateau, Object* carrier, Vec* look) {
     s32 cur = GwSystem.current_player_index;
     Object* o = GwPlayer[cur].player_obj;
@@ -6766,70 +6928,101 @@ static void wbc_fly(s32 plateau, Object* carrier, Vec* look) {
     wbc_land(plateau, carrier);
 }
 
-// The player's way down onto a plateau, the camera on its middle and the player and carrier hidden there: the target
-// set, and down onto it; their walk goes on from there.
+// The player's way down onto a plateau, the camera on its middle and the player (and carrier) hidden there: the target
+// set, and down onto it. Shot there (carrier NULL), MP1's drop (0x800F856C's): from 1000 over the space, falling 10 a
+// frame faster each frame, down in 14, the camera moving on from the plateau's middle onto the space as they fall; a
+// short rumble as they land, and no sound, and 15 frames held there. With the Fly Guy, he brings them down from 150 over
+// it and flies off, the camera easing onto them. Their walk goes on from there, the camera on them at the board's zoom.
 static void wbc_land(s32 plateau, Object* carrier) {
     s32 cur = GwSystem.current_player_index;
     Object* o = GwPlayer[cur].player_obj;
     s32 path = wbc_plateau_path[plateau];
+    Vec* mid = wl_space(wbc_plateau_mid[plateau]);
     Vec* to;
+    Vec at;
     s32 i;
     s32 k;
 
+    wbc_zoom_trace(2);
     i = wbc_target(plateau);
+    wbc_zoom_trace(3);
     if (carrier != NULL) {
         mp1_sound(0xCF); // MP1's as the Fly Guy brings the player down to Bowser's plateau
     }
     to = wl_space(MBMasuLinkMasuIdGet(path, i));
-    wl_player_shown(cur, 1);
-    if (carrier != NULL) {
-        MBModelDispOn(carrier);
+    if (carrier == NULL) {
+        f32 h = 1000.0f;
+        f32 v = 0.0f;
+
+        HuVecCopy3F(&o->coords, to);
+        o->coords.y += h;
+        wl_player_shown(cur, 1);
+        MBCameraFocusModeSet(2);
+        for (k = 1; h > 0.0f; k++) {
+            f32 t = k < 14 ? k / 14.0f : 1.0f;
+
+            v += 10.0f;
+            h = h > v ? h - v : 0.0f;
+            o->coords.y = to->y + h;
+            at.x = mid->x + (to->x - mid->x) * t;
+            at.y = mid->y + (to->y - mid->y) * t;
+            at.z = mid->z + (to->z - mid->z) * t;
+            MBCameraFocusStaticPosSet(&at);
+            HuPrcVSleep();
+        }
+        MBCameraFocusStaticPosSet(to);
+        MBPlayerVibrate(cur, 1);
+        combined_board_trace(28, plateau, MBMasuLinkMasuIdGet(path, i), cur);
+        MBMoveMasuSet(cur, path, i);
+        HuPrcSleep(15);
+        wbc_zoom_trace(4);
+        MBCameraFocusModeSet(1);
+        return;
     }
+    wl_player_shown(cur, 1);
+    MBModelDispOn(carrier);
     for (k = 0; k <= 25; k++) {
         f32 t = k / 25.0f;
 
         o->coords.x = to->x;
         o->coords.y = to->y + (1.0f - t * t) * 150.0f;
         o->coords.z = to->z;
-        if (carrier != NULL) {
-            HuVecCopy3F(&carrier->coords, &o->coords);
-            carrier->coords.y += 25.0f;
-        }
+        HuVecCopy3F(&carrier->coords, &o->coords);
+        carrier->coords.y += 25.0f;
         HuPrcVSleep();
     }
     HuAudFXPlay(WBC_LAND_SOUND);
     MBPlayerVibrate(cur, 3);
-    if (carrier != NULL) {
-        for (k = 1; k <= 20; k++) {
-            carrier->coords.y += 8.0f;
-            HuPrcVSleep();
-        }
-        HuVecCopy3F(&carrier->coords, &wbc_fly_guy_home);
+    for (k = 1; k <= 20; k++) {
+        carrier->coords.y += 8.0f;
+        HuPrcVSleep();
     }
+    HuVecCopy3F(&carrier->coords, &wbc_fly_guy_home);
     combined_board_trace(28, plateau, MBMasuLinkMasuIdGet(path, i), cur);
     MBMoveMasuSet(cur, path, i);
     // The camera eases from the plateau's middle onto the player, with no fade: MP1's stays on the plateau.
-    wbc_pan(wl_space(wbc_plateau_mid[plateau]), &o->coords, WBC_LAND_PAN);
+    wbc_glide(mid, &o->coords, WBC_LAND_PAN, NULL, NULL);
     MBCameraFocusModeSet(1);
 }
 
-// A cannon (its path's end, or space 101, passed): the player climbs in and is fired to its plateau, where they set
-// the target. The party's first firing is MP1's own scene where MP1 is there (its 0x50: Wario's longer order, 0x1CC,
-// and the climb in; wbc_scene_over leaves the player in the barrel), as MP1's board plays it; else that order is said
-// on the board. Later ones are the board's, with its shorter 0x1CE.
+// A cannon (its path's end, or space 101, passed): the player is put in it, fired to its plateau (wbc_fire) and sets
+// the target there. The party's first firing is MP1's own scene where MP1 is there (its 0x50: Wario's longer order,
+// 0x1CC, and the climb in; wbc_scene_over puts the player in the barrel as the screen is black), as MP1's board plays
+// it; else that order is said on the board, and the screen fades out and back in on them in it, as MP1's does. Later
+// ones are the board's, with its shorter 0x1CE. The player turns to the cannon with no close-up: MP1's has none.
 static void WbcCannon(void) {
     s32 cur = GwSystem.current_player_index;
-    Object* o = GwPlayer[cur].player_obj;
     s16 space = MBMasuCurGet();
     s32 c;
-    Vec in;
 
     for (c = 0; c < 4 && wbc_cannon_at[c] != space; c++) {
     }
     if (c == 4 || cur >= 4) {
         return;
     }
-    dk_turn_to(wbc_cannon_stand[c]);
+    func_800DBEC0_shared_board(cur);
+    MBPlayerMotionSet(-1, -1, 2);
+    func_800ED20C_shared_board(-1, 8, wbc_cannon_stand[c]);
     wbc_cannon_now = c;
     if ((WBC_STATE & WBC_FIRED) ||
         combined_mp1_play_passes(MP1_SCENE_CANNON_WARIO, cur, c | WBC_SET << 2) == 0) {
@@ -6838,19 +7031,18 @@ static void WbcCannon(void) {
         }
         wl_say(-1, (WBC_STATE & WBC_FIRED) ? 0x1CE : 0x1CC);
         mp1_sound_or(0xC4, WBC_JUMP_SOUND);
-        wl_jump(o, wl_space(wbc_load[c]), 15, 10.0f);
-        HuVecCopy3F(&in, wbc_barrel[c] != NULL ? &wbc_barrel[c]->coords : wl_space(wbc_barrel_at[c]));
+        wl_fade_out();
+        wbc_load_in(c);
+        WipeCreateIn(0, 16);
+        HuPrcSleep(15);
         mp1_sound(0xC5);
-        wl_jump(o, &in, 15, 15.0f);
-        mp1_sound(0xC2);
-        wl_player_shown(cur, 0);
+        HuPrcSleep(2);
     }
+    mp1_sound(0xC2);
     GwSystem.boardData.bytes[16] = WBC_STATE | WBC_FIRED;
-    HuPrcSleep(20);
-    wbc_shot();
-    MBPlayerVibrate(cur, 3);
-    wbc_fly(wbc_targets[WBC_SET][c], NULL, wl_space(wbc_cannon_stand[c]));
+    wbc_fire(c);
     dk_turn_back();
+    wbc_zoom_trace(5);
 }
 
 // Bowser's visit (MP1's 0x53) ends with the player shot from his cannon, its "Blast Off!": the board opens again on
@@ -6867,8 +7059,8 @@ void wbc_bowser_back(void) {
 
 // Bowser's cannon (space 94, passed): MP1's Bowser takes his fare there first, his visit (mp1_bowser_visit, MP1's
 // overlay 0x53: 20 coins), and fires the player to one of the other four plateaus, at random. His scene shows the shot:
-// the board opens after it with the player gone (wbc_bowser_back), and the camera pans to that plateau, where they set
-// the target, as MP1's board does. Where MP1 isn't there to play it, his line and the shot are MP3's.
+// the board opens after it with the player gone (wbc_bowser_back), and the camera scrolls to that plateau, where they
+// drop onto the target, as a cannon's shot does. Where MP1 isn't there to play it, his line and the shot are MP3's.
 static void WbcBowser(void) {
     s32 cur = GwSystem.current_player_index;
     s32 plateau;
@@ -6879,7 +7071,7 @@ static void WbcBowser(void) {
     if (mp1_bowser_visit(MP1_SCENE_BOWSER_WARIO)) {
         plateau = rand8() & 3;
         HuPrcSleep(WBC_BOWSER_HOLD);
-        wbc_pan(wl_space(wbc_plateau_mid[WBC_BOWSER_PLATEAU]), wl_space(wbc_plateau_mid[plateau]), WBC_FLIGHT_PAN);
+        wbc_scroll(wl_space(wbc_plateau_mid[WBC_BOWSER_PLATEAU]), wl_space(wbc_plateau_mid[plateau]), WBC_SHOT_SCROLL);
         wbc_land(plateau, NULL);
         func_800DB884_shared_board(cur); // the steps left shown again, over them where they landed
         return;
@@ -7038,7 +7230,7 @@ static s32 wbc_fly_guy_scene(void) {
 }
 
 // MP1's scene over (chance_time.c's guest_scene_play), before the board opens again, as MP1's board comes back: after
-// the first firing, the player in the cannon's barrel; after the swap, every barrel turned to its new target; after
+// the first firing, the player in the cannon (wbc_load_in); after the swap, every barrel turned to its new target; after
 // the Fly Guy's ride, the camera on Bowser's plateau with the player and the Fly Guy still above it, or the player
 // brought at the space before this one.
 void wbc_scene_over(s32 scene, s32 played) {
@@ -7048,9 +7240,7 @@ void wbc_scene_over(s32 scene, s32 played) {
     s32 who;
 
     if (scene == MP1_SCENE_CANNON_WARIO) {
-        HuVecCopy3F(&me->player_obj->coords, wbc_barrel[c] != NULL ? &wbc_barrel[c]->coords :
-                                                                      wl_space(wbc_barrel_at[c]));
-        wl_player_shown(cur, 0);
+        wbc_load_in(c);
         return;
     }
     if (scene == MP1_SCENE_SWAP_WARIO) {
