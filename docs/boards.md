@@ -920,10 +920,17 @@ plays them (Sound effects, above), and Big Boo's voice is the Boo's.
   after the last player's turn: two rounds of day, then two of night. As it turns, under a fade, the background swaps
   to MP2's night picture (21) and back, the Whomps change, and MP2's line says so. A ? space turns it at once
   (`hl_happening`), as in MP2.
+- **The time's medallion** (`hl_medal_main`): MP2's picture of the time at the top centre of the screen (160, 36):
+  the sun for day's first round, the sun over a cloud for its second, the moon for night's first, the moon over a cloud
+  for its second, as MP2 draws it (its 8005F954 from 8005FE10, the picture by byte 12). It changes as the time does and
+  hides with the players' panels.
 - **The Whomps** (`HlWhomp`): three, at the forks at spaces 4, 16 and 9, each blocking one of its two ways (a bit
   each in byte 13). By day, a player who picks the blocked way can pay 5 coins for the Whomp to step to the other;
   one who declines, or can't pay, goes the open way. At night magic holds them where they stand, and the blocked way
-  stays shut. Passing a Whomp's place by day (`HlWhompPass`) moves it there, behind the player, as in MP2. A computer
+  stays shut. Passing a Whomp's place by day (`HlWhompPass`) moves it there, behind the player, as in MP2. A Whomp
+  steps as MP2's (`hl_mover`, its 8010F548 and 8010FB24): it turns to its new place over 10 frames, walks there over
+  30 and turns to face its fork over 10. It faces its fork as it stands (MP2's 80106A5C), so the one at space 5 is
+  side-on to the camera as it speaks; the player turns to it from the fork, the camera closer (1.6). A computer
   takes MP2's way at each fork (`hl_whomp_cpu`, by where the star is) and, on the blocked way, pays, as MP2's does.
 - **Mr. I** (`HlMrI`): passing its spaces (1 and 13), the player can pay 10 coins by day, 5 at night, and Mr. I rolls
   across the board on the ground to the other Mr. I's place at MP2's speed (2.5 a frame, `hl_mri_roll`), the camera
@@ -1175,7 +1182,7 @@ the last space, the player; 95 the parade: its route (0 to 4), each player's pla
 the signs' byte plus 256 on the last turn (a round's start without it: -1, the rounds left, the turn); 96 a rider set
 down: the player, the coins paid, the space); on every MP1 board 97 its setup's figures: Koopa made, Bowser made, the
 Boos made; on Luigi's Engine Room 98 its warp pipes made; on an MP2 board 100 a portrait made 8-bit (Portraits, above): its
-pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all; 106 the parade's title (`bl_title`): its sprite group and sprite (-1, none: its picture not found), and 0; 107 a reversed walk's next space (A reversed walk, above): the space, the event (1 arriving, 8 going on) times 16 plus the spaces found before it (0 none: the way forward), the next space.; 108 a path's end joined to the path it is partway along (Paths, above): its last space, the path joined, the place on it.; on an MP1 board 109 a step that is a jump: its space, the next, MP3's frames times 1000 plus the frames it takes. |
+pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all; 106 the parade's title (`bl_title`): its sprite group and sprite (-1, none: its picture not found), and 0; 107 a reversed walk's next space (A reversed walk, above): the space, the event (1 arriving, 8 going on) times 16 plus the spaces found before it (0 none: the way forward), the next space.; 108 a path's end joined to the path it is partway along (Paths, above): its last space, the path joined, the place on it.; on an MP1 board 109 a step that is a jump: its space, the next, MP3's frames times 1000 plus the frames it takes.; on Horror Land 110 the time's medallion as the time changes: the time (byte 12), the sprite's group (-1: its picture not found), 1 if shown (the panels not hidden). |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the

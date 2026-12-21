@@ -10390,42 +10390,86 @@ static s32 hl_link(s16 space) {
     return -1;
 }
 
-// The Whomps walk to their places, then face their forks.
+// A rot turned part of the way from one facing to another (MP2's 80056B78 over its frames), kept a direction.
+static void hl_turn_part(Vec* rot, Vec* from, Vec* to, f32 t) {
+    f32 x = from->x + (to->x - from->x) * t;
+    f32 y = from->y + (to->y - from->y) * t;
+    f32 z = from->z + (to->z - from->z) * t;
+    f32 d = sqrtf(x * x + y * y + z * z);
+
+    if (d > 0.001f) {
+        rot->x = x / d;
+        rot->y = y / d;
+        rot->z = z / d;
+    }
+}
+
+// The Whomps step to their places as MP2's do (its 8010F548 paid, 8010FB24 passed): each that must turns to its new
+// place over 10 frames, walks there over 30 and turns to its fork over 10, the others facing their forks.
+#define HL_STEP_TURN 10
+#define HL_STEP_WALK 30
 static void hl_mover(void) {
-    s32 busy = 1;
+    Vec from[3];
+    Vec face0[3];
+    Vec face1[3];
+    Vec face2[3];
+    s32 going[3];
+    s32 any = 0;
+    s32 f;
     s32 w;
     s32 m;
 
-    while (busy) {
-        busy = 0;
+    for (w = 0; w < 3; w++) {
+        Object* o = hl_whomp[w][0] != NULL ? hl_whomp[w][0] : hl_whomp[w][1];
+        Vec* to = hl_whomp_to(w);
+
+        going[w] = o != NULL && HuVecDistance(to, &o->coords) > 0.5f;
+        if (going[w]) {
+            HuVecCopy3F(&from[w], &o->coords);
+            HuVecCopy3F(&face0[w], &o->rot);
+            MBVecDirGet(&from[w], to, &face1[w]);
+            MBVecDirGet(to, wl_space(hl_whomp_fork[w]), &face2[w]);
+            any = 1;
+        }
+    }
+    for (f = 1; any && f <= HL_STEP_TURN * 2 + HL_STEP_WALK; f++) {
         for (w = 0; w < 3; w++) {
             Vec* to = hl_whomp_to(w);
 
+            if (!going[w]) {
+                continue;
+            }
             for (m = 0; m < 2; m++) {
                 Object* o = hl_whomp[w][m];
-                f32 d;
 
                 if (o == NULL) {
                     continue;
                 }
-                d = HuVecDistance(to, &o->coords);
-                if (d > 0.5f) {
-                    f32 step = 2.0f;
+                if (f <= HL_STEP_TURN) {
+                    hl_turn_part(&o->rot, &face0[w], &face1[w], (f32)f / HL_STEP_TURN);
+                } else if (f <= HL_STEP_TURN + HL_STEP_WALK) {
+                    f32 t = (f32)(f - HL_STEP_TURN) / HL_STEP_WALK;
 
-                    face_to(o, to);
-                    if (step > d) {
-                        step = d;
-                    }
-                    o->coords.x += (to->x - o->coords.x) * step / d;
-                    o->coords.y += (to->y - o->coords.y) * step / d;
-                    o->coords.z += (to->z - o->coords.z) * step / d;
-                    busy = 1;
+                    HuVecCopy3F(&o->rot, &face1[w]);
+                    o->coords.x = from[w].x + (to->x - from[w].x) * t;
+                    o->coords.y = from[w].y + (to->y - from[w].y) * t;
+                    o->coords.z = from[w].z + (to->z - from[w].z) * t;
                 } else {
-                    face_to(o, wl_space(hl_whomp_fork[w]));
+                    hl_turn_part(&o->rot, &face1[w], &face2[w], (f32)(f - HL_STEP_TURN - HL_STEP_WALK) / HL_STEP_TURN);
                 }
             }
         }
         HuPrcVSleep();
+    }
+    for (w = 0; w < 3; w++) {
+        for (m = 0; m < 2; m++) {
+            Object* o = hl_whomp[w][m];
+
+            if (o != NULL) {
+                HuVecCopy3F(&o->coords, hl_whomp_to(w));
+                face_to(o, wl_space(hl_whomp_fork[w]));
+            }
+        }
     }
     hl_moving = 0;
     omDelPrcObj(NULL);
@@ -10475,6 +10519,45 @@ static void hl_pieces(void) {
     }
     if (guest_boo2 != NULL && g->boos > 1) {
         HuVecCopy3F(&guest_boo2->coords, wl_space(g->booMasu[1]));
+    }
+}
+
+// The time's medallion at the screen's top, between the upper panels: a sun over a cloud by day, a moon by night. MP2
+// makes it with the players' panels on this board (its 8005F954, from 8005FE10 on board 2): its picture of the time
+// (its 800CCB9C, by 800F8CE4[0]) at 160, 36, at the panels' priority, hidden while they are (its 80061518 and
+// 80061584 hide and show it with them). Here a process of the board's keeps it the time's picture (the time turns
+// under hl_turn's wipe) and hidden while MP3's panels are (MBStatusHideAll's bit, which every hiding here sets).
+static const s32 hl_medal_pic[4] = { 0xA0242, 0xA0243, 0xA0244, 0xA0247 };
+static GuestSprite hl_medal = { -1, -1 };
+
+static void hl_medal_main(void) {
+    s32 time = -1;
+    s32 shown = -1;
+
+    while (1) {
+        s32 now = HL_TIME & 3;
+        s32 show = !(mbStatusData[0].uiVisible & 1);
+
+        if (now != time) {
+            guest_sprite_kill(&hl_medal);
+            if (guest_sprite_make(&hl_medal, hl_medal_pic[now], 2)) {
+                HuSprPriSet(hl_medal.group, 0, 0x4790);
+                HuSprAttrSet(hl_medal.group, 0, 0x1000);
+                func_80054904_main(hl_medal.group, 0, 160, 36);
+            }
+            combined_board_trace(110, now, hl_medal.group, show);
+            time = now;
+            shown = -1;
+        }
+        if (hl_medal.group >= 0 && show != shown) {
+            if (show) {
+                HuSprAttrReset(hl_medal.group, 0, 0x8000);
+            } else {
+                HuSprAttrSet(hl_medal.group, 0, 0x8000);
+            }
+            shown = show;
+        }
+        HuPrcVSleep();
     }
 }
 
@@ -11141,6 +11224,8 @@ static void horror_land_setup(GuestBoard* g) {
     }
     hl_moving = 0;
     hl_pieces();
+    hl_medal.group = -1; // the last board's went with its sprites
+    omAddPrcObj(hl_medal_main, 0x4800, 0, 0);
     guest_happening = hl_happening;
     combined_board_trace(13, HL_TIME, HL_WHOMPS, (hl_whomp[0][0] != NULL) | (hl_whomp[0][1] != NULL) << 1 |
         (hl_mri != NULL) << 2 | (hl_big_boo != NULL) << 3);
