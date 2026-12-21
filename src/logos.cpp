@@ -315,6 +315,71 @@ namespace {
         }
         while (spread(CUT_NEAR, CUT_OUTSIDE)) {
         }
+        // That still has bits of the scene round the logo (#254): the title's scene, behind the logo, isn't the
+        // patch's, so where it peeks out from behind the logo's cloud (a rock and a planet over it, the dice, palms
+        // and a house under it) it differs, touches the logo and stays. The logo ends at its cloud's rim, pale blue to
+        // white: from the edges, the outside goes on through every pixel that isn't, the largest piece left is the
+        // logo (a star on the middle row is a piece of its own), and its holes (the letters) are filled.
+        auto rim = [&](int i) {
+            const int x = i % W, y = i / W;
+            return under(x, y, 0) >= 80 && under(x, y, 1) >= 170 && under(x, y, 2) >= 190;
+        };
+        auto flood = [&](std::vector<int>& stack, auto enters) {
+            while (!stack.empty()) {
+                const int i = stack.back(), x = i % W, y = i / W;
+                stack.pop_back();
+                const int next[4] = { x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1 };
+                for (const int j : next) {
+                    if (j >= 0 && enters(j)) {
+                        stack.push_back(j);
+                    }
+                }
+            }
+        };
+        auto from_edges = [&](std::vector<uint8_t>& reached, auto through) {
+            std::vector<int> stack;
+            auto enters = [&](int i) {
+                if (reached[i] || !through(i)) {
+                    return false;
+                }
+                reached[i] = 1;
+                return true;
+            };
+            for (int i = 0; i < W * H; i++) {
+                const int x = i % W, y = i / W;
+                if ((x == 0 || y == 0 || x == W - 1 || y == H - 1) && enters(i)) {
+                    stack.push_back(i);
+                }
+            }
+            flood(stack, enters);
+        };
+        std::vector<uint8_t> beyond((size_t)W * H), outside((size_t)W * H);
+        from_edges(beyond, [&](int i) { return (cut[i] & CUT_OUTSIDE) || !rim(i); });
+        std::vector<int> piece((size_t)W * H, -1);
+        int pieces = 0, largest = -1;
+        size_t largest_size = 0;
+        for (int i = 0; i < W * H; i++) {
+            if (beyond[i] || piece[i] >= 0) {
+                continue;
+            }
+            size_t size = 1;
+            std::vector<int> stack{ i };
+            piece[i] = pieces;
+            flood(stack, [&](int j) {
+                if (beyond[j] || piece[j] >= 0) {
+                    return false;
+                }
+                piece[j] = pieces;
+                size++;
+                return true;
+            });
+            if (size > largest_size) {
+                largest_size = size;
+                largest = pieces;
+            }
+            pieces++;
+        }
+        from_edges(outside, [&](int i) { return piece[i] != largest; });
         Image out{ W, H, std::vector<uint8_t>((size_t)W * H * 4) };
         for (int y = 0; y < H; y++) {
             for (int x = 0; x < W; x++) {
@@ -322,7 +387,7 @@ namespace {
                 for (int c = 0; c < 3; c++) {
                     p[c] = (uint8_t)under(x, y, c);
                 }
-                p[3] = (at_(x, y) & CUT_OUTSIDE) ? 0 : 0xFF;
+                p[3] = outside[(size_t)y * W + x] ? 0 : 0xFF;
             }
         }
         return out;
