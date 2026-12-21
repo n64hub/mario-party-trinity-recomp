@@ -1,0 +1,1 @@
+- **Waluigi's Bowl Over pin stands apart from Luigi's** ([#222](https://github.com/n64hub/mario-party-trinity-recomp/issues/222), thanks to clintosfan for the clips): in Mario Party 2's Bowl Over, Waluigi's pin was Luigi's dark purple, so with Luigi's pin in front of it the two looked like one pin with two faces. Waluigi's pin is now a lighter violet.
