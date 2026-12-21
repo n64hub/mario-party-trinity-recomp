@@ -189,7 +189,9 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   (`MBPlayerPosMoveSet`) takes its length over 19 frames, scaled by the option as MP3 scales its own (frames over 10);
   a jump to a space the board marks as one (0x8000, as MP1's walk does at 0x8005CB1C) is MP1's: as high (180) and in
   its 20 frames, scaled by the option as MP3's 15, where MP3's, a tenth of its height there, slid the player through
-  a pipe's side (#228). A jump past players in the way is MP3's, ten times as high.
+  a pipe's side (#228). A jump past players in the way is MP3's, ten times as high, but MP1 never jumps past players,
+  and one longer than MP1's walk there would take is walked in MP1's time, on the ground: with players on the space
+  before DK's plank, the next to go flew across it in a jump of 15 frames (#226).
 - **The party's opening.** MP3's (overlay `opboard`: the Millennium Star's welcome and the dice for the turn order,
   over the host's background and badge, which it loads by the board's number) gives way to the guest game's own,
   played in that game while MP3's screen stays black, as its scenes are (A board's own scenes, below): MP1's overlay
@@ -469,7 +471,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
     boulder's runners cry out (MP1's 0x45F, a voice line: MP3's nearest, `guest_voice`'s 0x111);
   - Wario's Battle Canyon: at a cannon, 0xCB (a second firing's word), 0xC4, 0xC5 and 0xC2 as the player jumps up,
     drops and lands in the barrel, 0xBE and 0xC6 for the shot and the flight (Bowser's cannon too); the target's hops
-    0xC1 and its stop 0xC8; 0xCF as the Fly Guy brings a player down on Bowser's plateau;
+    0xC1 and its stop 0xC8; nothing as a player shot there lands, as in MP1; 0xCF as the Fly Guy brings a player down
+    on Bowser's plateau;
   - Luigi's Engine Room: 0xD5 and 0xD6 as the doors move and stop, 0xDA at a door switch without the coins, 0xD4
     into the pipe and out, 0xDF for the steam, with the player's cry (MP1's 0x45E, another take of 0x45F: `guest_voice`'s
     0x111);
@@ -705,7 +708,9 @@ MP1's own, played in MP1 (above), and so are its Koopa at the start (passing spa
   them the player takes the other path. The asking is MP1's own scene (0x47, `dk_whomp_scene`: the Whomp close up
   before the player, pay, refuse or See Map, as MP1's board plays it with 10 coins and its path picked), played in MP1
   with the Whomp in `boardWork[15]` and its place in `boardWork[w]`, which it turns when paid; without MP1, the Whomp's
-  window on the board. Passing the Whomp's path (`DkWhompPass`) moves it to the path just taken.
+  window on the board. Passing the Whomp's path (`DkWhompPass`) moves it to the path just taken. It moves as MP1's
+  (0x800F8114, `dk_whomp_step`): its walk motion looped (dir 0 file 0x68), 10 frames turning to its place, 25 walking
+  there, 10 turning back to its fork; it had slid there at 2 a frame with no motion (#226).
   A computer player takes MP1's way (`dk_whomp_cpu`, a table for each Whomp): by the path it blocks, where the star is,
   its coins and its steps left; on the Whomp's path, it pays.
 - **Gates** (`DkGate`): two, at 122 and 123. With 20 coins the gate sinks and the player picks a path, through it or
@@ -763,8 +768,11 @@ Its Koopa at the start is MP1's own, and Bowser's place is his visit, MP1's own 
   MP3 has no picker, so the least is paid, and the toll rises by one each crossing. A computer
   player takes MP1's way (`yti_thwomp_cpu`: by its steps left, the star's island, its coins over the toll and its
   place) and pays MP1's amount (`yti_pay_cpu`: 1 to 4 over the toll, more the more coins it has). Without
-  enough coins the Thwomp sends the player along the island. The Thwomp rises while the player crosses and comes down
-  behind them on the bridge's first space (`YtiThwompClose`).
+  enough coins the Thwomp sends the player along the island. The Thwomp is up while the player crosses and comes down
+  behind them on the bridge's first space (`YtiThwompClose`), as MP1's: up 1000 over its space (MP1's 200), risen at 50
+  a frame (its scene raises it 10 a frame), and dropped from still, 50 a frame faster each frame (MP1's 10, at
+  0x800F7B4C), a slam of six frames. It had stood 60 up, its own height, so it stayed down on the bridge and the
+  player walked through it (#226).
 - **The star** (`YtiPlace`): bought at its place, MP3's star event. It stays where it is when bought:
   `MB1Ev_StarNextPos` does nothing on this board.
 - **The swap** (`yti_happening`): on a ? space, Toad and Bowser trade islands, and the star moves with Toad. It is
@@ -804,25 +812,30 @@ as on Western Land.
 Its own events, as in MP1, with MP1's text. Five plateaus, four with a cannon between them and the next, and Bowser's
 in the middle. Its Chance Time and Bowser spaces, its Boo, its Koopa at the start (passing space 88), the fare
 Bowser takes at his cannon, the party's first cannon firing, the swap and the Fly Guy are MP1's own, played in MP1
-(above), the board's MP3 version left for where MP1 can't play. Each flight from plateau to plateau is the board's:
-the player rises out of the cannon (or with the Fly Guy), and the camera glides with them to the plateau they are
-fired to, easing from the event's close-up to the board's zoom (`wbc_fly`, `wbc_glide`), as MP1's camera follows
-the flight, with no fade.
+(above), the board's MP3 version left for where MP1 can't play. A cannon's shot is MP1's, at the board's walking zoom
+all through, as MP1's board has the one (`wbc_load_in`, `wbc_fire`, `wbc_land`): the player hidden in the barrel and
+MP1's own model of them looking out of it (0x45 and on, Mario's to DK's; Waluigi and Daisy, whom MP1 has none of, stay
+hidden in it), the camera on the barrel; the shot's smoke out of the muzzle (MP1's model 0x67, its puffs as MP1's),
+that model gone with it and the boom; the camera held on the barrel, then scrolled evenly to the plateau the cannon
+is aimed at (`wbc_scroll`), the player never seen in the air; the target set there, and the player dropped onto it
+from high above, the camera moving onto the space as they fall, a short rumble and no sound as they land. The Fly
+Guy's ride is the board's: the player rises with him, and the camera glides with them (`wbc_fly`, `wbc_glide`).
 
 - **Cannons** (`WbcCannon`): four, at spaces 101, 90, 107 and 103. Passing one, the player jumps in and is fired to
   another plateau: the cannon's target, one of two sets the ? spaces swap between. The player picks the landing space
   on that plateau with A as a marker hops over its spaces (`wbc_target`; a computer player after half a second), from
-  its blue, red and ? spaces off the paths back to the cannons, as MP1 picks them (trace 28: the plateau, the space).
+  its blue, red and ? spaces off the paths back to the cannons, as MP1 picks them (trace 28: the plateau, the space;
+  trace 29 at each step of a shot: the space, 0x5701 to 0x5705, the camera's zoom in thousandths).
   The first firing of a party is MP1's own scene where MP1 is there (0x50: Wario's first orders as the player climbs
   in, played with the cannon, its body's model and the targets), the board opening on the player in the barrel
-  (`wbc_scene_over`) to fire them; else MP3 says those orders. The later ones say MP1's short ones on the board. The target is set at the
-  board's walking zoom (MP1's board has the one), and the camera eases from the plateau onto the player as they land,
-  with no fade.
+  (`wbc_scene_over`) to fire them; else MP3 says those orders. The later ones say MP1's short ones on the board, the
+  screen fading out as the player jumps in and back in on them in the barrel, as MP1's does. The player turns to the
+  cannon with no close-up.
 - **Bowser's cannon** (`WbcBowser`): at 94, on Bowser's plateau, Bowser first takes his fare, his visit (MP1's scene 0x53:
   20 coins, all the player has where that is fewer), then the cannon fires the player to any of the four. His scene
   ends with the shot, so the board opens again on his plateau with the player gone and their steps left hidden
-  (`wbc_bowser_back`, before the wipe back), and the camera pans (`wbc_pan`) to the plateau they are fired to, where
-  they set the target, as MP1's board does; the steps left show again over them once they land.
+  (`wbc_bowser_back`, before the wipe back), and the camera scrolls (`wbc_scroll`) to the plateau they are fired to,
+  where they set the target and drop onto it, as from a cannon; the steps left show again over them once they land.
   Where MP1 isn't there to play the scene, MP3 says his line and fires the player itself.
 - **The Fly Guy** (`WbcFlyGuy`): passing 89, a player with 10 coins can pay him to fly them to Bowser's plateau, or to
   bring another player to their space (trace 35: the player, the choice). It is MP1's own scene where MP1 is there
@@ -857,17 +870,22 @@ two-way forks are MP3's.
   and again, faster each time, for 100 frames. As in MP2 the camera is on the gun itself meanwhile (not on space 112), and
   the hub (space 120) is back in view for his line and the coins lost. The view goes to the station and back through
   MP2's Bowser-face wipe (its wipe 3, `guest_wipe`), and the countdown shows MP2's red 0 while the beam fires, its 5
-  again only after. The countdown is kept as the passes so far in byte 14.
+  again only after. A player hit falls down dazed (MP2's board motion 4) and cries 0xFC, and is up again behind the
+  closing wipe. The countdown is kept as the passes so far in byte 14.
 - **The Snifit Patrol** (`SlPatrol`): passing space 7 or 3, the Patrol's Snifit offers to set a speed trap on that
-  road for 5 coins; set, it walks out to its trap (space 133 or 136) and stays there until the police car runs. A
+  road for 5 coins; set, its cruiser (MP2's 0x84) comes out from the Snifit's post over 20 frames to the trap (space
+  133 or 136), facing its way, and stays there until the police car runs (none is on the board with no trap). A
   computer player answers as MP2's (`sl_patrol_cpu`), by where the star is and its coins. The traps are bytes 12 and
   13.
 - **The police car** (`SlPolice`): landing on one of the roads' ? spaces (10 and 87 on the first road, 30, 37 and 40
   on the second; MP2's own landing event there), the car runs down the road, and each player standing on it rides from
-  where it passes them to the road's end (space 53 or 28), running with it at MP2's places by the car (80111AB4:
-  on the road, not lifted onto it). With the road's trap set, the car runs on past the Snifit,
-  who gives chase, to further (space 61 or 55), and the trap is taken up. The run opens and closes through MP2's
-  question-mark wipe (its wipe 4, `guest_wipe`).
+  where it passes them to the road's end (space 53 or 28), as MP2's riders (8010FE08): each faces the car until it is
+  within 31 of them, then runs ahead of it along the road at its speed (MP2's places beside the road's line, 80111AB4),
+  and at the road's last space but one peels off to the end space while the car goes on. With the road's trap set, the
+  car runs at 3 (not 2.5) on past the Snifit's cruiser, which gives chase from the road's 13th space (8010FBD8), the
+  road runs further (riders off at space 61 or 55), and the trap is taken up. The camera stops following once the car heads for the last space. The
+  players' panels are hidden while it runs, which opens and closes through MP2's question-mark wipe (its wipe 4,
+  `guest_wipe`).
 - **The hub's fork** (`SlFork4`): at space 120 the player picks one of four ways with MP3's arrows (Chilly Waters'
   four-way window). A computer takes MP2's way (`sl_hub_cpu`): its three tables for the first three ways in turn, by
   where the star is, its coins, its steps left and a Skeleton Key, else the fourth.
@@ -911,10 +929,17 @@ plays them (Sound effects, above), and Big Boo's voice is the Boo's.
   after the last player's turn: two rounds of day, then two of night. As it turns, under a fade, the background swaps
   to MP2's night picture (21) and back, the Whomps change, and MP2's line says so. A ? space turns it at once
   (`hl_happening`), as in MP2.
+- **The time's medallion** (`hl_medal_main`): MP2's picture of the time at the top centre of the screen (160, 36):
+  the sun for day's first round, the sun over a cloud for its second, the moon for night's first, the moon over a cloud
+  for its second, as MP2 draws it (its 8005F954 from 8005FE10, the picture by byte 12). It changes as the time does and
+  hides with the players' panels.
 - **The Whomps** (`HlWhomp`): three, at the forks at spaces 4, 16 and 9, each blocking one of its two ways (a bit
   each in byte 13). By day, a player who picks the blocked way can pay 5 coins for the Whomp to step to the other;
   one who declines, or can't pay, goes the open way. At night magic holds them where they stand, and the blocked way
-  stays shut. Passing a Whomp's place by day (`HlWhompPass`) moves it there, behind the player, as in MP2. A computer
+  stays shut. Passing a Whomp's place by day (`HlWhompPass`) moves it there, behind the player, as in MP2. A Whomp
+  steps as MP2's (`hl_mover`, its 8010F548 and 8010FB24): it turns to its new place over 10 frames, walks there over
+  30 and turns to face its fork over 10. It faces its fork as it stands (MP2's 80106A5C), so the one at space 5 is
+  side-on to the camera as it speaks; the player turns to it from the fork, the camera closer (1.6). A computer
   takes MP2's way at each fork (`hl_whomp_cpu`, by where the star is) and, on the blocked way, pays, as MP2's does.
 - **Mr. I** (`HlMrI`): passing its spaces (1 and 13), the player can pay 10 coins by day, 5 at night, and Mr. I rolls
   across the board on the ground to the other Mr. I's place at MP2's speed (2.5 a frame, `hl_mri_roll`), the camera
@@ -1166,7 +1191,7 @@ the last space, the player; 95 the parade: its route (0 to 4), each player's pla
 the signs' byte plus 256 on the last turn (a round's start without it: -1, the rounds left, the turn); 96 a rider set
 down: the player, the coins paid, the space); on every MP1 board 97 its setup's figures: Koopa made, Bowser made, the
 Boos made; on Luigi's Engine Room 98 its warp pipes made; on an MP2 board 100 a portrait made 8-bit (Portraits, above): its
-pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all; 106 the parade's title (`bl_title`): its sprite group and sprite (-1, none: its picture not found), and 0; 107 a reversed walk's next space (A reversed walk, above): the space, the event (1 arriving, 8 going on) times 16 plus the spaces found before it (0 none: the way forward), the next space.; 108 a path's end joined to the path it is partway along (Paths, above): its last space, the path joined, the place on it.; on an MP1 board 109 a step that is a jump: its space, the next, MP3's frames times 1000 plus the frames it takes. |
+pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all; 106 the parade's title (`bl_title`): its sprite group and sprite (-1, none: its picture not found), and 0; 107 a reversed walk's next space (A reversed walk, above): the space, the event (1 arriving, 8 going on) times 16 plus the spaces found before it (0 none: the way forward), the next space.; 108 a path's end joined to the path it is partway along (Paths, above): its last space, the path joined, the place on it.; on an MP1 board 109 a step that is a jump: its space, the next, MP3's frames times 1000 plus the frames it takes.; on Horror Land 110 the time's medallion as the time changes: the time (byte 12), the sprite's group (-1: its picture not found), 1 if shown (the panels not hidden). |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
