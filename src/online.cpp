@@ -25,6 +25,17 @@
 // widening, its sprite drop bounds) reads it from MP3's match too.
 //
 // The program's own files the games read go with the host's save (combined_own_files, src/combined.cpp).
+//
+// The facts across a switch. Each frame a game's pad flush gives the engine this PC's sound facts (is a sound player
+// busy, which songs and voices play) and takes back every PC's, joined, from a frame or two back (mp_netplay::facts_age),
+// so that the game asks the same question of every PC's sound and gets one answer. Just after a switch those frames
+// back were the other game's: its facts, of its own sound. An MP2 minigame resumed after MP3's board read "song 0
+// stopped" from MP3's facts, and its song check (MP2's func_80011018_11C18) asks a song the facts say stopped of this
+// PC's own sound thread: one PC's had stopped the song left from before the park, the other's not yet, and the two
+// games parted. So here (__wrap_mp_netplay_flush) facts from a frame another game played are not handed on: the game
+// gets the last it had from its own frames, from before it was set aside, as its sound was then; a game with none yet in
+// this match gets every fact set (all busy and playing: it waits on them, the same on every PC). Every PC switches on
+// the same frame and the facts' age is the same on all, so they all hand on the same.
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -34,6 +45,7 @@
 #include <variant>
 #include <vector>
 
+#include "recomp.h"
 #include "ultramodern/ultramodern.hpp"
 #include "recompui/config.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/engine_native.h"
@@ -44,6 +56,10 @@ extern "C" void mp2_init_netplay();
 extern "C" void mp1_init_netplay();
 extern "C" void mp2_set_play_aspect_source(float (*source)());
 extern "C" void mp1_set_play_aspect_source(float (*source)());
+
+// The engine's mp_netplay_flush (its src/netplay/engine_native.cpp): every game's pad flush calls it, and reaches
+// __wrap_mp_netplay_flush first (the linker's wrap, cmake/inject.cmake).
+extern "C" void __real_mp_netplay_flush(uint8_t* rdram, recomp_context* ctx);
 
 // src/combined.cpp: the program's own files a game reads (the guests' minigame records, the Mini-Game Room's played
 // list), as bytes, and taking the host's for the match.
@@ -105,9 +121,51 @@ namespace {
         }, value);
     }
 
+    // The facts across a switch (the top of this file): the match's frames so far, the game that played each of the
+    // last PLAYED (more than any facts' age), and each game's last facts from its own frames.
+    constexpr uint32_t PLAYED = 256;
+    uint64_t flushed = 0;
+    int8_t played_by[PLAYED];
+    uint32_t own_facts[GAMES];
+    bool has_own[GAMES];
+    int lent_to = -1; // the game last handed facts not from its own frames, to say so once a switch
+
     float match_aspect() {
         netplay::Session* s = mp_netplay::session();
         return s != nullptr ? s->play_aspect() : 0.0f;
+    }
+}
+
+extern "C" void __wrap_mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
+    const gpr io = ctx->r4;
+    const int slot = ultramodern::slots::active();
+    __real_mp_netplay_flush(rdram, ctx);
+    if (uint32_t(ctx->r2) == 0 || slot < 0 || slot >= GAMES) {
+        // No match this frame: the next one counts its frames from 0.
+        flushed = 0;
+        std::fill(has_own, has_own + GAMES, false);
+        lent_to = -1;
+        return;
+    }
+    const uint64_t now = flushed++;
+    played_by[now % PLAYED] = int8_t(slot);
+    const uint64_t age = mp_netplay::facts_age();
+    if (age > now || age >= PLAYED) {
+        return; // from before the match's first frame: the engine's own
+    }
+    const int from = played_by[(now - age) % PLAYED];
+    if (from == slot) {
+        own_facts[slot] = uint32_t(MEM_W(0, io));
+        has_own[slot] = true;
+        lent_to = -1;
+        return;
+    }
+    MEM_W(0, io) = int32_t(has_own[slot] ? own_facts[slot] : 0xFFFFFFFFu);
+    if (lent_to != slot) {
+        lent_to = slot;
+        fprintf(stderr, "[combined] online: %s's facts at match frame %llu are %s's (its frame %llu): it keeps %s\n",
+            NAMES[slot], (unsigned long long)now, NAMES[from], (unsigned long long)(now - age),
+            has_own[slot] ? "its own from before" : "every fact set");
     }
 }
 

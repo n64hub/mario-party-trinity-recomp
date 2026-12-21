@@ -55,7 +55,9 @@ function(combined_add_guest)
     set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/game/config.cpp" APPEND PROPERTY COMPILE_DEFINITIONS COMBINED_SETTINGS=1)
     set_source_files_properties("${COMBINED_SOURCE_DIR}/src/combined.cpp" PROPERTIES COMPILE_DEFINITIONS COMBINED_WITH_MP1=1)
     # MP3's hook at omOvlGotoEx's start (its src/game/survey.cpp) reaches combined.cpp's __wrap_mp_survey_goto first,
-    # which calls MP3's own as __real_mp_survey_goto: where a board's minigame goes to MP2 or MP1 instead.
+    # which calls MP3's own as __real_mp_survey_goto: where a board's minigame goes to MP2 or MP1 instead. And every
+    # game's pad flush's call of the engine's mp_netplay_flush reaches src/online.cpp's __wrap_mp_netplay_flush first:
+    # the facts a game would take from frames another game played, across a switch.
     if (MSVC)
         # Objects, each on the link line in its game's own link order, and not one library linked whole: of two copies
         # of a function in a COMDAT of copies (a patched function, in PatchesLib and in RecompiledFuncs; clang-cl's
@@ -64,12 +66,12 @@ function(combined_add_guest)
         file(STRINGS "${COMBINED_MP1_OBJECTS}" mp1_objects)
         set_source_files_properties(${mp2_objects} ${mp1_objects} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
         target_sources(MarioParty3Recompiled PRIVATE ${mp2_objects} ${mp1_objects})
-        target_link_options(MarioParty3Recompiled PRIVATE "-wrap:mp_survey_goto")
+        target_link_options(MarioParty3Recompiled PRIVATE "-wrap:mp_survey_goto" "-wrap:mp_netplay_flush")
     else()
         set_source_files_properties("${COMBINED_MP2_OBJECT}" "${COMBINED_MP1_OBJECT}"
             PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
         target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_MP2_OBJECT}" "${COMBINED_MP1_OBJECT}")
-        target_link_options(MarioParty3Recompiled PRIVATE "-Wl,--wrap=mp_survey_goto")
+        target_link_options(MarioParty3Recompiled PRIVATE "-Wl,--wrap=mp_survey_goto" "-Wl,--wrap=mp_netplay_flush")
     endif()
     # MP3's hooks of functions mp3-patches replaces (COMBINED_HOOKS, tools/mp3_patches.sh), whose patch does
     # the hook's work itself: the game's run and the patches' each define recomp_hooked_function_replaced_by_a_patch_<name>
