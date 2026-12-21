@@ -8356,9 +8356,14 @@ static void magma_erupt(void) {
 
 // A ? space: the eruption, where none is on (MP1's 0x800F819C, 0x800F7EB8); the blue spaces red until the lander's
 // second turn from now. MP1's eruption is 300 frames past Bowser's motion, its word said when the camera is back.
+// The volcano is seen at zoom 1 (MAGMA_ZOOM), the board's own zoom again as the camera goes back: at the board's 1.3,
+// which scales the picture about its middle, it was MP1's view 1.3 times over (#227, the volcano too close, the path
+// under it cut off; the reporter's frames of the two at 1.5 s match space for space with MP1's scaled 1.3).
+#define MAGMA_ZOOM 1.0f
 static void magma_happening(void) {
     s32 cur = GwSystem.current_player_index;
     Object* fire;
+    f32 zoom;
     s32 k;
 
     combined_board_trace(80, MBMasuCurGet(), cur, MAGMA_STATE);
@@ -8367,6 +8372,8 @@ static void magma_happening(void) {
         return;
     }
     guest_wipe(MAGMA_WIPE, 1, 16);
+    zoom = MBCameraZoomGet();
+    MBCameraZoomSet(MAGMA_ZOOM);
     MBCameraFocusModeSet(2);
     MBCameraFocusStaticPosSet(wl_space(MAGMA_VOLCANO));
     MBCameraPos3DSet(wl_space(MAGMA_VOLCANO));
@@ -8394,8 +8401,9 @@ static void magma_happening(void) {
     }
     wl_say(-1, 0x1ED); // "Bowser's attack changed all the Blue Spaces into Red Spaces!"
     GwSystem.boardData.bytes[16] = 2 | (cur << 2);
-    combined_board_trace(81, cur, MAGMA_STATE, 0);
+    combined_board_trace(81, cur, MAGMA_STATE, (s32)(MBCameraZoomGet() * 1000.0f));
     guest_wipe(MAGMA_WIPE, 1, 16);
+    MBCameraZoomSet(zoom);
     wl_camera_back();
     guest_wipe(MAGMA_WIPE, 0, 16);
     HuPrcSleep(15);
