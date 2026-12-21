@@ -2966,6 +2966,13 @@ static void guest_face(Object* o, f32 yaw) {
     MBVecRotateY(&o->rot, yaw);
 }
 
+f32 atan2df(f32 y, f32 x);
+
+// The yaw a facing (an MP3 board object's rot, or a way from MBVecDirGet) points along, guest_face's degrees.
+static f32 guest_yaw(Vec* dir) {
+    return atan2df(dir->x, dir->z); // MBVecRotateY's: +z turned by the yaw is (sin, 0, cos)
+}
+
 // A model faced to a place: its rot the way from the model to it (MBVecDirGet(a, b) is from a to b). The other order
 // turns it away, its back to the place: a closed model is drawn backwards, a shell made to be seen from the front only
 // as scraps (#108).
@@ -4955,7 +4962,6 @@ static Vec* dk_whomp_to(s32 w) {
 
 s32 func_8001F1FC_main(void*, s32);
 void func_8002D4B8_main(s16);
-f32 atan2df(f32 y, f32 x);
 #define DK_WHOMP_WALK 0x00000068 // the Whomp's walk: model 0xA's motion list at MP1's 0x800F9984 ({1, 0x68})
 #define DK_WHOMP_TURN 10         // MP1's move (0x800F8114): a turn to its place, the walk there, a turn back to its fork
 #define DK_WHOMP_STEPS 25
@@ -4968,18 +4974,14 @@ static f32 dk_whomp_yaw[3];  // the turn's start
 static f32 dk_whomp_turn[3]; // and its size, the short way
 static s16 dk_whomp_motion[3] = { -1, -1, -1 };
 
-static f32 dk_yaw(Vec* dir) {
-    return atan2df(dir->x, dir->z); // MBVecRotateY's: +z turned by the yaw is (sin, 0, cos)
-}
-
 static void dk_whomp_turn_to(s32 w, Vec* place) {
     Object* o = dk_whomp[w];
     Vec dir;
     f32 turn;
 
     MBVecDirGet(&o->coords, place, &dir);
-    dk_whomp_yaw[w] = dk_yaw(&o->rot);
-    turn = dk_yaw(&dir) - dk_whomp_yaw[w];
+    dk_whomp_yaw[w] = guest_yaw(&o->rot);
+    turn = guest_yaw(&dir) - dk_whomp_yaw[w];
     while (turn > 180.0f) {
         turn -= 360.0f;
     }
@@ -9357,7 +9359,8 @@ static void SlPatrol(void) {
 
 typedef struct {
     Object* o;
-    Vec to;
+    f32 yaw;  // its facing now, guest_face's degrees
+    f32 turn; // the turn still to make, the short way
     s32 left;
 } SlTurn;
 
@@ -9373,10 +9376,23 @@ static s32 sl_chase_wait; // frames before the cruiser sets off, -1 while it isn
 static s16 sl_chase_next;
 static SlTurn sl_chase_turn;
 
-// An object turned toward a place over 5 frames, the shorter way (MP2's 80056B78), a step a frame.
+// An object turned toward a place over 5 frames, the shorter way (MP2's 80056B78), a step a frame. Its rot is the way
+// it faces (guest_face), not angles, so the turn is made on the yaw it points along and written back as a facing.
 static void sl_turn_start(SlTurn* tn, Object* o, Vec* toward) {
+    Vec dir;
+    f32 turn;
+
     tn->o = o;
-    MBVecDirGet(&o->coords, toward, &tn->to);
+    MBVecDirGet(&o->coords, toward, &dir);
+    tn->yaw = guest_yaw(&o->rot);
+    turn = guest_yaw(&dir) - tn->yaw;
+    while (turn > 180.0f) {
+        turn -= 360.0f;
+    }
+    while (turn < -180.0f) {
+        turn += 360.0f;
+    }
+    tn->turn = turn;
     tn->left = 5;
 }
 
@@ -9386,15 +9402,11 @@ static void sl_turn_step(SlTurn* tn) {
     if (tn->left <= 0) {
         return;
     }
-    d = tn->to.y - tn->o->rot.y;
-    while (d > 180.0f) {
-        d -= 360.0f;
-    }
-    while (d < -180.0f) {
-        d += 360.0f;
-    }
-    tn->o->rot.y += d / tn->left;
+    d = tn->turn / tn->left;
+    tn->yaw += d;
+    tn->turn -= d;
     tn->left--;
+    guest_face(tn->o, tn->yaw);
 }
 
 // A step toward a place at a speed a frame (MP2's 80056F0C): 1 once there.
@@ -9557,6 +9569,7 @@ static void sl_police(s32 t) {
         if (sl_chaser != NULL && j == SL_CHASE_STEP) {
             guest_sound(0x3B9);
             sl_chase_next = SL_CHASE_STEP;
+            sl_turn_start(&sl_chase_turn, sl_chaser, wl_space(road[SL_CHASE_STEP])); // off its trap onto the road
             sl_chase_wait = 10;
         }
         if (j + 1 < n) {
