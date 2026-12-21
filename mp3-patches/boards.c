@@ -8264,9 +8264,13 @@ static void magma_rocks(void) {
     magma_busy--;
 }
 
-// A red flash over the screen (MP1's 0x800F79D4): its picture, stretched over the whole screen (MP1's 39 by 29, wider
-// here for a wide window), red, its alpha up to 0x90 and down again, 4 a frame.
+// A red flash over the screen (MP1's 0x800F79D4): its picture, stretched over the whole screen, red, its alpha up to
+// 0x90 and down again, 4 a frame. MP1 stretches its 8-pixel picture 39 by 29, 312 by 232, which left the screen's top
+// and bottom 4 rows unflashed here (#227, the dark strip along the top); here it is 31 high, past all 240, and 117
+// wide, past the sides of a window up to 32:9.
 #define MAGMA_FLASH_TOP 0x90
+#define MAGMA_FLASH_WIDE 117.0f
+#define MAGMA_FLASH_HIGH 31.0f
 static void magma_flash(void) {
     GuestSprite it;
     s32 a;
@@ -8280,7 +8284,7 @@ static void magma_flash(void) {
     HuSprPriSet(it.group, 0, 0x100);
     HuSprAttrSet(it.group, 0, 0x1000);
     func_80054904_main(it.group, 0, 160, 120);
-    HuSprScaleSet(it.group, 0, 39.0f * 2.0f, 29.0f);
+    HuSprScaleSet(it.group, 0, MAGMA_FLASH_WIDE, MAGMA_FLASH_HIGH);
     func_80055420_main(it.group, 0, 255, 0, 0);
     for (a = 0; a < 2 * MAGMA_FLASH_TOP; a += 4) {
         func_80055458_main(it.group, 0, a <= MAGMA_FLASH_TOP ? a : 2 * MAGMA_FLASH_TOP - a);
@@ -8352,9 +8356,14 @@ static void magma_erupt(void) {
 
 // A ? space: the eruption, where none is on (MP1's 0x800F819C, 0x800F7EB8); the blue spaces red until the lander's
 // second turn from now. MP1's eruption is 300 frames past Bowser's motion, its word said when the camera is back.
+// The volcano is seen at zoom 1 (MAGMA_ZOOM), the board's own zoom again as the camera goes back: at the board's 1.3,
+// which scales the picture about its middle, it was MP1's view 1.3 times over (#227, the volcano too close, the path
+// under it cut off; the reporter's frames of the two at 1.5 s match space for space with MP1's scaled 1.3).
+#define MAGMA_ZOOM 1.0f
 static void magma_happening(void) {
     s32 cur = GwSystem.current_player_index;
     Object* fire;
+    f32 zoom;
     s32 k;
 
     combined_board_trace(80, MBMasuCurGet(), cur, MAGMA_STATE);
@@ -8363,6 +8372,8 @@ static void magma_happening(void) {
         return;
     }
     guest_wipe(MAGMA_WIPE, 1, 16);
+    zoom = MBCameraZoomGet();
+    MBCameraZoomSet(MAGMA_ZOOM);
     MBCameraFocusModeSet(2);
     MBCameraFocusStaticPosSet(wl_space(MAGMA_VOLCANO));
     MBCameraPos3DSet(wl_space(MAGMA_VOLCANO));
@@ -8390,8 +8401,9 @@ static void magma_happening(void) {
     }
     wl_say(-1, 0x1ED); // "Bowser's attack changed all the Blue Spaces into Red Spaces!"
     GwSystem.boardData.bytes[16] = 2 | (cur << 2);
-    combined_board_trace(81, cur, MAGMA_STATE, 0);
+    combined_board_trace(81, cur, MAGMA_STATE, (s32)(MBCameraZoomGet() * 1000.0f));
     guest_wipe(MAGMA_WIPE, 1, 16);
+    MBCameraZoomSet(zoom);
     wl_camera_back();
     guest_wipe(MAGMA_WIPE, 0, 16);
     HuPrcSleep(15);
