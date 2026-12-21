@@ -70,6 +70,7 @@ s32 scene_map_closed_take(void);
 #define WIPE_MAP_FRAMES 8
 #define MP1_SCENE_MAP 0x1000 // combined_mp1_scene's: the scene was left for the map
 #define MP1_SCENE_SONG 0x4000 // combined_mp1_scene's: the scene played a song of its own (Bowser's, Toad's fanfare)
+#define SONG_STOP_FRAMES 3 // frames MP3's sound is given to play the board's song's stop before MP2 holds it
 
 // The board's song (MB1_Create's), MP3's stop of the song playing (HuAudSeqPlay does nothing for the song it has
 // already), and the trace's line (mp3-patches/boards.c).
@@ -146,16 +147,25 @@ static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
     s16 changes[8];
     s32 played;
     s32 i, stars;
+    // MP2's scenes play their own song, and the board's starts over after them (below): it fades out with the wipe,
+    // as MP3's board fades it leaving for its minigames, and is stopped with the board closed, SONG_STOP_FRAMES before
+    // MP2 takes over, so that MP3's sound is held with no song in it. Stopped only once MP3 was back, its first frames
+    // played the song where it was held, then cut it off: a pop as the board opened. Stopped just before MP2 took
+    // over, MP3's sound hadn't got to the stop when it was held, and the same frames played as it came back.
+    s32 song = !(scene & 0x100);
 
     // Asked again after its map (scene_map), the map's own wipe has closed the board for it.
     if (!scene_map_closed_take()) {
+        if (song) {
+            HuAudSeqFadeOut(WIPE_FRAMES);
+        }
         scene_wipe(scene, 1, bowser, 0);
     }
-    // MP2's scenes play their own song, and the board's starts over after them (below): it is stopped here, with the
-    // board closed and before MP2 takes over, so that MP3's sound comes back with no song in it. Stopped only once MP3
-    // was back, its first frames went on with the song where it was held, then cut it off: a pop as the board opened.
-    if (!(scene & 0x100)) {
+    if (song) {
         func_8004A950_main();
+        for (i = 0; i < SONG_STOP_FRAMES; i++) {
+            HuPrcVSleep();
+        }
     }
     if (scene & 0x100) {
         played = combined_mp1_scene(scene & 0xFF, holder, changes,
