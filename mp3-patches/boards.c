@@ -94,6 +94,26 @@ RECOMP_PATCH void func_80000EA8_main(str800D5298* arg0) {
 #define AUDIO_HEAP 0x80400000
 #define AUDIO_HEAP_SIZE 0x100000
 
+// MP3's permanent heap (lib/marioparty3's src/mallocperm.c), which main gives 1.6 MB at 0x80140000, up to the sound
+// heap's place at 0x802E0000: grown into that place's 512 KB, which the sound heap's move above leaves unused. A guest
+// board fills the 1.6 MB more than MP3's own boards do (Wario's Battle Canyon's setup, background tiles and minigame
+// roulette left 50 KB free, in holes of 10 KB at most), and MP3's allocations never check for NULL: as the roulette
+// closed on Totem Pole Pound, the sprite drawing's 16 KB buffer (HuMemAlloc(0x4000)) got none, and HuMemAllocTag wrote
+// its header at 0x4010, a crash (issue #285).
+#define PERM_HEAP 0x80140000
+#define PERM_HEAP_SIZE 0x1A0000
+#define PERM_HEAP_GROWN (0x80360000 - PERM_HEAP)
+
+extern HeapNode* perm_heap_addr;
+
+RECOMP_PATCH HeapNode* HuMemHeapInitPerm(void* ptr, u32 size) {
+    if ((u32)ptr == PERM_HEAP && size == PERM_HEAP_SIZE) {
+        size = PERM_HEAP_GROWN;
+    }
+    perm_heap_addr = (HeapNode*)HuMemHeapInit(ptr, size);
+    return perm_heap_addr;
+}
+
 RECOMP_PATCH void func_80077250_main(u32* heap, u8* base, s32 len) {
     if ((u32)base == 0x802E0000 && len == 0x80000) {
         base = (u8*)AUDIO_HEAP;
