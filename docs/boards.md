@@ -300,7 +300,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   none for its Boo 0x8, which its events move by hand. The list is read from MP2's recompiled code: every
   `func_80043DAC` that follows a model's creation, the model's number the argument of that creation.
   MP1 does the same with its `func_8003E174` (the same routine again); `guest_moving` has it for the MP1 models in
-  `mp1_moving`, so far Yoshi's Tropical Island's two Yoshis (0x72, 0x73) and its whirlpools (0x75).
+  `mp1_moving`, so far Yoshi's Tropical Island's two Yoshis (0x72, 0x73) and its whirlpools (0x75), and Eternal
+  Star's keepers (0x79).
 - **An MP1 board's figures** (`mp1_figures`), the ones every MP1 board's own setup makes, each MP1's model where MP1
   puts it, unturned as MP1 leaves them: Koopa with his flag at the start (0x39; not on Eternal Star), MP1's Boo at each Boo place (0x6A, its `boos_at` spaces, 0.6 the size, 0.8 on Yoshi's island, and marked on
   the map as MP3's Boo is), and Bowser at his place on DK's (space 112), Peach's (67) and Luigi's
@@ -1068,7 +1069,10 @@ board ends at the castle's top (space 60), its one Star's place, where Toad or B
 ### Eternal Star
 
 Its own events, as in MP1, with MP1's text. It has no shop or bank. Its seven Stars are each at a star space of their
-own (79 to 85), with its keeper beside it. Its Bowser spaces (19, 23 and 32), its Mushroom spaces (30, 57 and 63) and
+own (79 to 85), with its keeper beside it: Baby Bowser (MP1's model 0x79, in his own motion) at MP1's place for him
+(spaces 1 and 4 to 9), turned to the board camera and tilted back towards it as MP1 makes him (its `func_8004CDCC`,
+`guest_toad_face`), and marked on the map. Turned to face his Star's space instead, he stood side on to the camera,
+and nobody saw him on the board, only in the Star's scene (#227). Its Bowser spaces (19, 23 and 32), its Mushroom spaces (30, 57 and 63) and
 its Boo (86) are MP1's own, played in MP1 (above); its Mini-Game spaces (18, 20 and 56) are MP3's Item spaces, as on
 every MP1 board. MP3's one star place (the `BoardEntry`'s) is the first Star's (85), its figure hidden and its star
 event never played. The party's opening star show, which on every other guest board points at its star place, is
