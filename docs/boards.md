@@ -1052,12 +1052,17 @@ board ends at the castle's top (space 60), its one Star's place, where Toad or B
   and the swap is drawn on the board (`mrc_swap`); a Star bought there asks for MP3's next-star show (the board's exit,
   `D_80105664_shared_board` and `D_800D530C_main`), which `GuestStar` drops (`mp1_star_stays`), as MP1 shows no such
   show: its one star place never moves, so the show would only point at the top again, Bowser there now.
-  Lakitu's ride (`mrc_ride_down`) closes and opens as MP1's does (its fade type 1, 8 frames): an iris through MP1's
-  circle, its data 0/44, drawn by MP3's shape wipe as the parade's Bowser face is (`guest_wipe`), not MP3's stripes.
-  That iris, from the top to the start, is the ride's only one, and its only sound is the warble (0xE5) as it lifts
-  off: Lakitu sets the player down silently and the camera, already on the start, follows them on from there
-  (MP3's focus mode 1, MP1's func_80056E30(1)), with no wipe and no landing sound. Lakitu holds the player from MP1's place for him (800F7774's): 60 above them and 60 behind, away from the camera
-  (`mrc_lakitu_over`), not level with their middle, where his cloud and face sat inside their body.
+  Lakitu's ride (`mrc_ride_down`) is MP1's 800F7774: the camera holds still (MP1's focus mode 0) while the cloud the
+  player stands on slides off to the left (MP1's 800F76F0: from 8 frames on, 30 a frame for 40 frames) and the player
+  falls, 3 a frame faster each frame for 24 frames, out of sight. Lakitu, 60 above them and 60 behind (away from the
+  camera, `mrc_lakitu_over`), flies them back up past the camera for 35 frames, steered as MP1's 800F75E4 steers
+  (`mrc_steer`), to the warble (0xE5). The iris closes (MP1's fade type 1, 8 frames: its circle, data 0/44, drawn by
+  MP3's shape wipe, `guest_wipe`, not MP3's stripes) and opens on the start as Lakitu lets them go from 300 over it:
+  they fall onto it with a short rumble and no sound while he flies off to the back, and after MP1's wait for their
+  getting up the camera follows them on (MP3's focus mode 1, MP1's func_80056E30(1)). MP1's player falls head down
+  and lands on their head; MP3's characters have no such motion and a board object's rot is the way it faces, not
+  angles, so the player keeps their stance through it. Traced (111) each frame: the phase << 8 | its frame, the
+  player's height and Lakitu's over them.
 - **The swap** (`mrc_happening`): on a ? space, Toad and Bowser trade places in MP1's own scene 0x56, played in MP1
   as Eternal Star's ? space is (`guest_scene_play`): close up on the castle's top, which turns half round to bring the
   one behind it to the front, Bowser roaring. Its castle-top byte (800ED154) is set from byte 14 before it, and byte 14
@@ -1232,7 +1237,7 @@ Bowser's Magma Mountain, `COMBINED_BOARD_START=1` with `COMBINED_BOARD_HAPPEN=1`
 road roulette and `COMBINED_BOARD_START=71` to Bowser's visit. On Eternal Star, `COMBINED_BOARD_START=85` with
 `COMBINED_BOARD_COINS=1` brings them to the first Star, `COMBINED_BOARD_START=66` to a warp, `COMBINED_BOARD_START=87`
 to Bowser's visit, `COMBINED_BOARD_START=89` to a fork and `COMBINED_BOARD_START=42` with `COMBINED_BOARD_HAPPEN=1`
-to a ? space. On Mario's Rainbow Castle, `COMBINED_BOARD_START=60` with `COMBINED_BOARD_COINS=1` brings them to the castle's top, where the first to buy the Star leaves Bowser for the next, and `COMBINED_BOARD_START=50` with `COMBINED_BOARD_HAPPEN=1` swaps Toad and Bowser at the ? space at 50; Lakitu's ride down from the top passes Koopa at the start (63). On Bowser Land, `COMBINED_BOARD_START=130` with `COMBINED_BOARD_COINS=1` brings them to the first Parade Planning Office, `COMBINED_BOARD_START=131` to a shop, `COMBINED_BOARD_START=44` to the Bowser Bank and `COMBINED_BOARD_START=9` to the show's yard, and `COMBINED_BOARD_START=39` with `COMBINED_BOARD_PARADE=1` puts them on the parade's route at its start. The bank's debt is MP3's `GwSystem.bank_coins`, the top half of the word at 0x800CD0B4: a frame dump's plan line `poke 0x800CD0B4 [0x800CD0B4]+0xF0000` after the board has loaded owes it 15, so a landing on it pays. The board's load names its Boos', banks' and shops' spaces on
+to a ? space. On Mario's Rainbow Castle, `COMBINED_BOARD_START=60` with `COMBINED_BOARD_COINS=1` brings them to the castle's top, where the first to buy the Star leaves Bowser for the next, and `COMBINED_BOARD_START=50` with `COMBINED_BOARD_HAPPEN=1` swaps Toad and Bowser at the ? space at 50; Lakitu's ride down from the top (traced as 111 each frame) passes Koopa at the start (63). On Bowser Land, `COMBINED_BOARD_START=130` with `COMBINED_BOARD_COINS=1` brings them to the first Parade Planning Office, `COMBINED_BOARD_START=131` to a shop, `COMBINED_BOARD_START=44` to the Bowser Bank and `COMBINED_BOARD_START=9` to the show's yard, and `COMBINED_BOARD_START=39` with `COMBINED_BOARD_PARADE=1` puts them on the parade's route at its start. The bank's debt is MP3's `GwSystem.bank_coins`, the top half of the word at 0x800CD0B4: a frame dump's plan line `poke 0x800CD0B4 [0x800CD0B4]+0xF0000` after the board has loaded owes it 15, so a landing on it pays. The board's load names its Boos', banks' and shops' spaces on
 stderr: `COMBINED_BOARD_START=175` with `COMBINED_BOARD_COINS=1` brings Western Land's players to its first Boo.
 In MP2's Chance Time a human player walks under the blocks with the stick and hits them in any order, so a test's
 keys must walk both ways (the keyboard's stick is WASD): A alone stops the first block and leaves the others spinning.
