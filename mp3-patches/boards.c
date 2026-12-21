@@ -57,7 +57,8 @@ __asm__(".globl combined_board_costume\n combined_board_costume = 0x8F000F98\n")
 // A player's motion, whoever's turn it is (p, or -1 for the current player): MP3's MBPlayerMotionSet plays it on the
 // current player alone (and on the Koopa Kid's suit they may wear) and does nothing to anyone else, so a player Pirate
 // Land's cannon or Western Land's train hit on another's turn stood upright and stiff through the whole flight and
-// at the start. MP2 sets a hit player's on their model (its cannon's 80044494(player's model, 4, 2)), as MP3's own
+// at the start, and the others stood frozen through the Hootenanny. MP2 sets their motion on their model (its cannon's
+// 80044494(player's model, 4, 2), the train's 80106F94, the Hootenanny's 8011027C and 80110358), as MP3's own
 // boards do for a player not on their turn (w06's MBMotionSet(player's model, 4, 2)).
 static void guest_player_motion(s32 p, s16 motion, u16 flags) {
     if ((p < 0) || (p == GwSystem.current_player_index)) {
@@ -2872,8 +2873,9 @@ static s16 guest_blocks[1] = { -1 };
 #define TEST_BONUS 0x4000 // GuestBoard's options: a test's Bonus on (COMBINED_BOARD_BONUS): the hidden blocks there
 #define TEST_TOADS 0x8000 // and a test's fake Toad (COMBINED_BOARD_TOADS) at the test's start (test_star)
 #define TEST_BABY 0x1000  // and on an MP2 board, a test's Baby Bowser (COMBINED_BOARD_BABY) at the test's start (test_star)
-#define TEST_NIGHT 0x2000 // and on an MP2 board, a test's night on Horror Land (COMBINED_BOARD_NIGHT): MP1's test bits
-                          // share it, on an MP1 board alone
+#define TEST_NIGHT 0x2000 // and on an MP2 board, a test's night on Horror Land (COMBINED_BOARD_NIGHT), Bowser Land's
+                          // parade (COMBINED_BOARD_PARADE) or Space Land's speed traps (COMBINED_BOARD_TRAP): MP1's
+                          // test bits share it, on an MP1 board alone
 
 static void guest_blocks_set(GuestBoard* g) {
     MBMasuBlockTblSet(guest_blocks);
@@ -2964,6 +2966,13 @@ static void guest_face(Object* o, f32 yaw) {
     o->rot.y = 0.0f;
     o->rot.z = 1.0f;
     MBVecRotateY(&o->rot, yaw);
+}
+
+f32 atan2df(f32 y, f32 x);
+
+// The yaw a facing (an MP3 board object's rot, or a way from MBVecDirGet) points along, guest_face's degrees.
+static f32 guest_yaw(Vec* dir) {
+    return atan2df(dir->x, dir->z); // MBVecRotateY's: +z turned by the yaw is (sin, 0, cos)
 }
 
 // A model faced to a place: its rot the way from the model to it (MBVecDirGet(a, b) is from a to b). The other order
@@ -3369,6 +3378,8 @@ static u32 wl_train_run(s32 forward, s32 rider, s32 skip) {
                     MBPlayerVibrate(p, 3);
                     guest_voice(0x111, p);
                     guest_player_motion(p, WL_HIT_MOTION, 2);
+                    // and the current player (the rider, or who landed on the ? space) cheers once, MP2's 80106FB4
+                    MBPlayerMotionSet(-1, 5, 0);
                     // Knocked away from the train, then gone until it is over; sent to the start.
                     dx = o->coords.x - lead->coords.x;
                     dz = o->coords.z - lead->coords.z;
@@ -4827,7 +4838,7 @@ static void wl_hootenanny_gather(s32 cur) {
         to[p].z += wl_hootenanny_off[c][1];
         frames[p] = p == cur ? 10 : 60;
         MBVecDirGet(&from[p], &to[p], &o->rot);
-        MBPlayerMotionSet(p, 1, 2);
+        guest_player_motion(p, 1, 2);
     }
     for (k = 1; k <= 60; k++) {
         for (p = 0; p < 4; p++) {
@@ -4842,7 +4853,7 @@ static void wl_hootenanny_gather(s32 cur) {
             o->coords.y = from[p].y + (to[p].y - from[p].y) * t;
             o->coords.z = from[p].z + (to[p].z - from[p].z) * t;
             if (k == frames[p]) {
-                MBPlayerMotionSet(p, 0, 2);
+                guest_player_motion(p, 0, 2);
             }
         }
         HuPrcVSleep();
@@ -4877,22 +4888,23 @@ static void WlHootenanny(void) {
         wl_hootenanny_gather(cur);
         combined_board_trace(19, cur, me->clink, me->cidx);
         wl_say(WL_HOOTENANNY_SPEAKER, 0xF3);
-        // MP2's (its 8011025C on): everyone cheers; its circle closes (801102C0), everyone is put on the space, laid
-        // out as MP3 lays out players who share one, and it opens (801103CC) on the one who paid, glum.
+        // MP2's (its 8011025C on): everyone cheers; its circle closes (801102C0), the others are put on the space
+        // before the payer's, headed for it, standing, laid out as MP3 lays out players who share one (801102F4), and
+        // it opens (801103CC) on the one who paid alone on the space, sat dazed (motion 4).
         for (p = 0; p < 4; p++) {
-            MBPlayerMotionSet(p, 5, 2);
+            guest_player_motion(p, 5, 2);
             guest_voice(0x103, p);
         }
         HuPrcSleep(60);
         wl_wipe_out(MP2_WIPE_CIRCLE);
         for (p = 0; p < 4; p++) {
             if (p != cur) {
-                MBMoveMasuSet(p, me->clink, me->cidx);
+                MBMoveMasuSet(p, me->clink, me->cidx > 0 ? me->cidx - 1 : me->cidx);
             }
         }
         for (p = 0; p < 4; p++) {
             MBPlayerPosFixSet(p, 0);
-            MBPlayerMotionSet(p, p == cur ? 4 : -1, 2);
+            guest_player_motion(p, p == cur ? 4 : -1, 2);
         }
         HuPrcSleep(15);
         wl_wipe_in(MP2_WIPE_CIRCLE);
@@ -4955,7 +4967,6 @@ static Vec* dk_whomp_to(s32 w) {
 
 s32 func_8001F1FC_main(void*, s32);
 void func_8002D4B8_main(s16);
-f32 atan2df(f32 y, f32 x);
 #define DK_WHOMP_WALK 0x00000068 // the Whomp's walk: model 0xA's motion list at MP1's 0x800F9984 ({1, 0x68})
 #define DK_WHOMP_TURN 10         // MP1's move (0x800F8114): a turn to its place, the walk there, a turn back to its fork
 #define DK_WHOMP_STEPS 25
@@ -4968,18 +4979,14 @@ static f32 dk_whomp_yaw[3];  // the turn's start
 static f32 dk_whomp_turn[3]; // and its size, the short way
 static s16 dk_whomp_motion[3] = { -1, -1, -1 };
 
-static f32 dk_yaw(Vec* dir) {
-    return atan2df(dir->x, dir->z); // MBVecRotateY's: +z turned by the yaw is (sin, 0, cos)
-}
-
 static void dk_whomp_turn_to(s32 w, Vec* place) {
     Object* o = dk_whomp[w];
     Vec dir;
     f32 turn;
 
     MBVecDirGet(&o->coords, place, &dir);
-    dk_whomp_yaw[w] = dk_yaw(&o->rot);
-    turn = dk_yaw(&dir) - dk_whomp_yaw[w];
+    dk_whomp_yaw[w] = guest_yaw(&o->rot);
+    turn = guest_yaw(&dir) - dk_whomp_yaw[w];
     while (turn > 180.0f) {
         turn -= 360.0f;
     }
@@ -9357,7 +9364,8 @@ static void SlPatrol(void) {
 
 typedef struct {
     Object* o;
-    Vec to;
+    f32 yaw;  // its facing now, guest_face's degrees
+    f32 turn; // the turn still to make, the short way
     s32 left;
 } SlTurn;
 
@@ -9373,10 +9381,23 @@ static s32 sl_chase_wait; // frames before the cruiser sets off, -1 while it isn
 static s16 sl_chase_next;
 static SlTurn sl_chase_turn;
 
-// An object turned toward a place over 5 frames, the shorter way (MP2's 80056B78), a step a frame.
+// An object turned toward a place over 5 frames, the shorter way (MP2's 80056B78), a step a frame. Its rot is the way
+// it faces (guest_face), not angles, so the turn is made on the yaw it points along and written back as a facing.
 static void sl_turn_start(SlTurn* tn, Object* o, Vec* toward) {
+    Vec dir;
+    f32 turn;
+
     tn->o = o;
-    MBVecDirGet(&o->coords, toward, &tn->to);
+    MBVecDirGet(&o->coords, toward, &dir);
+    tn->yaw = guest_yaw(&o->rot);
+    turn = guest_yaw(&dir) - tn->yaw;
+    while (turn > 180.0f) {
+        turn -= 360.0f;
+    }
+    while (turn < -180.0f) {
+        turn += 360.0f;
+    }
+    tn->turn = turn;
     tn->left = 5;
 }
 
@@ -9386,15 +9407,11 @@ static void sl_turn_step(SlTurn* tn) {
     if (tn->left <= 0) {
         return;
     }
-    d = tn->to.y - tn->o->rot.y;
-    while (d > 180.0f) {
-        d -= 360.0f;
-    }
-    while (d < -180.0f) {
-        d += 360.0f;
-    }
-    tn->o->rot.y += d / tn->left;
+    d = tn->turn / tn->left;
+    tn->yaw += d;
+    tn->turn -= d;
     tn->left--;
+    guest_face(tn->o, tn->yaw);
 }
 
 // A step toward a place at a speed a frame (MP2's 80056F0C): 1 once there.
@@ -9557,6 +9574,7 @@ static void sl_police(s32 t) {
         if (sl_chaser != NULL && j == SL_CHASE_STEP) {
             guest_sound(0x3B9);
             sl_chase_next = SL_CHASE_STEP;
+            sl_turn_start(&sl_chase_turn, sl_chaser, wl_space(road[SL_CHASE_STEP])); // off its trap onto the road
             sl_chase_wait = 10;
         }
         if (j + 1 < n) {
@@ -12217,11 +12235,17 @@ static const s16 bl_route3a[] = { 40, 41, 42, 43, 131, 45, 135, 46, 47, 48, 49, 
 static const s16 bl_route3b[] = { 21, 23, 24, 153, 25, 26, 0 };
 static const s16 bl_route4b[] = { 20, 19, 18, 17, 16, 15, 151, 32, 31, 30, 29, 28, 27, 129, 66, 55, 44, 33, 22, 11, 0 };
 static const s16 bl_route_end[] = { 137, 138, 139, 141, 142, 143 };
-// The lead float's followers, two line-ups (MP2's 801139CC, 801139D4), and each one's place behind the one before.
-static const u8 bl_lineup[2][6] = { { 0x91, 0x92, 0x93, 0x94, 0x95, 0x96 }, { 0x97, 0x98, 0x98, 0x98, 0x9A, 0x9B } };
-#define BL_GAP 15.0f
-#define BL_PEEL 30 // the frames the riders take to step off the lead float to the drop space
-// Where the riders are set down, each by their place among them (MP2's 80113A24).
+// The floats' first leg, out of the castle's door (MP2's 0x92) to the office (0x82), before any route's lists.
+#define BL_DOOR 146
+#define BL_OFFICE 130
+// Each float behind the lead is where the lead was some frames before (MP2's 8010F754 keeps the lead's last 128 places
+// and ways, a frame each): the five floats and the Koopa Kid at the rear, 15 frames apart (801139DC), or for line-up 2's
+// Koopa Kid and three Chain Chomps, closer (801139F8).
+#define BL_TRAIL 128
+static const u8 bl_trail_back[2][6] = { { 15, 30, 45, 60, 75, 90 }, { 15, 30, 42, 54, 66, 81 } };
+#define BL_SPEED 2.0f // the lead's and the runners' speed a frame (8010FC3C, 8010F9A0), slower across the screen
+#define BL_NEAR 20.0f // how near the lead comes to a player's space before they run ahead of it (801101E0)
+// Each runner's place beside the route's spaces and the drop space, by their place among them along the route (80113A24).
 static const f32 bl_drop_off[4][2] = { { 0.0f, 0.0f }, { 5.0f, 5.0f }, { -5.0f, -5.0f }, { 10.0f, 10.0f } };
 
 static Object* bl_sign[3];
@@ -12735,15 +12759,20 @@ static void bl_route_add(const s16* part, s32 n) {
     s32 i;
 
     for (i = 0; i < n && bl_route_count < BL_ROUTE_MAX; i++) {
-        bl_route[bl_route_count++] = part[i];
+        if (bl_route_count == 0 || bl_route[bl_route_count - 1] != part[i]) {
+            bl_route[bl_route_count++] = part[i];
+        }
     }
 }
 
-// The parade's route, by the signs (MP2's 8011056C): the first sign's way, and on the second's and third's, theirs.
+// The parade's route, by the signs (MP2's 8011056C): out of the castle's door to the office, then the first sign's way,
+// and on the second's and third's, theirs.
 static s32 bl_route_set(void) {
     s32 r = bl_sign_way(0) == 0 ? 0 : bl_sign_way(0) == 1 ? (bl_sign_way(1) ? 2 : 1) : (bl_sign_way(2) ? 4 : 3);
+    static const s16 first[2] = { BL_DOOR, BL_OFFICE };
 
     bl_route_count = 0;
+    bl_route_add(first, 2);
     switch (r) {
         case 0:
             bl_route_add(bl_route0, ARRAY_COUNT(bl_route0));
@@ -12768,35 +12797,6 @@ static s32 bl_route_set(void) {
     }
     bl_route_add(bl_route_end, ARRAY_COUNT(bl_route_end));
     return r;
-}
-
-// A place a distance along the route (its spaces joined by straight lines), and the way it faces there.
-static void bl_route_at(f32 d, Vec* at, Vec* ahead) {
-    s32 i;
-
-    if (d <= 0.0f) {
-        HuVecCopy3F(at, wl_space(bl_route[0]));
-        HuVecCopy3F(ahead, wl_space(bl_route[1]));
-        return;
-    }
-    for (i = 0; i + 1 < bl_route_count; i++) {
-        Vec* a = wl_space(bl_route[i]);
-        Vec* b = wl_space(bl_route[i + 1]);
-        f32 len = HuVecDistance(b, a);
-
-        if (d <= len && len > 0.0f) {
-            at->x = a->x + (b->x - a->x) * d / len;
-            at->y = a->y + (b->y - a->y) * d / len;
-            at->z = a->z + (b->z - a->z) * d / len;
-            HuVecCopy3F(ahead, b);
-            return;
-        }
-        d -= len;
-    }
-    HuVecCopy3F(at, wl_space(bl_route[bl_route_count - 1]));
-    HuVecCopy3F(ahead, at);
-    ahead->x += at->x - wl_space(bl_route[bl_route_count - 2])->x;
-    ahead->z += at->z - wl_space(bl_route[bl_route_count - 2])->z;
 }
 
 // The spaces a rider is charged a coin for: MP2's 8010F694, a space of a kind a player stops on (blue, red, ?, !, item,
@@ -13001,51 +13001,173 @@ static void bl_title(void) {
     guest_sprite_kill(&title);
 }
 
-// Bowser's Parade (the round's start, MP2's 8011056C): every fifth round, its floats run their route, and every player
-// standing on it rides along, a coin owed for each space it carries them over (one more for the ride), and set down at
-// its end. With nobody on its way it is called off. The next is in five rounds, none after the last turn.
+// The floats behind the lead, by the parades so far (MP2's 8010F918: its count, 800F8CEC, starts at 3 and goes on by
+// one, wrapping at 4, before each parade, so the first is line-up 0): five of its floats, then the lead's clone, the
+// Koopa Kid at the rear. 0x91 to 0x96 are picked in an order shuffled each parade (8004B224, 801139CC): line-up 0 is
+// Bowser's head and shell (0x9A, 0x9B) and three of them, 1 five of them, 2 one and a Koopa Kid and three Chain Chomps
+// (0x97, 0x98), and 3 five 0x99s.
+static void bl_lineup_make(s32 lineup, u8* out) {
+    u8 pick[6];
+    s32 i;
+
+    for (i = 0; i < 6; i++) {
+        pick[i] = 0x91 + i;
+    }
+    for (i = 5; i > 0; i--) {
+        s32 j = rand8() % (i + 1);
+        u8 t = pick[i];
+
+        pick[i] = pick[j];
+        pick[j] = t;
+    }
+    for (i = 0; i < 5; i++) {
+        switch (lineup) {
+            case 0:
+                out[i] = i == 0 ? 0x9A : i == 1 ? 0x9B : pick[i - 2];
+                break;
+            case 1:
+                out[i] = pick[i];
+                break;
+            case 2:
+                out[i] = i == 0 ? pick[0] : i == 1 ? 0x97 : 0x98;
+                break;
+            default:
+                out[i] = 0x99;
+                break;
+        }
+    }
+    out[5] = BL_FLOAT;
+}
+
+// The speed along a way (MP2's 8010FC3C and 8010F9A0): BL_SPEED, or a 1.3th of it heading across the screen (the way's
+// angle 70 to 110 degrees, or 250 to 290).
+static f32 bl_speed(Vec* from, Vec* to) {
+    f32 yaw = atan2df(to->x - from->x, to->z - from->z);
+
+    if (yaw < 0.0f) {
+        yaw += 360.0f;
+    }
+    return (yaw >= 70.0f && yaw <= 110.0f) || (yaw >= 250.0f && yaw <= 290.0f) ? BL_SPEED / 1.3f : BL_SPEED;
+}
+
+// A runner's place by a space: its own offset from it, by its place among the runners.
+static void bl_spot(s32 seat, s16 space, Vec* out) {
+    HuVecCopy3F(out, wl_space(space));
+    out->x += bl_drop_off[seat][0];
+    out->z += bl_drop_off[seat][1];
+}
+
+// A coin owed (MP2's 80110188, 8010FF2C): two of the bank's coins (0x6C) at a quarter of its size hop out of the
+// runner, 12 over them, one drifting left and one right, spinning, gone after 20 frames. MP2 also stands each on its
+// edge (its x angle 90), which MP3's board objects, faced by a way and not angles, have no field for.
+static void bl_coin_pop(void) {
+    s32 p = (s32)HuPrcCurrentGet()->user_data;
+    Object* coin[2];
+    f32 yaw[2];
+    f32 rise = 5.0f;
+    s32 i;
+    s32 k;
+
+    for (i = 0; i < 2; i++) {
+        if ((coin[i] = guest_model(0x6C)) != NULL) {
+            ml_size(coin[i], 0.25f);
+            HuVecCopy3F(&coin[i]->coords, &GwPlayer[p].player_obj->coords);
+            coin[i]->coords.y += 12.0f;
+            yaw[i] = rand8() * 360.0f / 256.0f;
+            guest_face(coin[i], yaw[i]);
+        }
+    }
+    for (k = 0; k < 20; k++) {
+        for (i = 0; i < 2; i++) {
+            if (coin[i] != NULL) {
+                coin[i]->coords.x += i == 0 ? -1.0f : 1.0f;
+                coin[i]->coords.y += rise;
+                yaw[i] += 20.0f;
+                guest_face(coin[i], yaw[i]);
+            }
+        }
+        rise -= 0.4f;
+        HuPrcVSleep();
+    }
+    for (i = 0; i < 2; i++) {
+        if (coin[i] != NULL) {
+            MBModelKill(coin[i]);
+        }
+    }
+    omDelPrcObj(NULL);
+}
+
+static void bl_owe(s32 p, s32* owe) {
+    Process* pop = omAddPrcObj(bl_coin_pop, 0x3000, 0, 0);
+
+    owe[p]++;
+    pop->user_data = (void*)p;
+}
+
+static u8 bl_ran; // the players who ran ahead of the last parade, their motion put back after its closing wipe
+
+// Bowser's Parade (the round's start, MP2's 8011056C): every fifth round, its floats come out of the castle and run
+// their route, and every player standing on it runs ahead of them once the lead is near, to the start and off it onto
+// the drop space, where they stay as the floats go on; 2 coins owed for each space of a kind a player stops on that they
+// run to, and 2 more at the start. With nobody on its way it is called off. The next is in five rounds, none after the
+// last turn.
 static void bl_parade(void) {
     Object* model[7];
     Object* mask[2];
-    Vec ahead;
-    s32 riders[4];
+    Object* lead;
+    Vec trail_at[BL_TRAIL];
+    Vec trail_rot[BL_TRAIL];
+    Vec glide_from;
+    Vec to;
+    u8 floats[6];
+    s32 seat[4];  // each player's place among the runners, -1 for none
+    s32 phase[4]; // 0 waiting for the lead, 1 running the route, 2 onto the drop space, 3 there
+    s32 next[4];  // the route's space they run to (while waiting, their own)
     s32 owe[4];
-    s32 rider_count = 0;
-    s32 on[4];
+    s32 runners = 0;
     s32 last = GwSystem.current_turn >= GwSystem.total_turns;
     s32 route = bl_route_set();
-    s32 lineup = BL_LINEUP & 1;
-    s32 passed = 0;
-    f32 d = 0.0f;
-    f32 total = 0.0f;
-    Vec peel_from[4];
-    Vec peel_to[4];
-    Vec view;
-    s32 peel = 0;
+    s32 lineup = BL_LINEUP & 3;
+    const u8* back = bl_trail_back[lineup == 2];
+    s32 lead_next = 1;
+    f32 lead_yaw;
+    s32 lead_turn = 5;
+    s32 after = -1; // the frames the floats go on once the lead is at the route's end (MP2's 98)
+    s32 glide = -1; // the camera's frames gliding from the lead to the drop space, once the lead is at the start
+    s32 frame;
     s32 link0;
     s32 idx0;
     s16 drop = space_place(BL_DROP, &link0, &idx0) ? BL_DROP : 0;
+    s32 any;
+    s32 n_end = bl_route_count - ARRAY_COUNT(bl_route_end);
     s32 i;
     s32 p;
-    s32 n;
+    s32 j;
 
-    for (i = 0; i + 1 < bl_route_count; i++) {
-        total += HuVecDistance(wl_space(bl_route[i + 1]), wl_space(bl_route[i]));
-    }
     for (p = 0; p < 4; p++) {
-        on[p] = bl_find(bl_route, bl_route_count - ARRAY_COUNT(bl_route_end),
-                        MBMasuLinkMasuIdGet(GwPlayer[p].clink, GwPlayer[p].cidx));
+        seat[p] = -1;
         owe[p] = 0;
-        rider_count += on[p] >= 0;
     }
-    combined_board_trace(95, route, (on[0] & 0xFF) | (on[1] & 0xFF) << 8 | (on[2] & 0xFF) << 16 | (on[3] & 0xFF) << 24,
-                         BL_SIGNS | last << 8);
+    for (j = 0; j < n_end; j++) {
+        for (p = 0; p < 4; p++) {
+            if (seat[p] < 0 && MBMasuLinkMasuIdGet(GwPlayer[p].clink, GwPlayer[p].cidx) == bl_route[j]) {
+                seat[p] = runners++;
+                phase[p] = 0;
+                next[p] = j;
+            }
+        }
+    }
+    combined_board_trace(95, route,
+                         (seat[0] < 0 ? 0xFF : next[0]) | (seat[1] < 0 ? 0xFF : next[1]) << 8 |
+                             (seat[2] < 0 ? 0xFF : next[2]) << 16 | (seat[3] < 0 ? 0xFF : next[3]) << 24,
+                         BL_SIGNS | last << 8 | lineup << 12);
+    bl_ran = 0;
     guest_sound(0x40F);
     MBStatusHideAll();
     guest_banks_hold(1); // MP2's 8011056C stops the banks for the parade's title
     bl_title();
     guest_banks_hold(0);
-    if (rider_count == 0) {
+    if (runners == 0) {
         wl_say(BL_OFFICE_SPEAKER, last ? 0x507 : 0x506);
         return;
     }
@@ -13063,98 +13185,160 @@ static void bl_parade(void) {
             HuVecCopy3F(&mask[i]->coords, wl_space(i == 0 ? 145 : 104));
         }
     }
+    // All seven at the door, facing the office; those behind the lead shown as they come out.
+    bl_lineup_make(lineup, floats);
+    lead_yaw = atan2df(wl_space(bl_route[1])->x - wl_space(BL_DOOR)->x, wl_space(bl_route[1])->z - wl_space(BL_DOOR)->z);
     for (i = 0; i < 7; i++) {
-        model[i] = guest_model(i == 0 ? BL_FLOAT : bl_lineup[lineup][i - 1]);
+        model[i] = guest_model(i == 0 ? BL_FLOAT : floats[i - 1]);
         if (model[i] != NULL) {
-            HuVecCopy3F(&model[i]->coords, wl_space(bl_route[0]));
-            if (i == 0) {
+            HuVecCopy3F(&model[i]->coords, wl_space(BL_DOOR));
+            guest_face(model[i], lead_yaw);
+            if (i == 0 || i == 6) {
                 ml_size(model[i], model[i]->scale.x * 1.2f);
-            } else {
+            }
+            if (i != 0) {
                 MBModelDispOff(model[i]);
             }
         }
     }
-    MBCameraFocusModeSet(4);
-    MBCameraFocusVecSet(model[0] != NULL ? &model[0]->coords : wl_space(bl_route[0]));
-    MBCameraPos3DSet(model[0] != NULL ? &model[0]->coords : wl_space(bl_route[0]));
-    n = 0;
-    while (d < total + 6 * BL_GAP) {
-        d += 2.0f;
-        for (i = 0; i < 7; i++) {
-            f32 back = d - i * BL_GAP;
+    lead = model[0];
+    if (lead == NULL) {
+        return;
+    }
+    for (i = 0; i < BL_TRAIL; i++) {
+        HuVecCopy3F(&trail_at[i], &lead->coords);
+        HuVecCopy3F(&trail_rot[i], &lead->rot);
+    }
+    // The camera stays on the castle for the first leg, then follows the lead (MP2's 8010FE80) until it reaches the
+    // start, then glides to the drop space and stays.
+    for (frame = 0; frame < 4000; frame++) {
+        if (lead_next < bl_route_count) {
+            Vec* goal = wl_space(bl_route[lead_next]);
+            f32 want = atan2df(goal->x - lead->coords.x, goal->z - lead->coords.z);
+            f32 turn = want - lead_yaw;
+            f32 speed = bl_speed(&lead->coords, goal);
 
-            if (model[i] == NULL) {
-                continue;
+            while (turn > 180.0f) {
+                turn -= 360.0f;
             }
-            if (back < 0.0f || back > total) {
-                MBModelDispOff(model[i]);
-                continue;
+            while (turn < -180.0f) {
+                turn += 360.0f;
             }
-            MBModelDispOn(model[i]);
-            bl_route_at(back, &model[i]->coords, &ahead);
-            MBVecDirGet(&model[i]->coords, &ahead, &model[i]->rot);
-        }
-        // The spaces the lead has reached: the players standing there are picked up, the riders charged for them.
-        while (passed + 1 < bl_route_count) {
-            f32 so_far = 0.0f;
-
-            for (i = 0; i <= passed; i++) {
-                so_far += HuVecDistance(wl_space(bl_route[i + 1]), wl_space(bl_route[i]));
+            lead_yaw += turn / lead_turn; // turned to its way over 5 frames (MP2's 80056B78)
+            if (lead_turn > 1) {
+                lead_turn--;
             }
-            if (d < so_far) {
-                break;
-            }
-            passed++;
-            for (p = 0; p < 4; p++) {
-                if (owe[p] > 0 && bl_counted(bl_route[passed])) {
-                    owe[p]++;
+            guest_face(lead, lead_yaw);
+            if (sl_step(&lead->coords, goal, speed)) {
+                if (lead_next == 1) {
+                    MBCameraFocusModeSet(4);
+                    MBCameraFocusVecSet(&lead->coords);
                 }
-                if (on[p] == passed || (passed == 1 && on[p] == 0)) {
-                    owe[p] = 1;
-                    riders[n++] = p;
+                if (bl_route[lead_next] == 0) {
+                    HuVecCopy3F(&glide_from, &lead->coords);
+                    MBCameraFocusModeSet(2);
+                    glide = 0;
+                }
+                lead_next++;
+                lead_turn = 5;
+                if (lead_next == bl_route_count) {
+                    after = 98;
+                    MBModelDispOff(lead);
+                }
+            }
+        } else if (after > 0) {
+            after--;
+        }
+        trail_at[frame % BL_TRAIL] = lead->coords;
+        trail_rot[frame % BL_TRAIL] = lead->rot;
+        for (i = 1; i < 7; i++) {
+            s32 k = back[i - 1];
+            Vec* at = &trail_at[(frame - k + BL_TRAIL) % BL_TRAIL];
+
+            if (model[i] == NULL || frame < k) {
+                continue;
+            }
+            HuVecCopy3F(&model[i]->coords, at);
+            HuVecCopy3F(&model[i]->rot, &trail_rot[(frame - k + BL_TRAIL) % BL_TRAIL]);
+            // Shown once out of the door, gone again at the route's end (MP2's pipe there draws over them).
+            if (HuVecDistance(at, wl_space(bl_route[bl_route_count - 1])) < 0.5f) {
+                MBModelDispOff(model[i]);
+            } else {
+                MBModelDispOn(model[i]);
+            }
+        }
+        if (glide >= 0 && glide < WL_PAN) {
+            f32 t;
+            Vec at;
+
+            glide++;
+            t = (f32)glide / WL_PAN;
+            t = t * t * (3.0f - 2.0f * t);
+            at.x = glide_from.x + (wl_space(drop)->x - glide_from.x) * t;
+            at.y = glide_from.y + (wl_space(drop)->y - glide_from.y) * t;
+            at.z = glide_from.z + (wl_space(drop)->z - glide_from.z) * t;
+            MBCameraFocusStaticPosSet(&at);
+        }
+        // The runners (MP2's 801101E0, one a player): facing the lead until it is near their space, then running on
+        // ahead of it at its speed, space by space, each 2 coins for each space of a kind a player stops on that they
+        // run to and 2 more at the start; from the start onto the drop space, turned to the front, cheering.
+        any = 0;
+        for (p = 0; p < 4; p++) {
+            Object* o = GwPlayer[p].player_obj;
+            s32 there = 0;
+
+            if (seat[p] < 0) {
+                continue;
+            }
+            switch (phase[p]) {
+                case 0:
+                    if (HuVecDistance(&lead->coords, wl_space(bl_route[next[p]])) >= BL_NEAR) {
+                        face_to(o, &lead->coords);
+                        break;
+                    }
                     guest_voice(0x111, p);
                     MBPlayerVibrate(p, 2);
-                    on[p] = -1;
+                    guest_player_motion(p, 2, 2);
+                    combined_board_trace(96, p, bl_route[next[p]], -1);
+                    bl_ran |= 1 << p;
+                    phase[p] = 1;
+                    there = 1;
+                    break;
+                case 1:
+                    bl_spot(seat[p], bl_route[next[p]], &to);
+                    face_to(o, &to);
+                    there = sl_step(&o->coords, &to, bl_speed(&o->coords, &to));
+                    break;
+                case 2:
+                    bl_spot(seat[p], drop, &to);
+                    face_to(o, &to);
+                    if (sl_step(&o->coords, &to, BL_SPEED)) {
+                        guest_face(o, 0.0f);
+                        guest_player_motion(p, 4, 2);
+                        guest_voice(0xFC, p);
+                        MBMoveMasuSet(p, link0, idx0);
+                        phase[p] = 3;
+                    }
+                    break;
+            }
+            if (there) {
+                if (bl_route[next[p]] == 0) {
+                    bl_owe(p, owe);
+                    phase[p] = 2;
+                } else {
+                    next[p]++;
+                    if (bl_counted(bl_route[next[p]])) {
+                        bl_owe(p, owe);
+                    }
                 }
             }
+            any |= phase[p] != 3;
         }
-        // The riders ride the lead float to the route's end, then step off it to their places by the drop space as the
-        // floats go on, in MP2's view (its clip has no wipe there: the camera stays on them).
-        if (d > total) {
-            peel++;
-        }
-        for (i = 0; i < n; i++) {
-            Object* me = GwPlayer[riders[i]].player_obj;
-
-            if (d <= total && model[0] != NULL) {
-                me->coords.x = model[0]->coords.x + bl_drop_off[i][0];
-                me->coords.y = model[0]->coords.y + 10.0f;
-                me->coords.z = model[0]->coords.z + bl_drop_off[i][1];
-            } else if (peel == 1) {
-                HuVecCopy3F(&peel_from[i], &me->coords);
-                peel_to[i].x = wl_space(drop)->x + bl_drop_off[i][0];
-                peel_to[i].y = wl_space(drop)->y;
-                peel_to[i].z = wl_space(drop)->z + bl_drop_off[i][1];
-                MBVecDirGet(&peel_from[i], &peel_to[i], &me->rot);
-                MBPlayerMotionSet(riders[i], 1, 2);
-            }
-            if (peel >= 1 && peel <= BL_PEEL) {
-                f32 t = (f32)peel / BL_PEEL;
-
-                me->coords.x = peel_from[i].x + (peel_to[i].x - peel_from[i].x) * t;
-                me->coords.y = peel_from[i].y + (peel_to[i].y - peel_from[i].y) * t;
-                me->coords.z = peel_from[i].z + (peel_to[i].z - peel_from[i].z) * t;
-                if (peel == BL_PEEL) {
-                    MBPlayerMotionSet(riders[i], 0, 2);
-                }
-            }
+        if (lead_next >= bl_route_count && after <= 0 && !any) {
+            break;
         }
         HuPrcVSleep();
     }
-    // The camera held where the lead went in (its float is gone), and glided to the drop space.
-    HuVecCopy3F(&view, model[0] != NULL ? &model[0]->coords : wl_space(bl_route[bl_route_count - 1]));
-    MBCameraFocusModeSet(2);
-    MBCameraFocusStaticPosSet(&view);
     for (i = 0; i < 7; i++) {
         if (model[i] != NULL) {
             MBModelKill(model[i]);
@@ -13165,32 +13349,27 @@ static void bl_parade(void) {
             MBModelKill(mask[i]);
         }
     }
-    for (i = 0; i < n; i++) {
-        s32 link;
-        s32 idx;
-
-        p = riders[i];
-        if (space_place(drop, &link, &idx)) {
-            MBMoveMasuSet(p, link, idx);
-        }
-        MBPlayerPosFixSet(p, 0);
-        GwPlayer[p].player_obj->coords.x = wl_space(drop)->x + bl_drop_off[i][0];
-        GwPlayer[p].player_obj->coords.z = wl_space(drop)->z + bl_drop_off[i][1];
-    }
-    wl_pan(&view, wl_space(drop), WL_PAN);
-    // MP2's panels come back for the charge (its clip: the coins taken over them).
+    // MP2's panels come back for the charge, every runner's at once (its clip: the coins taken over them).
     MBStatusShowAll();
-    for (i = 0; i < n; i++) {
-        p = riders[i];
-        if (owe[p] > GwPlayer[p].coin) {
-            owe[p] = GwPlayer[p].coin;
+    any = 0;
+    for (p = 0; p < 4; p++) {
+        s32 c = owe[p] * 2;
+
+        if (seat[p] < 0) {
+            continue;
         }
-        combined_board_trace(96, p, owe[p], MBMasuLinkMasuIdGet(GwPlayer[p].clink, GwPlayer[p].cidx));
-        if (owe[p] > 0) {
-            MBCoinChangeCreate(p, -owe[p]);
-            MBCoinTakeCreate(p, -owe[p]);
-            HuPrcSleep(30);
+        if (c > GwPlayer[p].coin) {
+            c = GwPlayer[p].coin;
         }
+        combined_board_trace(96, p, c, MBMasuLinkMasuIdGet(GwPlayer[p].clink, GwPlayer[p].cidx));
+        if (c > 0) {
+            MBCoinChangeCreate(p, -c);
+            MBCoinTakeCreate(p, -c);
+            any = 1;
+        }
+    }
+    if (any) {
+        HuPrcSleep(30);
     }
     wl_say(BL_OFFICE_SPEAKER, last ? 0x505 : 0x504);
     if (guest_board() != NULL && guest_board()->eventSong >= 0) {
@@ -13203,6 +13382,7 @@ static void bl_parade(void) {
 // opened for it and cut again after, as Luigi's doors are.
 static void bl_round_start(void) {
     s32 cur = GwSystem.current_player_index;
+    s32 i;
 
     if (BL_UNTIL > 1) {
         GwSystem.boardData.bytes[14] = BL_UNTIL - 1;
@@ -13223,6 +13403,11 @@ static void bl_round_start(void) {
     bl_wipe(0, 16);
     bl_parade();
     bl_wipe(1, 16);
+    for (i = 0; i < 4; i++) {
+        if (bl_ran & (1 << i)) {
+            guest_player_motion(i, -1, 2); // MP2's: their motion put back as Bowser's face closes
+        }
+    }
     MBStatusShowAll();
     func_800F2834_shared_board();
     if (cur >= 0 && cur < 4) {
@@ -13785,6 +13970,10 @@ RECOMP_PATCH void MB1_SaveInit(void) {
     GwSystem.boardData.bytes[8] = guest_board() != NULL ? (u8)guest_board()->options : 0; // MP1_OPTIONS
     if (guest_read == HORROR_LAND && (guest_board()->options & TEST_NIGHT)) {
         GwSystem.boardData.bytes[12] = 2; // a test's night (HL_TIME), before the background is loaded
+    }
+    if (guest_read == SPACE_LAND && (guest_board()->options & TEST_NIGHT)) {
+        GwSystem.boardData.bytes[12] = 1; // a test's speed traps on both roads (SL_TRAP), before the cruisers are placed
+        GwSystem.boardData.bytes[13] = 1;
     }
     if (guest_read == BOWSER_LAND) {
         // BL_UNTIL: the parade in five rounds, or a test's at the first (COMBINED_BOARD_PARADE)
