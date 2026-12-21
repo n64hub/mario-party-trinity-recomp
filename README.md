@@ -46,8 +46,9 @@ from the three games' own recomps, each at its own pin.
   select stays MP3's.
 - **The combined game's own title**: MP3's title screen with MP3's MARIO PARTY lettering, a red, green and blue
   1 2 3 in place of its 3 and a TRINITY ribbon, made from MP3's own logo as the program runs.
-- **Online play across the games**: the launcher's Online option plays a party over the network, its MP2 and MP1
-  minigames and boards too, every player switching game on the same frame.
+- **Online play across the games**: the launcher's Online option (shown with `MPNET_ONLINE=1` for now, as in each
+  game) plays a party over the network, its MP2 and MP1 minigames and boards too, every player switching game on the
+  same frame.
 - **Windows and Linux builds** of the one program, with all three games in each (below).
 - **Daisy and Waluigi in the guests, worked out**: MP1, MP2 and MP3 share their model and motion formats, so MP3's
   Daisy can play a guest minigame with Peach's motions and Waluigi with Luigi's (`docs/characters.md`).
