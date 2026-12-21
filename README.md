@@ -46,6 +46,9 @@ from the three games' own recomps, each at its own pin.
   select stays MP3's.
 - **The combined game's own title**: MP3's title screen with MP3's MARIO PARTY lettering, a red, green and blue
   1 2 3 in place of its 3 and a TRINITY ribbon, made from MP3's own logo as the program runs.
+- **Online play across the games**: the launcher's Online option (shown with `MPNET_ONLINE=1` for now, as in each
+  game) plays a party over the network, its MP2 and MP1 minigames and boards too, every player switching game on the
+  same frame.
 - **Windows and Linux builds** of the one program, with all three games in each (below).
 - **Daisy and Waluigi in the guests, worked out**: MP1, MP2 and MP3 share their model and motion formats, so MP3's
   Daisy can play a guest minigame with Peach's motions and Waluigi with Luigi's (`docs/characters.md`).
@@ -104,7 +107,6 @@ In no set order, and without dates:
 - Daisy and Waluigi as themselves in MP1's and MP2's minigames: model, motions, face, and MP1's voices and names.
 - The guests' minigames in MP3's other minigame modes.
 - The game's own look, once the rest is in.
-- Online play across the games.
 
 ## Docs
 
@@ -183,4 +185,7 @@ Each release is a GitHub prerelease with both builds, tagged `v<version>` (`COMB
 - `tools/build_windows.sh` and `tools/coff_names.py`: Windows has no such partial link, so every name MP2 defines is
   renamed `mp2_<name>` in all of MP2's objects instead (MP1's `mp1_<name>`), and each game's objects are linked in
   its own order.
+- `src/online.cpp`: online play, one match on MP3's netplay whichever game is playing. The guests' own netplay is left
+  out of the build (`tools/netplay_layout.sh` checks the three engines agree on its hooks), and the match checker takes
+  each game's own noise list as it plays.
 - `tools/mainfs.py`: reads the data file system of any of the three games' ROMs.

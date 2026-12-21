@@ -12,9 +12,10 @@
 #
 # Writes <map dir>/names.txt, llvm-objcopy --redefine-syms' map for every object, and <map dir>/own.txt for the ones
 # <map dir>/own_objs.txt lists, which define a name the rest call by another: mp_survey_goto (the game's
-# src/game/survey.cpp) and the guest's switches tools/guest_settings.txt names. Five names get the names
-# src/combined.cpp calls them by, as on Linux: register_overlays, register_patches, recomp_entrypoint,
-# get_entrypoint_address and aspMain_run, each found as one defined function (a C name or an MSVC C++ one, ?name@...).
+# src/game/survey.cpp) and the guest's switches tools/guest_settings.txt names. Seven names get the names
+# src/ calls them by, as on Linux: register_overlays, register_patches, recomp_entrypoint,
+# get_entrypoint_address and aspMain_run (src/combined.cpp's), init_netplay and set_play_aspect_source (src/online.cpp's),
+# each found as one defined function (a C name or an MSVC C++ one, ?name@...).
 # The game's hook mp_survey_goto is <prefix>_survey_goto where survey.cpp defines it, and <prefix>_goto_hook where the
 # recompiled code calls it (combined.cpp's). A switch of tools/guest_settings.txt is <prefix>_<name> where the guest
 # defines it, left unused, and MP3's switch where the guest calls it, as on Linux.
@@ -113,7 +114,7 @@ def main():
             sys.exit(f"coff_names.py: no call of {name} left to MP3's")
     renames = {name: p + name for name in defined}
     for want in ("register_overlays", "register_patches", "recomp_entrypoint", "get_entrypoint_address",
-                 "aspMain_run"):
+                 "aspMain_run", "init_netplay", "set_play_aspect_source"):
         found = sorted(n for n in defined if n == want or re.match(r"\?" + want + "@", n))
         if len(found) != 1:
             sys.exit(f"coff_names.py: '{want}' is not one function: {found}")

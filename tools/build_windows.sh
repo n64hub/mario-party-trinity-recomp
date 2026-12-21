@@ -8,7 +8,8 @@
 #      local names (tools/build.sh) in COFF, which has no partial link: MP2's 191-249 names that MP3 has too never meet
 #      MP3's, and what MP2 calls outside itself (the runtime, RT64, RecompFrontend, the C runtime) is MP3's. The names
 #      kept are the ones Linux keeps: C++ inline functions and templates and the static data they hold, one copy and
-#      one state with MP3's. src/combined.cpp's five are named as on Linux (mp2_register_overlays and the rest);
+#      one state with MP3's. src/combined.cpp's five and src/online.cpp's two are named as on Linux
+#      (mp2_register_overlays and the rest), and MP2's engine's netplay is left out for MP3's, as on Linux;
 #   3. MP1 the same way (lib/mario-party-recomp, build/mp1-windows, mp1_*);
 #   4. MP3 by its own CMakeLists.txt with cmake/inject.cmake, adding both guests' objects (each, in its game's order)
 #      and src/combined.cpp, and with mp3-patches/*.c among its patches (tools/mp3_patches.sh), in
@@ -26,6 +27,8 @@ objcopy=$(command -v llvm-objcopy || command -v llvm-objcopy-22) nm=$(command -v
 git config --global --add safe.directory '*'
 mkdir -p build
 bash tools/apply_runtime_patches.sh
+# The guests' netplay code fills MP3's netplay hooks (src/online.cpp): one layout in all three engines, or no build.
+bash tools/netplay_layout.sh
 # A ROM in roms/ (release.sh's other place for them) is linked into its recomp's roms/, where its recompile reads it.
 for g in mario-party-recomp:marioparty mario-party-2-recomp:marioparty2 mario-party-3-recomp:marioparty3; do
     rom=${g#*:}.us.z64 dir=lib/${g%%:*}/roms
@@ -48,9 +51,11 @@ guest() {
     local b=$dir/build/xwin-windows/CMakeFiles out=build/$p-windows objs=() i map
     # The patches before the recompiled code: a patched function is weak in both, and the first one linked is the one
     # kept, as in the game's own link.
+    # Not its engine's netplay (src/online.cpp): its calls of it, left unrenamed, link to MP3's, the program's one.
     for sub in PatchesLib RecompiledFuncs $target; do
         [ -d $b/$sub.dir ] || { echo "no $b/$sub.dir"; exit 1; }
-        mapfile -t -O ${#objs[@]} objs < <(find $b/$sub.dir -name '*.obj' ! -name 'main.cpp.obj' ! -name '*_bytes.c.obj' | sort)
+        mapfile -t -O ${#objs[@]} objs < <(find $b/$sub.dir -name '*.obj' ! -name 'main.cpp.obj' ! -name '*_bytes.c.obj' \
+            ! -path '*/mario-party-engine/src/netplay/*' | sort)
     done
     rm -rf $out && mkdir -p $out/objs
     python3 tools/coff_names.py $p $out "${objs[@]}"
