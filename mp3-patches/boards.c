@@ -8244,9 +8244,13 @@ static void magma_rocks(void) {
     magma_busy--;
 }
 
-// A red flash over the screen (MP1's 0x800F79D4): its picture, stretched over the whole screen (MP1's 39 by 29, wider
-// here for a wide window), red, its alpha up to 0x90 and down again, 4 a frame.
+// A red flash over the screen (MP1's 0x800F79D4): its picture, stretched over the whole screen, red, its alpha up to
+// 0x90 and down again, 4 a frame. MP1 stretches its 8-pixel picture 39 by 29, 312 by 232, which left the screen's top
+// and bottom 4 rows unflashed here (#227, the dark strip along the top); here it is 31 high, past all 240, and 117
+// wide, past the sides of a window up to 32:9.
 #define MAGMA_FLASH_TOP 0x90
+#define MAGMA_FLASH_WIDE 117.0f
+#define MAGMA_FLASH_HIGH 31.0f
 static void magma_flash(void) {
     GuestSprite it;
     s32 a;
@@ -8260,7 +8264,7 @@ static void magma_flash(void) {
     HuSprPriSet(it.group, 0, 0x100);
     HuSprAttrSet(it.group, 0, 0x1000);
     func_80054904_main(it.group, 0, 160, 120);
-    HuSprScaleSet(it.group, 0, 39.0f * 2.0f, 29.0f);
+    HuSprScaleSet(it.group, 0, MAGMA_FLASH_WIDE, MAGMA_FLASH_HIGH);
     func_80055420_main(it.group, 0, 255, 0, 0);
     for (a = 0; a < 2 * MAGMA_FLASH_TOP; a += 4) {
         func_80055458_main(it.group, 0, a <= MAGMA_FLASH_TOP ? a : 2 * MAGMA_FLASH_TOP - a);
