@@ -134,7 +134,10 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   lib/mario-party-3-recomp reads it from the bank's. `guest_banks_start` loads the guest's pack and runs MP2's stepper
   (`GuestBankMain`), only while the board's own picture is drawn: `MBBackLoad` and the scene's end put the map's tiles
   back. Its process has stat bit 0x80, as MP2's has (80053D98), so it goes on in the map view, where the others stop.
-  MP2 also holds them still for some of its events, which is not done.
+  MP2 also holds them where they are for some of its events (its 80053F7C, back with 80053F54), and so does
+  `guest_banks_hold`: Space Land's beam (MP2's 8010EA40) and Bowser Land's parade title (8011056C). Its UFO
+  flight holds them too, but Mystery Land has none; its hidden blocks do as well, but a hidden block here is MP3's
+  own, and its shaking screen is not done.
 - **Board view picture.** MP3's Board view (`MBMapFullMain`) swaps the background for the one `MBObjectSetup` was
   given (Chilly Waters' 5, its whole-board picture), and its camera with it. On a guest board that slot points at the
   guest's own whole-board picture (`map_bg`, `GuestBoard`'s `mapBg`): MP2's are 8 (Western Land), 15, 22 (Horror Land
@@ -469,7 +472,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
     boulder's runners cry out (MP1's 0x45F, a voice line: MP3's nearest, `guest_voice`'s 0x111);
   - Wario's Battle Canyon: at a cannon, 0xCB (a second firing's word), 0xC4, 0xC5 and 0xC2 as the player jumps up,
     drops and lands in the barrel, 0xBE and 0xC6 for the shot and the flight (Bowser's cannon too); the target's hops
-    0xC1 and its stop 0xC8; 0xCF as the Fly Guy brings a player down on Bowser's plateau;
+    0xC1 and its stop 0xC8; nothing as a player shot there lands, as in MP1; 0xCF as the Fly Guy brings a player down
+    on Bowser's plateau;
   - Luigi's Engine Room: 0xD5 and 0xD6 as the doors move and stop, 0xDA at a door switch without the coins, 0xD4
     into the pipe and out, 0xDF for the steam, with the player's cry (MP1's 0x45E, another take of 0x45F: `guest_voice`'s
     0x111);
@@ -809,25 +813,30 @@ as on Western Land.
 Its own events, as in MP1, with MP1's text. Five plateaus, four with a cannon between them and the next, and Bowser's
 in the middle. Its Chance Time and Bowser spaces, its Boo, its Koopa at the start (passing space 88), the fare
 Bowser takes at his cannon, the party's first cannon firing, the swap and the Fly Guy are MP1's own, played in MP1
-(above), the board's MP3 version left for where MP1 can't play. Each flight from plateau to plateau is the board's:
-the player rises out of the cannon (or with the Fly Guy), and the camera glides with them to the plateau they are
-fired to, easing from the event's close-up to the board's zoom (`wbc_fly`, `wbc_glide`), as MP1's camera follows
-the flight, with no fade.
+(above), the board's MP3 version left for where MP1 can't play. A cannon's shot is MP1's, at the board's walking zoom
+all through, as MP1's board has the one (`wbc_load_in`, `wbc_fire`, `wbc_land`): the player hidden in the barrel and
+MP1's own model of them looking out of it (0x45 and on, Mario's to DK's; Waluigi and Daisy, whom MP1 has none of, stay
+hidden in it), the camera on the barrel; the shot's smoke out of the muzzle (MP1's model 0x67, its puffs as MP1's),
+that model gone with it and the boom; the camera held on the barrel, then scrolled evenly to the plateau the cannon
+is aimed at (`wbc_scroll`), the player never seen in the air; the target set there, and the player dropped onto it
+from high above, the camera moving onto the space as they fall, a short rumble and no sound as they land. The Fly
+Guy's ride is the board's: the player rises with him, and the camera glides with them (`wbc_fly`, `wbc_glide`).
 
 - **Cannons** (`WbcCannon`): four, at spaces 101, 90, 107 and 103. Passing one, the player jumps in and is fired to
   another plateau: the cannon's target, one of two sets the ? spaces swap between. The player picks the landing space
   on that plateau with A as a marker hops over its spaces (`wbc_target`; a computer player after half a second), from
-  its blue, red and ? spaces off the paths back to the cannons, as MP1 picks them (trace 28: the plateau, the space).
+  its blue, red and ? spaces off the paths back to the cannons, as MP1 picks them (trace 28: the plateau, the space;
+  trace 29 at each step of a shot: the space, 0x5701 to 0x5705, the camera's zoom in thousandths).
   The first firing of a party is MP1's own scene where MP1 is there (0x50: Wario's first orders as the player climbs
   in, played with the cannon, its body's model and the targets), the board opening on the player in the barrel
-  (`wbc_scene_over`) to fire them; else MP3 says those orders. The later ones say MP1's short ones on the board. The target is set at the
-  board's walking zoom (MP1's board has the one), and the camera eases from the plateau onto the player as they land,
-  with no fade.
+  (`wbc_scene_over`) to fire them; else MP3 says those orders. The later ones say MP1's short ones on the board, the
+  screen fading out as the player jumps in and back in on them in the barrel, as MP1's does. The player turns to the
+  cannon with no close-up.
 - **Bowser's cannon** (`WbcBowser`): at 94, on Bowser's plateau, Bowser first takes his fare, his visit (MP1's scene 0x53:
   20 coins, all the player has where that is fewer), then the cannon fires the player to any of the four. His scene
   ends with the shot, so the board opens again on his plateau with the player gone and their steps left hidden
-  (`wbc_bowser_back`, before the wipe back), and the camera pans (`wbc_pan`) to the plateau they are fired to, where
-  they set the target, as MP1's board does; the steps left show again over them once they land.
+  (`wbc_bowser_back`, before the wipe back), and the camera scrolls (`wbc_scroll`) to the plateau they are fired to,
+  where they set the target and drop onto it, as from a cannon; the steps left show again over them once they land.
   Where MP1 isn't there to play the scene, MP3 says his line and fires the player itself.
 - **The Fly Guy** (`WbcFlyGuy`): passing 89, a player with 10 coins can pay him to fly them to Bowser's plateau, or to
   bring another player to their space (trace 35: the player, the choice). It is MP1's own scene where MP1 is there
