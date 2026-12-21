@@ -29,10 +29,3 @@ apply() { # <checkout> <patch> [<files the patch alone changes>...]
 apply lib/mario-party-3-recomp/lib/N64ModernRuntime slots.patch
 apply lib/mario-party-3-recomp launcher.patch src/main/main.cpp
 apply lib/mario-party-3-recomp config.patch src/game/config.cpp
-# mario-party-engine's mp_crash_report::fail and the running game's name beside its scene words (src/combined.cpp's
-# missing_function), in all three games' engines, so the report's Game is one layout in the program; a game whose
-# engine has it already is left as it is. A stopgap: drop these lines and the patch once all three games pin an engine
-# with mario-party-engine #175 merged.
-for game in lib/mario-party-3-recomp lib/mario-party-2-recomp lib/mario-party-recomp; do
-    apply $game/lib/mario-party-engine crash_fail.patch src/crash_report.cpp src/crash_report.h
-done
