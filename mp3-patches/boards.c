@@ -13796,6 +13796,10 @@ RECOMP_PATCH void MB1_SaveInit(void) {
     if (guest_read == HORROR_LAND && (guest_board()->options & TEST_NIGHT)) {
         GwSystem.boardData.bytes[12] = 2; // a test's night (HL_TIME), before the background is loaded
     }
+    if (guest_read == SPACE_LAND && (guest_board()->options & TEST_NIGHT)) {
+        GwSystem.boardData.bytes[12] = 1; // a test's speed traps on both roads (SL_TRAP), before the cruisers are placed
+        GwSystem.boardData.bytes[13] = 1;
+    }
     if (guest_read == BOWSER_LAND) {
         // BL_UNTIL: the parade in five rounds, or a test's at the first (COMBINED_BOARD_PARADE)
         GwSystem.boardData.bytes[14] = (guest_board()->options & TEST_NIGHT) ? 1 : 5;
