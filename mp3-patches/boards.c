@@ -11705,10 +11705,24 @@ static void mrc_swap(void) {
     HuPrcSleep(30);
 }
 
-// Lakitu's place over the player he carries, MP1's (800F7774's): 60 above them and 60 behind (away from the camera),
-// so he holds them from above. Level with their middle (25 up, straight above) his cloud and face sat inside their body.
+// Lakitu's ride down from the top to the start, MP1's (800F7774's), and the walk on from there (path 8). The camera holds
+// where it is (MP1's focus mode 0) as the cloud the player stands on slides off to the left (its 800F76F0: from 8
+// frames on, 30 a frame for 40 frames, then back at the tower's foot) and the player falls with it gone, 3 a frame
+// faster each frame for 24 frames, MP1's floor 500 under the board's 0 holding them. Lakitu, 60 over them and 60 behind
+// (away from the camera, so he holds them from above), then flies them up past the camera for 35 frames, MP1's way
+// (mrc_steer), to the warble (0xE5), and the iris closes. It opens on the start, where Lakitu lets them go from 300
+// over it: they fall onto it, a short rumble as they land, while he flies off past them and away to the back. Then
+// the walk goes on from there, the camera following them (MP3's focus mode 1, MP1's func_80056E30(1)). MP1 turns the
+// player head down for the fall and has them land on their head and get up: MP3's characters have no such motion and
+// a board object's rot is the way it faces, so the player keeps their stance, and the get up is MP1's wait for it.
 #define MRC_LAKITU_UP 60.0f
 #define MRC_LAKITU_BACK 60.0f
+#define MRC_LAKITU_SPACE 61   // where MP1 makes him (0x3D)
+#define MRC_FLOOR -500.0f     // MP1's base under the player as they fall (their y, their height over it at +0x30)
+#define MRC_GRAVITY 3.0f
+#define MRC_FALL_FRAMES 24
+#define MRC_FLY_FRAMES 35
+#define MRC_DROP 300.0f       // over the start, where Lakitu lets them go
 
 static void mrc_lakitu_over(Vec* at, Vec* player) {
     HuVecCopy3F(at, player);
@@ -11716,60 +11730,174 @@ static void mrc_lakitu_over(Vec* at, Vec* player) {
     at->z -= MRC_LAKITU_BACK;
 }
 
-// Lakitu's ride down from the top to the start, the player under him, and the walk on from there (path 8).
+// MP1's steering (800F75E4): the velocity turned toward the target by accel a frame, held to max, its y slowed to 0.7
+// of itself each frame, and added on.
+static void mrc_steer(Vec* at, Vec* target, Vec* vel, f32 accel, f32 max) {
+    f32 dx = target->x - at->x;
+    f32 dy = target->y - at->y;
+    f32 dz = target->z - at->z;
+    f32 d = sqrtf(dx * dx + dy * dy + dz * dz);
+    f32 v;
+
+    if (d > 0.0f) {
+        vel->x += dx / d * accel;
+        vel->y += dy / d * accel;
+        vel->z += dz / d * accel;
+    }
+    v = sqrtf(vel->x * vel->x + vel->y * vel->y + vel->z * vel->z);
+    if (v >= max) {
+        vel->x = vel->x / v * max;
+        vel->y = vel->y / v * max;
+        vel->z = vel->z / v * max;
+    }
+    vel->y *= 0.7f;
+    at->x += vel->x;
+    at->y += vel->y;
+    at->z += vel->z;
+}
+
+// The cloud's slide off the top, a frame of it: from frame 8 of the ride, 30 a frame to the left for 40 frames, then
+// back at the tower's foot.
+static void mrc_lift_slide(s32 frame) {
+    if (mrc_lift == NULL || frame <= 8 || frame > 8 + MRC_LIFT_FRAMES) {
+        return;
+    }
+    mrc_lift->coords.x -= 30.0f;
+    if (frame == 8 + MRC_LIFT_FRAMES) {
+        HuVecCopy3F(&mrc_lift->coords, wl_space(MRC_LIFT));
+    }
+}
+
+// Traced each frame of the ride (111: the phase << 8 | its frame, the player's height, Lakitu's over them, -1 with no Lakitu).
+static void mrc_ride_trace(s32 phase, s32 k, Object* o) {
+    s32 over = -1;
+
+    if (mrc_lakitu != NULL) {
+        over = (s32)(mrc_lakitu->coords.y - o->coords.y);
+    }
+    combined_board_trace(111, (phase << 8) | k, (s32)o->coords.y, over);
+}
+
 static void mrc_ride_down(void) {
     s32 cur = GwSystem.current_player_index;
     Object* o = GwPlayer[cur].player_obj;
-    Vec from;
-    Vec above;
+    Vec* top = wl_space(MRC_SPOT);
     Vec* to = wl_space(MRC_START);
+    Vec held;
+    Vec target;
+    Vec vel;
+    f32 v;
+    f32 lift;
+    s32 frame = 0;
+    s32 landed = 0;
     s32 k;
 
-    HuVecCopy3F(&from, &o->coords);
+    combined_board_trace(111, MBMasuCurGet(), cur, 0);
+    HuVecCopy3F(&held, &o->coords);
+    MBCameraFocusModeSet(2);
+    MBCameraFocusStaticPosSet(&held);
     if (mrc_lakitu != NULL) {
-        HuVecCopy3F(&mrc_lakitu->coords, &from);
-        mrc_lakitu->coords.y += 120.0f;
+        HuVecCopy3F(&mrc_lakitu->coords, wl_space(MRC_LAKITU_SPACE));
         MBModelDispOn(mrc_lakitu);
-        mrc_lakitu_over(&above, &from);
-        wl_jump(mrc_lakitu, &above, 25, 0.0f);
     }
+    for (k = 0; k < 8; k++) {
+        mrc_lift_slide(++frame);
+        mrc_ride_trace(0, k, o);
+        HuPrcVSleep();
+    }
+    // The fall, the cloud gone from under them.
+    v = 0.0f;
+    for (k = 0; k < MRC_FALL_FRAMES; k++) {
+        v -= MRC_GRAVITY;
+        o->coords.y += v;
+        if (o->coords.y < MRC_FLOOR) {
+            o->coords.y = MRC_FLOOR;
+            v = 0.0f;
+        }
+        mrc_lift_slide(++frame);
+        mrc_ride_trace(1, k, o);
+        HuPrcVSleep();
+    }
+    // Lakitu catches them out of sight, under the board's floor, and flies them up and away.
+    o->coords.y = MRC_FLOOR;
+    target.x = top->x;
+    target.y = top->y + 1500.0f;
+    target.z = top->z;
+    vel.x = -20.0f;
+    vel.y = 40.0f;
+    vel.z = 0.0f;
     mp1_sound_or(0xE5, MRC_JUMP_SOUND);
-    for (k = 1; k <= 20; k++) {
-        o->coords.y = from.y + k * 4.0f;
+    for (k = 0; k < MRC_FLY_FRAMES; k++) {
+        mrc_steer(&o->coords, &target, &vel, 20.0f, 80.0f);
         if (mrc_lakitu != NULL) {
             mrc_lakitu_over(&mrc_lakitu->coords, &o->coords);
         }
+        mrc_lift_slide(++frame);
+        mrc_ride_trace(2, k, o);
         HuPrcVSleep();
     }
     guest_wipe(MRC_IRIS, 1, 8);
+    HuPrcSleep(8);
     if (mrc_lift != NULL) {
         HuVecCopy3F(&mrc_lift->coords, wl_space(MRC_LIFT));
     }
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(to);
     MBCameraPos3DSet(to);
-    HuPrcSleep(8);
-    guest_wipe(MRC_IRIS, 0, 8);
-    for (k = 0; k <= 40; k++) {
-        f32 t = k / 40.0f;
-
-        o->coords.x = to->x;
-        o->coords.y = to->y + (1.0f - t) * 150.0f;
-        o->coords.z = to->z;
-        if (mrc_lakitu != NULL) {
-            mrc_lakitu_over(&mrc_lakitu->coords, &o->coords);
+    // Over the start, let go of: the iris opens on the drop as it starts, as MP1's does (its fade in doesn't wait).
+    HuVecCopy3F(&o->coords, to);
+    o->coords.y += MRC_DROP;
+    v = 0.0f;
+    if (mrc_lakitu != NULL) {
+        mrc_lakitu_over(&mrc_lakitu->coords, &o->coords);
+        mrc_lakitu->coords.x -= 230.0f;
+        mrc_lakitu->coords.z -= 230.0f;
+    }
+    // Lakitu flies off as MP1's, steered on his own height over where he lets go (starting at 0) toward the start's
+    // height, 1000 behind the start.
+    lift = 0.0f;
+    target.x = to->x;
+    target.y = to->y;
+    target.z = to->z + 1000.0f;
+    vel.x = 40.0f;
+    vel.y = 7.0f;
+    vel.z = 40.0f;
+    guest_wipe_start(MRC_IRIS, 0, 8);
+    for (k = 0; k < MRC_FLY_FRAMES; k++) {
+        if (o->coords.y > to->y) {
+            v -= MRC_GRAVITY;
+            o->coords.y += v;
+            if (o->coords.y <= to->y) {
+                o->coords.y = to->y;
+            }
         }
+        if (o->coords.y <= to->y && !landed) {
+            landed = 1;
+            MBPlayerVibrate(cur, 1);
+        }
+        if (mrc_lakitu != NULL) {
+            Vec at;
+
+            at.x = mrc_lakitu->coords.x;
+            at.y = lift;
+            at.z = mrc_lakitu->coords.z;
+            mrc_steer(&at, &target, &vel, 4.0f, 60.0f);
+            mrc_lakitu->coords.x = at.x;
+            mrc_lakitu->coords.y += at.y - lift;
+            mrc_lakitu->coords.z = at.z;
+            lift = at.y;
+        }
+        if (k == 8) {
+            guest_wipe_end();
+        }
+        mrc_ride_trace(3, k, o);
         HuPrcVSleep();
     }
-    // Set down as MP1 does (800F7774): silently, the camera staying on them where it already looks, at the start, then
-    // following them on (its focus mode 1, MP1's func_80056E30(1)) with no wipe. The iris round the ride is the only one.
     if (mrc_lakitu != NULL) {
-        for (k = 1; k <= 20; k++) {
-            mrc_lakitu->coords.y += 8.0f;
-            HuPrcVSleep();
-        }
         MBModelDispOff(mrc_lakitu);
     }
+    HuPrcSleep(10);
+    combined_board_trace(111, MBMasuCurGet(), cur, 1);
     MBMoveMasuSet(cur, MRC_DOWN_PATH, 0);
     MBCameraFocusModeSet(1);
 }
