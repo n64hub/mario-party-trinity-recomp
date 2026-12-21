@@ -906,6 +906,7 @@ static void guest_backs_set(GuestBoard* g, u32 base) {
 static void guest_clip_set(void);
 static void baby_bowser_mark(s32 on);
 static void guest_bank_off(void);
+static void guest_banks_hold(s32 hold);
 
 // A background's header (FA250.c's UnkModelStruct, the first file of its archive): its picture's tiles, then the 3D
 // frame it was drawn in, which the models over it are drawn in: the fov, the scale of a board model
@@ -9268,7 +9269,9 @@ static void SlLaser(void) {
     sl_count_show(); // 0 as it fires
     HuPrcSleep(20);
     if (passes >= 5) {
-        sl_beam_fire(); // back at the hub as it ends
+        guest_banks_hold(1); // MP2's 8010EA40 stops the banks for the beam
+        sl_beam_fire();      // back at the hub as it ends
+        guest_banks_hold(0);
         guest_sound(0x3BF);
         GwSystem.boardData.bytes[14] = 0;
         sl_count_show();
@@ -13036,7 +13039,9 @@ static void bl_parade(void) {
                          BL_SIGNS | last << 8);
     guest_sound(0x40F);
     MBStatusHideAll();
+    guest_banks_hold(1); // MP2's 8011056C stops the banks for the parade's title
     bl_title();
+    guest_banks_hold(0);
     if (rider_count == 0) {
         wl_say(BL_OFFICE_SPEAKER, last ? 0x507 : 0x506);
         return;
@@ -14383,11 +14388,17 @@ static void mp1_figures(GuestBoard* g) {
 // frames the camera has not moved, back to the picture's own after the last. MP3's background (MBBackCreate's) still
 // has the banks MP2's had (D_8010345C and on), but nothing in MP3 sets one; lib/mario-party-3-recomp reads a bank's
 // tile from its bytes. Each animated board's pack, and the picture it is for: Horror Land's is its night's alone, its
-// day has none, as in MP2; Mystery Land has none. MP2's pausing them for some of its events is not done.
+// day has none, as in MP2; Mystery Land has none. MP2 stops them for some of its events (its 80053F7C, back with its
+// 80053F54): guest_banks_hold, for Space Land's beam and Bowser Land's parade title (and Mystery Land's UFO
+// flight, which has none to stop). Its map views stop them too; here the map view draws another picture, which has
+// none, and the board's comes back on its own tiles (MP2's on the bank it was at). Its hidden blocks and its shaking
+// screen stop them as well; a hidden block here is MP3's own, and the shake is not done.
 #define MP2_BANKS 0x16EC470 // MP2's packs of banks in its ROM: their count, then each one's offset from here
 #define GUEST_BANKS_MAX 4
 #define GUEST_BANK_TILES_MAX 64
 #define GUEST_BANK_WAIT 16
+
+static s32 guest_bank_holds; // events stopping them now (MP2's 800CC224 cleared)
 
 typedef struct {
     s32 count; // its tiles, plus one
@@ -14482,8 +14493,8 @@ static s32 guest_bank_on(void) {
            D_80105990_shared_board == HOST_BG && guest_bg(g) == guest_bank_bg;
 }
 
-// MP2's 800539A8: the next bank every 16 frames the camera stays where it was, back to the picture's own after the
-// last; the picture's own while another background is drawn, and once the board's scene ends.
+// MP2's 800539A8: the next bank every 16 frames the camera stays where it was and no event holds them, back to the
+// picture's own after the last; the picture's own while another background is drawn, and once the board's scene ends.
 static void GuestBankMain(void) {
     s16 x = D_80102DC2_shared_board;
     s16 y = D_80102DC4_shared_board;
@@ -14501,7 +14512,8 @@ static void GuestBankMain(void) {
             }
             bank = 0;
             wait = GUEST_BANK_WAIT;
-        } else if (x == D_80102DC2_shared_board && y == D_80102DC4_shared_board && --wait == 0) {
+        } else if (x == D_80102DC2_shared_board && y == D_80102DC4_shared_board && guest_bank_holds == 0 &&
+                   --wait == 0) {
             wait = GUEST_BANK_WAIT;
             bank = bank >= guest_bank_count ? 0 : bank + 1;
             D_80103464_shared_board = guest_banks;
@@ -14512,7 +14524,18 @@ static void GuestBankMain(void) {
     }
 }
 
+// An event stopping the banks where they are (1), and letting them go on (0), as MP2's 80053F7C and 80053F54: the
+// bank drawn stays, as do the frames to the next one.
+static void guest_banks_hold(s32 hold) {
+    if (hold) {
+        guest_bank_holds++;
+    } else if (guest_bank_holds > 0) {
+        guest_bank_holds--;
+    }
+}
+
 static void guest_banks_start(GuestBoard* g) {
+    guest_bank_holds = 0;
     guest_bank_off();
     if (guest_bank_load(g) > 0) {
         // Going on in the map view too, as MP2's does (it sets the same bit on its process).
