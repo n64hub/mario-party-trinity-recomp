@@ -2029,12 +2029,16 @@ namespace {
         // head's): model colours alone, Luigi's indigo with green bands, Peach's pinks. The striped one (0x12-0x17):
         // one texture (0) of every character's colours, each pin's UVs on its own character's stripe (Luigi's green and
         // indigo, Peach's two pinks), and model colours (Luigi's greens, Peach's yellow hair). Waluigi's are Luigi's with
-        // violet for green, Daisy's Peach's with orange-yellow for pink and auburn hair. The six name their texture
-        // alike (114_pin0_DEF, its palette 114_pin0), so the guests' are named their own: else one pin's stripes are
-        // every pin's (the bowler's far view draws these pins).
-        constexpr Hue WALUIGI_PIN_HUES[] = { { 0, 90, 150, 275, 1.0f, 0.9f }, { -1, 90, 150, 275, 1.0f, 0.9f } };
+        // violet for green, and then all their violet (Luigi's indigo, 269-276, and the turned green) lighter, else his
+        // pin is Luigi's colour and the two read as one where they stand together (#222). Daisy's are Peach's with
+        // orange-yellow for pink and auburn hair. The six name their texture alike (114_pin0_DEF, its palette
+        // 114_pin0), so the guests' are named their own: else one pin's stripes are every pin's (the bowler's far
+        // view draws these pins).
+        constexpr Hue WALUIGI_PIN_HUES[] = { { 0, 90, 150, 275, 1.0f, 0.9f }, { 0, 255, 295, 280, 0.75f, 1.6f },
+            { -1, 90, 150, 275, 1.0f, 0.9f }, { -1, 255, 295, 280, 0.75f, 1.6f } };
         constexpr Hue DAISY_PIN_HUES[] = { { 0, -40, 5, 40, 1.3f, 1.0f }, { -1, 42, 70, 20, 1.1f, 0.9f } };
-        constexpr Hue WALUIGI_PLAYER_PIN_HUES[] = { { -1, 90, 150, 275, 1.0f, 0.9f } };
+        constexpr Hue WALUIGI_PLAYER_PIN_HUES[] = { { -1, 90, 150, 275, 1.0f, 0.9f },
+            { -1, 255, 295, 280, 0.75f, 1.6f } };
         constexpr Hue DAISY_PLAYER_PIN_HUES[] = { { -1, -40, 5, 40, 1.3f, 1.0f } };
         // Sneak 'n' Snore's barrels (dir 0x42, 0-5 by character): textures 0, wood with stripes of the character's
         // colour, and 2, the stamp on its lid (a black emblem outlined in red) over the same. Luigi's stripes are
