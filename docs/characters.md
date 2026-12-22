@@ -436,10 +436,17 @@ loop (1 and 3: by their lengths a walk and a run); the others are one sample at 
 its sounds 0x34-0x4E. MP3's own walk's and run's footsteps for each character (its sounds 0x20 and 0x29 on, Mario's)
 are the stand-in's there, as its voice lines are.
 
+The Superstar's scene (overlay 0x41, its func_800F67EC) has the winner cheer once "YOU ARE THE SUPERSTAR!" is up, with
+a run of its own, `0x99 + character` (func_80060468: Mario 0x99, Luigi 0x9A, ...), which no minigame plays. Its
+stand-in's is MP3's winner's line, the one MP3's own "YOU ARE THE WINNER" plays (boardresult: `0x27E + character`,
+the 0x27D run above). Without it a Daisy or Waluigi Superstar cheered in the slot's character's voice (Daisy in
+Luigi's slot as Luigi, #311). The other per-character runs MP1's scenes play that are none of these are its results
+scenes' (0x40's 0x46E, 0x64's 0x89 and 0x90), which the combined program leaves for MP3's Results.
+
 src/combined.cpp (mp1_voices) adds MP3's fourteen waves to MP1's ROM as it is loaded: their samples after the ROM, and a
 new array after them. The new array holds MP1's 411 sounds, then a sound for each of MP3's waves, then the rest of
 the old array moved down to make room (each pointer the more for it). The descriptor then points at the new array
-and counts 425 sounds. While a stand-in plays, MP1's frames write its seven IDs in the FX table in the audio heap,
+and counts 425 sounds. While a stand-in plays, MP1's frames write its eight IDs in the FX table in the audio heap,
 whenever the main table is loaded and those IDs are still MP1's own. Each ID becomes a plain sound, not a script:
 MP3's wave at its own rate (12500 Hz, the footsteps' 22050). The minigame's end puts MP1's entries back.
 
