@@ -2151,6 +2151,26 @@ namespace {
         constexpr Swap WALUIGI_SUB_SWAPS[] = { { 0, 0 } };
         constexpr Hue WALUIGI_SUB_HUES[] = { { 1, 90, 160, 266, 1.0f, 0.9f }, { 1, 200, 260, 245, 0.7f, 0.2f } };
         constexpr Flip WALUIGI_SUB_FLIPS[] = { { 1, 5, 8, 11, 10, true } };
+        // Crane Game's dolls, MP1's and MP2's (MP2's dir 0x20, files 2-7 by the character, are MP1's dir 0x36's byte for
+        // byte): Waluigi's Luigi's with a violet shirt and cap, near black overalls and the L a Γ; Daisy's Peach's with
+        // auburn hair, an orange dress, and turquoise gems and earring (mp1_guest_dirs::append_dolls says which texture is
+        // which).
+        constexpr Hue WALUIGI_DOLL_HUES[] = {
+            { 0, 90, 190, 268, 1.0f, 0.85f },
+            { 0, 200, 260, 245, 0.7f, 0.2f },
+            { 1, 90, 160, 266, 1.0f, 0.9f },
+        };
+        constexpr Flip WALUIGI_DOLL_FLIPS[] = { { 1, 10, 7, 10, 10 } };
+        constexpr Hue DAISY_DOLL_HUES[] = {
+            { 0, 40, 62, 24, 1.0f, 0.8f },
+            { 1, 290, 332, 33, 1.15f, 1.3f },
+            { 1, 200, 245, 174, 1.0f, 1.0f },
+            { 1, 50, 65, 24, 1.0f, 0.8f },
+            { 2, 290, 332, 33, 1.15f, 1.3f },
+            { 2, 333, 360, 174, 1.0f, 1.0f },
+            { 2, 200, 235, 174, 1.0f, 1.0f },
+            { 2, 50, 58, 24, 1.0f, 0.8f }, // her hair's back: Peach's hair yellow (55 degrees), not the crown's (61)
+        };
         Set sets[] = {
             { "Move to the Music, Toad Bandstand, Handcar Havoc (heads)", 0x2A, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
                 { WALUIGI_HEAD, DAISY_HEAD } },
@@ -2184,6 +2204,12 @@ namespace {
             { "Archer-ival (targets)", 0x27, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05 },
                 { { From::Made, 1, 0, 0, {}, WALUIGI_TARGET_HUES, 'W' },
                   { From::Made, 2, 0, 0, {}, DAISY_TARGET_HUES, 'D' } } },
+            // Crane Game's dolls in the machine (the overlay's table at ROM 0x155B20, 8 bytes a row by the character:
+            // dir 0x20's file 2 + character; 8-0xA the prizes that are no one's), the plushes of MP1's Crane Game. A
+            // guest's was the stand-in's (#273).
+            { "Crane Game (dolls)", 0x20, { 0x02, 0x03, 0x04, 0x05, 0x06, 0x07 },
+                { { From::Made, 1, 0, 0, {}, WALUIGI_DOLL_HUES, 'W', WALUIGI_DOLL_FLIPS },
+                  { From::Made, 2, 0, 0, {}, DAISY_DOLL_HUES, 'D' } } },
             { "Torpedo Targets (heads)", 0x4A, { 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D },
                 { { From::Made, 1, 0x08, 0xA0, WALUIGI_SUB_SWAPS, WALUIGI_SUB_HUES, 'W', WALUIGI_SUB_FLIPS,
                     WALUIGI_SUB_REPOINTS },
@@ -4323,22 +4349,7 @@ namespace {
         // textures by name, as MP2 does, and the low models' share them (lu_DEF), so theirs are named their own. While
         // the minigame plays, dir 0x36's table names theirs for the stand-in (dress_doll); undress puts it back.
         constexpr int CRANE_GAME = 0x23, DOLL_DIR = 0x36, DOLL = 2;
-        constexpr guest_files::Hue WALUIGI_DOLL_HUES[] = {
-            { 0, 90, 190, 268, 1.0f, 0.85f },
-            { 0, 200, 260, 245, 0.7f, 0.2f },
-            { 1, 90, 160, 266, 1.0f, 0.9f },
-        };
-        constexpr guest_files::Flip WALUIGI_DOLL_FLIPS[] = { { 1, 10, 7, 10, 10 } };
-        constexpr guest_files::Hue DAISY_DOLL_HUES[] = {
-            { 0, 40, 62, 24, 1.0f, 0.8f },
-            { 1, 290, 332, 33, 1.15f, 1.3f },
-            { 1, 200, 245, 174, 1.0f, 1.0f },
-            { 1, 50, 65, 24, 1.0f, 0.8f },
-            { 2, 290, 332, 33, 1.15f, 1.3f },
-            { 2, 333, 360, 174, 1.0f, 1.0f },
-            { 2, 200, 235, 174, 1.0f, 1.0f },
-            { 2, 50, 58, 24, 1.0f, 0.8f }, // her hair's back: Peach's hair yellow (55 degrees), not the crown's (61)
-        };
+        using guest_files::WALUIGI_DOLL_HUES, guest_files::WALUIGI_DOLL_FLIPS, guest_files::DAISY_DOLL_HUES;
 
         void append_dolls(std::vector<uint8_t>& rom, Guest& g) {
             using guest_files::From;

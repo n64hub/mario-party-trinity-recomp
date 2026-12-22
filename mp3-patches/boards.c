@@ -3893,18 +3893,26 @@ finish:
     HuPrcChildWait();
 }
 
-// A player's voice where MP2's event plays one (its 0x800797DC: the line's Mario's sound plus the character), as MP3's
-// nearest line in the player's own voice (MP3's CharFXPlay: the line plus the character plus 1). MP2's lines and
-// MP3's are src/combined.cpp's guest_voices' pairs: 0xFC a glum cry, 0x111 a hurt one, 0x103 a cheer. 0x42 is the
-// boards' own: not a voice but the character's jump, MP2's as its player leaves the ground, MP3's 0x3A as its board
-// walk's jump does (10C230.c).
+// A player's voice where MP2's event plays one (its 0x800797DC: the line's Mario's sound plus the character). MP2's
+// six play MP2's own sound, the line plus the character (merged with the board's effects: src/boards.cpp's
+// guest_sounds), as the minigames do. Waluigi and Daisy, who have no MP2 voice, play MP3's nearest line in their own
+// (MP3's CharFXPlay: the line plus the character plus 1): 0x111, a hurt cry, as 0x286, 0x103, a cheer, as 0x2BD, and
+// 0xFC, MP2's "Oh no!", which MP3 hasn't (its 0x26B, which the minigames' stand-ins play for it, is "I lost!"), as
+// the short cry 0x286. 0x42 is the boards' own: not a voice but the character's jump, MP2's as its player leaves the
+// ground, MP3's 0x3A as its board walk's jump does (10C230.c). Without MP2's sounds everyone plays MP3's.
 static void guest_voice(s32 line, s32 player) {
-    static const s16 lines[][2] = { { 0x0FC, 0x26B }, { 0x111, 0x286 }, { 0x103, 0x2BD }, { 0x042, 0x03A } };
-    s32 i;
+    static const s16 lines[][2] = { { 0x0FC, 0x286 }, { 0x111, 0x286 }, { 0x103, 0x2BD }, { 0x042, 0x03A } };
+    s32 chr = GwPlayer[player].chr;
+    s32 i, id;
 
     for (i = 0; i < ARRAY_COUNT(lines); i++) {
         if (lines[i][0] == line) {
-            combined_board_trace(77, line, player, CharFXPlay(lines[i][1], GwPlayer[player].chr));
+            id = chr < 6 ? combined_board_sound(line + chr) : -1;
+            if (id < 0) {
+                id = lines[i][1] + chr + 1;
+            }
+            HuAudFXPlay(id);
+            combined_board_trace(77, line, player, id);
             return;
         }
     }
