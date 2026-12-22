@@ -498,10 +498,10 @@ namespace {
         constexpr gpr MINIGAME_ID = addr(0x800ED5DE);    // s16, GwSystem's unk_1E: the explanation's minigame
         constexpr gpr SKIP_EXPLANATION = addr(0x800ED5E3); // s8, GwSystem's minigameExplanation: 1 skips it
         constexpr gpr CURRENT_PLAYER = addr(0x800ED5DC); // s16, GwSystem's curPlayerIndex
-        // Its sound set, s16 each: 1 the title's (an FX table of 0xA5 sounds, for 0x61, 0x63 to 0x68 and 0x81), 0 the
-        // main one (mp1_voices::COUNT). omOvlGotoEx sets SOUND_SET for the overlay it goes to (func_8005E044), and the
-        // overlay change (func_8005E3FC) reloads MP1's sounds by it (func_80060AF0) when it differs from
-        // SOUND_SET_LOADED. The boot (src/engine/gameman.c) loads the title's and sets both to 1 itself after its first trip.
+        // Its sound set, s16 each: 1 the title's (an FX table of 0xA5 sounds, for 0x41, 0x61, 0x63, 0x64, 0x66 to 0x68
+        // and 0x81), 0 the main one (mp1_voices::tables). omOvlGotoEx sets SOUND_SET for the overlay it goes to
+        // (func_8005E044), and the overlay change (func_8005E3FC) reloads MP1's sounds by it (func_80060AF0) when it
+        // differs from SOUND_SET_LOADED. The boot (src/engine/gameman.c) loads the title's and sets both to 1 itself after its first trip.
         // Each set has its songs too (an 'S2' table: the title's 7, the main one's 0x51), and a song past the loaded
         // table's count is no song (func_8000BEEC): with the title's, every song a scene asks for is silence.
         constexpr gpr SOUND_SET = addr(0x800C599E), SOUND_SET_LOADED = addr(0x800C59A0);
@@ -5119,15 +5119,21 @@ namespace {
     // ROM, and a new blob after them, the old one's sounds, one for each MP3 wave, then the rest of the old one moved
     // down to make room, with the descriptor pointing at it. A stand-in's lines (an ID each, Mario's + its character)
     // point at the new sounds while it plays: MP1's frames (frame_hook) write them in the FX table, in the audio heap,
-    // whenever it is the main table (the title's and the results' have one of their own) and they are its own, and
-    // the minigame's end puts them back (undress).
+    // whenever they are the loaded table's own, and the minigame's end puts them back (undress). MP1 has two such
+    // tables, the main one and the title's set's, which the Superstar's scene plays from too: each grown the same.
     namespace mp1_voices {
         using guest_voices::be32;
         using guest_voices::put_be32;
         using guest_voices::align;
-        constexpr uint32_t FX = 0x01832AE0;        // the main FX table: 'T3', its count, its entries
-        constexpr uint32_t COUNT = 0x4AE;
-        constexpr uint32_t DESC = FX + 8 + 8 * COUNT; // its descriptor: sounds, blob, blob size, tbl (offsets from FX)
+        // An FX table: 'T3', its count, its entries, then its descriptor: sounds, blob, blob size, tbl (offsets from fx).
+        struct Table {
+            uint32_t fx, count;
+            constexpr uint32_t desc() const { return fx + 8 + 8 * count; }
+            constexpr uint32_t header() const { return 0x54330000u | count; }
+        };
+        // The main one, and the title's set's (mp1::SOUND_SET 1), which the Superstar's scene plays from too.
+        constexpr int MAIN = 0, TITLE = 1;
+        constexpr Table tables[] = { { 0x01832AE0, 0x4AE }, { 0x01BB8460, 0xA5 } };
         constexpr uint32_t SOUND_SIZE = 16, ENVELOPE_SIZE = 16, WAVE_TABLE_SIZE = 0x18;
         constexpr gpr FX_TABLE = addr(0x800CEA90); // the FX table in the audio heap (func_8000D65C)
         constexpr int WALUIGI = 6, DAISY = 7;
@@ -5135,18 +5141,19 @@ namespace {
         // MP1's voice lines (Mario's ID of each; Luigi's to DK's after it, the ID before Mario's another take), the
         // same recordings as MP2's lines (guest_voices), and so MP3's line for each as MP2's has it. Mario's is the
         // FX ID a minigame plays for character + base + 1 (Slot Machine 0x44A, Ground Pound and Ghost Guess 0x45F).
-        // Then the Superstar's cheer (0x99 + character: its scene's, overlay 0x41's func_800F67EC, by func_80060468), a
-        // run no minigame plays, and MP3's winner's line for it, the one MP3's own "YOU ARE THE WINNER" plays
-        // (boardresult's HuAudFXPlay of 0x27E + character). Then the footsteps, MP2's samples too: the first two of the
-        // IDs each player's are (D_800B89A4, 0x113 + 7k + character), which the player's motions play as a walk's and a
-        // run's loop.
-        struct Line { uint16_t mp1, mp3; };
-        constexpr Line lines[] = { { 0x443, 0x262 }, { 0x44A, 0x26B }, { 0x451, 0x2BD }, { 0x458, 0x27D }, { 0x45F, 0x286 },
-            { 0x099, 0x27D }, { 0x113, 0x01F }, { 0x11A, 0x028 } };
+        // Then the footsteps, MP2's samples too: the first two of the IDs each player's are (D_800B89A4, 0x113 + 7k +
+        // character), which the player's motions play as a walk's and a run's loop. Last the Superstar's cheer, 0x99 +
+        // character in the title's set's table (its scene, overlay 0x41, has that set: func_800F67EC, by func_80060468;
+        // the main table's 0x99 to 0x9E are other sounds, no one's voice), and MP3's winner's line for it, the one
+        // MP3's own "YOU ARE THE WINNER" plays (boardresult's HuAudFXPlay of 0x27E + character).
+        struct Line { int table; uint16_t mp1, mp3; };
+        constexpr Line lines[] = { { MAIN, 0x443, 0x262 }, { MAIN, 0x44A, 0x26B }, { MAIN, 0x451, 0x2BD },
+            { MAIN, 0x458, 0x27D }, { MAIN, 0x45F, 0x286 }, { MAIN, 0x113, 0x01F }, { MAIN, 0x11A, 0x028 },
+            { TITLE, 0x099, 0x27D } };
 
         std::vector<guest_voices::Wave> waves;
-        // MP3's waves' sounds in MP1's blob once grown (append): its index, and the wave's rate.
-        struct Sound { uint16_t mp3_sound, index; uint32_t rate; };
+        // MP3's waves' sounds in a table's blob once grown (append): its index, and the wave's rate.
+        struct Sound { int table; uint16_t mp3_sound, index; uint32_t rate; };
         std::vector<Sound> sounds;
 
         // On MP3's thread, its ROM in place: guest_voices's waves, which MP2's bank has had already.
@@ -5157,27 +5164,33 @@ namespace {
             guest_voices::waves = std::move(kept);
         }
 
-        void append(std::vector<uint8_t>& rom) {
-            sounds.clear();
-            if (waves.empty()) {
-                return;
+        // One table's blob grown with the waves its lines play.
+        void grow(std::vector<uint8_t>& rom, int which) {
+            const uint32_t FX = tables[which].fx, DESC = tables[which].desc();
+            std::vector<const guest_voices::Wave*> its;
+            for (const guest_voices::Wave& w : waves) {
+                if (std::any_of(std::begin(lines), std::end(lines), [&](const Line& line) {
+                        return line.table == which
+                            && (w.mp3_sound == line.mp3 + WALUIGI + 1 || w.mp3_sound == line.mp3 + DAISY + 1);
+                    })) {
+                    its.push_back(&w);
+                }
             }
-            if (rom.size() < DESC + 0x24 || be32(rom, FX) != (0x54330000u | COUNT)) {
-                fprintf(stderr, "[combined] MP1's FX table not found (a ROM not the US one?): its stand-ins keep their voices\n");
-                waves.clear();
+            if (rom.size() < DESC + 0x24 || be32(rom, FX) != tables[which].header()) {
+                fprintf(stderr, "[combined] MP1's FX table 0x%X not found (a ROM not the US one?): its stand-ins keep their"
+                    " voices\n", FX);
                 return;
             }
             const uint32_t nsounds = be32(rom, DESC), blob = FX + be32(rom, DESC + 4), blob_size = be32(rom, DESC + 8);
             const uint32_t tbl = FX + be32(rom, DESC + 12);
             if ((uint64_t)blob + blob_size > rom.size() || SOUND_SIZE * nsounds > blob_size) {
                 fprintf(stderr, "[combined] MP1's sounds are not as expected: its stand-ins keep their voices\n");
-                waves.clear();
                 return;
             }
 
             // The blob: MP1's sounds, MP3's after them, then everything after the sounds one sound further for each,
             // and MP3's waves' envelopes, books, loops and wave tables after it all.
-            const uint32_t shift = SOUND_SIZE * (uint32_t)waves.size();
+            const uint32_t shift = SOUND_SIZE * (uint32_t)its.size();
             std::vector<uint8_t> table(rom.begin() + blob, rom.begin() + blob + SOUND_SIZE * nsounds);
             table.resize(table.size() + shift);
             table.insert(table.end(), rom.begin() + blob + SOUND_SIZE * nsounds, rom.begin() + blob + blob_size);
@@ -5187,7 +5200,6 @@ namespace {
                 const uint32_t envelope = be32(table, at), wave_table = be32(table, at + 8);
                 if (envelope < SOUND_SIZE * nsounds || wave_table < SOUND_SIZE * nsounds || table[at + 0xE] != 0) {
                     fprintf(stderr, "[combined] MP1's sound %u is not as expected: its stand-ins keep their voices\n", i);
-                    waves.clear();
                     return;
                 }
                 put_be32(table, at, envelope + shift);
@@ -5207,8 +5219,8 @@ namespace {
             }
             align(rom, 16);
             const size_t sample_at = rom.size();
-            for (size_t k = 0; k < waves.size(); k++) {
-                const guest_voices::Wave& w = waves[k];
+            for (size_t k = 0; k < its.size(); k++) {
+                const guest_voices::Wave& w = *its[k];
                 align(rom, 16);
                 const uint32_t base = (uint32_t)(rom.size() - tbl);
                 rom.insert(rom.end(), w.samples.begin(), w.samples.end());
@@ -5242,39 +5254,50 @@ namespace {
                 put_be32(table, sound + 8, wave_table);
                 table[sound + 0xC] = 0x40; // centre
                 table[sound + 0xD] = 0x7F;
-                sounds.push_back({ w.mp3_sound, (uint16_t)(nsounds + k), w.rate });
+                sounds.push_back({ which, w.mp3_sound, (uint16_t)(nsounds + k), w.rate });
             }
             align(table, 16);
             align(rom, 16);
             const size_t blob_at = rom.size();
             rom.insert(rom.end(), table.begin(), table.end());
-            put_be32(rom, DESC, nsounds + (uint32_t)waves.size());
+            put_be32(rom, DESC, nsounds + (uint32_t)its.size());
             put_be32(rom, DESC + 4, (uint32_t)(blob_at - FX));
             put_be32(rom, DESC + 8, (uint32_t)table.size());
-            fprintf(stderr, "[combined] MP1's sounds: %zu of MP3's waves in, at ROM 0x%zX, 0x%zX bytes (its blob 0x%zX"
-                " bytes more)\n", waves.size(), sample_at, rom.size() - sample_at, table.size() - blob_size);
+            fprintf(stderr, "[combined] MP1's sounds (its %s FX table): %zu of MP3's waves in, at ROM 0x%zX, 0x%zX bytes"
+                " (its blob 0x%zX bytes more)\n", which == MAIN ? "main" : "title's", its.size(), sample_at,
+                rom.size() - sample_at, table.size() - blob_size);
+        }
+
+        void append(std::vector<uint8_t>& rom) {
+            sounds.clear();
+            if (waves.empty()) {
+                return;
+            }
+            grow(rom, MAIN);
+            grow(rom, TITLE);
             waves.clear();
         }
 
         // The IDs a stand-in's lines are while it plays: its own entry, and the one of the character's sound.
-        struct Pointed { uint16_t id; uint8_t own[8], ours[8]; };
+        struct Pointed { int table; uint16_t id; uint8_t own[8], ours[8]; };
         std::vector<Pointed> pointed;
 
         void dress(int stand_in, int character) {
-            if (mp1_rom == nullptr || mp1_rom_size < FX + 4 + 8 * COUNT) {
+            if (mp1_rom == nullptr || mp1_rom_size < tables[TITLE].desc()) {
                 return;
             }
             for (const Line& line : lines) {
                 const uint16_t mp3_sound = (uint16_t)(line.mp3 + character + 1);
                 const auto s = std::find_if(sounds.begin(), sounds.end(), [&](const Sound& s) {
-                    return s.mp3_sound == mp3_sound;
+                    return s.table == line.table && s.mp3_sound == mp3_sound;
                 });
                 if (s == sounds.end()) {
                     continue;
                 }
                 Pointed p{};
+                p.table = line.table;
                 p.id = (uint16_t)(line.mp1 + stand_in);
-                std::memcpy(p.own, mp1_rom + FX + 4 + 8 * p.id, 8);
+                std::memcpy(p.own, mp1_rom + tables[p.table].fx + 4 + 8 * p.id, 8);
                 // Its own pan, volume and the rest, if it plays a sound, not a script; MP1's voices' else.
                 const bool script = (p.own[0] & 0x80) != 0;
                 p.ours[0] = script ? 0x40 : p.own[0];
@@ -5289,14 +5312,19 @@ namespace {
             }
         }
 
-        // The FX table in the audio heap when it is the main one, else 0.
-        uint32_t loaded_table(uint8_t* rdram) {
+        // The FX table in the audio heap when it is one of tables (which: the one), else 0.
+        uint32_t loaded_table(uint8_t* rdram, int& which) {
             const uint32_t table = (uint32_t)MEM_W(0, FX_TABLE);
-            if (table < 0x80000400u || table >= 0x80800000u - (4 + 8 * COUNT) || (table & 3) != 0
-                || (uint32_t)MEM_W(0, addr(table)) != (0x54330000u | COUNT)) {
+            if (table < 0x80000400u || table >= 0x80800000u - 4 || (table & 3) != 0) {
                 return 0;
             }
-            return table;
+            const uint32_t header = (uint32_t)MEM_W(0, addr(table));
+            for (which = 0; which < (int)std::size(tables); which++) {
+                if (header == tables[which].header() && table < 0x80800000u - (4 + 8 * tables[which].count)) {
+                    return table;
+                }
+            }
+            return 0;
         }
 
         bool entry_is(uint8_t* rdram, uint32_t table, uint16_t id, const uint8_t (&bytes)[8]) {
@@ -5318,26 +5346,29 @@ namespace {
             if (pointed.empty()) {
                 return;
             }
-            const uint32_t table = loaded_table(rdram);
+            int which = 0;
+            const uint32_t table = loaded_table(rdram, which);
             if (table == 0) {
                 return;
             }
             int n = 0;
             for (const Pointed& p : pointed) {
-                if (entry_is(rdram, table, p.id, p.own)) {
+                if (p.table == which && entry_is(rdram, table, p.id, p.own)) {
                     put_entry(rdram, table, p.id, p.ours);
                     n++;
                 }
             }
             if (n != 0) {
-                fprintf(stderr, "[combined] MP1's FX table (at 0x%08X): %d voice lines of the stand-ins' players\n", table, n);
+                fprintf(stderr, "[combined] MP1's %s FX table (at 0x%08X): %d voice lines of the stand-ins' players\n",
+                    which == MAIN ? "main" : "title's", table, n);
             }
         }
 
         void undress(uint8_t* rdram) {
-            const uint32_t table = loaded_table(rdram);
+            int which = 0;
+            const uint32_t table = loaded_table(rdram, which);
             for (const Pointed& p : pointed) {
-                if (table != 0 && entry_is(rdram, table, p.id, p.ours)) {
+                if (table != 0 && p.table == which && entry_is(rdram, table, p.id, p.ours)) {
                     put_entry(rdram, table, p.id, p.own);
                 }
             }
@@ -6506,7 +6537,8 @@ namespace {
 #if COMBINED_WITH_MP1
         if (slot == mp1::SLOT) {
             if (mp1_boot_sound_set && mp1_state == Guest::Playing && MEM_H(0, mp1::SOUND_SET) == 1) {
-                // Where MP1 went from its boot's trip is never the title's (a scene or an explanation): the main set.
+                // Where MP1 went from its boot's trip is the main set's: a scene or an explanation (the Superstar's
+                // scene, the title's set's, clears mp1_boot_sound_set).
                 mp1_boot_sound_set = false;
                 MEM_H(0, mp1::SOUND_SET) = 0;
                 fprintf(stderr, "[combined] %.3f s: MP1's sounds the main set's, not the title's its boot set\n", seconds());
@@ -7397,6 +7429,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(mp1::OMOVLHIS_SIZE + 6, mp1::OMOVLHIS) = mp1::SCENE_STAT;
         if ((int16_t)MEM_H(0, mp1::SONG) >= 0) {
             mp1_music(rdram, mp1_func_80060198, 0);
+        }
+        if (first == mp1::ENDING) {
+            mp1_boot_sound_set = false; // the Superstar's scene is the title's set's, as the boot left it
         }
         *overlay = first;
         *event = 0;
