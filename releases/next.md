@@ -1,0 +1,1 @@
+- **Daisy and Waluigi cheer in their own voices as Mario Party 1's Superstar** ([#311](https://github.com/n64hub/mario-party-trinity-recomp/issues/311), thanks to clintosfan for the report): at "YOU ARE THE SUPERSTAR!" a Daisy or Waluigi winner of an MP1 board says their own winner's line, where they cheered in the voice of the character whose place they took (Daisy as Luigi).
