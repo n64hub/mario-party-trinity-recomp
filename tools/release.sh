@@ -15,7 +15,10 @@
 # the publish run on that commit, with a clean tree and the submodules on their pins: each build records the commit
 # it was built from (out/<archive>.commit), and publish refuses archives from another one, a commit not on
 # origin/main or still holding releases/next.md, a version with no notes, a tag that exists, or a zip that hasn't
-# booted as it is (its .booted, the zip's SHA-256).
+# booted as it is (its .booted, the zip's SHA-256). The builds refuse a release commit that left releases/next.md
+# beside releases/v<version>.md (next.md last changed no later than the commit that added the version's notes), so a
+# leftover is caught before the builds and the boot, not after them; a change's own test build, where next.md came
+# after the last release's notes, builds as before.
 #
 # boot windows runs BOOT_RELEASE (<archive> <rom> <game id> <dir> [program args...], as the games' own recomps' release
 # steps run it) on the zip: MP3's ROM as the program's own (marioparty3.n64.us.1.0) and MP2's and MP1's beside it as
@@ -40,9 +43,21 @@ clean() {
     ! git submodule status | grep -q '^[^ ]' || { echo "a submodule is not on its pin (git submodule update)" >&2; exit 1; }
 }
 
+notes_moved() {
+    # A release commit adds releases/<tag>.md; a releases/next.md it left behind last changed no later than that.
+    [ -e releases/next.md ] && [ -f "releases/$tag.md" ] || return 0
+    local notes next
+    notes=$(git log -1 --format=%H --diff-filter=A -- "releases/$tag.md")
+    next=$(git log -1 --format=%H -- releases/next.md)
+    [ -n "$notes" ] && [ -n "$next" ] || return 0
+    ! git merge-base --is-ancestor "$next" "$notes" ||
+        { echo "releases/next.md is still here beside releases/$tag.md: move its lines there and delete it" >&2; exit 1; }
+}
+
 case "${1:-}" in
 windows)
     clean
+    notes_moved
     bash tools/build_windows.sh
     mkdir -p out && rm -rf "$archive-windows-x64" "$archive-windows-x64.zip"
     cp -r build/windows "$archive-windows-x64"
@@ -52,6 +67,7 @@ windows)
     ;;
 linux)
     clean
+    notes_moved
     COMBINED_PLAIN=0 bash tools/build.sh
     mkdir -p out && rm -rf "$archive-linux-x64" "$archive-linux-x64.tar.gz"
     cp -r build/stage "$archive-linux-x64"
