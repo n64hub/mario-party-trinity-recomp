@@ -442,7 +442,7 @@ SUPERSTAR!" is up its func_800F67EC has the winner cheer, by func_80060468 with 
 0x9A, ...): in the title's table six voices in a row, at 16 kHz. The main table's 0x99 to 0x9E are other sounds, no
 one's voice, so an ID read there says nothing about this scene. Its stand-in's is MP3's winner's line, the one MP3's
 own "YOU ARE THE WINNER" plays (boardresult: `0x27E + character`, the 0x27D run above). Without it a Daisy or Waluigi
-Superstar cheered in the slot's character's voice (Daisy in Luigi's slot as Luigi, #311). The other per-character runs
+Superstar cheered in the slot's character's voice (Daisy in Mario's slot as Mario, #311). The other per-character runs
 MP1's scenes play that are none of these are its results scenes' (0x40's 0x46E, 0x64's 0x89 and 0x90), which the
 combined program leaves for MP3's Results.
 
