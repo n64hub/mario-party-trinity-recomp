@@ -1,0 +1,1 @@
+- **Everyone spins in at the start on Eternal Star**: when Bowser sends all four players back to the start from a green ? space, they now spin in there together, as a player coming out of a warp does. Before, they were just standing there when the board came back.

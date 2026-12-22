@@ -1108,6 +1108,8 @@ kept in byte 14.
   to the start's path, and the warps change to another layout, which he tells with MP1's line.
 - **The ? spaces** (`es_happening`, 14, 26, 42 and 52): MP1's own scene (0x5C) plays, and every player is set down at
   the start's path's space after the start (space 10) before the board opens again, as in MP1 (`es_happening_moved`).
+  They stay hidden until the picture has opened, then all four spin in at once as from a warp (`es_spin_in`, which the
+  warps and Bowser's visit use too).
 
 ### Bowser Land
 
