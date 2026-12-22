@@ -135,9 +135,11 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   (`GuestBankMain`), only while the board's own picture is drawn: `MBBackLoad` and the scene's end put the map's tiles
   back. Its process has stat bit 0x80, as MP2's has (80053D98), so it goes on in the map view, where the others stop.
   MP2 also holds them where they are for some of its events (its 80053F7C, back with 80053F54), and so does
-  `guest_banks_hold`: Space Land's beam (MP2's 8010EA40) and Bowser Land's parade title (8011056C). Its UFO
-  flight holds them too, but Mystery Land has none; its hidden blocks do as well, but a hidden block here is MP3's
-  own, and its shaking screen is not done.
+  `combined_banks_hold`: a Star's Toad or Baby Bowser passed (MP2's walk, 800650F0; `GuestStar`), the Warp Block
+  (each board's item 2; `item_warp_block`), the last five turns' duel (`MBKettouExec`), Space Land's beam (MP2's
+  8010EA40) and Bowser Land's parade title (8011056C). Its UFO flight holds them too, but Mystery Land has none. Its
+  map view (80067C6C) holds them: here the Board view draws another picture, which has none, so the board's comes
+  back on the bank it was at, the frames to the next one kept. Its hidden blocks and its shaking screen hold none.
 - **Board view picture.** MP3's Board view (`MBMapFullMain`) swaps the background for the one `MBObjectSetup` was
   given (Chilly Waters' 5, its whole-board picture), and its camera with it. On a guest board that slot points at the
   guest's own whole-board picture (`map_bg`, `GuestBoard`'s `mapBg`): MP2's are 8 (Western Land), 15, 22 (Horror Land

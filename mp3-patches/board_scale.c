@@ -1122,7 +1122,7 @@ void func_800F9C68_shared_board_0010D888(void);
 s32 func_800F9F84_shared_board_0010DBA4(s32 arg0);
 s32 func_800FA104_shared_board_0010DD24(u8* arg0);
 
-RECOMP_PATCH s32 MBKettouExec(GW_PLAYER* arg0, s32 arg1) {
+static s32 kettou_exec(GW_PLAYER* arg0, s32 arg1) {
     char sp20[MB_MAX_PLAYERS][16];
     u8 sp60[MB_MAX_PLAYERS + 2]; //+2?
     s16 sp68[2];
@@ -1391,4 +1391,17 @@ RECOMP_PATCH s32 MBKettouExec(GW_PLAYER* arg0, s32 arg1) {
     D_80105666_shared_board = 1;
     D_800D1380_main = 8;
     return 1;
+}
+
+void combined_banks_hold(s32 hold);
+
+// The duel, with an MP2 board's background banks held (mp3-patches/boards.c), as MP2's walk holds them while it
+// offers one in the last five turns (its 80066264, released at 8006627C where there is none).
+RECOMP_PATCH s32 MBKettouExec(GW_PLAYER* arg0, s32 arg1) {
+    s32 ret;
+
+    combined_banks_hold(1);
+    ret = kettou_exec(arg0, arg1);
+    combined_banks_hold(0);
+    return ret;
 }

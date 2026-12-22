@@ -928,7 +928,7 @@ static void guest_backs_set(GuestBoard* g, u32 base) {
 static void guest_clip_set(void);
 static void baby_bowser_mark(s32 on);
 static void guest_bank_off(void);
-static void guest_banks_hold(s32 hold);
+void combined_banks_hold(s32 hold);
 
 // A background's header (FA250.c's UnkModelStruct, the first file of its archive): its picture's tiles, then the 3D
 // frame it was drawn in, which the models over it are drawn in: the fov, the scale of a board model
@@ -2317,8 +2317,8 @@ static s32 mp1_star_stays(void) {
 // The Star's Toad: MP1's own scene on an MP1 board (mp1_star_scene); else Chilly's (MB1Ev_StarMasu), at the guest's
 // Toad; MP2's fake one's own (Multiplying Toads); MP2's Baby Bowser's at his place (baby_bowser_event). A Star bought
 // where it stays (mp1_star_stays) drops the board's exit to MP3's next-star show that both ask for, so the walk goes on
-// at once, as in MP1.
-static void GuestStar(void) {
+// at once, as in MP1. The background's banks are held meanwhile (star_event).
+static void star_event(void) {
     s32 fake = fake_toad_place();
     s32 cur = GwSystem.current_player_index;
     s32 stars = GwPlayer[cur].star;
@@ -2343,6 +2343,14 @@ static void GuestStar(void) {
         D_800D530C_main = 0;
         D_80105664_shared_board = -1;
     }
+}
+
+// MP2's walk holds the banks while a Star's Toad or Baby Bowser is passed (its 80065C7C to 80065EEC, and 80065F2C to
+// 80066194), up to where his place moves on (its 80064DA8).
+static void GuestStar(void) {
+    combined_banks_hold(1);
+    star_event();
+    combined_banks_hold(0);
 }
 
 static s32 hl_boo(void);
@@ -9379,9 +9387,9 @@ static void SlLaser(void) {
     sl_count_show(); // 0 as it fires
     HuPrcSleep(20);
     if (passes >= 5) {
-        guest_banks_hold(1); // MP2's 8010EA40 stops the banks for the beam
+        combined_banks_hold(1); // MP2's 8010EA40 stops the banks for the beam
         sl_beam_fire();      // back at the hub as it ends
-        guest_banks_hold(0);
+        combined_banks_hold(0);
         guest_sound(0x3BF);
         GwSystem.boardData.bytes[14] = 0;
         sl_count_show();
@@ -13442,9 +13450,9 @@ static void bl_parade(void) {
     bl_ran = 0;
     guest_sound(0x40F);
     MBStatusHideAll();
-    guest_banks_hold(1); // MP2's 8011056C stops the banks for the parade's title
+    combined_banks_hold(1); // MP2's 8011056C stops the banks for the parade's title
     bl_title();
-    guest_banks_hold(0);
+    combined_banks_hold(0);
     if (runners == 0) {
         wl_say(BL_OFFICE_SPEAKER, last ? 0x507 : 0x506);
         return;
@@ -14767,11 +14775,19 @@ s32 guest_reverse_skip(s16 space, s16 activation, void (*fn)(void)) {
     return 0;
 }
 
+// MP3's Warp Block, with the background's banks held, as MP2's (each board's item 2, Space Land's 8010B7C0) holds them
+// from the block's hit to the swap's end.
+static void item_warp_block(void) {
+    combined_banks_hold(1);
+    MB1Ev_ItemWarpBlock();
+    combined_banks_hold(0);
+}
+
 static void item_hooks_set(void) {
     MBItemHookSet(0, &MB1Ev_Teresa);
     MBItemHookSet(1, &MB1Ev_ItemMajinLamp);
     MBItemHookSet(9, &MB1Ev_ItemMajinLampStar);
-    MBItemHookSet(2, &MB1Ev_ItemWarpBlock);
+    MBItemHookSet(2, &item_warp_block);
     MBItemHookSet(3, &MB1Ev_ItemRobBox);
     MBItemHookSet(4, &MB1Ev_KSuitStart);
     MBItemHookSet(5, &MB1Ev_KSuitEnd);
@@ -14859,10 +14875,12 @@ static void mp1_figures(GuestBoard* g) {
 // has the banks MP2's had (D_8010345C and on), but nothing in MP3 sets one; lib/mario-party-3-recomp reads a bank's
 // tile from its bytes. Each animated board's pack, and the picture it is for: Horror Land's is its night's alone, its
 // day has none, as in MP2; Mystery Land has none. MP2 stops them for some of its events (its 80053F7C, back with its
-// 80053F54): guest_banks_hold, for Space Land's beam and Bowser Land's parade title (and Mystery Land's UFO
-// flight, which has none to stop). Its map views stop them too; here the map view draws another picture, which has
-// none, and the board's comes back on its own tiles (MP2's on the bank it was at). Its hidden blocks and its shaking
-// screen stop them as well; a hidden block here is MP3's own, and the shake is not done.
+// 80053F54), and combined_banks_hold does for the same: a Star's Toad or Baby Bowser passed (GuestStar), the Warp
+// Block (item_warp_block), the last five turns' duel (board_scale.c's MBKettouExec), Space Land's beam and Bowser
+// Land's parade title (and Mystery Land's UFO flight, which has none to stop). Its map view holds them too; here the
+// Board view draws another picture, which has none, and the board's comes back on the bank it was at (GuestBankMain).
+// Its last hold, as a round's minigame starts, ends with the board's scene. Its hidden blocks and its shaking screen
+// do not hold them.
 #define MP2_BANKS 0x16EC470 // MP2's packs of banks in its ROM: their count, then each one's offset from here
 #define GUEST_BANKS_MAX 4
 #define GUEST_BANK_TILES_MAX 64
@@ -14965,6 +14983,8 @@ static s32 guest_bank_on(void) {
 
 // MP2's 800539A8: the next bank every 16 frames the camera stays where it was and no event holds them, back to the
 // picture's own after the last; the picture's own while another background is drawn, and once the board's scene ends.
+// The Board view's picture (HOST_MAP_BG) has none, but MP2's map view holds them (its 80067C6C), so the board's comes
+// back on the bank it was at, as many frames from the next.
 static void GuestBankMain(void) {
     s16 x = D_80102DC2_shared_board;
     s16 y = D_80102DC4_shared_board;
@@ -14980,8 +15000,13 @@ static void GuestBankMain(void) {
             if (D_8010345C_shared_board != 0) {
                 guest_bank_off();
             }
-            bank = 0;
-            wait = GUEST_BANK_WAIT;
+            if (D_80105990_shared_board != HOST_MAP_BG) {
+                bank = 0;
+                wait = GUEST_BANK_WAIT;
+            }
+        } else if (D_8010345C_shared_board != bank) { // back from the Board view
+            D_80103464_shared_board = guest_banks;
+            guest_bank_show(bank);
         } else if (x == D_80102DC2_shared_board && y == D_80102DC4_shared_board && guest_bank_holds == 0 &&
                    --wait == 0) {
             wait = GUEST_BANK_WAIT;
@@ -14996,7 +15021,7 @@ static void GuestBankMain(void) {
 
 // An event stopping the banks where they are (1), and letting them go on (0), as MP2's 80053F7C and 80053F54: the
 // bank drawn stays, as do the frames to the next one.
-static void guest_banks_hold(s32 hold) {
+void combined_banks_hold(s32 hold) {
     if (hold) {
         guest_bank_holds++;
     } else if (guest_bank_holds > 0) {
