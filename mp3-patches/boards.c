@@ -15007,12 +15007,14 @@ static void GuestBankMain(void) {
         } else if (D_8010345C_shared_board != bank) { // back from the Board view
             D_80103464_shared_board = guest_banks;
             guest_bank_show(bank);
+            combined_board_trace(112, bank, guest_bank_holds, 1);
         } else if (x == D_80102DC2_shared_board && y == D_80102DC4_shared_board && guest_bank_holds == 0 &&
                    --wait == 0) {
             wait = GUEST_BANK_WAIT;
             bank = bank >= guest_bank_count ? 0 : bank + 1;
             D_80103464_shared_board = guest_banks;
             guest_bank_show(bank);
+            combined_board_trace(112, bank, guest_bank_holds, 0);
         }
         x = D_80102DC2_shared_board;
         y = D_80102DC4_shared_board;
@@ -15027,6 +15029,7 @@ void combined_banks_hold(s32 hold) {
     } else if (guest_bank_holds > 0) {
         guest_bank_holds--;
     }
+    combined_board_trace(113, hold, guest_bank_holds, 0);
 }
 
 static void guest_banks_start(GuestBoard* g) {
