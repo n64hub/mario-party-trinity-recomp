@@ -12066,7 +12066,7 @@ static void mario_castle_setup(GuestBoard* g) {
 #define ES_KEEPER_MODEL 0x79
 #define ES_BOWSER_MODEL 0x3B
 #define ES_WARP_FRAMES 25 // MP1's
-#define ES_SHRINK_FRAMES 10
+#define ES_SPIN_FRAMES 10 // a whole turn
 #define ES_JUMP_SOUND 0xB2
 #define ES_LAND_SOUND 0xAC
 #define MP1_SCENE_HAPPENING_ES 0x5C
@@ -12291,36 +12291,22 @@ static void EsStar(void) {
     combined_board_trace(85, space, played, (ES_WON << 16) | (GwPlayer[cur].star - stars + 0x100));
 }
 
-// The players (a bit each), hidden where they stand, spin in all at once: a whole turn as they grow to their size.
+// The players (a bit each), hidden where they stand, spin in all at once: a whole turn on the spot.
 static void es_spin_in(s32 players) {
-    Vec scale[4];
     s32 p, k;
 
-    for (p = 0; p < 4; p++) {
-        HuVecCopy3F(&scale[p], &GwPlayer[p].player_obj->scale);
-    }
     mp1_sound(0x47);
-    for (k = 1; k <= ES_SHRINK_FRAMES; k++) {
-        f32 s = (f32)k / ES_SHRINK_FRAMES;
-
+    for (k = 1; k <= ES_SPIN_FRAMES; k++) {
         for (p = 0; p < 4; p++) {
-            Object* o = GwPlayer[p].player_obj;
-
             if (!(players & (1 << p))) {
                 continue;
             }
             if (k == 1) {
                 wl_player_shown(p, 1);
             }
-            MBVecRotateY(&o->rot, 36.0f);
-            o->scale.x = scale[p].x * s;
-            o->scale.y = scale[p].y * s;
-            o->scale.z = scale[p].z * s;
+            MBVecRotateY(&GwPlayer[p].player_obj->rot, 360.0f / ES_SPIN_FRAMES);
         }
         HuPrcVSleep();
-    }
-    for (p = 0; p < 4; p++) {
-        HuVecCopy3F(&GwPlayer[p].player_obj->scale, &scale[p]);
     }
     mp3_sound(ES_LAND_SOUND);
 }
@@ -12330,19 +12316,12 @@ static void es_spin_in(s32 players) {
 static void es_send(s32 cur, s32 path) {
     Object* o = GwPlayer[cur].player_obj;
     Vec* to = wl_space(MBMasuLinkMasuIdGet(path, 0));
-    Vec scale;
     Vec from;
     s32 k;
 
-    HuVecCopy3F(&scale, &o->scale);
     mp1_sound_or(0x47, ES_JUMP_SOUND);
-    for (k = 1; k <= ES_SHRINK_FRAMES; k++) {
-        f32 s = 1.0f - (f32)k / ES_SHRINK_FRAMES;
-
-        MBVecRotateY(&o->rot, 36.0f);
-        o->scale.x = scale.x * s;
-        o->scale.y = scale.y * s;
-        o->scale.z = scale.z * s;
+    for (k = 1; k <= ES_SPIN_FRAMES; k++) {
+        MBVecRotateY(&o->rot, 360.0f / ES_SPIN_FRAMES);
         HuPrcVSleep();
     }
     wl_player_shown(cur, 0);
@@ -12357,7 +12336,6 @@ static void es_send(s32 cur, s32 path) {
     }
     MBMoveMasuSet(cur, path, 0);
     HuVecCopy3F(&o->coords, to);
-    HuVecCopy3F(&o->scale, &scale);
     es_spin_in(1 << cur);
 }
 
