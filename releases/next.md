@@ -1,0 +1,1 @@
+- **A Mario Party 1 party on Yoshi's Tropical Island reaches its Superstar ending**: the ending scene crashed the game about 13 seconds in, and now plays through to the results. Mario Party 1's board scenes and endings now run in party mode, as they do in Mario Party 1's own parties.
