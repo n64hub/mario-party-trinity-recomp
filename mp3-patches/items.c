@@ -25,9 +25,16 @@
 #include "patches.h"
 #include "game/board.h"
 #include "overlays/ovl_80_shared_board/101840.h"
+#include "overlays/ovl_80_shared_board/106A50.h"
+#include "overlays/ovl_80_shared_board/F5070.h"
+#include "overlays/ovl_80_shared_board/F5E80.h"
 
 // mp3-patches/boards.c's: the items (a bit for each) the board played can't use.
 u32 combined_item_mask(void);
+
+// src/combined.cpp's: the coins an MP1 Item minigame left player to be paid, 0 for none.
+s32 combined_item_coins(s32 player);
+__asm__(".globl combined_item_coins\n combined_item_coins = 0x8F000FA4\n");
 
 #define BOMB_ID 20
 #define ITEM_GAME 0x11 // mbGameMode after an Item space's minigame: the board, made again, gives its prize
@@ -163,4 +170,28 @@ void combined_items_setup(void) {
     if (mbGameMode == ITEM_GAME && masked(mask, prize)) {
         GwPlayer[p].bonusCoin = prize_instead(mask);
     }
+}
+
+// An MP1 Item minigame's coins (src/combined.cpp's combined_item_coins), paid as the board, back, gives an Item
+// minigame's prize: MBMain's case 0x11 finds the player a slot here, puts the item in it (none for MP1's, bonusCoin
+// -1), then waits 30 frames, as a blue space does after its coins. So the coins are paid here, as a space pays them:
+// the number over the player and the coins counted onto the player's, with their sound (MBPlayerCoinAdd's 0 to 999,
+// the Coin Star's most held raised). A loss shows only what the player had. The board's other calls of it pass
+// CUR_PLAYER or come in other modes.
+RECOMP_PATCH s32 MBItemFindEmpty(s32 playerNo) {
+    s32 coins;
+
+    if (playerNo == CUR_PLAYER) {
+        playerNo = GwSystem.current_player_index;
+    } else if (mbGameMode == ITEM_GAME && playerNo == GwSystem.current_player_index) {
+        coins = combined_item_coins(playerNo);
+        if (coins < -GwPlayer[playerNo].coin) {
+            coins = -GwPlayer[playerNo].coin;
+        }
+        if (coins != 0) {
+            MBCoinChangeCreate(playerNo, coins);
+            MBCoinTakeCreate(playerNo, coins);
+        }
+    }
+    return MBItemFind(playerNo, -1);
 }
