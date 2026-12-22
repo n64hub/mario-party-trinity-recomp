@@ -3918,6 +3918,16 @@ static void guest_voice(s32 line, s32 player) {
     }
 }
 
+// A player's hurt cry on an MP1 board: MP1's own (its func_80060618: 0x45F, Mario's, plus the character), and
+// guest_voice's for Waluigi and Daisy, who have none there, or without MP1's sounds.
+static void mp1_cry(s32 player) {
+    s32 chr = GwPlayer[player].chr;
+
+    if (chr >= 6 || mp1_sound(0x45F + chr) < 0) {
+        guest_voice(0x111, player);
+    }
+}
+
 // The voices of Chilly's Toad, bank, shopkeeper and Boo, MP2's on an MP2 board: what MP3's character says as a
 // window opens, as MP2's says it (MP2's Western Land plays Toad's in its Star's event, mp2_toad_voice; 0xE6 as its
 // Koopa bank and its Koopa shop greet, 0xEB in Boo's). Only the voice: the coins, the Star's fanfare and the rest stay
@@ -5518,9 +5528,12 @@ static void DkGate(void) {
 // comes within 310 of their space, then cries and runs ahead of it at 20 a frame, faced the way they run, along the
 // path: a jump from space 124 to 125, a stop at 36 to look back at it, and past the path's end on over the bridge to
 // the next space on path 9 (63, dk_bridge), where they stand. A player other than the current one runs beside the
-// path, at MP1's place for them (dk_beside). With nobody on the path, nothing happens. MP1's runs and the run here
-// animate the current player alone (MP1's SetPlayerAnimation and MP3's MBPlayerMotionSet both act on that one).
+// path, at MP1's place for them (dk_beside). With nobody on the path, nothing happens. Every player on it runs
+// (guest_player_motion): MP1's SetPlayerAnimation animates the current player alone, its others small stiff figures
+// there, and MP3's full models slid along the path standing.
 #define DK_SPEED 20.0f
+#define DK_DROP 13       // frames into the fade in that the boulder starts to roll: MP1 counts 30 from the event's start,
+                         // its camera's process fading out (16) and in meanwhile, so it is off before the fade is done
 #define DK_JUMP_FROM 124 // the space the run jumps from, to the next
 #define DK_LOOK_BACK 36  // the space the run stops at, turned to the boulder
 
@@ -5607,9 +5620,9 @@ static void dk_run_step(u32 mask, Object* boulder) {
             dk_face(o, &o->coords, &boulder->coords);
             if (HuVecDistance(&boulder->coords, wl_space(dk_run_space(p))) < 310.0f) {
                 dk_run[p].state = 1;
-                guest_voice(0x111, p); // MP1's cry as the boulder nears (its 0x45F, MP3's nearest)
+                mp1_cry(p); // as the boulder nears
                 MBPlayerVibrate(p, 3);
-                MBPlayerMotionSet(p, 1, 2);
+                guest_player_motion(p, 1, 2);
             }
             continue;
         }
@@ -5631,7 +5644,7 @@ static void dk_run_step(u32 mask, Object* boulder) {
             }
             if (--dk_run[p].wait <= 0) {
                 dk_run[p].state = 1;
-                MBPlayerMotionSet(p, 1, 2);
+                guest_player_motion(p, 1, 2);
             }
             continue;
         }
@@ -5647,15 +5660,15 @@ static void dk_run_step(u32 mask, Object* boulder) {
             dk_run[p].at++;
             if (dk_run[p].at >= n) {
                 dk_run[p].state = 3;
-                MBPlayerMotionSet(p, -1, 2);
+                guest_player_motion(p, -1, 2);
             } else if (dk_run_space(p) == DK_JUMP_FROM) {
                 dk_run[p].air = 1;
                 dk_run[p].v = 40.0f;
-                MBPlayerMotionSet(p, 2, 0);
+                guest_player_motion(p, 2, 0);
             } else if (dk_run_space(p) == DK_LOOK_BACK) {
                 dk_run[p].state = 2;
                 dk_run[p].wait = 38;
-                MBPlayerMotionSet(p, -1, 2);
+                guest_player_motion(p, -1, 2);
             }
         } else {
             at.x += (to.x - at.x) * DK_SPEED / d;
@@ -5668,7 +5681,7 @@ static void dk_run_step(u32 mask, Object* boulder) {
             if (dk_run[p].h < 0.0f) {
                 dk_run[p].h = dk_run[p].v = 0.0f;
                 dk_run[p].air = 0;
-                MBPlayerMotionSet(p, 1, 2);
+                guest_player_motion(p, 1, 2);
             }
         }
         at.y += dk_run[p].h;
@@ -5718,8 +5731,8 @@ static void dk_happening(void) {
     MBCameraFocusVecSet(&boulder->coords);
     MBCameraPos3DSet(&boulder->coords);
     HuPrcSleep(5);
-    wl_fade_in();
-    for (k = 0; k < 30; k++) {
+    WipeCreateIn(0, 16);
+    for (k = 0; k < DK_DROP; k++) {
         dk_run_step(mask, boulder);
         HuPrcVSleep();
     }
@@ -5790,7 +5803,7 @@ static void dk_happening(void) {
     for (p = 0; p < 4; p++) {
         if ((mask & (1 << p)) && dk_run[p].state == 0) {
             dk_run[p].state = 1;
-            MBPlayerMotionSet(p, 1, 2);
+            guest_player_motion(p, 1, 2);
         }
     }
     for (k = 0; k < 600; k++) {
@@ -5808,7 +5821,7 @@ static void dk_happening(void) {
     wl_fade_out();
     for (p = 0; p < 4; p++) {
         if (mask & (1 << p)) {
-            MBPlayerMotionSet(p, -1, 2);
+            guest_player_motion(p, -1, 2);
             for (i = 0; i < D_80105218_shared_board[9].chainIndicies; i++) {
                 if (MBMasuLinkMasuIdGet(9, i) == dk_bridge()) {
                     MBMoveMasuSet(p, 9, i);
@@ -8025,11 +8038,11 @@ static void luigi_puffs(void) {
 
 // The steam (its ? spaces 0x3E and 0x3D, landed on), MP1's 800F87A4: once the camera has come to rest, the ? space
 // goes, the grate under it showing, and the steam puffs out of it (luigi_puffs). Ten frames on, the player cries out
-// (MP1's 0x45E, the same for everyone), the pad shakes and the player turns away from the screen over 8 frames and is
-// blown up: a hop of 45 a frame less 3 each frame (315 high at its top), over the 30 frames of a straight run from the
-// grate to the steam's path's first space (from 0x3E) or second (0x3D). The camera follows that straight run, not the
-// hop, as MP1's follows its hidden player there. Thirty frames after landing the ? space comes back, the player stands
-// on the path and every other ? space turns the doors over.
+// (in their own voice, mp1_cry: MP1 plays its 0x45E, Mario's, for everyone), the pad shakes and the player turns away
+// from the screen over 8 frames and is blown up: a hop of 45 a frame less 3 each frame (315 high at its top), over the
+// 30 frames of a straight run from the grate to the steam's path's first space (from 0x3E) or second (0x3D). The camera
+// follows that straight run, not the hop, as MP1's follows its hidden player there. Thirty frames after landing the ?
+// space comes back, the player stands on the path and every other ? space turns the doors over.
 #define LUIGI_STEAM_FRAMES 30
 static Vec luigi_steam_at;
 static void luigi_happening(void) {
@@ -8072,9 +8085,7 @@ static void luigi_happening(void) {
     luigi_puffs_left = LUIGI_PUFFS;
     omAddPrcObj(luigi_puffs, 0x4800, 0, 0);
     HuPrcSleep(10);
-    if (mp1_sound(0x45E) < 0) {
-        guest_voice(0x111, cur);
-    }
+    mp1_cry(cur);
     MBPlayerVibrate(-1, 1);
     yaw = MBVecAngleGet(&o->rot);
     turn = 180.0f - yaw;
@@ -12066,7 +12077,7 @@ static void mario_castle_setup(GuestBoard* g) {
 #define ES_KEEPER_MODEL 0x79
 #define ES_BOWSER_MODEL 0x3B
 #define ES_WARP_FRAMES 25 // MP1's
-#define ES_SHRINK_FRAMES 10
+#define ES_SPIN_FRAMES 10 // a whole turn
 #define ES_JUMP_SOUND 0xB2
 #define ES_LAND_SOUND 0xAC
 #define MP1_SCENE_HAPPENING_ES 0x5C
@@ -12291,24 +12302,37 @@ static void EsStar(void) {
     combined_board_trace(85, space, played, (ES_WON << 16) | (GwPlayer[cur].star - stars + 0x100));
 }
 
+// The players (a bit each), hidden where they stand, spin in all at once: a whole turn on the spot.
+static void es_spin_in(s32 players) {
+    s32 p, k;
+
+    mp1_sound(0x47);
+    for (k = 1; k <= ES_SPIN_FRAMES; k++) {
+        for (p = 0; p < 4; p++) {
+            if (!(players & (1 << p))) {
+                continue;
+            }
+            if (k == 1) {
+                wl_player_shown(p, 1);
+            }
+            MBVecRotateY(&GwPlayer[p].player_obj->rot, 360.0f / ES_SPIN_FRAMES);
+        }
+        HuPrcVSleep();
+    }
+    mp3_sound(ES_LAND_SOUND);
+}
+
 // The player gone from where they are and back at a path's first space, the walk on along it from there (MP1's
 // 800F7F7C: its smoke, a ghost moving there over 25 frames, as MP3's spinning out and in).
 static void es_send(s32 cur, s32 path) {
     Object* o = GwPlayer[cur].player_obj;
     Vec* to = wl_space(MBMasuLinkMasuIdGet(path, 0));
-    Vec scale;
     Vec from;
     s32 k;
 
-    HuVecCopy3F(&scale, &o->scale);
     mp1_sound_or(0x47, ES_JUMP_SOUND);
-    for (k = 1; k <= ES_SHRINK_FRAMES; k++) {
-        f32 s = 1.0f - (f32)k / ES_SHRINK_FRAMES;
-
-        MBVecRotateY(&o->rot, 36.0f);
-        o->scale.x = scale.x * s;
-        o->scale.y = scale.y * s;
-        o->scale.z = scale.z * s;
+    for (k = 1; k <= ES_SPIN_FRAMES; k++) {
+        MBVecRotateY(&o->rot, 360.0f / ES_SPIN_FRAMES);
         HuPrcVSleep();
     }
     wl_player_shown(cur, 0);
@@ -12323,19 +12347,7 @@ static void es_send(s32 cur, s32 path) {
     }
     MBMoveMasuSet(cur, path, 0);
     HuVecCopy3F(&o->coords, to);
-    mp1_sound(0x47);
-    wl_player_shown(cur, 1);
-    for (k = 1; k <= ES_SHRINK_FRAMES; k++) {
-        f32 s = (f32)k / ES_SHRINK_FRAMES;
-
-        MBVecRotateY(&o->rot, 36.0f);
-        o->scale.x = scale.x * s;
-        o->scale.y = scale.y * s;
-        o->scale.z = scale.z * s;
-        HuPrcVSleep();
-    }
-    HuVecCopy3F(&o->scale, &scale);
-    mp3_sound(ES_LAND_SOUND);
+    es_spin_in(1 << cur);
 }
 
 // A warp (passed; a path's end): the walk on along the path the layout gives it.
@@ -12415,6 +12427,7 @@ static void EsBowser(void) {
 
 // Everyone at the start's path's space 1, the camera on the current player there: MP1's 800F8514, as its happening's
 // scene ends. The screen is black: guest_scene_play (mp3-patches/chance_time.c) calls it before it opens the board.
+// They are hidden until it has opened, when es_happening spins them in.
 void es_happening_moved(void) {
     s32 cur = GwSystem.current_player_index;
     s32 p;
@@ -12425,12 +12438,13 @@ void es_happening_moved(void) {
     }
     for (p = 0; p < 4; p++) {
         MBPlayerPosFixSet(p, 0);
+        wl_player_shown(p, 0);
     }
     wl_camera_back();
 }
 
 // A ? space (landed on; MP1's 800F8514 and 800F8588): MP1's own scene (0x5C), everyone moved at its end
-// (es_happening_moved), and the board opens on them there.
+// (es_happening_moved), and the board opens there, where all four spin in as from a warp.
 static void es_happening(void) {
     s32 cur = GwSystem.current_player_index;
     s32 played;
@@ -12440,7 +12454,7 @@ static void es_happening(void) {
     }
     played = combined_mp1_play(MP1_SCENE_HAPPENING_ES, cur);
     combined_board_trace(88, MBMasuCurGet(), cur, played);
-    mp1_sound_or(0x47, ES_LAND_SOUND);
+    es_spin_in(0xF);
 }
 
 static void es_setup(GuestBoard* g) {
