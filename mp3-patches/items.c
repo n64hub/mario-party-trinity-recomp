@@ -34,7 +34,7 @@ u32 combined_item_mask(void);
 
 // src/combined.cpp's: the coins an MP1 Item minigame left player to be paid, 0 for none.
 s32 combined_item_coins(s32 player);
-__asm__(".globl combined_item_coins\n combined_item_coins = 0x8F000FA0\n");
+__asm__(".globl combined_item_coins\n combined_item_coins = 0x8F000FA4\n");
 
 #define BOMB_ID 20
 #define ITEM_GAME 0x11 // mbGameMode after an Item space's minigame: the board, made again, gives its prize

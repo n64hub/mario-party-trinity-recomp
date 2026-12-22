@@ -1877,6 +1877,14 @@ extern "C" void combined_board_trace(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
+// combined_board_fast(): 1 when the Board Movement option is Fast (the engine's board_options.cpp), which hooks MBMain
+// to walk at the pause menu's Fast whatever it says (mp3-patches/board_scale.c's MP1 walk follows it).
+extern "C" int mp_board_movement_fast(void);
+extern "C" void combined_board_fast(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->r2 = mp_board_movement_fast() ? 1 : 0;
+}
+
 // combined_slot_wrong(process, had, slot): one line on stderr, always, that a process's slot number (Process's dtor_idx)
 // was wrong as it ended or set its destructor (mp3-patches/object_slots.c): the number it had and the slot that does
 // hold it, -1 for none.

@@ -78,6 +78,7 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 | 0x8F000F48 | `combined_board_trace(what, a, b, c)`: a line on stderr under `COMBINED_BOARD_TRACE=1`. |
 | 0x8F000F94 | `combined_slot_wrong(process, had, slot)`: a line on stderr, always, that a process's slot number was wrong (`mp3-patches/object_slots.c`). |
 | 0x8F000F98 | `combined_board_costume(guest, chr)`: on an MP2 board with costumes, the MP2 costume model a player of MP2's six wears there (Board costumes, below), as a guest file, high or low by Character Models; 0 on any other board, and for Waluigi and Daisy. |
+| 0x8F000FA0 | `combined_board_fast()`: 1 when the Board Movement option is Fast, which walks MBMain at the pause menu's Fast whatever it says (an MP1 board's walk, What the patch does with it below). |
 | 0x8F000F4C | `combined_board_slot(game, slot, text)`: board select's board of a guest game in a slot, its text and its guest number. |
 | 0x8F000F50 | `combined_board_pick(guest)`: board select's pick. |
 | 0x8F000F88 | `combined_board_picture(game, slot, dst)`: that board's picture, as an MP3 sprite file. |
@@ -91,7 +92,7 @@ Bowser space played in MP2 (`src/combined.cpp`, beside Chance Time's 0x8F000F0C)
 `combined_menu_colour(game, form)` and 0x8F000F6C `combined_logo_tab(kind, dst, look, detail)`, the menus' look
 (`src/logos.cpp`, `docs/menus.md`); 0x8F000F90 is `combined_guest_ending(changes, bonus, turns)`, the party's end
 played in the guest game (The party's end, below); 0x8F000F9C is `combined_mp2_last5(changes, turns)`, an MP2
-board's Last 5 Turns played in MP2 (Last 5 Turns, below). 0x8F000FA0 is `combined_item_coins(player)`, the coins an MP1 Item
+board's Last 5 Turns played in MP2 (Last 5 Turns, below). 0x8F000FA4 is `combined_item_coins(player)`, the coins an MP1 Item
 minigame left the player, which the board, back, pays where it gives an Item minigame's item (`mp3-patches/items.c`). 0x8F000F80, 0x8F000F84
 and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 
@@ -194,7 +195,10 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   its 20 frames, scaled by the option as MP3's 15, where MP3's, a tenth of its height there, slid the player through
   a pipe's side (#228). A jump past players in the way is MP3's, ten times as high, but MP1 never jumps past players,
   and one longer than MP1's walk there would take is walked in MP1's time, on the ground: with players on the space
-  before DK's plank, the next to go flew across it in a jump of 15 frames (#226).
+  before DK's plank, the next to go flew across it in a jump of 15 frames (#226). The option is the speed MBMain walks
+  at: the pause menu's, but Fast under the Board Movement option's Fast (`combined_board_fast`), which walks MBMain in
+  5 frames whatever the pause menu says; read from the pause menu alone, at its Normal those 5 matched no MP1 step and
+  every step took MP3's 5 frames, DK's plank as fast as any other (#226).
 - **The party's opening.** MP3's (overlay `opboard`: the Millennium Star's welcome and the dice for the turn order,
   over the host's background and badge, which it loads by the board's number) gives way to the guest game's own,
   played in that game while MP3's screen stays black, as its scenes are (A board's own scenes, below): MP1's overlay

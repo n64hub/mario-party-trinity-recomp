@@ -11597,7 +11597,10 @@ static void horror_land_setup(GuestBoard* g) {
         MBModelDispOff(hl_mri);
     }
     if ((hl_big_boo = guest_model(MP2_BOO_MODEL)) != NULL) {
+        // His materials take an alpha, as the Boo's do, at 255: he is shown and hidden, never faded, and a material
+        // given an alpha and none set draws nothing, so he was missing from his statue.
         func_8001FA68_main(hl_big_boo->omObj1->model[0]);
+        func_8001F9E4_main(hl_big_boo->omObj1->model[0], 255);
         hl_big_boo->scale.x *= 2.0f;
         hl_big_boo->scale.y *= 2.0f;
         hl_big_boo->scale.z *= 2.0f;
