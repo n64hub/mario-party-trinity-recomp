@@ -252,6 +252,15 @@ RECOMP_PATCH void MBPlayerPosFixSet(s32 playerNo, s32 arg1) {
 void MBMasuPosGet(s16 playerNo, s16 spaceIdx, Vec* out);
 void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
 
+// The walk speed MBMain walks at (0 Fast, 1 Normal, 2 Slow): the pause menu's walk speed, but Fast under the Board
+// Movement option's Fast (combined_board_fast, src/boards.cpp), which hooks MBMain to walk Fast whatever the pause menu
+// says and leaves GwSystem.walk_speed as it was.
+s32 combined_board_fast(void);
+__asm__(".globl combined_board_fast\n combined_board_fast = 0x8F000FA0\n");
+static s32 combined_walk_speed(void) {
+    return combined_board_fast() ? 0 : GwSystem.walk_speed;
+}
+
 // MP1's walk: 19 a frame (its board walk at 0x8005CBA0 calls func_8004D6FC(player, 19.0f), which moves that much a frame
 // until it is there).
 #define MP1_WALK_SPEED 19.0f
@@ -273,7 +282,9 @@ void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
 // (func_800EE688_shared_board's). MP1 never jumps past players, though, and such a step longer than MP3's jump takes
 // is walked in MP1's time instead, on the ground (#226: players on the space before DK's plank, the next to go flew
 // across it in a jump). Each step is traced (109 a jump, 101 a walk: from, to, MP3's frames * 1000 + the frames
-// taken).
+// taken). The option is the walk speed MBMain walks at, Board Movement's Fast as well as the pause menu's: under Board
+// Movement's Fast, MBMain walks in 5 frames whatever the pause menu says, and taken from the pause menu alone, MP3's 5
+// matched no MP1 step, so every step on an MP1 board took MP3's 5 frames, DK's plank as fast as any other (#226).
 #define MP1_JUMP_HEIGHT 180.0f
 #define MP1_JUMP_FRAMES 20
 
@@ -281,7 +292,8 @@ RECOMP_PATCH void MBPlayerPosMoveSet(s16 playerNo, s32 frames) {
     Vec from;
     Vec to;
     Process* move;
-    s32 walk = GwSystem.walk_speed * 5 + 5;
+    s32 speed = combined_walk_speed();
+    s32 walk = speed * 5 + 5;
     s32 n;
     s32 what = 0;
     GW_PLAYER* player = MBPlayerGet(playerNo);
@@ -294,7 +306,7 @@ RECOMP_PATCH void MBPlayerPosMoveSet(s16 playerNo, s32 frames) {
     n = (s32)(HuVecDistance(&from, &to) / MP1_WALK_SPEED * walk / 10.0f + 0.5f); // MP1's walk
     n = n < 1 ? 1 : n;
     if (k > 1.0f && o->velocity.z < 0.0f && o->velocity.x == 0.0f &&
-        frames == (GwSystem.walk_speed == 0 ? 7 : GwSystem.walk_speed == 1 ? 15 : 30)) {
+        frames == (speed == 0 ? 7 : speed == 1 ? 15 : 30)) {
         what = 109;
         if (MBMasuGet(MBMasuLinkMasuIdGet(player->nlink, player->nidx))->unk_02 & 0x8000) {
             n = (frames * MP1_JUMP_FRAMES + 7) / 15;
