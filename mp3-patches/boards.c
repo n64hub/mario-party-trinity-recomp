@@ -12291,6 +12291,40 @@ static void EsStar(void) {
     combined_board_trace(85, space, played, (ES_WON << 16) | (GwPlayer[cur].star - stars + 0x100));
 }
 
+// The players (a bit each), hidden where they stand, spin in all at once: a whole turn as they grow to their size.
+static void es_spin_in(s32 players) {
+    Vec scale[4];
+    s32 p, k;
+
+    for (p = 0; p < 4; p++) {
+        HuVecCopy3F(&scale[p], &GwPlayer[p].player_obj->scale);
+    }
+    mp1_sound(0x47);
+    for (k = 1; k <= ES_SHRINK_FRAMES; k++) {
+        f32 s = (f32)k / ES_SHRINK_FRAMES;
+
+        for (p = 0; p < 4; p++) {
+            Object* o = GwPlayer[p].player_obj;
+
+            if (!(players & (1 << p))) {
+                continue;
+            }
+            if (k == 1) {
+                wl_player_shown(p, 1);
+            }
+            MBVecRotateY(&o->rot, 36.0f);
+            o->scale.x = scale[p].x * s;
+            o->scale.y = scale[p].y * s;
+            o->scale.z = scale[p].z * s;
+        }
+        HuPrcVSleep();
+    }
+    for (p = 0; p < 4; p++) {
+        HuVecCopy3F(&GwPlayer[p].player_obj->scale, &scale[p]);
+    }
+    mp3_sound(ES_LAND_SOUND);
+}
+
 // The player gone from where they are and back at a path's first space, the walk on along it from there (MP1's
 // 800F7F7C: its smoke, a ghost moving there over 25 frames, as MP3's spinning out and in).
 static void es_send(s32 cur, s32 path) {
@@ -12323,19 +12357,8 @@ static void es_send(s32 cur, s32 path) {
     }
     MBMoveMasuSet(cur, path, 0);
     HuVecCopy3F(&o->coords, to);
-    mp1_sound(0x47);
-    wl_player_shown(cur, 1);
-    for (k = 1; k <= ES_SHRINK_FRAMES; k++) {
-        f32 s = (f32)k / ES_SHRINK_FRAMES;
-
-        MBVecRotateY(&o->rot, 36.0f);
-        o->scale.x = scale.x * s;
-        o->scale.y = scale.y * s;
-        o->scale.z = scale.z * s;
-        HuPrcVSleep();
-    }
     HuVecCopy3F(&o->scale, &scale);
-    mp3_sound(ES_LAND_SOUND);
+    es_spin_in(1 << cur);
 }
 
 // A warp (passed; a path's end): the walk on along the path the layout gives it.
@@ -12415,6 +12438,7 @@ static void EsBowser(void) {
 
 // Everyone at the start's path's space 1, the camera on the current player there: MP1's 800F8514, as its happening's
 // scene ends. The screen is black: guest_scene_play (mp3-patches/chance_time.c) calls it before it opens the board.
+// They are hidden until it has opened, when es_happening spins them in.
 void es_happening_moved(void) {
     s32 cur = GwSystem.current_player_index;
     s32 p;
@@ -12425,12 +12449,13 @@ void es_happening_moved(void) {
     }
     for (p = 0; p < 4; p++) {
         MBPlayerPosFixSet(p, 0);
+        wl_player_shown(p, 0);
     }
     wl_camera_back();
 }
 
 // A ? space (landed on; MP1's 800F8514 and 800F8588): MP1's own scene (0x5C), everyone moved at its end
-// (es_happening_moved), and the board opens on them there.
+// (es_happening_moved), and the board opens there, where all four spin in as from a warp.
 static void es_happening(void) {
     s32 cur = GwSystem.current_player_index;
     s32 played;
@@ -12440,7 +12465,7 @@ static void es_happening(void) {
     }
     played = combined_mp1_play(MP1_SCENE_HAPPENING_ES, cur);
     combined_board_trace(88, MBMasuCurGet(), cur, played);
-    mp1_sound_or(0x47, ES_LAND_SOUND);
+    es_spin_in(0xF);
 }
 
 static void es_setup(GuestBoard* g) {

@@ -1,1 +1,2 @@
 - **Wario's Battle Canyon's cannon smoke fades out cleanly**: as a shot's puff of smoke faded, its last frame flashed back nearly solid, leaving a round white puff by the muzzle for a moment. The smoke now fades away to nothing, as in Mario Party.
+- **Everyone spins in at the start on Eternal Star**: when Bowser sends all four players back to the start from a green ? space, they now spin in there together, as a player coming out of a warp does. Before, they were just standing there when the board came back.
