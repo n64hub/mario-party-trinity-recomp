@@ -1,0 +1,1 @@
+- **Wario's Battle Canyon's cannon smoke fades out cleanly**: as a shot's puff of smoke faded, its last frame flashed back nearly solid, leaving a round white puff by the muzzle for a moment. The smoke now fades away to nothing, as in Mario Party.
