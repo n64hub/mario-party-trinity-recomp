@@ -1,0 +1,1 @@
+- **Big Boo is at his statue on Horror Land at night** ([#269](https://github.com/n64hub/mario-party-trinity-recomp/issues/269), thanks to clintosfan for the report): passing his statue at night, Mario Party 2's Big Boo now appears over it for his offer and his steal, where the statue stood empty while he spoke.
