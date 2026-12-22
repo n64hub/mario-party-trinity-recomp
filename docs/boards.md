@@ -495,12 +495,14 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   play in MP1, with its sounds.
 - **Players' voices.** Where MP2's event has a player cry out, MP2 plays a line in that player's voice (its
   `0x800797DC`: the line's Mario sound plus the character), which MP3 has in every character's voice too, Daisy's and
-  Waluigi's included. `guest_voice(line, player)` plays MP3's nearest line (`CharFXPlay`, from `src/combined.cpp`'s
-  `guest_voices` pairs: 0x111 as 0x286, 0x103 as 0x2BD) in the player's own voice, so no MP2 sound is merged for them.
-  MP2's 0xFC, its "Oh no!", has no line in MP3: the minigames play MP3's 0x26B for it, which is "I lost!", so a board
-  plays MP3's short cry, 0x286, as for 0x111. Yoshi's and DK's 0x26B are their MP2 0xFC, the same samples, so theirs
-  stays 0x26B. MP2's 0x42 is no voice but the character's jump, which MP2 plays as a player leaves the
-  ground; it is paired with MP3's own, 0x3A, which MP3's board walk plays with its jump. Western Land's train's hit
+  Waluigi's included. `guest_voice(line, player)` plays MP2's own sound for MP2's six characters, the line plus the
+  character, merged with the boards' effects (`guest_sounds`: 0xFC to 0x101, its "Oh no!", 0x111 to 0x116, a hurt
+  cry, 0x103 to 0x108, a cheer, and 0x42 to 0x47, the jump), as MP2 and its minigames do. Waluigi and Daisy, who have
+  no MP2 voice, play MP3's nearest line in their own (`CharFXPlay`'s number, the line plus the character plus 1):
+  0x111 as 0x286 and 0x103 as 0x2BD, as `src/combined.cpp`'s `guest_voices` pairs, and 0xFC as the short cry 0x286,
+  since MP3 has no "Oh no!" (its 0x26B, which the minigames' stand-ins play for it, is "I lost!"). MP2's 0x42 is no
+  voice but the character's jump, which MP2 plays as a player leaves the ground; theirs is MP3's 0x3A, which MP3's
+  board walk plays with its jump. Without MP2's sounds every player gets MP3's. Western Land's train's hit
   players cry 0x111 as it reaches them, and 0xFC as they land on the start; a station's rider jumps (0x42) onto the
   car and off it; at the Hootenanny everyone cheers (0x103, MP3's joy motion), then the one who paid cries 0xFC with
   its sad one, as in MP2. Pirate Land's ride jumps (0x42) onto Sushi and off; a cannon's hit players cry 0x111 and land
@@ -509,8 +511,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   cursed player cries 0xFC as the curse lands (MP2's shrine has no voice of its own, and its cursed player's turn says
   only its line); Bowser Land's parade runners 0x111 as they start and 0xFC as they stop. MP2's other calls in these overlays are its Bowser Bomb's
   (`mp3-patches/bowser_bomb.c` plays MP3's own voice there) and routines nothing calls (Western Land's 0x80113C18,
-  Pirate Land's 0x80112360, Horror Land's 0x801158C0). Trace 77: MP2's line, the player, and what `CharFXPlay`
-  returned.
+  Pirate Land's 0x80112360, Horror Land's 0x801158C0). Trace 77: MP2's line, the player, and the effect
+  played: MP2's sound's number in MP3's bank (past MP3's own effects, `combined_board_sound`'s) or MP3's line's.
 - **Board costumes.** On Western, Pirate, Space, Mystery and Horror Land, MP2 dresses its six characters for the
   board (Bowser Land has none): a cowboy's, a pirate's, a space suit, an explorer's, a wizard's. The party's
   opening plays in MP2 and shows them, but the players' pieces are MP3's own (`MBPlayerModelCreate`, the shared

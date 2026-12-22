@@ -893,6 +893,10 @@ namespace {
         0x3D1, 0x3D2, 0xEA, 0x3D3, 0x3E1, 0x3DD, 0x379, 0x3E2,
         0x399, // Western Land: the engine's puff of smoke
         0x40F, 0x409, // Bowser Land: the parade's fanfare and its title's fireworks
+        // The players' voices on every MP2 board, each line in MP2's six characters' voices (boards.c's guest_voice):
+        // "Oh no!", the hurt cry, the cheer, and the jump
+        0x0FC, 0x0FD, 0x0FE, 0x0FF, 0x100, 0x101, 0x111, 0x112, 0x113, 0x114, 0x115, 0x116,
+        0x103, 0x104, 0x105, 0x106, 0x107, 0x108, 0x042, 0x043, 0x044, 0x045, 0x046, 0x047,
     };
     constexpr int guest_sound_count = sizeof(guest_sounds) / sizeof(guest_sounds[0]);
     int sfx_base = -1; // MP3's effect of guest_sounds[0], -1 without
