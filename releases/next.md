@@ -1,0 +1,1 @@
+- **Daisy's and Waluigi's dolls in Mario Party 2's Crane Game** ([#273](https://github.com/n64hub/mario-party-trinity-recomp/issues/273), thanks to clintosfan for the report): the machine in Mario Party 2's Crane Game now holds Daisy's and Waluigi's own dolls, as Mario Party's Crane Game does, in place of the doll of the character standing in for them.
