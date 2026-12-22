@@ -58,7 +58,8 @@ __asm__(".globl combined_board_costume\n combined_board_costume = 0x8F000F98\n")
 // A player's motion, whoever's turn it is (p, or -1 for the current player): MP3's MBPlayerMotionSet plays it on the
 // current player alone (and on the Koopa Kid's suit they may wear) and does nothing to anyone else, so a player Pirate
 // Land's cannon or Western Land's train hit on another's turn stood upright and stiff through the whole flight and
-// at the start, and the others stood frozen through the Hootenanny. MP2 sets their motion on their model (its cannon's
+// at the start, the others stood frozen through the Hootenanny, and those on Horror Land's Mr. I's way slid ahead
+// of him upright. MP2 sets their motion on their model (its cannon's
 // 80044494(player's model, 4, 2), the train's 80106F94, the Hootenanny's 8011027C and 80110358), as MP3's own
 // boards do for a player not on their turn (w06's MBMotionSet(player's model, 4, 2)).
 static void guest_player_motion(s32 p, s16 motion, u16 flags) {
@@ -420,6 +421,22 @@ RECOMP_PATCH u16 func_8000B108_main(s32 arg0, s32 arg1) {
 // is multiplied by it (mp3-patches/board_scale.c).
 f32 combined_board_scale(void) {
     return guest_board() != NULL ? MBBackMdlScaleGet() / MP3_BACK_SCALE : 1.0f;
+}
+
+// Where a 3D point is on the screen, for a sprite put on it (a coin count or a sign over a player): MBCamera3Dto2D, with
+// the camera's zoom (MBCameraZoomGet) on a guest board. MP3 draws the board's 3D on a viewport the zoom scales from the
+// screen's corner (func_800E9358_shared_board's CameraViewportSet, its place and size both times the zoom), which
+// MBCamera3Dto2D leaves out but for a shift: the point stands where that gives, moved away from the screen's middle
+// by the zoom, exactly. At zoom 1 that is nothing (MP3's own boards are left as MP3 has them, and a guest board's turn
+// at 1 is unchanged: Bowser Land's parade). A guest board's events zoom in (1.6 at a space's event, 1.3 after it),
+// where the sprite stood at 1/zoom of the point's distance from the middle, short of it toward the middle: Pirate
+// Land's cannon bursts, off the players they hit; Mr. I's fee, on the player's head instead of over it.
+void combined_board_3d_to_2d(Vec* pos, f32 pos2d[2]) {
+    MBCamera3Dto2D(pos, pos2d);
+    if (guest_board() != NULL) {
+        pos2d[0] = 160.0f + (pos2d[0] - 160.0f) * MBCameraZoomGet();
+        pos2d[1] = 120.0f + (pos2d[1] - 120.0f) * MBCameraZoomGet();
+    }
 }
 
 extern Vec D_80102D60_shared_board; // the guide camera's eye, where it looks, its up, its viewport
@@ -4203,7 +4220,7 @@ static void guest_sign_shown(s32 p, s32 sign) {
     pos.x = GwPlayer[p].player_obj->coords.x;
     pos.y = GwPlayer[p].player_obj->coords.y + D_80105708_shared_board;
     pos.z = GwPlayer[p].player_obj->coords.z;
-    MBCamera3Dto2D(&pos, pos2d);
+    combined_board_3d_to_2d(&pos, pos2d);
     func_80054904_main(wl_sign, 0, pos2d[0], pos2d[1]);
 }
 
@@ -8866,12 +8883,7 @@ static void pl_burst_make(GuestSprite* it, s32 p) {
     }
     HuSprPriSet(it->group, 0, 0x4000);
     HuSprAttrSet(it->group, 0, 0x1000);
-    MBCamera3Dto2D(&o->coords, pos2d);
-    // MP3 draws the board's 3D on a viewport its camera's zoom (MBCameraZoomGet, 1.3 at this view) scales about the
-    // screen's middle, which MBCamera3Dto2D leaves out: the burst stood at 1/1.3 of the player's distance from the
-    // middle, short of them toward it (a quarter of the way on both axes).
-    pos2d[0] = 160.0f + (pos2d[0] - 160.0f) * MBCameraZoomGet();
-    pos2d[1] = 120.0f + (pos2d[1] - 120.0f) * MBCameraZoomGet();
+    combined_board_3d_to_2d(&o->coords, pos2d);
     func_80054904_main(it->group, 0, pos2d[0], pos2d[1]);
 }
 
@@ -11253,7 +11265,7 @@ static void hl_mri_roll(s32 n, s16 space) {
                 step[i] = -step[i]; // the next point: the one after their space
                 guest_voice(0x111, rider[i]);
                 MBPlayerVibrate(rider[i], 2);
-                MBPlayerMotionSet(rider[i], 1, 2);
+                guest_player_motion(rider[i], 1, 2);
             }
             while (step[i] <= count && left > 0.0f) {
                 Vec to;
@@ -11277,7 +11289,7 @@ static void hl_mri_roll(s32 n, s16 space) {
                 s32 link;
                 s32 idx;
 
-                MBPlayerMotionSet(rider[i], -1, 2);
+                guest_player_motion(rider[i], -1, 2);
                 if (space_place(hl_mri_land[n], &link, &idx)) {
                     MBMoveMasuSet(rider[i], link, idx);
                 }

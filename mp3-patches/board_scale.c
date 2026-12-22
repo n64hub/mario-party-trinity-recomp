@@ -18,6 +18,7 @@
 #include "overlays/ovl_80_shared_board/FA250.h"
 
 f32 combined_board_scale(void);
+void combined_board_3d_to_2d(Vec* pos, f32 pos2d[2]); // MBCamera3Dto2D with a guest board's zoom (boards.c)
 
 extern u8 D_80105700_shared_board;
 extern f32 D_80105708_shared_board; // the dice block's height above its player
@@ -375,7 +376,7 @@ static void coin_change_at(s32 player, f32 pos2d[2]) {
     pos.x = GwPlayer[player].player_obj->coords.x;
     pos.y = GwPlayer[player].player_obj->coords.y + 30.0f * combined_board_scale();
     pos.z = GwPlayer[player].player_obj->coords.z;
-    MBCamera3Dto2D(&pos, pos2d);
+    combined_board_3d_to_2d(&pos, pos2d);
 }
 
 RECOMP_PATCH void MBCoinChangeCreate(s32 player, s32 coins) {
@@ -986,7 +987,7 @@ RECOMP_PATCH void func_800F76A4_shared_board(s32 arg0) {
         func_8001C448_main(D_80105628_shared_board->omObj1->model[0]);
         HuVecCopy3F(&D_80105628_shared_board->coords, &player->player_obj->coords);
         D_80105628_shared_board->coords.y += 25.0f * combined_board_scale();
-        MBCamera3Dto2D(&D_80105628_shared_board->coords, sp20);
+        combined_board_3d_to_2d(&D_80105628_shared_board->coords, sp20);
         HuAudFXPlay(0x143);
         D_80105650_shared_board = 0;
 
