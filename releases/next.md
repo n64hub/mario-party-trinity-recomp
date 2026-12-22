@@ -1,0 +1,2 @@
+- **Mario Party 1 and 2 boards:** a coin count, the sign over a player and an item coming out of its bag now appear on the player, not short of them toward the middle of the screen. Pirate Land's cannon bursts were the first fixed this way ([#210](https://github.com/n64hub/mario-party-trinity-recomp/issues/210)); now every such picture is placed with the board camera's zoom.
+- **Horror Land:** every player on Mr. I's way is set running ahead of him, not only the one whose turn it is ([#210](https://github.com/n64hub/mario-party-trinity-recomp/issues/210)).
