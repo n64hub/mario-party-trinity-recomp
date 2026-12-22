@@ -873,7 +873,7 @@ namespace {
     // mp1_sfx_base + i (combined_board_sound).
     constexpr uint32_t MP3_SBF0 = 0x01A56870, MP2_SBF0 = 0x0190A090;
     // What the sections may grow by: 64 KB, about a sixth of the moved heap's ~400 KB free, so the instrument banks'
-    // merges keep their room, and three times what both lists take now (0x4F43), room for more boards' effects.
+    // merges keep their room, and over twice what both lists take now (0x6C73), room for more boards' effects.
     constexpr uint32_t SFX_ROOM = 0x10000;
     constexpr uint16_t guest_sounds[] = {
         0x0C, 0x0D, // Western Land: the direction block's forward and back
