@@ -91,7 +91,8 @@ Bowser space played in MP2 (`src/combined.cpp`, beside Chance Time's 0x8F000F0C)
 `combined_menu_colour(game, form)` and 0x8F000F6C `combined_logo_tab(kind, dst, look, detail)`, the menus' look
 (`src/logos.cpp`, `docs/menus.md`); 0x8F000F90 is `combined_guest_ending(changes, bonus, turns)`, the party's end
 played in the guest game (The party's end, below); 0x8F000F9C is `combined_mp2_last5(changes, turns)`, an MP2
-board's Last 5 Turns played in MP2 (Last 5 Turns, below). 0x8F000F80, 0x8F000F84
+board's Last 5 Turns played in MP2 (Last 5 Turns, below). 0x8F000FA0 is `combined_item_coins(player)`, the coins an MP1 Item
+minigame left the player, which the board, back, pays where it gives an Item minigame's item (`mp3-patches/items.c`). 0x8F000F80, 0x8F000F84
 and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 
 ## What the patch does with it

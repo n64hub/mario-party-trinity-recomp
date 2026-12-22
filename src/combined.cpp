@@ -34,9 +34,9 @@
 // its explanation screen then the minigame, as its board goes there. Its outcome is each one's coins_mg (the winner's 10
 // in it, as its results 0x7C would add it), which goes into MP3's gameCoin, bonusCoin 0, and MP3 goes to its results.
 // Its 1-player ones are MP3's Item minigames: the player alone in group 0 and MP1's current player. They pay MP1's coins
-// and no item: the coins go straight onto the player's (as MBPlayerCoinAdd adds them, and counted for the Minigame
-// Star, as MP3's results count a minigame's coins), bonusCoin -1, and MP3's board goes on as after its own Item
-// minigame lost. A loss MP1 takes (some cost 5 coins) is taken off both the same way.
+// and no item: bonusCoin -1, and MP3's board, back, pays the coins where it would give its own Item minigame's item,
+// as a space's are paid (combined_item_coins, mp3-patches/items.c), counted for the Minigame Star here, as MP3's
+// results count a minigame's coins. A loss MP1 takes (some cost 5 coins) is taken off both the same way.
 // MP2's Chance Time scene (0x34) goes the same way (combined_chance_time): an MP2 board's ! space's, and Bowser's, with
 // Bowser hosting. MP3's players, coins and Stars in, the coins and Stars it moved out. So does MP2's Bowser space (0x53,
 // combined_bowser_space), an MP2 board's: his roulette's outcome comes back with them, and where it lands on his Chance
@@ -5718,6 +5718,10 @@ namespace {
     // that game's ID.
     int landed_game = 0;
     int landed = 0;
+    // An MP1 Item minigame's coins, until MP3's board, back, pays them (combined_item_coins): whose, and how many (a
+    // loss below 0); -1 none.
+    int item_coins_player = -1;
+    int item_coins = 0;
 
     // A guest game's: not booted, booting, parked between minigames, or playing one.
     enum class Guest { Off, Booting, Parked, Playing };
@@ -6679,6 +6683,20 @@ extern "C" void combined_roulette_test(uint8_t* rdram, recomp_context* ctx) {
     }();
     const int32_t i = (int32_t)ctx->r4;
     ctx->r2 = i >= 0 && i < (int32_t)entries.size() ? entries[i] : 0;
+}
+
+// combined_item_coins(player): the coins an MP1 Item minigame left player to be paid (a loss below 0), and none from
+// then on; 0 when it left none (mp3-patches/items.c pays them, the board back where it gives an Item minigame's item).
+extern "C" void combined_item_coins(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    const int player = (int32_t)ctx->r4;
+    ctx->r2 = 0;
+    if (player == item_coins_player) {
+        ctx->r2 = (gpr)(int32_t)item_coins;
+        item_coins_player = -1;
+        fprintf(stderr, "[combined] %.3f s: the board pays player %d the Item minigame's %d coins\n", seconds(),
+            player + 1, item_coins);
+    }
 }
 
 // combined_roulette_landed(game, id): the minigame it landed on, its game (2 MP2, 1 MP1) and ID, or 0 for MP3's.
@@ -7935,21 +7953,20 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     mark = std::chrono::steady_clock::now();
     switch_slot(rdram, to_mp1 ? mp1::SLOT : 1, "MP3's minigame");
     mp3_wipe_after_guest(rdram);
+    item_coins_player = -1;
     if (kind == Kind::Item && to_mp1) {
         // MP1's 1-player minigame pays its coins and no item (minigame.item stays -1): what MP1 gave or took, a loss
-        // too (some cost 5 coins). MP3's board, after an Item minigame, only gives the item, so the coins go on here,
-        // as MBPlayerCoinAdd adds them (0 to 999, the Coin Star's most held raised), and onto the Minigame Star's
-        // count, as MP3's results add a minigame's (a loss taken off).
+        // too (some cost 5 coins). MP3's board, after an Item minigame, only gives the item, so the coins wait for
+        // the board, back, to pay them where it would give the item, as a space's coins are paid: the number over the
+        // player and the coins counted onto the player's (mp3-patches/items.c, combined_item_coins). They go onto
+        // the Minigame Star's count here, as MP3's results add a minigame's (a loss taken off).
         const gpr player = mp3::PLAYERS + minigame.player * mp3::PLAYER_SIZE;
         const int won = minigame.players[minigame.player].won;
-        const int coins = std::clamp((int16_t)MEM_H(mp3::COIN, player) + won, 0, 999);
-        MEM_H(mp3::COIN, player) = (int16_t)coins;
-        if ((int16_t)MEM_H(mp3::COIN_PRIZE, player) <= coins) {
-            MEM_H(mp3::COIN_PRIZE, player) = (int16_t)coins;
-        }
+        item_coins_player = minigame.player;
+        item_coins = won;
         MEM_H(mp3::GAME_PRIZE, player) = (int16_t)((int16_t)MEM_H(mp3::GAME_PRIZE, player) + won);
-        fprintf(stderr, "[combined] %.3f s: MP1's Item minigame 0x%02X: player %d got %d coins, now %d\n", seconds(),
-            minigame.id, minigame.player + 1, won, coins);
+        fprintf(stderr, "[combined] %.3f s: MP1's Item minigame 0x%02X: player %d won %d coins, paid on the board\n",
+            seconds(), minigame.id, minigame.player + 1, won);
     }
 
     // Back with its outcome, as MP3's own minigame of the kind leaves it, and on to what follows that one.
