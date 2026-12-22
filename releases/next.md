@@ -1,1 +1,3 @@
+- **DK's Jungle Adventure's boulder chase plays as it should**: the boulder drops as the scene opens, with no wait on the cliff first, everyone it chases runs from it instead of sliding along standing, and each cries out in their own Mario Party voice.
+- **Yoshi's cries sound right**: on Mario Party 2's boards, and DK's Jungle Adventure's, his hurt cry and his "Oh no!" came out warped, jumping between notes. They now have their own wobble back.
 - **Everyone spins in at the start on Eternal Star**: when Bowser sends all four players back to the start from a green ? space, they now spin in there together, as a player coming out of a warp does. Before, they were just standing there when the board came back.
