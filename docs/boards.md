@@ -436,12 +436,18 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   marks no song at once, and MP3's came back there, under the turn, 2 s before the scene's end. Then
   the board's song starts over as the board comes back from it (`combined_mp1_scene`'s 0x4000, `guest_scene_play`'s
   stop, `func_8004A950_main`, and `HuAudSeqPlay`, which does nothing for the song playing already; trace 99 with 3), as MP1's board starts its song over after Bowser's; after a scene with none of its
-  own (Boo's, Koopa's) it goes on from where it was, as in MP1. `mp1_goto_hook` stops MP1's music as the scene ends
-  (`func_80060198`), and as one starts if MP1 still marks a song from its last trip (an MP1 minigame ends without
-  clearing it, which held MP3's song silent for the whole of the next scene, the castle's turn or a Boo's, and then
-  started it over), so only a scene's own song holds MP3's. MP1's sounds still stop as MP1 parks at a scene's end, but
-  nothing there is cut short: the castle's drumroll (sound 0xE4) has died away by then, its last hit some 40 dB down, as
+  own (Boo's, Koopa's) it goes on from where it was, as in MP1. `mp1_goto_hook` stops MP1's music as MP1 parks
+  (`mp1_silence`; Guests' sounds as they park, below), and as a scene starts if MP1 still marks a song (one left marked
+  by a minigame held MP3's song silent for the whole of the next scene, the castle's turn or a Boo's, and then started
+  it over), so only a scene's own song holds MP3's. MP1's sounds stop as MP1 parks at a scene's end too, but nothing
+  there is cut short: the castle's drumroll (sound 0xE4) has died away by then, its last hit some 40 dB down, as
   in MP1; what sounded cut was the board's song, back under the roll, stopping with it. The board's opening (`BOARD_INTRO`, 0x62) is left as it was: MP1 plays it before its board starts its song.
+- **Guests' sounds as they park.** MP1's and MP2's main loops stop the song and every sound effect as they change
+  overlays (MP1 at 0x8005E730: `func_80060198`, `func_8006073C`; MP2 at 0x800779C8: `func_80079464`, `func_80011128` for
+  song players 0 and 1, `func_80079868`). A guest parks in the change's `omOvlGotoEx`, before its loop gets there, and
+  its sound with it, so a sound still playing at the end of a scene or a minigame was held, and heard for a moment as
+  the guest's next minigame or scene began. `mp1_silence` and `mp2_silence` (`src/combined.cpp`) make those calls as
+  the guest parks.
 - **When the banks are merged.** MP3's sound driver reads its music bank's header and table, its bank file and its
   effects' sections once, as it starts at boot (`func_800007FC_main`), and plays no song past the count it read then
   (`HuAudSeqPlay` returns -1). So the guest ROMs are mapped and merged (`combined_boards_map_roms`) from the patch of
