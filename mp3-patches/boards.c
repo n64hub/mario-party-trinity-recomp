@@ -427,9 +427,10 @@ f32 combined_board_scale(void) {
 // the camera's zoom (MBCameraZoomGet) on a guest board. MP3 draws the board's 3D on a viewport the zoom scales from the
 // screen's corner (func_800E9358_shared_board's CameraViewportSet, its place and size both times the zoom), which
 // MBCamera3Dto2D leaves out but for a shift: the point stands where that gives, moved away from the screen's middle
-// by the zoom, exactly. MP3's own boards play at zoom 1, where that is nothing, and are left as MP3 has them; a guest
-// board plays at 1.3, where the sprite stood at 1/1.3 of the point's distance from the middle, short of it toward the
-// middle (a quarter of the way on both axes): Pirate Land's cannon bursts, off the players they hit.
+// by the zoom, exactly. At zoom 1 that is nothing (MP3's own boards are left as MP3 has them, and a guest board's turn
+// at 1 is unchanged: Bowser Land's parade). A guest board's events zoom in (1.6 at a space's event, 1.3 after it),
+// where the sprite stood at 1/zoom of the point's distance from the middle, short of it toward the middle: Pirate
+// Land's cannon bursts, off the players they hit; Mr. I's fee, on the player's head instead of over it.
 void combined_board_3d_to_2d(Vec* pos, f32 pos2d[2]) {
     MBCamera3Dto2D(pos, pos2d);
     if (guest_board() != NULL) {
