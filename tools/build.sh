@@ -5,9 +5,10 @@
 #      into one object, build/mp2_all.o, whose own names are made local, so MP2's 191-249 names that MP3 has too never
 #      meet MP3's. Five are kept, renamed mp2_*, for src/combined.cpp: its overlays' and patches' registration, its
 #      entrypoint (and its address) and its audio microcode; two for src/online.cpp: its init_netplay and its engine's
-#      set_play_aspect_source; and MP2's three of its picture decoder, for src/logos.cpp. What it calls outside itself
-#      (the runtime, RT64, RecompFrontend, libc) is MP3's, and so are the settings tools/guest_settings.txt names (2D
-#      Backgrounds), its own switch for each left unused, and its engine's netplay, its own copy left out of the object
+#      set_play_aspect_source; and MP2's three of its picture decoder, for src/logos.cpp, and three that stop its
+#      sounds, for src/combined.cpp. What it calls outside itself (the runtime, RT64, RecompFrontend, libc) is MP3's,
+#      and so are the settings tools/guest_settings.txt names (2D Backgrounds), its own switch for each left unused, and
+#      its engine's netplay, its own copy left out of the object
 #      (tools/netplay_layout.sh checks the hooks it fills are laid out as MP3's);
 #   3. MP1 the same way (lib/mario-party-recomp, build/mp1_all.o, mp1_*);
 #   4. plain MP3 (no guests) into build/plain, for the size the guests add (COMBINED_PLAIN=0 leaves it out), then MP3 by
@@ -118,11 +119,13 @@ guest() {
     size build/${p}_all.o
 }
 
-# MP2's picture decoder (HVQ: its colour tables, its start and a tile's), which src/logos.cpp runs to draw MP2's title picture.
-guest mario-party-2-recomp MarioParty2Recompiled mp2 MP2 "func_80096C10_97810 func_80096708_97308 func_80096188_96D88"
+# MP2's picture decoder (HVQ: its colour tables, its start and a tile's), which src/logos.cpp runs to draw MP2's title
+# picture, and its stops of its song, of a song player and of its sound effects, which src/combined.cpp calls as it parks.
+guest mario-party-2-recomp MarioParty2Recompiled mp2 MP2 \
+    "func_80096C10_97810 func_80096708_97308 func_80096188_96D88 func_80079464_7A064 func_80011128_11D28 func_80079868_7A468"
 # MP1's background decoder (HVQ 2.0), which src/boards.cpp runs to draw an MP1 board's background in MP3, and its
-# music's stop, which src/combined.cpp calls as one of its own board scenes ends.
-guest mario-party-recomp MarioPartyRecompiled mp1 MP1 "func_8007FAC0 func_8007F54C func_80060198"
+# stops of its music and of its sound effects, which src/combined.cpp calls as it parks.
+guest mario-party-recomp MarioPartyRecompiled mp1 MP1 "func_8007FAC0 func_8007F54C func_80060198 func_8006073C"
 
 step "MP3: recompile"
 mp3=lib/mario-party-3-recomp

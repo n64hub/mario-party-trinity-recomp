@@ -1,1 +1,3 @@
 - **Wario's Battle Canyon's cannon smoke fades out cleanly**: as a shot's puff of smoke faded, its last frame flashed back nearly solid, leaving a round white puff by the muzzle for a moment. The smoke now fades away to nothing, as in Mario Party.
+- **Chance Time's dice blocks stop rattling at the last hit**: on Mario Party boards the rolling sound went on after the third block was hit, until the board came back (from Mario Party: Recompiled v0.2.107).
+- **A board's sounds no longer leak into the next minigame**: a sound still playing as a Mario Party or Mario Party 2 board or minigame ended was held back and heard for a moment at the start of the next one from the same game.

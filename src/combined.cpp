@@ -126,6 +126,10 @@ extern "C" void mp2_recomp_entrypoint(uint8_t* rdram, recomp_context* ctx);
 extern "C" gpr mp2_get_entrypoint_address();
 extern "C" RspExitReason mp2_aspMain_run(uint8_t* rdram, uint32_t ucode_addr);
 extern "C" void mp2_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat);
+// MP2's song stopped, one of its song players' (r4) stopped, and all its sound effects. tools/build.sh names them so.
+extern "C" void mp2_func_80079464_7A064(uint8_t* rdram, recomp_context* ctx);
+extern "C" void mp2_func_80011128_11D28(uint8_t* rdram, recomp_context* ctx);
+extern "C" void mp2_func_80079868_7A468(uint8_t* rdram, recomp_context* ctx);
 #ifndef COMBINED_WITH_MP1
 #define COMBINED_WITH_MP1 0
 #endif
@@ -136,8 +140,9 @@ extern "C" void mp1_recomp_entrypoint(uint8_t* rdram, recomp_context* ctx);
 extern "C" gpr mp1_get_entrypoint_address();
 extern "C" RspExitReason mp1_aspMain_run(uint8_t* rdram, uint32_t ucode_addr);
 extern "C" void mp1_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat);
-// MP1's music stopped. tools/build.sh names it so.
+// MP1's music stopped, and all its sound effects. tools/build.sh names them so.
 extern "C" void mp1_func_80060198(uint8_t* rdram, recomp_context* ctx);
+extern "C" void mp1_func_8006073C(uint8_t* rdram, recomp_context* ctx);
 // MP3's own sound, which mp3_music runs on its parked RDRAM under MP1's board scenes: its audio manager's ageing of its
 // DMA buffers (lib/marioparty3's __clearAudioDMA), n_audio's frame (n_alAudioFrame) and its audio microcode.
 extern "C" void func_80008BAC_main(uint8_t* rdram, recomp_context* ctx);
@@ -522,8 +527,6 @@ namespace {
         // scenes lower while they talk (func_800500A4, a fifteenth of it a frame) and bring back up after
         // (func_80050160, over 75 frames).
         constexpr gpr MUSIC_LEVEL = addr(0x800CDB00);
-        // The top of a stack of combined.cpp's own for its calls of MP1's code, in MP1's RDRAM past the 4 MB it uses.
-        constexpr gpr CALL_STACK = addr(0x807FFF00);
         // GwCommon.mgRecord[8] (lib/marioparty's src/59E80.c; the defaults in src/engine/gameman.c): 0 Bobsled Run, 1-2
         // Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's (not a minigame's), 5-7 Bumper Ball Maze 1-3.
         constexpr gpr RECORDS = addr(0x800ED102);
@@ -5752,14 +5755,32 @@ namespace {
     // handle of its sound 0xD7, -1 then, and fades it at its end, which writes before MP1's sound slots, over its
     // heap's next block, and MP1 crashed in its fade-out.
     bool mp1_boot_sound_set = false;
-#if COMBINED_WITH_MP1
-    // One of MP1's music calls (mp1_func_80060198), from combined.cpp, on MP1's stack of its own.
-    void mp1_music(uint8_t* rdram, void (*fn)(uint8_t*, recomp_context*), int32_t a0) {
+    // The top of a stack of combined.cpp's own for its calls of a guest's code, in the guest's RDRAM past the 4 MB the
+    // game uses (and past the display lists MP2's patches move there, up to 0x80700000).
+    constexpr gpr GUEST_CALL_STACK = addr(0x807FFF00);
+    // One of the running guest's sound calls, from combined.cpp.
+    void guest_sound(uint8_t* rdram, void (*fn)(uint8_t*, recomp_context*), int32_t a0 = 0) {
         recomp_context ctx{};
         ctx.f_odd = &ctx.f0.u32h;
-        ctx.r29 = mp1::CALL_STACK;
+        ctx.r29 = GUEST_CALL_STACK;
         ctx.r4 = (gpr)a0;
         fn(rdram, &ctx);
+    }
+
+    // A guest's song and sound effects stopped as it parks after a minigame, a scene or an ending. Each game's main loop
+    // does this as it changes overlays (MP2's at 0x800779C8, MP1's at 0x8005E730), but a guest parks in the change's
+    // omOvlGotoEx, before that loop: what still sounded was held with the rest of the game, and played on at the start
+    // of its next trip, until the loop came to that change.
+    void mp2_silence(uint8_t* rdram) {
+        guest_sound(rdram, mp2_func_80079464_7A064);
+        guest_sound(rdram, mp2_func_80011128_11D28, 0);
+        guest_sound(rdram, mp2_func_80011128_11D28, 1);
+        guest_sound(rdram, mp2_func_80079868_7A468);
+    }
+#if COMBINED_WITH_MP1
+    void mp1_silence(uint8_t* rdram) {
+        guest_sound(rdram, mp1_func_80060198);
+        guest_sound(rdram, mp1_func_8006073C);
     }
 #endif
     // The MP3 character (Waluigi, Daisy) each MP2 character's slot is played by in the minigame, -1 none.
@@ -7007,6 +7028,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         return;
     }
 
+    if (mp2_state != Guest::Booting) mp2_silence(rdram);
     mp2_state = Guest::Parked;
     switch_slot(rdram, 0, "MP2 parked");
 
@@ -7201,7 +7223,6 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         mp1_names::undress(rdram);
         mp1_voices::undress(rdram);
         records::take_out(rdram, 1);
-        mp1_music(rdram, mp1_func_80060198, 0);
     }
     else if (mp1_state == Guest::Playing && minigame.kind == Kind::Scene) {
         // One of its board scenes: on through what it goes to itself, the Bowser space's Chance Time and minigame (its
@@ -7291,12 +7312,10 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         mp1_names::undress(rdram);
         mp1_voices::undress(rdram);
         records::take_out(rdram, 1);
-        // MP3's music back in its own hands, and MP1's stopped where it parks (the scene's own song): MP1's next trip
-        // starts with none, not the rest of this one's. A scene that played its own song has MP3's board start its
-        // song over (0x4000), as MP1's board does after it.
+        // MP3's music back in its own hands. A scene that played its own song has MP3's board start its song over
+        // (0x4000), as MP1's board does after it.
         if (mp3_music::on && mp3_music::held) minigame.outcome |= 0x4000;
         mp3_music::stop();
-        mp1_music(rdram, mp1_func_80060198, 0);
     }
     else if (mp1_state == Guest::Playing && from != mp1::INSTRUCTIONS && to != mp1::INSTRUCTIONS) {
         // The minigame leaving (its omOvlReturnEx), not the explanation leaving for it: each one's coins_mg, as MP1's
@@ -7321,6 +7340,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         return;
     }
 
+    if (mp1_state != Guest::Booting) mp1_silence(rdram);
     mp1_boot_sound_set = mp1_state == Guest::Booting;
     mp1_state = Guest::Parked;
     switch_slot(rdram, 0, "MP1 parked");
@@ -7393,7 +7413,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(mp1::OMOVLHIS_SIZE + 4, mp1::OMOVLHIS) = 0;
         MEM_H(mp1::OMOVLHIS_SIZE + 6, mp1::OMOVLHIS) = mp1::SCENE_STAT;
         if ((int16_t)MEM_H(0, mp1::SONG) >= 0) {
-            mp1_music(rdram, mp1_func_80060198, 0);
+            guest_sound(rdram, mp1_func_80060198);
         }
         *overlay = first;
         *event = 0;
@@ -7510,13 +7530,13 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(mp1::OMOVLHIS_SIZE + 4, mp1::OMOVLHIS) = 0;
         MEM_H(mp1::OMOVLHIS_SIZE + 6, mp1::OMOVLHIS) = mp1::SCENE_STAT;
         // MP3's board song plays on under it (mp3_music), but the opening's, which MP1 plays before a board has a song.
-        // A song MP1 still marks as playing from its last trip (a minigame's, which ends without clearing it) would
-        // hold MP3's for the whole scene, as a scene's own song does: MP1's music is stopped first, as a scene's end
-        // stops it, so only the scene's own song holds MP3's.
+        // A song MP1 still marks as playing (its boot's; a trip's is stopped as it ends, mp1_silence) would hold MP3's
+        // for the whole scene, as a scene's own song does: MP1's music is stopped first, so only the scene's own song
+        // holds MP3's.
         const int song_was = (int16_t)MEM_H(0, mp1::SONG);
         if (minigame.id != mp1::BOARD_INTRO) {
             if (song_was >= 0) {
-                mp1_music(rdram, mp1_func_80060198, 0);
+                guest_sound(rdram, mp1_func_80060198);
             }
             mp3_music::start();
         }
