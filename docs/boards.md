@@ -492,8 +492,10 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 - **Players' voices.** Where MP2's event has a player cry out, MP2 plays a line in that player's voice (its
   `0x800797DC`: the line's Mario sound plus the character), which MP3 has in every character's voice too, Daisy's and
   Waluigi's included. `guest_voice(line, player)` plays MP3's nearest line (`CharFXPlay`, from `src/combined.cpp`'s
-  `guest_voices` pairs: MP2's 0xFC as MP3's 0x26B, 0x111 as 0x286, 0x103 as 0x2BD) in the player's own voice, so no MP2
-  sound is merged for them. MP2's 0x42 is no voice but the character's jump, which MP2 plays as a player leaves the
+  `guest_voices` pairs: 0x111 as 0x286, 0x103 as 0x2BD) in the player's own voice, so no MP2 sound is merged for them.
+  MP2's 0xFC, its "Oh no!", has no line in MP3: the minigames play MP3's 0x26B for it, which is "I lost!", so a board
+  plays MP3's short cry, 0x286, as for 0x111. Yoshi's and DK's 0x26B are their MP2 0xFC, the same samples, so theirs
+  stays 0x26B. MP2's 0x42 is no voice but the character's jump, which MP2 plays as a player leaves the
   ground; it is paired with MP3's own, 0x3A, which MP3's board walk plays with its jump. Western Land's train's hit
   players cry 0x111 as it reaches them, and 0xFC as they land on the start; a station's rider jumps (0x42) onto the
   car and off it; at the Hootenanny everyone cheers (0x103, MP3's joy motion), then the one who paid cries 0xFC with

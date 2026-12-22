@@ -3895,16 +3895,20 @@ finish:
 
 // A player's voice where MP2's event plays one (its 0x800797DC: the line's Mario's sound plus the character), as MP3's
 // nearest line in the player's own voice (MP3's CharFXPlay: the line plus the character plus 1). MP2's lines and
-// MP3's are src/combined.cpp's guest_voices' pairs: 0xFC a glum cry, 0x111 a hurt one, 0x103 a cheer. 0x42 is the
-// boards' own: not a voice but the character's jump, MP2's as its player leaves the ground, MP3's 0x3A as its board
+// MP3's are src/combined.cpp's guest_voices' pairs, 0x111 a hurt cry and 0x103 a cheer, but for 0xFC, MP2's "Oh no!":
+// MP3 has no such line, and its 0x26B, which the minigames play for it, is "I lost!", so a board plays its short cry,
+// 0x286. Yoshi's and DK's 0x26B are MP2's own 0xFC (the same samples as MP2's 0xFF and 0x101), so they keep it. 0x42 is
+// the boards' own: not a voice but the character's jump, MP2's as its player leaves the ground, MP3's 0x3A as its board
 // walk's jump does (10C230.c).
 static void guest_voice(s32 line, s32 player) {
-    static const s16 lines[][2] = { { 0x0FC, 0x26B }, { 0x111, 0x286 }, { 0x103, 0x2BD }, { 0x042, 0x03A } };
+    static const s16 lines[][2] = { { 0x0FC, 0x286 }, { 0x111, 0x286 }, { 0x103, 0x2BD }, { 0x042, 0x03A } };
+    s32 chr = GwPlayer[player].chr;
     s32 i;
 
     for (i = 0; i < ARRAY_COUNT(lines); i++) {
         if (lines[i][0] == line) {
-            combined_board_trace(77, line, player, CharFXPlay(lines[i][1], GwPlayer[player].chr));
+            s32 own = line == 0x0FC && (chr == 3 || chr == 5); // Yoshi, DK
+            combined_board_trace(77, line, player, CharFXPlay(own ? 0x26B : lines[i][1], chr));
             return;
         }
     }
