@@ -1,9 +1,8 @@
 diff --git a/src/game/config.cpp b/src/game/config.cpp
-index 7fa694a..dbb132b 100644
 --- a/src/game/config.cpp
 +++ b/src/game/config.cpp
-@@ -41,6 +41,11 @@ extern "C" void recomp_bg_zoom_2d(uint8_t* rdram, recomp_context* ctx) {
-     ctx->r2 = (static_cast<Bg2DMode>(std::get<uint32_t>(value)) == Bg2DMode::ZoomToFill) ? 1 : 0;
+@@ -46,6 +46,11 @@
+     ctx->r2 = marioparty::bg_zoom_2d() ? 1 : 0;
  }
  
 +#ifdef COMBINED_SETTINGS
@@ -14,7 +13,7 @@ index 7fa694a..dbb132b 100644
  void marioparty::init_config() {
      std::filesystem::path app_dir = recompui::file::get_app_folder_path();
      if (!app_dir.empty()) {
-@@ -60,6 +65,9 @@ void marioparty::init_config() {
+@@ -65,6 +70,9 @@
      mp_texture_filter::default_nearest(graphics);
      mp_input_lag::add(graphics);
      mp_console_grain::add(graphics);
