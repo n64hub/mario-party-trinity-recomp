@@ -375,6 +375,11 @@ namespace {
         constexpr int FLAGS = 0x06;                      // u16, bit 0: the computer plays
         constexpr int COINS = 0x08, COINS_MG = 0x0A;     // s16: coins_mg, what the minigame gives (the winner's 10 in it)
         constexpr int STARS = 0x0C;                      // s16
+        // s16, GwSystem's unk_00: 2 in a party, which MP1's start of one sets (func_800567D4, overlay 0x35's) and its
+        // boards' code reads. The Superstar's (overlay 0x41) makes 3, 5 or 7 of its models by it (0, 1, 2) and moves
+        // 4 of them: with 0, as MP1 never started the party here, Yoshi's Tropical Island's moved a fourth it never made.
+        constexpr gpr PARTY_MODE = addr(0x800ED5C0);
+        constexpr int16_t PARTY_MODE_PARTY = 2;
         constexpr gpr BOARD = addr(0x800ED5C2);          // s16, GwSystem's curBoardIndex: 0 DK's Jungle Adventure, ...
         constexpr gpr MAX_TURNS = addr(0x800ED5C6);      // s16, GwSystem's maxTurns
         constexpr gpr CURRENT_TURN = addr(0x800ED5C8);   // s16, GwSystem's currentTurn
@@ -7377,6 +7382,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         }
         const int32_t first = !minigame.bonus_stars ? mp1::ENDING : stars == 0 ? mp1::NO_STARS : mp1::BONUS;
         MEM_H(0, mp1::CURRENT_PLAYER) = 0;
+        MEM_H(0, mp1::PARTY_MODE) = mp1::PARTY_MODE_PARTY;
         MEM_H(0, mp1::BOARD) = (int16_t)minigame.pot;
         MEM_H(0, mp1::MAX_TURNS) = (int16_t)(minigame.stake & 0xFF);
         MEM_H(0, mp1::CURRENT_TURN) = (int16_t)(minigame.stake >> 8);
@@ -7408,6 +7414,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             MEM_H(mp1::STARS, mp1::PLAYERS + i * mp1::PLAYER_SIZE) = (int16_t)minigame.players[i].stars;
         }
         MEM_H(0, mp1::CURRENT_PLAYER) = (int16_t)minigame.player;
+        MEM_H(0, mp1::PARTY_MODE) = mp1::PARTY_MODE_PARTY;
         MEM_H(0, mp1::BOARD) = (int16_t)minigame.pot;
         MEM_H(0, mp1::MAX_TURNS) = (int16_t)(minigame.stake & 0xFF);
         MEM_H(0, mp1::CURRENT_TURN) = (int16_t)(minigame.stake >> 8);
