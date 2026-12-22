@@ -1,3 +1,2 @@
-- **Wario's Battle Canyon's cannon smoke fades out cleanly**: as a shot's puff of smoke faded, its last frame flashed back nearly solid, leaving a round white puff by the muzzle for a moment. The smoke now fades away to nothing, as in Mario Party.
 - **DK's Jungle Adventure's boulder chase plays as it should**: the boulder drops as the scene opens, with no wait on the cliff first, everyone it chases runs from it instead of sliding along standing, and each cries out in their own Mario Party voice.
 - **Yoshi's cries sound right**: on Mario Party 2's boards, and DK's Jungle Adventure's, his hurt cry and his "Oh no!" came out warped, jumping between notes. They now have their own wobble back.
