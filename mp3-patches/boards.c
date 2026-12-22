@@ -6954,7 +6954,9 @@ static void wbc_smoke_make(f32 x, f32 y, f32 z, f32 speed) {
 }
 
 // Each puff a frame on, MP1's (0x800F8164's): on by its way over 1 + 1.3 a frame of its age, so it slows, fading from
-// whole by 20 a frame, gone after 13. all = 1 takes them all down.
+// whole by 20 a frame (235 its first frame drawn, 15 its 12th), gone on the 13th: 255 - 20 * 13 is below 0, and
+// func_8001F9E4_main keeps a byte of it, 251, so a puff given it flashed back near whole for a frame before it went
+// (the round puff by the muzzle as the smoke faded out). all = 1 takes them all down.
 static void wbc_smoke_step(s32 all) {
     s32 i;
 
@@ -6965,7 +6967,7 @@ static void wbc_smoke_step(s32 all) {
         if (o == NULL) {
             continue;
         }
-        if (all || wbc_smoke_age[i] >= 13) {
+        if (all || wbc_smoke_age[i] >= 12) {
             MBModelKill(o);
             wbc_smoke[i] = NULL;
             continue;
