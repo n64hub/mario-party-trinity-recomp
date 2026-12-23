@@ -1,8 +1,7 @@
 diff --git a/src/game/config.cpp b/src/game/config.cpp
 --- a/src/game/config.cpp
 +++ b/src/game/config.cpp
-@@ -46,6 +46,11 @@
-     ctx->r2 = marioparty::bg_zoom_2d() ? 1 : 0;
+@@ -42,5 +42,10 @@
  }
  
 +#ifdef COMBINED_SETTINGS
@@ -13,7 +12,7 @@ diff --git a/src/game/config.cpp b/src/game/config.cpp
  void marioparty::init_config() {
      std::filesystem::path app_dir = recompui::file::get_app_folder_path();
      if (!app_dir.empty()) {
-@@ -65,6 +70,9 @@
+@@ -60,6 +65,9 @@
      mp_texture_filter::default_nearest(graphics);
      mp_input_lag::add(graphics);
      mp_console_grain::add(graphics);
