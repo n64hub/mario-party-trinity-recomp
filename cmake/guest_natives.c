@@ -1,0 +1,8 @@
+/* The functions of src/combined.cpp that mp1-patches/*.c and mp2-patches/*.c call, empty: they only let the guest's own
+ * program link, which tools/build.sh and tools/build_windows.sh build for the objects of its game and never run
+ * (cmake/guest_natives.cmake). The combined program takes those objects without these, so the calls link to
+ * src/combined.cpp's. */
+void combined_panel_file(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }
+void combined_panel_face(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }
+void combined_panel_item(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }
+void combined_item_used(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }

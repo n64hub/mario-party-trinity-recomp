@@ -81,13 +81,16 @@ typedef struct {
 #define FILE_BOMB 0x1301AF        // Trinity's Bowser Bomb's (mp3-patches/bowser_bomb.c)
 #define BOMB_ITEM 20
 
-// Where each sprite stands from the back, MP3's; the items' rows above a lower panel and below an upper one.
+// Where each sprite stands from the back, MP3's; the items' rows above a lower panel and below an upper one (ITEM_Y).
 static const s8 offsets[FIRST_ITEM][2] = {
     { 0, 0 }, { 0, 0 }, { 3, 7 }, { 3, -9 }, { 16, 10 }, { 26, 10 }, { 36, 10 }, { 16, -6 }, { 26, -6 }, { -20, 14 },
     { -45, 0 },
 };
 static const s8 item_x[ITEMS] = { 3, 20, 37 };
-#define ITEM_Y(player) ((player) < 2 ? 23 : -23)
+// By where a panel stands, not whose it is: Chance Time puts the one who gives at the top and the one who gets at the
+// bottom.
+#define LOWER_Y 100
+#define ITEM_Y(player) (PANELS[player].to_y < LOWER_Y ? 23 : -23)
 
 // Its colours that aren't MP1's own: before a turn's space, blue, red, yellow, green.
 static const u8 colors[5][3] = {
@@ -150,6 +153,7 @@ static void panel_items_update(s32 player) {
                 }
             }
         }
+        func_80066DC4(group, FIRST_ITEM + n, item_x[n], ITEM_Y(player));
         if (items_shown[player][n] == NO_ITEM) {
             func_800674BC(group, FIRST_ITEM + n, HIDDEN);
         } else {

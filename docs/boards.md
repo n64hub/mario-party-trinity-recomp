@@ -624,7 +624,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 - **MP3's status boxes in MP1's own scenes** (`mp1-patches/panels.c`, decision 60). MP1's scenes make the boxes
   themselves (`func_800543D8`, and the three that move, colour and number them), so those are patched to draw MP3's:
   its torn ticket, faces, digits and rank pictures, in the colour of the space the player last landed on, and the
-  three held items under an upper box and above a lower one. The pictures are MP3's own files, read from its ROM as
+  three held items under a box at the top and above one at the bottom. The pictures are MP3's own files, read from its ROM as
   the program runs and put behind the slots' faces in MP1's cartridge space (`take_panel_files`, `src/combined.cpp`);
   the patch asks for one by MP3's number (`combined_panel_file`), a face by MP1's character (`combined_panel_face`)
   and a held item by the player's (`combined_panel_item`, none outside a board's scene). MP3's boxes stand a little
@@ -634,9 +634,18 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   nothing. A Star's 50 coins stay paid, as in MP3. The item is gone from the box, and `combined_item_used` tells
   `src/combined.cpp`, which takes it from the player in MP3 as the scene comes back. The spray is silent: its sound is
   not among MP1's.
-- `tools/mp1_patches.sh` adds `mp1-patches/*.c` to MP1's patches for the combined program only. Their natives, whose
-  addresses are MP1's own and apart from MP3's of the same number: 0x8F000F00 `combined_panel_file`, 0x8F000F04
-  `combined_panel_face`, 0x8F000F08 `combined_panel_item`, 0x8F000F0C `combined_item_used`.
+- **MP3's status boxes in MP2's own scenes** (`mp2-patches/panels.c`, decision 61): the same for an MP2 board's Chance
+  Time, Bowser space and Last 5 Turns, whose boxes MP2's main code makes (`func_8005FAB4`, `func_8005FCE8` and those that
+  number, colour and end them). MP3's pictures are behind MP2's files of dir 0x0A in its cartridge space
+  (`guest_dirs::append_panels`). MP2's boxes had room for one item, a sprite left hidden, as Bowser's scene pulses a box's
+  first 12 sprites: the three items are sprites of their own after those. MP2's right corners are 7 left of MP3's, and
+  are MP3's here. The items stand above a box at the bottom and below one at the top, whoever's it is
+  (Chance Time puts the giver's at the top and the getter's at the bottom), but below all four in Last 5 Turns, which
+  stacks them at the left.
+- `tools/guest_patches.sh` adds `mp1-patches/*.c` and `mp2-patches/*.c` to MP1's and MP2's patches for the combined
+  program only. Their natives, whose addresses are the guest's own and apart from MP3's of the same number: 0x8F000F00
+  `combined_panel_file`, 0x8F000F04 `combined_panel_face`, 0x8F000F08 `combined_panel_item`, 0x8F000F0C
+  `combined_item_used` (MP1's only).
 - **Where a party starts.** Every player on the first space of the path the board's own game starts them on
   (`MB1_SaveInit`'s `guest_start_path`): MP1's board setups put them on path 1 on Peach's Birthday Cake, 6 on Yoshi's
   Tropical Island, 2 on Wario's Battle Canyon, 8 on Luigi's Engine Room and 18 on Eternal Star, and on path 0 on the
