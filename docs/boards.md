@@ -615,9 +615,16 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   nothing. A Star's 50 coins stay paid, as in MP3. The item is gone from the box, and `combined_item_used` tells
   `src/combined.cpp`, which takes it from the player in MP3 as the scene comes back. The spray is silent: its sound is
   not among MP1's.
-- `tools/mp1_patches.sh` adds `mp1-patches/*.c` to MP1's patches for the combined program only. Their natives, whose
-  addresses are MP1's own and apart from MP3's of the same number: 0x8F000F00 `combined_panel_file`, 0x8F000F04
-  `combined_panel_face`, 0x8F000F08 `combined_panel_item`, 0x8F000F0C `combined_item_used`.
+- **MP3's status boxes in MP2's own scenes** (`mp2-patches/panels.c`, decision 61): the same for an MP2 board's Chance
+  Time, Bowser space and Last 5 Turns, whose boxes MP2's main code makes (`func_8005FAB4`, `func_8005FCE8` and those that
+  number, colour and end them). MP3's pictures are behind MP2's files of dir 0x0A in its cartridge space
+  (`guest_dirs::append_panels`). MP2's boxes had room for one item, a sprite left hidden, as Bowser's scene pulses a box's
+  first 12 sprites: the three items are sprites of their own after those. MP2's right corners are 7 left of MP3's, and
+  are MP3's here.
+- `tools/guest_patches.sh` adds `mp1-patches/*.c` and `mp2-patches/*.c` to MP1's and MP2's patches for the combined
+  program only. Their natives, whose addresses are the guest's own and apart from MP3's of the same number: 0x8F000F00
+  `combined_panel_file`, 0x8F000F04 `combined_panel_face`, 0x8F000F08 `combined_panel_item`, 0x8F000F0C
+  `combined_item_used` (MP1's only).
 - **Where a party starts.** Every player on the first space of the path the board's own game starts them on
   (`MB1_SaveInit`'s `guest_start_path`): MP1's board setups put them on path 1 on Peach's Birthday Cake, 6 on Yoshi's
   Tropical Island, 2 on Wario's Battle Canyon, 8 on Luigi's Engine Room and 18 on Eternal Star, and on path 0 on the
