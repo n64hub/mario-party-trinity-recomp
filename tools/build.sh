@@ -47,7 +47,8 @@ guest() {
     local dir=lib/$1 target=$2 p=$3 name=$4 exports=${5:-} include=${6:-}
     step "$name: recompile and build"
     (cd $dir && bash tools/recompile.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)
-    cmake -S $dir -B $dir/build/combined "${cc_args[@]}" ${include:+"-DCMAKE_PROJECT_${target}_INCLUDE=$include"} \n        > build/$p-cmake.log 2>&1 || { tail -20 build/$p-cmake.log; exit 1; }
+    cmake -S $dir -B $dir/build/combined "${cc_args[@]}" ${include:+"-DCMAKE_PROJECT_${target}_INCLUDE=$include"} \
+        > build/$p-cmake.log 2>&1 || { tail -20 build/$p-cmake.log; exit 1; }
     ninja -C $dir/build/combined $target > build/$p-build.log 2>&1 ||
         { grep -E ' error|FAILED|undefined' build/$p-build.log | head -20; exit 1; }
     # The objects below are found by name in the build folder, so what an earlier build made from a source since
@@ -127,7 +128,8 @@ guest mario-party-2-recomp MarioParty2Recompiled mp2 MP2 \
 # MP1's background decoder (HVQ 2.0), which src/boards.cpp runs to draw an MP1 board's background in MP3, and its
 # stops of its music and of its sound effects, which src/combined.cpp calls as it parks.
 bash tools/mp1_patches.sh in
-guest mario-party-recomp MarioPartyRecompiled mp1 MP1 "func_8007FAC0 func_8007F54C func_80060198 func_8006073C" \n    "$root/cmake/mp1_natives.cmake"
+guest mario-party-recomp MarioPartyRecompiled mp1 MP1 "func_8007FAC0 func_8007F54C func_80060198 func_8006073C" \
+    "$root/cmake/mp1_natives.cmake"
 
 step "MP3: recompile"
 mp3=lib/mario-party-3-recomp
