@@ -6776,6 +6776,11 @@ static s32 wbc_landing(s32 plateau, s32 i) {
     return (type == 1 || type == 2 || type == 6) && !wbc_on_path(space, wbc_plateau_not[plateau]);
 }
 
+// The engine's (src/model_ids.cpp): the model in this slot was put elsewhere since it was last drawn, not moved there, so
+// the frames the renderer draws between the game's own don't show it on the way.
+void recomp_model_leapt(s32 slot);
+__asm__(".globl recomp_model_leapt\n recomp_model_leapt = 0x8F000FA8\n");
+
 // The target (MP1's 0x7DCC): a marker hops among the plateau's landing spaces until the player presses A (a computer
 // player, after half a second), then flashes where it stopped. Returns that space's place on the plateau's path.
 static s32 wbc_target(s32 plateau) {
@@ -6801,14 +6806,20 @@ static s32 wbc_target(s32 plateau) {
     }
     marker = guest_model(0x4B);
     at = MBRand((f32)count);
+    // On its first space before the window opens: the window takes a frame, which would draw the marker at the board's
+    // middle, and the frames after it on its way from there.
+    if (marker != NULL) {
+        HuVecCopy3F(&marker->coords, wl_space(MBMasuLinkMasuIdGet(path, ok[at])));
+    }
     wl_window(-1, 0x1CD);
     mp1_sound(0xC1);
     for (k = 0;; k++) {
-        if (k % 3 == 0 && count > 1) {
+        if (k > 0 && k % 3 == 0 && count > 1) {
             next = MBRand((f32)(count - 1));
             at = next >= at ? next + 1 : next;
-            if (k > 0) {
-                mp1_sound(0xC1); // MP1's at each hop of the target
+            mp1_sound(0xC1); // MP1's at each hop of the target
+            if (marker != NULL) {
+                recomp_model_leapt(marker->omObj1->model[0]);
             }
         }
         if (marker != NULL) {
