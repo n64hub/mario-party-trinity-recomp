@@ -522,6 +522,9 @@ namespace {
         // has a Star, NO_STARS (the bonus and on to the results, 0x40). GwPlayer's bonus counts: coins_total,
         // coins_max and happening_count.
         constexpr int32_t BONUS = 0x42, ENDING = 0x41, NO_STARS = 0x43;
+        // s16[4], GwCommon's boardWork[0..3]: the players from first to fourth, the first the Superstar that ENDING shows
+        // and cheers. BONUS and NO_STARS fill it (func_800F7C18, func_800F7DE0); the board's start clears it.
+        constexpr gpr RANKING = addr(0x800ED154);
         constexpr int COINS_TOTAL = 0x24, COINS_MAX = 0x26, HAPPENINGS = 0x28; // s16, s16, u8
         // s16, the music's level times 256 (func_8000C4A0 reads it, func_8000C390 sets it): what the Boo's and Koopa's
         // scenes lower while they talk (func_800500A4, a fifteenth of it a frame) and bring back up after
@@ -7452,6 +7455,15 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         }
         if (first == mp1::ENDING) {
             mp1_boot_sound_set = false; // the Superstar's scene is the title's set's, as the boot left it
+            // MP1 always gives its bonus Stars, and their scene ranks the players for this one: without it all four
+            // places are player 1. By MP3's Results' rule (mp3-patches/boards.c): Stars, coins, the lower number.
+            int ranking[4] = { 0, 1, 2, 3 };
+            std::stable_sort(ranking, ranking + 4, [&](int a, int b) {
+                const Player& x = minigame.players[a];
+                const Player& y = minigame.players[b];
+                return x.stars != y.stars ? x.stars > y.stars : x.coins > y.coins;
+            });
+            for (int i = 0; i < 4; i++) MEM_H(i * 2, mp1::RANKING) = (int16_t)ranking[i];
         }
         *overlay = first;
         *event = 0;
