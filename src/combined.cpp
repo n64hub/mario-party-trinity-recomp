@@ -5564,8 +5564,8 @@ namespace {
     // until its board got to stopping it (Trinity #333). So its own sound is dropped until its voices are quiet, its
     // reverb emptied meanwhile, and then comes back over a few milliseconds. No game starts a sound that soon after a
     // switch. MP3's board starting its song over after a scene stays silent until that song sounds, a tenth of a second
-    // on: the last voices of the one it stopped ring that long. What mp3_music mixes in is made for now, and stays. MP3 back from an MP1 scene that its song played on
-    // under isn't settled: that sound never stopped (mp3_music::leave).
+    // on: the last voices of the one it stopped ring that long. What mp3_music mixes in is made for now, and stays. MP3
+    // back from an MP1 scene that its song played on under isn't settled: that sound never stopped (mp3_music::leave).
     //
     // COMBINED_AUDIO_TRACE prints each join, the level of the game's first buffers, and mp3_music's changes, timed by the
     // sound queued so far: the sound's own clock, which a recording of it keeps.
@@ -5704,8 +5704,9 @@ namespace {
     // MP3's own sound goes on from where it was, not stopped or started over, mixed into MP1's, at the level MP1's
     // scene sets its music to: it goes down over the scene's first half second, and MP1's board brings it back up over
     // its own first half second after, as MP3's does here. Only the game playing runs, so MP3's sound is made here, on
-    // its parked RDRAM, a frame at a time: each of MP1's audio tasks (its microcode, mp1_audio_task) first runs MP3's audio manager's frame (its
-    // __amHandleFrameMsg's n_audio part: its DMA buffers aged, n_alAudioFrame, its microcode) into a buffer of
+    // its parked RDRAM, a frame at a time: each of MP1's audio tasks (its microcode, mp1_audio_task) first runs MP3's
+    // audio manager's frame (its __amHandleFrameMsg's n_audio part: its DMA buffers aged, n_alAudioFrame, its microcode)
+    // into a buffer of
     // combined.cpp's own, and MP1's audio queue mixes it in (mix). The slots' switch waits for the RSP's tasks, so
     // MP3's RDRAM stays parked while one runs.
     namespace mp3_music {
