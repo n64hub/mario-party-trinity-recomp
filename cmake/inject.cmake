@@ -37,6 +37,12 @@ set(RT64_DRAW_PAST_SIDES ON)
 # own build has it on for. The huge shadow a hit ? block throws, which would then darken the whole floor, MP1's own
 # src/game/huge_forms.cpp hides, linked with the rest of MP1's game code.
 set(RT64_RDP_DECAL_TOLERANCE ON)
+# MP1 draws a 320x240 framebuffer in its heap as it starts and later decodes pictures into that memory. RT64 kept the
+# framebuffer and drew a picture loaded from there from what it last drew instead: once an MP1 minigame's rules screen
+# put its preview there, it was solid black, and so was nearly every one after it (#263). MP1's own build has
+# RT64_DROP_CPU_WRITTEN_FRAMEBUFFERS on for the same: a framebuffer is dropped once the CPU has changed a quarter of its
+# bytes.
+set(RT64_DROP_CPU_WRITTEN_FRAMEBUFFERS ON)
 
 function(combined_add_guest)
     set_target_properties(MarioParty3Recompiled PROPERTIES OUTPUT_NAME "${COMBINED_PROGRAM_ID}")
