@@ -43,3 +43,18 @@ index 9ab4a86..9cd3d37 100644
      recomp::Version project_version{};
      if (!recomp::Version::from_string(version_string, project_version)) {
          ultramodern::error_handling::message_box(("Invalid version string: " + version_string).c_str());
+@@ -641,5 +656,14 @@ int main(int argc, char** argv) {
+     timeEndPeriod(1);
+ #endif
+ 
++#ifdef COMBINED_LAUNCHER
++    // The games' own threads still run here (a guest's boot, src/boards.cpp's reading of a ROM), and one that used a
++    // global whose static destructor had run crashed the program as it quit: after a game, it ends without them. Quit
++    // from the launcher there are no such threads, and the destructors say goodbye to the Online page's room.
++    if (recomp::slots::game_ran()) {
++        std::fflush(nullptr);
++        std::_Exit(EXIT_SUCCESS);
++    }
++#endif
+     return EXIT_SUCCESS;
+ }
