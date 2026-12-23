@@ -112,15 +112,17 @@ typedef struct {
 #define FILE_BOMB 0x1301AF        // Trinity's Bowser Bomb's (mp3-patches/bowser_bomb.c)
 #define BOMB_ITEM 20
 
-// Where each sprite stands from the back, MP3's; the items' rows above a lower panel and below an upper one.
+// Where each sprite stands from the back, MP3's; the items' rows above a lower panel and below an upper one (ITEM_Y).
 static const s8 offsets[FIRST_ITEM][2] = {
     { 0, 0 }, { 0, 0 }, { 3, 7 }, { 3, -9 }, { 16, 10 }, { 26, 10 }, { 36, 10 }, { 16, -6 }, { 26, -6 }, { -20, 14 },
     { -45, 0 }, { 0, 0 },
 };
 static const s8 item_x[ITEMS] = { 3, 20, 37 };
-// The Last 5 Turns scene stacks the four by place at the left, close enough that a row above one would stand among those
+// By where a panel stands, not whose it is: Chance Time puts the one who gives at the top and the one who gets at the
+// bottom. Last 5 Turns stacks the four by place at the left, close enough that a row above one would stand among those
 // of the one over it: all below there.
-#define ITEM_Y(player) ((player) < 2 || OVERLAY == LAST_5_TURNS ? 23 : -23)
+#define LOWER_Y 100
+#define ITEM_Y(player) (PANELS[player].to_y < LOWER_Y || OVERLAY == LAST_5_TURNS ? 23 : -23)
 
 // Its colours that aren't MP2's own: before a turn's space, blue, red, yellow, green.
 static const u8 colors[5][3] = {
@@ -184,6 +186,7 @@ static void panel_items_update(s32 player) {
                 }
             }
         }
+        SprPosSet(group, FIRST_ITEM + n, item_x[n], ITEM_Y(player));
         if (items_shown[player][n] == NO_ITEM) {
             SprAttrSet(group, FIRST_ITEM + n, HIDDEN);
         } else {
