@@ -2,7 +2,7 @@ diff --git a/librecomp/include/librecomp/game.hpp b/librecomp/include/librecomp/
 index da87827..a9d4a10 100644
 --- a/librecomp/include/librecomp/game.hpp
 +++ b/librecomp/include/librecomp/game.hpp
-@@ -139,6 +139,30 @@ namespace recomp {
+@@ -139,6 +139,33 @@ namespace recomp {
      void start(const Configuration& cfg);
  
      SaveType get_save_type();
@@ -26,8 +26,11 @@ index da87827..a9d4a10 100644
 +        // (get_function) find that slot's functions, and its PI reads come from that slot's ROM and send no completion
 +        // message (it would go to the running game's queue at that address).
 +        void set_thread_slot(int slot);
++        // Whether a game was started: false where the program quit from its launcher.
++        bool game_ran();
 +    }
 +    // Called by slots::switch_to only.
++    bool wait_for_saves();
 +    void swap_pi_slot(int from, int to);
 +    void init_slot_saving();
      bool eeprom_allowed();
@@ -181,7 +184,7 @@ index 71ee4d9..d3a7980 100644
      MEM_B(0, ram_address) = *rom_addr++;
      MEM_B(1, ram_address) = *rom_addr++;
      MEM_B(2, ram_address) = *rom_addr++;
-@@ -240,6 +244,49 @@ void read_save_file() {
+@@ -240,6 +244,60 @@ void read_save_file() {
      }
  }
  
@@ -203,15 +206,26 @@ index 71ee4d9..d3a7980 100644
 +    return thread_rom_slot < 0 ? rom : pi_slots[thread_rom_slot].rom;
 +}
 +
++// Waits until the saving thread has written what the game saved: true once the save may be swapped, false when the
++// program quits, where that thread has ended or is about to, and may never answer.
++bool recomp::wait_for_saves() {
++    if (!save_context.saving_thread.joinable()) {
++        return true;
++    }
++    save_context.swap_file_pending_sempahore.signal();
++    constexpr int64_t wait_time_microseconds = 10000;
++    while (!save_context.swap_file_ready_sempahore.wait(wait_time_microseconds)) {
++        if (exited) {
++            return false;
++        }
++    }
++    return true;
++}
++
 +void recomp::swap_pi_slot(int from, int to) {
 +    std::swap(rom, pi_slots[from].rom);
 +    std::swap(rom, pi_slots[to].rom);
 +
-+    // The saving thread writes what it has and waits for the swap, as for change_save_file.
-+    if (save_context.saving_thread.joinable()) {
-+        save_context.swap_file_pending_sempahore.signal();
-+        save_context.swap_file_ready_sempahore.wait();
-+    }
 +    std::lock_guard lock{ save_context.save_buffer_mutex };
 +    std::swap(save_context.save_buffer, pi_slots[from].save_buffer);
 +    std::swap(save_context.save_buffer, pi_slots[to].save_buffer);
@@ -231,7 +245,7 @@ index 71ee4d9..d3a7980 100644
  void ultramodern::init_saving(RDRAM_ARG1) {
      set_save_file_path(u8"", recomp::current_game_id());
  
-@@ -277,7 +324,9 @@ void do_dma(RDRAM_ARG PTR(OSMesgQueue) mq, gpr rdram_address, uint32_t physical_
+@@ -277,7 +335,9 @@ void do_dma(RDRAM_ARG PTR(OSMesgQueue) mq, gpr rdram_address, uint32_t physical_
              recomp::do_rom_read(rdram, rdram_address, physical_addr, size);
  
              // Send a message to the mq to indicate that the transfer completed
@@ -255,7 +269,7 @@ index f5df252..3965c5e 100644
  
  #include "recomp.h"
  #include "librecomp/overlays.hpp"
-@@ -874,6 +876,128 @@ bool wait_for_game_started(uint8_t* rdram, recomp_context* context) {
+@@ -874,6 +876,139 @@ bool wait_for_game_started(uint8_t* rdram, recomp_context* context) {
      }
  }
  
@@ -309,6 +323,10 @@ index f5df252..3965c5e 100644
 +    host_slots[slot].boot_game_id = game_id;
 +}
 +
++bool recomp::slots::game_ran() {
++    return game_status.load() == GameStatus::Running;
++}
++
 +uint64_t recomp::slots::last_switch_us() {
 +    return last_switch_time_us.load();
 +}
@@ -328,6 +346,13 @@ index f5df252..3965c5e 100644
 +    const bool boot = !in.started;
 +    out.started = true;
 +    const auto start = std::chrono::high_resolution_clock::now();
++
++    // Before switch_runtime, whose lock the VI thread takes at every VI: a wait inside it that a quit left unanswered
++    // held up the program's end, which joins that thread. A program that quits switches no more: this thread waits
++    // here until it ends, as a parked one does.
++    if (!recomp::wait_for_saves()) {
++        out.parked.wait();
++    }
 +
 +    ultramodern::slots::switch_runtime(from, to, [&]() {
 +        {
