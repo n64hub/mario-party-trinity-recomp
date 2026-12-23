@@ -8,6 +8,7 @@
 // can hold. The items here are 12 to 14, and 11 is never shown: MP2's Bowser pulses the first 12 of a panel, which would
 // have pulsed the first of the items alone.
 #include "patches.h"
+#include "game/data.h"
 
 // src/combined.cpp's.
 s32 combined_panel_file(s32 file);
