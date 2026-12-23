@@ -618,7 +618,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
 - **MP3's status boxes in MP1's own scenes** (`mp1-patches/panels.c`, decision 60). MP1's scenes make the boxes
   themselves (`func_800543D8`, and the three that move, colour and number them), so those are patched to draw MP3's:
   its torn ticket, faces, digits and rank pictures, in the colour of the space the player last landed on, and the
-  three held items under an upper box and above a lower one. The pictures are MP3's own files, read from its ROM as
+  three held items under a box at the top and above one at the bottom. The pictures are MP3's own files, read from its ROM as
   the program runs and put behind the slots' faces in MP1's cartridge space (`take_panel_files`, `src/combined.cpp`);
   the patch asks for one by MP3's number (`combined_panel_file`), a face by MP1's character (`combined_panel_face`)
   and a held item by the player's (`combined_panel_item`, none outside a board's scene). MP3's boxes stand a little
