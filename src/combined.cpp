@@ -174,6 +174,10 @@ namespace {
     enum class Kind { None, FourPlayer, OneVsThree, TwoVsTwo, Battle, Item, Duel, ChanceTime, BowserSpace, Scene, Ending };
     constexpr const char* kind_names[] = { "none", "4-player", "1 vs 3", "2 vs 2", "Battle", "Item", "Duel",
         "Chance Time", "Bowser space", "scene", "ending" };
+    // One of a guest board's scenes, whose status panels are MP3's as the board's are.
+    constexpr bool is_board_scene(Kind kind) {
+        return kind == Kind::Scene || kind == Kind::ChanceTime || kind == Kind::BowserSpace;
+    }
 
     // The items an Item minigame gives, in MP2's numbering (its gPlayers' item).
     enum class Item { None = -1, Mushroom, SkeletonKey, PlunderChest, BowserBomb, DuelingGlove, WarpBlock,
@@ -191,6 +195,8 @@ namespace {
         constexpr gpr ROULETTE_LIST = addr(0x80102C08);  // s8[5], the roulette's entries (mp3-patches/roulette.c's picks)
         constexpr int CPU_DIFFICULTY = 0x01, PORT = 0x02, CHR = 0x03, STAT = 0x04; // STAT bit 0: the computer plays
         constexpr int GAME_COIN = 0x06, BONUS_COIN = 0x08, COIN = 0x0A, STAR = 0x0E;
+        constexpr int ITEM_NO = 0x18;                    // s8[3], the items held, -1 none
+        constexpr int COLOR = 0x1C;                      // u8, the status panel's colour: the space landed on this turn
         constexpr int GAME_PRIZE = 0x28, COIN_PRIZE = 0x2A; // s16: the Minigame Star's coins, the Coin Star's most held
         constexpr int HAPPENING_PRIZE = 0x2C;            // s8: the Happening Star's count of ? spaces landed on
         constexpr gpr PLAY_MODE = addr(0x800CD058);      // GwSystem's, bit 1: Duel mode (its own duels, 0x73)
@@ -237,6 +243,7 @@ namespace {
         constexpr int GROUP = 0x00, CPU_DIFFICULTY = 0x01, PORT = 0x03, CHARACTER = 0x04;
         constexpr int FLAGS = 0x06;                      // s16, bit 0: the computer plays
         constexpr int COINS = 0x08, COINS_MG = 0x0A, COINS_MG_BONUS = 0x0C, STARS = 0x0E, ITEM = 0x19;
+        constexpr int SPACE_COLOR = 0x1B;                // u8, that of the space the player last landed on
         constexpr gpr CURRENT_PLAYER = addr(0x800F93C6); // s16, GwSystem's current_player_index
         // s16, GwSystem's current_board_index: the Duel's board, whose duel it is (MP2's duel overlays by board, ROM
         // 0xCD95C, are its minigame table's 0x3B to 0x40 in the same order).
@@ -390,6 +397,7 @@ namespace {
         constexpr int FLAGS = 0x06;                      // u16, bit 0: the computer plays
         constexpr int COINS = 0x08, COINS_MG = 0x0A;     // s16: coins_mg, what the minigame gives (the winner's 10 in it)
         constexpr int STARS = 0x0C;                      // s16
+        constexpr int TURN_STATUS = 0x17;                // u8, the status panel's colour, as MP3's COLOR
         // s16, GwSystem's unk_00: 2 in a party, which MP1's start of one sets (func_800567D4, overlay 0x35's) and its
         // boards' code reads. The Superstar's (overlay 0x41) makes 3, 5 or 7 of its models by it (0, 1, 2) and moves
         // 4 of them: with 0, as MP1 never started the party here, Yoshi's Tropical Island's moved a fourth it never made.
@@ -1640,9 +1648,114 @@ namespace {
             return done;
         }
 
-        // On MP3's thread, MP3's ROM in place: their files, as MP3 has them.
+        // MP3's pictures of its status panels, and of its Boo Repellant at work, for a guest's scenes on a board
+        // (mp1-patches/, mp2-patches/): MP3's file, its data decoded (taken on MP3's thread, let go once in the
+        // guest's ROM), and the number the guest reads it by, 0 before.
+        struct PanelFile { uint32_t mp3 = 0; std::vector<uint8_t> data; uint32_t number = 0; };
+        using PanelFiles = std::vector<PanelFile>;
+        struct FileRange { uint32_t first, last; };
+        constexpr uint32_t PANEL_FACE = 0x130107;        // MP3's first character's, the other seven's after it
+        // The digits, COM; the 8 faces, the back, the places, the Star, the coin; the items.
+        constexpr FileRange PANEL_FILES[] = { { 0x1300CF, 0x1300CF }, { 0x1300D1, 0x1300D1 }, { PANEL_FACE, 0x130112 },
+            { 0x1301A2, 0x1301B0 }, { 0x1301B2, 0x1301B5 } };
+
+        void take_panel_files(std::span<const uint8_t> rom, std::span<const FileRange> ranges, PanelFiles& out) {
+            for (const FileRange& range : ranges) {
+                for (uint32_t file = range.first; file <= range.last; file++) {
+                    std::vector<uint8_t> data = uncompressed(file_bytes(rom, MP3_FS, (int)(file >> 16), (int)(file & 0xFFFF)));
+                    data.erase(data.begin(), data.begin() + std::min<size_t>(8, data.size()));
+                    out.push_back({ file, std::move(data) });
+                }
+            }
+        }
+
+        // Each of them added by `add` (its data, to the number the guest reads it by), and let go here.
+        template <typename Add> void add_panel_files(PanelFiles& files, const char* game, Add&& add) {
+            for (PanelFile& f : files) {
+                f.number = f.data.empty() ? 0 : add(f.data);
+                if (f.data.empty()) {
+                    fprintf(stderr, "[combined] %s: no file 0x%06X of MP3's for its status panels\n", game, f.mp3);
+                }
+                f.data = {};
+            }
+        }
+
+        // The number a guest reads MP3's file by; 0 if it has none.
+        uint32_t panel_file(const PanelFiles& files, uint32_t mp3) {
+            for (const PanelFile& f : files) {
+                if (f.mp3 == mp3) {
+                    return f.number;
+                }
+            }
+            return 0;
+        }
+
+        // Data as a file of a file system, of no compression: its size, 0, the data.
+        std::vector<uint8_t> plain_file(const std::vector<uint8_t>& data) {
+            std::vector<uint8_t> file(8);
+            put_be32(file, 0, (uint32_t)data.size());
+            file.insert(file.end(), data.begin(), data.end());
+            return file;
+        }
+
+        // Dir `number` of the file system at `fs` again at rom's end, `made` (files as a file system holds them: size,
+        // compression, data) after its own files, numbered from its count on, and the file system pointing at it.
+        // Where it is; 0, and rom left, if there is no such dir or nothing to add.
+        size_t extend_dir(std::vector<uint8_t>& rom, uint32_t fs, int number, const std::vector<std::vector<uint8_t>>& made) {
+            const auto [start, end] = dir_range(rom, fs, number);
+            const uint32_t count = end == 0 ? 0 : be32(rom, start);
+            if (made.empty() || end == 0 || start + 4 + 4 * (size_t)count > end) {
+                return 0;
+            }
+            const uint32_t more = 4 * (uint32_t)made.size();
+            std::vector<uint8_t> dir(4 + 4 * (size_t)count + more);
+            put_be32(dir, 0, count + (uint32_t)made.size());
+            for (uint32_t f = 0; f < count; f++) {
+                put_be32(dir, 4 + 4 * f, be32(rom, start + 4 + 4 * f) + more);
+            }
+            dir.insert(dir.end(), rom.begin() + start + 4 + 4 * count, rom.begin() + end);
+            for (size_t i = 0; i < made.size(); i++) {
+                dir.resize((dir.size() + 15) & ~(size_t)15);
+                put_be32(dir, 4 + 4 * (count + i), (uint32_t)dir.size());
+                dir.insert(dir.end(), made[i].begin(), made[i].end());
+            }
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            const size_t at = rom.size();
+            rom.insert(rom.end(), dir.begin(), dir.end());
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            put_be32(rom, fs + 4 + 4 * number, (uint32_t)(at - fs));
+            return at;
+        }
+
+        // MP2's ROM as it is loaded: the dir of its own status boxes' faces again after it, with MP3's status panels'
+        // pictures as more files (none compressed), the file system pointing at it (mp2-patches/panels.c).
+        constexpr int PANEL_DIR = 0x0A;
+        PanelFiles panel_files;
+
+        void append_panels(std::vector<uint8_t>& rom) {
+            const auto [start, end] = dir_range(rom, MP2_FS, PANEL_DIR);
+            const uint32_t count = end == 0 ? 0 : be32(rom, start);
+            std::vector<std::vector<uint8_t>> made;
+            add_panel_files(panel_files, "MP2", [&](const std::vector<uint8_t>& data) {
+                made.push_back(plain_file(data));
+                return (uint32_t)PANEL_DIR << 16 | (count + (uint32_t)made.size() - 1);
+            });
+            const size_t at = extend_dir(rom, MP2_FS, PANEL_DIR, made);
+            if (at == 0) {
+                fprintf(stderr, "[combined] MP2: no dir 0x%02X for MP3's status panels (a ROM not the US one?)\n", PANEL_DIR);
+                for (PanelFile& f : panel_files) {
+                    f.number = 0;
+                }
+                return;
+            }
+            fprintf(stderr, "[combined] MP2: dir 0x%02X at ROM 0x%zX with MP3's status panels\n", PANEL_DIR, at);
+        }
+
+        // On MP3's thread, MP3's ROM in place: their files, as MP3 has them, and its panels' pictures.
         void take_mp3_files() {
             const std::span<const uint8_t> rom = recomp::get_rom();
+            panel_files.clear();
+            take_panel_files(rom, PANEL_FILES, panel_files);
             for (Guest& g : guests) {
                 g.bytes.clear();
                 for (const File& f : g.files) {
@@ -1977,7 +2090,6 @@ namespace {
             Recoloured, // each slot's own file, textures of it another character's (swaps) and turned (hues): a file
                         // the minigame finds its parts in by names that differ by slot (Shell Shocked's shells)
             Car,       // Speed Hockey's car of another character made theirs with MP3's low model (daisy_car, waluigi_car)
-            Portrait,  // a status box of another character with MP3's face from its own (portrait_with)
             Head,      // each slot's: the guest's high model in its dir of the slot, its head alone (head_alone)
             Rider,     // MP3's low model posed as another character's Sky Pilots rider (posed_rider)
             Face,      // each slot's: its strip of three frames with MP3's face picture of one in each (face_strip)
@@ -2215,11 +2327,6 @@ namespace {
             { "Sneak 'n' Snore (barrels)", 0x42, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05 },
                 { { From::Made, 1, 0, 0, {}, WALUIGI_BARREL_HUES, 'W', WALUIGI_BARREL_FLIPS },
                   { From::Made, 2, 0, 0, {}, DAISY_BARREL_HUES, 'D' } } },
-            // The status boxes of MP2's scenes (Chance Time's): each a picture of the box with the character's face
-            // in it (main's table at 0x800CCB84). MP3's (dir 0x13, 0x107-0x10E by MP3's character) have the same
-            // faces in a box of another shape, so theirs are MP2's box (Luigi's, Peach's) with MP3's face.
-            { "Chance Time, Bowser's scenes (status boxes)", 0x0A, { 0x167, 0x16C, 0x16D, 0x16E, 0x16F, 0x170 },
-                { { From::Portrait, 1, 0x13, 0x10D }, { From::Portrait, 2, 0x13, 0x10E } } },
             // Look Away's heads (its overlay's table at 0x80106748, by the character): each the head of the
             // character's high model alone. A guest had the stand-in's: Waluigi's face on Peach's head (#178).
             { "Look Away (heads)", 0x23, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
@@ -2520,109 +2627,6 @@ namespace {
             std::vector<uint8_t> out(8);
             put_u32(&out[0], (uint32_t)bubble.size());
             out.insert(out.end(), bubble.begin(), bubble.end());
-            return out;
-        }
-
-        // A status box of MP2's (`box`, decoded: 112x38, 8 bits a pixel) with MP3's face from its own status box
-        // (`face`, decoded: 98x38, a frame of other corners), as a file of no compression; empty if they are not as
-        // expected. MP2's face is where `box` and `other` (another character's box) differ; MP3's is its pixels of
-        // colours not in its top and bottom four rows (its frame), a square with a grey rim MP2's have not. MP3's square
-        // goes centred on MP2's, its rim and corners left out (MP2's square there, black where its old face was).
-        std::vector<uint8_t> portrait_with(const std::vector<uint8_t>& box, const std::vector<uint8_t>& other,
-            const std::vector<uint8_t>& face) {
-            struct Picture { int w = 0, h = 0; std::vector<uint16_t> px; };
-            auto load = [](const std::vector<uint8_t>& f) {
-                Picture p;
-                if (f.size() < 0x2C || rom_u16(f, 0x18) != 8 || rom_u32(f, 0x8) != 0x2C) {
-                    return p;
-                }
-                const int w = rom_u16(f, 0x14), h = rom_u16(f, 0x16), colours = f[0x1A];
-                const uint32_t palette = rom_u32(f, 0xC);
-                if (w <= 0 || h <= 0 || 0x2C + (size_t)w * h > palette || palette + 2 * (size_t)colours > f.size()) {
-                    return p;
-                }
-                p.w = w, p.h = h;
-                for (int i = 0; i < w * h; i++) {
-                    const int v = f[0x2C + i];
-                    p.px.push_back(v < colours ? rom_u16(f, palette + 2 * v) : 0);
-                }
-                return p;
-            };
-            Picture a = load(box);
-            const Picture b = load(other), m = load(face);
-            if (a.px.empty() || b.w != a.w || b.h != a.h || m.px.empty() || m.h > a.h || m.w < 8 || m.h < 8) {
-                return {};
-            }
-            int x0 = a.w, y0 = a.h, x1 = 0, y1 = 0;
-            for (int y = 0; y < a.h; y++) {
-                for (int x = 0; x < a.w; x++) {
-                    if (a.px[y * a.w + x] != b.px[y * a.w + x]) {
-                        x0 = std::min(x0, x), y0 = std::min(y0, y), x1 = std::max(x1, x + 1), y1 = std::max(y1, y + 1);
-                    }
-                }
-            }
-            std::vector<uint16_t> frame;
-            for (int y = 0; y < m.h; y++) {
-                for (int x = 0; x < m.w && (y < 4 || y >= m.h - 4); x++) {
-                    if (std::find(frame.begin(), frame.end(), m.px[y * m.w + x]) == frame.end()) {
-                        frame.push_back(m.px[y * m.w + x]);
-                    }
-                }
-            }
-            auto ours = [&](uint16_t c) { return (c & 1) && std::find(frame.begin(), frame.end(), c) == frame.end(); };
-            int fx0 = m.w, fy0 = m.h, fx1 = 0, fy1 = 0;
-            for (int y = 0; y < m.h; y++) {
-                for (int x = 0; x < m.w; x++) {
-                    if (ours(m.px[y * m.w + x])) {
-                        fx0 = std::min(fx0, x), fy0 = std::min(fy0, y), fx1 = std::max(fx1, x + 1), fy1 = std::max(fy1, y + 1);
-                    }
-                }
-            }
-            fx0++, fy0++, fx1--, fy1--; // the rim, a pixel wide, its corners of other greys
-            if (x1 <= x0 || fx1 <= fx0 || fx1 - fx0 > a.w) {
-                return {};
-            }
-            constexpr uint16_t BLACK = 0x0001;
-            for (int y = y0; y < y1; y++) {
-                for (int x = x0; x < x1; x++) {
-                    if (a.px[y * a.w + x] != b.px[y * a.w + x]) {
-                        a.px[y * a.w + x] = BLACK;
-                    }
-                }
-            }
-            const int left = std::clamp((x0 + x1 - (fx1 - fx0)) / 2, 0, a.w - (fx1 - fx0));
-            const int top = std::clamp((y0 + y1 - (fy1 - fy0)) / 2, 0, a.h - (fy1 - fy0));
-            for (int y = fy0; y < fy1; y++) {
-                for (int x = fx0; x < fx1; x++) {
-                    const uint16_t c = m.px[y * m.w + x];
-                    uint16_t& to = a.px[(top + y - fy0) * a.w + left + x - fx0];
-                    to = ours(c) ? c : to;
-                }
-            }
-            // Its palette anew, clear first; MP2's count of colours is a byte.
-            std::vector<uint16_t> palette{ 0 };
-            std::vector<uint8_t> pixels;
-            for (uint16_t c : a.px) {
-                c = (c & 1) ? c : 0;
-                auto at = std::find(palette.begin(), palette.end(), c);
-                if (at == palette.end()) {
-                    if (palette.size() == 255) {
-                        return {};
-                    }
-                    at = palette.insert(palette.end(), c);
-                }
-                pixels.push_back((uint8_t)(at - palette.begin()));
-            }
-            std::vector<uint8_t> out(8);
-            out.insert(out.end(), box.begin(), box.begin() + 0x2C);
-            out.insert(out.end(), pixels.begin(), pixels.end());
-            put_u32(&out[8 + 0xC], 0x2C + (uint32_t)pixels.size());
-            out[8 + 0x1A] = (uint8_t)palette.size();
-            for (uint16_t c : palette) {
-                out.push_back(c >> 8);
-                out.push_back((uint8_t)c);
-            }
-            put_u32(&out[0], (uint32_t)out.size() - 8);
             return out;
         }
 
@@ -3899,10 +3903,6 @@ namespace {
                         entry = put(posed_rider(mp2_file(rom, s.dir, s.files[from.character]),
                             decoded(guest_dirs::uncompressed(s.mp3[g]))));
                     }
-                    else if (ours && from.from == From::Portrait) {
-                        entry = put(portrait_with(mp2_file(rom, s.dir, s.files[from.character]),
-                            mp2_file(rom, s.dir, s.files[(from.character + 1) % mp2::CHARACTERS]), decoded(s.mp3[g])));
-                    }
                     bool all = true;
                     for (int c = 0; c < mp2::CHARACTERS; c++) {
                         s.entry[g][c] = ours && from.from == From::Recoloured
@@ -4696,9 +4696,16 @@ namespace {
             return box;
         }
 
-        // On MP3's thread, MP3's ROM in place: their models and status boxes, decoded.
+        // MP3's status panels' pictures for MP1's scenes, with the spray's cloud and can and the Boo who brings the can.
+        constexpr guest_dirs::FileRange SPRAY_FILES[] = { { 0x1301B9, 0x1301BA }, { 0x21002C, 0x21002C } };
+        guest_dirs::PanelFiles panel_files;
+
+        // On MP3's thread, MP3's ROM in place: their models and status boxes, decoded, and its panels' pictures.
         void take_mp3_files() {
             const std::span<const uint8_t> rom = recomp::get_rom();
+            panel_files.clear();
+            guest_dirs::take_panel_files(rom, guest_dirs::PANEL_FILES, panel_files);
+            guest_dirs::take_panel_files(rom, SPRAY_FILES, panel_files);
             for (Guest& g : guests) {
                 g.high_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.high));
                 g.low_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.low));
@@ -4734,9 +4741,8 @@ namespace {
         }
 
         // MP1's face for a guest (decoded): MP3's face from its status box (`box`, decoded), a square of MP1's face's
-        // size inside a frame of other colours (the colours of its top and bottom four rows, as portrait_with finds
-        // it), in the header and the clear corners of MP1's `face`, black where MP1's is drawn and MP3's is its rim.
-        // Empty if they are not so.
+        // size inside a frame of other colours (the colours of its top and bottom four rows), in the header and the
+        // clear corners of MP1's `face`, black where MP1's is drawn and MP3's is its rim. Empty if they are not so.
         std::vector<uint8_t> face_from(const std::vector<uint8_t>& face, const std::vector<uint8_t>& box) {
             const Picture a = picture(face), m = picture(box);
             const uint32_t pixels = rom_u32(face, 0x8);
@@ -4827,35 +4833,6 @@ namespace {
             return {};
         }
 
-        // Dir `number` of the file system at `fs` again at rom's end, `made` (files as a file system holds them: size,
-        // compression, data) after its own files, numbered from its count on, and the file system pointing at it.
-        // Where it is; 0, and rom left, if there is no such dir or nothing to add.
-        size_t extend_dir(std::vector<uint8_t>& rom, uint32_t fs, int number, const std::vector<std::vector<uint8_t>>& made) {
-            const auto [start, end] = guest_dirs::dir_range(rom, fs, number);
-            const uint32_t count = end == 0 ? 0 : be32(rom, start);
-            if (made.empty() || end == 0 || start + 4 + 4 * (size_t)count > end) {
-                return 0;
-            }
-            const uint32_t more = 4 * (uint32_t)made.size();
-            std::vector<uint8_t> dir(4 + 4 * (size_t)count + more);
-            guest_dirs::put_be32(dir, 0, count + (uint32_t)made.size());
-            for (uint32_t f = 0; f < count; f++) {
-                guest_dirs::put_be32(dir, 4 + 4 * f, be32(rom, start + 4 + 4 * f) + more);
-            }
-            dir.insert(dir.end(), rom.begin() + start + 4 + 4 * count, rom.begin() + end);
-            for (size_t i = 0; i < made.size(); i++) {
-                dir.resize((dir.size() + 15) & ~(size_t)15);
-                guest_dirs::put_be32(dir, 4 + 4 * (count + i), (uint32_t)dir.size());
-                dir.insert(dir.end(), made[i].begin(), made[i].end());
-            }
-            rom.resize((rom.size() + 15) & ~(size_t)15);
-            const size_t at = rom.size();
-            rom.insert(rom.end(), dir.begin(), dir.end());
-            rom.resize((rom.size() + 15) & ~(size_t)15);
-            guest_dirs::put_be32(rom, fs + 4 + 4 * number, (uint32_t)(at - fs));
-            return at;
-        }
-
         // MP1's ROM as it is loaded: FACE_DIR again after it with their faces and pot signs as more files (none
         // compressed), the file system pointing at it, so a stand-in's entries of FACES and MODELS can name theirs while
         // it plays (dress).
@@ -4871,10 +4848,7 @@ namespace {
                 ? decoded(guest_dirs::file_bytes(rom, MP1_FS, FACE_DIR, MARIO_SIGN)) : std::vector<uint8_t>{};
             std::vector<std::vector<uint8_t>> made;
             auto add = [&](const std::vector<uint8_t>& data) {
-                std::vector<uint8_t> file(8);
-                put_u32(&file[0], (uint32_t)data.size());
-                file.insert(file.end(), data.begin(), data.end());
-                made.push_back(std::move(file));
+                made.push_back(guest_dirs::plain_file(data));
                 return (uint32_t)FACE_DIR << 16 | (count + (uint32_t)made.size() - 1);
             };
             for (Guest& g : guests) {
@@ -4892,15 +4866,20 @@ namespace {
                 }
                 g.sign = add(sign);
             }
-            const size_t at = count <= MARIO_FACE ? 0 : extend_dir(rom, MP1_FS, FACE_DIR, made);
+            guest_dirs::add_panel_files(panel_files, "MP1", add);
+            const size_t at = count <= MARIO_FACE ? 0 : guest_dirs::extend_dir(rom, MP1_FS, FACE_DIR, made);
             if (at == 0) {
                 for (Guest& g : guests) {
                     g.face = 0;
                     g.sign = 0;
                 }
+                for (guest_dirs::PanelFile& f : panel_files) {
+                    f.number = 0;
+                }
                 return;
             }
-            fprintf(stderr, "[combined] MP1: dir 0x%02X at ROM 0x%zX with the guests' status box faces\n", FACE_DIR, at);
+            fprintf(stderr, "[combined] MP1: dir 0x%02X at ROM 0x%zX with the guests' status box faces and MP3's status"
+                " panels\n", FACE_DIR, at);
         }
 
         // The board view's pot signs (mp3-patches/boards.c's peach_spot_show). MP3 reads MP1's board files from its
@@ -4924,13 +4903,10 @@ namespace {
                     fprintf(stderr, "[combined] boards: no MP1 pot sign for %s: the stand-in's shows\n", guests[i].name);
                     continue;
                 }
-                std::vector<uint8_t> file(8);
-                put_u32(&file[0], (uint32_t)sign.size());
-                file.insert(file.end(), sign.begin(), sign.end());
-                made.push_back(std::move(file));
+                made.push_back(guest_dirs::plain_file(sign));
                 numbers[i] = (uint32_t)FACE_DIR << 16 | (count + (uint32_t)made.size() - 1);
             }
-            const size_t at = made.empty() ? 0 : extend_dir(rom, fs, FACE_DIR, made);
+            const size_t at = made.empty() ? 0 : guest_dirs::extend_dir(rom, fs, FACE_DIR, made);
             if (at == 0) {
                 return {};
             }
@@ -5544,6 +5520,7 @@ namespace {
         add_name_pictures(rom);
         guest_voices::append(rom); // grows the ROM: its pointer is taken after
         guest_dirs::append_dirs(rom);
+        guest_dirs::append_panels(rom);
         guest_files::append(rom);
         chance_icons::append(rom);
         mp2_rom = rom.data();
@@ -6086,6 +6063,9 @@ namespace {
         int bonus = 0;     // 10 for a win (4P, 1 vs 3, 2 vs 2)
         int place = 0;     // 0 first (Battle)
         int game_prize = 0, coin_prize = 0, happenings = 0; // the bonus Stars' counts (Ending)
+        int items[3] = { -1, -1, -1 }; // MP3's items held, -1 none (an MP1 board's scene, its status panels)
+        int color = 0;     // the status panel's (an MP1 board's scene)
+        int used = -1;     // the item a scene used, gone from MP3's player after it
     };
     struct Minigame {
         Kind kind = Kind::None;
@@ -7485,6 +7465,8 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(mp2::COINS_MG, player) = 0;
         MEM_H(mp2::COINS_MG_BONUS, player) = 0;
         MEM_B(mp2::ITEM, player) = (uint8_t)-1;
+        // Its scenes' status panels in the colour MP3's are in on the board (mp2-patches/panels.c).
+        MEM_B(mp2::SPACE_COLOR, player) = is_board_scene(minigame.kind) ? p.color : 0;
     }
     minigame_names(rdram, true, characters);
     stand_in_rom(rdram, true);
@@ -7784,6 +7766,8 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(mp1::FLAGS, player) = (MEM_H(mp1::FLAGS, player) & ~1) | (p.computer ? 1 : 0);
         MEM_H(mp1::COINS, player) = (int16_t)p.coins;
         MEM_H(mp1::COINS_MG, player) = 0;
+        // Its scenes' status panels in the colour MP3's are in on the board (mp1-patches/panels.c).
+        MEM_B(mp1::TURN_STATUS, player) = minigame.kind == Kind::Scene ? p.color : 0;
     }
     records::put_in(rdram, 1);
     if (minigame.kind == Kind::Ending) {
@@ -7996,6 +7980,9 @@ namespace {
                 .game_prize = (int16_t)MEM_H(mp3::GAME_PRIZE, player),
                 .coin_prize = (int16_t)MEM_H(mp3::COIN_PRIZE, player),
                 .happenings = (int8_t)MEM_B(mp3::HAPPENING_PRIZE, player),
+                .items = { (int8_t)MEM_B(mp3::ITEM_NO, player), (int8_t)MEM_B(mp3::ITEM_NO + 1, player),
+                    (int8_t)MEM_B(mp3::ITEM_NO + 2, player) },
+                .color = (uint8_t)MEM_B(mp3::COLOR, player),
             };
         }
         if (const char* characters = std::getenv("COMBINED_CHARACTERS")) {
@@ -8506,6 +8493,13 @@ static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const 
 
     for (int i = 0; i < 4; i++) {
         const Player& p = minigame.players[i];
+        if (p.used != -1) {
+            // An item the scene used (combined_item_used): the ones left, first to last, as MBItemRemoveEmpty leaves them.
+            for (int n = 0; n < 3; n++) {
+                MEM_B(mp3::ITEM_NO + n, mp3::PLAYERS + i * mp3::PLAYER_SIZE) = p.items[n];
+            }
+            fprintf(stderr, "[combined] %.3f s: %s used player %d's item %d\n", seconds(), name, i + 1, p.used);
+        }
         MEM_H(i * 2, changes) = (int16_t)(p.coins_after - p.coins);
         MEM_H(8 + i * 2, changes) = (int16_t)(p.stars_after - p.stars);
     }
@@ -8575,6 +8569,72 @@ extern "C" void combined_mp2_last5(uint8_t* rdram, recomp_context* ctx) {
         .stake = (int32_t)ctx->r5 & 0xFFFF, .outcome = 0 };
     ctx->r2 = play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r4, "MP2's Last 5 Turns") ? 1 : 0;
 }
+
+// mp1-patches' and mp2-patches' natives, what a guest's scenes on a board draw MP3's status panels and items by
+// (docs/decisions.md 60, 61), each answered for the game running. A guest's players are named by their characters, which
+// no two share (guest_characters), as MP1's opening's dice move them around.
+static Player* guest_player_of(int character) {
+    int characters[4];
+    guest_characters(characters);
+    for (int i = 0; i < 4; i++) {
+        if (characters[i] == character) {
+            return &minigame.players[i];
+        }
+    }
+    return nullptr;
+}
+
+static uint32_t guest_panel_file(uint32_t mp3) {
+#if COMBINED_WITH_MP1
+    if (ultramodern::slots::active() == mp1::SLOT) {
+        return guest_dirs::panel_file(mp1_guest_dirs::panel_files, mp3);
+    }
+#endif
+    return guest_dirs::panel_file(guest_dirs::panel_files, mp3);
+}
+
+// combined_panel_file(file): the number the guest reads MP3's file by, 0 if it has none.
+extern "C" void combined_panel_file(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->r2 = (gpr)(int32_t)guest_panel_file((uint32_t)ctx->r4);
+}
+
+// combined_panel_face(character): that of MP3's face of the player who plays as the guest's character, MP3's own two
+// among them.
+extern "C" void combined_panel_face(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    const Player* p = guest_player_of((int32_t)ctx->r4);
+    ctx->r2 = (gpr)(int32_t)guest_panel_file(
+        guest_dirs::PANEL_FACE + (uint32_t)(p != nullptr ? p->character : (int32_t)ctx->r4));
+}
+
+// combined_panel_item(character, n): the n-th (0 to 2) item that player holds, MP3's ID; -1 none, and everywhere but in
+// a board's scene.
+extern "C" void combined_panel_item(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    const Player* p = is_board_scene(minigame.kind) ? guest_player_of((int32_t)ctx->r4) : nullptr;
+    const int n = (int32_t)ctx->r5;
+    ctx->r2 = (gpr)(int32_t)(p != nullptr && n >= 0 && n < 3 ? p->items[n] : -1);
+}
+
+#if COMBINED_WITH_MP1
+// combined_item_used(character, item): MP1's scene used that player's item; the ones after it move up. MP3's player loses
+// it as the scene ends (play_guest_scene).
+extern "C" void combined_item_used(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    Player* p = minigame.kind == Kind::Scene ? guest_player_of((int32_t)ctx->r4) : nullptr;
+    for (int n = 0; p != nullptr && n < 3; n++) {
+        if (p->items[n] == (int32_t)ctx->r5) {
+            for (; n < 2; n++) {
+                p->items[n] = p->items[n + 1];
+            }
+            p->items[2] = -1;
+            p->used = (int32_t)ctx->r5;
+            return;
+        }
+    }
+}
+#endif
 
 // mp3-patches/chance_time.c's native: one of an MP1 board's own scenes, played in MP1 (play_guest_scene, mp1_goto_hook).
 // combined_mp1_scene(scene, player, changes, turns): scene MP1's overlay (mp1::CHANCE_TIME, BOWSER_SPACE, BOO, KOOPA,
