@@ -232,8 +232,10 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   (its Bonus Stars, with flag 0x4E set when MP3's Bonus is on), then where it goes on to (the land's story and its
   Superstar, `mp2_goto_hook` following each goto), left at its goto to its results, 0x51; MP1's 0x42 (its Bonus
   Stars) and then 0x41 (its Superstar), left at its goto to 0x64, or 0x41 alone with the Bonus off, and with nobody
-  holding a Star, where MP1 plays 0x43 and no Superstar, MP3's own end. Neither game has added its Bonus Stars to
-  its players' Stars when it leaves (its own results do that), so `combined_guest_ending` counts them as the guest
+  holding a Star, where MP1 plays 0x43 and no Superstar, MP3's own end. 0x41 takes its places from 0x42 (0x800ED154,
+  s16[4], first to fourth), so with the Bonus off `mp1_goto_hook` fills them, by the Results' rule below: left at the
+  board's zeros, player 1 was the Superstar and last too, whoever won, and the scene crashed (`func_800A0D50`). Neither
+  game has added its Bonus Stars to its players' Stars when it leaves (its own results do that), so `combined_guest_ending` counts them as the guest
   showed them, each to every player with the most of its count where that is above 0, and to nobody where all four
   have the most (both games' rule: "all four players are Mini-Game Stars, so no Stars will be awarded"),
   and they come back as the changes (s16[8]: the coins, then the Stars). The Results board shows its rows by a
