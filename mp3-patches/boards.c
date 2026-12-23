@@ -242,6 +242,138 @@ static GuestBoard* guest_board(void) {
     return &guest;
 }
 
+// ---- A guest's lines in MP3's windows: names set off by an outline.
+//
+// The code 0x0F sets a name off (MP2's lines do it to every one): the letter is stamped four times in the outline's
+// colour, a pixel up, down, right and left of its place, then once in its own. The holes of MP3's small `a`, `d` and
+// `e` and of the top of its `B` are two pixels wide or less, so the outline filled them and the names read as blots.
+// On a guest board the outline stays outside: a pixel in one of the letter's own holes is left as it is. MP3's boards
+// keep MP3's letters.
+#define LETTER_W 10
+#define LETTER_H 12
+#define LETTER_BYTES (LETTER_H * LETTER_W / 2)
+#define LETTER_SOLID 0xF
+#define WINDOW_LETTERS_OUTLINED 0x20000
+
+extern u8* D_800D1FE4_main;   // the font: its letters, from 0x30 on, at the offset in its third word
+extern u8 gLanguageIndex;     // 1 (Japanese): every letter 10 pixels wide
+extern u8 D_800A2194_main[];  // each letter's width
+u8* func_8005DAA4_main(s16 winId);                                         // the window's picture, 4 bits a pixel
+void func_8005DD14_main(s16 winId);
+void func_8005D83C_main(s16 winId, s16 x, s16 y, s16 width, s16 color);
+
+static u8 letter_pixel(const u8* glyph, s32 x, s32 y) {
+    u8 b = glyph[y * (LETTER_W / 2) + x / 2];
+
+    return x & 1 ? b & 0xF : b >> 4;
+}
+
+// The letter's holes, a bit a pixel by row: what is not solid and has no way out to the letter's edge.
+static void letter_holes(const u8* glyph, u16* holes) {
+    const u16 all = (1 << LETTER_W) - 1;
+    u16 open[LETTER_H]; // not solid
+    u16 out[LETTER_H];  // of those, reached from the edge
+    s32 changed;
+    s32 x;
+    s32 y;
+
+    for (y = 0; y < LETTER_H; y++) {
+        open[y] = 0;
+        for (x = 0; x < LETTER_W; x++) {
+            if (letter_pixel(glyph, x, y) != LETTER_SOLID) {
+                open[y] |= 1 << x;
+            }
+        }
+        out[y] = open[y] & (y == 0 || y == LETTER_H - 1 ? all : 1 | 1 << (LETTER_W - 1));
+    }
+    do {
+        changed = FALSE;
+        for (y = 0; y < LETTER_H; y++) {
+            u16 reach = out[y] | out[y] << 1 | out[y] >> 1;
+
+            if (y > 0) {
+                reach |= out[y - 1];
+            }
+            if (y < LETTER_H - 1) {
+                reach |= out[y + 1];
+            }
+            reach &= open[y];
+            if (reach != out[y]) {
+                out[y] = reach;
+                changed = TRUE;
+            }
+        }
+    } while (changed);
+    for (y = 0; y < LETTER_H; y++) {
+        holes[y] = open[y] & ~out[y];
+    }
+}
+
+// window.c's stamp of one letter at x, y (not in the decomp: what its code does), but for the holes.
+RECOMP_PATCH void func_8005D30C_main(s16 winId, u8 ch, u8 color, s16 x, s16 y) {
+    TextWindow* win = &D_800CC69C_main[winId];
+    u8 outline = *((u8*)win + 0x33);
+    s16 stride = *(s16*)((u8*)win + 0x44);
+    // The letter's own place, and the stamp from it: a pixel along one way is an outline's.
+    s16 ownX = *(s16*)((u8*)win + 0x54);
+    s16 ownY = *(s16*)((u8*)win + 0x56);
+    s32 dx = x - ownX;
+    s32 dy = y - ownY;
+    u16 holes[LETTER_H];
+    s32 in_holes = FALSE;
+    const u8* glyph;
+    u8* pixels;
+    s32 width;
+    s32 i;
+    s32 j;
+
+    func_8005DD14_main(winId);
+    if (y < 0) {
+        y = 0;
+    }
+    if (x < 0) {
+        x = 0;
+    }
+    pixels = func_8005DAA4_main(winId);
+    glyph = D_800D1FE4_main + ((s32*)D_800D1FE4_main)[2] + (ch - 0x30) * LETTER_BYTES;
+    width = gLanguageIndex == 1 || (win->unk_38 & 0x80000) ? LETTER_W : D_800A2194_main[ch];
+    *((u8*)win + 0x34) = width;
+    if ((win->unk_38 & 4) && ch != 0x80 && ch != 0x81 && color == 0) {
+        func_8005D83C_main(winId, x - 1, y - 2, width + *((u8*)win + 0x29) + 3, 0xE);
+    }
+    if ((win->unk_38 & WINDOW_LETTERS_OUTLINED) && color == outline && dx * dx + dy * dy == 1 && ch != 0x80 &&
+        ch != 0x81 && guest_board() != NULL) {
+        letter_holes(glyph, holes);
+        in_holes = TRUE;
+        dx = x - (ownX < 0 ? 0 : ownX);
+        dy = y - (ownY < 0 ? 0 : ownY);
+    }
+    // A solid pixel is the colour (its number + 1); a soft one its lighter shade (+ 8), over neither black nor the
+    // outline, and none for black.
+    for (i = 0; i < LETTER_H; i++) {
+        for (j = 0; j < (width & ~1); j++) {
+            u8 v = letter_pixel(glyph, j, i);
+            s32 hx = j + dx;
+            s32 hy = i + dy;
+            s32 at = x + j;
+            u8* p = pixels + (y * stride + x) / 2 + i * (stride / 2) + ((x & 1) + j) / 2;
+            u8 was = at & 1 ? *p & 0xF : *p >> 4;
+
+            if (v == 0 || (in_holes && hx >= 0 && hx < LETTER_W && hy >= 0 && hy < LETTER_H && (holes[hy] >> hx & 1))) {
+                continue;
+            }
+            if (v == LETTER_SOLID) {
+                v = color + 1;
+            } else if (color != 0 && was != 1 && was != (u8)(outline + 1)) {
+                v = color + 8;
+            } else {
+                continue;
+            }
+            *p = at & 1 ? (*p & 0xF0) | v : (*p & 0xF) | v << 4;
+        }
+    }
+}
+
 static u32 rom_word(u32 rom) {
     u32 buf[4] __attribute__((aligned(8)));
 
@@ -738,6 +870,27 @@ static s32 guest_black_star(GuestBoard* g) {
     return at >= 0 ? mb1ev_StarMasu[at] : -1;
 }
 
+// The spaces a host event has borrowed (host_event, below), in the order it swapped them: two of the host's numbers,
+// each with the guest space whose whole entry it holds until the event is over.
+static s16 borrowed[2][2];
+static s32 borrowed_count;
+
+// The guest's own space `masu`, wherever its entry is now, for the drawing. The arrows' turns are kept in their spaces'
+// order and a pad is drawn at its place's number, so read by number alone during an event an arrow took another's turn
+// (Horror Land and Bowser Land's Item Shops) and a Toad's yellow pad was drawn at the shop (Pirate Land's).
+static SpaceData* guest_masu(s16 masu) {
+    s32 i;
+
+    for (i = 0; i < borrowed_count; i++) {
+        if (masu == borrowed[i][0]) {
+            masu = borrowed[i][1];
+        } else if (masu == borrowed[i][1]) {
+            masu = borrowed[i][0];
+        }
+    }
+    return MBMasuGet(masu);
+}
+
 // MBMasuDraw's place on a guest board (its arguments, its fog, its camera and its arrows' turns).
 static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
     GuestBoard* g = guest_board();
@@ -786,7 +939,7 @@ static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
         loaded = FALSE;
         arrow = 0;
         for (j = 0; j < gTotalSpaces; j++) {
-            space = MBMasuGet(j);
+            space = guest_masu(j);
             pic = j == black && space->space_type == 0 ? MP2_BLACK_STAR : guest_pic(g, j, space->space_type);
             if (pic != i) {
                 continue;
@@ -810,7 +963,7 @@ static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
         loaded = FALSE;
         arrow = 0;
         for (j = 0; j < gTotalSpaces; j++) {
-            space = MBMasuGet(j);
+            space = guest_masu(j);
             if (space->space_type != i) {
                 continue;
             }
@@ -1660,7 +1813,7 @@ static void guest_pad_draw(Gfx** gfx, Mtx* view, s32 pic, s32 at, f32 size) {
     }
     gDPLoadTextureBlock((*gfx)++, guest_pics[pic] + 0x10, G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, 0,
         G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
-    guest_masu_quad(gfx, view, MBMasuGet(D_8011D37C_ChillyWaters[at]), size * 0.75f, MASU_VERTS_BOARD, NULL);
+    guest_masu_quad(gfx, view, guest_masu(D_8011D37C_ChillyWaters[at]), size * 0.75f, MASU_VERTS_BOARD, NULL);
 }
 
 static void guest_pads_draw(Gfx** gfx, Mtx* view, f32 size) {
@@ -2133,9 +2286,15 @@ static void host_event(const s16 pairs[2][2], s32 first, s16 stand, void (*fn)(v
     }
     masu_swap(host_masu, cur);
     masu_swap(host_stand, stand);
+    borrowed[0][0] = host_masu;
+    borrowed[0][1] = cur;
+    borrowed[1][0] = host_stand;
+    borrowed[1][1] = stand;
+    borrowed_count = 2;
     MBMasuCurSet(host_masu);
     fn();
     MBMasuCurSet(cur);
+    borrowed_count = 0;
     masu_swap(host_stand, stand);
     masu_swap(host_masu, cur);
 }
@@ -15142,6 +15301,7 @@ static void guest_object_setup(GuestBoard* g) {
     s32 last = g->stars - 1;
     s32 i;
 
+    borrowed_count = 0; // a board left in the middle of an event
     omInitObjMan(0xA0, 0x28);
     HmfLightColorSet(1, 0xFF, 0xFF, 0xFF);
     HmfLightColorSet(2, 0xC8, 0xC8, 0xC8);
