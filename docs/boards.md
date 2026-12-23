@@ -633,7 +633,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   number, colour and end them). MP3's pictures are behind MP2's files of dir 0x0A in its cartridge space
   (`guest_dirs::append_panels`). MP2's boxes had room for one item, a sprite left hidden, as Bowser's scene pulses a box's
   first 12 sprites: the three items are sprites of their own after those. MP2's right corners are 7 left of MP3's, and
-  are MP3's here.
+  are MP3's here. The items stand above a lower corner's box, as in MP3, but below all four in Last 5 Turns, which
+  stacks them at the left.
 - `tools/guest_patches.sh` adds `mp1-patches/*.c` and `mp2-patches/*.c` to MP1's and MP2's patches for the combined
   program only. Their natives, whose addresses are the guest's own and apart from MP3's of the same number: 0x8F000F00
   `combined_panel_file`, 0x8F000F04 `combined_panel_face`, 0x8F000F08 `combined_panel_item`, 0x8F000F0C

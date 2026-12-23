@@ -76,6 +76,9 @@ typedef struct {
 #define PANEL_PLACES ((s16(*)[2])0x800CC99C)
 #define PANEL_COLORS ((u8(*)[3])0x800CCA7C)
 #define PAUSED (*(s8*)0x800FDC9C)
+// The scene playing.
+#define OVERLAY (*(s32*)0x800FA63C)
+#define LAST_5_TURNS 0x40
 // The two players the panels are down to, -1 for all four.
 #define ONLY_A (*(s32*)0x800CC990)
 #define ONLY_B (*(s32*)0x800CC994)
@@ -115,7 +118,9 @@ static const s8 offsets[FIRST_ITEM][2] = {
     { -45, 0 }, { 0, 0 },
 };
 static const s8 item_x[ITEMS] = { 3, 20, 37 };
-#define ITEM_Y(player) ((player) < 2 ? 23 : -23)
+// The Last 5 Turns scene stacks the four by place at the left, close enough that a row above one would stand among those
+// of the one over it: all below there.
+#define ITEM_Y(player) ((player) < 2 || OVERLAY == LAST_5_TURNS ? 23 : -23)
 
 // Its colours that aren't MP2's own: before a turn's space, blue, red, yellow, green.
 static const u8 colors[5][3] = {
