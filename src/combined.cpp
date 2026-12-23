@@ -152,6 +152,7 @@ extern RspUcodeFunc n_aspMain_run;
 extern "C" void __real_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat);
 // MP3's main.cpp's reading of the audio queue (osAiGetLength's): the frames queued less a retrace.
 size_t get_frames_remaining();
+void queue_samples(int16_t* audio_data, size_t sample_count);
 
 void combined_boards_map_roms();
 uint32_t combined_boards_item_mask(uint8_t* rdram); // src/boards.cpp: the items (MP3's, a bit each) the board can't use
@@ -5468,39 +5469,93 @@ namespace {
     // last one queued ended (each game's sound is its own), and that step is heard as a pop: on the wipes into and out
     // of MP1's board scenes. So the first samples after a switch are eased from where the last buffer ended to their
     // own, over a few milliseconds: the step goes, the sound stays. The seam after that first buffer is eased the same
-    // way: the buffer is one the game made before it was switched away, and its sound has gone on since (MP3's under
-    // MP1's scenes, mp3_music) or started over, so the next, made now, steps again; leaving a scene, that step was
-    // the larger. That first buffer's own sound is dropped (drop_stale), not played: it is the game's sound from the
-    // moment it parked, seconds ago, and back after MP1's Star or Koopa's scene on Peach's Birthday Cake it was MP3's
-    // board at full level, five times the music around it, a burst at the wipe back. So the join eases to silence
-    // and back from it: 17 ms of nothing (what mp3_music mixes in, made for now, stays). COMBINED_AUDIO_TRACE prints
-    // each join, and mp3_music's fades, timed by the sound queued so far: the sound's own clock, which a recording of
-    // it keeps.
+    // way (apply).
+    //
+    // The game switched to is also silent for its first buffers (settle). A game parks in the middle of its sound: the
+    // buffer it made last waits to be queued, its voices are still fading out after their stop, and its reverb holds
+    // the echo of all of it. Back seconds or minutes later, that end of a sound long over was heard: a blip and its
+    // echo as a minigame's rules came up, and MP3's song for 50 ms after a scene that had played its own (Bowser's),
+    // until its board got to stopping it (Trinity #333). So its own sound is dropped until its voices are quiet, its
+    // reverb emptied meanwhile, and then comes back over a few milliseconds. No game starts a sound that soon after a
+    // switch. What mp3_music mixes in is made for now, and stays. MP3 back from an MP1 scene that its song played on
+    // under isn't settled: that sound never stopped (mp3_music::leave).
+    //
+    // COMBINED_AUDIO_TRACE prints each join, the level of each buffer dropped, and mp3_music's changes, timed by the
+    // sound queued so far: the sound's own clock, which a recording of it keeps.
     namespace sound_join {
         constexpr double EASE_SECONDS = 0.01;
+        constexpr int SETTLE_BUFFERS = 6; // a buffer a retrace: 100 ms
         const bool tracing = std::getenv("COMBINED_AUDIO_TRACE") != nullptr;
         double queued_seconds = 0; // the sound queued before the buffer being queued
         int last_slot = -1;
         int seams_left = 0;        // the seams still to ease after a switch
         float last[2]{};
+        int own_slot = -1;         // the game whose own buffer was last queued, and its buffers still to drop
+        int settling = 0;
 
-        // Each buffer queued, before any mixing in: the first after a switch silenced, the game's sound from before
-        // it parked.
-        void drop_stale(int16_t* samples, size_t sample_count) {
-            const int slot = ultramodern::slots::active();
-            if (slot == last_slot || last_slot < 0) {
+        // Each game's reverb: its synthesizer's (libaudio's alGlobals, which points at it) auxiliary bus's effect's
+        // delay line, 16-bit samples.
+        constexpr gpr AL_GLOBALS[ultramodern::slots::max_slots] = { addr(0x800A2D40), addr(0x800CDE50), addr(0x800C64D0) };
+
+        void empty_reverb(uint8_t* rdram, int slot) {
+            const auto in_ram = [](uint32_t at, uint32_t size) {
+                return at >= 0x80000000u && (at & 3) == 0 && at < 0x80800000u && size <= 0x80800000u - at;
+            };
+            const uint32_t synth = MEM_W(0, AL_GLOBALS[slot]);
+            if (!in_ram(synth, 0x38)) {
                 return;
+            }
+            const uint32_t bus = MEM_W(0x34, addr(synth));
+            if (!in_ram(bus, 0x40)) {
+                return;
+            }
+            const uint32_t line = MEM_W(0x20 + 0x14, addr(bus)), samples = MEM_W(0x20 + 0x1C, addr(bus));
+            if (samples == 0 || samples > 0x40000 || !in_ram(line, samples * 2)) {
+                return;
+            }
+            memset(rdram + (line - 0x80000000u), 0, (samples * 2) & ~3u);
+        }
+
+        // Each buffer the running game queues, before any mixing in: its first after a switch silenced. `goes_on`: MP3's,
+        // back to a sound that went on without it, whose first alone is old (mp3_music): false, not to be queued.
+        bool settle(int16_t* samples, size_t sample_count, bool goes_on) {
+            const int slot = ultramodern::slots::active();
+            const bool switched = slot != own_slot && own_slot >= 0;
+            own_slot = slot;
+            if (switched) {
+                settling = goes_on ? 0 : SETTLE_BUFFERS;
+                if (goes_on) {
+                    return false;
+                }
+            }
+            if (settling == 0) {
+                return true;
             }
             if (tracing) {
                 double sum = 0;
                 for (size_t i = 0; i < sample_count; i++) {
                     sum += (double)samples[i] * samples[i];
                 }
-                fprintf(stderr, "[combined] sound %.4f s: game %d's buffer from before its park dropped (%zu pairs, "
-                    "rms %.0f)\n", queued_seconds, slot, sample_count / 2,
-                    sample_count ? std::sqrt(sum / sample_count) : 0.0);
+                fprintf(stderr, "[combined] sound %.4f s: game %d's own buffer dropped (%zu pairs, rms %.0f)\n",
+                    queued_seconds, slot, sample_count / 2, sample_count ? std::sqrt(sum / sample_count) : 0.0);
             }
-            std::fill(samples, samples + sample_count, (int16_t)0);
+            settling--;
+            uint8_t* rdram = mp_crash_report::game.rdram.load();
+            if (rdram != nullptr) {
+                empty_reverb(rdram, slot);
+            }
+            // The last comes back in over its end.
+            const size_t pairs = sample_count / 2;
+            const size_t in = settling == 0 ? std::min(pairs, (size_t)(ultramodern::slots::audio_frequency() * EASE_SECONDS)) : 0;
+            std::fill(samples, samples + (pairs - in) * 2, (int16_t)0);
+            for (size_t i = 0; i < in; i++) {
+                const float gain = (float)i / in;
+                for (int c = 0; c < 2; c++) {
+                    int16_t& v = samples[(pairs - in + i) * 2 + c];
+                    v = (int16_t)(v * gain);
+                }
+            }
+            return true;
         }
 
         // Each buffer queued, after any mixing in, on the thread of the game queueing it (one at a time).
@@ -5547,7 +5602,8 @@ namespace {
 
     // MP3's music under MP1's board scenes (Boo's, Koopa's, the Event Block's), as MP1's board's plays on under them:
     // MP3's own sound goes on from where it was, not stopped or started over, mixed into MP1's, at the level MP1's
-    // scene sets its music to. Only the game playing runs, so MP3's sound is made here, on its parked RDRAM, a frame
+    // scene sets its music to: it goes down over the scene's first half second, and MP1's board brings it back up over
+    // its own first half second after, as MP3's does here. Only the game playing runs, so MP3's sound is made here, on its parked RDRAM, a frame
     // at a time: each of MP1's audio tasks (its microcode, mp1_audio_task) first runs MP3's audio manager's frame (its
     // __amHandleFrameMsg's n_audio part: its DMA buffers aged, n_alAudioFrame, its microcode) into a buffer of
     // combined.cpp's own, and MP1's audio queue mixes it in (mix). The slots' switch waits for the RSP's tasks, so
@@ -5567,42 +5623,52 @@ namespace {
         // the heap's (0x81000000): the command list, the samples made, the list's length and a stack.
         constexpr uint32_t LIST = 0x80FF0000, OUTPUT = 0x80FF8000, MAX_SAMPLES = 0x800, CMD_LEN = 0x80FFFF80,
             STACK = 0x80FFFF00;
+        // Its frames' buffers (its audioInfo[3], each the samples' address and their count, s16 at 4), and the count
+        // of its frames made: the last one made waits in the buffer before that count's, to be queued at its next.
+        constexpr gpr FRAME_INFOS = addr(0x800AB7E0), FRAME_COUNT = addr(0x800ABA78);
         // Frames of MP3's samples kept made ahead of MP1's queue, at most, and made at most in one of MP1's tasks.
         constexpr int FRAMES_AHEAD = 3, FRAMES_AT_ONCE = 4;
+        // Frames queued as MP1 takes over, before its own first buffer: MP3 keeps little more than one queued, gone by
+        // the time that buffer comes, and the music stopped for 20 to 60 ms (Trinity #333).
+        constexpr int FRAMES_QUEUED = 2;
 
-        // On from MP1's start of a board scene to its end (start, stop). MP1's own song (Bowser's) holds MP3's from
-        // when it starts to the scene's end, as MP1's board's gives way to it: MP1 plays one song at a time, so the
-        // board's is gone once the scene's has played, and the rest of the scene is silent but for its sounds (the
-        // drumroll as Rainbow Castle's top turns after Bowser's visit), not MP3's song back once the scene's is over.
-        // The scene's end then starts MP3's over (held), as MP1's board starts its own over after it.
+        // On from the switch to MP1 for a board scene (enter) to the switch back (leave). MP1's own song (Bowser's)
+        // holds MP3's from when it starts to the scene's end, as MP1's board's gives way to it: MP1 plays one song at a
+        // time, so the board's is gone once the scene's has played, and the rest of the scene is silent but for its
+        // sounds (the drumroll as Rainbow Castle's top turns after Bowser's visit), not MP3's song back once the
+        // scene's is over. The scene's end then starts MP3's over (held), as MP1's board starts its own over after it.
+        bool wanted = false;             // MP3's side, before the switch: a scene the music plays on under
         std::atomic<bool> on{ false };
+        std::atomic<bool> in_scene{ false }; // MP1's own in the scene (start, stop): its song and level count
         std::atomic<bool> held{ false };
+        bool goes_on = false;            // back in MP3, whose sound goes on from what was made under MP1
         int song = -1; // MP1's song as feed last saw it, for COMBINED_AUDIO_TRACE
         std::mutex mutex;
         std::vector<int16_t> made;   // MP3's samples made and not yet mixed, two channels as RDRAM holds them
         double read_at = 0;          // in made, in sample pairs, between two of them
+        // MP1's music volume over its full one (0x7F). MP1 plays a volume as its square, as every N64 game's audio
+        // library does: its scenes' 0x60 is 4.9 dB down.
         float level = 1, level_was = 1;
-        int level_top = 0;           // MP1's music level's highest in the scene: the level its board's song plays at
+        constexpr float FULL_LEVEL = 0x7F;
+        // MP1's board brings its volume back at 1.9375 a frame, 30 a second (func_800420A0): 0x60 to 0x7F in 0.53 s.
+        constexpr double LEVEL_BACK_A_SECOND = 1.9375 * 30 / FULL_LEVEL;
         // MP3's sound fades in and out over a few milliseconds, never cut: out before what is made runs out (MP1's song
-        // holding MP3's, the scene's end), in when more is made. Cut, MP3's music steps to silence and back, a pop.
+        // holding MP3's), in when more is made. Cut, MP3's music steps to silence and back, a pop.
         constexpr double FADE_SECONDS = 0.01;
         float fade = 0;
 
+        // MP1's scene starts (MP1's side, its song from before stopped and its volume full).
         void start() {
             std::lock_guard lock{ mutex };
-            made.clear();
-            read_at = 0;
-            level = level_was = 1;
-            level_top = 0;
-            fade = 1; // MP3's music going on as it was (sound_join eases the switch's step)
             held = false;
             song = -1;
+            in_scene = true;
             on = true;
         }
 
-        // What is made plays out to the switch back to MP3 (mix), fading at its end: MP3's own sound goes on from it.
+        // MP1's scene is over: MP3's sound still goes on, at the level the scene left it, till the switch (leave).
         void stop() {
-            on = false;
+            in_scene = false;
         }
 
         size_t frame_samples(uint8_t* rdram) {
@@ -5652,12 +5718,31 @@ namespace {
             return true;
         }
 
+        // Frames of MP3's sound (count of them, samples pairs each) made on its parked RDRAM, with no RSP task running
+        // but the caller's own: that one's task in librecomp's RSP memory and the data ultramodern copied of it kept.
+        void make_frames(uint8_t* mp3, int count, size_t samples, std::vector<int16_t>& out) {
+            static uint8_t was_dmem[0x1000];
+            memcpy(was_dmem, dmem, sizeof(was_dmem));
+            const ultramodern::rsp::SubmittedData was_data = ultramodern::rsp::submitted_data;
+            ultramodern::rsp::submitted_data = {};
+            recomp::slots::set_thread_slot(0);
+            for (int i = 0; i < count; i++) {
+                if (!make_frame(mp3, UCODE, samples, out)) {
+                    out.resize(out.size() + samples * 2, 0);
+                }
+            }
+            recomp::slots::set_thread_slot(-1);
+            ultramodern::rsp::submitted_data = was_data;
+            memcpy(dmem, was_dmem, sizeof(was_dmem));
+        }
+
         // Before each of MP1's audio tasks (rdram MP1's), on the RSP's thread: MP3's frames made, enough to stay ahead.
         void feed(uint8_t* rdram) {
             if (!on) {
                 return;
             }
-            const int now_song = (int16_t)MEM_H(0, mp1::SONG);
+            const bool scene = in_scene;
+            const int now_song = scene ? (int16_t)MEM_H(0, mp1::SONG) : -1;
             if (sound_join::tracing && now_song != song) {
                 fprintf(stderr, "[combined] sound %.4f s: MP1's song %d -> %d under its scene%s\n",
                     sound_join::queued_seconds, song, now_song, held || now_song >= 0 ? ", MP3's held" : "");
@@ -5671,39 +5756,38 @@ namespace {
             if (mp3 == nullptr) {
                 return;
             }
-            const int now = (int16_t)MEM_H(0, mp1::MUSIC_LEVEL) >> 8;
             const size_t samples = frame_samples(mp3);
+            // The scene over, less is made: what is left at the switch is queued at once (leave).
+            const int ahead = scene ? FRAMES_AHEAD : FRAMES_QUEUED;
             size_t have;
             {
                 std::lock_guard lock{ mutex };
-                level_top = std::max(level_top, now);
-                level = level_top > 0 ? std::clamp((float)now / level_top, 0.0f, 1.0f) : 1.0f;
+                if (scene) {
+                    level = std::clamp((float)((int16_t)MEM_H(0, mp1::MUSIC_LEVEL) >> 8) / FULL_LEVEL, 0.0f, 1.0f);
+                }
                 have = made.size() / 2;
             }
-            if (samples == 0 || samples > MAX_SAMPLES || have >= samples * FRAMES_AHEAD) {
+            if (samples == 0 || samples > MAX_SAMPLES || have >= samples * ahead) {
                 return;
             }
-
-            // MP3's task in librecomp's RSP memory and the data ultramodern copied of MP1's, which MP1's runs from after.
-            static uint8_t mp1_dmem[0x1000];
-            memcpy(mp1_dmem, dmem, sizeof(mp1_dmem));
-            const ultramodern::rsp::SubmittedData mp1_data = ultramodern::rsp::submitted_data;
-            ultramodern::rsp::submitted_data = {};
-            recomp::slots::set_thread_slot(0);
             thread_local std::vector<int16_t> out;
             out.clear();
-            for (int i = 0; i < FRAMES_AT_ONCE && have + out.size() / 2 < samples * FRAMES_AHEAD; i++) {
-                if (!make_frame(mp3, UCODE, samples, out)) {
-                    out.resize(out.size() + samples * 2, 0);
-                }
-            }
-            recomp::slots::set_thread_slot(-1);
-            ultramodern::rsp::submitted_data = mp1_data;
-            memcpy(dmem, mp1_dmem, sizeof(mp1_dmem));
+            make_frames(mp3, std::min(FRAMES_AT_ONCE, (int)((samples * ahead - have + samples - 1) / samples)), samples, out);
 
             std::lock_guard lock{ mutex };
             if (on) {
                 made.insert(made.end(), out.begin(), out.end());
+            }
+        }
+
+        // Samples of MP3's own at its level (level_was, up to full), as MP1's board brings its music back up.
+        void bring_back(int16_t* samples, size_t pairs) {
+            const float a_pair = (float)(LEVEL_BACK_A_SECOND / std::max(1u, ultramodern::slots::audio_frequency()));
+            for (size_t i = 0; i < pairs && level_was < 1; i++) {
+                for (int c = 0; c < 2; c++) {
+                    samples[i * 2 + c] = (int16_t)(samples[i * 2 + c] * level_was * level_was);
+                }
+                level_was = std::min(1.0f, level_was + a_pair);
             }
         }
 
@@ -5712,10 +5796,9 @@ namespace {
         void mix(int16_t* samples, size_t sample_count) {
             std::lock_guard lock{ mutex };
             if (ultramodern::slots::active() != mp1::SLOT) {
-                // MP3's own sound back: what was made for MP1's is behind it.
-                made.clear();
-                read_at = 0;
-                fade = 0;
+                if (goes_on) {
+                    bring_back(samples, sample_count / 2);
+                }
                 return;
             }
             if (!on && made.empty()) {
@@ -5741,7 +5824,8 @@ namespace {
                     break;
                 }
                 const float frac = (float)(read_at - at);
-                const float gain = (level_was + (level - level_was) * (float)i / pairs) * fade;
+                const float volume = level_was + (level - level_was) * (float)i / pairs;
+                const float gain = volume * volume * fade;
                 for (int c = 0; c < 2; c++) {
                     const float a = made[at * 2 + c], b = made[at * 2 + 2 + c];
                     const float v = samples[i * 2 + c] + (a + (b - a) * frac) * gain;
@@ -5749,19 +5833,105 @@ namespace {
                 }
                 read_at += step;
             }
+            if (sound_join::tracing && level != level_was) {
+                fprintf(stderr, "[combined] sound %.4f s: MP3's music under MP1's at volume %.1f of 127\n",
+                    sound_join::queued_seconds, level * FULL_LEVEL);
+            }
             level_was = level;
             const size_t used = std::min((size_t)read_at, have);
             made.erase(made.begin(), made.begin() + used * 2);
             read_at -= used;
-            if (!on && fade == 0) {
-                // The scene over and its last faded out.
-                made.clear();
-                read_at = 0;
-            }
             if (sound_join::tracing && (fade == 0) != (fade_was == 0)) {
                 fprintf(stderr, "[combined] sound %.4f s: MP3's music under MP1's fading %s (%s, %zu pairs made)\n",
                     sound_join::queued_seconds, fade > 0 ? "in" : "out", on ? "on" : "off", made.size() / 2);
             }
+        }
+
+        // The switch to MP1 for a scene the music plays on under (switched): MP3's sound goes on with no buffer of it
+        // lost, from the one it had made and not queued, and enough of it queued for MP1 to take over without a gap.
+        void enter() {
+            uint8_t* rdram = recomp::slots::parked_rdram(0);
+            const size_t samples = rdram != nullptr ? frame_samples(rdram) : 0;
+            {
+                std::lock_guard lock{ mutex };
+                made.clear();
+                read_at = 0;
+                level = level_was = 1;
+                fade = 1;
+                held = false;
+                goes_on = false;
+                song = -1;
+            }
+            on = true;
+            if (samples == 0 || samples > MAX_SAMPLES) {
+                return;
+            }
+            std::vector<int16_t> out;
+            const uint32_t last = (uint32_t)MEM_W(0, FRAME_COUNT) - 1;
+            const uint32_t info = MEM_W(last % 3 * 4, FRAME_INFOS);
+            if (info >= 0x80000000u && info < 0x80800000u - 8 && (info & 3) == 0) {
+                const uint32_t data = MEM_W(0, addr(info));
+                const int count = (int16_t)MEM_H(4, addr(info));
+                if (data >= 0x80000000u && (data & 3) == 0 && count > 0 && count <= (int)MAX_SAMPLES &&
+                    data < 0x80800000u - count * 4) {
+                    const int16_t* from = reinterpret_cast<const int16_t*>(rdram + (data - 0x80000000u));
+                    out.assign(from, from + count * 2);
+                }
+            }
+            make_frames(rdram, FRAMES_QUEUED + FRAMES_AHEAD - 1, samples, out);
+            {
+                std::lock_guard lock{ mutex };
+                made = std::move(out);
+            }
+            const size_t pairs = samples * ultramodern::slots::audio_frequency() / std::max(1u,
+                ultramodern::slots::slot_audio_frequency(0));
+            for (int i = 0; i < FRAMES_QUEUED && pairs > 0; i++) {
+                std::vector<int16_t> buffer(pairs * 2, 0);
+                mix(buffer.data(), buffer.size());
+                sound_join::apply(buffer.data(), buffer.size());
+                queue_samples(buffer.data(), buffer.size());
+            }
+        }
+
+        // The switch back to MP3 (switched). Its sound went on under MP1: what is made and not yet mixed is queued now,
+        // and MP3's next frame follows on from it. The one it parked with was queued then (enter), and isn't again
+        // (settle). MP3's audio manager makes a little less a frame while more is queued than it keeps. Held under a
+        // song of MP1's, MP3's has stopped instead, for its board to start over.
+        void leave() {
+            std::vector<int16_t> rest;
+            {
+                std::lock_guard lock{ mutex };
+                goes_on = !held;
+                if (goes_on) {
+                    rest.assign(made.begin() + std::min(made.size(), (size_t)read_at * 2), made.end());
+                    bring_back(rest.data(), rest.size() / 2);
+                }
+                made.clear();
+                read_at = 0;
+                fade = 0;
+            }
+            on = false;
+            if (sound_join::tracing) {
+                fprintf(stderr, "[combined] sound %.4f s: MP3's music back in MP3, %s, %zu pairs of it queued\n",
+                    sound_join::queued_seconds, goes_on ? "going on" : "held", rest.size() / 2);
+            }
+            if (rest.size() >= 128) { // queue_samples needs a few
+                sound_join::apply(rest.data(), rest.size());
+                queue_samples(rest.data(), rest.size());
+            }
+        }
+
+        // Each switch, the game switched to not running yet (recomp::slots::set_switch_hook).
+        void switched(int from, int to) {
+            (void)from;
+            if (to == mp1::SLOT && wanted) {
+                enter();
+            } else if (to == 0 && on) {
+                leave();
+            } else {
+                goes_on = false;
+            }
+            wanted = false;
         }
     }
 
@@ -6665,18 +6835,29 @@ namespace {
     }
 
     // Each buffer any game queues: the first after a switch silenced, MP3's music mixed into MP1's under its scenes,
-    // then the switches' steps eased.
-    void audio_mix(int16_t* samples, size_t sample_count) {
-        sound_join::drop_stale(samples, sample_count);
+    // then the switches' steps eased. False: not to be queued.
+    bool audio_mix(int16_t* samples, size_t sample_count) {
+#if COMBINED_WITH_MP1
+        const bool goes_on = mp3_music::goes_on && ultramodern::slots::active() == 0;
+#else
+        const bool goes_on = false;
+#endif
+        if (!sound_join::settle(samples, sample_count, goes_on)) {
+            return false;
+        }
 #if COMBINED_WITH_MP1
         mp3_music::mix(samples, sample_count);
 #endif
         sound_join::apply(samples, sample_count);
+        return true;
     }
 
     const bool hooked = [] {
         ultramodern::slots::set_frame_hook(frame_hook);
         ultramodern::slots::set_audio_mix(audio_mix);
+#if COMBINED_WITH_MP1
+        recomp::slots::set_switch_hook(mp3_music::switched);
+#endif
         recomp::overlays::set_missing_function_handler(missing_function);
         return true;
     }();
@@ -7668,6 +7849,8 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             if (song_was >= 0) {
                 guest_sound(rdram, mp1_func_80060198);
             }
+            // Its music's volume where its board has it, not where the last scene left it.
+            MEM_H(0, mp1::MUSIC_LEVEL) = 0x7FFF;
             mp3_music::start();
         }
         *overlay = minigame.id;
@@ -8212,6 +8395,9 @@ static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const 
         minigame.players[3].stars);
 
     mark = std::chrono::steady_clock::now();
+#if COMBINED_WITH_MP1
+    mp3_music::wanted = mp1 && scene.id != mp1::BOARD_INTRO;
+#endif
     switch_slot(rdram, mp1 ? mp1::SLOT : 1, name);
 
     for (int i = 0; i < 4; i++) {
