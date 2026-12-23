@@ -727,6 +727,16 @@ static void guest_masu_quad(Gfx** gfx, Mtx* view, SpaceData* space, f32 size, Vt
 }
 
 static void guest_pads_draw(Gfx** gfx, Mtx* view, f32 size);
+static s32 baby_bowser_place(void);
+
+// Baby Bowser's Star space: MP2 sets its type 15 there (its star setup 80102B54), the black star, as it sets the
+// Star's 14. Here it keeps type 0, a space of no kind (15 is MP3's Game Guy), and is drawn with MP2's picture 15.
+#define MP2_BLACK_STAR 15
+static s32 guest_black_star(GuestBoard* g) {
+    s32 at = g->game != GAME_MP1 ? baby_bowser_place() : -1;
+
+    return at >= 0 ? mb1ev_StarMasu[at] : -1;
+}
 
 // MBMasuDraw's place on a guest board (its arguments, its fog, its camera and its arrows' turns).
 static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
@@ -739,6 +749,7 @@ static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
     s32 big;
     s32 arrow;
     s32 loaded;
+    s32 black;
     s32 pic;
     s32 i;
     s32 j;
@@ -766,6 +777,7 @@ static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
     gSPDisplayList((*gfx)++, D_801013D8_shared_board);
     func_80012640_main(0, gfx);
     func_800127C4_main(0, gfx);
+    black = guest_black_star(g);
     // The guest's pictures.
     for (i = 1; i < GUEST_TYPES; i++) {
         if (guest_pics[i] == NULL) {
@@ -775,7 +787,8 @@ static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
         arrow = 0;
         for (j = 0; j < gTotalSpaces; j++) {
             space = MBMasuGet(j);
-            if (guest_pic(g, j, space->space_type) != i) {
+            pic = j == black && space->space_type == 0 ? MP2_BLACK_STAR : guest_pic(g, j, space->space_type);
+            if (pic != i) {
                 continue;
             }
             if (!loaded) {
@@ -5130,34 +5143,44 @@ static void dk_whomp_turn_to(s32 w, Vec* place) {
     dk_whomp_turn[w] = turn;
 }
 
-// The Whomp's walk motion, looped as MP1's MBMotionSet(whomp, 0, 2), from the guest's file (its load lets it go, as
-// magma_erupt's); then its own again.
-static void dk_whomp_walk(s32 w, s32 on) {
-    Object* o = dk_whomp[w];
+// A motion of the guest's own (id: its dir << 16 | file) put on a board model, looped, as its games' MBMotionSet(model,
+// 0, 2) of a model made with that motion does: read from the guest's file, whose load lets it go, as magma_erupt's.
+// Returns it for guest_motion_end, -1 for none.
+static s16 guest_motion_start(Object* o, s32 id) {
+    GuestBoard* g = guest_board();
+    void* file = g != NULL ? guest_file(g->fs, (id >> 16) & 0x3FFF, id & 0xFFFF) : NULL;
     s16 model = o->omObj1->model[0];
-    GuestBoard* g;
-    void* file;
+    s16 motion;
 
-    if (on) {
-        g = guest_board();
-        file = g != NULL ? guest_file(g->fs, (DK_WHOMP_WALK >> 16) & 0x3FFF, DK_WHOMP_WALK & 0xFFFF) : NULL;
-        if (file != NULL) {
-            dk_whomp_motion[w] = func_8001F1FC_main(file, 8);
-            func_8001F304_main(model, dk_whomp_motion[w]);
-            func_8001C814_main(model, -1, 2);
-        }
-        return;
+    if (file == NULL) {
+        return -1;
     }
-    if (dk_whomp_motion[w] < 0) {
+    motion = func_8001F1FC_main(file, 8);
+    func_8001F304_main(model, motion);
+    func_8001C814_main(model, -1, 2);
+    return motion;
+}
+
+// The model's own motion again, and that one let go.
+static void guest_motion_end(Object* o, s16 motion) {
+    if (motion < 0) {
         return;
     }
     if (o->unk44 >= 0) {
         MBMotionSet(o, -1, 2);
     } else {
-        func_8001F304_main(model, 0xFF);
+        func_8001F304_main(o->omObj1->model[0], 0xFF);
     }
-    func_8002D4B8_main(dk_whomp_motion[w]);
-    dk_whomp_motion[w] = -1;
+    func_8002D4B8_main(motion);
+}
+
+static void dk_whomp_walk(s32 w, s32 on) {
+    if (on) {
+        dk_whomp_motion[w] = guest_motion_start(dk_whomp[w], DK_WHOMP_WALK);
+    } else {
+        guest_motion_end(dk_whomp[w], dk_whomp_motion[w]);
+        dk_whomp_motion[w] = -1;
+    }
 }
 
 // A Whomp's move to its place, MP1's (0x800F8114): its walk, turning to the place over 10 frames, walking there in a
@@ -10095,6 +10118,16 @@ static void ml_sparkles_kill(void) {
     }
 }
 
+// A player's size left to an event (on), or MP3's again: a process each player's model comes with
+// (MBPlayerModelCreate's) puts it back to 1 every frame, unless this bit of their stat is set (MP3's PLAYER_UNK_04).
+static void ml_size_hold(s32 p, s32 on) {
+    if (on) {
+        GwPlayer[p].stat |= 4;
+    } else {
+        GwPlayer[p].stat &= ~4;
+    }
+}
+
 // The player's width (x and z) at a share of their size, their height whole: MP2's warp thins them to a line.
 static void ml_width(Object* o, f32 size, f32 share) {
     o->scale.x = size * share;
@@ -10103,34 +10136,12 @@ static void ml_width(Object* o, f32 size, f32 share) {
 }
 
 // A zone's warp (landing on one of its ? spaces, MP2's 8010E738): in MP2's sparkles, the lander thins to a line over
-// 15 frames and is gone; MP2's wipe (its type 6, a square closing on the middle, 16 frames) closes on them, opens on
-// the zone's place, and there they widen back in from a line in the sparkles, then are paid for the space they are on.
+// 15 frames and is gone, moved to the zone's place at once, the sparkles going on there; MP2's wipe (its type 6, a
+// square closing on the middle, 16 frames) closes on where they were, opens on the zone's place, and there, 10 frames
+// of sparkles alone later, they widen back in from a line. MP3 then turns them to face the camera and pays the blue
+// space they were set down on, as MP2 does: its landing (10C230.c) looks up the player's space again after the
+// landing's events, which this is one of.
 #define ML_WARP_WIPE 26 // MP2's wipe type 6 (chance_time.c's MP2_WIPE)
-
-// MP2 pays a landing by the space the player stands on once its event is over, so a warp's lander is paid as on the
-// blue space it set them down on: 3 coins (6 in the last five turns), their panel turned blue, as in the reporter's
-// MP2 clip. MP3's landing (10C230.c) pays by the space landed on, the ? space, so it is done here as MP3 does it for a
-// blue (or red) space.
-void MBPlayerMasuColorSet(s16 playerNo, s16 spaceType);
-void MBStatusColorSet(u32 playerNo, s32 turnStatus);
-static void ml_warp_pay(s32 cur, s16 space) {
-    s32 type = MBMasuGet(space)->space_type;
-    s32 n;
-
-    if (type != 1 && type != 2) {
-        return;
-    }
-    n = (GWBoardFlagCheck(2) != 0) ? 6 : 3;
-    if (type == 2) {
-        n = -n;
-    }
-    MBPlayerMasuColorSet(-1, type);
-    MBStatusColorSet(cur, GwPlayer[cur].color);
-    MBCoinChangeCreate(cur, n);
-    MBCoinTakeCreate(cur, n);
-    HuPrcSleep(30);
-    combined_board_trace(57, space, n, GwPlayer[cur].coin);
-}
 
 static void ml_warp(s32 zone) {
     s32 cur = GwSystem.current_player_index;
@@ -10150,6 +10161,7 @@ static void ml_warp(s32 zone) {
     MBPlayerMotionSet(-1, -1, 2);
     guest_sound(0x3EE);
     ml_sparkles_for(me, 10);
+    ml_size_hold(cur, 1);
     for (k = 0; k < 15; k++) {
         ml_width(me, size, 1.0f - k / 15.0f);
         ml_sparkles_for(me, 1);
@@ -10157,16 +10169,14 @@ static void ml_warp(s32 zone) {
     ml_size(me, 0.0f);
     ml_sparkles_for(me, 1);
     wl_player_shown(cur, 0);
-    // The sparkles left behind die away as the wipe closes; MP2's new ones are at the zone's place, out of sight.
-    guest_wipe_start(ML_WARP_WIPE, 1, 16);
-    for (k = 0; k <= 16; k++) {
-        ml_sparkles_step(NULL);
-        HuPrcVSleep();
-    }
-    guest_wipe_end();
-    ml_sparkles_kill();
+    MBCameraFocusStaticPosSet(&me->coords); // the camera stays till the wipe has closed
+    MBCameraFocusModeSet(2);
     MBMoveMasuSet(cur, link, at);
     MBPlayerPosFixSet(cur, 0);
+    guest_wipe_start(ML_WARP_WIPE, 1, 16);
+    ml_sparkles_for(me, 17);
+    guest_wipe_end();
+    ml_sparkles_kill();
     wl_camera_back();
     guest_wipe(ML_WARP_WIPE, 0, 16);
     guest_sound(0x3EE);
@@ -10177,10 +10187,10 @@ static void ml_warp(s32 zone) {
         ml_sparkles_for(me, 1);
     }
     ml_size(me, size);
+    ml_size_hold(cur, 0);
     ml_sparkles_for(me, 5);
     ml_sparkles_kill();
     combined_board_trace(57, MBMasuCurGet(), link, at);
-    ml_warp_pay(cur, ml_zone_to[zone]);
 }
 
 static s32 ml_zone_of(s16 space) {
@@ -10404,13 +10414,15 @@ static void ml_beam_up(Vec* at) {
     MBModelDispOff(ml_beam);
 }
 
-// The player drawn up into the beam (narrower and taller, rising) or set down out of it.
+// The current player drawn up into the beam (narrower and taller, rising) or set down out of it.
 static void ml_beam_ride(Object* me, s32 up) {
+    s32 cur = GwSystem.current_player_index;
     Vec size;
     f32 y = me->coords.y;
     s32 k;
 
     HuVecCopy3F(&size, &me->scale);
+    ml_size_hold(cur, 1);
     for (k = 0; k < 15; k++) {
         f32 t = (up ? k : 14 - k) / 15.0f;
 
@@ -10421,8 +10433,8 @@ static void ml_beam_ride(Object* me, s32 up) {
         HuPrcVSleep();
     }
     HuVecCopy3F(&me->scale, &size);
+    ml_size_hold(cur, 0);
 }
-
 
 // The player walked straight to a place at MP2's walk (2 a frame: its 80056FD4 at 2.0), facing it.
 static void ml_walk(Object* me, Vec* to) {
@@ -10556,7 +10568,7 @@ static void MlUfo(void) {
 }
 
 // Its ? spaces are its zones' (MlWarp). A test's (COMBINED_BOARD_HAPPEN, a blue space made one) warps as the nearest
-// zone's.
+// zone's, but isn't paid after: MP3 has looked its space up before a ? space's happening.
 static void ml_happening(void) {
     Vec* here = wl_space(MBMasuCurGet());
     s32 zone = 0;
@@ -10808,14 +10820,18 @@ static void hl_turn_part(Vec* rot, Vec* from, Vec* to, f32 t) {
 
 // The Whomps step to their places as MP2's do (its 8010F548 paid, 8010FB24 passed): each that must turns to its new
 // place over 10 frames, walks there over 30 and turns to its fork over 10, the others facing their forks.
+// They waddle all the while: their day model's walk (its motion list at MP2's 80113D18, {1, 0x00080080}) loops from
+// before the first turn till after the last, then its own motion is back. The night model has none, and never moves.
 #define HL_STEP_TURN 10
 #define HL_STEP_WALK 30
+#define HL_WHOMP_WALK 0x00080080
 static void hl_mover(void) {
     Vec from[3];
     Vec face0[3];
     Vec face1[3];
     Vec face2[3];
     s32 going[3];
+    s16 walk[3] = { -1, -1, -1 };
     s32 any = 0;
     s32 f;
     s32 w;
@@ -10831,6 +10847,9 @@ static void hl_mover(void) {
             HuVecCopy3F(&face0[w], &o->rot);
             MBVecDirGet(&from[w], to, &face1[w]);
             MBVecDirGet(to, wl_space(hl_whomp_fork[w]), &face2[w]);
+            if (hl_whomp[w][0] != NULL) {
+                walk[w] = guest_motion_start(hl_whomp[w][0], HL_WHOMP_WALK);
+            }
             any = 1;
         }
     }
@@ -10864,6 +10883,9 @@ static void hl_mover(void) {
         HuPrcVSleep();
     }
     for (w = 0; w < 3; w++) {
+        if (hl_whomp[w][0] != NULL) {
+            guest_motion_end(hl_whomp[w][0], walk[w]);
+        }
         for (m = 0; m < 2; m++) {
             Object* o = hl_whomp[w][m];
 
@@ -15080,6 +15102,31 @@ static void guest_banks_start(GuestBoard* g) {
     }
 }
 
+// Which way each arrow space (type 13) points: at its landmark, as MP2's board setups turn them (its 80054268, at the
+// same half turn past the way there) and as Chilly Waters' does here (MB1_ObjectSetup), in their spaces' order. An
+// arrow given no turn points straight up. Western Land has no arrows.
+static const s16 guest_arrows[][3] = { // the board, the arrow's space, the space it points at
+    { PIRATE_LAND, 0x73, 0x60 },
+    { SPACE_LAND, 0x02, 0x6F }, { SPACE_LAND, 0x03, 0x6E }, { SPACE_LAND, 0x07, 0x6D },
+    { MYSTERY_LAND, 0x69, 0x53 }, { MYSTERY_LAND, 0x6A, 0x55 }, { MYSTERY_LAND, 0x6F, 0x57 },
+    { HORROR_LAND, 0x0B, 0x7E }, { HORROR_LAND, 0x0E, 0x7F },
+    { BOWSER_LAND, 0x83, 0x65 }, { BOWSER_LAND, 0x8C, 0x64 },
+};
+
+static void guest_arrows_set(void) {
+    Vec dir;
+    u32 i;
+
+    for (i = 0; i < ARRAY_COUNT(guest_arrows); i++) {
+        if (guest_arrows[i][0] == guest_read) {
+            MBVecDirGet(&MBMasuGet(guest_arrows[i][1])->coords, &MBMasuGet(guest_arrows[i][2])->coords, &dir);
+            MBMasuArrowAngleAdd(MBVecAngleGet(&dir) + 180.0f);
+            combined_board_trace(114, guest_arrows[i][1], MBMasuGet(guest_arrows[i][1])->space_type,
+                (s32)MBVecAngleGet(&dir));
+        }
+    }
+}
+
 static void guest_object_setup(GuestBoard* g) {
     s32 last = g->stars - 1;
     s32 i;
@@ -15088,6 +15135,7 @@ static void guest_object_setup(GuestBoard* g) {
     HmfLightColorSet(1, 0xFF, 0xFF, 0xFF);
     HmfLightColorSet(2, 0xC8, 0xC8, 0xC8);
     MBObjectSetup(HOST_BG, 0x23A, 5, 0);
+    guest_arrows_set();
     guest_clip_set();
     guest_banks_start(g);
     guest_blocks_set(g);
