@@ -981,7 +981,7 @@ plays them (Sound effects, above), and Big Boo's voice is the Boo's.
   one who declines, or can't pay, goes the open way. At night magic holds them where they stand, and the blocked way
   stays shut. Passing a Whomp's place by day (`HlWhompPass`) moves it there, behind the player, as in MP2. A Whomp
   steps as MP2's (`hl_mover`, its 8010F548 and 8010FB24): it turns to its new place over 10 frames, walks there over
-  30 and turns to face its fork over 10, waddling all the while in its walk motion (MP2's 8/128, `guest_motion_start`).
+  30 and turns to face its fork over 10, waddling all the while in its walk motion (MP2's 8/192, `guest_motion_start`).
   It faces its fork as it stands (MP2's 80106A5C), so the one at space 5 is
   side-on to the camera as it speaks; the player turns to it from the fork, the camera closer (1.6). A computer
   takes MP2's way at each fork (`hl_whomp_cpu`, by where the star is) and, on the blocked way, pays, as MP2's does.
