@@ -105,6 +105,7 @@
 #include <iterator>
 #include <map>
 #include <mutex>
+#include <numbers>
 #include <set>
 #include <sstream>
 #include <span>
@@ -1989,13 +1990,10 @@ namespace {
         // Made: the `texture`th texture's pixels from (x, y), w by h, turned upside down (`across`: mirrored left to
         // right).
         struct Flip { int texture, x, y, w, h; bool across = false; };
-        // Made: each face drawn of the `texture`th texture whose corners' UVs are all within (u0, v0)-(u1, v1) drawn of
-        // the `to`th instead, every corner at (u, v) (one colour of it, a texel's middle). For the parts a swapped
-        // texture has no colour for where the model looks: the rules in order, so one can take faces off another's.
-        // With a `paint` (0xRRGGBB) the `to`th texture (4 bits a pixel, under 16 colours) first gets that colour, a
-        // palette entry of its own, on the 3x3 texels about (u, v): a colour none of the model's textures has
-        // (Waluigi's nose's pink on a head with no texture of his clothes).
-        struct Repoint { int texture; float u0, v0, u1, v1; int to; float u, v; uint32_t paint = 0; };
+        // Made: the model's mesh `mesh` (an object's name), a head on its own joint, is MP3's model's head
+        // (GUEST_HEAD), its textures with it (with_head): `size` times as big, its nose turned up `pitch` degrees, and
+        // its neck's joint at (x, y, z) of the mesh.
+        struct Head { const char* mesh; float size, pitch, x, y, z; };
         struct Source {
             From from;
             int character;              // Character, Bubble, Made, Recoloured, Car: whose of the six
@@ -2006,7 +2004,7 @@ namespace {
             // texture of a name: of the models loaded together, one's is drawn for all that name it.
             char own_name = 0;
             std::span<const Flip> flips{};
-            std::span<const Repoint> repoints{};
+            const Head* head = nullptr;
         };
         struct Set {
             const char* minigames;
@@ -2021,12 +2019,12 @@ namespace {
         constexpr Source WALUIGI_HEAD{ From::Mp3, -1, 0x21, 0x0E }, DAISY_HEAD{ From::Mp3, -1, 0x21, 0x0F };
         // Shell Shocked's tanks: the driver's head is the tank's textures (Luigi's: 0 the tank's bricks in his
         // colour, 2 his face, 3 his overalls and cap; Peach's: 0 bricks, 2 her face, 3 her dress and crown) and its
-        // model colours (Peach's hair, yellow, and earrings, blue). Waluigi's is Luigi's with MP3's Waluigi's face and
-        // overalls and cap (his model 8 0xA0's textures 0 and 1, MP3's of the same layout as MP2's), violet bricks;
+        // model colours (Peach's hair, yellow, and earrings, blue). Waluigi's is Luigi's with MP3's Waluigi's head
+        // (WALUIGI_TANK_HEAD), violet bricks;
         // Daisy's Peach's with MP3's Daisy's face (9 0's texture 0), orange bricks and dress, auburn hair and turquoise
         // jewels (MP3's Daisy's colours). A model colour draws about squared (its green to red 0.40, at 22 degrees,
         // shows 0.16, a red), so the hair is turned to 36 degrees to show MP3's auburn.
-        constexpr Swap WALUIGI_TANK_SWAPS[] = { { 2, 0 }, { 3, 1 } }, DAISY_TANK_SWAPS[] = { { 2, 0 } };
+        constexpr Swap DAISY_TANK_SWAPS[] = { { 2, 0 } };
         constexpr Hue WALUIGI_TANK_HUES[] = { { 0, 190, 240, 268, 1.0f, 0.85f } };
         constexpr Hue DAISY_TANK_HUES[] = {
             { 0, 290, 350, 33, 1.15f, 1.35f },
@@ -2070,62 +2068,30 @@ namespace {
         // Luigi's greens at 160-170 degrees, Peach's pinks at 308-312), its head the character's face (texture 1) and
         // the side of it (texture 2: Luigi's cap, its L in a white disc, at the top left, his overalls at the right,
         // his hair below; Peach's hair and earring). MP3's faces (8 0xA0's 0, 9 0's 0) are of the faces' layout and
-        // size, and so is the side of Daisy's hair (9 0's 4); Waluigi's overalls and cap (8 0xA0's 1) are not of that
-        // texture's (its top left is his straps and a button, which the cap drew in black). So Waluigi's is Luigi's
-        // with his face, a violet suit, and the cap in his violet, the overalls in his near black and the L a Γ (his).
-        // The cap draws the texture turned a quarter (the L's 11 by 10 at 5, 8 is a ┘ in it), so the L is mirrored
-        // left to right in it to show upside down; Daisy's Peach's with her face and
+        // size, and so is the side of Daisy's hair (9 0's 4). Waluigi's is Luigi's with MP3's Waluigi's head
+        // (WALUIGI_PENGUIN_HEAD) and a violet suit; Daisy's Peach's with her face and
         // hair, an orange suit and her auburn hair (the three yellows of Peach's, which draw about squared: 36
         // degrees shows MP3's auburn, as on Shell Shocked's tank). Each penguin names its textures after its
         // character (c001n_0, Luigi's), so the guests' are named their own.
-        constexpr Swap WALUIGI_PENGUIN_SWAPS[] = { { 1, 0 } }, DAISY_PENGUIN_SWAPS[] = { { 1, 0 }, { 2, 4 } };
-        constexpr Hue WALUIGI_PENGUIN_HUES[] = {
-            { -1, 140, 185, 268, 1.0f, 1.0f },
-            { 2, 90, 160, 266, 1.0f, 0.9f },
-            { 2, 200, 260, 245, 0.7f, 0.2f },
-        };
-        constexpr Flip WALUIGI_PENGUIN_FLIPS[] = { { 2, 5, 8, 11, 10, true } };
+        constexpr Swap DAISY_PENGUIN_SWAPS[] = { { 1, 0 }, { 2, 4 } };
+        constexpr Hue WALUIGI_PENGUIN_HUES[] = { { -1, 140, 185, 268, 1.0f, 1.0f } };
         constexpr Hue DAISY_PENGUIN_HUES[] = { { -1, 290, 330, 33, 1.1f, 1.2f }, { -1, 50, 70, 36, 0.95f, 0.8f } };
         // Bobsled Run's riders (below): Peach's model colours are her earrings' blues and her hair's yellows, its
         // texture 1 her crown, gold with a red and a blue gem.
-        constexpr Swap WALUIGI_RIDER_SWAPS[] = { { 0, 0 }, { 1, 1 } }, DAISY_RIDER_SWAPS[] = { { 0, 0 } };
-        // Luigi's head (Bobsled Run's rider, Magnet Carta's driver, Shell Shocked's tank: one mesh) draws its nose, an
-        // eight-sided tube, of his face's (c001l_0's) skin at about (0.63-0.66, 0.73-0.75), and its ears and neck of
-        // the skin about it (to 0.73, 0.79): the skin over his moustache. MP3's Waluigi's face has his teeth there, so
-        // his were white and grey (#222). His nose is drawn of the pink of his overalls and cap's texture (8 0xA0's 1:
-        // his nose's, at 58-63, 9-15), the rest of his skin (the face's top left, 0-13, 0-4). The sides of the head,
-        // temples to jaw, draw the face's lower right (0.52-0.99, 0.65-0.99: Luigi's moustache's end), where MP3's
-        // Waluigi has the right half of his grin, so his teeth wrapped onto his cheeks (#221): his skin too.
-        constexpr Repoint WALUIGI_RIDER_REPOINTS[] = {
-            { 0, 0.630f, 0.725f, 0.660f, 0.755f, 1, 62.5f / 64, 14.5f / 64 },
-            { 0, 0.615f, 0.740f, 0.735f, 0.790f, 0, 6.5f / 64, 2.5f / 64 },
-            { 0, 0.515f, 0.630f, 1.000f, 1.000f, 0, 6.5f / 64, 2.5f / 64 },
-        };
-        constexpr Repoint WALUIGI_TANK_REPOINTS[] = { // the tank's face is its texture 2, the overalls 3
-            { 2, 0.630f, 0.725f, 0.660f, 0.755f, 3, 62.5f / 64, 14.5f / 64 },
-            { 2, 0.615f, 0.740f, 0.735f, 0.790f, 2, 6.5f / 64, 2.5f / 64 },
-            { 2, 0.515f, 0.630f, 1.000f, 1.000f, 2, 6.5f / 64, 2.5f / 64 },
-        };
-        // Filet Relay's penguin's head and Torpedo Targets' sub's (one mesh, its face c001n_0, another layout of
-        // Luigi's: his moustache at the lower left, his mouth at the lower right) has the same faults as the rider's
-        // at other places (#221): its nose, an eight-sided tube, draws the skin between them (0.33-0.40, 0.69-0.76),
-        // MP3's Waluigi's teeth; the neck under the chin the skin about it (to 0.42, 0.77); the sides of the head the
-        // moustache (0.01-0.40, 0.66-0.98), the left half of his grin; and the ears Luigi's ear at the top right
-        // (0.88-1.04, 0-0.23), his brow's end and the blue of his eye. The head has no texture of his clothes, so the
-        // nose takes his pink (MP3's, as Speed Hockey's car's) as a 15th colour of the face at 58-60, 16-18, which
-        // no face draws; the rest his skin.
-        constexpr Repoint WALUIGI_PENGUIN_REPOINTS[] = {
-            { 1, 0.322f, 0.685f, 0.410f, 0.762f, 1, 59.5f / 64, 17.5f / 64, 0xED1A72 },
-            { 1, 0.310f, 0.700f, 0.420f, 0.770f, 1, 6.5f / 64, 2.5f / 64 },
-            { 1, -0.010f, 0.650f, 0.405f, 0.990f, 1, 6.5f / 64, 2.5f / 64 },
-            { 1, 0.870f, -0.030f, 1.040f, 0.235f, 1, 6.5f / 64, 2.5f / 64 },
-        };
-        constexpr Repoint WALUIGI_SUB_REPOINTS[] = { // the sub's face is its texture 0
-            { 0, 0.322f, 0.685f, 0.410f, 0.762f, 0, 59.5f / 64, 17.5f / 64, 0xED1A72 },
-            { 0, 0.310f, 0.700f, 0.420f, 0.770f, 0, 6.5f / 64, 2.5f / 64 },
-            { 0, -0.010f, 0.650f, 0.405f, 0.990f, 0, 6.5f / 64, 2.5f / 64 },
-            { 0, 0.870f, -0.030f, 1.040f, 0.235f, 0, 6.5f / 64, 2.5f / 64 },
-        };
+        constexpr Swap DAISY_RIDER_SWAPS[] = { { 0, 0 } };
+        // Waluigi's head on Luigi's Bobsled Run's rider, Magnet Carta's driver, Shell Shocked's tank, Filet Relay's
+        // penguin and Torpedo Targets' subs. Luigi's mesh with Waluigi's face on it had Luigi's round ears and short
+        // nose, no moustache, sideburns or hair, his eyes off centre and half his grin (#331), so the mesh is his own:
+        // MP3's high model's (8 0xA0) where Luigi's is his high model's (102 faces), its low one's (8 0xA2) where it is
+        // his low one's (60). Each place's Luigi's head is his model's (3 0xD1, 3 0xD3), of the same vertices, moved:
+        // the size, pitch and place here are that move (fitted to the vertices), the size times 1.2, the scale MP3's
+        // Waluigi's model wears his head at.
+        constexpr Head WALUIGI_RIDER_HEAD{ "c001_000-atama_2", 1.2f, 0, 0, 0, 0 };
+        constexpr Head WALUIGI_DRIVER_HEAD{ "141_atama_all-atama_2", 1.2f, 0, 0, 0, 0 };
+        constexpr Head WALUIGI_TANK_HEAD{ "143tank-l_head", 1.2f, 7.4f, 0, 0, 0 };
+        constexpr Head WALUIGI_PENGUIN_HEAD{ "pengin-atama", 1.2f * 1.12f, 0, 0, 0.96f, 2.34f };
+        constexpr Head WALUIGI_SUB_HEAD{ "m177_kyara-atama_4_1", 1.2f * 0.99f, 6.5f, -57.38f, 43.71f, 13.55f };
+        constexpr Head WALUIGI_OTHER_SUB_HEAD{ "m177_kyara-atama_4", 1.2f * 0.99f, 4.8f, 73.43f, 40.15f, 16.48f };
         constexpr Hue DAISY_RIDER_HUES[] = {
             { -1, 200, 240, 174, 0.9f, 1.0f },
             { -1, 50, 70, 36, 0.95f, 0.8f },
@@ -2135,7 +2101,7 @@ namespace {
         // Magnet Carta's drivers' heads (dir 0x30, 0x0D-0x12; the karts, 0x0B and 0x0C, are the teams'): Luigi's of
         // his face and his overalls and cap (c001l_0, c001l_1, the layout of MP3's 8 0xA0's 0 and 1, as Bobsled Run's
         // rider's); Peach's of her face and her dress and crown (c002l_4: the dress's pink, the crown's blue and red
-        // gems), her hair and earrings model colours. Waluigi's is Luigi's with MP3's two; Daisy's Peach's with MP3's
+        // gems), her hair and earrings model colours. Waluigi's is MP3's Waluigi's head; Daisy's Peach's with MP3's
         // face, an orange dress, turquoise gems and earrings and auburn hair (as on Shell Shocked's tank).
         constexpr Swap DAISY_HEAD_SWAPS[] = { { 0, 0 } };
         constexpr Hue DAISY_HEAD_HUES[] = {
@@ -2162,12 +2128,8 @@ namespace {
             { 0, 333, 360, 174, 1.0f, 1.0f },
             { 0, 200, 235, 174, 1.0f, 1.0f },
         };
-        // Torpedo Targets' heads in the subs (dir 0x4A, 0x18-0x1D and 0x24-0x29, a set each side): Luigi's the
-        // textures of Filet Relay's penguin's head (c001n_0 and c001n_1, byte for byte), Peach's of Bobsled Run's
-        // rider (c002n_0, c002n_1), so Waluigi's and Daisy's are made as those are.
-        constexpr Swap WALUIGI_SUB_SWAPS[] = { { 0, 0 } };
-        constexpr Hue WALUIGI_SUB_HUES[] = { { 1, 90, 160, 266, 1.0f, 0.9f }, { 1, 200, 260, 245, 0.7f, 0.2f } };
-        constexpr Flip WALUIGI_SUB_FLIPS[] = { { 1, 5, 8, 11, 10, true } };
+        // Torpedo Targets' heads in the subs (dir 0x4A, 0x18-0x1D and 0x24-0x29, a set each side): Peach's the
+        // textures of Bobsled Run's rider (c002n_0, c002n_1), so Daisy's are made as hers is.
         // Crane Game's dolls, MP1's and MP2's (MP2's dir 0x20, files 2-7 by the character, are MP1's dir 0x36's byte for
         // byte): Waluigi's Luigi's with a violet shirt and cap, near black overalls and the L a Γ; Daisy's Peach's with
         // auburn hair, an orange dress, and turquoise gems and earring (mp1_guest_dirs::append_dolls says which texture is
@@ -2194,8 +2156,7 @@ namespace {
             // The heads on its progress bar: the files of the set above, byte for byte.
             { "Filet Relay (heads)", 0x26, { 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C }, { WALUIGI_HEAD, DAISY_HEAD } },
             { "Filet Relay (penguins)", 0x26, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
-                { { From::Made, 1, 0x08, 0xA0, WALUIGI_PENGUIN_SWAPS, WALUIGI_PENGUIN_HUES, 'W', WALUIGI_PENGUIN_FLIPS,
-                    WALUIGI_PENGUIN_REPOINTS },
+                { { From::Made, 1, 0x08, 0xA2, {}, WALUIGI_PENGUIN_HUES, 'W', {}, &WALUIGI_PENGUIN_HEAD },
                   { From::Made, 2, 0x09, 0x00, DAISY_PENGUIN_SWAPS, DAISY_PENGUIN_HUES, 'D' } } },
             // A glove of each character's colour: MP3 has none of theirs. Luigi's white one, Peach's long one.
             { "Face Lift (gloves)", 0x31, { 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B },
@@ -2204,13 +2165,13 @@ namespace {
             { "Day at the Races (bubbles)", 0x1B, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
                 { { From::Bubble, 1, 0x21, 0x0E, {}, {}, 'W' }, { From::Bubble, 2, 0x21, 0x0F, {}, {}, 'D' } } },
             { "Shell Shocked (tanks)", 0x32, { 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A },
-                { { From::Made, 1, 0x08, 0xA0, WALUIGI_TANK_SWAPS, WALUIGI_TANK_HUES, 'W', {}, WALUIGI_TANK_REPOINTS },
+                { { From::Made, 1, 0x08, 0xA0, {}, WALUIGI_TANK_HUES, 'W', {}, &WALUIGI_TANK_HEAD },
                   { From::Made, 2, 0x09, 0x00, DAISY_TANK_SWAPS, DAISY_TANK_HUES, 'D' } } },
             { "Shell Shocked (shells)", 0x32, { 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11 },
                 { { From::Recoloured, 0, 0, 0, SHELL_SWAPS, WALUIGI_SHELL_HUES },
                   { From::Recoloured, 0, 0, 0, SHELL_SWAPS, DAISY_SHELL_HUES } } },
             { "Magnet Carta (heads)", 0x30, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
-                { { From::Made, 1, 0x08, 0xA0, WALUIGI_RIDER_SWAPS, {}, 'W', {}, WALUIGI_RIDER_REPOINTS },
+                { { From::Made, 1, 0x08, 0xA0, {}, {}, 'W', {}, &WALUIGI_DRIVER_HEAD },
                   { From::Made, 2, 0x09, 0x00, DAISY_HEAD_SWAPS, DAISY_HEAD_HUES, 'D' } } },
             { "Archer-ival (archers)", 0x27, { 0x0E, 0x10, 0x12, 0x14, 0x16, 0x18 },
                 { { From::Made, 1, 0x08, 0xA0, WALUIGI_ARCHER_SWAPS, {}, 'W' },
@@ -2228,12 +2189,10 @@ namespace {
                 { { From::Made, 1, 0, 0, {}, WALUIGI_DOLL_HUES, 'W', WALUIGI_DOLL_FLIPS },
                   { From::Made, 2, 0, 0, {}, DAISY_DOLL_HUES, 'D' } } },
             { "Torpedo Targets (heads)", 0x4A, { 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D },
-                { { From::Made, 1, 0x08, 0xA0, WALUIGI_SUB_SWAPS, WALUIGI_SUB_HUES, 'W', WALUIGI_SUB_FLIPS,
-                    WALUIGI_SUB_REPOINTS },
+                { { From::Made, 1, 0x08, 0xA2, {}, {}, 'W', {}, &WALUIGI_SUB_HEAD },
                   { From::Made, 2, 0x09, 0x00, DAISY_RIDER_SWAPS, DAISY_RIDER_HUES, 'D' } } },
             { "Torpedo Targets (heads, other side)", 0x4A, { 0x24, 0x25, 0x26, 0x27, 0x28, 0x29 },
-                { { From::Made, 1, 0x08, 0xA0, WALUIGI_SUB_SWAPS, WALUIGI_SUB_HUES, 'W', WALUIGI_SUB_FLIPS,
-                    WALUIGI_SUB_REPOINTS },
+                { { From::Made, 1, 0x08, 0xA2, {}, {}, 'W', {}, &WALUIGI_OTHER_SUB_HEAD },
                   { From::Made, 2, 0x09, 0x00, DAISY_RIDER_SWAPS, DAISY_RIDER_HUES, 'D' } } },
             { "Bowl Over (players' pins)", 0x1E, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
                 { { From::Made, 1, 0, 0, {}, WALUIGI_PLAYER_PIN_HUES }, { From::Made, 2, 0, 0, {}, DAISY_PLAYER_PIN_HUES } } },
@@ -2277,11 +2236,11 @@ namespace {
             // character's rider in the sled (its head alone, under a root at the seat) and the rider's two motions of
             // the five a character (0x1D + 5 * character: 0 its seat, 4 its ride; 1-3, the push and jump, are the
             // player's model's). A guest rode as the stand-in once seated (#180). Waluigi's rider is Luigi's with his
-            // face and cap (8 0xA0's textures 0 and 1, of the layout of the rider's); Daisy's Peach's with her face
+            // head (WALUIGI_RIDER_HEAD); Daisy's Peach's with her face
             // (9 0's 0, 64x64, sampled to the rider's 48x48), auburn hair, and turquoise for the earrings' blue and the
             // crown's gems. Each rides with its source's motions, made for its root and joints.
             { "Bobsled Run (riders)", 0x29, { 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C },
-                { { From::Made, 1, 0x08, 0xA0, WALUIGI_RIDER_SWAPS, {}, 'W', {}, WALUIGI_RIDER_REPOINTS },
+                { { From::Made, 1, 0x08, 0xA0, {}, {}, 'W', {}, &WALUIGI_RIDER_HEAD },
                   { From::Made, 2, 0x09, 0x00, DAISY_RIDER_SWAPS, DAISY_RIDER_HUES, 'D' } } },
             { "Bobsled Run (riders' seats)", 0x29, { 0x1D, 0x22, 0x27, 0x2C, 0x31, 0x36 },
                 { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
@@ -2321,7 +2280,7 @@ namespace {
                 for (int g = 0; g < 2; g++) {
                     const Source& from = s.guest[g];
                     const bool none = from.from == From::Character || from.from == From::Recoloured
-                        || from.from == From::Head || (from.from == From::Made && from.swaps.empty());
+                        || from.from == From::Head || (from.from == From::Made && from.swaps.empty() && !from.head);
                     s.mp3[g] = none ? std::vector<uint8_t>{}
                         : guest_dirs::file_bytes(rom, guest_dirs::MP3_FS, from.mp3_dir, from.mp3_file);
                 }
@@ -2832,11 +2791,17 @@ namespace {
             return true;
         }
 
-        std::vector<uint8_t> repointed(const std::vector<uint8_t>& form, std::span<const Repoint> rules);
-        // A Made or Recoloured file: `form` (an MP2 character's, decoded) with `from`'s swaps from `model` (decoded:
-        // MP3's model, or another MP2 character's) and its hues, as a file of no compression; empty if a texture is
-        // not as expected.
+        std::vector<uint8_t> with_head(const std::vector<uint8_t>& form, const std::vector<uint8_t>& guest, const Head& head);
+        // A Made or Recoloured file: `form` (an MP2 character's, decoded) with `from`'s head and swaps from `model`
+        // (decoded: MP3's model, or another MP2 character's) and its hues, as a file of no compression; empty if a
+        // texture is not as expected.
         std::vector<uint8_t> made(std::vector<uint8_t> form, const Source& from, const std::vector<uint8_t>& model) {
+            if (from.head) {
+                form = with_head(form, model, *from.head);
+                if (form.empty()) {
+                    return {};
+                }
+            }
             size_t colour_chunk = 0;
             const std::vector<Texture> textures = form_textures(form, &colour_chunk);
             if (!from.swaps.empty()) {
@@ -2884,9 +2849,6 @@ namespace {
             }
             if (from.own_name != 0 && !own_names(form, from.own_name)) {
                 return {};
-            }
-            if (!from.repoints.empty()) {
-                return repointed(form, from.repoints);
             }
             std::vector<uint8_t> out(8);
             put_u32(&out[0], (uint32_t)form.size());
@@ -3032,89 +2994,6 @@ namespace {
             put_u32(&fac.data[at], bits);
         }
         int16_t vertex(const Chunk& vtx, int v, int axis) { return (int16_t)rom_u16(vtx.data, 8 + 9 * (size_t)v + 2 * axis); }
-        // `form` (a model) with `rules`' faces drawn of their other texture (Repoint), as a file of no compression;
-        // empty if a rule's texture is not one of its, or not one a face can draw (ATR1).
-        std::vector<uint8_t> repointed(const std::vector<uint8_t>& form, std::span<const Repoint> rules) {
-            Car model{ form_chunks(form) };
-            Chunk *fac = model.chunk("FAC1"), *atr = model.chunk("ATR1");
-            if (model.chunks.empty() || !fac || !atr || atr->data.size() < 2) {
-                return {};
-            }
-            std::vector<int> ids; // each texture's (BMP1's) id, in the file's order
-            std::vector<Chunk*> bmps; // and the texture
-            for (Chunk& c : model.chunks) {
-                if (c.tag == "BMP1") {
-                    ids.push_back(rom_u16(c.data, 0));
-                    bmps.push_back(&c);
-                }
-            }
-            // A rule's paint: its colour a new entry of the `to`th texture's palette, on the 3x3 texels about (u, v).
-            auto paint = [&](const Repoint& r) {
-                Chunk* texture = (size_t)r.to < bmps.size() ? bmps[r.to] : nullptr;
-                Chunk* palette = four_bits(texture) ? model.palette(*texture) : nullptr;
-                if (!palette || palette->data.size() < 4) {
-                    return false;
-                }
-                const int w = rom_u16(texture->data, 5), h = rom_u16(texture->data, 7);
-                const int x = (int)(r.u * w), y = (int)(r.v * h), colour = rom_u16(palette->data, 2);
-                if (colour >= 16 || palette->data.size() != 4 + 4 * (size_t)colour || x < 1 || y < 1 || x + 1 >= w
-                    || y + 1 >= h) {
-                    return false;
-                }
-                put_u16(&palette->data[2], (uint16_t)(colour + 1));
-                palette->data.insert(palette->data.end(),
-                    { (uint8_t)(r.paint >> 16), (uint8_t)(r.paint >> 8), (uint8_t)r.paint, 0xFF });
-                for (int j = -1; j <= 1; j++) {
-                    for (int i = -1; i <= 1; i++) {
-                        put_pixel(*texture, (y + j) * w + x + i, colour);
-                    }
-                }
-                return true;
-            };
-            const int attributes = rom_u16(atr->data, 0);
-            auto texture_of = [&](int attribute) { // an attribute's texture (its index), -1 none
-                if (attribute < 0 || attribute >= attributes || 2 + 13 * (size_t)attribute + 12 > atr->data.size()) {
-                    return -1;
-                }
-                const auto it = std::find(ids.begin(), ids.end(), rom_u16(atr->data, 2 + 13 * attribute + 10));
-                return it == ids.end() ? -1 : (int)(it - ids.begin());
-            };
-            const std::vector<Face> all = faces(*fac);
-            if (all.empty()) {
-                return {};
-            }
-            for (const Repoint& r : rules) {
-                int to = -1;
-                for (int a = 0; a < attributes && to < 0; a++) {
-                    to = texture_of(a) == r.to ? a : -1;
-                }
-                if (to < 0 || r.texture < 0 || (size_t)r.texture >= ids.size() || (r.paint != 0 && !paint(r))) {
-                    return {};
-                }
-                for (const Face& f : all) {
-                    const size_t at = f.corners + 12 * (size_t)f.count; // its material, then its attribute
-                    if (texture_of((int16_t)rom_u16(fac->data, at + 2)) != r.texture) {
-                        continue;
-                    }
-                    bool in = true;
-                    for (int c = 0; c < f.count; c++) {
-                        const float u = corner_float(*fac, f.corners + 12 * c + 4);
-                        const float v = corner_float(*fac, f.corners + 12 * c + 8);
-                        in = in && u >= r.u0 && u <= r.u1 && v >= r.v0 && v <= r.v1;
-                    }
-                    if (!in) {
-                        continue;
-                    }
-                    put_u16(&fac->data[at + 2], (uint16_t)to);
-                    for (int c = 0; c < f.count; c++) {
-                        put_corner_float(*fac, f.corners + 12 * c + 4, r.u);
-                        put_corner_float(*fac, f.corners + 12 * c + 8, r.v);
-                    }
-                }
-            }
-            return form_file(model.chunks);
-        }
-
         // Daisy's: Peach's car, each texture her low model's of its size (her face, crown, dress; the 4x32 strip, the
         // gloves' and dress's, stays Peach's, her pink made Daisy's yellow: Daisy's has skin where the car has gloves).
         // Its hair (material 2, of COL1's three yellows) her auburn, and cut to a bob: what of it hangs below the face
@@ -3540,6 +3419,203 @@ namespace {
             return name;
         }
 
+        // A Made file's head (Head): `form`'s mesh `head.mesh` made `guest`'s GUEST_HEAD (both models decoded), a FORM.
+        // The mesh's faces (an object's 5 bytes: 0, u16 its first face, u16 how many) and vertices are each a run of
+        // the model's, so the guest's take their place there and what is after them moves. The textures only the head
+        // drew take the guest's first ones, under their own names; one more of the guest's is added. The faces keep
+        // the head's material. Empty if a model is not as expected.
+        constexpr const char* GUEST_HEAD = "c001_000-atama_2";
+        std::vector<uint8_t> with_head(const std::vector<uint8_t>& form, const std::vector<uint8_t>& guest_form,
+            const Head& head) {
+            Car model{ form_chunks(form) }, guest{ form_chunks(guest_form) };
+            // A mesh: where in OBJ1 its first face is, its faces' and its vertices' first and count.
+            struct Mesh { size_t at = 0, face = 0, faces = 0, vertex = 0, vertices = 0; };
+            auto mesh_of = [](Car& car, const char* name, const std::vector<Face>& all) -> Mesh {
+                Chunk *obj = car.chunk("OBJ1"), *strg = car.chunk("STRG"), *fac = car.chunk("FAC1"), *vtx = car.chunk("VTX1");
+                if (!obj || !strg || !vtx || all.empty() || vtx->data.size() < 8
+                    || vtx->data.size() < 8 + 9 * (size_t)rom_u16(vtx->data, 0)) {
+                    return {};
+                }
+                const std::vector<std::string> names = strg_names(strg->data);
+                for (const Object& o : objects(obj->data)) {
+                    if (o.kind != 0x3A || o.transform == 0 || o.name >= names.size() || names[o.name] != name) {
+                        continue;
+                    }
+                    Mesh m{ o.transform - 4, rom_u16(obj->data, o.transform - 4), rom_u16(obj->data, o.transform - 2) };
+                    if (m.faces == 0 || m.face + m.faces > all.size()) {
+                        return {};
+                    }
+                    std::set<size_t> used;
+                    for (size_t i = m.face; i < m.face + m.faces; i++) {
+                        for (int c = 0; c < all[i].count; c++) {
+                            used.insert(rom_u16(fac->data, all[i].corners + 12 * c));
+                        }
+                    }
+                    m.vertex = *used.begin();
+                    m.vertices = used.size();
+                    const bool run = *used.rbegin() - m.vertex + 1 == m.vertices && *used.rbegin() < rom_u16(vtx->data, 0);
+                    return run ? m : Mesh{};
+                }
+                return {};
+            };
+            Chunk *fac = model.chunk("FAC1"), *vtx = model.chunk("VTX1"), *atr = model.chunk("ATR1");
+            Chunk *obj = model.chunk("OBJ1"), *strg = model.chunk("STRG");
+            Chunk *their_fac = guest.chunk("FAC1"), *their_vtx = guest.chunk("VTX1"), *their_atr = guest.chunk("ATR1");
+            Chunk* their_strg = guest.chunk("STRG");
+            if (!fac || !atr || !their_fac || !their_atr) {
+                return {};
+            }
+            const std::vector<Face> all = faces(*fac), their_all = faces(*their_fac);
+            const Mesh to = mesh_of(model, head.mesh, all), from = mesh_of(guest, GUEST_HEAD, their_all);
+            if (to.faces == 0 || from.faces == 0) {
+                return {};
+            }
+            // The attributes (ATR1, 13 bytes each, its texture's id at 10) the two heads draw with.
+            auto attributes = [](const std::vector<Face>& list, const Mesh& m, const Chunk& a) {
+                std::set<int> out;
+                for (size_t i = m.face; i < m.face + m.faces; i++) {
+                    const int k = list[i].attribute;
+                    if (k < 0 || k >= rom_u16(a.data, 0) || 2 + 13 * (size_t)k + 13 > a.data.size()) {
+                        return std::set<int>{};
+                    }
+                    out.insert(k);
+                }
+                return out;
+            };
+            const std::set<int> old = attributes(all, to, *atr), theirs = attributes(their_all, from, *their_atr);
+            if (old.empty() || theirs.size() < old.size()) {
+                return {};
+            }
+            for (size_t i = 0; i < all.size(); i++) {
+                if ((i < to.face || i >= to.face + to.faces) && old.count(all[i].attribute)) {
+                    return {}; // a texture of the head's on another part too
+                }
+            }
+            std::vector<std::string> names = strg_names(strg->data);
+            const std::vector<std::string> their_names = strg_names(their_strg->data);
+            std::map<int, int> attribute; // the model's of each of the guest's
+            std::vector<Chunk> textures, palettes; // more than the head had
+            auto next = old.begin();
+            for (int k : theirs) {
+                Chunk* texture = guest.chunk("BMP1", rom_u16(their_atr->data, 2 + 13 * k + 10));
+                Chunk* palette = four_bits(texture) ? guest.palette(*texture) : nullptr;
+                if (!palette) {
+                    return {};
+                }
+                if (next != old.end()) {
+                    Chunk* own = model.chunk("BMP1", rom_u16(atr->data, 2 + 13 * *next + 10));
+                    if (!own || !put_texture(model, *own, guest, *texture)) {
+                        return {};
+                    }
+                    attribute[k] = *next++;
+                    continue;
+                }
+                const uint16_t name = rom_u16(texture->data, 0), palette_name = rom_u16(palette->data, 0);
+                if (name >= their_names.size() || palette_name >= their_names.size()) {
+                    return {};
+                }
+                names.push_back(their_names[name]);
+                names.push_back(their_names[palette_name]);
+                textures.push_back(*texture);
+                put_u16(&textures.back().data[0], (uint16_t)(names.size() - 2));
+                put_u16(&textures.back().data[9], (uint16_t)(names.size() - 1));
+                palettes.push_back(*palette);
+                put_u16(&palettes.back().data[0], (uint16_t)(names.size() - 1));
+                attribute[k] = rom_u16(atr->data, 0);
+                std::vector<uint8_t> entry(their_atr->data.begin() + 2 + 13 * k, their_atr->data.begin() + 2 + 13 * k + 13);
+                put_u16(&entry[10], (uint16_t)(names.size() - 2));
+                atr->data.insert(atr->data.begin() + 2 + 13 * attribute[k], entry.begin(), entry.end());
+                put_u16(&atr->data[0], (uint16_t)(attribute[k] + 1));
+            }
+            // The vertices, turned and moved, in the model's scale; their normals turned.
+            const float scale = corner_float(*vtx, 4), their_scale = corner_float(*their_vtx, 4);
+            const float up = head.pitch * std::numbers::pi_v<float> / 180, cos = std::cos(up), sin = std::sin(up);
+            if (!(scale > 0)) {
+                return {};
+            }
+            std::vector<uint8_t> vertices(9 * from.vertices);
+            for (size_t i = 0; i < from.vertices; i++) {
+                const size_t at = 8 + 9 * (from.vertex + i);
+                const float k = head.size * their_scale;
+                const float x = vertex(*their_vtx, (int)(from.vertex + i), 0) * k;
+                const float y = vertex(*their_vtx, (int)(from.vertex + i), 1) * k;
+                const float z = vertex(*their_vtx, (int)(from.vertex + i), 2) * k;
+                const float moved[3] = { x + head.x, y * cos + z * sin + head.y, z * cos - y * sin + head.z };
+                for (int a = 0; a < 3; a++) {
+                    const long v = std::lround(moved[a] / scale);
+                    if (v < INT16_MIN || v > INT16_MAX) {
+                        return {};
+                    }
+                    put_u16(&vertices[9 * i + 2 * a], (uint16_t)v);
+                }
+                const float ny = (int8_t)their_vtx->data[at + 7], nz = (int8_t)their_vtx->data[at + 8];
+                vertices[9 * i + 6] = their_vtx->data[at + 6];
+                vertices[9 * i + 7] = (uint8_t)std::clamp(std::lround(ny * cos + nz * sin), -127L, 127L);
+                vertices[9 * i + 8] = (uint8_t)std::clamp(std::lround(nz * cos - ny * sin), -127L, 127L);
+            }
+            // The faces: the ones after the head on their moved vertices, then the head's.
+            const int more_vertices = (int)from.vertices - (int)to.vertices, more_faces = (int)from.faces - (int)to.faces;
+            for (const Face& f : all) {
+                for (int c = 0; c < f.count; c++) {
+                    const uint16_t v = rom_u16(fac->data, f.corners + 12 * c);
+                    if (v >= to.vertex + to.vertices) {
+                        put_u16(&fac->data[f.corners + 12 * c], (uint16_t)(v + more_vertices));
+                    }
+                }
+            }
+            auto span_of = [](const std::vector<Face>& list, const Mesh& m) { // its faces' bytes, each from its kind's
+                const Face& last = list[m.face + m.faces - 1];
+                return std::pair{ list[m.face].corners - 2, last.corners + 12 * last.count + 4 };
+            };
+            const auto [begin, end] = span_of(their_all, from);
+            std::vector<uint8_t> drawn(their_fac->data.begin() + begin, their_fac->data.begin() + end);
+            for (size_t i = from.face; i < from.face + from.faces; i++) {
+                const Face& f = their_all[i];
+                const size_t at = f.corners - begin;
+                for (int c = 0; c < f.count; c++) {
+                    put_u16(&drawn[at + 12 * c], (uint16_t)(rom_u16(drawn, at + 12 * c) - from.vertex + to.vertex));
+                }
+                put_u16(&drawn[at + 12 * f.count], all[to.face].material);
+                put_u16(&drawn[at + 12 * f.count + 2], (uint16_t)attribute[f.attribute]);
+            }
+            const auto [old_begin, old_end] = span_of(all, to);
+            fac->data.erase(fac->data.begin() + old_begin, fac->data.begin() + old_end);
+            fac->data.insert(fac->data.begin() + old_begin, drawn.begin(), drawn.end());
+            put_u16(&fac->data[0], (uint16_t)(all.size() + more_faces));
+            const auto v = vtx->data.begin() + 8 + 9 * to.vertex;
+            const size_t count = rom_u16(vtx->data, 0) + more_vertices;
+            vtx->data.insert(vtx->data.erase(v, v + 9 * to.vertices), vertices.begin(), vertices.end());
+            put_u16(&vtx->data[0], (uint16_t)count);
+            for (const Object& o : objects(obj->data)) {
+                if (o.kind == 0x3A && o.transform != 0 && rom_u16(obj->data, o.transform - 4) > to.face) {
+                    put_u16(&obj->data[o.transform - 4], (uint16_t)(rom_u16(obj->data, o.transform - 4) + more_faces));
+                }
+            }
+            put_u16(&obj->data[to.at + 2], (uint16_t)from.faces);
+            strg->data.assign(2, 0);
+            put_u16(&strg->data[0], (uint16_t)names.size());
+            for (const std::string& n : names) {
+                strg->data.push_back((uint8_t)n.size());
+            }
+            for (const std::string& n : names) {
+                strg->data.insert(strg->data.end(), n.begin(), n.end());
+            }
+            // The added textures after the model's own, their palettes after its own.
+            std::vector<Chunk> chunks;
+            for (size_t i = 0; i < model.chunks.size(); i++) {
+                const std::string tag = model.chunks[i].tag;
+                const bool last = i + 1 == model.chunks.size() || model.chunks[i + 1].tag != tag;
+                chunks.push_back(std::move(model.chunks[i]));
+                std::vector<Chunk>* added = tag == "BMP1" ? &textures : tag == "PAL1" ? &palettes : nullptr;
+                if (last && added) {
+                    chunks.insert(chunks.end(), added->begin(), added->end());
+                    added->clear();
+                }
+            }
+            const std::vector<uint8_t> file = form_file(chunks);
+            return { file.begin() + 8, file.end() };
+        }
+
         // Peach's skeleton holds her hair in two joints under the head: one at its top (cone7_2_1) and the long one it
         // holds down her back (cone7_3_1). Her head of Look Away (`like`, a FORM, decoded) has them folded in: the top
         // one shorter (scale 1, 0.60, 0.68) and both turned further forward. Daisy's head there (`head`, a model in a
@@ -3787,7 +3863,7 @@ namespace {
                     }
                     else if (ours && from.from == From::Made) {
                         std::vector<uint8_t> model;
-                        if (!from.swaps.empty()) {
+                        if (!from.swaps.empty() || from.head) {
                             model = guest_dirs::uncompressed(s.mp3[g]);
                             model.erase(model.begin(), model.begin() + std::min<size_t>(8, model.size()));
                         }
