@@ -10831,11 +10831,11 @@ static void hl_turn_part(Vec* rot, Vec* from, Vec* to, f32 t) {
 
 // The Whomps step to their places as MP2's do (its 8010F548 paid, 8010FB24 passed): each that must turns to its new
 // place over 10 frames, walks there over 30 and turns to its fork over 10, the others facing their forks.
-// They waddle all the while: their day model's walk (its motion list at MP2's 80113D18, {1, 0x00080080}) loops from
+// They waddle all the while: their day model's walk (its motion list at MP2's 80113D18, {1, 0x000800C0}) loops from
 // before the first turn till after the last, then its own motion is back. The night model has none, and never moves.
 #define HL_STEP_TURN 10
 #define HL_STEP_WALK 30
-#define HL_WHOMP_WALK 0x00080080
+#define HL_WHOMP_WALK 0x000800C0
 static void hl_mover(void) {
     Vec from[3];
     Vec face0[3];
