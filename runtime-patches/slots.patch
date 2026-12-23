@@ -1,8 +1,8 @@
 diff --git a/librecomp/include/librecomp/game.hpp b/librecomp/include/librecomp/game.hpp
-index da87827..a9d4a10 100644
+index 22557e4..1e763e4 100644
 --- a/librecomp/include/librecomp/game.hpp
 +++ b/librecomp/include/librecomp/game.hpp
-@@ -139,6 +139,33 @@ namespace recomp {
+@@ -140,6 +140,33 @@ namespace recomp {
      void start(const Configuration& cfg);
  
      SaveType get_save_type();
@@ -37,10 +37,10 @@ index da87827..a9d4a10 100644
      bool sram_allowed();
      bool flashram_allowed();
 diff --git a/librecomp/include/librecomp/overlays.hpp b/librecomp/include/librecomp/overlays.hpp
-index 35703bd..159ff60 100644
+index 337a6b0..fc9e41f 100644
 --- a/librecomp/include/librecomp/overlays.hpp
 +++ b/librecomp/include/librecomp/overlays.hpp
-@@ -58,6 +58,14 @@ namespace recomp {
+@@ -61,6 +61,14 @@ namespace recomp {
          bool get_patch_func_entry_by_section_index_function_offset(uint16_t code_section_index, uint32_t function_offset, FuncEntry& func_out);
          std::span<const RelocEntry> get_patch_section_relocs(uint16_t patch_code_section_index);
          std::span<const uint8_t> get_patch_binary();
@@ -69,7 +69,7 @@ index 075a601..5ad6c67 100644
          void constants_init();
  
 diff --git a/librecomp/src/overlays.cpp b/librecomp/src/overlays.cpp
-index 68771e8..47d3124 100644
+index 3aaa78e..ffccd62 100644
 --- a/librecomp/src/overlays.cpp
 +++ b/librecomp/src/overlays.cpp
 @@ -46,6 +46,45 @@ extern "C" {
@@ -118,7 +118,7 @@ index 68771e8..47d3124 100644
  void recomp::overlays::register_overlays(const overlay_section_table_data_t& sections, const overlays_by_index_t& overlays) {
      sections_info = sections;
      overlays_info = overlays;
-@@ -362,9 +401,26 @@ recomp_func_t* recomp::overlays::get_func_by_section_rom_function_vram(uint32_t
+@@ -381,9 +420,26 @@ recomp_func_t* recomp::overlays::get_func_by_section_rom_function_vram(uint32_t
      return get_func_by_section_index_function_offset(find_section_it->second, func_offset);
  }
  
@@ -257,10 +257,10 @@ index 71ee4d9..d3a7980 100644
              if (!recomp::sram_allowed()) {
                  ultramodern::error_handling::message_box("Attempted to use SRAM saving with other save type");
 diff --git a/librecomp/src/recomp.cpp b/librecomp/src/recomp.cpp
-index f5df252..3965c5e 100644
+index 6213493..3c8a514 100644
 --- a/librecomp/src/recomp.cpp
 +++ b/librecomp/src/recomp.cpp
-@@ -14,6 +14,8 @@
+@@ -15,6 +15,8 @@
  #include <cinttypes>
  #include <cuchar>
  #include <charconv>
@@ -269,7 +269,7 @@ index f5df252..3965c5e 100644
  
  #include "recomp.h"
  #include "librecomp/overlays.hpp"
-@@ -874,6 +876,139 @@ bool wait_for_game_started(uint8_t* rdram, recomp_context* context) {
+@@ -966,6 +968,139 @@ bool wait_for_game_started(uint8_t* rdram, recomp_context* context) {
      }
  }
  
@@ -436,10 +436,10 @@ index 1cb3f6a..632aa80 100644
  uint16_t rspReciprocals[512];
  uint16_t rspInverseSquareRoots[512];
 diff --git a/ultramodern/include/ultramodern/ultramodern.hpp b/ultramodern/include/ultramodern/ultramodern.hpp
-index 864b399..25f051c 100644
+index 79670bc..4431510 100644
 --- a/ultramodern/include/ultramodern/ultramodern.hpp
 +++ b/ultramodern/include/ultramodern/ultramodern.hpp
-@@ -8,6 +8,7 @@
+@@ -9,6 +9,7 @@
  #include <span>
  #include <chrono>
  #include <filesystem>
@@ -447,7 +447,7 @@ index 864b399..25f051c 100644
  
  #undef MOODYCAMEL_DELETE_FUNCTION
  #define MOODYCAMEL_DELETE_FUNCTION = delete
-@@ -179,6 +180,37 @@ void set_callbacks(
+@@ -190,6 +191,37 @@ void set_callbacks(
      const error_handling::callbacks_t& error_handling_callbacks,
      const threads::callbacks_t& threads_callbacks
  );
@@ -551,7 +551,7 @@ index 212234e..46d3518 100644
  }
  
 diff --git a/ultramodern/src/events.cpp b/ultramodern/src/events.cpp
-index 7a58fb0..d6833f0 100644
+index 1f88502..5913e68 100644
 --- a/ultramodern/src/events.cpp
 +++ b/ultramodern/src/events.cpp
 @@ -43,7 +43,12 @@ struct PrepareForGameAction {
@@ -568,7 +568,7 @@ index 7a58fb0..d6833f0 100644
  
  struct ViState {
      const OSViMode* mode = nullptr;
-@@ -486,15 +491,22 @@ void vi_thread_func() {
+@@ -492,15 +497,22 @@ void vi_thread_func() {
          // The screen update shows the framebuffer this VI swaps in, queued right behind the workloads that drew it and
          // before the next frame's. Queued before the swap, it showed the one swapped in at the VI before: a VI late, after
          // the next frame's first workloads, where RT64_GAME_FRAME_WORKLOADS ends a game frame at its framebuffer's present.
@@ -596,7 +596,7 @@ index 7a58fb0..d6833f0 100644
  #endif
  
          // If the game has started, handle sending VI and AI events.
-@@ -547,6 +559,9 @@ void dp_complete() {
+@@ -556,6 +568,9 @@ void dp_complete() {
      ultramodern::enqueue_external_message_src(events_context.dp.mq, events_context.dp.msg, false, ultramodern::EventMessageSource::Dp);
  }
  
@@ -606,7 +606,16 @@ index 7a58fb0..d6833f0 100644
  void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_ready) {
      ultramodern::set_native_thread_name("SP Task Thread");
      ultramodern::set_native_thread_priority(ultramodern::ThreadPriority::Normal);
-@@ -570,6 +585,7 @@ void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_r
+@@ -580,6 +595,8 @@ void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_r
+                 while (queue.try_dequeue(task_left)) {
+                 }
+             }(events_context.sp_task_queue);
++            // Those tasks end here, so a switch of game slots has none of them to wait for.
++            sp_tasks_in_flight.store(0);
+             events_context.sp_tasks_done.signal();
+             continue;
+         }
+@@ -591,6 +608,7 @@ void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_r
  
          // Tell the game that the RSP has completed
          sp_complete();
@@ -614,7 +623,7 @@ index 7a58fb0..d6833f0 100644
      }
  }
  
-@@ -691,6 +707,9 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
+@@ -712,6 +730,9 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
                  renderer_context->prepare_for_game();
                  prepare_action->done->signal();
              }
@@ -624,7 +633,7 @@ index 7a58fb0..d6833f0 100644
          }
      }
  
-@@ -756,7 +775,94 @@ void ultramodern::set_present_at_swap(bool present_at_swap_) {
+@@ -806,7 +827,94 @@ void ultramodern::set_present_at_swap(bool present_at_swap_) {
      present_at_swap.store(present_at_swap_, std::memory_order_relaxed);
  }
  
@@ -719,7 +728,7 @@ index 7a58fb0..d6833f0 100644
      std::lock_guard lock{ events_context.message_mutex };
      events_context.vi.get_next_state()->framebuffer = frameBufPtr;
  #if ULTRAMODERN_SCREEN_UPDATE_AFTER_VI
-@@ -881,6 +987,7 @@ void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_) {
+@@ -931,6 +1039,7 @@ void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_) {
      }
      // Set all other tasks as the RSP task
      else {
@@ -728,7 +737,7 @@ index 7a58fb0..d6833f0 100644
      }
  }
 diff --git a/ultramodern/src/mesgqueue.cpp b/ultramodern/src/mesgqueue.cpp
-index 962bc84..4cecdbf 100644
+index d8efbc3..78c1f7f 100644
 --- a/ultramodern/src/mesgqueue.cpp
 +++ b/ultramodern/src/mesgqueue.cpp
 @@ -1,3 +1,4 @@
@@ -823,7 +832,7 @@ index 962bc84..4cecdbf 100644
  
  bool QueuedMessage::send_blocked_messages(RDRAM_ARG1) {
      bool sent_any = false;
-@@ -117,7 +143,7 @@ bool QueuedMessage::send_blocked_messages(RDRAM_ARG1) {
+@@ -116,7 +142,7 @@ bool QueuedMessage::send_blocked_messages(RDRAM_ARG1) {
  
  void ultramodern::clear_external_messages() {
      QueuedMessage message;
@@ -851,7 +860,7 @@ index fb774ec..ccb5491 100644
  static PTR(OSThread)* queue_to_ptr(RDRAM_ARG PTR(PTR(OSThread)) queue) {
      if (queue == ultramodern::running_queue) {
 diff --git a/ultramodern/src/timer.cpp b/ultramodern/src/timer.cpp
-index 9c00296..1f7d40a 100644
+index de338e7..ea8b166 100644
 --- a/ultramodern/src/timer.cpp
 +++ b/ultramodern/src/timer.cpp
 @@ -70,7 +70,16 @@ struct RemoveTimerAction {
@@ -872,7 +881,7 @@ index 9c00296..1f7d40a 100644
  
  struct {
      std::thread thread;
-@@ -122,6 +131,15 @@ public:
+@@ -122,6 +131,10 @@ public:
          return timers.begin();
      }
  
@@ -880,15 +889,10 @@ index 9c00296..1f7d40a 100644
 +        return timers.end();
 +    }
 +
-+    void clear() {
-+        timers.clear();
-+        keys.clear();
-+    }
-+
      // Adds a timer at its timestamp now, in place of where it was if it is active already.
      void insert(PTR(OSTimer) timer_) {
          erase(timer_);
-@@ -190,6 +208,8 @@ void timer_thread(RDRAM_ARG1) {
+@@ -195,6 +208,8 @@ void timer_thread(RDRAM_ARG1) {
  #endif
      
      // Lambda to process a timer action to handle adding and removing timers
@@ -897,7 +901,7 @@ index 9c00296..1f7d40a 100644
      auto process_timer_action = [&](const Action& action) {
          // Determine the action type and act on it
          if (const auto* add_action = std::get_if<AddTimerAction>(&action)) {
-@@ -205,6 +225,16 @@ void timer_thread(RDRAM_ARG1) {
+@@ -210,6 +225,16 @@ void timer_thread(RDRAM_ARG1) {
                  timers_cleared.signal();
              }
              active_timers.erase(remove_action->timer);
@@ -914,7 +918,7 @@ index 9c00296..1f7d40a 100644
          }
      };
  
-@@ -237,6 +267,18 @@ void timer_thread(RDRAM_ARG1) {
+@@ -256,6 +281,18 @@ void timer_thread(RDRAM_ARG1) {
      }
  }
  
