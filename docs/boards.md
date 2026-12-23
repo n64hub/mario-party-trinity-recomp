@@ -120,7 +120,13 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   picture whole on a quad half as wide as MP3's, at their boards' scale times MP2's 2.0 or MP1's 1.0: an MP2 space is
   MP3's size, an MP1 one half of it. MP3's whole-board view (Board, Z at a turn's start) switches to the small set,
   the guest's own (MP2's and MP1's 8x8 ones). The pictures are freed with
-  MP3's at the board's end (`func_800EA694_shared_board`).
+  MP3's at the board's end (`func_800EA694_shared_board`). On an MP2 board Baby Bowser's Star space is drawn with
+  MP2's black star (its picture 15, `guest_black_star`). MP2 gives that space the type 15, but here it stays of no
+  kind (type 0), as 15 is MP3's Game Guy.
+- **The landmark arrows.** An arrow space (type 13) points at its landmark: MP2's board setups turn each one there (its
+  80054268), and so does `guest_arrows_set`, from a table of each arrow's space and its landmark's (trace 114), added
+  in their spaces' order as MP3's `MBMasuArrowAngleAdd` wants them. An arrow never turned points straight up. Pirate
+  Land has one, Space Land and Mystery Land three, Horror Land and Bowser Land two, Western Land none.
 - **Background.** The guest's background, through MP3's own streaming. MP2's is HVQ-MPS, as MP3's, and is read where
   it is. MP1's tiles are HVQ 2.0, which MP3's decoder doesn't read, but MP3's board also takes a tile as a picture
   compressed its own way (a tag other than `HVQS`, a word, then MP3's slide compression of the 64x48 RGBA5551 pixels).
@@ -962,10 +968,12 @@ Boo and duel are MP2's as on Western Land. Its two gates (spaces 107 and 110) ta
 - **The zones' warps** (`MlWarp`): landing on one of a zone's ? spaces (42, 64, 1 and 6 in the first; 22, 27, 29 and
   34 in the second; 41, 47, 50 and 55 in the third; 63, 65 and 71 in the fourth), the player thins to a line in MP2's
   sparkles with its sound and is gone, MP2's square wipe (its type 6, 16 frames) closes on the middle and opens on the
-  zone's warp space (15, 39, 56 or 0), and there they widen back in, in the sparkles, as MP2's 0x8010E738 does. The
-  fifth set (73, 76 and 78) sends them to any of the four. MP2 pays a landing by the space the player is on once its
-  event is over, so they are then paid for the blue space they were set down on (3 coins, 6 in the last five turns,
-  their panel turned blue), as MP3 pays a blue space (`ml_warp_pay`).
+  zone's warp space (15, 39, 56 or 0), where the sparkles are already at work, and there they widen back in, as MP2's
+  0x8010E738 does. The fifth set (73, 76 and 78) sends them to any of the four. MP3 puts a player's size back to 1
+  every frame (a process each player's model comes with), so the event holds it off with the player's `stat` bit 4
+  (`ml_size_hold`), or neither the thinning nor the widening shows. After the event MP3's landing turns the player to
+  the camera and pays the blue space they were set down on, as MP2's does: it looks their space up again once a
+  landing's events are over. A test's ? space (`COMBINED_BOARD_HAPPEN`) isn't such an event, so it pays nothing.
 - **The Slow Curse** (`MlCurse`): passing a shrine (space 105 or 111), MP2's voice offers to curse a rival for 5 coins.
   The player picks who from the others not cursed already, or looks at the map first; a computer player never casts
   it, as MP2's never does (`docs/decisions.md`, 50). MP2's curse, a see-through hooded figure, then fades in over the
@@ -974,7 +982,7 @@ Boo and duel are MP2's as on Western Land. Its two gates (spaces 107 and 110) ta
   MP3's slow dice (1 to 3), with MP2's line, and it fades away. The cursed players are byte 12.
 - **The UFO** (`MlUfo`): passing a relic (space 103 or 109), the player can pay 10 coins for a ride. As in MP2
   (0x8010F910), they walk up onto the relic's top (its pad, space 89 or 88) and pay, and the UFO, only its shadow (MP2's
-  `ufo_kage`), slides in over them; its beam comes down and they shrink up into it. The players' panels hidden, the
+  `ufo_kage`), slides in over them; its beam comes down and they are drawn up into it, thinner and taller (their size held as in a warp). The players' panels hidden, the
   camera follows the shadow at MP2's 2 a frame to the other relic's pad, where the beam sets them down, the alien
   speaks and flies off, and they walk down to that relic's space and on from there, with no fade, as MP2's has none.
   One ride in six it goes wrong and leaves them at the far corner (space 72), with the alien's line for each.
@@ -1002,7 +1010,8 @@ plays them (Sound effects, above), and Big Boo's voice is the Boo's.
   one who declines, or can't pay, goes the open way. At night magic holds them where they stand, and the blocked way
   stays shut. Passing a Whomp's place by day (`HlWhompPass`) moves it there, behind the player, as in MP2. A Whomp
   steps as MP2's (`hl_mover`, its 8010F548 and 8010FB24): it turns to its new place over 10 frames, walks there over
-  30 and turns to face its fork over 10. It faces its fork as it stands (MP2's 80106A5C), so the one at space 5 is
+  30 and turns to face its fork over 10, waddling all the while in its walk motion (MP2's 8/192, `guest_motion_start`).
+  It faces its fork as it stands (MP2's 80106A5C), so the one at space 5 is
   side-on to the camera as it speaks; the player turns to it from the fork, the camera closer (1.6). A computer
   takes MP2's way at each fork (`hl_whomp_cpu`, by where the star is) and, on the blocked way, pays, as MP2's does.
 - **Mr. I** (`HlMrI`): passing its spaces (1 and 13), the player can pay 10 coins by day, 5 at night, and Mr. I rolls
@@ -1275,7 +1284,7 @@ the signs' byte plus 256 on the last turn plus 4096 times the line-up (a round's
 the turn); 96 a runner: as the lead reaches them, the player, their space, -1; once set down, the player, the coins
 paid, the space); on every MP1 board 97 its setup's figures: Koopa made, Bowser made, the
 Boos made; on Luigi's Engine Room 98 its warp pipes made; on an MP2 board 100 a portrait made 8-bit (Portraits, above): its
-pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all; 106 the parade's title (`bl_title`): its sprite group and sprite (-1, none: its picture not found), and 0; 107 a reversed walk's next space (A reversed walk, above): the space, the event (1 arriving, 8 going on) times 16 plus the spaces found before it (0 none: the way forward), the next space.; 108 a path's end joined to the path it is partway along (Paths, above): its last space, the path joined, the place on it.; on an MP1 board 109 a step that is a jump: its space, the next, MP3's frames times 1000 plus the frames it takes.; on Horror Land 110 the time's medallion as the time changes: the time (byte 12), the sprite's group (-1: its picture not found), 1 if shown (the panels not hidden).; on an MP2 board 112 its background's next bank (Background animations, above): the bank (0 the picture's own), the holds (0), 1 if shown again after the Board view, else 0; 113 an event holding the banks (1) or letting them go (0): that, the holds now, and 0. |
+pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all; 106 the parade's title (`bl_title`): its sprite group and sprite (-1, none: its picture not found), and 0; 107 a reversed walk's next space (A reversed walk, above): the space, the event (1 arriving, 8 going on) times 16 plus the spaces found before it (0 none: the way forward), the next space.; 108 a path's end joined to the path it is partway along (Paths, above): its last space, the path joined, the place on it.; on an MP1 board 109 a step that is a jump: its space, the next, MP3's frames times 1000 plus the frames it takes.; on Horror Land 110 the time's medallion as the time changes: the time (byte 12), the sprite's group (-1: its picture not found), 1 if shown (the panels not hidden).; on an MP2 board 112 its background's next bank (Background animations, above): the bank (0 the picture's own), the holds (0), 1 if shown again after the Board view, else 0; 113 an event holding the banks (1) or letting them go (0): that, the holds now, and 0; 114 a landmark arrow turned (The landmark arrows, above): its space, the space's type (13), the way to its landmark in degrees. |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
