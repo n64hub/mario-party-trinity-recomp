@@ -490,6 +490,8 @@ The minigame's end puts the entry back.
 | 0x29 0x17-0x1C | Bobsled Run | each character's rider in the sled once seated: the head alone, under a root at the seat, its face (texture 0) and the side of the head (1: Luigi's cap, Peach's crown) | made at the ROM's load: Luigi's with MP3's Waluigi face and cap (8 0xA0's textures 0 and 1), his nose pink and his ears, neck and the sides of his head skin (repoints, below), for Waluigi; Peach's with MP3's Daisy face (9 0x00's 0, 64x64, sampled to the rider's 48x48), auburn hair and turquoise earrings and crown gems, for Daisy. Named their own (W, D). The stand-in's rider showed once seated (#180) |
 | 0x29 0x1D, 0x21 + 5 * character | Bobsled Run | the rider's seat and ride motions, of the rider's root and joints (1-3, the push and jump, are the player model's and left as they are) | Luigi's for Waluigi, Peach's for Daisy, as their riders are made from those |
 | 0x29 0x0D-0x12 | Sky Pilots and Bobsled Run (their overlays' tables, by the character) | the heads on its progress bar, 16x16 at 4 bits a pixel, facing right | MP3's 0x21 0x06 and 0x07 as they are (MP3's of the same layout, 0-7 by MP3's character). The stand-in's head was on the bar (#183) |
+| 0x46 0x05-0x0A | Dizzy Dancing (its overlay's list at 0x80107814) | each character's stagger while dizzy: a whole model with a motion (MTN1) made for its skeleton, of which only the motion shows | Luigi's for Waluigi, Peach's for Daisy, their textures named their own (W, D), as Mecha-Marathon's below. With the stand-in's motion on her joints Daisy walked on her hands (#332) |
+| 0x35 0x22-0x27 | Mecha-Marathon (0x1F6DA8's rows, below) | each character's winding up of their Fly Guy, a file of the same kind | the same. Daisy's was Peach's own file (#223), and its textures are named as Peach's model's (`c002l_0_DEF`), so a Waluigi in Peach's slot, whose face has that name too, was drawn with Peach's face (#332) |
 | 0x2C 0x18-0x1D, 0x1E-0x23 | Sky Pilots (the same tables) | each character's pilot and passenger: their MP2 low model posed on the glider, its joints where the model has them and turned (the pilot without legs, skirt or Peach's long hair; the passenger the head alone), and a sway of 20 frames (MTN1) | made at the ROM's load (`posed_rider`): MP3's low model (Waluigi's 8 0xA2, Daisy's 9 0x03, named as Luigi's and Peach's) posed as Luigi's rider for Waluigi and Peach's for Daisy (below). The stand-in rode in the glider (#183) |
 
 Day at the Races' bubbles (`bubble_with`): a bubble's own colours are those of its top and bottom four rows. Its ring
@@ -605,12 +607,13 @@ Mecha-Marathon (0x29) each character's wind-up files (ROM 0x1F6DA8, 8 words a ch
 0x55 or 0x56). A guest's model has its source's skeleton (Luigi's, Peach's), so the stand-in's row named bones it
 does not have (the flags fell to Waluigi's feet, or were not drawn) and wound it up with the stand-in's joints
 (Daisy bent double, Waluigi sunk into his Fly Guy) (#223). While each plays `stand_in_rom` copies the source's row
-over the stand-in's (`source_rows`, from the ROM's own rows; Shy Guy Says' hand names alone), and the ROM is put back
-after. Shy Guy Says' flag files (dir 0x41, `4 * character` + 0-3, a gloved hand holding a flag) are four sets of
+over the stand-in's (`source_rows`, from the ROM's own rows; Shy Guy Says' hand names alone, and Mecha-Marathon's but
+its word 1, whose file `guest_files` makes the source's), and the ROM is put back after. Shy Guy Says' flag files (dir 0x41, `4 * character` + 0-3, a gloved hand holding a flag) are four sets of
 `guest_files`: Luigi's cuff is his shirt (`c001l_1`), so Waluigi's are made as his archer is (MP3's overalls texture),
 and Daisy's are Peach's turned as her archer is. Stderr's "Shy Guy Says (hands): MP2's character 0's are Waluigi's
 source's" and "MP2's Mario's file 0x410000 is Waluigi's (Shy Guy Says (flag hands))" say it ran. Tests: `COMBINED_CHARACTERS=6767`,
-`COMBINED_MP2_MINIGAME=0x36` (or 0x29), the 4-player pokes above.
+`COMBINED_MP2_MINIGAME=0x36` (or 0x29), the 4-player pokes above. A name two models share shows only where one guest
+stands in for the other's source: `COMBINED_CHARACTERS=7136` has Waluigi in Peach's slot beside Daisy.
 
 Not a character's: Coffin Congestion's 0x13 0x05-0x0A, dirs 0x14, 0x21 and 0x28, and Face Lift's models (0x31
 0x1F-0x26). The results screen's portraits are MP3's own. Bumper Balloon Cars, Crazy Cutters and Driver's Ed have no table of
@@ -682,17 +685,18 @@ guest's stand-in keeps, so the guest dirs above don't reach them:
   hair (cone7_2), right arm and hand (bmerge15, bmerge16), MP1 Peach's 0, 1, 2, 7, 8.
 - `0x12 + 5 * slot + k`: its motions. k = 0 and 4 are the rider's, on its own joints (they carry the root's place and
   turn); k = 1-3 are the push and the jump on the player's own model, on MP1's full 13 or 16 joints.
-- `0x30 + slot`: small files (magic 0x20) left as they are.
+- `0x30 + slot`: the heads on the progress bar, 16x16 at 4 bits a pixel, facing right.
 
 So Waluigi in Luigi's slot rode as Luigi, Daisy in Yoshi's slot as Yoshi (and the finish showed the stand-in again),
-and both pushed the sled folded by another skeleton's motions (issue #99).
+and both pushed the sled folded by another skeleton's motions (issue #99). The stand-ins' heads were on the bar (#332).
 
 `mp1_guest_dirs::append_bobsled` makes theirs as the ROM is loaded, for each slot a guest has a dir for: the rider is
 their MP3 low model with the base scale of each group under the root that is none of the rider's joints set to 0
 (Waluigi's legs and left arm; Daisy's legs, left arm and skirt), so it and all under it draws nothing; the source's
 (Luigi's or Peach's) five motions get MP3's joints, the rider's through its own list (Waluigi `0 12 1 2`, Daisy
 `0 13 14 8 9`: the rider's MP1 joints through `joints`), the others through `joints`; and each, as `fit_motions` does,
-is retimed (or cut) to the slot's own where that is shorter. While Bobsled Run plays, `dress_bobsled` points dir 0x30's
+is retimed (or cut) to the slot's own where that is shorter. `append_bobsled_head` makes their head: MP3's (0x21 0x06
+and 0x07, as on MP2's bar) in the header of MP1's Peach's. While Bobsled Run plays, `dress_bobsled` points dir 0x30's
 table (in the ROM, and the kept dir's table in RAM if 0x30 is the kept dir) at theirs for the stand-in's slot, and
 `undress` puts the entries back. Stderr's "Waluigi's Bobsled Run rider at ROM ..." and "MP1's character 1 rides
 Bobsled Run as Waluigi" say it ran.
