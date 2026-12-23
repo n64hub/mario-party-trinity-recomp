@@ -2310,9 +2310,14 @@ namespace {
                 { { From::Mp3, -1, 0x21, 0x06 }, { From::Mp3, -1, 0x21, 0x07 } } },
             // Dizzy Dancing's stagger (dir 0x46, 5 + the character; the overlay's list at 0x80107814): a model with the
             // motion of a dizzy player, made for that character's skeleton, which a guest played on their own: Daisy
-            // walked on her hands, her skirt behind her (#332). Theirs is their source's, whose skeleton they have.
+            // walked on her hands, her skirt behind her (#332). Theirs is their source's, whose skeleton they have, its
+            // textures (never drawn) of names of its own: as Peach's, a Waluigi in Peach's slot would have her face.
             { "Dizzy Dancing (stagger)", 0x46, { 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A },
-                { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
+                { { From::Made, 1, 0, 0, {}, {}, 'W' }, { From::Made, 2, 0, 0, {}, {}, 'D' } } },
+            // Mecha-Marathon's winding up (mecha_marathon_motions), as Dizzy Dancing's stagger. Daisy's was Peach's
+            // own file, of Peach's textures' names, and Waluigi in Peach's slot had Peach's face (#332).
+            { "Mecha-Marathon (winding up)", 0x35, { 0x22, 0x23, 0x24, 0x25, 0x26, 0x27 },
+                { { From::Made, 1, 0, 0, {}, {}, 'W' }, { From::Made, 2, 0, 0, {}, {}, 'D' } } },
             { "Sky Pilots (pilots)", 0x2C, { 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D },
                 { { From::Rider, 1, 0x08, 0xA2 }, { From::Rider, 2, 0x09, 0x03 } } },
             { "Sky Pilots (passengers)", 0x2C, { 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23 },
@@ -6411,8 +6416,9 @@ namespace {
     }
 
     // Rows of tables by character in a minigame's overlay data (each its ROM offset and row size): a stand-in's row
-    // made its guest's source's (Luigi's for Waluigi, Peach's for Daisy) by `write`, for the minigame's `what`.
-    struct Rows { uint32_t at, size; };
+    // made its guest's source's (Luigi's for Waluigi, Peach's for Daisy) by `write`, for the minigame's `what`; but a
+    // table's `kept`, if not 0, the offset in its row of a word left the stand-in's own.
+    struct Rows { uint32_t at, size, kept = 0; };
     template <typename Write> void source_rows(Write write, std::initializer_list<Rows> tables, const char* what) {
         constexpr int DIRS[mp2::CHARACTERS] = { 2, 3, 7, 4, 5, 6 }; // each character's dir: Mario's to DK's
         // The ROM's own, as one stand-in's row may be another's source.
@@ -6429,7 +6435,9 @@ namespace {
                 size_t k = 0;
                 for (const Rows& t : tables) {
                     for (uint32_t i = 0; i < t.size; i++) {
-                        write(t.at + t.size * c + i, own[k][t.size * source + i]);
+                        if (t.kept == 0 || i / 4 != t.kept / 4) {
+                            write(t.at + t.size * c + i, own[k][t.size * source + i]);
+                        }
                     }
                     k++;
                 }
@@ -6456,7 +6464,8 @@ namespace {
     // character), a model with a motion (MTN1) made for that character's skeleton. A stand-in played its character's:
     // Daisy in Mario's slot wound up with Mario's 13 joints on her 16 and was drawn bent at the waist into her dress,
     // Waluigi with Mario's arms in the Fly Guy (#223). The row's seventh, 0x55 for Peach and Yoshi and 0x56 for the
-    // rest, is another the stand-in's too. While it plays, the stand-in's row is the source's.
+    // rest, is another the stand-in's too. While it plays, the stand-in's row is the source's but for the second, whose
+    // file is made the source's (guest_files' "Mecha-Marathon (winding up)").
     constexpr int MECHA_MARATHON = 0x29;
     constexpr uint32_t MECHA_MARATHON_MOTIONS = 0x1F6DA8;
 
@@ -6479,7 +6488,7 @@ namespace {
                 MECHA_MARATHON_MOTIONS);
             return;
         }
-        source_rows(write, { { MECHA_MARATHON_MOTIONS, 0x20 } }, "Mecha-Marathon (motions)");
+        source_rows(write, { { MECHA_MARATHON_MOTIONS, 0x20, 4 } }, "Mecha-Marathon (motions)");
     }
 
     // The ROM's bytes stand_in_rom changed, each with its own, to be put back; and MP2's RDRAM's (its main data's).
