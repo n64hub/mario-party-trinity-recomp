@@ -3503,10 +3503,18 @@ namespace {
                     return {};
                 }
                 if (next != old.end()) {
+                    // Of any size (the guest's second is 32x64, Luigi's 64x64): only the ids stay the model's.
                     Chunk* own = model.chunk("BMP1", rom_u16(atr->data, 2 + 13 * *next + 10));
-                    if (!own || !put_texture(model, *own, guest, *texture)) {
+                    Chunk* own_palette = own && own->data.size() > 17 ? model.palette(*own) : nullptr;
+                    if (!own_palette) {
                         return {};
                     }
+                    const uint16_t id = rom_u16(own->data, 0), palette_id = rom_u16(own->data, 9);
+                    own->data = texture->data;
+                    put_u16(&own->data[0], id);
+                    put_u16(&own->data[9], palette_id);
+                    own_palette->data = palette->data;
+                    put_u16(&own_palette->data[0], palette_id);
                     attribute[k] = *next++;
                     continue;
                 }
