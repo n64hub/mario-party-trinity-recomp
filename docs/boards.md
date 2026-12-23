@@ -436,12 +436,18 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   marks no song at once, and MP3's came back there, under the turn, 2 s before the scene's end. Then
   the board's song starts over as the board comes back from it (`combined_mp1_scene`'s 0x4000, `guest_scene_play`'s
   stop, `func_8004A950_main`, and `HuAudSeqPlay`, which does nothing for the song playing already; trace 99 with 3), as MP1's board starts its song over after Bowser's; after a scene with none of its
-  own (Boo's, Koopa's) it goes on from where it was, as in MP1. `mp1_goto_hook` stops MP1's music as the scene ends
-  (`func_80060198`), and as one starts if MP1 still marks a song from its last trip (an MP1 minigame ends without
-  clearing it, which held MP3's song silent for the whole of the next scene, the castle's turn or a Boo's, and then
-  started it over), so only a scene's own song holds MP3's. MP1's sounds still stop as MP1 parks at a scene's end, but
-  nothing there is cut short: the castle's drumroll (sound 0xE4) has died away by then, its last hit some 40 dB down, as
+  own (Boo's, Koopa's) it goes on from where it was, as in MP1. `mp1_goto_hook` stops MP1's music as MP1 parks
+  (`mp1_silence`; Guests' sounds as they park, below), and as a scene starts if MP1 still marks a song (one left marked
+  by a minigame held MP3's song silent for the whole of the next scene, the castle's turn or a Boo's, and then started
+  it over), so only a scene's own song holds MP3's. MP1's sounds stop as MP1 parks at a scene's end too, but nothing
+  there is cut short: the castle's drumroll (sound 0xE4) has died away by then, its last hit some 40 dB down, as
   in MP1; what sounded cut was the board's song, back under the roll, stopping with it. The board's opening (`BOARD_INTRO`, 0x62) is left as it was: MP1 plays it before its board starts its song.
+- **Guests' sounds as they park.** MP1's and MP2's main loops stop the song and every sound effect as they change
+  overlays (MP1 at 0x8005E730: `func_80060198`, `func_8006073C`; MP2 at 0x800779C8: `func_80079464`, `func_80011128` for
+  song players 0 and 1, `func_80079868`). A guest parks in the change's `omOvlGotoEx`, before its loop gets there, and
+  its sound with it, so a sound still playing at the end of a scene or a minigame was held, and heard for a moment as
+  the guest's next minigame or scene began. `mp1_silence` and `mp2_silence` (`src/combined.cpp`) make those calls as
+  the guest parks.
 - **When the banks are merged.** MP3's sound driver reads its music bank's header and table, its bank file and its
   effects' sections once, as it starts at boot (`func_800007FC_main`), and plays no song past the count it read then
   (`HuAudSeqPlay` returns -1). So the guest ROMs are mapped and merged (`combined_boards_map_roms`) from the patch of
@@ -473,17 +479,19 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   only Magma Mountain's eruption has any. The sounds the scripts name are added as MP2's are, their waves read from MP1's ROM as they
   play. An event plays one with `mp1_sound(fx)`, MP1's own FX ID; `mp1_sound_or(fx, mp3)` plays MP3's mp3 instead
   without MP1's, and `mp3_sound(mp3)` plays MP3's only then, where MP1's event plays nothing. The boards' are:
-  - every MP1 board: 0x432, the on-board Koopa's voice as he gives coins where MP1's own scene doesn't play;
+  - every MP1 board: 0x432, the on-board Koopa's voice as he gives coins where MP1's own scene doesn't play, and 0x45F
+    to 0x464, a player's hurt cry, Mario's to DK's (`mp1_cry`, as MP1's func_80060618 picks it: 0x45F plus the character;
+    Waluigi and Daisy, who have none there, cry as `guest_voice`'s 0x111);
   - DK's Jungle Adventure: 0x8F, a Whomp's voice to a player without the coins; 0x8B, the boulder's roll, stopped
-    for its last bound with 0x8D as it leaves the ground and lands; 0x92 as a gate moves and 0x93 as it stops; the
-    boulder's runners cry out (MP1's 0x45F, a voice line: MP3's nearest, `guest_voice`'s 0x111);
+    for its last bound with 0x8D as it leaves the ground and lands; 0x92 as a gate moves and 0x93 as it stops; each of the
+    boulder's runners cries out (`mp1_cry`);
   - Wario's Battle Canyon: at a cannon, 0xCB (a second firing's word), 0xC4, 0xC5 and 0xC2 as the player jumps up,
     drops and lands in the barrel, 0xBE and 0xC6 for the shot and the flight (Bowser's cannon too); the target's hops
     0xC1 and its stop 0xC8; nothing as a player shot there lands, as in MP1; 0xCF as the Fly Guy brings a player down
     on Bowser's plateau;
   - Luigi's Engine Room: 0xD5 and 0xD6 as the doors move and stop, 0xDA at a door switch without the coins, 0xD4
-    into the pipe and out, 0xDF for the steam, with the player's cry (MP1's 0x45E, another take of 0x45F: `guest_voice`'s
-    0x111);
+    into the pipe and out, 0xDF for the steam, with the player's own cry (`mp1_cry`; MP1
+    plays 0x45E, Mario's, for everyone);
   - Mario's Rainbow Castle: 0xE5, Lakitu's ride down;
   - Bowser's Magma Mountain: 0xE8 and 0xEE (the eruption and Bowser's voice) as the eruption opens, and 0xEB, 0xEC
     and 0xED in turn, one for each fireball;
@@ -738,8 +746,11 @@ MP1's own, played in MP1 (above), and so are its Koopa at the start (passing spa
   alone: no spin, as MP1 gives it none), and bounds once in place at the track's sixth space (up at 38, down at 2 a
   frame), turning there to its last stretch. Each player on the path below faces it until it comes within 310 of
   their space, then runs ahead of it at 20 a frame, faced the way they run: a jump from space 124 to 125, a stop at 36
-  to look back, and past the path's end on over the bridge to the next space on path 9 (63), where they stay. Players
-  other than the current one run beside the path, at MP1's places for them (60 off on x and z). About ten seconds.
+  to look back, and past the path's end on over the bridge to the next space on path 9 (63), where they stay. It starts to
+  roll 13 frames into the scene's 16-frame fade in (`DK_DROP`): MP1 counts 30 frames from the event's start, while its
+  camera's own process fades out and in. Players
+  other than the current one run beside the path, at MP1's places for them (60 off on x and z), with the same motions
+  (`guest_player_motion`; MP1's stood stiff there: `docs/decisions.md`, 59). About ten seconds.
 
 ### Peach's Birthday Cake
 

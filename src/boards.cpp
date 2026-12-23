@@ -862,15 +862,15 @@ namespace {
     // then their records (libaudio's ALEnvelope, ALWaveTable, ALADPCMloop and ALADPCMBook); a wave's samples are at its
     // offset in the bank's wave section, in ROM, read as they play. Its effects section starts with an offset per
     // effect, then their records (a count of layers at 0 and, from 8, each layer's 8 bytes: a word and its script's
-    // offset at 4) and scripts, bytecode whose 0x92 and 0x93 name a sound and 0x83 and 0x84 jump and call (relative
-    // to the instruction). Both sections are read into MP3's audio heap when it boots, after this. The merge was made
-    // when MP3's heap had little room left (0x2BD0 bytes of 0x80000), far from enough for all of MP2's; mp3-patches/
-    // boards.c now gives the heap 1 MB, about 400 KB of it free with every merge in. Still only the effects the guest
-    // boards' events play are made MP3's here: both sections are remade past the end of the cartridge space with them
-    // after MP3's, MP2's (guest_sounds, each with only the script it runs and the sounds those name, its waves read
-    // from MP2's wave section) and then MP1's (mp1_sounds, MP1's FX IDs made MP3's effects by mp1_effects, their waves
-    // read from MP1's ROM). An event plays guest_sounds[i] as MP3's effect sfx_base + i and mp1_sounds[i] as
-    // mp1_sfx_base + i (combined_board_sound).
+    // offset at 4) and scripts, bytecode whose 0x92 and 0x93 name a sound, 0xA3 a pitch curve of the bank's, and 0x83
+    // and 0x84 jump and call (relative to the instruction). Both sections are read into MP3's audio heap when it boots,
+    // after this. The merge was made when MP3's heap had little room left (0x2BD0 bytes of 0x80000), far from enough
+    // for all of MP2's; mp3-patches/boards.c now gives the heap 1 MB, about 400 KB of it free with every merge in.
+    // Still only the effects the guest boards' events play are made MP3's here: both sections are remade past the end
+    // of the cartridge space with them after MP3's, MP2's (guest_sounds, each with only the script it runs and the
+    // sounds those name, its waves read from MP2's wave section) and then MP1's (mp1_sounds, MP1's FX IDs made MP3's
+    // effects by mp1_effects, their waves read from MP1's ROM). An event plays guest_sounds[i] as MP3's effect sfx_base
+    // + i and mp1_sounds[i] as mp1_sfx_base + i (combined_board_sound).
     constexpr uint32_t MP3_SBF0 = 0x01A56870, MP2_SBF0 = 0x0190A090;
     // What the sections may grow by: 64 KB, about a sixth of the moved heap's ~400 KB free, so the instrument banks'
     // merges keep their room, and over twice what both lists take now (0x6C73), room for more boards' effects.
@@ -920,6 +920,7 @@ namespace {
     // mp1_effects: mp1_sounds[i] is MP3's effect mp1_sfx_base + i.
     constexpr uint16_t mp1_sounds[] = {
         0x432, // every MP1 board: the on-board Koopa's voice
+        0x45F, 0x460, 0x461, 0x462, 0x463, 0x464, // a player's hurt cry, Mario's to DK's (boards.c's mp1_cry)
         // DK's Jungle Adventure: a Whomp's voice; the boulder rolling (a loop), and its bound; a gate moving (a loop)
         // and stopping
         0x8F, 0x8B, 0x8D, 0x92, 0x93,
@@ -1279,17 +1280,33 @@ namespace {
             return;
         }
         struct Bank {
-            uint32_t sounds, sound_at, sound_size, wave_at, effects, fx_at, fx_size;
+            uint32_t sounds, sound_at, sound_size, wave_at, effects, fx_at, fx_size, curves, curve_at;
         };
         auto read = [&](uint32_t at) {
             auto d = [&](int i) { return get32(rom, at + 0x40 + 4 * i); };
-            return Bank{ d(1), at + d(2), d(3), at + d(5), d(7), at + d(8), d(9) };
+            return Bank{ d(1), at + d(2), d(3), at + d(5), d(7), at + d(8), d(9), d(10), at + d(11) };
         };
         const Bank h = read(host);
 
-        // MP2's: the instructions its effects run (by their offset in its effects section, with their length), and
-        // the sounds those name, each its new number.
+        // A bank's pitch curve (0xA3 plays one by number, from the table at curve_at): steps of a count and a
+        // halfword's change, up to and with the count that starts it again (0) or holds it (0x80).
+        auto pitch_curve = [&](const Bank& b, uint32_t i) {
+            std::vector<uint8_t> steps;
+            if (i >= b.curves) return steps;
+            for (uint32_t at = b.curve_at + get32(rom, b.curve_at + 4 * i); at + 3 <= rom.size() && steps.size() < 0x300; at += 3) {
+                steps.push_back(rom[at]);
+                if (rom[at] == 0 || rom[at] == 0x80) return steps;
+                steps.insert(steps.end(), { rom[at + 1], rom[at + 2] });
+            }
+            return std::vector<uint8_t>{};
+        };
+
+        // MP2's: the instructions its effects run (by their offset in its effects section, with their length), the
+        // sounds those name, each its new number, and the pitch curves, each the number of the same curve in MP3's
+        // bank, whose table stays the one in use. (Yoshi's cries are a 0.1 s wave under MP2's curve 2, MP3's 6: with
+        // the number left as it was they went by MP3's 2, an arpeggio of 4 and 2 semitones up.)
         Bank g{};
+        std::map<uint8_t, uint8_t> curves;
         std::map<uint32_t, uint32_t> code, code_to, sounds;
         std::vector<uint32_t> records;
         const bool mp2 = !guests[G_MP2].rom.empty() && [&] {
@@ -1329,6 +1346,16 @@ namespace {
                         }
                         code[p] = q + n - p;
                         if (op == 0x92 || op == 0x93) sounds.emplace(((rom[g.fx_at + q] << 8) | rom[g.fx_at + q + 1]) & 0x7FFF, 0);
+                        if (const uint8_t c = rom[g.fx_at + q]; op == 0xA3 && !curves.count(c)) {
+                            const std::vector<uint8_t> steps = pitch_curve(g, c);
+                            uint32_t to = 0;
+                            while (to < h.curves && pitch_curve(h, to) != steps) to++;
+                            if (steps.empty() || to == h.curves) {
+                                fprintf(stderr, "[combined] boards: MP2's sound effect 0x%X has a pitch curve %u MP3 hasn't, none of its sound effects\n", x, c);
+                                return false;
+                            }
+                            curves[c] = (uint8_t)to;
+                        }
                         if (op == 0x83 || op == 0x84) todo.push_back(p + get32(rom, g.fx_at + q));
                         if (op == 0x80 || op == 0x83) break;
                         p = q + n;
@@ -1497,6 +1524,7 @@ namespace {
                 fx[q] = now >> 8;
                 fx[q + 1] = now & 0xFF;
             }
+            if (op == 0xA3) fx[q] = curves[fx[q]];
             if (op == 0x83 || op == 0x84) put32(fx, q, code_to[p + get32(rom, g.fx_at + p + (q - at))] - at);
         }
         for (const auto& [at, to] : record_to) {
