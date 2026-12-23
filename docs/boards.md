@@ -621,6 +621,22 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   Bowser space went on to Chance Time, and 0x400 with MP1's minigame number where it went to his minigame. Traced:
   27 a ! or Bowser space (the space, the player, its MP1 kind << 12 and what it returned), 46 a Boo place (the space,
   the player, what it returned).
+- **MP3's status boxes in MP1's own scenes** (`mp1-patches/panels.c`, decision 60). MP1's scenes make the boxes
+  themselves (`func_800543D8`, and the three that move, colour and number them), so those are patched to draw MP3's:
+  its torn ticket, faces, digits and rank pictures, in the colour of the space the player last landed on, and the
+  three held items under an upper box and above a lower one. The pictures are MP3's own files, read from its ROM as
+  the program runs and put behind the slots' faces in MP1's cartridge space (`take_panel_files`, `src/combined.cpp`);
+  the patch asks for one by MP3's number (`combined_panel_file`), a face by MP1's character (`combined_panel_face`)
+  and a held item by the player's (`combined_panel_item`, none outside a board's scene). MP3's boxes stand a little
+  further out than MP1's, so the scenes' places for a box at a corner, or off the screen by one, are MP3's.
+- **The Boo Repellant in MP1's Boo** (`mp1-patches/boo.c`). The player MP1's Boo is sent to, who holds one, uses it
+  without being asked, as in MP3: the little Boo with the can sprays him, he says MP3's line, and goes back with
+  nothing. A Star's 50 coins stay paid, as in MP3. The item is gone from the box, and `combined_item_used` tells
+  `src/combined.cpp`, which takes it from the player in MP3 as the scene comes back. The spray is silent: its sound is
+  not among MP1's.
+- `tools/mp1_patches.sh` adds `mp1-patches/*.c` to MP1's patches for the combined program only. Their natives, whose
+  addresses are MP1's own and apart from MP3's of the same number: 0x8F000F00 `combined_panel_file`, 0x8F000F04
+  `combined_panel_face`, 0x8F000F08 `combined_panel_item`, 0x8F000F0C `combined_item_used`.
 - **Where a party starts.** Every player on the first space of the path the board's own game starts them on
   (`MB1_SaveInit`'s `guest_start_path`): MP1's board setups put them on path 1 on Peach's Birthday Cake, 6 on Yoshi's
   Tropical Island, 2 on Wario's Battle Canyon, 8 on Luigi's Engine Room and 18 on Eternal Star, and on path 0 on the
