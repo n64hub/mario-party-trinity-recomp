@@ -5480,7 +5480,7 @@ namespace {
     // switch. What mp3_music mixes in is made for now, and stays. MP3 back from an MP1 scene that its song played on
     // under isn't settled: that sound never stopped (mp3_music::leave).
     //
-    // COMBINED_AUDIO_TRACE prints each join, the level of each buffer dropped, and mp3_music's changes, timed by the
+    // COMBINED_AUDIO_TRACE prints each join, the level of the game's first buffers, and mp3_music's changes, timed by the
     // sound queued so far: the sound's own clock, which a recording of it keeps.
     namespace sound_join {
         constexpr double EASE_SECONDS = 0.01;
@@ -5492,6 +5492,7 @@ namespace {
         float last[2]{};
         int own_slot = -1;         // the game whose own buffer was last queued, and its buffers still to drop
         int settling = 0;
+        int buffers = 0;           // that game's buffers since the switch to it
 
         // Each game's reverb: its synthesizer's (libaudio's alGlobals, which points at it) auxiliary bus's effect's
         // delay line, 16-bit samples.
@@ -5522,25 +5523,27 @@ namespace {
             const int slot = ultramodern::slots::active();
             const bool switched = slot != own_slot && own_slot >= 0;
             own_slot = slot;
+            buffers = switched ? 0 : buffers + 1;
             if (switched) {
                 settling = goes_on ? 0 : SETTLE_BUFFERS;
                 if (goes_on) {
                     return false;
                 }
             }
-            if (settling == 0) {
-                return true;
-            }
-            if (tracing) {
+            if (tracing && buffers < 3 * SETTLE_BUFFERS) {
                 double sum = 0;
                 for (size_t i = 0; i < sample_count; i++) {
                     sum += (double)samples[i] * samples[i];
                 }
-                fprintf(stderr, "[combined] sound %.4f s: game %d's own buffer dropped (%zu pairs, rms %.0f)\n",
-                    queued_seconds, slot, sample_count / 2, sample_count ? std::sqrt(sum / sample_count) : 0.0);
+                fprintf(stderr, "[combined] sound %.4f s: game %d's own buffer %d, %s (%zu pairs, rms %.0f)\n",
+                    queued_seconds, slot, buffers, settling > 0 ? "dropped" : "played", sample_count / 2,
+                    sample_count ? std::sqrt(sum / sample_count) : 0.0);
+            }
+            if (settling == 0) {
+                return true;
             }
             settling--;
-            uint8_t* rdram = mp_crash_report::game.rdram.load();
+            uint8_t* rdram = const_cast<uint8_t*>(mp_crash_report::game.rdram.load()); // the running game's
             if (rdram != nullptr) {
                 empty_reverb(rdram, slot);
             }
