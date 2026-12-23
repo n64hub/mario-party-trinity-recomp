@@ -10,7 +10,8 @@
 #      and so are the settings tools/guest_settings.txt names (2D Backgrounds), its own switch for each left unused, and
 #      its engine's netplay, its own copy left out of the object
 #      (tools/netplay_layout.sh checks the hooks it fills are laid out as MP3's);
-#   3. MP1 the same way (lib/mario-party-recomp, build/mp1_all.o, mp1_*);
+#   3. MP1 the same way (lib/mario-party-recomp, build/mp1_all.o, mp1_*), with mp1-patches/*.c among its patches
+#      (tools/mp1_patches.sh), what they call of src/combined.cpp stood in for by cmake/mp1_natives.cmake;
 #   4. plain MP3 (no guests) into build/plain, for the size the guests add (COMBINED_PLAIN=0 leaves it out), then MP3 by
 #      its own CMakeLists.txt with cmake/inject.cmake, adding build/mp2_all.o, build/mp1_all.o and src/combined.cpp, and with
 #      mp3-patches/*.c among its patches (copied into its patches/ as combined_*.c, which its Makefile takes, and
@@ -41,12 +42,12 @@ step() { echo "== $* ($(date +%T))"; }
 
 # A guest game: its recomp in lib/<dir>, built by its own CMakeLists.txt (target <target>), then all of it but its
 # main.cpp linked into one object, build/<p>_all.o, its own names made local and the five combined.cpp calls renamed
-# <p>_* (the comments in it say how). MP2 is p=mp2, MP1 p=mp1.
+# <p>_* (the comments in it say how). MP2 is p=mp2, MP1 p=mp1. <include>, where given, is read by its project().
 guest() {
-    local dir=lib/$1 target=$2 p=$3 name=$4 exports=${5:-}
+    local dir=lib/$1 target=$2 p=$3 name=$4 exports=${5:-} include=${6:-}
     step "$name: recompile and build"
     (cd $dir && bash tools/recompile.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)
-    cmake -S $dir -B $dir/build/combined "${cc_args[@]}" > build/$p-cmake.log 2>&1 || { tail -20 build/$p-cmake.log; exit 1; }
+    cmake -S $dir -B $dir/build/combined "${cc_args[@]}" ${include:+"-DCMAKE_PROJECT_${target}_INCLUDE=$include"} \n        > build/$p-cmake.log 2>&1 || { tail -20 build/$p-cmake.log; exit 1; }
     ninja -C $dir/build/combined $target > build/$p-build.log 2>&1 ||
         { grep -E ' error|FAILED|undefined' build/$p-build.log | head -20; exit 1; }
     # The objects below are found by name in the build folder, so what an earlier build made from a source since
@@ -125,7 +126,8 @@ guest mario-party-2-recomp MarioParty2Recompiled mp2 MP2 \
     "func_80096C10_97810 func_80096708_97308 func_80096188_96D88 func_80079464_7A064 func_80011128_11D28 func_80079868_7A468"
 # MP1's background decoder (HVQ 2.0), which src/boards.cpp runs to draw an MP1 board's background in MP3, and its
 # stops of its music and of its sound effects, which src/combined.cpp calls as it parks.
-guest mario-party-recomp MarioPartyRecompiled mp1 MP1 "func_8007FAC0 func_8007F54C func_80060198 func_8006073C"
+bash tools/mp1_patches.sh in
+guest mario-party-recomp MarioPartyRecompiled mp1 MP1 "func_8007FAC0 func_8007F54C func_80060198 func_8006073C" \n    "$root/cmake/mp1_natives.cmake"
 
 step "MP3: recompile"
 mp3=lib/mario-party-3-recomp

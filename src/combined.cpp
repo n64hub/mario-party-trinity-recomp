@@ -189,6 +189,8 @@ namespace {
         constexpr gpr ROULETTE_LIST = addr(0x80102C08);  // s8[5], the roulette's entries (mp3-patches/roulette.c's picks)
         constexpr int CPU_DIFFICULTY = 0x01, PORT = 0x02, CHR = 0x03, STAT = 0x04; // STAT bit 0: the computer plays
         constexpr int GAME_COIN = 0x06, BONUS_COIN = 0x08, COIN = 0x0A, STAR = 0x0E;
+        constexpr int ITEM_NO = 0x18;                    // s8[3], the items held, -1 none
+        constexpr int COLOR = 0x1C;                      // u8, the status panel's colour: the space landed on this turn
         constexpr int GAME_PRIZE = 0x28, COIN_PRIZE = 0x2A; // s16: the Minigame Star's coins, the Coin Star's most held
         constexpr int HAPPENING_PRIZE = 0x2C;            // s8: the Happening Star's count of ? spaces landed on
         constexpr gpr PLAY_MODE = addr(0x800CD058);      // GwSystem's, bit 1: Duel mode (its own duels, 0x73)
@@ -386,6 +388,7 @@ namespace {
         constexpr int FLAGS = 0x06;                      // u16, bit 0: the computer plays
         constexpr int COINS = 0x08, COINS_MG = 0x0A;     // s16: coins_mg, what the minigame gives (the winner's 10 in it)
         constexpr int STARS = 0x0C;                      // s16
+        constexpr int TURN_STATUS = 0x17;                // u8, the status panel's colour, as MP3's COLOR
         // s16, GwSystem's unk_00: 2 in a party, which MP1's start of one sets (func_800567D4, overlay 0x35's) and its
         // boards' code reads. The Superstar's (overlay 0x41) makes 3, 5 or 7 of its models by it (0, 1, 2) and moves
         // 4 of them: with 0, as MP1 never started the party here, Yoshi's Tropical Island's moved a fourth it never made.
@@ -4563,9 +4566,44 @@ namespace {
             return box;
         }
 
-        // On MP3's thread, MP3's ROM in place: their models and status boxes, decoded.
+        // MP3's pictures of its status panels, and of its Boo Repellant at work, for MP1's scenes on a board
+        // (mp1-patches/): MP3's file, its data decoded (taken on MP3's thread, let go once in MP1's ROM), and the
+        // number MP1 reads it by, 0 before.
+        struct PanelFile { uint32_t mp3 = 0; std::vector<uint8_t> data; uint32_t number = 0; };
+        std::vector<PanelFile> panel_files;
+        constexpr uint32_t PANEL_FACE = 0x130107;        // MP3's first character's, the other seven's after it
+
+        void take_panel_files(std::span<const uint8_t> rom) {
+            // The digits, COM; the 8 faces, the back, the places, the Star, the coin; the items; the spray's cloud and can;
+            // the Boo who brings the can.
+            constexpr struct { uint32_t first, last; } files[] = { { 0x1300CF, 0x1300CF }, { 0x1300D1, 0x1300D1 },
+                { PANEL_FACE, 0x130112 }, { 0x1301A2, 0x1301B0 }, { 0x1301B2, 0x1301B5 }, { 0x1301B9, 0x1301BA },
+                { 0x21002C, 0x21002C } };
+            panel_files.clear();
+            for (const auto& range : files) {
+                for (uint32_t file = range.first; file <= range.last; file++) {
+                    std::vector<uint8_t> data = guest_dirs::uncompressed(
+                        guest_dirs::file_bytes(rom, MP3_FS, (int)(file >> 16), (int)(file & 0xFFFF)));
+                    data.erase(data.begin(), data.begin() + std::min<size_t>(8, data.size()));
+                    panel_files.push_back({ file, std::move(data) });
+                }
+            }
+        }
+
+        // The number MP1 reads MP3's file by; 0 if it has none.
+        uint32_t panel_file(uint32_t mp3) {
+            for (const PanelFile& f : panel_files) {
+                if (f.mp3 == mp3) {
+                    return f.number;
+                }
+            }
+            return 0;
+        }
+
+        // On MP3's thread, MP3's ROM in place: their models and status boxes, decoded, and its panels' pictures.
         void take_mp3_files() {
             const std::span<const uint8_t> rom = recomp::get_rom();
+            take_panel_files(rom);
             for (Guest& g : guests) {
                 g.high_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.high));
                 g.low_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.low));
@@ -4757,15 +4795,26 @@ namespace {
                 }
                 g.sign = add(sign);
             }
+            for (PanelFile& f : panel_files) {
+                f.number = f.data.empty() ? 0 : add(f.data);
+                if (f.data.empty()) {
+                    fprintf(stderr, "[combined] MP1: no file 0x%06X of MP3's for its status panels\n", f.mp3);
+                }
+                f.data = {};
+            }
             const size_t at = count <= MARIO_FACE ? 0 : extend_dir(rom, MP1_FS, FACE_DIR, made);
             if (at == 0) {
                 for (Guest& g : guests) {
                     g.face = 0;
                     g.sign = 0;
                 }
+                for (PanelFile& f : panel_files) {
+                    f.number = 0;
+                }
                 return;
             }
-            fprintf(stderr, "[combined] MP1: dir 0x%02X at ROM 0x%zX with the guests' status box faces\n", FACE_DIR, at);
+            fprintf(stderr, "[combined] MP1: dir 0x%02X at ROM 0x%zX with the guests' status box faces and MP3's status"
+                " panels\n", FACE_DIR, at);
         }
 
         // The board view's pot signs (mp3-patches/boards.c's peach_spot_show). MP3 reads MP1's board files from its
@@ -5757,6 +5806,9 @@ namespace {
         int bonus = 0;     // 10 for a win (4P, 1 vs 3, 2 vs 2)
         int place = 0;     // 0 first (Battle)
         int game_prize = 0, coin_prize = 0, happenings = 0; // the bonus Stars' counts (Ending)
+        int items[3] = { -1, -1, -1 }; // MP3's items held, -1 none (an MP1 board's scene, its status panels)
+        int color = 0;     // the status panel's (an MP1 board's scene)
+        int used = -1;     // the item a scene used, gone from MP3's player after it
     };
     struct Minigame {
         Kind kind = Kind::None;
@@ -7439,6 +7491,8 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(mp1::FLAGS, player) = (MEM_H(mp1::FLAGS, player) & ~1) | (p.computer ? 1 : 0);
         MEM_H(mp1::COINS, player) = (int16_t)p.coins;
         MEM_H(mp1::COINS_MG, player) = 0;
+        // Its scenes' status panels in the colour MP3's are in on the board (mp1-patches/panels.c).
+        MEM_B(mp1::TURN_STATUS, player) = minigame.kind == Kind::Scene ? p.color : 0;
     }
     records::put_in(rdram, 1);
     if (minigame.kind == Kind::Ending) {
@@ -7649,6 +7703,9 @@ namespace {
                 .game_prize = (int16_t)MEM_H(mp3::GAME_PRIZE, player),
                 .coin_prize = (int16_t)MEM_H(mp3::COIN_PRIZE, player),
                 .happenings = (int8_t)MEM_B(mp3::HAPPENING_PRIZE, player),
+                .items = { (int8_t)MEM_B(mp3::ITEM_NO, player), (int8_t)MEM_B(mp3::ITEM_NO + 1, player),
+                    (int8_t)MEM_B(mp3::ITEM_NO + 2, player) },
+                .color = (uint8_t)MEM_B(mp3::COLOR, player),
             };
         }
         if (const char* characters = std::getenv("COMBINED_CHARACTERS")) {
@@ -8156,6 +8213,13 @@ static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const 
 
     for (int i = 0; i < 4; i++) {
         const Player& p = minigame.players[i];
+        if (p.used != -1) {
+            // An item the scene used (combined_item_used): the ones left, first to last, as MBItemRemoveEmpty leaves them.
+            for (int n = 0; n < 3; n++) {
+                MEM_B(mp3::ITEM_NO + n, mp3::PLAYERS + i * mp3::PLAYER_SIZE) = p.items[n];
+            }
+            fprintf(stderr, "[combined] %.3f s: %s used player %d's item %d\n", seconds(), name, i + 1, p.used);
+        }
         MEM_H(i * 2, changes) = (int16_t)(p.coins_after - p.coins);
         MEM_H(8 + i * 2, changes) = (int16_t)(p.stars_after - p.stars);
     }
@@ -8225,6 +8289,62 @@ extern "C" void combined_mp2_last5(uint8_t* rdram, recomp_context* ctx) {
         .stake = (int32_t)ctx->r5 & 0xFFFF, .outcome = 0 };
     ctx->r2 = play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r4, "MP2's Last 5 Turns") ? 1 : 0;
 }
+
+// mp1-patches' natives, what MP1's scenes on a board draw MP3's status panels and items by (docs/decisions.md 60). MP1's
+// players are named by their characters, which no two share (guest_characters), as its opening's dice move them around.
+#if COMBINED_WITH_MP1
+static Player* mp1_player_of(int character) {
+    int characters[4];
+    guest_characters(characters);
+    for (int i = 0; i < 4; i++) {
+        if (characters[i] == character) {
+            return &minigame.players[i];
+        }
+    }
+    return nullptr;
+}
+
+// combined_panel_file(file): the number MP1 reads MP3's file by, 0 if it has none.
+extern "C" void combined_panel_file(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->r2 = (gpr)(int32_t)mp1_guest_dirs::panel_file((uint32_t)ctx->r4);
+}
+
+// combined_panel_face(character): that of MP3's face of the player who plays as MP1's character, MP3's own two among
+// them.
+extern "C" void combined_panel_face(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    const Player* p = mp1_player_of((int32_t)ctx->r4);
+    ctx->r2 = (gpr)(int32_t)mp1_guest_dirs::panel_file(
+        mp1_guest_dirs::PANEL_FACE + (uint32_t)(p != nullptr ? p->character : (int32_t)ctx->r4));
+}
+
+// combined_panel_item(character, n): the n-th (0 to 2) item that player holds, MP3's ID; -1 none, and everywhere but in
+// a board's scene.
+extern "C" void combined_panel_item(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    const Player* p = minigame.kind == Kind::Scene ? mp1_player_of((int32_t)ctx->r4) : nullptr;
+    const int n = (int32_t)ctx->r5;
+    ctx->r2 = (gpr)(int32_t)(p != nullptr && n >= 0 && n < 3 ? p->items[n] : -1);
+}
+
+// combined_item_used(character, item): the scene used that player's item; the ones after it move up. MP3's player loses
+// it as the scene ends (play_guest_scene).
+extern "C" void combined_item_used(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    Player* p = minigame.kind == Kind::Scene ? mp1_player_of((int32_t)ctx->r4) : nullptr;
+    for (int n = 0; p != nullptr && n < 3; n++) {
+        if (p->items[n] == (int32_t)ctx->r5) {
+            for (; n < 2; n++) {
+                p->items[n] = p->items[n + 1];
+            }
+            p->items[2] = -1;
+            p->used = (int32_t)ctx->r5;
+            return;
+        }
+    }
+}
+#endif
 
 // mp3-patches/chance_time.c's native: one of an MP1 board's own scenes, played in MP1 (play_guest_scene, mp1_goto_hook).
 // combined_mp1_scene(scene, player, changes, turns): scene MP1's overlay (mp1::CHANCE_TIME, BOWSER_SPACE, BOO, KOOPA,
