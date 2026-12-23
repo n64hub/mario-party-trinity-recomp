@@ -798,6 +798,15 @@ index 962bc84..4cecdbf 100644
  
  bool QueuedMessage::send_blocked_messages(RDRAM_ARG1) {
      bool sent_any = false;
+@@ -117,7 +143,7 @@ bool QueuedMessage::send_blocked_messages(RDRAM_ARG1) {
+ 
+ void ultramodern::clear_external_messages() {
+     QueuedMessage message;
+-    while (external_messages.try_dequeue(message)) {
++    while (external_messages().try_dequeue(message)) {
+     }
+ #if ULTRAMODERN_HOLD_BLOCKED_MESSAGES
+     QueuedMessage::blocked_messages.clear();
 diff --git a/ultramodern/src/threadqueue.cpp b/ultramodern/src/threadqueue.cpp
 index fb774ec..ccb5491 100644
 --- a/ultramodern/src/threadqueue.cpp
@@ -854,7 +863,7 @@ index 9c00296..1f7d40a 100644
      // Adds a timer at its timestamp now, in place of where it was if it is active already.
      void insert(PTR(OSTimer) timer_) {
          erase(timer_);
-@@ -185,12 +203,24 @@ void timer_thread(RDRAM_ARG1) {
+@@ -190,6 +208,8 @@ void timer_thread(RDRAM_ARG1) {
  #endif
      
      // Lambda to process a timer action to handle adding and removing timers
@@ -863,8 +872,9 @@ index 9c00296..1f7d40a 100644
      auto process_timer_action = [&](const Action& action) {
          // Determine the action type and act on it
          if (const auto* add_action = std::get_if<AddTimerAction>(&action)) {
-             active_timers.insert(add_action->timer);
-         } else if (const auto* remove_action = std::get_if<RemoveTimerAction>(&action)) {
+@@ -205,6 +225,16 @@ void timer_thread(RDRAM_ARG1) {
+                 timers_cleared.signal();
+             }
              active_timers.erase(remove_action->timer);
 +        } else if (const auto* switch_action = std::get_if<SwitchSlotAction>(&action)) {
 +            slot_timers[switch_action->from].assign(active_timers.begin(), active_timers.end());
