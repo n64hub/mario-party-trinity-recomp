@@ -2,7 +2,7 @@ diff --git a/librecomp/include/librecomp/game.hpp b/librecomp/include/librecomp/
 index 22557e4..1e763e4 100644
 --- a/librecomp/include/librecomp/game.hpp
 +++ b/librecomp/include/librecomp/game.hpp
-@@ -140,6 +140,33 @@ namespace recomp {
+@@ -140,6 +140,36 @@ namespace recomp {
      void start(const Configuration& cfg);
  
      SaveType get_save_type();
@@ -26,6 +26,9 @@ index 22557e4..1e763e4 100644
 +        // (get_function) find that slot's functions, and its PI reads come from that slot's ROM and send no completion
 +        // message (it would go to the running game's queue at that address).
 +        void set_thread_slot(int slot);
++        // Called at the end of each switch but a slot's first (its boot): the game switched to in place but not running
++        // yet, the other parked, and no RSP task in flight, so either's sound can be made and queued here.
++        void set_switch_hook(void (*hook)(int from, int to));
 +        // Whether a game was started: false where the program quit from its launcher.
 +        bool game_ran();
 +    }
@@ -269,7 +272,7 @@ index 6213493..3c8a514 100644
  
  #include "recomp.h"
  #include "librecomp/overlays.hpp"
-@@ -966,6 +968,139 @@ bool wait_for_game_started(uint8_t* rdram, recomp_context* context) {
+@@ -966,6 +968,148 @@ bool wait_for_game_started(uint8_t* rdram, recomp_context* context) {
      }
  }
  
@@ -334,6 +337,12 @@ index 6213493..3c8a514 100644
 +uint8_t* recomp::slots::parked_rdram(int slot) {
 +    std::vector<uint8_t>& parked = host_slots[slot].parked_rdram;
 +    return parked.empty() ? nullptr : parked.data();
++}
++
++static void (*switch_hook)(int from, int to) = nullptr;
++
++void recomp::slots::set_switch_hook(void (*hook)(int from, int to)) {
++    switch_hook = hook;
 +}
 +
 +void recomp::slots::switch_to(uint8_t* rdram, int to) {
@@ -401,6 +410,9 @@ index 6213493..3c8a514 100644
 +        std::thread{ boot_slot, rdram, to }.detach();
 +    }
 +    else {
++        if (switch_hook != nullptr) {
++            switch_hook(from, to);
++        }
 +        in.parked.signal();
 +    }
 +    out.parked.wait();
@@ -476,8 +488,8 @@ index 79670bc..4431510 100644
 +    // A parked slot's audio rate, as it last set it.
 +    uint32_t slot_audio_frequency(int slot);
 +    // Called with each buffer of samples the running game queues (16-bit, its channels in order, as in RDRAM), on a
-+    // copy, before it is queued: where a host mixes in sound of its own. nullptr none.
-+    using audio_mix_t = void(int16_t* samples, size_t sample_count);
++    // copy, before it is queued: where a host mixes in sound of its own. It returns whether to queue it. nullptr none.
++    using audio_mix_t = bool(int16_t* samples, size_t sample_count);
 +    void set_audio_mix(audio_mix_t* mix);
 +    void timer_switch_begin(int from, int to);
 +    void timer_switch_end();
@@ -532,7 +544,7 @@ index 212234e..46d3518 100644
  
  void ultramodern::set_audio_callbacks(const ultramodern::audio_callbacks_t& callbacks) {
      audio_callbacks = callbacks;
-@@ -46,7 +78,16 @@ void ultramodern::queue_audio_buffer(RDRAM_ARG PTR(int16_t) audio_data_, uint32_
+@@ -46,7 +78,17 @@ void ultramodern::queue_audio_buffer(RDRAM_ARG PTR(int16_t) audio_data_, uint32_
  
      // Queue the swapped audio data.
      if (sample_count > 0 && audio_callbacks.queue_samples) {
@@ -541,8 +553,9 @@ index 212234e..46d3518 100644
 +            thread_local std::vector<int16_t> mixed;
 +            const int16_t* samples = TO_PTR(int16_t, audio_data_);
 +            mixed.assign(samples, samples + sample_count);
-+            audio_mix(mixed.data(), sample_count);
-+            audio_callbacks.queue_samples(mixed.data(), sample_count);
++            if (audio_mix(mixed.data(), sample_count)) {
++                audio_callbacks.queue_samples(mixed.data(), sample_count);
++            }
 +        }
 +        else {
 +            audio_callbacks.queue_samples(TO_PTR(int16_t, audio_data_), sample_count);

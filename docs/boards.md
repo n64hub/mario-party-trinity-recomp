@@ -431,14 +431,21 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   and 2). Horror Land has one song, day and night, in MP2 too: its overlay plays 0xB as it starts and no other song
   when the time turns (the night version with a theremin is Mario Party Superstars' remake).
   Under MP1's own scenes (A board's own scenes, below) only MP1 runs, so MP3's song goes on there as MP3's own sound
-  made on its parked RDRAM: `mp3_music` (`src/combined.cpp`), on from `mp1_goto_hook`'s start of a scene to its end,
+  made on its parked RDRAM: `mp3_music` (`src/combined.cpp`), on from the switch to MP1 to the switch back,
   has each of MP1's audio tasks first run MP3's audio manager's frame (its DMA buffers aged, `func_80008BAC`;
   `n_alAudioFrame`, `func_8006BA3C`; its microcode, `n_aspMain`) into a place of combined.cpp's own in MP3's RDRAM
   (0x80FF0000 to 0x80FFFFFF: the command list, the samples, a stack), the runtime's calls by address and PI reads on
   that thread MP3's (`recomp::slots::set_thread_slot`). MP1's audio queue mixes the samples in
-  (`ultramodern::slots::set_audio_mix`), from MP3's rate to MP1's, scaled by MP1's music level (0x800CDB00) against
-  its highest in the scene: Boo's and Koopa's scenes take it from 127 to 97 over their first second (about 2 dB down,
-  as in MP1), and it is MP3's own again as the scene ends. A scene's own song (0x800C5996 not below 0: Bowser's) holds MP3's where it is from
+  (`ultramodern::slots::set_audio_mix`), from MP3's rate to MP1's, at MP1's music volume (0x800CDB00, of 127, squared
+  as the audio library plays it): the scenes take it from 127 to 96 over their first half second, 4.9 dB down, and
+  MP1's board, which isn't there to, brings it back up over its own first half second after (`func_800420A0`), so
+  `mp3_music::bring_back` does on MP3's. The original measures the same: a passage of DK's Jungle Adventure's song is
+  4.6 to 5.0 dB lower in Boo's and Toad's scenes than on the board.
+  The song goes on across both switches without a gap: at the switch (`recomp::slots::set_switch_hook`, both games
+  still and no RSP task running) `mp3_music::enter` takes the frame MP3 had made and not queued, makes the ones after
+  it and queues two at once, since MP3 keeps little more than one queued and MP1's first comes later than that;
+  `mp3_music::leave` queues what is made and not yet played, and MP3's own next frame follows on from it (the frame it
+  parked with is not queued a second time). A scene's own song (0x800C5996 not below 0: Bowser's) holds MP3's where it is from
   when it starts to the scene's end, not only while it plays: MP1 plays one song at a time, so its board's song is gone
   once Bowser's has played, and the rest of his visit (his exit, the castle's turn and its drumroll on Mario's Rainbow
   Castle) is silent but for its sounds. His scene fades his song out as he leaves (`func_800601D4`, 40 frames), which
@@ -456,7 +463,13 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   song players 0 and 1, `func_80079868`). A guest parks in the change's `omOvlGotoEx`, before its loop gets there, and
   its sound with it, so a sound still playing at the end of a scene or a minigame was held, and heard for a moment as
   the guest's next minigame or scene began. `mp1_silence` and `mp2_silence` (`src/combined.cpp`) make those calls as
-  the guest parks.
+  the guest parks. The stop is only asked for then: the frame already made, the voices' release and the reverb's echo
+  still wait in the parked game, and were a blip with an echo as its next rules screen came up, and MP3's song for
+  50 ms after a scene that had played its own (Bowser's). So the game switched to is silent for its first six buffers
+  (100 ms) with its reverb emptied (`sound_join::settle`), unless its sound went on without a stop (`mp3_music`, above).
+  MP3's board starting its song over (above) stays silent until that song sounds, some 170 ms on: the last voices of the
+  one it stopped ring on till then.
+  `COMBINED_AUDIO_TRACE` prints the level of each of its first buffers.
 - **When the banks are merged.** MP3's sound driver reads its music bank's header and table, its bank file and its
   effects' sections once, as it starts at boot (`func_800007FC_main`), and plays no song past the count it read then
   (`HuAudSeqPlay` returns -1). So the guest ROMs are mapped and merged (`combined_boards_map_roms`) from the patch of
