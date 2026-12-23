@@ -60,8 +60,8 @@
 //   COMBINED_MP2            the roulette's pools: 0 MP3's minigames alone, 1 MP3's and MP2's (1), 2 MP2's alone (for
 //                           a test, an MP2 one every time)
 //   COMBINED_MP2_MINIGAME   for a test, MP2's minigames played in turn, each for an MP2 one of its kind (4-player, 1 vs
-//                           3, 2 vs 2) the roulette lands on: their IDs, comma- or colon-separated (0x35:0x48: Slot
-//                           Car Derby, Deep Sea Salvage; 0x1B: Bobsled Run)
+//                           3, 2 vs 2, Battle) the roulette lands on: their IDs, comma- or colon-separated (0x35:0x48:
+//                           Slot Car Derby, Deep Sea Salvage; 0x1B: Bobsled Run)
 //   COMBINED_MP2_ROM        MP2's ROM, over the one the launcher stored (src/roms.h)
 //   COMBINED_BABY_BOWSER    for a test, Baby Bowser on the board played, for the Bowser Bomb: his space's index, or
 //                           playerN for the space before player N's (1 to 4)
@@ -358,8 +358,8 @@ namespace {
             default: return Kind::None;
             }
         }
-        // The kind of one of its 4-player, 1 vs 3 and 2 vs 2 minigames, by mp3-patches/roulette.c's pools: for a test
-        // (COMBINED_MP2_MINIGAME), each ID plays for one of its kind the roulette lands on.
+        // The kind of one of its 4-player, 1 vs 3, 2 vs 2 and Battle minigames, by mp3-patches/roulette.c's pools: for a
+        // test (COMBINED_MP2_MINIGAME, or the survey's 0x4D50GGII), each ID plays for one of its kind.
         Kind kind_of(int id) {
             switch (id) {
             case 0x25: case 0x26: case 0x27: case 0x28: case 0x29: case 0x2A: case 0x2B: case 0x2C: case 0x2D: case 0x2E:
@@ -372,6 +372,8 @@ namespace {
             case 0x1A: case 0x1B: case 0x1C: case 0x1E: case 0x1F: case 0x20: case 0x21: case 0x23: case 0x24: case 0x42:
             case 0x43: case 0x44:
                 return Kind::TwoVsTwo;
+            case 0x07: case 0x08: case 0x09: case 0x0B: case 0x0C: case 0x0D: case 0x0E: case 0x41:
+                return Kind::Battle;
             default:
                 return Kind::None;
             }
@@ -8312,10 +8314,10 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
         }
     }
     // A script's guest minigame: the survey (MP3's patches/survey.c) taking MP3 to one of its own 4-player, 1 vs 3 or
-    // 2 vs 2 minigames, the stand-in, with the event 0x4D50GGII ("MP", the game GG, 2 MP2 or 1 MP1, and its minigame's
-    // ID II, as roulette.c's pools have it). The guest's is played in its place as one the roulette landed on, then MP3
-    // goes on to its results, so a play plan times the guests' minigames as MP3's (a release's pace plan). Nothing but
-    // the survey sends that event, and the survey does nothing unless a script asks.
+    // 2 vs 2 minigames (or a Battle one, for MP2's), the stand-in, with the event 0x4D50GGII ("MP", the game GG, 2 MP2
+    // or 1 MP1, and its minigame's ID II, as roulette.c's pools have it). The guest's is played in its place as one the
+    // roulette landed on, then MP3 goes on to its results, so a play plan times the guests' minigames as MP3's (a
+    // release's pace plan). Nothing but the survey sends that event, and the survey does nothing unless a script asks.
     const bool asked = ((uint32_t)*event >> 16) == 0x4D50 && (int32_t)*overlay >= 0x01 && (int32_t)*overlay <= 0x46;
     if (asked) {
         landed_game = (int)(((uint32_t)*event >> 8) & 0xFF);
