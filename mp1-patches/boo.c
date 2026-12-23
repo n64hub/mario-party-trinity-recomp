@@ -36,6 +36,9 @@ void func_8004DBD4(s32 window, s32 player);
 #define SCENE_OVER (*(s16*)0x800F5144)
 #define CHARACTER_NAMES ((void**)0x800C5218)
 
+// The game's PlaySound, by its address: its name in the build is Windows' too, so the game's is renamed (MP1's us.toml).
+#define play_sound ((s32 (*)(s32))0x800602AC)
+
 #define SOUND_BOO 0x43A
 #define SOUND_PICTURE 0x94
 #define HIDDEN 0x8000
@@ -215,7 +218,7 @@ static void boo_blocked(s32 target) {
     func_800674BC(group, 0, 0x1000);
     boo_picture_at(group, target, 0.0f, 0);
     func_8006752C(group, 0, 0);
-    PlaySound(SOUND_PICTURE);
+    play_sound(SOUND_PICTURE);
     for (i = 0; i <= 16; i++) {
         boo_picture_at(group, target, i, 0);
         func_8006752C(group, 0, i << 4);
@@ -231,7 +234,7 @@ static void boo_blocked(s32 target) {
         HuPrcVSleep();
     }
 
-    PlaySound(SOUND_PICTURE);
+    play_sound(SOUND_PICTURE);
     for (i = 16; i >= 0; i--) {
         boo_picture_at(group, target, i, 0);
         func_8006752C(group, 0, i << 4);
@@ -292,7 +295,7 @@ RECOMP_PATCH void func_800F884C_UnknownBooStealScene(void) {
     if (state == 0) {
         func_800421E0();
         HuPrcSleep(0x10);
-        PlaySound(SOUND_BOO);
+        play_sound(SOUND_BOO);
         HuPrcSleep(0xA);
     } else {
         HuPrcSleep(8);
@@ -347,7 +350,7 @@ RECOMP_PATCH void func_800F884C_UnknownBooStealScene(void) {
 
     if (kind == DECLINED) {
         boo_fade_start();
-        PlaySound(SOUND_BOO);
+        play_sound(SOUND_BOO);
         for (i = 0; i < 0x100; i += 0xA) {
             boo_fade(i);
             HuPrcVSleep();
