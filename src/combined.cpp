@@ -5561,7 +5561,8 @@ namespace {
     // echo as a minigame's rules came up, and MP3's song for 50 ms after a scene that had played its own (Bowser's),
     // until its board got to stopping it (Trinity #333). So its own sound is dropped until its voices are quiet, its
     // reverb emptied meanwhile, and then comes back over a few milliseconds. No game starts a sound that soon after a
-    // switch. What mp3_music mixes in is made for now, and stays. MP3 back from an MP1 scene that its song played on
+    // switch. MP3's board starting its song over after a scene stays silent until that song sounds, a tenth of a second
+    // on: the last voices of the one it stopped ring that long. What mp3_music mixes in is made for now, and stays. MP3 back from an MP1 scene that its song played on
     // under isn't settled: that sound never stopped (mp3_music::leave).
     //
     // COMBINED_AUDIO_TRACE prints each join, the level of the game's first buffers, and mp3_music's changes, timed by the
@@ -5569,6 +5570,7 @@ namespace {
     namespace sound_join {
         constexpr double EASE_SECONDS = 0.01;
         constexpr int SETTLE_BUFFERS = 6; // a buffer a retrace: 100 ms
+        constexpr int SONG_BUFFERS = 15;  // at most, for a song starting over
         const bool tracing = std::getenv("COMBINED_AUDIO_TRACE") != nullptr;
         double queued_seconds = 0; // the sound queued before the buffer being queued
         int last_slot = -1;
@@ -5577,6 +5579,7 @@ namespace {
         int own_slot = -1;         // the game whose own buffer was last queued, and its buffers still to drop
         int settling = 0;
         int buffers = 0;           // that game's buffers since the switch to it
+        double own_level = 0;      // the last one's, rms
 
         // Each game's reverb: its synthesizer's (libaudio's alGlobals, which points at it) auxiliary bus's effect's
         // delay line, 16-bit samples.
@@ -5603,7 +5606,8 @@ namespace {
 
         // Each buffer the running game queues, before any mixing in: its first after a switch silenced. `goes_on`: MP3's,
         // back to a sound that went on without it, whose first alone is old (mp3_music): false, not to be queued.
-        bool settle(int16_t* samples, size_t sample_count, bool goes_on) {
+        // `song_over`: MP3's, whose board starts its song over.
+        bool settle(int16_t* samples, size_t sample_count, bool goes_on, bool song_over) {
             const int slot = ultramodern::slots::active();
             const bool switched = slot != own_slot && own_slot >= 0;
             own_slot = slot;
@@ -5614,14 +5618,21 @@ namespace {
                     return false;
                 }
             }
-            if (tracing && buffers < 3 * SETTLE_BUFFERS) {
+            if (settling > 0 || (tracing && buffers < 3 * SETTLE_BUFFERS)) {
                 double sum = 0;
                 for (size_t i = 0; i < sample_count; i++) {
                     sum += (double)samples[i] * samples[i];
                 }
-                fprintf(stderr, "[combined] sound %.4f s: game %d's own buffer %d, %s (%zu pairs, rms %.0f)\n",
-                    queued_seconds, slot, buffers, settling > 0 ? "dropped" : "played", sample_count / 2,
-                    sample_count ? std::sqrt(sum / sample_count) : 0.0);
+                const double level = sample_count ? std::sqrt(sum / sample_count) : 0.0;
+                if (song_over && settling == 1 && buffers < SONG_BUFFERS) {
+                    // The old song's voices only fade; the new one's first buffer is well over them.
+                    settling = level > own_level * 2 + 100 ? 0 : 2;
+                }
+                own_level = level;
+                if (tracing) {
+                    fprintf(stderr, "[combined] sound %.4f s: game %d's own buffer %d, %s (%zu pairs, rms %.0f)\n",
+                        queued_seconds, slot, buffers, settling > 0 ? "dropped" : "played", sample_count / 2, level);
+                }
             }
             if (settling == 0) {
                 return true;
@@ -5690,8 +5701,8 @@ namespace {
     // MP3's music under MP1's board scenes (Boo's, Koopa's, the Event Block's), as MP1's board's plays on under them:
     // MP3's own sound goes on from where it was, not stopped or started over, mixed into MP1's, at the level MP1's
     // scene sets its music to: it goes down over the scene's first half second, and MP1's board brings it back up over
-    // its own first half second after, as MP3's does here. Only the game playing runs, so MP3's sound is made here, on its parked RDRAM, a frame
-    // at a time: each of MP1's audio tasks (its microcode, mp1_audio_task) first runs MP3's audio manager's frame (its
+    // its own first half second after, as MP3's does here. Only the game playing runs, so MP3's sound is made here, on
+    // its parked RDRAM, a frame at a time: each of MP1's audio tasks (its microcode, mp1_audio_task) first runs MP3's audio manager's frame (its
     // __amHandleFrameMsg's n_audio part: its DMA buffers aged, n_alAudioFrame, its microcode) into a buffer of
     // combined.cpp's own, and MP1's audio queue mixes it in (mix). The slots' switch waits for the RSP's tasks, so
     // MP3's RDRAM stays parked while one runs.
@@ -5729,6 +5740,7 @@ namespace {
         std::atomic<bool> in_scene{ false }; // MP1's own in the scene (start, stop): its song and level count
         std::atomic<bool> held{ false };
         bool goes_on = false;            // back in MP3, whose sound goes on from what was made under MP1
+        bool song_over = false;          // or whose board starts its song over (held)
         int song = -1; // MP1's song as feed last saw it, for COMBINED_AUDIO_TRACE
         std::mutex mutex;
         std::vector<int16_t> made;   // MP3's samples made and not yet mixed, two channels as RDRAM holds them
@@ -5946,7 +5958,7 @@ namespace {
                 level = level_was = 1;
                 fade = 1;
                 held = false;
-                goes_on = false;
+                goes_on = song_over = false;
                 song = -1;
             }
             on = true;
@@ -5989,6 +6001,7 @@ namespace {
             {
                 std::lock_guard lock{ mutex };
                 goes_on = !held;
+                song_over = held;
                 if (goes_on) {
                     rest.assign(made.begin() + std::min(made.size(), (size_t)read_at * 2), made.end());
                     bring_back(rest.data(), rest.size() / 2);
@@ -6016,7 +6029,7 @@ namespace {
             } else if (to == 0 && on) {
                 leave();
             } else {
-                goes_on = false;
+                goes_on = song_over = false;
             }
             wanted = false;
         }
@@ -6925,11 +6938,12 @@ namespace {
     // then the switches' steps eased. False: not to be queued.
     bool audio_mix(int16_t* samples, size_t sample_count) {
 #if COMBINED_WITH_MP1
-        const bool goes_on = mp3_music::goes_on && ultramodern::slots::active() == 0;
+        const bool in_mp3 = ultramodern::slots::active() == 0;
+        const bool goes_on = in_mp3 && mp3_music::goes_on, song_over = in_mp3 && mp3_music::song_over;
 #else
-        const bool goes_on = false;
+        const bool goes_on = false, song_over = false;
 #endif
-        if (!sound_join::settle(samples, sample_count, goes_on)) {
+        if (!sound_join::settle(samples, sample_count, goes_on, song_over)) {
             return false;
         }
 #if COMBINED_WITH_MP1

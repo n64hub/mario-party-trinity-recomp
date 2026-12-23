@@ -460,6 +460,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   still wait in the parked game, and were a blip with an echo as its next rules screen came up, and MP3's song for
   50 ms after a scene that had played its own (Bowser's). So the game switched to is silent for its first six buffers
   (100 ms) with its reverb emptied (`sound_join::settle`), unless its sound went on without a stop (`mp3_music`, above).
+  MP3's board starting its song over (above) stays silent until that song sounds, some 170 ms on: the last voices of the
+  one it stopped ring on till then.
   `COMBINED_AUDIO_TRACE` prints the level of each of its first buffers.
 - **When the banks are merged.** MP3's sound driver reads its music bank's header and table, its bank file and its
   effects' sections once, as it starts at boot (`func_800007FC_main`), and plays no song past the count it read then
