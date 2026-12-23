@@ -2311,6 +2311,16 @@ namespace {
                   { From::Made, 2, 0, 0, {}, DAISY_ARCHER_HUES, 'D' } } },
             { "Sky Pilots, Bobsled Run (heads)", 0x29, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
                 { { From::Mp3, -1, 0x21, 0x06 }, { From::Mp3, -1, 0x21, 0x07 } } },
+            // Dizzy Dancing's stagger (dir 0x46, 5 + the character; the overlay's list at 0x80107814): a model with the
+            // motion of a dizzy player, made for that character's skeleton, which a guest played on their own: Daisy
+            // walked on her hands, her skirt behind her (#332). Theirs is their source's, whose skeleton they have, its
+            // textures (never drawn) of names of its own: as Peach's, a Waluigi in Peach's slot would have her face.
+            { "Dizzy Dancing (stagger)", 0x46, { 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A },
+                { { From::Made, 1, 0, 0, {}, {}, 'W' }, { From::Made, 2, 0, 0, {}, {}, 'D' } } },
+            // Mecha-Marathon's winding up (mecha_marathon_motions), as Dizzy Dancing's stagger. Daisy's was Peach's
+            // own file, of Peach's textures' names, and Waluigi in Peach's slot had Peach's face (#332).
+            { "Mecha-Marathon (winding up)", 0x35, { 0x22, 0x23, 0x24, 0x25, 0x26, 0x27 },
+                { { From::Made, 1, 0, 0, {}, {}, 'W' }, { From::Made, 2, 0, 0, {}, {}, 'D' } } },
             { "Sky Pilots (pilots)", 0x2C, { 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D },
                 { { From::Rider, 1, 0x08, 0xA2 }, { From::Rider, 2, 0x09, 0x03 } } },
             { "Sky Pilots (passengers)", 0x2C, { 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23 },
@@ -4027,11 +4037,12 @@ namespace {
             uint16_t box;        // MP3's status box of theirs, in MP3_BOXES
             std::vector<uint8_t> joints; // MP3's joint of each joint MP1's motions name (remap_motions)
             std::vector<uint8_t> rider;  // MP1's joint of each joint of the source's Bobsled Run rider (bobsled)
-            std::vector<uint8_t> high_bytes, low_bytes, box_bytes;
+            std::vector<uint8_t> high_bytes, low_bytes, box_bytes, head_bytes;
             uint32_t dirs[SLOTS]{}; // the made-up dir of each slot, from MP1's file system's start; 0 none
             uint32_t face = 0;   // their face's file (FACE_DIR << 16 | file); 0 none
             uint32_t sign = 0;   // their pot sign's model (FACE_DIR << 16 | file); 0 none
             uint32_t bobsled[SLOTS][6]{}; // their Bobsled Run files by slot (bobsled_file), in the ROM; 0 none
+            uint32_t bobsled_head = 0; // their head on Bobsled Run's progress bar (append_bobsled_head), in the ROM; 0 none
             uint32_t doll = 0;   // their Crane Game doll (append_dolls), in the ROM; 0 none
             uint32_t flags[2]{}; // their Shy Guy Says red and white flag hands (append_flags), in the ROM; 0 none
         };
@@ -4359,6 +4370,41 @@ namespace {
                 " retimed to a slot's length and %d cut to it\n", g.name, at, fitted, cut);
         }
 
+        // The heads on Bobsled Run's progress bar: dir 0x30's 0x30 + the character, 16x16 of 4 bits a pixel facing right,
+        // so the bar showed the stand-ins' (#332). Theirs are MP3's of the same size (its dir 0x21, by MP3's character,
+        // which MP2's bar has too: guest_files), in the header of MP1's Peach's: an MP1 picture has a list of frames
+        // before its pixels, which MP3's have not.
+        constexpr int BOBSLED_HEADS = 0x30, HEAD_SIZE = 16, HEAD_COLOURS = 16, MP3_HEADS = 0x21;
+
+        void append_bobsled_head(std::vector<uint8_t>& rom, Guest& g) {
+            constexpr int PEACH = 2;
+            constexpr size_t PIXELS = HEAD_SIZE * HEAD_SIZE / 2, PALETTE = 2 * HEAD_COLOURS;
+            g.bobsled_head = 0;
+            // Both files' bytes from their pictures' start, after the 8 of size and kind.
+            auto is_head = [&](const std::vector<uint8_t>& f) {
+                return f.size() >= 8 + 0x1C && be32(f, 4) == 0 && rom_u16(f, 8 + 0x14) == HEAD_SIZE
+                    && rom_u16(f, 8 + 0x16) == HEAD_SIZE && rom_u16(f, 8 + 0x18) == 4 && f[8 + 0x1A] == HEAD_COLOURS
+                    && 8 + be32(f, 8 + 0x8) + PIXELS <= f.size() && 8 + be32(f, 8 + 0xC) + PALETTE <= f.size();
+            };
+            std::vector<uint8_t> head = guest_dirs::uncompressed(
+                guest_dirs::file_bytes(rom, MP1_FS, BOBSLED_DIR, BOBSLED_HEADS + PEACH));
+            const std::vector<uint8_t>& mp3 = g.head_bytes;
+            if (!is_head(head) || !is_head(mp3)) {
+                fprintf(stderr, "[combined] MP1: no head for %s on Bobsled Run's bar: the stand-in's is on it\n", g.name);
+                return;
+            }
+            const auto copy = [&](uint32_t field, size_t size) {
+                const auto from = mp3.begin() + 8 + be32(mp3, 8 + field);
+                std::copy(from, from + size, head.begin() + 8 + be32(head, 8 + field));
+            };
+            copy(0x8, PIXELS);
+            copy(0xC, PALETTE);
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            g.bobsled_head = (uint32_t)rom.size();
+            rom.insert(rom.end(), head.begin(), head.end());
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+        }
+
         // Crane Game (minigame 0x23) puts a doll of each other player's character in the machine: dir 0x36's file
         // 2 + the character (its table at 0x800FFC00, by the character, func_800FA154), a plush of MP1's own textures
         // (Luigi's: lu_DEF his overalls and shirt, the low model's, and ng01_DEF his face and cap, its L at 10, 7 in a
@@ -4611,6 +4657,8 @@ namespace {
                 fprintf(stderr, "[combined] MP1: %s's models' parts of colour alone given a texture of it: %d high, %d"
                     " low\n", g.name, high, low);
                 g.box_bytes = box_of(rom, g);
+                g.head_bytes = guest_dirs::uncompressed(
+                    guest_dirs::file_bytes(rom, MP3_FS, MP3_HEADS, g.mp3_character));
             }
         }
 
@@ -4942,10 +4990,12 @@ namespace {
                     body);
                 const auto [fitted, cut] = fit_motions(rom, at, g);
                 append_bobsled(rom, g);
+                append_bobsled_head(rom, g);
                 append_dolls(rom, g);
                 append_flags(rom, g);
                 g.high_bytes.clear();
                 g.low_bytes.clear();
+                g.head_bytes.clear();
                 fprintf(stderr, "[combined] MP1: %s's dirs at ROM 0x%zX, 0x%zX bytes, %d motions on MP3's joints, %d"
                     " retimed to a slot's length and %d cut to it\n", g.name, tables, rom.size() - tables, motions,
                     fitted, cut);
@@ -5004,7 +5054,8 @@ namespace {
             }
         }
 
-        // In Bobsled Run, MP1's character `stand_in` played by MP3's `character`: their rider and its motions.
+        // In Bobsled Run, MP1's character `stand_in` played by MP3's `character`: their rider and its motions, and their
+        // head on the bar.
         void dress_bobsled(uint8_t* rdram, int stand_in, int character) {
             for (const Guest& g : guests) {
                 if (g.mp3_character != character || stand_in < 0 || stand_in >= SLOTS || g.bobsled[stand_in][0] == 0
@@ -5021,6 +5072,11 @@ namespace {
                     const uint32_t file = bobsled_file(stand_in, i);
                     riders.push_back({ dir, file, be32(rom, MP1_FS + dir + 4 + 4 * file) });
                     put_entry(rdram, dir, file, g.bobsled[stand_in][i] - (uint32_t)(MP1_FS + dir));
+                }
+                const uint32_t head = BOBSLED_HEADS + stand_in;
+                if (g.bobsled_head != 0 && head < be32(rom, MP1_FS + dir)) {
+                    riders.push_back({ dir, head, be32(rom, MP1_FS + dir + 4 + 4 * head) });
+                    put_entry(rdram, dir, head, g.bobsled_head - (uint32_t)(MP1_FS + dir));
                 }
                 fprintf(stderr, "[combined] MP1's character %d rides Bobsled Run as %s\n", stand_in, g.name);
             }
@@ -6412,8 +6468,9 @@ namespace {
     }
 
     // Rows of tables by character in a minigame's overlay data (each its ROM offset and row size): a stand-in's row
-    // made its guest's source's (Luigi's for Waluigi, Peach's for Daisy) by `write`, for the minigame's `what`.
-    struct Rows { uint32_t at, size; };
+    // made its guest's source's (Luigi's for Waluigi, Peach's for Daisy) by `write`, for the minigame's `what`; but a
+    // table's `kept`, if not 0, the offset in its row of a word left the stand-in's own.
+    struct Rows { uint32_t at, size, kept = 0; };
     template <typename Write> void source_rows(Write write, std::initializer_list<Rows> tables, const char* what) {
         constexpr int DIRS[mp2::CHARACTERS] = { 2, 3, 7, 4, 5, 6 }; // each character's dir: Mario's to DK's
         // The ROM's own, as one stand-in's row may be another's source.
@@ -6430,7 +6487,9 @@ namespace {
                 size_t k = 0;
                 for (const Rows& t : tables) {
                     for (uint32_t i = 0; i < t.size; i++) {
-                        write(t.at + t.size * c + i, own[k][t.size * source + i]);
+                        if (t.kept == 0 || i / 4 != t.kept / 4) {
+                            write(t.at + t.size * c + i, own[k][t.size * source + i]);
+                        }
                     }
                     k++;
                 }
@@ -6457,7 +6516,8 @@ namespace {
     // character), a model with a motion (MTN1) made for that character's skeleton. A stand-in played its character's:
     // Daisy in Mario's slot wound up with Mario's 13 joints on her 16 and was drawn bent at the waist into her dress,
     // Waluigi with Mario's arms in the Fly Guy (#223). The row's seventh, 0x55 for Peach and Yoshi and 0x56 for the
-    // rest, is another the stand-in's too. While it plays, the stand-in's row is the source's.
+    // rest, is another the stand-in's too. While it plays, the stand-in's row is the source's but for the second, whose
+    // file is made the source's (guest_files' "Mecha-Marathon (winding up)").
     constexpr int MECHA_MARATHON = 0x29;
     constexpr uint32_t MECHA_MARATHON_MOTIONS = 0x1F6DA8;
 
@@ -6480,7 +6540,7 @@ namespace {
                 MECHA_MARATHON_MOTIONS);
             return;
         }
-        source_rows(write, { { MECHA_MARATHON_MOTIONS, 0x20 } }, "Mecha-Marathon (motions)");
+        source_rows(write, { { MECHA_MARATHON_MOTIONS, 0x20, 4 } }, "Mecha-Marathon (motions)");
     }
 
     // The ROM's bytes stand_in_rom changed, each with its own, to be put back; and MP2's RDRAM's (its main data's).
