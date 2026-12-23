@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the combined program on Linux, in MP3's tools/docker/Dockerfile.linux image (all three games build in it):
-#   1. MP2, by its own CMakeLists.txt, into lib/mario-party-2-recomp/build/combined;
+#   1. MP2, by its own CMakeLists.txt, into lib/mario-party-2-recomp/build/combined, with mp2-patches/*.c among its
+#      patches (tools/guest_patches.sh), what they call of src/combined.cpp stood in for by cmake/guest_natives.cmake;
 #   2. MP2's game, all of it but its main.cpp (RecompiledFuncs, PatchesLib and its game/ and engine sources), linked
 #      into one object, build/mp2_all.o, whose own names are made local, so MP2's 191-249 names that MP3 has too never
 #      meet MP3's. Five are kept, renamed mp2_*, for src/combined.cpp: its overlays' and patches' registration, its
@@ -10,8 +11,7 @@
 #      and so are the settings tools/guest_settings.txt names (2D Backgrounds), its own switch for each left unused, and
 #      its engine's netplay, its own copy left out of the object
 #      (tools/netplay_layout.sh checks the hooks it fills are laid out as MP3's);
-#   3. MP1 the same way (lib/mario-party-recomp, build/mp1_all.o, mp1_*), with mp1-patches/*.c among its patches
-#      (tools/mp1_patches.sh), what they call of src/combined.cpp stood in for by cmake/mp1_natives.cmake;
+#   3. MP1 the same way (lib/mario-party-recomp, build/mp1_all.o, mp1_*), with mp1-patches/*.c;
 #   4. plain MP3 (no guests) into build/plain, for the size the guests add (COMBINED_PLAIN=0 leaves it out), then MP3 by
 #      its own CMakeLists.txt with cmake/inject.cmake, adding build/mp2_all.o, build/mp1_all.o and src/combined.cpp, and with
 #      mp3-patches/*.c among its patches (copied into its patches/ as combined_*.c, which its Makefile takes, and
@@ -123,13 +123,15 @@ guest() {
 
 # MP2's picture decoder (HVQ: its colour tables, its start and a tile's), which src/logos.cpp runs to draw MP2's title
 # picture, and its stops of its song, of a song player and of its sound effects, which src/combined.cpp calls as it parks.
+bash tools/guest_patches.sh mp2 in
 guest mario-party-2-recomp MarioParty2Recompiled mp2 MP2 \
-    "func_80096C10_97810 func_80096708_97308 func_80096188_96D88 func_80079464_7A064 func_80011128_11D28 func_80079868_7A468"
+    "func_80096C10_97810 func_80096708_97308 func_80096188_96D88 func_80079464_7A064 func_80011128_11D28 func_80079868_7A468" \
+    "$root/cmake/guest_natives.cmake"
 # MP1's background decoder (HVQ 2.0), which src/boards.cpp runs to draw an MP1 board's background in MP3, and its
 # stops of its music and of its sound effects, which src/combined.cpp calls as it parks.
-bash tools/mp1_patches.sh in
+bash tools/guest_patches.sh mp1 in
 guest mario-party-recomp MarioPartyRecompiled mp1 MP1 "func_8007FAC0 func_8007F54C func_80060198 func_8006073C" \
-    "$root/cmake/mp1_natives.cmake"
+    "$root/cmake/guest_natives.cmake"
 
 step "MP3: recompile"
 mp3=lib/mario-party-3-recomp

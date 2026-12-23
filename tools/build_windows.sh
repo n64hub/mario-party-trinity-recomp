@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the combined program for Windows, cross-built on Linux in the Windows image the games' own Windows builds
 # are made in (clang-cl, lld-link and the Windows SDK; its xwin-build builds one game's checkout):
-#   1. MP2, by its own CMakeLists.txt, in lib/mario-party-2-recomp/build/xwin-windows;
+#   1. MP2, by its own CMakeLists.txt, in lib/mario-party-2-recomp/build/xwin-windows, with mp2-patches/*.c among its
+#      patches (tools/guest_patches.sh), what they call of src/combined.cpp stood in for by cmake/guest_natives.cmake;
 #   2. MP2's game, all of it but its main.cpp (RecompiledFuncs, PatchesLib and its game/ and engine sources), with
 #      every name it defines renamed mp2_<name> (tools/coff_names.py), in its definition and in every MP2 object that
 #      uses it, listed in MP2's link order in build/mp2-windows/objs.txt. This is the Linux build's partial link and
@@ -10,8 +11,7 @@
 #      kept are the ones Linux keeps: C++ inline functions and templates and the static data they hold, one copy and
 #      one state with MP3's. src/combined.cpp's five and src/online.cpp's two are named as on Linux
 #      (mp2_register_overlays and the rest), and MP2's engine's netplay is left out for MP3's, as on Linux;
-#   3. MP1 the same way (lib/mario-party-recomp, build/mp1-windows, mp1_*), with mp1-patches/*.c among its patches
-#      (tools/mp1_patches.sh), what they call of src/combined.cpp stood in for by cmake/mp1_natives.cmake;
+#   3. MP1 the same way (lib/mario-party-recomp, build/mp1-windows, mp1_*), with mp1-patches/*.c;
 #   4. MP3 by its own CMakeLists.txt with cmake/inject.cmake, adding both guests' objects (each, in its game's order)
 #      and src/combined.cpp, and with mp3-patches/*.c among its patches (tools/mp3_patches.sh), in
 #      lib/mario-party-3-recomp/build/xwin-windows, then staged in build/windows with what it reads beside it.
@@ -72,9 +72,10 @@ guest() {
     echo "  ${#objs[@]} objects, $(du -ch $out/objs/*.obj | tail -1 | cut -f1)"
 }
 
-guest mario-party-2-recomp MarioParty2Recompiled mp2 MP2
-bash tools/mp1_patches.sh in
-guest mario-party-recomp MarioPartyRecompiled mp1 MP1 "$root/cmake/mp1_natives.cmake"
+bash tools/guest_patches.sh mp2 in
+guest mario-party-2-recomp MarioParty2Recompiled mp2 MP2 "$root/cmake/guest_natives.cmake"
+bash tools/guest_patches.sh mp1 in
+guest mario-party-recomp MarioPartyRecompiled mp1 MP1 "$root/cmake/guest_natives.cmake"
 
 step "MP3 with MP2 and MP1"
 mp3=lib/mario-party-3-recomp
