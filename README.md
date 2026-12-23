@@ -175,6 +175,9 @@ Each release is a GitHub prerelease with both builds, tagged `v<version>` (`COMB
   players' choice, and Bowser's walk at the round's end. Added to MP3's patches the same way.
 - `mp3-patches/chance_time.c`: an MP2 board's Chance Time and Bowser space: MP3's screen fades out, `src/combined.cpp`
   plays the scene in MP2, and the coins and Stars it moved are given or taken by MP3's rules.
+- `mp1-patches/panels.c` and `mp1-patches/boo.c`: MP3's status boxes, held items and all, in the scenes MP1 plays for
+  its own boards, and the Boo Repellant in its Boo's. Added to MP1's patches for this program only
+  (`tools/mp1_patches.sh`, `cmake/mp1_natives.cmake`).
 - `mp3-patches/boards.c` and `src/boards.cpp`: another game's board played in MP3, on Chilly Waters' overlay with its
   setup replaced. The program maps MP2's ROM into MP3's cartridge space and reads the board's data from its overlay;
   the patch builds the board from it and runs the board's own events, rebuilt as MP3 code (`docs/boards.md`).

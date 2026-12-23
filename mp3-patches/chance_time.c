@@ -16,6 +16,7 @@
 #include "game/process.h"
 #include "game/wipe.h"
 #include "overlays/ovl_80_shared_board/105D50.h"
+#include "overlays/ovl_80_shared_board/106A50.h"
 
 // The native (src/combined.cpp), at an address of its own past MP3's patches/syms.ld: plays it with player as the one
 // on the space, Bowser hosting if bowser, and leaves each player's change of coins, then of Stars, in changes. 0 if MP2
@@ -178,6 +179,9 @@ static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
             MBPlayerCoinAdd(i, changes[i]);
             stars = GwPlayer[i].star + changes[4 + i];
             GwPlayer[i].star = stars < 0 ? 0 : stars > 99 ? 99 : stars;
+            // An item the scene used (a Boo Repellant, src/combined.cpp's play_guest_scene): the box shows an emptied
+            // slot's last icon until its icons are made again, as MP3's own board does after each item used.
+            MBStatusItemIconSprReinit(i);
         }
     }
     if (scene == MP1_HAPPENING_ES) {
