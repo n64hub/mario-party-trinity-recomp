@@ -1,0 +1,1 @@
+- **Board event sounds stop with their event**: on DK's Jungle Adventure the boulder's rumble could play on into the next player's turn, and on Bowser Land the parade's cheering crowd always did. The rumble now stops when the boulder has gone, and the crowd fades out as the parade closes, as in Mario Party 2. The boulder's roll is also no longer cut short by a player's cry.

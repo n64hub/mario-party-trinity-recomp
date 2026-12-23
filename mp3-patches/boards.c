@@ -3669,11 +3669,44 @@ static void mp3_sound(s32 mp3) {
     }
 }
 
-static void mp1_sound_stop(s32* handle) {
-    if (*handle >= 0) {
-        HuAudFXStop(*handle);
-        *handle = -1;
+// MP3's sound driver (its state, at D_800A97BC): its voices, 0xFC bytes each, of which only these are read.
+typedef struct {
+    u8 pad0[4];
+    s32 state; // under 2 free or stopping, 3 asked for, 4 playing
+    u8 pad8[6];
+    s16 fx; // the effect it plays
+    u8 pad10[0xE];
+    u8 layer; // which of the effect's layers
+    u8 pad1F[0xFC - 0x1F];
+} AudioVoice;
+
+typedef struct {
+    u8 pad0[8];
+    AudioVoice* voices;
+    u8 padC[8];
+    s32 count;
+} AudioDriver;
+
+extern AudioDriver* D_800A97BC_main;
+
+// Stops the MP1 sound effect fx that mp1_sound gave handle for, and clears it. HuAudFXStop alone stops the voice the
+// handle names, whatever plays there now, and the layers that voice still knows: once another sound has taken it, the
+// effect's other layers are nobody's and play on (the boulder's rumble did, into the next player's turn). So it is each
+// voice still playing a further layer of fx that stops, and the handle's own only while it plays fx.
+static void mp1_sound_stop(s32* handle, s32 fx) {
+    s32 id = combined_board_sound(MP1_FX | fx);
+    s32 i;
+
+    if (*handle >= 0 && id >= 0) {
+        for (i = 0; i < D_800A97BC_main->count; i++) {
+            AudioVoice* v = &D_800A97BC_main->voices[i];
+
+            if (v->state >= 2 && v->fx == id && (i == *handle || v->layer != 0)) {
+                HuAudFXStop(i);
+            }
+        }
     }
+    *handle = -1;
 }
 
 // Boo's event on an MP2 board, at the board's own Boo by its house (D_8011FB0C's, MB1_TeresaGuideCreate's, at the
@@ -5258,7 +5291,7 @@ static void dk_mover(void) {
                 o->scale.y = o->scale.y - step > dk_gate_to[w] ? o->scale.y - step : dk_gate_to[w];
             }
             if (o->scale.y == dk_gate_to[w]) { // MP1's gate stops with 0x93 (its move's 0x92 loops till then)
-                mp1_sound_stop(&dk_gate_sound[w]);
+                mp1_sound_stop(&dk_gate_sound[w], 0x92);
                 mp1_sound(0x93);
             }
             busy = 1;
@@ -5515,7 +5548,7 @@ static void DkWhompPass(void) {
 // A gate's move to its height: MP1's sound for it, 5 frames in, as MP1's (0x800F8DC8, 0x800F8EBC).
 static void dk_gate_move(s32 g, f32 to) {
     HuPrcSleep(5);
-    mp1_sound_stop(&dk_gate_sound[g]);
+    mp1_sound_stop(&dk_gate_sound[g], 0x92);
     dk_gate_sound[g] = mp1_sound(0x92);
     dk_gate_to[g] = to;
 }
@@ -5793,7 +5826,7 @@ static void dk_happening(void) {
             dk_face(boulder, &ground, wl_space(MBMasuLinkMasuIdGet(DK_BOULDER_TRACK, i + 1)));
             face1 = boulder->rot;
             mp1_sound(0x8D);
-            mp1_sound_stop(&roll);
+            mp1_sound_stop(&roll, 0x8B);
             for (k = 1;; k++) {
                 if (k <= 20) {
                     Vec mid;
@@ -5820,7 +5853,7 @@ static void dk_happening(void) {
             roll = mp1_sound(0x8B);
         }
     }
-    mp1_sound_stop(&roll);
+    mp1_sound_stop(&roll, 0x8B);
     MBModelKill(boulder);
     // Whoever it hasn't reached runs too, and all on to path 9's second space.
     for (p = 0; p < 4; p++) {
@@ -13736,6 +13769,8 @@ static void bl_parade(void) {
     GwSystem.boardData.bytes[13] = BL_LINEUP + 1;
 }
 
+void func_80007EC0_main(s32 frames);
+
 // The round's start (combined_round_start): a round nearer the parade, and at five, the parade, the board's view
 // opened for it and cut again after, as Luigi's doors are.
 static void bl_round_start(void) {
@@ -13760,6 +13795,7 @@ static void bl_round_start(void) {
     HuPrcSleep(2);
     bl_wipe(0, 16);
     bl_parade();
+    func_80007EC0_main(30); // MP2's (0x8011121C): every sound effect faded out, since its fanfare (0x40F) never ends itself
     bl_wipe(1, 16);
     for (i = 0; i < 4; i++) {
         if (bl_ran & (1 << i)) {
