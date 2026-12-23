@@ -257,6 +257,12 @@ namespace {
         constexpr gpr TOTAL_TURNS = addr(0x800F93AE);    // s16, GwSystem's total_turns
         constexpr gpr CURRENT_TURN = addr(0x800F93B0);   // s16, GwSystem's current_turn
         constexpr gpr SONG = addr(0x800CD524);           // s16, the song playing (PlayMusic's)
+        // Its sound set, s16 each, as MP1's (mp1::SOUND_SET): 1 the title's (for 0x58, 0x5A to 0x5D and 0x62), 0 the main
+        // one (guest_voices). omOvlGotoEx sets SOUND_SET for the overlay it goes to, and the overlay change (omMain)
+        // reloads MP2's sounds by it (func_80079DB4) when it, or the heap's size, differs from the one loaded
+        // (func_80079D7C). The boot (func_8001C4B0) sets both to 1 itself after its first trip.
+        constexpr gpr SOUND_SET = addr(0x800CD52C);
+        constexpr gpr SOUND_SIZE_LOADED = addr(0x800CD52A); // s16, beside the one the overlay asks for (0x800CD528)
         // GwCommon's minigame records, s16 each (its setter 0x80068088, its getter 0x800680D4, the defaults 0x8001CA48
         // sets): 1 Bobsled Run, 2 Handcar Havoc, 3 Sky Pilots, 4 Mecha-Marathon, 5-7 Slot Car Derby's courses, 8-12
         // Driver's Ed's, as its Records Bottle (messages 0x3A3 to 0x3AE) shows them.
@@ -5792,6 +5798,10 @@ namespace {
     // handle of its sound 0xD7, -1 then, and fades it at its end, which writes before MP1's sound slots, over its
     // heap's next block, and MP1 crashed in its fade-out.
     bool mp1_boot_sound_set = false;
+    // And MP2, the same (mp2_goto_hook, mp2::SOUND_SET): its session's first minigame had the title's sounds on its rules
+    // screen, where many of the main set's numbers are the bank's placeholder, an 882 Hz beep (#263: 0xE6, an Item
+    // minigame's).
+    bool mp2_boot_sound_set = false;
     // The top of a stack of combined.cpp's own for its calls of a guest's code, in the guest's RDRAM past the 4 MB the
     // game uses (and past the display lists MP2's patches move there, up to 0x80700000).
     constexpr gpr GUEST_CALL_STACK = addr(0x807FFF00);
@@ -6556,6 +6566,12 @@ namespace {
         const int slot = ultramodern::slots::active();
         frames[slot]++;
         if (slot == 1) {
+            if (mp2_boot_sound_set && mp2_state == Guest::Playing && MEM_H(0, mp2::SOUND_SET) == 1) {
+                // Nowhere MP2 goes for MP3 has the title's set.
+                mp2_boot_sound_set = false;
+                MEM_H(0, mp2::SOUND_SET) = 0;
+                fprintf(stderr, "[combined] %.3f s: MP2's sounds the main set's, not the title's its boot set\n", seconds());
+            }
             guest_voices::apply(rdram);
         }
 #if COMBINED_WITH_MP1
@@ -7067,11 +7083,15 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
     }
 
     if (mp2_state != Guest::Booting) mp2_silence(rdram);
+    mp2_boot_sound_set = mp2_state == Guest::Booting;
     mp2_state = Guest::Parked;
     switch_slot(rdram, 0, "MP2 parked");
 
     // MP3 asked for a minigame: this trip goes to it instead, with MP3's players, as MP2's board would.
     mp2_state = Guest::Playing;
+    if (mp2_boot_sound_set) {
+        MEM_H(0, mp2::SOUND_SIZE_LOADED) = (int16_t)-1; // no overlay's: its change reloads (mp2_boot_sound_set)
+    }
     const double resumed_ms = ms_since(mark); // since MP3 asked
     mark = std::chrono::steady_clock::now();
     mark_frame = frames[1];
