@@ -2,3 +2,4 @@
 - **The arrow at the Item Shop keeps pointing at the shop**: on Mario Party 2's Horror Land, Bowser Land and other boards, the pink arrow turned another way while the shopkeeper talked, and back when he was done.
 - **No stray yellow circle at Pirate Land's Item Shop**: with the Star at one of its seven places, the circle Toad stands on was drawn at the shop too while you talked there.
 - **Names in dark blue read clearly**: in the lines on Mario Party 1's and 2's boards, the insides of the letters in names such as "Toad" and "Baby Bowser" were filled in.
+- **A finished party is over**: after a saved party on a Mario Party 1 or 2 board ended, the mode select's cannon still led back into its last turns. The board and the winner's character are counted as played again too.

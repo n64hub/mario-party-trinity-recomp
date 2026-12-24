@@ -252,7 +252,10 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   names the guest's text draws (MP2's pictures, MP1's messages) are made theirs (`docs/characters.md`).
   The guest's end song plays on under MP3's Results: `merge_music` adds MP2's 0x10 and MP1's 0x40 (`end_songs`,
   `GuestBoard`'s `endSong`), and the patch starts it as it goes to 0x55, which plays no song of its own (trace 99
-  with 4). MP2's first-clear story ending (0x61) and MP1's (0x63) are not played. `COMBINED_MP3_ENDING=1` plays
+  with 4). MP2's first-clear story ending (0x61) and MP1's (0x63) are not played.
+  boardresult closes the saved party on its way out (`func_8010BAD8_boardresult`: the party's flags cleared, the board
+  and its winner's character counted as played, the save written), so the patch does the same (`party_over`): without
+  it the mode select's cannon still led back into the party that had ended. `COMBINED_MP3_ENDING=1` plays
   MP3's own end on every board, for a comparison.
 - **Paths.** `MERGE` and `SPLIT` become MP3 events (`GuestMerge`, `GuestFork`). A computer player's fork choice takes
   the shorter way to the star.

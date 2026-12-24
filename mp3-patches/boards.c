@@ -15940,6 +15940,33 @@ s32 func_80017BB8_main(s16, s16);
 #define D_8010E8AC_boardresult ((s32**)0x8010E8AC)
 #define D_8010EAF0_boardresult (*(u8*)0x8010EAF0)
 
+void GWPlayNumInc(s16);
+void GWCharPlayNumInc(s16, s16);
+void func_80050064_main(s32); // saves the records
+void func_800500E0_main(s32); // saves the party too
+
+// The save's party closed, as boardresult closes it on its way out (func_8010BAD8_boardresult), which a guest's end
+// never comes to: the board and its winner's character counted as played once more, and a saved party over, so the mode
+// select no longer offers to go on with it.
+static void party_over(void) {
+    if (GwSystem.playMode & 4) { // Story Mode
+        if (_CheckFlag(0) != 0) {
+            _ClearFlag(0);
+            _ClearFlag(0x28);
+        }
+        return;
+    }
+    GWPlayNumInc(-1);
+    GWCharPlayNumInc(-1, GwPlayer[RESULTS_ORDER[0]].chr);
+    if (_CheckFlag(0) != 0) {
+        _ClearFlag(0);
+        _ClearFlag(0x16);
+        func_800500E0_main(1);
+    } else {
+        func_80050064_main(1);
+    }
+}
+
 // The guest's end, played (MP3's screen black all along): its Stars given, its song on, and on to the Results board.
 // 0 where it was not played, and nothing changed.
 static s32 guest_ending(GuestBoard* g) {
@@ -15972,6 +15999,7 @@ static s32 guest_ending(GuestBoard* g) {
     if (g->endSong >= 0) {
         combined_board_trace(99, g->endSong, HuAudSeqPlay(g->endSong), 4);
     }
+    party_over();
     omOvlGotoEx(RESULTS_BOARD, 0, RESULTS_BOARD_STAT);
     return 1;
 }
