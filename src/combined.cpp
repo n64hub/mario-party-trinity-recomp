@@ -2255,15 +2255,17 @@ namespace {
         // 0x0D-0x12, 32x32 of a ramp of the character's colour. A guest had the stand-in's (#360). Waluigi's car is
         // Luigi's with MP3's Waluigi's low head (8 0xA2) where Luigi's is (his low model's, 3 0xD3, fitted to the car's),
         // Daisy's Peach's with MP3's Daisy's (9 3), hair and all, where Peach's face is. The colours of car and balloon
-        // are kept apart from the six: Wario's are purple (284-296), so Waluigi's a bluer violet; DK's orange (27-32),
-        // so Daisy's yellow. The car's texture is the first once the driver's are gone.
+        // are kept apart from the six: Wario's are purple (284-296), so Waluigi's a bluer violet. Daisy's
+        // are light blue, near her jewels': a yellow or orange balloon, half clear, is lost on the arena's yellow floor or
+        // is DK's. Her hair, a model colour (COL1), draws about squared, so 36 degrees shows MP3's auburn (as on Shell
+        // Shocked's tank). The car's texture is the first once the driver's are gone.
         constexpr int LUIGI_IN_CAR[] = { 0 }, PEACH_IN_CAR[] = { 1, 2 };
         constexpr Driver WALUIGI_IN_CAR{ LUIGI_IN_CAR, "c001_000-atama_2_group", 1.2f * 1.02f, 2.5f, 0, 63.63f, -17.26f };
         constexpr Driver DAISY_IN_CAR{ PEACH_IN_CAR, "C002_000b-bmerge10_1_group", 1.0f, -10, 0, 77, -10.85f };
         constexpr Hue WALUIGI_CAR_HUES[] = { { 0, 60, 150, 262, 0.85f, 1.5f } };
-        constexpr Hue DAISY_CAR_HUES[] = { { 0, 320, 356, 48, 1.35f, 1.0f } };
+        constexpr Hue DAISY_CAR_HUES[] = { { 0, 320, 356, 205, 1.1f, 1.0f }, { -1, 15, 30, 36, 1.0f, 1.0f } };
         constexpr Hue WALUIGI_BALLOON_HUES[] = { { 0, 90, 150, 262, 0.95f, 1.1f } };
-        constexpr Hue DAISY_BALLOON_HUES[] = { { 0, 320, 350, 48, 1.4f, 1.0f } };
+        constexpr Hue DAISY_BALLOON_HUES[] = { { 0, 320, 350, 205, 1.1f, 1.0f } };
         // Torpedo Targets' heads in the subs (dir 0x4A, 0x18-0x1D and 0x24-0x29, a set each side): Peach's the
         // textures of Bobsled Run's rider (c002n_0, c002n_1), so Daisy's are made as hers is.
         // Crane Game's dolls, MP1's and MP2's (MP2's dir 0x20, files 2-7 by the character, are MP1's dir 0x36's byte for
