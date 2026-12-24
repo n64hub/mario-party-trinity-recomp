@@ -503,9 +503,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   without MP1's, and `mp3_sound(mp3)` plays MP3's only then, where MP1's event plays nothing. A layer may take any
   of a pool of the driver's voices, as MP3's own do (0x150 the first, 0x2A0 the second), so two effects at once don't
   cut each other. The two that loop, 0x8B and 0x92, play till their event stops them (`mp1_sound_stop(handle, fx)`,
-  which also stops a further layer whose first voice another sound has taken; HuAudFXStop
-  alone leaves it playing) and are a priority
-  above the rest, so no short sound takes their voices. The boards' are:
+  which also stops a further layer whose first voice another sound has taken; HuAudFXStop alone leaves it playing) and
+  are a priority above the rest, so no short sound takes their voices. The boards' are:
   - every MP1 board: 0x432, the on-board Koopa's voice as he gives coins where MP1's own scene doesn't play, and 0x45F
     to 0x464, a player's hurt cry, Mario's to DK's (`mp1_cry`, as MP1's func_80060618 picks it: 0x45F plus the character;
     Waluigi and Daisy, who have none there, cry as `guest_voice`'s 0x111);
@@ -1306,7 +1305,8 @@ A run with the same switches plays the same way every time: the same rolls, the 
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
 waiting players on space 53, on the track of Western Land's first station, for the happening's train to knock off. On
 DK's Jungle Adventure, `COMBINED_BOARD_START=116` with `COMBINED_BOARD_COINS=1` brings the players to the first Whomp. `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the waiting players on 55, on the boulder's path, and
-the first player's landing on a ? space (47) sends it.
+the first player's landing on a ? space (47) sends it. `COMBINED_BOARD_START=33` leaves them on 34, which it reaches in its last
+stretch, after the bounce.
 On Peach's Birthday Cake, `COMBINED_BOARD_START=12` with `COMBINED_BOARD_COINS=1` brings them among the plants' spaces
 with the coins to plant, `COMBINED_BOARD_START=81` to the lottery and `COMBINED_BOARD_START=80` to the star. On Yoshi's Tropical Island,
 `COMBINED_BOARD_START=72` brings them to the first Thwomp, and `COMBINED_BOARD_HAPPEN=1` swaps Toad and Bowser at a
