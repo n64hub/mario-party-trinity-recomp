@@ -46,6 +46,7 @@
 #include <vector>
 
 #include "recomp.h"
+#include "start_watch.h"
 #include "ultramodern/ultramodern.hpp"
 #include "recompui/config.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/engine_native.h"
@@ -139,6 +140,7 @@ namespace {
 extern "C" void __wrap_mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
     const gpr io = ctx->r4;
     const int slot = ultramodern::slots::active();
+    start_watch::running(); // before the match's wait for the other players
     __real_mp_netplay_flush(rdram, ctx);
     if (uint32_t(ctx->r2) == 0 || slot < 0 || slot >= GAMES) {
         // No match this frame: the next one counts its frames from 0.
