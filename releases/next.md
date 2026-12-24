@@ -1,0 +1,1 @@
+- **Daisy and Waluigi drive their own cars in Bumper Balloon Cars**: they were drawn as the Mario Party 2 characters whose places they take. Each now sits in a car of their own, Daisy a yellow one and Waluigi a violet one, with balloons of the same colour.

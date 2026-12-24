@@ -2260,7 +2260,7 @@ namespace {
         constexpr int LUIGI_IN_CAR[] = { 0 }, PEACH_IN_CAR[] = { 1, 2 };
         constexpr Driver WALUIGI_IN_CAR{ LUIGI_IN_CAR, "c001_000-atama_2_group", 1.2f * 1.02f, 2.5f, 0, 63.63f, -17.26f };
         constexpr Driver DAISY_IN_CAR{ PEACH_IN_CAR, "C002_000b-bmerge10_1_group", 1.0f, -10, 0, 77, -10.85f };
-        constexpr Hue WALUIGI_CAR_HUES[] = { { 0, 60, 150, 262, 0.9f, 1.3f } };
+        constexpr Hue WALUIGI_CAR_HUES[] = { { 0, 60, 150, 262, 0.85f, 1.5f } };
         constexpr Hue DAISY_CAR_HUES[] = { { 0, 320, 356, 48, 1.35f, 1.0f } };
         constexpr Hue WALUIGI_BALLOON_HUES[] = { { 0, 90, 150, 262, 0.95f, 1.1f } };
         constexpr Hue DAISY_BALLOON_HUES[] = { { 0, 320, 350, 48, 1.4f, 1.0f } };
@@ -2751,11 +2751,11 @@ namespace {
             return true;
         }
 
-        // A colour (RGB at `c`) turned by `h`, if its hue is in h's span.
-        void turn(uint8_t* c, const Hue& h) {
+        // A colour (RGB at `c`) turned by `h`, if its hue is in h's span and its saturation `grey` or more.
+        void turn(uint8_t* c, const Hue& h, float grey = 0.2f) {
             const float r = c[0] / 255.0f, g = c[1] / 255.0f, b = c[2] / 255.0f;
             const float hi = std::max({ r, g, b }), lo = std::min({ r, g, b }), chroma = hi - lo;
-            if (hi <= 0 || chroma / hi < 0.2f) {
+            if (hi <= 0 || chroma / hi < grey) {
                 return;
             }
             float hue = hi == r ? std::fmod((g - b) / chroma, 6.0f) : hi == g ? (b - r) / chroma + 2 : (r - g) / chroma + 4;
@@ -2836,7 +2836,8 @@ namespace {
         }
 
         // A Picture file: `f` (another character's, decoded, of picture_pixels' layout) with its palette's colours turned
-        // by `hues`, as a file of no compression; empty if it is not one.
+        // by `hues`, the pale ones too (a balloon's highlight, of saturation 0.13), as a file of no compression; empty if
+        // it is not one.
         std::vector<uint8_t> turned_picture(std::vector<uint8_t> f, std::span<const Hue> hues) {
             int w = 0, h = 0;
             if (f.size() < 0x1C || picture_pixels(f, w, h).empty()) {
@@ -2848,7 +2849,7 @@ namespace {
                 uint8_t rgb[3] = { (uint8_t)((c >> 11) * 255 / 31), (uint8_t)((c >> 6 & 31) * 255 / 31),
                     (uint8_t)((c >> 1 & 31) * 255 / 31) };
                 for (const Hue& hue : hues) {
-                    turn(rgb, hue);
+                    turn(rgb, hue, 0.05f);
                 }
                 put_u16(&f[palette + 2 * i], (uint16_t)((rgb[0] * 31 + 127) / 255 << 11 | (rgb[1] * 31 + 127) / 255 << 6
                     | (rgb[2] * 31 + 127) / 255 << 1 | (c & 1)));
