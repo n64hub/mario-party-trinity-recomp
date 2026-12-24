@@ -6721,8 +6721,9 @@ namespace {
             constexpr uint32_t ROM = 0x12BC20, VRAM = 0x800F65E0u;
             constexpr uint32_t WIDE_TABLE = 0x131DEC, ROOM = 0x131F00, ROOM_SIZE = 0x2C, SLOT = 16;
             // The glove each player points with: a table of files by character (Mario to DK, dir 0x20's 5-0xA), the
-            // same six as MP2's Face Lift's, where guest_files gives Waluigi Luigi's and Daisy Peach's. So here.
-            constexpr uint32_t GLOVES = 0x131DBC, MARIO_GLOVE = 0x00200005;
+            // same six as MP2's Face Lift's, where guest_files gives Waluigi Luigi's and Daisy Peach's. So here. The
+            // rules screen before it, an overlay of its own (ROM 0x2DB2A0), has the same table for its row of gloves.
+            constexpr uint32_t GLOVES[] = { 0x131DBC, 0x2F3A90 }, MARIO_GLOVE = 0x00200005;
         }
 
         std::vector<std::pair<gpr, uint8_t>> ram_kept;
@@ -6859,19 +6860,21 @@ namespace {
                         mp1_rom[slot + i] = (uint8_t)wide[i];
                     }
                 }
-                const uint32_t glove = GLOVES + 4 * (uint32_t)stand_in;
                 const uint32_t own = MARIO_GLOVE + (uint32_t)stand_in, source = character == 7 ? 2 : 1;
-                if (mp1_rom != nullptr && glove + 4 <= mp1_rom_size
-                    && guest_dirs::be32(std::span<const uint8_t>(mp1_rom, mp1_rom_size), glove) == own) {
-                    uint8_t to[4];
-                    put_u32(to, MARIO_GLOVE + source);
-                    for (int i = 0; i < 4; i++) {
-                        rom_kept.push_back({ glove + i, mp1_rom[glove + i] });
-                        mp1_rom[glove + i] = to[i];
+                for (const uint32_t gloves : GLOVES) {
+                    const uint32_t glove = gloves + 4 * (uint32_t)stand_in;
+                    if (mp1_rom != nullptr && glove + 4 <= mp1_rom_size
+                        && guest_dirs::be32(std::span<const uint8_t>(mp1_rom, mp1_rom_size), glove) == own) {
+                        uint8_t to[4];
+                        put_u32(to, MARIO_GLOVE + source);
+                        for (int i = 0; i < 4; i++) {
+                            rom_kept.push_back({ glove + i, mp1_rom[glove + i] });
+                            mp1_rom[glove + i] = to[i];
+                        }
+                    } else {
+                        fprintf(stderr, "[combined] MP1's Face Lift's glove of character %d is not at ROM 0x%X: left as"
+                            " it is\n", stand_in, glove);
                     }
-                } else {
-                    fprintf(stderr, "[combined] MP1's Face Lift's glove of character %d is not at ROM 0x%X: left as it"
-                        " is\n", stand_in, glove);
                 }
             }
             const uint32_t entry = dir0 + 4 + 4 * (PICTURES + stand_in);

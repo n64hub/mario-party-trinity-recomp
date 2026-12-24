@@ -308,8 +308,9 @@ nearest of those it has. While a scene plays the stand-in's frame in it is its g
 A minigame with character files or tables of its own keeps the stand-in's there, as MP2's do, but for a head put on
 something else (below). Face Lift draws no character, only a glove each, from a table of files by character
 (0x800FC77C, ROM 0x131DBC: dir 0x20's 5-0xA, Mario's to DK's, byte for byte the gloves of MP2's Face Lift, dir 0x31's
-0x36-0x3B). So while a minigame plays the stand-in's row names Luigi's file for Waluigi (a white glove) and Peach's for
-Daisy (a long, slender one), as in MP2's (mp1_names::face_lift; #360).
+0x36-0x3B). The rules screen before it draws the four players' gloves in a row from a copy of that table in its own
+overlay (ROM 0x2F3A90). So while a minigame plays the stand-in's row in both names Luigi's file for Waluigi (a white
+glove) and Peach's for Daisy (a long, slender one), as in MP2's (mp1_names::face_lift; #360).
 
 ## A head on something else, found by its name
 
