@@ -7466,7 +7466,9 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(mp2::COINS_MG_BONUS, player) = 0;
         MEM_B(mp2::ITEM, player) = (uint8_t)-1;
         // Its scenes' status panels in the colour MP3's are in on the board (mp2-patches/panels.c).
-        MEM_B(mp2::SPACE_COLOR, player) = is_board_scene(minigame.kind) ? p.color : 0;
+        // Grey in its opening, as in MP1's (below).
+        MEM_B(mp2::SPACE_COLOR, player) =
+            is_board_scene(minigame.kind) && minigame.id != mp2::OPENING ? p.color : 0;
     }
     minigame_names(rdram, true, characters);
     stand_in_rom(rdram, true);
@@ -7767,7 +7769,11 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(mp1::COINS, player) = (int16_t)p.coins;
         MEM_H(mp1::COINS_MG, player) = 0;
         // Its scenes' status panels in the colour MP3's are in on the board (mp1-patches/panels.c).
-        MEM_B(mp1::TURN_STATUS, player) = minigame.kind == Kind::Scene ? p.color : 0;
+        // Its opening's are grey: no turn has been played, and MP3 clears its own colours only as the board's first
+        // turn starts, after it. Until then they are whatever the players had at the mode select, where the saved
+        // game's players are read in, colours too: one left at 2 there is a red panel all through the opening.
+        MEM_B(mp1::TURN_STATUS, player) =
+            minigame.kind == Kind::Scene && minigame.id != mp1::BOARD_INTRO ? p.color : 0;
     }
     records::put_in(rdram, 1);
     if (minigame.kind == Kind::Ending) {

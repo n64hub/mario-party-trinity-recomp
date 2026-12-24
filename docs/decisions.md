@@ -65,6 +65,7 @@ group.
 59. On DK's Jungle Adventure every player the boulder chases runs, jumps and stands as the one whose turn it is does, each crying out in MP1's own recording of their voice. MP1 animated only the player whose turn it was and drew the others as small stiff figures; MP3's full models sliding along standing looked like a fault, and running looks better than either.
 60. In the scenes MP1 plays for its own boards (34), the status boxes are MP3's, held items and all, as on the board around them, where MP1's own dark boxes stood in for them (#330). MP3's items hold there too: a Boo Repellant drives MP1's Boo off as it does MP3's, used without being asked, the 50 coins for a Star staying paid.
 61. In the scenes MP2 plays for its own boards (34: Chance Time, the Bowser space, Last 5 Turns) the status boxes are MP3's too, held items and all, as in MP1's (60).
+62. On a guest board, a name MP3's text sets off with an outline (Toad, Baby Bowser) keeps the holes of its letters open: the outline is drawn around a letter, never inside it. MP3's font has holes a pixel or two wide, which MP3 lets the outline fill. MP3's own boards keep MP3's letters as they are.
 
 ## Menus
 
