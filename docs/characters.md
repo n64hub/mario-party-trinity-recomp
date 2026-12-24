@@ -142,6 +142,14 @@ the teammate of a 7-letter name has its name put at the far side of its 7: "DAIS
 team's first rider to its first player in its group, MP2's code at 0x8010562C), and the names are put back as the
 minigame ends. A name alone is then a letter off its centre.
 
+MP2's Face Lift (minigame 0x0C, its overlay at ROM 0x1CFB60, 0x80102800) draws each player's name in their corner from
+a table of its own, as MP1's does (Face Lift, below): pointers by character at 0x80109A24 (ROM 0x1D6D84) to full-width
+Shift-JIS strings (ROM 0x1D6E70, DK's 8 bytes, then 12 each, 68 in all). It has no strings it doesn't read to write
+over, and right after them comes its "ＡＢＣ", which it draws, so `face_lift_names` fills the 68 bytes anew while it plays:
+each name the six slots need once, one after another (64 bytes with both guests), and all six pointers made theirs.
+MP2 reads a name a byte at a time (func_8008D4DC, func_8008D3C8), so one may start at an odd address. Until then the
+corners said the slots' (#360). Stderr's "Face Lift (names): MP2's MARIO's is DAISY" says it ran.
+
 The message bank's names (ROM 0x1142DD0, messages 0x46 + character and 0x4C + character, read by func_80068CD4_698D4)
 are not read in a minigame: there the bank gives the explanation its minigame's name (0x3D9 + its number) and little
 else. The explanation writes no player's name; the results after a minigame are MP3's.
@@ -298,9 +306,11 @@ nearest of those it has. While a scene plays the stand-in's frame in it is its g
 0x13 names the copy; both are put back as it ends.
 
 A minigame with character files or tables of its own keeps the stand-in's there, as MP2's do, but for a head put on
-something else (below). Face Lift draws no character, only
-a glove each in the slot character's colour from its own table (0x800FC77C), so a Waluigi in Luigi's slot has
-Luigi's green one.
+something else (below). Face Lift draws no character, only a glove each, from a table of files by character
+(0x800FC77C, ROM 0x131DBC: dir 0x20's 5-0xA, Mario's to DK's, byte for byte the gloves of MP2's Face Lift, dir 0x31's
+0x36-0x3B). The rules screen before it draws the four players' gloves in a row from a copy of that table in its own
+overlay (ROM 0x2F3A90). So while a minigame plays the stand-in's row in both names Luigi's file for Waluigi (a white
+glove) and Peach's for Daisy (a long, slender one), as in MP2's (mp1_names::face_lift; #360).
 
 ## A head on something else, found by its name
 
@@ -388,7 +398,8 @@ full-width Shift-JIS ("ＭＡＲＩＯ", ROM 0x131F2C, DK's 4 bytes then 12 each
 at 0x800FC7AC (ROM 0x131DEC; its code at 0x800F83E4). A full-width WALUIGI and its NUL are 15 bytes, more than a slot,
 so the stand-in's pointer is made one to a full-width name of the player's, written over the overlay's uppercase ASCII
 names (ROM 0x131F00, 44 bytes, Waluigi's at 0 and Daisy's at 16). Nothing in the overlay reads those, nor their
-pointers at 0x800FC794.
+pointers at 0x800FC794. A test: `COMBINED_CHARACTERS=7463` and the survey with the event `0x4D50010E` in a 4-player
+minigame's place (MP3's 0x19); MP1's 0x800F09F4 is 0x0E while it plays.
 
 Some minigames draw the names as pictures, 60x12 in purple and yellow letters, as MP2's (`mp2::NAME_PICTURES`): MP1's
 dir 0 files 0x6E + character, Mario to DK, read by the player's character. MP1's own letters make WALUIGI and DAISY

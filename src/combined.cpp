@@ -6506,6 +6506,15 @@ namespace {
     // The MP3 character (Waluigi, Daisy) each MP2 character's slot is played by in the minigame, -1 none.
     int stand_in[mp2::CHARACTERS]{ -1, -1, -1, -1, -1, -1 };
     const char* const mp3_names[] = { "MARIO", "LUIGI", "PEACH", "YOSHI", "WARIO", "DK", "WALUIGI", "DAISY" };
+    // `name` in full-width Shift-JIS capitals (A-Z only), NUL ended.
+    std::string full_width(const char* name) {
+        std::string wide;
+        for (const char* c = name; *c != '\0'; c++) {
+            wide += (char)0x82;
+            wide += (char)(0x60 + (*c - 'A'));
+        }
+        return wide + '\0';
+    }
     // MP2's own names (mp2::NAMES) where a stand-in's are written while it plays, to be put back when it ends.
     std::string mp2_names[mp2::CHARACTERS];
     long frames[ultramodern::slots::max_slots]{};
@@ -6711,16 +6720,10 @@ namespace {
         namespace face_lift {
             constexpr uint32_t ROM = 0x12BC20, VRAM = 0x800F65E0u;
             constexpr uint32_t WIDE_TABLE = 0x131DEC, ROOM = 0x131F00, ROOM_SIZE = 0x2C, SLOT = 16;
-        }
-
-        // `name` in full-width Shift-JIS capitals (A-Z only), NUL ended.
-        std::string full_width(const char* name) {
-            std::string wide;
-            for (const char* c = name; *c != '\0'; c++) {
-                wide += (char)0x82;
-                wide += (char)(0x60 + (*c - 'A'));
-            }
-            return wide + '\0';
+            // The glove each player points with: a table of files by character (Mario to DK, dir 0x20's 5-0xA), the
+            // same six as MP2's Face Lift's, where guest_files gives Waluigi Luigi's and Daisy Peach's. So here. The
+            // rules screen before it, an overlay of its own (ROM 0x2DB2A0), has the same table for its row of gloves.
+            constexpr uint32_t GLOVES[] = { 0x131DBC, 0x2F3A90 }, MARIO_GLOVE = 0x00200005;
         }
 
         std::vector<std::pair<gpr, uint8_t>> ram_kept;
@@ -6855,6 +6858,22 @@ namespace {
                     for (size_t i = 0; i < wide.size(); i++) {
                         rom_kept.push_back({ slot + (uint32_t)i, mp1_rom[slot + i] });
                         mp1_rom[slot + i] = (uint8_t)wide[i];
+                    }
+                }
+                const uint32_t own = MARIO_GLOVE + (uint32_t)stand_in, source = character == 7 ? 2 : 1;
+                for (const uint32_t gloves : GLOVES) {
+                    const uint32_t glove = gloves + 4 * (uint32_t)stand_in;
+                    if (mp1_rom != nullptr && glove + 4 <= mp1_rom_size
+                        && guest_dirs::be32(std::span<const uint8_t>(mp1_rom, mp1_rom_size), glove) == own) {
+                        uint8_t to[4];
+                        put_u32(to, MARIO_GLOVE + source);
+                        for (int i = 0; i < 4; i++) {
+                            rom_kept.push_back({ glove + i, mp1_rom[glove + i] });
+                            mp1_rom[glove + i] = to[i];
+                        }
+                    } else {
+                        fprintf(stderr, "[combined] MP1's Face Lift's glove of character %d is not at ROM 0x%X: left as"
+                            " it is\n", stand_in, glove);
                     }
                 }
             }
@@ -7108,6 +7127,59 @@ namespace {
         source_rows(write, { { MECHA_MARATHON_MOTIONS, 0x20, 4 } }, "Mecha-Marathon (motions)");
     }
 
+    // Face Lift (minigame 0x0C, its overlay at ROM 0x1CFB60, 0x80102800) draws each player's name in their corner as
+    // MP1's does (mp1_names::face_lift): full-width, by a table of pointers by character (Mario to DK) in its data. It
+    // has no names it doesn't read, and a string's 12 bytes are too few for WALUIGI's 15, so the six strings' room is
+    // filled anew: each name the six slots need once, one right after another, and the pointers made theirs. With both
+    // guests they take 64 of the 68 bytes. MP2 reads a name a byte at a time, so one may start at an odd address.
+    constexpr int FACE_LIFT = 0x0C;
+    constexpr uint32_t FACE_LIFT_VRAM = 0x7FF32CA0u; // from the overlay's ROM address to its RDRAM one
+    constexpr uint32_t FACE_LIFT_NAMES = 0x1D6D84, FACE_LIFT_ROOM = 0x1D6E70, FACE_LIFT_ROOM_SIZE = 0x44;
+
+    template <typename Write> void face_lift_names(Write write) {
+        for (int c = 0; c < mp2::CHARACTERS; c++) {
+            const std::string own = full_width(mp3_names[c]);
+            const uint32_t at = FACE_LIFT_NAMES + 4 * c < mp2_rom_size - 4
+                ? guest_dirs::be32(std::span<const uint8_t>(mp2_rom, mp2_rom_size), FACE_LIFT_NAMES + 4 * c)
+                    - FACE_LIFT_VRAM : 0;
+            if (at < FACE_LIFT_ROOM || at + own.size() > FACE_LIFT_ROOM + FACE_LIFT_ROOM_SIZE
+                || at + own.size() > mp2_rom_size || memcmp(&mp2_rom[at], own.data(), own.size()) != 0) {
+                fprintf(stderr, "[combined] Face Lift's names are not at ROM 0x%X: left as they are\n", FACE_LIFT_ROOM);
+                return;
+            }
+        }
+        std::string room;
+        uint32_t pointers[mp2::CHARACTERS];
+        for (int c = 0; c < mp2::CHARACTERS; c++) {
+            const std::string name = full_width(mp3_names[stand_in[c] >= 6 ? stand_in[c] : c]);
+            size_t at = room.find(name); // two players may both be Waluigi, whose name ends in LUIGI
+            if (at == std::string::npos) {
+                at = room.size();
+                room += name;
+            }
+            pointers[c] = FACE_LIFT_ROOM + FACE_LIFT_VRAM + (uint32_t)at;
+        }
+        if (room.size() > FACE_LIFT_ROOM_SIZE) {
+            fprintf(stderr, "[combined] Face Lift's names take %zu bytes, more than their room: left as they are\n",
+                room.size());
+            return;
+        }
+        room.resize(FACE_LIFT_ROOM_SIZE, '\0');
+        for (uint32_t i = 0; i < FACE_LIFT_ROOM_SIZE; i++) {
+            write(FACE_LIFT_ROOM + i, (uint8_t)room[i]);
+        }
+        for (int c = 0; c < mp2::CHARACTERS; c++) {
+            uint8_t to[4];
+            put_u32(to, pointers[c]);
+            for (int i = 0; i < 4; i++) {
+                write(FACE_LIFT_NAMES + 4 * c + i, to[i]);
+            }
+            if (stand_in[c] >= 6) {
+                fprintf(stderr, "[combined] Face Lift (names): MP2's %s's is %s\n", mp3_names[c], mp3_names[stand_in[c]]);
+            }
+        }
+    }
+
     // The ROM's bytes stand_in_rom changed, each with its own, to be put back; and MP2's RDRAM's (its main data's).
     std::vector<std::pair<uint32_t, uint8_t>> rom_kept;
     std::vector<std::pair<gpr, uint8_t>> ram_kept;
@@ -7195,6 +7267,9 @@ namespace {
         }
         if (theirs && minigame.kind == Kind::FourPlayer && minigame.id == MECHA_MARATHON) {
             mecha_marathon_motions(write);
+        }
+        if (theirs && minigame.kind == Kind::Battle && minigame.id == FACE_LIFT) {
+            face_lift_names(write);
         }
         // DataRead's kept file table (of dir 0, or of one guest_files changed), the ROM's as it is now: the whole of
         // the kept dir's, when it has as many files as the table. Not when none is kept yet: DataInit leaves the file
