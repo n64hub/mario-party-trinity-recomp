@@ -1,3 +1,3 @@
-- **The FINISH sign comes up whole in every minigame**: on a display faster than 30 Hz with the framerate at Display, its letters were cut into bands and drawn out of place for a few frames just after the sign came up, which read as a jolt. They now stay whole in every frame.
+- **The FINISH sign comes up whole in Mario Party 2's Destruction Duet**: on a display faster than 30 Hz with the framerate at Display, its letters were cut into bands and drawn out of place for a few frames just after the sign came up, which read as a jolt. The fix is in all three games.
 - **The sea in Mario Party 1's Bombs Away moves smoothly**: at 60 Hz and above, the water moved only 30 times a second while the island and the players on it moved in every frame.
 - The three games move to their newest releases: Mario Party 1 v0.2.115, Mario Party 2 v0.2.111 and Mario Party 3 v0.2.133.
