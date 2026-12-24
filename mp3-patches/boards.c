@@ -3674,10 +3674,14 @@ typedef struct {
     u8 pad0[4];
     s32 state; // under 2 free or stopping, 3 asked for, 4 playing
     u8 pad8[6];
-    s16 fx; // the effect it plays
-    u8 pad10[0xE];
-    u8 layer; // which of the effect's layers
-    u8 pad1F[0xFC - 0x1F];
+    s16 fx;    // the effect it plays
+    s32 start; // which start this is
+    u8 pad14[0xA];
+    u8 layer; // which of the effect's layers, 0 the first
+    u8 pad1F;
+    s32 first;       // a further layer's: the voice of the first,
+    s32 first_start; // and its start
+    u8 pad28[0xFC - 0x28];
 } AudioVoice;
 
 typedef struct {
@@ -3688,21 +3692,30 @@ typedef struct {
 } AudioDriver;
 
 extern AudioDriver* D_800A97BC_main;
+void func_80006CD4_main(s32 voice, s32 code, s32 value); // a message to the sound thread; code 0xB stops the voice
 
-// Stops the MP1 sound effect fx that mp1_sound gave handle for, and clears it. HuAudFXStop alone stops the voice the
-// handle names, whatever plays there now, and the layers that voice still knows: once another sound has taken it, the
-// effect's other layers are nobody's and play on (the boulder's rumble did, into the next player's turn). So it is each
-// voice still playing a further layer of fx that stops, and the handle's own only while it plays fx.
+// Stops the MP1 sound effect fx that mp1_sound gave handle for, and clears it. HuAudFXStop stops the effect's first
+// voice and the layers that voice knows, but nothing once another sound has taken the first voice: the further layers
+// are then nobody's, and a loop's play on (the boulder's rumble did, into the next player's turn). So the layers of fx
+// whose first voice is gone are stopped here. handle is a stand-in (MP3's patches/frame_facts.c), the same on every PC
+// online; the voices are this PC's own, so they are stopped by the sound thread's message, not by HuAudFXStop.
 static void mp1_sound_stop(s32* handle, s32 fx) {
     s32 id = combined_board_sound(MP1_FX | fx);
     s32 i;
 
     if (*handle >= 0 && id >= 0) {
+        HuAudFXStop(*handle);
         for (i = 0; i < D_800A97BC_main->count; i++) {
             AudioVoice* v = &D_800A97BC_main->voices[i];
+            AudioVoice* first;
 
-            if (v->state >= 2 && v->fx == id && (i == *handle || v->layer != 0)) {
-                HuAudFXStop(i);
+            if (v->state < 2 || v->fx != id || v->layer == 0) {
+                continue;
+            }
+            first = &D_800A97BC_main->voices[v->first];
+            if (first->state < 2 || first->start != v->first_start) {
+                func_80006CD4_main(i, 0xB, 0);
+                v->state = 1;
             }
         }
     }

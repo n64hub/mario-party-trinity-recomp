@@ -503,7 +503,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   without MP1's, and `mp3_sound(mp3)` plays MP3's only then, where MP1's event plays nothing. A layer may take any
   of a pool of the driver's voices, as MP3's own do (0x150 the first, 0x2A0 the second), so two effects at once don't
   cut each other. The two that loop, 0x8B and 0x92, play till their event stops them (`mp1_sound_stop(handle, fx)`,
-  which stops every further layer of fx still playing, not only what its handle's voice knows) and are a priority
+  which also stops a further layer whose first voice another sound has taken; HuAudFXStop
+  alone leaves it playing) and are a priority
   above the rest, so no short sound takes their voices. The boards' are:
   - every MP1 board: 0x432, the on-board Koopa's voice as he gives coins where MP1's own scene doesn't play, and 0x45F
     to 0x464, a player's hurt cry, Mario's to DK's (`mp1_cry`, as MP1's func_80060618 picks it: 0x45F plus the character;
