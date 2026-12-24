@@ -252,7 +252,10 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   names the guest's text draws (MP2's pictures, MP1's messages) are made theirs (`docs/characters.md`).
   The guest's end song plays on under MP3's Results: `merge_music` adds MP2's 0x10 and MP1's 0x40 (`end_songs`,
   `GuestBoard`'s `endSong`), and the patch starts it as it goes to 0x55, which plays no song of its own (trace 99
-  with 4). MP2's first-clear story ending (0x61) and MP1's (0x63) are not played. `COMBINED_MP3_ENDING=1` plays
+  with 4). MP2's first-clear story ending (0x61) and MP1's (0x63) are not played.
+  boardresult closes the saved party on its way out (`func_8010BAD8_boardresult`: the party's flags cleared, the board
+  and its winner's character counted as played, the save written), so the patch does the same (`party_over`): without
+  it the mode select's cannon still led back into the party that had ended. `COMBINED_MP3_ENDING=1` plays
   MP3's own end on every board, for a comparison.
 - **Paths.** `MERGE` and `SPLIT` become MP3 events (`GuestMerge`, `GuestFork`). A computer player's fork choice takes
   the shorter way to the star.
@@ -696,7 +699,7 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   on Chilly's two shop spaces (119 and 124, which no guest's shop has), so `GuestShop` does the turn and the greeting
   as MP2 does, rolls who keeps the shop so that he greets in his own voice, and the routine goes on with the lines and
   the sale. The bank and the shop play on one of Chilly's two pairs (space and stand) by swapping its spaces with the
-  guest's (`host_event`), the other pair where the guest's numbers meet the first: Pirate Land's shop is passed on its
+  guest's (`host_event`; the board's drawing finds each space's own entry meanwhile, `guest_masu`), the other pair where the guest's numbers meet the first: Pirate Land's shop is passed on its
   space 115, Chilly's first shop keeper's (0x73), so it plays on the second (124 and 110). No guest's bank or shop meets
   both; one that did would play nothing (traced 6: the space, Chilly's, the stand). Traced (35: the shop, 1 the Koopa
   or 2 Baby Bowser, the coins). Their voices are MP2's too: `HuAudFXPlay`
