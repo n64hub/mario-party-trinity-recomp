@@ -1537,7 +1537,12 @@ namespace {
             const uint32_t at = (fx.size() + 15) & ~15u;
             fx.resize(at + 8 + 8 * layers.size(), 0);
             fx[at] = (uint8_t)layers.size();
-            fx[at + 1] = 5; // the priority most of MP3's effects have
+            // The priority most of MP3's effects have, and one over it for a loop an event holds till it stops it (DK's
+            // boulder and gates), so a cry or a thud that finds its voices taken takes another short sound's.
+            const bool held = std::any_of(layers.begin(), layers.end(), [](const mp1_effects::Layer& ops) {
+                return !ops.empty() && ops.back().op == mp1_effects::JUMP;
+            });
+            fx[at + 1] = held ? 6 : 5;
             put32(fx, 4 * (mp1_first + i), at);
             for (size_t l = 0; l < layers.size(); l++) {
                 for (mp1_effects::Op& o : layers[l]) {
@@ -1548,7 +1553,11 @@ namespace {
                     }
                 }
                 const std::vector<uint8_t> script = mp1_effects::script(layers[l]);
-                put32(fx, at + 8 + 8 * l, 0x10u << l); // its voices: bits of their own, as an MP2 effect's layers have
+                // The voices it may take, no two layers' the same (the driver refuses the second), three for each of the
+                // first two, as MP3's own effects have (0x150 and 0x2A0, say): with one, 4, for every effect's first
+                // layer, a player's cry cut the boulder's roll and left its rumble (its second layer) playing.
+                constexpr uint32_t VOICES[] = { 0x150, 0x2A0, 0x800, 0x2000, 0x400, 0x1000, 0x8, 0x4 };
+                put32(fx, at + 8 + 8 * l, VOICES[l]);
                 put32(fx, at + 12 + 8 * l, fx.size());
                 fx.insert(fx.end(), script.begin(), script.end());
             }
