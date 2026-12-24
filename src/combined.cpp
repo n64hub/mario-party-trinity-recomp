@@ -7770,7 +7770,8 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(mp1::COINS_MG, player) = 0;
         // Its scenes' status panels in the colour MP3's are in on the board (mp1-patches/panels.c).
         // Its opening's are grey: no turn has been played, and MP3 clears its own colours only as the board's first
-        // turn starts, after it, so until then they are what the last party left there.
+        // turn starts, after it. Until then they are whatever the players had at the mode select, where the saved
+        // game's players are read in, colours too: one left at 2 there is a red panel all through the opening.
         MEM_B(mp1::TURN_STATUS, player) =
             minigame.kind == Kind::Scene && minigame.id != mp1::BOARD_INTRO ? p.color : 0;
     }
