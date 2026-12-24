@@ -191,4 +191,6 @@ Each release is a GitHub prerelease with both builds, tagged `v<version>` (`COMB
 - `src/online.cpp`: online play, one match on MP3's netplay whichever game is playing. The guests' own netplay is left
   out of the build (`tools/netplay_layout.sh` checks the three engines agree on its hooks), and the match checker takes
   each game's own noise list as it plays.
+- `src/start_watch.cpp`: a start stuck for 30 seconds writes where every thread is into the config folder, beside the
+  crash reports (Windows).
 - `tools/mainfs.py`: reads the data file system of any of the three games' ROMs.
