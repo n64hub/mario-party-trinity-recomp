@@ -2093,6 +2093,7 @@ namespace {
             Head,      // each slot's: the guest's high model in its dir of the slot, its head alone (head_alone)
             Rider,     // MP3's low model posed as another character's Sky Pilots rider (posed_rider)
             Face,      // each slot's: its strip of three frames with MP3's face picture of one in each (face_strip)
+            Picture,   // another character's picture, its palette's colours turned (hues; turned_picture)
         };
         // Made, Recoloured: the model's `texture`th texture (BMP1, in the file's order) is the `from_texture`th of
         // MP3's model (Made) or of `character`'s file (Recoloured), pixels and colours (the two of one size and bits
@@ -2109,6 +2110,10 @@ namespace {
         // (GUEST_HEAD), its textures with it (with_head): `size` times as big, its nose turned up `pitch` degrees, and
         // its neck's joint at (x, y, z) of the mesh.
         struct Head { const char* mesh; float size, pitch, x, y, z; };
+        // Made: the model, one mesh of a character in something, has MP3's model's head in place of the character: the
+        // faces of its textures `attributes` (ATR1's) go, and the meshes the group `group` of MP3's model holds come,
+        // with their textures (with_driver). Size, pitch and place as Head's, the place the model's own.
+        struct Driver { std::span<const int> attributes; const char* group; float size, pitch, x, y, z; };
         struct Source {
             From from;
             int character;              // Character, Bubble, Made, Recoloured, Car: whose of the six
@@ -2120,6 +2125,7 @@ namespace {
             char own_name = 0;
             std::span<const Flip> flips{};
             const Head* head = nullptr;
+            const Driver* driver = nullptr;
         };
         struct Set {
             const char* minigames;
@@ -2243,6 +2249,23 @@ namespace {
             { 0, 333, 360, 174, 1.0f, 1.0f },
             { 0, 200, 235, 174, 1.0f, 1.0f },
         };
+        // Bumper Balloon Cars (dir 0x19, its overlay's tables at 0x80108520, by the character): the cars, 0x00-0x05,
+        // each one mesh of the car (one texture, the flag's too) and the character's head in it (Luigi's his face's
+        // texture, ATR1's 0; Peach's her hair and face's and her crown's, 1 and 2), and the balloons' pictures,
+        // 0x0D-0x12, 32x32 of a ramp of the character's colour. A guest had the stand-in's (#360). Waluigi's car is
+        // Luigi's with MP3's Waluigi's low head (8 0xA2) where Luigi's is (his low model's, 3 0xD3, fitted to the car's),
+        // Daisy's Peach's with MP3's Daisy's (9 3), hair and all, where Peach's face is. The colours of car and balloon
+        // are kept apart from the six: Wario's are purple (284-296), so Waluigi's a bluer violet. Daisy's
+        // are light blue, near her jewels': a yellow or orange balloon, half clear, is lost on the arena's yellow floor or
+        // is DK's. Her hair, a model colour (COL1), draws about squared, so 36 degrees shows MP3's auburn (as on Shell
+        // Shocked's tank). The car's texture is the first once the driver's are gone.
+        constexpr int LUIGI_IN_CAR[] = { 0 }, PEACH_IN_CAR[] = { 1, 2 };
+        constexpr Driver WALUIGI_IN_CAR{ LUIGI_IN_CAR, "c001_000-atama_2_group", 1.2f * 1.02f, 2.5f, 0, 63.63f, -17.26f };
+        constexpr Driver DAISY_IN_CAR{ PEACH_IN_CAR, "C002_000b-bmerge10_1_group", 1.0f, -10, 0, 77, -10.85f };
+        constexpr Hue WALUIGI_CAR_HUES[] = { { 0, 60, 150, 262, 0.85f, 1.5f } };
+        constexpr Hue DAISY_CAR_HUES[] = { { 0, 320, 356, 205, 1.1f, 1.0f }, { -1, 15, 30, 36, 1.0f, 1.0f } };
+        constexpr Hue WALUIGI_BALLOON_HUES[] = { { 0, 90, 150, 262, 0.95f, 1.1f } };
+        constexpr Hue DAISY_BALLOON_HUES[] = { { 0, 320, 350, 205, 1.1f, 1.0f } };
         // Torpedo Targets' heads in the subs (dir 0x4A, 0x18-0x1D and 0x24-0x29, a set each side): Peach's the
         // textures of Bobsled Run's rider (c002n_0, c002n_1), so Daisy's are made as hers is.
         // Crane Game's dolls, MP1's and MP2's (MP2's dir 0x20, files 2-7 by the character, are MP1's dir 0x36's byte for
@@ -2273,6 +2296,11 @@ namespace {
             { "Filet Relay (penguins)", 0x26, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
                 { { From::Made, 1, 0x08, 0xA2, {}, WALUIGI_PENGUIN_HUES, 'W', {}, &WALUIGI_PENGUIN_HEAD },
                   { From::Made, 2, 0x09, 0x00, DAISY_PENGUIN_SWAPS, DAISY_PENGUIN_HUES, 'D' } } },
+            { "Bumper Balloon Cars (cars)", 0x19, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05 },
+                { { From::Made, 1, 0x08, 0xA2, {}, WALUIGI_CAR_HUES, 'W', {}, nullptr, &WALUIGI_IN_CAR },
+                  { From::Made, 2, 0x09, 0x03, {}, DAISY_CAR_HUES, 'D', {}, nullptr, &DAISY_IN_CAR } } },
+            { "Bumper Balloon Cars (balloons)", 0x19, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
+                { { From::Picture, 1, 0, 0, {}, WALUIGI_BALLOON_HUES }, { From::Picture, 2, 0, 0, {}, DAISY_BALLOON_HUES } } },
             // A glove of each character's colour: MP3 has none of theirs. Luigi's white one, Peach's long one.
             { "Face Lift (gloves)", 0x31, { 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B },
                 { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
@@ -2400,7 +2428,8 @@ namespace {
                 for (int g = 0; g < 2; g++) {
                     const Source& from = s.guest[g];
                     const bool none = from.from == From::Character || from.from == From::Recoloured
-                        || from.from == From::Head || (from.from == From::Made && from.swaps.empty() && !from.head);
+                        || from.from == From::Head || from.from == From::Picture
+                        || (from.from == From::Made && from.swaps.empty() && !from.head && !from.driver);
                     s.mp3[g] = none ? std::vector<uint8_t>{}
                         : guest_dirs::file_bytes(rom, guest_dirs::MP3_FS, from.mp3_dir, from.mp3_file);
                 }
@@ -2724,11 +2753,11 @@ namespace {
             return true;
         }
 
-        // A colour (RGB at `c`) turned by `h`, if its hue is in h's span.
-        void turn(uint8_t* c, const Hue& h) {
+        // A colour (RGB at `c`) turned by `h`, if its hue is in h's span and its saturation `grey` or more.
+        void turn(uint8_t* c, const Hue& h, float grey = 0.2f) {
             const float r = c[0] / 255.0f, g = c[1] / 255.0f, b = c[2] / 255.0f;
             const float hi = std::max({ r, g, b }), lo = std::min({ r, g, b }), chroma = hi - lo;
-            if (hi <= 0 || chroma / hi < 0.2f) {
+            if (hi <= 0 || chroma / hi < grey) {
                 return;
             }
             float hue = hi == r ? std::fmod((g - b) / chroma, 6.0f) : hi == g ? (b - r) / chroma + 2 : (r - g) / chroma + 4;
@@ -2808,13 +2837,46 @@ namespace {
             return true;
         }
 
+        // A Picture file: `f` (another character's, decoded, of picture_pixels' layout) with its palette's colours turned
+        // by `hues`, the pale ones too (a balloon's highlight, of saturation 0.13), as a file of no compression; empty if
+        // it is not one.
+        std::vector<uint8_t> turned_picture(std::vector<uint8_t> f, std::span<const Hue> hues) {
+            int w = 0, h = 0;
+            if (f.size() < 0x1C || picture_pixels(f, w, h).empty()) {
+                return {};
+            }
+            const uint32_t palette = rom_u32(f, 0xC);
+            for (int i = 0; i < f[0x1A]; i++) {
+                const uint16_t c = rom_u16(f, palette + 2 * i);
+                uint8_t rgb[3] = { (uint8_t)((c >> 11) * 255 / 31), (uint8_t)((c >> 6 & 31) * 255 / 31),
+                    (uint8_t)((c >> 1 & 31) * 255 / 31) };
+                for (const Hue& hue : hues) {
+                    turn(rgb, hue, 0.05f);
+                }
+                put_u16(&f[palette + 2 * i], (uint16_t)((rgb[0] * 31 + 127) / 255 << 11 | (rgb[1] * 31 + 127) / 255 << 6
+                    | (rgb[2] * 31 + 127) / 255 << 1 | (c & 1)));
+            }
+            std::vector<uint8_t> out(8);
+            put_u32(&out[0], (uint32_t)f.size());
+            out.insert(out.end(), f.begin(), f.end());
+            return out;
+        }
+
         std::vector<uint8_t> with_head(const std::vector<uint8_t>& form, const std::vector<uint8_t>& guest, const Head& head);
+        std::vector<uint8_t> with_driver(const std::vector<uint8_t>& form, const std::vector<uint8_t>& guest,
+            const Driver& driver);
         // A Made or Recoloured file: `form` (an MP2 character's, decoded) with `from`'s head and swaps from `model`
         // (decoded: MP3's model, or another MP2 character's) and its hues, as a file of no compression; empty if a
         // texture is not as expected.
         std::vector<uint8_t> made(std::vector<uint8_t> form, const Source& from, const std::vector<uint8_t>& model) {
             if (from.head) {
                 form = with_head(form, model, *from.head);
+                if (form.empty()) {
+                    return {};
+                }
+            }
+            if (from.driver) {
+                form = with_driver(form, model, *from.driver);
                 if (form.empty()) {
                     return {};
                 }
@@ -3641,6 +3703,305 @@ namespace {
             return { file.begin() + 8, file.end() };
         }
 
+        // A Made file's driver (Driver): `form` (a FORM of one mesh) without the faces of its textures
+        // `driver.attributes` and those textures, and with what the group `driver.group` of `guest` (a FORM) holds, each
+        // mesh where its joints at rest put it. The faces that stay and come are in the model's order, the guest's last,
+        // each on the vertices it uses. A textured face of the guest's takes the material the model's textured faces have
+        // (each game lights its own), an untextured one its own, its colours (COL1) and it (MAT1, 12 bytes each: three
+        // u16 colours, a float, 3) added. Empty if a model is not as expected.
+        std::vector<uint8_t> with_driver(const std::vector<uint8_t>& form, const std::vector<uint8_t>& guest_form,
+            const Driver& driver) {
+            Car model{ form_chunks(form) }, guest{ form_chunks(guest_form) };
+            Chunk *fac = model.chunk("FAC1"), *vtx = model.chunk("VTX1"), *atr = model.chunk("ATR1");
+            Chunk *obj = model.chunk("OBJ1"), *strg = model.chunk("STRG"), *col = model.chunk("COL1");
+            Chunk* mat = model.chunk("MAT1");
+            const Chunk *their_fac = guest.chunk("FAC1"), *their_vtx = guest.chunk("VTX1"), *their_atr = guest.chunk("ATR1");
+            const Chunk *their_obj = guest.chunk("OBJ1"), *their_strg = guest.chunk("STRG"), *their_col = guest.chunk("COL1");
+            const Chunk* their_mat = guest.chunk("MAT1");
+            if (!fac || !vtx || !atr || !obj || !strg || !col || !mat || !their_fac || !their_vtx || !their_atr || !their_obj
+                || !their_strg || !their_col || !their_mat) {
+                return {};
+            }
+            // Each chunk a count of rows of a size, from `first`.
+            auto whole = [](const Chunk& c, size_t first, size_t row) {
+                return c.data.size() >= first && first + row * rom_u16(c.data, 0) <= c.data.size();
+            };
+            for (const auto& [v, a, c, m] : { std::tuple{ (const Chunk*)vtx, (const Chunk*)atr, (const Chunk*)col,
+                     (const Chunk*)mat }, std::tuple{ their_vtx, their_atr, their_col, their_mat } }) {
+                if (!whole(*v, 8, 9) || !whole(*a, 2, 13) || !whole(*c, 2, 4) || !whole(*m, 2, 12)) {
+                    return {};
+                }
+            }
+            const float scale = corner_float(*vtx, 4), their_scale = corner_float(*their_vtx, 4);
+            const std::vector<Face> all = faces(*fac), their_all = faces(*their_fac);
+            if (!(scale > 0) || all.empty() || their_all.empty()) {
+                return {};
+            }
+
+            // The model's one mesh, of all its faces.
+            size_t mesh = 0;
+            for (const Object& o : objects(obj->data)) {
+                if (o.kind == 0x3A && o.transform != 0) {
+                    if (mesh != 0 || rom_u16(obj->data, o.transform - 4) != 0
+                        || rom_u16(obj->data, o.transform - 2) != all.size()) {
+                        return {};
+                    }
+                    mesh = o.transform;
+                }
+            }
+            if (mesh == 0) {
+                return {};
+            }
+
+            // The vertices and faces that stay.
+            std::vector<uint8_t> vertices, drawn;
+            int kept = 0;
+            auto old = [&](int a) {
+                return std::find(driver.attributes.begin(), driver.attributes.end(), a) != driver.attributes.end();
+            };
+            int material = -1; // the model's textured faces'
+            std::map<uint16_t, uint16_t> moved;
+            for (const Face& f : all) {
+                if (old(f.attribute)) {
+                    continue;
+                }
+                const size_t at = drawn.size();
+                drawn.insert(drawn.end(), fac->data.begin() + f.corners - 2, fac->data.begin() + f.corners + 12 * f.count + 4);
+                for (int c = 0; c < f.count; c++) {
+                    const uint16_t v = rom_u16(drawn, at + 2 + 12 * c);
+                    if (v >= rom_u16(vtx->data, 0)) {
+                        return {};
+                    }
+                    const auto [to, added] = moved.try_emplace(v, (uint16_t)(vertices.size() / 9));
+                    if (added) {
+                        vertices.insert(vertices.end(), vtx->data.begin() + 8 + 9 * v, vtx->data.begin() + 8 + 9 * v + 9);
+                    }
+                    put_u16(&drawn[at + 2 + 12 * c], to->second);
+                }
+                material = f.attribute >= 0 ? f.material : material;
+                kept++;
+            }
+            if (material < 0 || kept == (int)all.size()) {
+                return {};
+            }
+
+            // The guest's: a texture, its palette and its attribute, in the place of one that goes or after the rest.
+            std::vector<std::string> names = strg_names(strg->data);
+            const std::vector<std::string> their_names = strg_names(their_strg->data);
+            std::set<uint16_t> gone;
+            for (int a : driver.attributes) {
+                const Chunk* texture = a < rom_u16(atr->data, 0)
+                    ? model.chunk("BMP1", rom_u16(atr->data, 2 + 13 * (size_t)a + 10)) : nullptr;
+                if (!texture || texture->data.size() <= 17) {
+                    return {};
+                }
+                gone.insert({ rom_u16(texture->data, 0), rom_u16(texture->data, 9) });
+            }
+            std::vector<Chunk> textures, palettes;
+            std::map<int, int> attribute;
+            auto attribute_of = [&](int a) -> int { // the model's of the guest's `a`; -1 if it cannot be
+                if (const auto have = attribute.find(a); have != attribute.end()) {
+                    return have->second;
+                }
+                if (a >= rom_u16(their_atr->data, 0)) {
+                    return -1;
+                }
+                const size_t row = 2 + 13 * (size_t)a;
+                Chunk* texture = guest.chunk("BMP1", rom_u16(their_atr->data, row + 10));
+                Chunk* palette = texture && texture->data.size() > 17 ? guest.palette(*texture) : nullptr;
+                if (!palette || palette->data.size() < 4 || rom_u16(texture->data, 0) >= their_names.size()
+                    || rom_u16(palette->data, 0) >= their_names.size()) {
+                    return -1;
+                }
+                const uint16_t name = (uint16_t)names.size();
+                names.push_back(their_names[rom_u16(texture->data, 0)]);
+                names.push_back(their_names[rom_u16(palette->data, 0)]);
+                textures.push_back(*texture);
+                put_u16(&textures.back().data[0], name);
+                put_u16(&textures.back().data[9], (uint16_t)(name + 1));
+                palettes.push_back(*palette);
+                put_u16(&palettes.back().data[0], (uint16_t)(name + 1));
+                std::vector<uint8_t> entry(their_atr->data.begin() + row, their_atr->data.begin() + row + 13);
+                put_u16(&entry[10], name);
+                const size_t n = attribute.size();
+                const int to = n < driver.attributes.size() ? driver.attributes[n] : rom_u16(atr->data, 0);
+                if (n < driver.attributes.size()) {
+                    std::copy(entry.begin(), entry.end(), atr->data.begin() + 2 + 13 * (size_t)to);
+                }
+                else {
+                    atr->data.insert(atr->data.begin() + 2 + 13 * (size_t)to, entry.begin(), entry.end());
+                    put_u16(&atr->data[0], (uint16_t)(to + 1));
+                }
+                attribute[a] = to;
+                return to;
+            };
+            std::map<int, int> materials;
+            auto material_of = [&](int m) -> int { // the model's of the guest's `m`, added; -1 if it cannot be
+                if (const auto have = materials.find(m); have != materials.end()) {
+                    return have->second;
+                }
+                if (m >= rom_u16(their_mat->data, 0)) {
+                    return -1;
+                }
+                std::vector<uint8_t> entry(their_mat->data.begin() + 2 + 12 * (size_t)m,
+                    their_mat->data.begin() + 2 + 12 * (size_t)m + 12);
+                for (int i = 0; i < 3; i++) {
+                    const uint16_t c = rom_u16(entry, 2 * i), to = rom_u16(col->data, 0);
+                    if (c >= rom_u16(their_col->data, 0)) {
+                        return -1;
+                    }
+                    const auto colour = their_col->data.begin() + 2 + 4 * (size_t)c;
+                    col->data.insert(col->data.begin() + 2 + 4 * (size_t)to, colour, colour + 4);
+                    put_u16(&col->data[0], (uint16_t)(to + 1));
+                    put_u16(&entry[2 * i], to);
+                }
+                const int to = rom_u16(mat->data, 0);
+                mat->data.insert(mat->data.begin() + 2 + 12 * (size_t)to, entry.begin(), entry.end());
+                put_u16(&mat->data[0], (uint16_t)(to + 1));
+                return materials[m] = to;
+            };
+
+            // A place: a point's is turn * point + move.
+            struct Place { float turn[3][3], move[3]; };
+            auto within = [](const Place& a, const Place& b) { // b's in a
+                Place out{};
+                for (int i = 0; i < 3; i++) {
+                    out.move[i] = a.move[i];
+                    for (int k = 0; k < 3; k++) {
+                        out.move[i] += a.turn[i][k] * b.move[k];
+                        for (int j = 0; j < 3; j++) {
+                            out.turn[i][j] += a.turn[i][k] * b.turn[k][j];
+                        }
+                    }
+                }
+                return out;
+            };
+            auto place_of = [&](size_t at) { // an object's transform: position, rotation about x, then y, then z, scale
+                float t[9];
+                for (int i = 0; i < 9; i++) {
+                    t[i] = corner_float(*their_obj, at + 4 * i);
+                }
+                const float d = std::numbers::pi_v<float> / 180;
+                const float cx = std::cos(t[3] * d), sx = std::sin(t[3] * d), cy = std::cos(t[4] * d);
+                const float sy = std::sin(t[4] * d), cz = std::cos(t[5] * d), sz = std::sin(t[5] * d);
+                return Place{ { { cz * cy * t[6], (cz * sy * sx - sz * cx) * t[7], (cz * sy * cx + sz * sx) * t[8] },
+                                  { sz * cy * t[6], (sz * sy * sx + cz * cx) * t[7], (sz * sy * cx - cz * sx) * t[8] },
+                                  { -sy * t[6], cy * sx * t[7], cy * cx * t[8] } },
+                    { t[0], t[1], t[2] } };
+            };
+            const std::vector<Object> parts = objects(their_obj->data);
+            auto named = [&](uint16_t name) {
+                return std::find_if(parts.begin(), parts.end(), [&](const Object& o) { return o.name == name; });
+            };
+            int came = 0;
+            // A mesh's faces, or all a group holds, in `place`; false if they cannot be.
+            auto add = [&](auto&& self, const Object& o, const Place& place, int depth) -> bool {
+                if (o.kind == 0x3D) {
+                    for (uint16_t k : o.kids) {
+                        const auto kid = named(k);
+                        if (depth > 16 || (kid != parts.end() && kid->transform != 0
+                                && !self(self, *kid, within(place, place_of(kid->transform)), depth + 1))) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+                const size_t first = rom_u16(their_obj->data, o.transform - 4), n = rom_u16(their_obj->data, o.transform - 2);
+                if (first + n > their_all.size()) {
+                    return false;
+                }
+                std::map<uint16_t, uint16_t> to;
+                for (size_t i = first; i < first + n; i++) {
+                    const Face& f = their_all[i];
+                    const int a = f.attribute < 0 ? -1 : attribute_of(f.attribute);
+                    const int m = f.attribute < 0 ? material_of(f.material) : material;
+                    if ((f.attribute >= 0 && a < 0) || m < 0) {
+                        return false;
+                    }
+                    const size_t at = drawn.size();
+                    drawn.insert(drawn.end(), their_fac->data.begin() + f.corners - 2,
+                        their_fac->data.begin() + f.corners + 12 * f.count + 4);
+                    put_u16(&drawn[at + 2 + 12 * f.count], (uint16_t)m);
+                    put_u16(&drawn[at + 4 + 12 * f.count], (uint16_t)a);
+                    for (int c = 0; c < f.count; c++) {
+                        const uint16_t v = rom_u16(drawn, at + 2 + 12 * c);
+                        if (v >= rom_u16(their_vtx->data, 0)) {
+                            return false;
+                        }
+                        const auto [now, added] = to.try_emplace(v, (uint16_t)(vertices.size() / 9));
+                        put_u16(&drawn[at + 2 + 12 * c], now->second);
+                        if (!added) {
+                            continue;
+                        }
+                        uint8_t row[9];
+                        float normal[3]{}, length = 0;
+                        for (int i = 0; i < 3; i++) {
+                            float p = place.move[i];
+                            for (int k = 0; k < 3; k++) {
+                                p += place.turn[i][k] * vertex(*their_vtx, v, k) * their_scale;
+                                normal[i] += place.turn[i][k] * (int8_t)their_vtx->data[8 + 9 * (size_t)v + 6 + k];
+                            }
+                            length += normal[i] * normal[i];
+                            const long s = std::lround(p / scale);
+                            if (s < INT16_MIN || s > INT16_MAX) {
+                                return false;
+                            }
+                            put_u16(&row[2 * i], (uint16_t)s);
+                        }
+                        for (int i = 0; i < 3; i++) {
+                            row[6 + i] = (uint8_t)(length > 0 ? std::lround(normal[i] / std::sqrt(length) * 127) : 0);
+                        }
+                        vertices.insert(vertices.end(), row, row + 9);
+                    }
+                    came++;
+                }
+                return true;
+            };
+            const auto head = std::find_if(parts.begin(), parts.end(), [&](const Object& o) {
+                return o.kind == 0x3D && o.name < their_names.size() && their_names[o.name] == driver.group;
+            });
+            const float up = driver.pitch * std::numbers::pi_v<float> / 180, k = driver.size;
+            const Place place{ { { k, 0, 0 }, { 0, k * std::cos(up), k * std::sin(up) }, { 0, -k * std::sin(up), k * std::cos(up) } },
+                { driver.x, driver.y, driver.z } };
+            if (head == parts.end() || !add(add, *head, place, 0) || came == 0 || vertices.size() / 9 > 0xFFFF
+                || attribute.size() < driver.attributes.size()) {
+                return {};
+            }
+
+            fac->data.erase(fac->data.begin() + 7, fac->data.end() - 1); // its one byte at the end stays
+            fac->data.insert(fac->data.begin() + 7, drawn.begin(), drawn.end());
+            put_u16(&fac->data[0], (uint16_t)(kept + came));
+            vtx->data.erase(vtx->data.begin() + 8, vtx->data.begin() + 8 + 9 * (size_t)rom_u16(vtx->data, 0));
+            vtx->data.insert(vtx->data.begin() + 8, vertices.begin(), vertices.end());
+            put_u16(&vtx->data[0], (uint16_t)(vertices.size() / 9));
+            put_u16(&obj->data[mesh - 2], (uint16_t)(kept + came));
+            strg->data.assign(2, 0);
+            put_u16(&strg->data[0], (uint16_t)names.size());
+            for (const std::string& n : names) {
+                strg->data.push_back((uint8_t)n.size());
+            }
+            for (const std::string& n : names) {
+                strg->data.insert(strg->data.end(), n.begin(), n.end());
+            }
+            // The textures after the model's own, their palettes after its own; those that go left out.
+            std::vector<Chunk> chunks;
+            for (size_t i = 0; i < model.chunks.size(); i++) {
+                const std::string tag = model.chunks[i].tag;
+                const bool texture = tag == "BMP1" || tag == "PAL1";
+                const bool last = i + 1 == model.chunks.size() || model.chunks[i + 1].tag != tag;
+                if (!texture || !gone.count(rom_u16(model.chunks[i].data, 0))) {
+                    chunks.push_back(std::move(model.chunks[i]));
+                }
+                if (texture && last) {
+                    std::vector<Chunk>& added = tag == "BMP1" ? textures : palettes;
+                    chunks.insert(chunks.end(), added.begin(), added.end());
+                    added.clear();
+                }
+            }
+            const std::vector<uint8_t> file = form_file(chunks);
+            return { file.begin() + 8, file.end() };
+        }
+
         // Peach's skeleton holds her hair in two joints under the head: one at its top (cone7_2_1) and the long one it
         // holds down her back (cone7_3_1). Her head of Look Away (`like`, a FORM, decoded) has them folded in: the top
         // one shorter (scale 1, 0.60, 0.68) and both turned further forward. Daisy's head there (`head`, a model in a
@@ -3888,11 +4249,14 @@ namespace {
                     }
                     else if (ours && from.from == From::Made) {
                         std::vector<uint8_t> model;
-                        if (!from.swaps.empty() || from.head) {
+                        if (!from.swaps.empty() || from.head || from.driver) {
                             model = guest_dirs::uncompressed(s.mp3[g]);
                             model.erase(model.begin(), model.begin() + std::min<size_t>(8, model.size()));
                         }
                         entry = put(made(mp2_file(rom, s.dir, s.files[from.character]), from, model));
+                    }
+                    else if (ours && from.from == From::Picture) {
+                        entry = put(turned_picture(mp2_file(rom, s.dir, s.files[from.character]), from.hues));
                     }
                     else if (ours && from.from == From::Car) {
                         const std::vector<uint8_t> model = decoded(guest_dirs::uncompressed(s.mp3[g]));
