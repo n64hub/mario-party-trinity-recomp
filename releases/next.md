@@ -1,0 +1,1 @@
+- **Daisy's and Waluigi's hammer hits the coin bricks**: in Mario Party 1's Coin Block Bash and Piranha's Pursuit their hammer hit behind them instead of where it was drawn.

@@ -638,6 +638,18 @@ Luigi's joint names, so the two lists can be read side by side. Stderr's "Waluig
 joints" says it ran. Other MP1 dirs hold a few motions of 13 or 16 joints (dirs 9 and 10), left as they are; dir 48
 (0x30) is Bobsled Run's, below.
 
+### A hook's mesh and its joint
+
+Coin Block Bash (overlay 0x15) and Piranha's Pursuit tell where the hammer in a player's hand is from a table made as
+the scene starts: `func_8002040C(model, step, "item_hook")` plays the swing's motion through and keeps the hook's
+matrix for each step-th frame. It finds the hook by name among the model's meshes, then hands the mesh's number on as a
+joint's. In MP1's own characters' models the hook's joint has its mesh's number (Peach 6, Luigi 10). In MP3's models it
+doesn't: Daisy's hook is mesh 6 on joint 12, Waluigi's mesh 10 on joint 5, and their joints 6 and 10 are a shin. So the
+hammer was drawn in their hand but hit where the shin was, behind them, and never reached a brick (issue #359).
+
+`mp1-patches/hook.c` looks up the joint that holds the hook's mesh. For MP1's own characters that is the same number as
+before. The hammer as it is drawn goes by the mesh and was right all along.
+
 ### MP1's motions on a slot: as long as the slot's character's own
 
 MP1's scenes give some motions a length by the character's dir (the character table's dir number, the stand-in's for a
