@@ -50,11 +50,12 @@ function(combined_add_guest)
         "MP_PROGRAM_NAME=\"${COMBINED_PROGRAM_NAME}\"" "MP_PROGRAM_ID=\"${COMBINED_PROGRAM_ID}\"")
     # src/logos.cpp: the games' logos, read from their ROMs as the program runs (the roulette's marks). src/settings.cpp:
     # the program's own options on MP3's Graphics tab, which MP3's config.cpp calls (runtime-patches/config.patch).
-    # src/online.cpp: online play, every game on MP3's one netplay.
+    # src/online.cpp: online play, every game on MP3's one netplay. src/start_watch.cpp: a report of a start that got
+    # stuck.
     target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
         "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp"
         "${COMBINED_SOURCE_DIR}/src/logos.cpp" "${COMBINED_SOURCE_DIR}/src/settings.cpp"
-        "${COMBINED_SOURCE_DIR}/src/online.cpp")
+        "${COMBINED_SOURCE_DIR}/src/online.cpp" "${COMBINED_SOURCE_DIR}/src/start_watch.cpp")
     # MP3's main.cpp calls src/launcher.cpp's options in place of its own (runtime-patches/launcher.patch).
     set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/main/main.cpp" APPEND PROPERTY COMPILE_DEFINITIONS COMBINED_LAUNCHER=1
         "COMBINED_VERSION=\"${COMBINED_VERSION}\"")
