@@ -1,1 +1,2 @@
 - **Daisy's and Waluigi's hammer hits the coin bricks**: in Mario Party 1's Coin Block Bash and Piranha's Pursuit their hammer hit behind them instead of where it was drawn.
+- **A player the hammer hit in Coin Block Bash stays where they are**: while they blinked after the hit, they were drawn by the near fence for a frame at a time on a display faster than 30 Hz, whole or stretched between the two places.
