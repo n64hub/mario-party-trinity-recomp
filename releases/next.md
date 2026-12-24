@@ -3,3 +3,4 @@
 - **No stray yellow circle at Pirate Land's Item Shop**: with the Star at one of its seven places, the circle Toad stands on was drawn at the shop too while you talked there.
 - **Names in dark blue read clearly**: in the lines on Mario Party 1's and 2's boards, the insides of the letters in names such as "Toad" and "Baby Bowser" were filled in.
 - **A finished party is over**: after a saved party on a Mario Party 1 or 2 board ended, the mode select's cannon still led back into its last turns. The board and the winner's character are counted as played again too.
+- **Board event sounds stop with their event**: on DK's Jungle Adventure the boulder's rumble could play on into the next player's turn, and on Bowser Land the parade's cheering crowd always did. The rumble now stops when the boulder has gone, and the crowd fades out as the parade closes, as in Mario Party 2. The boulder's roll is also no longer cut short by a player's cry.
