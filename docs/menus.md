@@ -58,6 +58,11 @@ has come up in a party.
   (MP3's own unlocks stay in its save; GwCommon is packed, with no room for 100 more bits). The native
   `combined_room_unlocked(game, id)` (0x8F000F80) answers 1 open, 0 not yet, -1 when that guest game is not there
   (then its pages are left out). `COMBINED_ROOM_ALL=1` opens them all, for a test.
+  In an online match the room goes by the host's list and save, and no player's save is written. What comes up in the
+  match's party still goes in each player's own `played_minigames.txt`: a guest's as offline, and MP3's own as "MP3
+  0x12" lines (its unlock bit), noted as MP3 leaves for its explanation (`mp3_minigame_played`). `mp3_unlocks` sets
+  those bits in `GwCommon.mgUnlock` at every overlay change, so MP3 has them as its own and saves them itself. One
+  picked in the room (from mgenter) opens nothing.
   A book not open yet is grey and its window says so ("??? Not played yet..."): MP3's own text for a locked book,
   message 0x4401, is another minigame's blurb, as MP3's glove never stops on one. Text written for MP3 uses its own
   codes for punctuation (? 0xC3, . 0x85, ! 0xC2, comma 0x82, ' 0x5C): an ASCII ? or . crashes its text.

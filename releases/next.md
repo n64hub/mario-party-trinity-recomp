@@ -7,3 +7,4 @@
   - Tile Driver's boards stay whole in the victory pose, where they were cut off at the sides of a 4:3 picture.
   - Thwomp Pull's middle pole slides all the way off, where it stayed as a purple line in the victory pose.
   - Hide and Sneak's pressed blocks stay out of sight, where one showed at the far right.
+- **Minigames you find online open in your own Mini-Game Room**: a minigame that comes up in an online party now opens at home too, for every player in the match. Before, what an online match opened was forgotten when it ended.

@@ -202,6 +202,8 @@ namespace {
         constexpr gpr PLAY_MODE = addr(0x800CD058);      // GwSystem's, bit 1: Duel mode (its own duels, 0x73)
         constexpr gpr CURRENT_PLAYER = addr(0x800CD067); // s8, GwSystem's: whose turn it is
         constexpr gpr MINIGAME_INDEX = addr(0x800CD068); // GwSystem's, the minigame's overlay (1 to 0x46)
+        constexpr gpr MG_UNLOCK = addr(0x800CC0DE);      // GwCommon's, in its save: a bit a minigame (GWMgUnlockSet)
+        constexpr int MINIGAMES = 0x46;                  // the bits this program sets of it, one for each overlay from 1
         constexpr gpr DUEL_OPPONENT = addr(0x800CD0B0);  // s16, GwSystem's unk_58: the Duel's other player
         constexpr gpr DUEL_STAKE = addr(0x800CD0B2);     // s16, the coins each puts in
         constexpr gpr BATTLE_POT = addr(0x800CC698);     // s16, the Battle's coins
@@ -7640,7 +7642,8 @@ extern "C" void combined_baby_bowser_test(uint8_t* rdram, recomp_context* ctx) {
 // default (book() has them, for the room's books).
 //
 // In an online match these and the Mini-Game Room's played list are the host's (combined_use_own_files, below), for the
-// rest of the run: none is written over the player's own file from then on, as the match plays on a save of its own.
+// rest of the run: none is written over the player's own file from then on, as the match plays on a save of its own. Only
+// the minigames that come up in the match are added to the player's own list (minigame_found).
 static bool own_files_online = false;
 
 namespace records {
@@ -8555,21 +8558,38 @@ namespace {
     int room_id = 0;
     bool room_skip_rules = false;
 
-    // The guests' minigames that have come up in a party, open in the room: "MP2 0x25" a line, in a file beside the
-    // launcher's ROMs, MP3's own unlocks being in its save.
+    // A line of the played list: "MP2 0x25", the game and its minigame's ID (MP3's its unlock bit); false for no such
+    // minigame. MP3's bits are written into its memory and a list can be another player's, so none is past its table.
+    using MinigameKey = std::pair<int, int>;
+    bool played_line(const std::string& game, const std::string& id, MinigameKey& key) {
+        const int g = game == "MP1" ? 1 : game == "MP2" ? 2 : game == "MP3" ? 3 : 0;
+        if (g == 0 || id.empty()) {
+            return false;
+        }
+        const long n = std::strtol(id.c_str(), nullptr, 0);
+        if (n < 0 || n > 0xFF || (g == 3 && n >= mp3::MINIGAMES)) {
+            return false;
+        }
+        key = { g, (int)n };
+        return true;
+    }
+
+    // This player's list of the minigames that have come up in a party, open in the room, in a file beside the
+    // launcher's ROMs: the guests', and MP3's that came up online (its others are in its save, which no match writes).
     std::filesystem::path played_path() {
         return recomp::get_config_path() / "played_minigames.txt";
     }
 
-    std::set<std::pair<int, int>>& played_minigames() {
-        static std::set<std::pair<int, int>> played = [] {
-            std::set<std::pair<int, int>> read;
+    std::set<MinigameKey>& own_played() {
+        static std::set<MinigameKey> played = [] {
+            std::set<MinigameKey> read;
             std::ifstream in(played_path());
             std::string game;
             std::string id;
+            MinigameKey key;
             while (in >> game >> id) {
-                if ((game == "MP1" || game == "MP2") && !id.empty()) {
-                    read.emplace(game == "MP1" ? 1 : 2, (int)std::strtol(id.c_str(), nullptr, 0));
+                if (played_line(game, id, key)) {
+                    read.insert(key);
                 }
             }
             return read;
@@ -8577,8 +8597,15 @@ namespace {
         return played;
     }
 
-    void minigame_played(int game, int id) {
-        if (!played_minigames().emplace(game, id).second || own_files_online) {
+    // The list the room goes by: this player's, or in an online match the host's, the same on every PC.
+    std::set<MinigameKey>& played_minigames() {
+        static std::set<MinigameKey> played = own_played();
+        return played;
+    }
+
+    // A minigame that came up in a party, online too: in this player's own list from now on.
+    void minigame_found(int game, int id) {
+        if (!own_played().emplace(game, id).second) {
             return;
         }
         std::error_code ec;
@@ -8586,9 +8613,34 @@ namespace {
         std::ofstream out(played_path(), std::ios::app);
         char line[16];
         std::snprintf(line, sizeof(line), "MP%d 0x%02X\n", game, id);
-        out << line;
+        out << line << std::flush;
         fprintf(stderr, "[combined] MP%d's minigame 0x%02X open in the Mini-Game Room from now on%s\n", game, id,
             out ? "" : ", but its file could not be written");
+    }
+
+    // A guest's minigame in a party.
+    void minigame_played(int game, int id) {
+        played_minigames().emplace(game, id);
+        minigame_found(game, id);
+    }
+
+    // MP3 leaving for one of its own minigames' explanation, whose code sets its unlock bit. The save keeps that, but
+    // an online match's save is a copy, so there it goes in this player's list. Not from the room (mgenter), where a
+    // minigame is only picked, open on the host's save.
+    void mp3_minigame_played(uint8_t* rdram, int32_t from, int32_t to) {
+        const int index = (int8_t)MEM_B(0, mp3::MINIGAME_INDEX);
+        if (own_files_online && to == mp3::INSTRUCTIONS && from != MP3_MGENTER && index >= 1 && index <= mp3::MINIGAMES) {
+            minigame_found(3, index - 1);
+        }
+    }
+
+    // MP3's minigames in the list (they came up online), open in MP3 as its own unlocks: its save has them from its next
+    // write on. Every overlay change, as MP3 reads its save, or clears it, between two.
+    void mp3_unlocks(uint8_t* rdram) {
+        for (auto it = played_minigames().lower_bound({ 3, 0 }); it != played_minigames().end(); ++it) {
+            const gpr at = mp3::MG_UNLOCK + it->second / 8;
+            MEM_B(0, at) = (int8_t)((uint8_t)MEM_B(0, at) | 1 << it->second % 8);
+        }
     }
 
     // MP3 back from a guest's minigame, its screen held closed by the wipe its board (or the room) left with, and what
@@ -8689,7 +8741,8 @@ extern "C" void combined_room_unlocked(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // The program's own files a game reads, for an online match's save (src/online.cpp: the engine sends them after the
-// host's save): the guests' minigame records ("R MP2 1 4950" a line) and the room's played list ("P MP2 0x25").
+// host's save): the guests' minigame records ("R MP2 1 4950" a line) and the room's played list ("P MP2 0x25", MP3's
+// found online too, which its save may not have yet).
 std::vector<uint8_t> combined_own_files() {
     std::string text;
     char line[48];
@@ -8719,10 +8772,8 @@ void combined_use_own_files(const std::vector<uint8_t>& bytes) {
         std::string kind, game, id;
         words >> kind >> game >> id;
         const int g = game == "MP1" ? 1 : game == "MP2" ? 2 : 0;
-        if (g == 0 || id.empty()) {
-            continue;
-        }
-        if (kind == "R") {
+        MinigameKey key;
+        if (kind == "R" && g != 0 && !id.empty()) {
             const int index = std::atoi(id.c_str());
             long value = -1;
             words >> value;
@@ -8731,8 +8782,8 @@ void combined_use_own_files(const std::vector<uint8_t>& bytes) {
                 records_taken++;
             }
         }
-        else if (kind == "P") {
-            played_minigames().emplace(g, (int)std::strtol(id.c_str(), nullptr, 0));
+        else if (kind == "P" && played_line(game, id, key)) {
+            played_minigames().insert(key);
             played_taken++;
         }
     }
@@ -8778,6 +8829,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
         fprintf(stderr, "[combined] %.3f s: MP3 0x%02X -> 0x%02X (event %d, stat 0x%X), history at %d\n", seconds(),
             (int)from, (int)*overlay, (int)*event, (int)*stat, (int16_t)MEM_H(0, mp3::OMOVLHISIDX));
     }
+    mp3_unlocks(rdram);
     if (room_game != 0) {
         if ((int32_t)*overlay == MP3_MGMODE) {
             room_game = 0;
@@ -8797,6 +8849,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
         landed = (int)((uint32_t)*event & 0xFF);
         *event = 0;
     } else if ((int32_t)*overlay != mp3::INSTRUCTIONS || from != mp3::BOARDCALL) {
+        mp3_minigame_played(rdram, from, (int32_t)*overlay);
         return;
     }
     const int index = (int8_t)MEM_B(0, mp3::MINIGAME_INDEX);
@@ -8847,6 +8900,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     if (kind == Kind::None || id == 0 || state != Guest::Parked) {
         fprintf(stderr, "[combined] %.3f s: MP3's minigame 0x%02X, of type %d%s: MP3's own, %s\n", seconds(), index, type,
             id != 0 ? ", a guest's landed on but its teams or the guest not there" : "", memory().c_str());
+        mp3_minigame_played(rdram, from, (int32_t)*overlay);
         return;
     }
 #if COMBINED_WITH_MP1
