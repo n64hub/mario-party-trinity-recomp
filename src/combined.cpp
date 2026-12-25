@@ -2273,23 +2273,6 @@ namespace {
         // the player's own, found by its name. Waluigi's bluer than Wario's purple (284), Daisy's yellower than DK's brown.
         constexpr Hue WALUIGI_SLOT_CAR_HUES[] = { { 0, 90, 200, 262, 1.0f, 1.1f }, { 1, 150, 200, 262, 1.0f, 1.1f } };
         constexpr Hue DAISY_SLOT_CAR_HUES[] = { { 0, 325, 360, 40, 1.8f, 1.1f }, { 1, 325, 360, 40, 1.8f, 1.1f } };
-        // Driver's Ed's cars (dir 0x43, 0x17-0x1C), each one mesh of the car (one texture, its flag's too) and the
-        // character in it: Luigi's his high model's head (3 0xD1's vertices, ATR1's 1 and 2), so Waluigi's is MP3's high
-        // one's, fitted as Bumper Balloon Cars' is; Peach's her face (texture 1), her dress and crown (2) and model
-        // colours, so Daisy's are made as Magnet Carta's head. Wario's car is an indigo (255) and wears his yellow cap:
-        // Waluigi's is a redder purple than it.
-        constexpr int LUIGI_IN_LESSON[] = { 1, 2 };
-        constexpr Driver WALUIGI_IN_LESSON{ LUIGI_IN_LESSON, "c001_000-atama_2_group", 1.2f, 4.1f, 0, 50.11f, -37.61f };
-        constexpr Hue WALUIGI_LESSON_HUES[] = { { 0, 90, 150, 286, 0.9f, 1.3f } };
-        constexpr Swap DAISY_LESSON_SWAPS[] = { { 1, 0 } };
-        constexpr Hue DAISY_LESSON_HUES[] = {
-            { 0, 320, 356, 42, 1.5f, 1.15f },
-            { 2, 290, 332, 33, 1.15f, 1.3f },
-            { 2, 333, 360, 174, 1.0f, 1.0f },
-            { 2, 200, 235, 174, 1.0f, 1.0f },
-            { -1, 50, 70, 36, 0.95f, 0.8f },
-            { -1, 200, 240, 174, 0.9f, 1.0f },
-        };
         // Rakin' 'em In's (dir 0x1A, 6-0xB): a player's machine, a 32x128 picture in their colour, its lamps gold.
         constexpr Hue WALUIGI_RAKE_HUES[] = { { 0, 70, 140, 262, 0.9f, 1.4f } };
         constexpr Hue DAISY_RAKE_HUES[] = { { 0, 320, 350, 40, 1.8f, 1.0f } };
@@ -2460,9 +2443,6 @@ namespace {
             // own file, of Peach's textures' names, and Waluigi in Peach's slot had Peach's face (#332).
             { "Mecha-Marathon (winding up)", 0x35, { 0x22, 0x23, 0x24, 0x25, 0x26, 0x27 },
                 { { From::Made, 1, 0, 0, {}, {}, 'W' }, { From::Made, 2, 0, 0, {}, {}, 'D' } } },
-            { "Driver's Ed (cars)", 0x43, { 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C },
-                { { From::Made, 1, 0x08, 0xA0, {}, WALUIGI_LESSON_HUES, 'W', {}, nullptr, &WALUIGI_IN_LESSON },
-                  { From::Made, 2, 0x09, 0x00, DAISY_LESSON_SWAPS, DAISY_LESSON_HUES, 'D' } } },
             { "Slot Car Derby (cars)", 0x40, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05 },
                 { { From::Made, 1, 0, 0, {}, WALUIGI_SLOT_CAR_HUES, 'W' },
                   { From::Made, 2, 0, 0, {}, DAISY_SLOT_CAR_HUES, 'D' } } },

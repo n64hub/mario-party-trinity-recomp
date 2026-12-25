@@ -107,7 +107,6 @@ Blocks.
 ## Not there yet
 
 - The guests' minigames in MP3's other minigame modes, beyond the Mini-Game Room.
-- In a few of the guests' minigames, Daisy and Waluigi still use a prop of the character they stand in for.
 
 What players have found is in the [issues](https://github.com/n64hub/mario-party-trinity-recomp/issues). When something
 looks wrong, open one with the release's version, the board or minigame and a picture or clip.
