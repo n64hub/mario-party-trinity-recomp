@@ -18,7 +18,7 @@ group.
 6. The games exchange values only when one hands over to the other (`src/combined.cpp`). Going in: players, teams and coins. Coming back: places, coins, items and Stars.
 7. All three ROMs are required. The launcher shows a row for each, takes them in any order, refuses a wrong file with a message, and keeps them in the program's own folder. Nothing from a ROM goes in git or a download.
 8. Out of scope: playing MP1 or MP2 on its own, rewriting guest minigames in MP3's engine, and custom PartyPlanner64/Legacy boards (not yet).
-9. Windows test builds go out as prereleases on the repository (no ROM in them), deleted once the work they test is on main.
+9. Windows test builds go out as prereleases on the repository (no ROM in them), deleted once the work they test is on main. A version is an ordinary release.
 56. The settings are MP3's, on its own tabs. A guest's setting MP3 has none of is added to them as the program's own and drives the guest's code through the guest's own switch: MP2's See-Through Models, on the Graphics tab, Smooth by default as in MP2. A setting the games share (2D Backgrounds, say) stays one, MP3's.
 
 ## Minigames

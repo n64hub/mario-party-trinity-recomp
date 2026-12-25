@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the combined program's release, for Windows and for Linux, and publishes both as one GitHub prerelease. A
+# Builds the combined program's release, for Windows and for Linux, and publishes both as one GitHub release. A
 # release is built where the three games' ROMs are (README, Building) and holds nothing from them: the player's
 # launcher asks for theirs.
 #
@@ -7,7 +7,8 @@
 #     tools/release.sh linux     # in MP3's Linux build image: tools/build.sh, out/<name>-linux-x64.tar.gz
 #     tools/release.sh boot windows [program args...]   # Git Bash on Windows: the zip booted from a new folder by
 #                                                       # $BOOT_RELEASE, out/boot-windows
-#     tools/release.sh publish   # both archives, built from this commit: the prerelease v<version> (gh signed in)
+#     tools/release.sh publish [--prerelease]   # both archives, built from this commit: the release v<version> (gh
+#                                               # signed in), marked a prerelease with --prerelease
 #
 # The version is COMBINED_VERSION in cmake/inject.cmake, the name <program id>-v<version>. One release carries every
 # change merged since the last: each change adds what the player gets to releases/next.md, and a release is a commit
@@ -95,6 +96,12 @@ boot)
         bash "$boot" "$archive-windows-x64.zip" "$mp3" marioparty3.n64.us.1.0 out/boot-windows "${@:3}"
     ;;
 publish)
+    kind=(--latest)
+    case "${2:-}" in
+    '') ;;
+    --prerelease) kind=(--prerelease) ;;
+    *) echo "publish takes --prerelease or nothing" >&2; exit 1 ;;
+    esac
     clean
     files=("$archive-windows-x64.zip" "$archive-linux-x64.tar.gz")
     for f in "${files[@]}"; do
@@ -107,11 +114,11 @@ publish)
     git fetch -q origin main
     git merge-base --is-ancestor "$commit" origin/main || { echo "$commit is not on origin/main" >&2; exit 1; }
     ! gh release view "$tag" > /dev/null 2>&1 || { echo "release $tag exists: bump COMBINED_VERSION first" >&2; exit 1; }
-    gh release create "$tag" --prerelease --target "$commit" --title "$program $tag" \
+    gh release create "$tag" "${kind[@]}" --target "$commit" --title "$program $tag" \
         --notes-file "releases/$tag.md" "${files[@]}"
     ;;
 *)
-    sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'
     exit 1
     ;;
 esac

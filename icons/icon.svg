@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb52e"/><stop offset="1" stop-color="#d9480f"/></linearGradient>
+<linearGradient id="face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dfe4f2"/></linearGradient>
+<clipPath id="tile"><rect x="8" y="8" width="240" height="240" rx="44"/></clipPath>
+<g id="die"><rect x="-39" y="-31" width="84" height="84" rx="18" fill="#000" opacity="0.25"/><rect x="-42" y="-34" width="84" height="84" rx="18" fill="#aab3cc"/><rect x="-42" y="-42" width="84" height="84" rx="18" fill="url(#face)" stroke="#ffffff" stroke-width="3"/></g>
+</defs>
+<g clip-path="url(#tile)">
+<rect width="256" height="256" fill="url(#bg)"/>
+<g transform="translate(128 76) rotate(-6)"><use href="#die"/><circle r="12" fill="#e02b2b"/></g>
+<g transform="translate(75 172) rotate(-12)"><use href="#die"/><circle cx="-18" cy="-18" r="11" fill="#17963f"/><circle cx="18" cy="18" r="11" fill="#17963f"/></g>
+<g transform="translate(181 172) rotate(10)"><use href="#die"/><circle cx="-22" cy="-22" r="10" fill="#1f6fe0"/><circle r="10" fill="#1f6fe0"/><circle cx="22" cy="22" r="10" fill="#1f6fe0"/></g>
+</g>
+<rect x="8" y="8" width="240" height="240" rx="44" fill="none" stroke="#0b1640" stroke-width="4"/>
+</svg>
