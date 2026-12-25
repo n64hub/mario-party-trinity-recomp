@@ -3,9 +3,8 @@
 The combined program plays MP2's and MP1's boards as MP3 boards: MP3's party, items, characters and rules, on the
 other game's map, spaces, paths, look and music, with the board's own events rebuilt as MP3 code. An MP1 board plays
 as it did in MP1, with its own events and spaces, items being the one thing added: no shop or bank is, and MP3's Boo,
-Bowser and Chance Time stay off it: its own play, in MP1. Western Land and Pirate Land (MP2), and DK's Jungle Adventure,
-Peach's Birthday Cake, Yoshi's Tropical Island and Wario's Battle Canyon (MP1) are done;
-this is how they are put together, for the boards after them.
+Bowser and Chance Time stay off it: its own play, in MP1. All six of MP2's boards and all eight of MP1's are done; this
+is how they are put together.
 
 Nothing of a ROM is in the repo. Everything of the guest board (its map, its models, its background, its music, its
 text) is read from the guest game's ROM at run time.
