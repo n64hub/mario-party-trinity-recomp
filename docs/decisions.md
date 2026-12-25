@@ -66,6 +66,7 @@ group.
 60. In the scenes MP1 plays for its own boards (34), the status boxes are MP3's, held items and all, as on the board around them, where MP1's own dark boxes stood in for them (#330). MP3's items hold there too: a Boo Repellant drives MP1's Boo off as it does MP3's, used without being asked, the 50 coins for a Star staying paid.
 61. In the scenes MP2 plays for its own boards (34: Chance Time, the Bowser space, Last 5 Turns) the status boxes are MP3's too, held items and all, as in MP1's (60).
 62. Outlined words in MP3's text windows keep MP3's letters, holes filled, on every board; v0.1.74 and v0.1.75 kept the holes open on guest boards, which read as hollow (#353). In a dialogue window an outlined word in the text's own blue (Toad, Baby Bowser) is a brighter blue, (57, 123, 255), as the plain (0, 0, 255) is as dark as the grey outline. The rest of the text keeps its blue.
+63. No "unlock all", online either: the Mini-Game Room's minigames open by coming up in a party, as in MP3. One that comes up in an online party opens for every player in it, in their own room at home (41, 46); the match's save is still a copy that nobody keeps. (`docs/menus.md`, Unlocks).
 
 ## Menus
 
