@@ -2280,10 +2280,10 @@ namespace {
         // and DK's orange (28), so Daisy's is between them.
         constexpr Hue WALUIGI_AFLOAT_HUES[] = { { 0, 90, 200, 262, 0.95f, 1.05f } };
         constexpr Hue DAISY_AFLOAT_HUES[] = { { 0, 270, 345, 43, 1.0f, 1.05f } };
-        // Torpedo Targets' heads from behind (dir 0x4A, 0x1E-0x23 and 0x2A-0x2F, a set each side): a few faces in model
-        // colours, Luigi's green cap over brown hair, Peach's yellow hair.
-        constexpr Hue WALUIGI_SUB_BACK_HUES[] = { { -1, 90, 150, 268, 1.0f, 1.2f } };
-        constexpr Hue DAISY_SUB_BACK_HUES[] = { { -1, 50, 70, 36, 0.95f, 0.8f } };
+        // Torpedo Targets' heads in the other team's sub (dir 0x4A, 0x1E-0x23 and 0x2A-0x2F, a set each
+        // side): a few faces in model colours, Luigi's green cap over brown hair, Peach's yellow hair.
+        constexpr Hue WALUIGI_FAR_HEAD_HUES[] = { { -1, 90, 150, 268, 1.0f, 1.2f } };
+        constexpr Hue DAISY_FAR_HEAD_HUES[] = { { -1, 50, 70, 36, 0.95f, 0.8f } };
         // Deep Sea Salvage's subs (dir 0x4C, 3-8): the hull (texture 1: Luigi's blue, Peach's pink; its windows' pale blue
         // stays) and the nose (2: Luigi's green, Peach's magenta). Daisy's nose is her jewels' turquoise, as DK's hull is
         // orange and Wario's nose yellow.
@@ -2451,10 +2451,10 @@ namespace {
             { "Shy Guy Says (balloons)", 0x41, { 0x21, 0x22, 0x23, 0x24, 0x25, 0x26 },
                 { { From::Made, 1, 0, 0, {}, WALUIGI_AFLOAT_HUES, 'W' },
                   { From::Made, 2, 0, 0, {}, DAISY_AFLOAT_HUES, 'D' } } },
-            { "Torpedo Targets (heads from behind)", 0x4A, { 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23 },
-                { { From::Made, 1, 0, 0, {}, WALUIGI_SUB_BACK_HUES }, { From::Made, 2, 0, 0, {}, DAISY_SUB_BACK_HUES } } },
-            { "Torpedo Targets (heads from behind, other side)", 0x4A, { 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F },
-                { { From::Made, 1, 0, 0, {}, WALUIGI_SUB_BACK_HUES }, { From::Made, 2, 0, 0, {}, DAISY_SUB_BACK_HUES } } },
+            { "Torpedo Targets (far heads)", 0x4A, { 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23 },
+                { { From::Made, 1, 0, 0, {}, WALUIGI_FAR_HEAD_HUES }, { From::Made, 2, 0, 0, {}, DAISY_FAR_HEAD_HUES } } },
+            { "Torpedo Targets (far heads, other side)", 0x4A, { 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F },
+                { { From::Made, 1, 0, 0, {}, WALUIGI_FAR_HEAD_HUES }, { From::Made, 2, 0, 0, {}, DAISY_FAR_HEAD_HUES } } },
             { "Deep Sea Salvage (subs)", 0x4C, { 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 },
                 { { From::Made, 1, 0, 0, {}, WALUIGI_SALVAGE_HUES, 'W' },
                   { From::Made, 2, 0, 0, {}, DAISY_SALVAGE_HUES, 'D' } } },
