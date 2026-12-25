@@ -326,6 +326,9 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   (72) boards. MP1 leaves that Bowser out under its flag 0xD, which nothing in a party sets. The other boards' Bowser
   is drawn with their own events (Yoshi's, Wario's, Magma Mountain's, Eternal Star's); Rainbow Castle's is the
   castle top's.
+- **Bowser's walk** (`bomb_go_off`) goes on from a path's end only by that space's event, so each board's own fork
+  must give the fifth player (`GwSystem.current_player_index` 4) a way: an event that stands aside for him there ends
+  his walk with steps left. Any other junction he takes at random.
 - **Baby Bowser.** The Bowser Bomb's Bowser (`mp3-patches/bowser_bomb.c`) walks from Baby Bowser's space, which
   `combined_baby_bowser_space()` gives for every MP2 board alike. The Bomb is on MP2's boards only: no other board
   hands it out (below), and off MP2's boards it does nothing. MP2 keeps Baby Bowser at one of Toad's places and moves him to Toad's last place each time a Star is
@@ -879,7 +882,8 @@ as on Western Land.
   the coins, the player goes the long way round, and the Thwomp sinks when they pass space 16 or 23
   (`PlThwompGone`). A computer player decides as MP2's (`pl_thwomp_cpu`): by where the star is, its steps left and,
   far from the Thwomp, the coins it has to spare past the toll; and it pays what MP2's does (`pl_thwomp_cpu_pay`), 1 to
-  4 more than the toll, the more the richer.
+  4 more than the toll, the more the richer. The Bowser Bomb's Bowser goes the long way round, and no Thwomp rises
+  for him.
 - **Sushi's ride** (`PlRide`): landing on one of spaces 3, 20 and 29 (MP2's own event there, not a ? space's), Sushi the
   shark surfaces off the shore, takes 5 coins (all the player has under 5, a free ride with none) and carries the
   player across the sea to the next of the three. His splash is MP2's sound; MP2's model there (0x7D) is a plane at
@@ -1023,7 +1027,7 @@ plays them (Sound effects, above), and Big Boo's voice is the Boo's.
 - **The Whomps** (`HlWhomp`): three, at the forks at spaces 4, 16 and 9, each blocking one of its two ways (a bit
   each in byte 13). By day, a player who picks the blocked way can pay 5 coins for the Whomp to step to the other;
   one who declines, or can't pay, goes the open way. At night magic holds them where they stand, and the blocked way
-  stays shut. Passing a Whomp's place by day (`HlWhompPass`) moves it there, behind the player, as in MP2. A Whomp
+  stays shut. The Bowser Bomb's Bowser takes the open way. Passing a Whomp's place by day (`HlWhompPass`) moves it there, behind the player, as in MP2. A Whomp
   steps as MP2's (`hl_mover`, its 8010F548 and 8010FB24): it turns to its new place over 10 frames, walks there over
   30 and turns to face its fork over 10, waddling all the while in its walk motion (MP2's 8/192, `guest_motion_start`).
   It faces its fork as it stands (MP2's 80106A5C), so the one at space 5 is
@@ -1211,7 +1215,8 @@ board. A player in the Bowser Suit (MP3's, `itemTurn`) is Bowser to its events, 
   last turn. After the first office, the player's own way at its fork (a computer's MP2's, `bl_fork_cpu`: by where the
   star is, whether the parade comes next round its way, its steps left and its coins). A computer answers as MP2's
   (`bl_office_cpu`): at the first office by the way its sign points, at the others mostly keeping the sign's way
-  toward it, and its new way at the first is either at random.
+  toward it, and its new way at the first is either at random. The Bowser Bomb's Bowser passes the offices by; his way
+  at the first's fork is MP2's, by where the first player stands (`bl_fork_bowser`).
 - **The Bowser Bank** (`BlBank`, spaces 44, 68 and 49, sharing one debt): passing, a loan of 5 coins, added to the
   debt (Bowser is given 20); landing, the whole debt paid, or all the player has, or with no coins a Star, and the
   debt cleared. Its counters' piles of coins (MP2's model, five at each) shrink as the debt grows.

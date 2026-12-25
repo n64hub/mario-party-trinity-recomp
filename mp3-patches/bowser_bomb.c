@@ -51,6 +51,8 @@ __asm__(".globl combined_baby_bowser_test\n combined_baby_bowser_test = 0x8F000F
 
 // mp3-patches/boards.c's: MP2's Bowser's Appearing Act (his Bowser space's roulette) pending for this turn's end, taken.
 s32 guest_appearing_act_take(void);
+// boards.c's: the way a board's own fork picks for a computer (0 or 1), -1 at any other junction.
+s32 combined_fork_pick(void);
 
 // mp3-patches/boards.c's: a guest board's own at a turn's start, before MP3's (Mystery Land's Slow Curse).
 void guest_turn_start(void);
@@ -355,6 +357,9 @@ static void bomb_go_off(void) {
     }
     MBPlayerMotionSet(-1, -1, 2);
     func_800DCA64_shared_board(4);
+    // The number of steps left too: it follows its player's object each frame, unchecked, so a walk that ended with
+    // steps left (a path's end that led nowhere) crashed at the first frame after Bowser's object went.
+    func_800DBEC0_shared_board(4);
 
     HuPrcSleep(10);
     MBDlgWinExec(CHAR_BOWSER, (s32)(u32)bomb_bowser_gone);
@@ -896,7 +901,7 @@ RECOMP_PATCH void MBStatusItemSprCreate_00109BB8(s32 playerNo, s32 arg1) {
     }
 }
 
-// EDDB0.c's computer decisions, Bowser's at random.
+// EDDB0.c's computer decisions, Bowser's his fork's or at random.
 RECOMP_PATCH s16 MBComTreeExec(DecisionTreeNonLeafNode *arg0) {
     char pad[38];
     DecisionTreeNonLeafNode *node = arg0;
@@ -911,9 +916,9 @@ RECOMP_PATCH s16 MBComTreeExec(DecisionTreeNonLeafNode *arg0) {
     s32 pct;
     s32 i;
 
-    // Bowser's walk: a junction at random, as MP2's.
+    // Bowser's walk: the way a board's own fork picks for him, else a junction at random, as MP2's.
     if (GwSystem.current_player_index == 4) {
-        return rand8() & 1;
+        return combined_fork_pick() >= 0 ? combined_fork_pick() : rand8() & 1;
     }
 
     for (;; node++) {
