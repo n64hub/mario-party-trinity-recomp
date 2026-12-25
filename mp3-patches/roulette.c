@@ -117,88 +117,95 @@ void MBMgCallListExec_000F295C(omObjData* arg0);
 typedef struct Mp2Minigame {
     s8 id;
     const char* name;
+    u8 easy; // in the easy set too (MP3's flag 0x20)
 } Mp2Minigame;
 
+// The easy set: MP3's party setup and pause menu have a Mini-Game option, all of them or the easy ones (flag 0x20),
+// and MP3 keeps a second, shorter list of each kind for it: 9 of its 20 4-player ones, 7 of 10 1 vs 3, 5 of 10 2 vs 2,
+// 4 of 8 battle, 7 of 10 duel and every item one. MP2 and MP1 have no such option, so theirs are picked here (easy),
+// about the same share of each kind, by what MP3's have in common: moving and at most one button, with a goal seen at
+// once; left out are fast tapping, turning the stick, aiming, rhythm, long button orders and courses of jumps. MP1's
+// 1-player ones are the Item kind's, and its mazes, towers, Limbo Dance and Pedal Power are left out.
 static const Mp2Minigame mp2_4p[] = {
-    { 0x25, "\x0BLava Tile Isle" },
-    { 0x26, "\x0BHot Rope Jump" },
-    { 0x27, "\x0BShell Shocked" },
-    { 0x28, "\x0BToad in the Box" },
-    { 0x29, "\x0BMecha\x3DMarathon" },
-    { 0x2A, "\x0BRoll Call" },
-    { 0x2B, "\x0B" "Abandon Ship" },
-    { 0x2C, "\x0BPlatform Peril" },
-    { 0x2D, "\x0BTotem Pole Pound" },
-    { 0x2E, "\x0B" "Bumper Balls" },
-    { 0x30, "\x0B" "Bombs Away" },
-    { 0x31, "\x0BTipsy Tourney" },
-    { 0x32, "\x0BHoneycomb Havoc" },
-    { 0x33, "\x0BHexagon Heat" },
-    { 0x34, "\x0BSkateboard Scamper" },
-    { 0x35, "\x0BSlot Car Derby" },
-    { 0x36, "\x0BShy Guy Says" },
-    { 0x37, "\x0BSneak \x5Cn\x5C Snore" },
-    { 0x45, "\x0B" "Dizzy Dancing" },
-    { 0x46, "\x0BTile Driver" },
-    { 0x48, "\x0B" "Deep Sea Salvage" },
+    { 0x25, "\x0BLava Tile Isle", TRUE },
+    { 0x26, "\x0BHot Rope Jump", TRUE },
+    { 0x27, "\x0BShell Shocked", FALSE },
+    { 0x28, "\x0BToad in the Box", TRUE },
+    { 0x29, "\x0BMecha\x3DMarathon", FALSE },
+    { 0x2A, "\x0BRoll Call", TRUE },
+    { 0x2B, "\x0B" "Abandon Ship", FALSE },
+    { 0x2C, "\x0BPlatform Peril", FALSE },
+    { 0x2D, "\x0BTotem Pole Pound", FALSE },
+    { 0x2E, "\x0B" "Bumper Balls", TRUE },
+    { 0x30, "\x0B" "Bombs Away", TRUE },
+    { 0x31, "\x0BTipsy Tourney", FALSE },
+    { 0x32, "\x0BHoneycomb Havoc", TRUE },
+    { 0x33, "\x0BHexagon Heat", TRUE },
+    { 0x34, "\x0BSkateboard Scamper", FALSE },
+    { 0x35, "\x0BSlot Car Derby", FALSE },
+    { 0x36, "\x0BShy Guy Says", TRUE },
+    { 0x37, "\x0BSneak \x5Cn\x5C Snore", FALSE },
+    { 0x45, "\x0B" "Dizzy Dancing", FALSE },
+    { 0x46, "\x0BTile Driver", FALSE },
+    { 0x48, "\x0B" "Deep Sea Salvage", FALSE },
 };
 
 static const Mp2Minigame mp2_1v3[] = {
-    { 0x0F, "\x0B" "Bowl Over" },
-    { 0x10, "\x0BRainbow Run" },
-    { 0x11, "\x0B" "Crane Game" },
-    { 0x12, "\x0BMove to the Music" },
-    { 0x13, "\x0B" "Bob\x3Domb Barrage" },
-    { 0x14, "\x0BLook Away" },
-    { 0x15, "\x0BShock Drop or Roll" },
-    { 0x16, "\x0BLights Out" },
-    { 0x17, "\x0B" "Filet Relay" },
-    { 0x18, "\x0B" "Archer\x3Dival" },
-    { 0x47, "\x0BQuicksand Cache" },
+    { 0x0F, "\x0B" "Bowl Over", TRUE },
+    { 0x10, "\x0BRainbow Run", FALSE },
+    { 0x11, "\x0B" "Crane Game", TRUE },
+    { 0x12, "\x0BMove to the Music", FALSE },
+    { 0x13, "\x0B" "Bob\x3Domb Barrage", TRUE },
+    { 0x14, "\x0BLook Away", TRUE },
+    { 0x15, "\x0BShock Drop or Roll", TRUE },
+    { 0x16, "\x0BLights Out", TRUE },
+    { 0x17, "\x0B" "Filet Relay", FALSE },
+    { 0x18, "\x0B" "Archer\x3Dival", FALSE },
+    { 0x47, "\x0BQuicksand Cache", TRUE },
 };
 
 static const Mp2Minigame mp2_2v2[] = {
-    { 0x1A, "\x0BToad Bandstand" },
-    { 0x1B, "\x0B" "Bobsled Run" },
-    { 0x1C, "\x0BHandcar Havoc" },
-    { 0x1E, "\x0B" "Balloon Burst" },
-    { 0x1F, "\x0BSky Pilots" },
-    { 0x20, "\x0BSpeed Hockey" },
-    { 0x21, "\x0B" "Cake Factory" },
-    { 0x23, "\x0B" "Dungeon Dash" },
-    { 0x24, "\x0BMagnet Carta" },
-    { 0x42, "\x0BLooney Lumberjacks" },
-    { 0x43, "\x0BTorpedo Targets" },
-    { 0x44, "\x0B" "Destruction Duet" },
+    { 0x1A, "\x0BToad Bandstand", FALSE },
+    { 0x1B, "\x0B" "Bobsled Run", TRUE },
+    { 0x1C, "\x0BHandcar Havoc", FALSE },
+    { 0x1E, "\x0B" "Balloon Burst", FALSE },
+    { 0x1F, "\x0BSky Pilots", FALSE },
+    { 0x20, "\x0BSpeed Hockey", TRUE },
+    { 0x21, "\x0B" "Cake Factory", TRUE },
+    { 0x23, "\x0B" "Dungeon Dash", FALSE },
+    { 0x24, "\x0BMagnet Carta", TRUE },
+    { 0x42, "\x0BLooney Lumberjacks", TRUE },
+    { 0x43, "\x0BTorpedo Targets", FALSE },
+    { 0x44, "\x0B" "Destruction Duet", TRUE },
 };
 
 static const Mp2Minigame mp2_item[] = {
-    { 0x01, "\x0B" "Bowser Slots" },
-    { 0x02, "\x0BRoll Out the Barrels" },
-    { 0x03, "\x0B" "Coffin Congestion" },
-    { 0x04, "\x0BHammer Slammer" },
-    { 0x05, "\x0BGive Me a Brake\xC2" },
-    { 0x06, "\x0BMallet\x3DGo\x3DRound" },
+    { 0x01, "\x0B" "Bowser Slots", TRUE },
+    { 0x02, "\x0BRoll Out the Barrels", TRUE },
+    { 0x03, "\x0B" "Coffin Congestion", TRUE },
+    { 0x04, "\x0BHammer Slammer", TRUE },
+    { 0x05, "\x0BGive Me a Brake\xC2", TRUE },
+    { 0x06, "\x0BMallet\x3DGo\x3DRound", TRUE },
 };
 
 static const Mp2Minigame mp2_battle[] = {
-    { 0x07, "\x0BGrab Bag" },
-    { 0x08, "\x0B" "Bumper Balloon Cars" },
-    { 0x09, "\x0BRakin\x5C \x5C" "em In" },
-    { 0x0B, "\x0B" "Day at the Races" },
-    { 0x0C, "\x0B" "Face Lift" },
-    { 0x0D, "\x0B" "Crazy Cutters" },
-    { 0x0E, "\x0BHot Bob\x3Domb" },
-    { 0x41, "\x0B" "Bowser\x5Cs Big Blast" },
+    { 0x07, "\x0BGrab Bag", FALSE },
+    { 0x08, "\x0B" "Bumper Balloon Cars", FALSE },
+    { 0x09, "\x0BRakin\x5C \x5C" "em In", TRUE },
+    { 0x0B, "\x0B" "Day at the Races", TRUE },
+    { 0x0C, "\x0B" "Face Lift", FALSE },
+    { 0x0D, "\x0B" "Crazy Cutters", FALSE },
+    { 0x0E, "\x0BHot Bob\x3Domb", TRUE },
+    { 0x41, "\x0B" "Bowser\x5Cs Big Blast", TRUE },
 };
 
 static const Mp2Minigame mp2_duel[] = {
-    { 0x3B, "\x0BQuick Draw Corks" },
-    { 0x3C, "\x0BSaber Slashes" },
-    { 0x3D, "\x0BMushroom Brew" },
-    { 0x3E, "\x0BTime Bomb" },
-    { 0x3F, "\x0BPsychic Safari" },
-    { 0x40, "\x0BRock\x82 Paper\x82 Mario" },
+    { 0x3B, "\x0BQuick Draw Corks", TRUE },
+    { 0x3C, "\x0BSaber Slashes", FALSE },
+    { 0x3D, "\x0BMushroom Brew", TRUE },
+    { 0x3E, "\x0BTime Bomb", TRUE },
+    { 0x3F, "\x0BPsychic Safari", FALSE },
+    { 0x40, "\x0BRock\x82 Paper\x82 Mario", TRUE },
 };
 
 // Not static: mp3-patches/minigame_room.c fills the Mini-Game Room's shelves from these too.
@@ -234,66 +241,66 @@ const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
 // a pick of its own (guest_pick), counting against repeats alone. Each is of MP1's kind, which for some is not MP2's
 // (MP2's Battle Hot Bob-omb, Crazy Cutters, Face Lift and Grab Bag are MP1's 4-player ones).
 static const Mp2Minigame mp1_4p[] = {
-    { 0x03, "\x0B" "Buried Treasure" },
-    { 0x04, "\x0BTreasure Divers" },
-    { 0x07, "\x0BHot Bob\x3Domb" },
-    { 0x0B, "\x0BMusical Mushroom" },
-    { 0x0D, "\x0B" "Crazy Cutter" },
-    { 0x0E, "\x0B" "Face Lift" },
-    { 0x13, "\x0B" "Balloon Burst" },
-    { 0x14, "\x0B" "Coin Block Blitz" },
-    { 0x16, "\x0BSkateboard Scamper" },
-    { 0x17, "\x0B" "Box Mountain Mayhem" },
-    { 0x18, "\x0BPlatform Peril" },
-    { 0x1A, "\x0BMushroom Mix\x3DUp" },
-    { 0x1C, "\x0BGrab Bag" },
-    { 0x1E, "\x0B" "Bumper Balls" },
-    { 0x21, "\x0BTipsy Tourney" },
-    { 0x22, "\x0B" "Bombs Away" },
-    { 0x25, "\x0BSlot Car Derby" },
-    { 0x26, "\x0BMario Bandstand" },
-    { 0x28, "\x0BShy Guy Says" },
-    { 0x2B, "\x0B" "Cast Aways" },
-    { 0x2C, "\x0BKey\x3Dpa\x3DWay" },
-    { 0x2D, "\x0BRunning of the Bulb" },
-    { 0x2E, "\x0BHot Rope Jump" },
-    { 0x37, "\x0BHammer Drop" },
+    { 0x03, "\x0B" "Buried Treasure", TRUE },
+    { 0x04, "\x0BTreasure Divers", FALSE },
+    { 0x07, "\x0BHot Bob\x3Domb", TRUE },
+    { 0x0B, "\x0BMusical Mushroom", TRUE },
+    { 0x0D, "\x0B" "Crazy Cutter", FALSE },
+    { 0x0E, "\x0B" "Face Lift", FALSE },
+    { 0x13, "\x0B" "Balloon Burst", FALSE },
+    { 0x14, "\x0B" "Coin Block Blitz", TRUE },
+    { 0x16, "\x0BSkateboard Scamper", FALSE },
+    { 0x17, "\x0B" "Box Mountain Mayhem", FALSE },
+    { 0x18, "\x0BPlatform Peril", FALSE },
+    { 0x1A, "\x0BMushroom Mix\x3DUp", TRUE },
+    { 0x1C, "\x0BGrab Bag", FALSE },
+    { 0x1E, "\x0B" "Bumper Balls", TRUE },
+    { 0x21, "\x0BTipsy Tourney", FALSE },
+    { 0x22, "\x0B" "Bombs Away", TRUE },
+    { 0x25, "\x0BSlot Car Derby", FALSE },
+    { 0x26, "\x0BMario Bandstand", FALSE },
+    { 0x28, "\x0BShy Guy Says", TRUE },
+    { 0x2B, "\x0B" "Cast Aways", FALSE },
+    { 0x2C, "\x0BKey\x3Dpa\x3DWay", FALSE },
+    { 0x2D, "\x0BRunning of the Bulb", TRUE },
+    { 0x2E, "\x0BHot Rope Jump", TRUE },
+    { 0x37, "\x0BHammer Drop", TRUE },
 };
 
 static const Mp2Minigame mp1_1v3[] = {
-    { 0x10, "\x0B" "Bash \x5Cn\x5C Cash" },
-    { 0x11, "\x0B" "Bowl Over" },
-    { 0x12, "\x0BGround Pound" },
-    { 0x15, "\x0B" "Coin Block Bash" },
-    { 0x1F, "\x0BTightRope Treachery" },
-    { 0x23, "\x0B" "Crane Game" },
-    { 0x32, "\x0BPiranha\x5Cs Pursuit" },
-    { 0x33, "\x0BTug o\x5C War" },
-    { 0x34, "\x0BPaddle Battle" },
+    { 0x10, "\x0B" "Bash \x5Cn\x5C Cash", TRUE },
+    { 0x11, "\x0B" "Bowl Over", TRUE },
+    { 0x12, "\x0BGround Pound", TRUE },
+    { 0x15, "\x0B" "Coin Block Bash", TRUE },
+    { 0x1F, "\x0BTightRope Treachery", FALSE },
+    { 0x23, "\x0B" "Crane Game", TRUE },
+    { 0x32, "\x0BPiranha\x5Cs Pursuit", TRUE },
+    { 0x33, "\x0BTug o\x5C War", FALSE },
+    { 0x34, "\x0BPaddle Battle", FALSE },
 };
 
 static const Mp2Minigame mp1_2v2[] = {
-    { 0x1D, "\x0B" "Bobsled Run" },
-    { 0x27, "\x0B" "Desert Dash" },
-    { 0x2F, "\x0BHandcar Havoc" },
-    { 0x31, "\x0B" "Deep Sea Divers" },
+    { 0x1D, "\x0B" "Bobsled Run", TRUE },
+    { 0x27, "\x0B" "Desert Dash", FALSE },
+    { 0x2F, "\x0BHandcar Havoc", FALSE },
+    { 0x31, "\x0B" "Deep Sea Divers", TRUE },
 };
 
 static const Mp2Minigame mp1_item[] = {
-    { 0x00, "\x0BMemory Match" },
-    { 0x02, "\x0BSlot Machine" },
-    { 0x05, "\x0BShell Game" },
-    { 0x09, "\x0BPipe Maze" },
-    { 0x0A, "\x0BGhost Guess" },
-    { 0x0C, "\x0BPedal Power" },
-    { 0x0F, "\x0BWhack\x3D" "a\x3DPlant" },
-    { 0x19, "\x0BTeetering Towers" },
-    { 0x1B, "\x0B" "Bumper Ball Maze 1" },
-    { 0x20, "\x0BKnock Block Tower" },
-    { 0x24, "\x0B" "Bumper Ball Maze 2" },
-    { 0x29, "\x0BLimbo Dance" },
-    { 0x35, "\x0B" "Bumper Ball Maze 3" },
-    { 0x36, "\x0B" "Coin Shower Flower" },
+    { 0x00, "\x0BMemory Match", TRUE },
+    { 0x02, "\x0BSlot Machine", TRUE },
+    { 0x05, "\x0BShell Game", TRUE },
+    { 0x09, "\x0BPipe Maze", TRUE },
+    { 0x0A, "\x0BGhost Guess", TRUE },
+    { 0x0C, "\x0BPedal Power", FALSE },
+    { 0x0F, "\x0BWhack\x3D" "a\x3DPlant", TRUE },
+    { 0x19, "\x0BTeetering Towers", FALSE },
+    { 0x1B, "\x0B" "Bumper Ball Maze 1", FALSE },
+    { 0x20, "\x0BKnock Block Tower", FALSE },
+    { 0x24, "\x0B" "Bumper Ball Maze 2", FALSE },
+    { 0x29, "\x0BLimbo Dance", FALSE },
+    { 0x35, "\x0B" "Bumper Ball Maze 3", FALSE },
+    { 0x36, "\x0B" "Coin Shower Flower", TRUE },
 };
 
 // MP1's Bumper Ball Maze 1-3 (its overlay 0x34) has no computer play: it never reads whether its player is the
@@ -818,6 +825,13 @@ RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
             }
             if (test != 0 && logo_game(D_80102C08_shared_board[i]) != (test >> 16)) {
                 continue;
+            }
+            // The easy set: MP3's list is its easy one already (mp3_pool).
+            if (_CheckFlag(0x20)) {
+                if (j >= mp3_count + mp2_count ? !mp1_list[j - mp3_count - mp2_count].easy
+                                               : j >= mp3_count && !mp2_list[j - mp3_count].easy) {
+                    continue;
+                }
             }
             if (category == MINIGAME_ITEM && pick_game(D_80102C08_shared_board[i]) == GAME_MP1 &&
                 mp1_no_computer(pick_id(D_80102C08_shared_board[i])) && MBPlayerComCheck(-1) != 0) {

@@ -1,2 +1,4 @@
 - Online play (still hidden): every player's copy starts Mario Party 2 and 1 on the same frame of the match, so the host no longer has to repair another player's game right after the start.
 - Daisy and Waluigi have their own things in nine more of Mario Party 1's and 2's minigames, where they still used another character's: their cars in both games' Slot Car Derby, their pins in Bowl Over and their heads on the progress bar in Handcar Havoc (Mario Party 1), and their Fly Guys in Mecha-Marathon, machines in Rakin' 'em In, balloons in Shy Guy Says, submarines in Deep Sea Salvage and heads from behind in Torpedo Targets (Mario Party 2).
+- The party's smaller, easier set of minigames now counts for Mario Party 1's and 2's minigames too. Before, their harder ones still came up.
+- Mods made for Trinity now have a game ID of their own, `mariopartytrinity`. Mods for Mario Party 3: Recompiled no longer load here as they are; docs/mods.md says how to port one.

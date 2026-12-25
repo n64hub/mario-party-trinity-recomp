@@ -67,6 +67,8 @@ group.
 61. In the scenes MP2 plays for its own boards (34: Chance Time, the Bowser space, Last 5 Turns) the status boxes are MP3's too, held items and all, as in MP1's (60).
 62. Outlined words in MP3's text windows keep MP3's letters, holes filled, on every board; v0.1.74 and v0.1.75 kept the holes open on guest boards, which read as hollow (#353). In a dialogue window an outlined word in the text's own blue (Toad, Baby Bowser) is a brighter blue, (57, 123, 255), as the plain (0, 0, 255) is as dark as the grey outline. The rest of the text keeps its blue.
 63. No "unlock all", online either: the Mini-Game Room's minigames open by coming up in a party, as in MP3. One that comes up in an online party opens for every player in it, in their own room at home (41, 46); the match's save is still a copy that nobody keeps. (`docs/menus.md`, Unlocks).
+64. Mods are Trinity's own (`game_id` `mariopartytrinity`), loaded into MP3's code. Mods for MP1, MP2 and MP3 as they are don't load: an MP3 mod is made for MP3 without Trinity's patches on it, and the runtime's mod loader knows only the game that starts, so MP1's and MP2's would need a loader each. Their makers can port them (`docs/mods.md`). MP1's and MP2's own minigames and scenes can't be modded yet.
+65. MP3's Mini-Game option set to its easier set holds for MP1's and MP2's minigames too: each game's share of each kind is about MP3's, the ones easiest to pick up on a first try (`mp3-patches/roulette.c`'s `easy`). Before, only MP3's were cut.
 
 ## Menus
 

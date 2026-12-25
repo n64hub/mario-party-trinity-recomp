@@ -103,6 +103,8 @@ Blocks.
 - One set of settings for the three, in the menu (Esc), Character Models and 2D Backgrounds among them.
 - A gamepad for each player, up to four, or the keyboard for player 1. To choose who plays which, press Assign players
   on the menu's Controls tab.
+- Mods made for Trinity, and RT64 texture packs, from the launcher's Mods. Mods for the three games' own Recompiled
+  programs don't load here, but can be ported: `docs/mods.md`.
 
 ## Not there yet
 
@@ -118,6 +120,7 @@ looks wrong, open one with the release's version, the board or minigame and a pi
 - `docs/boards.md`: how another game's board is rebuilt in MP3, and how to test one.
 - `docs/menus.md`: MP3's menus and how they hold every board and minigame.
 - `docs/characters.md`: Daisy and Waluigi in the guest games.
+- `docs/mods.md`: installing mods, making them for Trinity, and porting an MP3 mod.
 
 ## Building
 
