@@ -16,12 +16,11 @@ program built from the three games' own recomps (README).
   build never runs those parts, so a Windows-only break otherwise first shows at the next release and holds it up
   for a fix PR (v0.1.37: a `NameError` in `coff_names.py`, merged after a Linux build only).
 - A design call goes in `docs/decisions.md` (its next free number, never renumbered).
-- The repository will be public: write for a stranger, nothing about a contributor's machines, accounts or ROMs.
+- The repository is public: write for a stranger, nothing about a contributor's machines, accounts or ROMs.
 
 ## Releasing
 
-Every release is a GitHub prerelease, and there is no web page to publish. All prereleases stay until the repository
-goes public, and then every one of them is deleted: none is deleted before.
+Every release is a GitHub release, not a prerelease, and there is no web page to publish.
 
 - A change the program runs (its code, a patch, a pin) adds what the player gets to `releases/next.md`, a line under
   the others (the first change after a release makes the file). A change it doesn't run (docs, a tool) adds none and
@@ -36,5 +35,5 @@ goes public, and then every one of them is deleted: none is deleted before.
   what the player gets, in the last release's shape. From that commit on main, with the three ROMs in place:
   `tools/release.sh windows` and `tools/release.sh linux` (each in its build image), a frame dump of the Linux build
   looked at, `tools/release.sh boot windows` (the zip booted as a player starts it, playing its play plan; the
-  script's header), then `tools/release.sh publish`, which makes the prerelease `v<version>` with both archives, and
+  script's header), then `tools/release.sh publish`, which makes the release `v<version>` with both archives, and
   refuses a zip that hasn't booted. Its link goes in the hand-back.

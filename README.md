@@ -1,6 +1,8 @@
 # Mario Party Trinity: Recompiled
 
-*(working name, may change)*
+> **Made with AI.** Almost all of the code, documentation and tests in this repo were written by AI agents
+> (Claude), directed and play-tested by people. None of it is offered to the upstream projects it builds on, which
+> don't take AI-written code.
 
 Every board and every minigame of Mario Party 1, 2 and 3, played as one game: a party starts in Mario Party 3 and
 never looks like it leaves it. MP3 is the host: it runs the party, its characters and its rules. MP1 and MP2 come in
@@ -8,8 +10,31 @@ as guests in the same program and play their own minigames with their own code, 
 and the coins, places, items and winners go back to the MP3 board. Other games' boards are rebuilt in MP3: MP2's as
 MP3 boards on MP3's rules, MP1's as they played in MP1, with MP3's items added.
 
-Repository: [n64hub/mario-party-trinity-recomp](https://github.com/n64hub/mario-party-trinity-recomp). It is built
-from the three games' own recomps, each at its own pin.
+It is a native PC port, not an emulator, built from the three games' own static recompilations
+([Mario Party](https://github.com/n64hub/mario-party-recomp),
+[Mario Party 2](https://github.com/n64hub/mario-party-2-recomp) and
+[Mario Party 3](https://github.com/n64hub/mario-party-3-recomp)), each at its own pin. The repo and its releases hold
+no ROM and nothing made from one: you supply your own three.
+
+## Getting it
+
+Releases for Windows (a zip: unzip it and run `MarioPartyTrinityRecompiled.exe` from that folder) and Linux on x86-64
+(a `.tar.gz`: extract it and run `MarioPartyTrinityRecompiled` in that folder) are on the
+[Releases page](https://github.com/n64hub/mario-party-trinity-recomp/releases). The Linux build needs glibc 2.35 or
+newer (Ubuntu 22.04, Debian 12 or later), a Vulkan driver, and GTK 3 and FreeType, which desktop distributions have;
+it brings its own SDL2.
+
+## The ROMs
+
+All three games are needed, each the USA release as a 32 MiB ROM. Other regions are not supported.
+
+| Game | SHA-1 of the `.z64` |
+|---|---|
+| Mario Party | `1159bd56730094bfc71be30113e1cfc8bacf34f3` |
+| Mario Party 2 | `166eda1c05670d337e2c3f15a5db528ae1e5d6e3` |
+| Mario Party 3 | `6beb80ff822b96bcf85dcdb512e8b2b7969d8259` |
+
+The first start asks for them, in any order, and keeps them: a later start asks for nothing.
 
 ## What works
 
@@ -152,9 +177,9 @@ Cross-built on Linux with clang-cl and lld-link, in the Windows image the games'
 
 ### Releases
 
-    tools/release.sh windows | linux | publish
+    tools/release.sh windows | linux | boot windows | publish [--prerelease]
 
-Each release is a GitHub prerelease with both builds, tagged `v<version>` (`COMBINED_VERSION` in
+Each release is a GitHub release with both builds, tagged `v<version>` (`COMBINED_VERSION` in
 `cmake/inject.cmake`, which the launcher shows) and its notes in `releases/`. The script's header says how.
 
 ## How it's built
@@ -194,3 +219,13 @@ Each release is a GitHub prerelease with both builds, tagged `v<version>` (`COMB
 - `src/start_watch.cpp`: a start stuck for 30 seconds writes where every thread is into the config folder, beside the
   crash reports (Windows).
 - `tools/mainfs.py`: reads the data file system of any of the three games' ROMs.
+
+## Thanks
+
+Thanks to [clintosfan](https://github.com/clintosfan), who has played it build after build, reported what was off in
+its boards and minigames, and sent fixes for some of it, and to [Fridolin86](https://github.com/Fridolin86), who works
+on it too.
+
+## License
+
+GPL-3.0 (`LICENSE`), as the three recomps it is built from.
