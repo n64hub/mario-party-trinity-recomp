@@ -530,6 +530,12 @@ The minigame's end puts the entry back.
 | 0x29 0x0D-0x12 | Sky Pilots and Bobsled Run (their overlays' tables, by the character) | the heads on its progress bar, 16x16 at 4 bits a pixel, facing right | MP3's 0x21 0x06 and 0x07 as they are (MP3's of the same layout, 0-7 by MP3's character). The stand-in's head was on the bar (#183) |
 | 0x46 0x05-0x0A | Dizzy Dancing (its overlay's list at 0x80107814) | each character's stagger while dizzy: a whole model with a motion (MTN1) made for its skeleton, of which only the motion shows | Luigi's for Waluigi, Peach's for Daisy, their textures named their own (W, D), as Mecha-Marathon's below. With the stand-in's motion on her joints Daisy walked on her hands (#332) |
 | 0x35 0x22-0x27 | Mecha-Marathon (0x1F6DA8's rows, below) | each character's winding up of their Fly Guy, a file of the same kind | the same. Daisy's was Peach's own file (#223), and its textures are named as Peach's model's (`c002l_0_DEF`), so a Waluigi in Peach's slot, whose face has that name too, was drawn with Peach's face (#332) |
+| 0x35 0x10-0x15, 0x16-0x1B, 0x1C-0x21 | Mecha-Marathon | each character's Fly Guy: three pictures in their colour, with a gold belt | made at the ROM's load (`turned_picture`): Luigi's turned violet, Peach's orange-yellow |
+| 0x40 0x00-0x05 | Slot Car Derby | each character's car, its body (texture 0) and tyres (1); the head on it is the player's own, found by its name | made at the ROM's load: Luigi's with its teals violet (bluer than Wario's purple), Peach's with her pinks orange-yellow (yellower than DK's brown). Named their own (W, D) |
+| 0x1A 0x06-0x0B | Rakin' 'em In | each player's machine, a 32x128 picture in their colour, its lamps gold | made at the ROM's load (`turned_picture`): Luigi's turned violet, Peach's orange-yellow |
+| 0x41 0x21-0x26 | Shy Guy Says | each player's balloon, one 16x16 ramp of their colour | made at the ROM's load: Luigi's turned violet, Peach's orange-yellow, between Wario's yellow and DK's orange. Named their own (W, D) |
+| 0x4A 0x1E-0x23, 0x2A-0x2F | Torpedo Targets (a set each side) | each character's head in their sub's hatch as the other team sees it, from a distance: a few faces in model colours, no texture | made at the ROM's load: Luigi's green cap violet, Peach's yellow hair auburn |
+| 0x4C 0x03-0x08 | Deep Sea Salvage | each character's sub: the hull (textures 1 and 3; its windows are 1's pale blue) and the nose (2) | made at the ROM's load: Luigi's blue hull and green nose violet; Peach's pink hull orange-yellow and its magenta nose turquoise, as DK's hull is orange and Wario's nose yellow. Named their own (W, D) |
 | 0x2C 0x18-0x1D, 0x1E-0x23 | Sky Pilots (the same tables) | each character's pilot and passenger: their MP2 low model posed on the glider, its joints where the model has them and turned (the pilot without legs, skirt or Peach's long hair; the passenger the head alone), and a sway of 20 frames (MTN1) | made at the ROM's load (`posed_rider`): MP3's low model (Waluigi's 8 0xA2, Daisy's 9 0x03, named as Luigi's and Peach's) posed as Luigi's rider for Waluigi and Peach's for Daisy (below). The stand-in rode in the glider (#183) |
 
 Day at the Races' bubbles (`bubble_with`): a bubble's own colours are those of its top and bottom four rows. Its ring
@@ -646,12 +652,21 @@ source's" and "MP2's Mario's file 0x410000 is Waluigi's (Shy Guy Says (flag hand
 `COMBINED_MP2_MINIGAME=0x36` (or 0x29), the 4-player pokes above. A name two models share shows only where one guest
 stands in for the other's source: `COMBINED_CHARACTERS=7136` has Waluigi in Peach's slot beside Daisy.
 
-Not a character's: Coffin Congestion's 0x13 0x05-0x0A, dirs 0x14, 0x21 and 0x28, and Face Lift's models (0x31
-0x1F-0x26). The results screen's portraits are MP3's own. Crazy Cutters and Driver's Ed have no table of
-six of their own (Magnet Carta's and Torpedo Targets' heads are their own files, above). Rows of motions a character: the duels' (Desert's Quick Draw
-Corks, Pirate's Saber Swipes) were looked at in a frame dump from the Mini-Game Room and are right, as Bob-omb
-Barrage's are; Rules Land's and the Minigame Coaster's are never played here, as the program boots MP2 for its
-minigames and boards alone, never its menus' modes.
+The survey (above) plays any of them at once, in the place of one of MP3's of its kind: 4-player ones in 0x19's, 1 vs 3
+in 0x01's, 2 vs 2 in 0x0B's, Battle ones in 0x2A's. `COMBINED_CHARACTERS=6712` has Luigi and Peach beside the guests, so
+what was made from theirs stands next to it. MP2's Mecha-Marathon is the event `0x4D500229` (its 0x800FA63C 0x25 while
+it plays), Slot Car Derby `0x4D500235` (0x30), Rakin' 'em In `0x4D500209` (0x0A), Shy Guy Says `0x4D500236` (0x31),
+Torpedo Targets `0x4D500243` (0x3A) and Deep Sea Salvage `0x4D500248` (0x3C).
+
+Left as they are, being no character's: Coffin Congestion's 0x13 0x05-0x0A, dirs 0x14, 0x21 and 0x28, Face Lift's
+models and faces (0x31), Rakin' 'em In's 0x1A 0x0D-0x12, Bowser's Big Blast's stands and plungers (0x49 0x03-0x0F),
+the Bloopers (0x3A, 0x3B), the fruit (0x3D), the podiums (0x34) and Slot Car Derby's balloon (0x40 0x18).
+The results screen's portraits are MP3's own. Driver's Ed has a car a character (0x43 0x17-0x1C), the stand-in's
+still: only MP2's own Mini-Game modes play it, which are never played here, nor is it in the Mini-Game Room. Crazy
+Cutters has no table of six of its own (Magnet Carta's and Torpedo Targets' heads are their own files, above). Rows of
+motions a character: the duels' (Desert's Quick Draw Corks, Pirate's Saber Swipes) were looked at in a frame dump from
+the Mini-Game Room and are right, as Bob-omb Barrage's are; Rules Land's and the Minigame Coaster's are never played
+here, as the program boots MP2 for its minigames and boards alone, never its menus' modes.
 
 Bumper Balloon Cars' test: MP2's minigame 0x08 (overlay 0x09), a Battle one, in the place of MP3's Battle minigame
 0x2A (event 0x4D500208), `COMBINED_CHARACTERS=6712` for both guests beside Luigi and Peach, whose cars theirs are made
@@ -797,3 +812,19 @@ is loaded (`append_flags`): Luigi's with his doll's turns of `lu_DEF` (green to 
 texture named his own. Stderr's "MP1: Waluigi's Shy Guy Says flag hands at ROM ..." says they were made, and "MP1's
 character 0 holds Shy Guy Says' flags as Waluigi" that a minigame used them. A test: `COMBINED_MP1=2,COMBINED_MP2=0,COMBINED_MP1_MINIGAME=0x28` and
 `COMBINED_CHARACTERS=6767`, the 4-player pokes.
+
+### Handcar Havoc's heads, Slot Car Derby's cars and Bowl Over's pins
+
+Three more MP1 minigames read a file a character of their own, by the slot. While one plays, its explanation included,
+the stand-in's entry is the guest's (`dress_file`, put back at `undress`), as Crane Game's dolls:
+
+| Set | Minigame | What it is | Daisy and Waluigi |
+|---|---|---|---|
+| 0x43 0x0F-0x14 | Handcar Havoc (0x2F) | the heads on its progress bar, in Mario Bandstand's layout | MP3's 0x21 0x0F and 0x0E, as on Mario Bandstand's staff |
+| 0x39 0x00-0x05 | Slot Car Derby (0x25) | each character's car, its body's colour one texture; the head on it is the player's own | made as the ROM is loaded (`append_slot_car`), as MP2's |
+| 0x23 0x09-0x0E | Bowl Over (0x11) | the pin a player stands as | made as the ROM is loaded for each slot (`append_pins`): the slot's own pin turned to the guest's colour, as the minigame finds a pin's parts by names that are the slot's |
+
+A test is the survey with the event `0x4D50012F` in a 2 vs 2 minigame's place, `0x4D500125` in a 4-player one's or
+`0x4D500111` in a 1 vs 3 one's (its first side alone, so the other three are the pins), and
+`COMBINED_CHARACTERS=6712` (`1267` for Bowl Over); MP1's 0x800F09F4 is the minigame's ID while it plays. Stderr names
+each file as it is put in.

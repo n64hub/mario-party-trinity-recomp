@@ -103,13 +103,14 @@ Blocks.
 - One set of settings for the three, in the menu (Esc), Character Models and 2D Backgrounds among them.
 - A gamepad for each player, up to four, or the keyboard for player 1. To choose who plays which, press Assign players
   on the menu's Controls tab.
+- Fast-Forward: hold the right bumper, or Tab, to play the game three times as fast, for the computer players' turns or
+  an event seen before. The General tab sets its speed (2x to 5x) and whether it is held or pressed on and off.
 - Mods made for Trinity, and RT64 texture packs, from the launcher's Mods. Mods for the three games' own Recompiled
   programs don't load here, but can be ported: `docs/mods.md`.
 
 ## Not there yet
 
 - The guests' minigames in MP3's other minigame modes, beyond the Mini-Game Room.
-- In a few of the guests' minigames, Daisy and Waluigi still use a prop of the character they stand in for.
 
 What players have found is in the [issues](https://github.com/n64hub/mario-party-trinity-recomp/issues). When something
 looks wrong, open one with the release's version, the board or minigame and a picture or clip.
