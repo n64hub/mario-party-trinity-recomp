@@ -662,12 +662,14 @@ namespace {
         constexpr int SCRIPT = 0x0C;                  // a sound's first layer's script
         constexpr int WALUIGI = 6, DAISY = 7;
 
-        // MP2's voice lines (Mario's sound of each), and MP3's nearest by ear and by length; then the footsteps a
-        // minigame's player plays as a walk's (0x34) and a run's (0x3B) motion loops, and MP3's walk's and run's.
+        // MP2's voice lines (Mario's sound of each), and MP3's nearest by ear and by length; then the sounds of a
+        // player's body, a row of them each player has (func_8000C6FC, 0x800BF7E4 + 28 * player), and MP3's of the same
+        // places in its own (0x800EB784): a walk's step, a run's, a landing, a jump, a hip drop's landing (0x06C) and four others.
         struct Line { uint16_t mp2, mp3; };
         constexpr Line lines[] = { { 0x0F5, 0x262 }, { 0x0FC, 0x26B }, { 0x2CA, 0x26B }, { 0x103, 0x2BD },
             { 0x1B8, 0x2BD }, { 0x4B6, 0x2BD }, { 0x10A, 0x27D }, { 0x111, 0x286 }, { 0x1DF, 0x286 }, { 0x2C3, 0x286 },
-            { 0x034, 0x01F }, { 0x03B, 0x028 } };
+            { 0x034, 0x01F }, { 0x03B, 0x028 }, { 0x049, 0x043 }, { 0x042, 0x03A }, { 0x050, 0x031 }, { 0x057, 0x04C },
+            { 0x05E, 0x055 }, { 0x065, 0x05E }, { 0x06C, 0x067 } };
         // Move to the Music's dance cries: no line's run but four sounds of each character's own (Mario's 0x195 to
         // 0x198, "Woohoo!", "Hee hee!", "Yee-hee!", "Oh!", then Luigi's, Peach's, Yoshi's and Wario's; DK's, never a
         // stand-in's, after them), a step's chosen by the dancer's character from a table of the minigame's own
@@ -686,14 +688,25 @@ namespace {
             b.resize((b.size() + to - 1) & ~(to - 1));
         }
 
-        // A script's first ops, to its first delay or an op not of these: its wave, and its volume and 0x9B.
-        struct Script { int wave = -1; int volume = -1; int fx = -1; };
+        // A script's first ops, to its first delay or an op not of these: its wave, the rate it plays it at if it sets
+        // one (else the wave's own), its volume and 0x9B, and its note: the pitch, in cents, and the ticks it is held
+        // when the script ends it (a 0x10, a 0x90 with a delay, then 0x91), else 0. MP3's sounds of a body are one
+        // sample or two at a pitch of each character's, all in the rate and the note.
+        struct Script { int wave = -1; int rate = -1; int volume = -1; int fx = -1; int16_t pitch = 0; uint8_t hold = 0; };
         Script read_script(std::span<const uint8_t> b, size_t at) {
             Script s;
             for (size_t i = at; i + 3 <= b.size() && i < at + 32;) {
                 const uint8_t op = b[i];
                 if (op == 0x93 || op == 0x92) { s.wave = b[i + 1] << 8 | b[i + 2]; i += 3; }
-                else if (op == 0x99 || op == 0x90 || op == 0xB5) { i += 3; }
+                else if (op == 0xB5) { s.rate = b[i + 1] << 8 | b[i + 2]; i += 3; }
+                else if (op == 0x90) { s.pitch = (int16_t)(b[i + 1] << 8 | b[i + 2]); i += 3; }
+                else if (op == 0x99) { i += 3; }
+                else if (op == 0x81) { i += 1; } // nothing
+                else if (op == 0x10 && i + 5 <= b.size() && b[i + 1] < 0x80 && b[i + 4] == 0x91) {
+                    s.hold = b[i + 1];
+                    s.pitch = (int16_t)(b[i + 2] << 8 | b[i + 3]);
+                    break;
+                }
                 else if (op == 0x94) { s.volume = b[i + 1]; i += 2; }
                 else if (op == 0x9B) { s.fx = b[i + 1]; i += 2; }
                 else if (op == 0x96) { i += 2; }
@@ -707,6 +720,8 @@ namespace {
             uint16_t mp3_sound = 0;
             uint32_t rate = 0, pan_volume = 0, type = 0;
             uint8_t volume = 0x7F;
+            int16_t pitch = 0; // the note's, in cents
+            uint8_t hold = 0;  // the ticks it is held, 0 to its end
             std::vector<uint8_t> envelope, book, loop, samples;
         };
         std::vector<Wave> waves;
@@ -752,7 +767,9 @@ namespace {
                     const size_t start = samples + be32(rom, wave_table), length = be32(rom, wave_table + 4);
                     Wave w;
                     w.mp3_sound = id;
-                    w.rate = be32(rom, entry + 4);
+                    w.rate = script.rate > 0 ? (uint32_t)script.rate : be32(rom, entry + 4);
+                    w.pitch = script.pitch;
+                    w.hold = script.hold;
                     w.pan_volume = be32(rom, entry + 12) & 0xFFFF0000u; // the low half the loader's
                     w.type = be32(rom, wave_table + 8) & 0xFF000000u;   // the type, not the loader's mark after it
                     w.volume = script.volume >= 0 ? (uint8_t)script.volume : 0x7F;
@@ -850,7 +867,7 @@ namespace {
             }
 
             // The sounds table: MP2's, then a sound of one layer for each line or cry and character, as its own
-            // (a line's Mario's) but for its wave: MP3's, at MP3's rate and volume.
+            // (a line's Mario's) but for its wave: MP3's, at MP3's rate, volume and pitch.
             std::vector<uint8_t> sound_table(rom.begin() + old_sounds, rom.begin() + old_sounds + old_sounds_size);
             struct Own { uint16_t mp2, mp3; int owner; };
             std::vector<Own> owns;
@@ -882,13 +899,18 @@ namespace {
                     sound_table[at] = 1;
                     const uint32_t script = at + 16;
                     const uint32_t wave = nwaves + (uint32_t)k;
-                    const uint8_t bytes[] = { 0x93, (uint8_t)(wave >> 8), (uint8_t)wave,
+                    const uint8_t high = (uint8_t)((uint16_t)w.pitch >> 8), low = (uint8_t)w.pitch;
+                    std::vector<uint8_t> bytes = { 0x93, (uint8_t)(wave >> 8), (uint8_t)wave,
                         0xB5, (uint8_t)(w.rate >> 8), (uint8_t)w.rate,
                         0x94, w.volume,
-                        0x9B, (uint8_t)(mario.fx >= 0 ? mario.fx : 0x0A),
-                        0x90, 0x00, 0x00,
-                        0x80 };
-                    sound_table.insert(sound_table.end(), std::begin(bytes), std::end(bytes));
+                        0x9B, (uint8_t)(mario.fx >= 0 ? mario.fx : 0x0A) };
+                    if (w.hold != 0) {
+                        bytes.insert(bytes.end(), { 0x10, w.hold, high, low, 0x91, 0x80 });
+                    }
+                    else {
+                        bytes.insert(bytes.end(), { 0x90, high, low, 0x80 });
+                    }
+                    sound_table.insert(sound_table.end(), bytes.begin(), bytes.end());
                     put_be32(sound_table, at + SCRIPT, script);
                     sounds.push_back({ line.mp2, line.owner, character, at, script });
                 }
@@ -5675,19 +5697,21 @@ namespace {
         // MP1's voice lines (Mario's ID of each; Luigi's to DK's after it, the ID before Mario's another take), the
         // same recordings as MP2's lines (guest_voices), and so MP3's line for each as MP2's has it. Mario's is the
         // FX ID a minigame plays for character + base + 1 (Slot Machine 0x44A, Ground Pound and Ghost Guess 0x45F).
-        // Then the footsteps, MP2's samples too: the first two of the IDs each player's are (D_800B89A4, 0x113 + 7k +
-        // character), which the player's motions play as a walk's and a run's loop. Last the Superstar's cheer, 0x99 +
+        // Then the sounds of a player's body, MP2's samples too: its row of them (0x800B89A4), in the order of MP2's
+        // and MP3's. Last the Superstar's cheer, 0x99 +
         // character in the title's set's table (its scene, overlay 0x41, has that set: func_800F67EC, by func_80060468;
         // the main table's 0x99 to 0x9E are other sounds, no one's voice), and MP3's winner's line for it, the one
         // MP3's own "YOU ARE THE WINNER" plays (boardresult's HuAudFXPlay of 0x27E + character).
         struct Line { int table; uint16_t mp1, mp3; };
         constexpr Line lines[] = { { MAIN, 0x443, 0x262 }, { MAIN, 0x44A, 0x26B }, { MAIN, 0x451, 0x2BD },
             { MAIN, 0x458, 0x27D }, { MAIN, 0x45F, 0x286 }, { MAIN, 0x113, 0x01F }, { MAIN, 0x11A, 0x028 },
-            { TITLE, 0x099, 0x27D } };
+            { MAIN, 0x121, 0x043 }, { MAIN, 0x128, 0x03A }, { MAIN, 0x12F, 0x031 }, { MAIN, 0x136, 0x04C },
+            { MAIN, 0x13D, 0x055 }, { MAIN, 0x148, 0x05E }, { MAIN, 0x14F, 0x067 }, { TITLE, 0x099, 0x27D } };
 
         std::vector<guest_voices::Wave> waves;
-        // MP3's waves' sounds in a table's blob once grown (append): its index, and the wave's rate.
-        struct Sound { int table; uint16_t mp3_sound, index; uint32_t rate; };
+        // MP3's waves' sounds in a table's blob once grown (append): its index, the rate that plays it at MP3's rate and
+        // pitch (MP1's entries have a rate alone), and MP3's volume.
+        struct Sound { int table; uint16_t mp3_sound, index; uint32_t rate; uint8_t volume; };
         std::vector<Sound> sounds;
 
         // On MP3's thread, its ROM in place: guest_voices's waves, which MP2's bank has had already.
@@ -5755,6 +5779,7 @@ namespace {
             const size_t sample_at = rom.size();
             for (size_t k = 0; k < its.size(); k++) {
                 const guest_voices::Wave& w = *its[k];
+                const uint32_t rate = (uint32_t)std::lround((w.rate != 0 ? w.rate : 32000) * std::exp2(w.pitch / 1200.0));
                 align(rom, 16);
                 const uint32_t base = (uint32_t)(rom.size() - tbl);
                 rom.insert(rom.end(), w.samples.begin(), w.samples.end());
@@ -5762,7 +5787,7 @@ namespace {
                 align(table, 16);
                 const uint32_t envelope = (uint32_t)table.size();
                 table.resize(table.size() + ENVELOPE_SIZE);
-                const uint64_t us = (uint64_t)w.samples.size() / 9 * 16 * 1000000 / (w.rate != 0 ? w.rate : 32000);
+                const uint64_t us = (uint64_t)w.samples.size() / 9 * 16 * 1000000 / rate;
                 put_be32(table, envelope, 100);
                 put_be32(table, envelope + 4, (uint32_t)us);
                 put_be32(table, envelope + 8, 100);
@@ -5788,7 +5813,7 @@ namespace {
                 put_be32(table, sound + 8, wave_table);
                 table[sound + 0xC] = 0x40; // centre
                 table[sound + 0xD] = 0x7F;
-                sounds.push_back({ which, w.mp3_sound, (uint16_t)(nsounds + k), w.rate });
+                sounds.push_back({ which, w.mp3_sound, (uint16_t)(nsounds + k), rate, w.volume });
             }
             align(table, 16);
             align(rom, 16);
@@ -5832,10 +5857,12 @@ namespace {
                 p.table = line.table;
                 p.id = (uint16_t)(line.mp1 + stand_in);
                 std::memcpy(p.own, mp1_rom + tables[p.table].fx + 4 + 8 * p.id, 8);
-                // Its own pan, volume and the rest, if it plays a sound, not a script; MP1's voices' else.
+                // Its own pan, volume and the rest, if it plays a sound, not a script; else MP1's voices', and for a
+                // sound of the body MP3's volume.
+                const bool body = line.table == MAIN && line.mp1 < 0x443;
                 const bool script = (p.own[0] & 0x80) != 0;
                 p.ours[0] = script ? 0x40 : p.own[0];
-                p.ours[1] = script ? 0x60 : p.own[1];
+                p.ours[1] = !script ? p.own[1] : body ? s->volume : 0x60;
                 p.ours[2] = script ? 0x00 : p.own[2];
                 p.ours[3] = script ? 0x51 : p.own[3];
                 p.ours[4] = (uint8_t)(0x80 | s->index >> 8); // bit 15 as MP1's voices have it
