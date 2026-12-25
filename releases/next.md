@@ -7,3 +7,4 @@
 - **The pad's B is the game's B**: it was the pad's X, as B sits on the N64's pad; the two have traded places, so X is C Right. The right bumper, a second C Down before, is Fast-Forward. A player who has played before keeps their bindings: Reset to defaults, on the Controls tab, gives these.
 - In a wide window, the pictures of a Mario Party 1 or 2 scene drawn zoomed keep their places: each stood up to 0.8 of a pixel left of its own, so they could shake against each other as the scene scrolled.
 - Online play (still hidden): a match that is in step is no longer repaired because a sound ended a moment earlier on one PC.
+- **Easy Setup in RecompLauncher and Quiver Launcher asks for all three ROMs** and hands them to the game, which then starts with all three in. It asked for Mario Party 3's alone before, and the game's own launcher for the other two ([#393](https://github.com/n64hub/mario-party-trinity-recomp/issues/393)).

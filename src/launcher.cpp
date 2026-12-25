@@ -125,6 +125,17 @@ namespace combined_roms {
             return {};
         }
 
+        // The path a variable holds, empty when it is not set. Windows' own is read: getenv's copy is in the ANSI code
+        // page, which loses a folder's name in another script.
+        std::filesystem::path from_variable(const char* name) {
+#ifdef _WIN32
+            const wchar_t* value = _wgetenv(std::filesystem::path(name).c_str());
+#else
+            const char* value = std::getenv(name);
+#endif
+            return value != nullptr ? std::filesystem::path(value) : std::filesystem::path();
+        }
+
         bool stored_valid(Game game) {
             if (game == MP3 && recomp::is_rom_valid(infos[MP3].game_id)) {
                 return true;
@@ -145,29 +156,27 @@ namespace combined_roms {
 
     std::vector<uint8_t> read_guest(Game game, std::string* error) {
         const Info& in = infos[game];
-        const char* env = std::getenv(in.env);
-        std::filesystem::path path;
-        if (env != nullptr && env[0] != '\0') {
-            path = std::filesystem::path(env);
-        } else if (std::filesystem::exists(stored_path(game))) {
-            path = stored_path(game);
-        } else if (std::filesystem::exists(in.local_name)) {
-            path = in.local_name;
-        } else {
-            if (error != nullptr) {
-                *error = std::string(in.display_name) + "'s ROM has not been loaded.";
+        const std::filesystem::path given = from_variable(in.env);
+        std::string why;
+        for (const std::filesystem::path& path : { given, stored_path(game), std::filesystem::path(in.local_name) }) {
+            // A given file that is not there is refused as one that can't be read; the others are only looked for.
+            std::error_code ec;
+            if (path.empty() || (path != given && !std::filesystem::exists(path, ec))) {
+                continue;
             }
-            return {};
-        }
-        std::vector<uint8_t> rom = read_file(path);
-        Game found;
-        const Read read = identify(rom, found);
-        if (read == Read::Good && found == game) {
-            return rom;
+            std::vector<uint8_t> rom = read_file(path);
+            Game found;
+            const Read read = identify(rom, found);
+            if (read == Read::Good && found == game) {
+                return rom;
+            }
+            if (why.empty()) {
+                const std::string what = std::string(in.display_name) + "'s ROM (" + file_name(path) + ")";
+                why = read == Read::Good ? what + " is " + infos[found].display_name + "." : refusal(read, found, what);
+            }
         }
         if (error != nullptr) {
-            const std::string what = std::string(in.display_name) + "'s ROM (" + file_name(path) + ")";
-            *error = read == Read::Good ? what + " is " + infos[found].display_name + "." : refusal(read, found, what);
+            *error = why.empty() ? std::string(in.display_name) + "'s ROM has not been loaded." : why;
         }
         return {};
     }
