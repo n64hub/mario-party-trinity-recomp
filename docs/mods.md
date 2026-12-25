@@ -1,8 +1,9 @@
 # Mods
 
 Trinity loads mods made for Trinity: N64Recomp mods (`.nrm` files) whose `game_id` is `mariopartytrinity`. A mod made
-for Mario Party: Recompiled, Mario Party 2: Recompiled or Mario Party 3: Recompiled doesn't load here; Trinity says
-"Mod is for a different game". Its maker can port it (below). Why is decision 64 (`docs/decisions.md`).
+for Mario Party: Recompiled, Mario Party 2: Recompiled or Mario Party 3: Recompiled doesn't load here: it isn't in the
+Mods list, and only the program's output says why ("Mod is for a different game"). Its maker can port it (below). Why
+is decision 64 (`docs/decisions.md`).
 
 ## Installing a mod
 
@@ -14,7 +15,8 @@ file in the `mods` folder (Open Mods Folder there opens it), in the folder Trini
 | `%LOCALAPPDATA%\MarioPartyTrinityRecompiled\mods`  | `~/.config/MarioPartyTrinityRecompiled/mods`   |
 
 Turn a mod on in the Mods list: the mods turned on load when the game starts. RT64 texture packs (`.rtz`) are
-installed the same way.
+installed the same way; one with a `mod.json` in it needs `mariopartytrinity` as its `game_id` too, one without goes in
+as it is.
 
 ## What a mod can change
 
