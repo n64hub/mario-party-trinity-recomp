@@ -1,0 +1,2 @@
+- **Outlined words in the text boxes are solid again**: since v0.1.74 words such as Lite Play, 20 turns and 20 Coins looked hollow. They are drawn as in Mario Party 3 again.
+- **Toad's and Baby Bowser's names are easier to read**: on Mario Party 2's boards their names are now a brighter blue, which stands out from the dark outline.

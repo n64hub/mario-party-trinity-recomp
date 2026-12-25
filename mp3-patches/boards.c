@@ -242,18 +242,27 @@ static GuestBoard* guest_board(void) {
     return &guest;
 }
 
-// ---- A guest's lines in MP3's windows: names set off by an outline.
+// ---- Names in MP3's text windows: blue ones set off by an outline.
 //
-// The code 0x0F sets a name off (MP2's lines do it to every one): the letter is stamped four times in the outline's
-// colour, a pixel up, down, right and left of its place, then once in its own. The holes of MP3's small `a`, `d` and
-// `e` and of the top of its `B` are two pixels wide or less, so the outline filled them and the names read as blots.
-// On a guest board the outline stays outside: a pixel in one of the letter's own holes is left as it is. MP3's boards
-// keep MP3's letters.
+// The code 0x0F sets a word off with an outline: the letter is stamped four times in the outline's colour, a pixel up,
+// down, right and left of its place, then once in its own. The letters are MP3's, holes filled and all. In a dialogue
+// window (func_80060880_main) the outline is a dark grey, and MP2's lines name Toad and Baby Bowser in the text's own
+// blue, (0, 0, 255), as dark as the outline: the two ran together. So there an outlined word in the text's blue is
+// NAME_BLUE.
+//
+// The window's picture has 4 bits a pixel, and its 16 colours are all spoken for: 1 the shadow, 2 to 8 the seven
+// colours of a text (8 the outline's there), 9 to 15 the same ones' soft edges. Blue itself is every other word's. So
+// the name borrows magenta's two in that window (no line of the three games has both), and gives them back when a
+// later line there writes in magenta.
 #define LETTER_W 10
 #define LETTER_H 12
 #define LETTER_BYTES (LETTER_H * LETTER_W / 2)
 #define LETTER_SOLID 0xF
 #define WINDOW_LETTERS_OUTLINED 0x20000
+#define TEXT_BLUE 1
+#define TEXT_MAGENTA 3
+#define NAME_BLUE 0x3BFF      // (57, 123, 255)
+#define NAME_BLUE_SOFT 0x19DF // half of it, as the game's soft edges are
 
 extern u8* D_800D1FE4_main;   // the font: its letters, from 0x30 on, at the offset in its third word
 extern u8 gLanguageIndex;     // 1 (Japanese): every letter 10 pixels wide
@@ -262,71 +271,50 @@ u8* func_8005DAA4_main(s16 winId);                                         // th
 void func_8005DD14_main(s16 winId);
 void func_8005D83C_main(s16 winId, s16 x, s16 y, s16 width, s16 color);
 
-static u8 letter_pixel(const u8* glyph, s32 x, s32 y) {
-    u8 b = glyph[y * (LETTER_W / 2) + x / 2];
+static u16 magentas[WINDOWS_MAX][2]; // a window's own magenta and its soft edge, while a name has them
 
-    return x & 1 ? b & 0xF : b >> 4;
+// A text colour's two entries in one window: in its own palette (its first 32 bytes) and in the one it is drawn with,
+// where func_8005C060_main sets them too.
+static void window_color(TextWindow* win, u8 color, u16 solid, u16 soft) {
+    u16* own = (u16*)win;
+    u16* drawn = HuSprGet(win->unk_6C, 1)->unk_84->unk0C;
+
+    own[color + 1] = drawn[color + 1] = solid;
+    own[color + 8] = drawn[color + 8] = soft;
 }
 
-// The letter's holes, a bit a pixel by row: what is not solid and has no way out to the letter's edge.
-static void letter_holes(const u8* glyph, u16* holes) {
-    const u16 all = (1 << LETTER_W) - 1;
-    u16 open[LETTER_H]; // not solid
-    u16 out[LETTER_H];  // of those, reached from the edge
-    s32 changed;
-    s32 x;
-    s32 y;
+// The colour a letter is stamped in.
+static u8 letter_color(s16 winId, u8 color) {
+    TextWindow* win = &D_800CC69C_main[winId];
+    u16* own = (u16*)win;
+    s32 lent = own[TEXT_MAGENTA + 1] == NAME_BLUE;
 
-    for (y = 0; y < LETTER_H; y++) {
-        open[y] = 0;
-        for (x = 0; x < LETTER_W; x++) {
-            if (letter_pixel(glyph, x, y) != LETTER_SOLID) {
-                open[y] |= 1 << x;
-            }
+    if (color == TEXT_BLUE && (win->unk_38 & WINDOW_LETTERS_OUTLINED) && *((u8*)win + 0x23) == TEXT_BLUE) {
+        if (!lent) {
+            magentas[winId][0] = own[TEXT_MAGENTA + 1];
+            magentas[winId][1] = own[TEXT_MAGENTA + 8];
+            window_color(win, TEXT_MAGENTA, NAME_BLUE, NAME_BLUE_SOFT);
         }
-        out[y] = open[y] & (y == 0 || y == LETTER_H - 1 ? all : 1 | 1 << (LETTER_W - 1));
+        return TEXT_MAGENTA;
     }
-    do {
-        changed = FALSE;
-        for (y = 0; y < LETTER_H; y++) {
-            u16 reach = out[y] | out[y] << 1 | out[y] >> 1;
-
-            if (y > 0) {
-                reach |= out[y - 1];
-            }
-            if (y < LETTER_H - 1) {
-                reach |= out[y + 1];
-            }
-            reach &= open[y];
-            if (reach != out[y]) {
-                out[y] = reach;
-                changed = TRUE;
-            }
-        }
-    } while (changed);
-    for (y = 0; y < LETTER_H; y++) {
-        holes[y] = open[y] & ~out[y];
+    if (color == TEXT_MAGENTA && lent) {
+        window_color(win, TEXT_MAGENTA, magentas[winId][0], magentas[winId][1]);
     }
+    return color;
 }
 
-// window.c's stamp of one letter at x, y (not in the decomp: what its code does), but for the holes.
+// window.c's stamp of one letter at x, y (not in the decomp: what its code does), in letter_color's colour.
 RECOMP_PATCH void func_8005D30C_main(s16 winId, u8 ch, u8 color, s16 x, s16 y) {
     TextWindow* win = &D_800CC69C_main[winId];
     u8 outline = *((u8*)win + 0x33);
     s16 stride = *(s16*)((u8*)win + 0x44);
-    // The letter's own place, and the stamp from it: a pixel along one way is an outline's.
-    s16 ownX = *(s16*)((u8*)win + 0x54);
-    s16 ownY = *(s16*)((u8*)win + 0x56);
-    s32 dx = x - ownX;
-    s32 dy = y - ownY;
-    u16 holes[LETTER_H];
-    s32 in_holes = FALSE;
     const u8* glyph;
     u8* pixels;
     s32 width;
     s32 i;
     s32 j;
 
+    color = letter_color(winId, color);
     func_8005DD14_main(winId);
     if (y < 0) {
         y = 0;
@@ -341,30 +329,19 @@ RECOMP_PATCH void func_8005D30C_main(s16 winId, u8 ch, u8 color, s16 x, s16 y) {
     if ((win->unk_38 & 4) && ch != 0x80 && ch != 0x81 && color == 0) {
         func_8005D83C_main(winId, x - 1, y - 2, width + *((u8*)win + 0x29) + 3, 0xE);
     }
-    if ((win->unk_38 & WINDOW_LETTERS_OUTLINED) && color == outline && dx * dx + dy * dy == 1 && ch != 0x80 &&
-        ch != 0x81 && guest_board() != NULL) {
-        letter_holes(glyph, holes);
-        in_holes = TRUE;
-        dx = x - (ownX < 0 ? 0 : ownX);
-        dy = y - (ownY < 0 ? 0 : ownY);
-    }
     // A solid pixel is the colour (its number + 1); a soft one its lighter shade (+ 8), over neither black nor the
     // outline, and none for black.
     for (i = 0; i < LETTER_H; i++) {
         for (j = 0; j < (width & ~1); j++) {
-            u8 v = letter_pixel(glyph, j, i);
-            s32 hx = j + dx;
-            s32 hy = i + dy;
+            u8 v = glyph[i * (LETTER_W / 2) + j / 2];
             s32 at = x + j;
             u8* p = pixels + (y * stride + x) / 2 + i * (stride / 2) + ((x & 1) + j) / 2;
             u8 was = at & 1 ? *p & 0xF : *p >> 4;
 
-            if (v == 0 || (in_holes && hx >= 0 && hx < LETTER_W && hy >= 0 && hy < LETTER_H && (holes[hy] >> hx & 1))) {
-                continue;
-            }
+            v = j & 1 ? v & 0xF : v >> 4;
             if (v == LETTER_SOLID) {
                 v = color + 1;
-            } else if (color != 0 && was != 1 && was != (u8)(outline + 1)) {
+            } else if (v != 0 && color != 0 && was != 1 && was != (u8)(outline + 1)) {
                 v = color + 8;
             } else {
                 continue;
