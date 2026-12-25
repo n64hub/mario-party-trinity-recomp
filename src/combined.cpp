@@ -7683,6 +7683,12 @@ namespace records {
         return records;
     }
 
+    // This player's own, set aside while a match plays by the host's.
+    std::map<std::pair<int, int>, uint16_t>& own() {
+        static std::map<std::pair<int, int>, uint16_t> records;
+        return records;
+    }
+
     void save() {
         if (own_files_online) {
             return;
@@ -8742,15 +8748,15 @@ extern "C" void combined_room_unlocked(uint8_t* rdram, recomp_context* ctx) {
 
 // The program's own files a game reads, for an online match's save (src/online.cpp: the engine sends them after the
 // host's save): the guests' minigame records ("R MP2 1 4950" a line) and the room's played list ("P MP2 0x25", MP3's
-// found online too, which its save may not have yet).
+// found online too, which its save may not have yet). This player's own, after a match by another host's as well.
 std::vector<uint8_t> combined_own_files() {
     std::string text;
     char line[48];
-    for (const auto& [key, value] : records::kept()) {
+    for (const auto& [key, value] : own_files_online ? records::own() : records::kept()) {
         std::snprintf(line, sizeof(line), "R MP%d %d %u\n", key.first, key.second, (unsigned)value);
         text += line;
     }
-    for (const auto& [game, id] : played_minigames()) {
+    for (const auto& [game, id] : own_played()) {
         std::snprintf(line, sizeof(line), "P MP%d 0x%02X\n", game, id);
         text += line;
     }
@@ -8761,6 +8767,9 @@ std::vector<uint8_t> combined_own_files() {
 // rest of the run, which are never written over from then on. The bytes are the host's, so only lines that read as one
 // are taken, as the files are read.
 void combined_use_own_files(const std::vector<uint8_t>& bytes) {
+    if (!own_files_online) {
+        records::own() = records::kept();
+    }
     own_files_online = true;
     records::kept().clear();
     played_minigames().clear();
