@@ -1,7 +1,2 @@
-- **Daisy's and Waluigi's hammer hits the coin bricks**: in Mario Party 1's Coin Block Bash and Piranha's Pursuit their hammer hit behind them instead of where it was drawn.
-- **A player the hammer hit in Coin Block Bash stays where they are**: while they blinked after the hit, they were drawn by the near fence for a frame at a time on a display faster than 30 Hz, whole or stretched between the two places.
-- **Daisy and Waluigi drive their own cars in Bumper Balloon Cars**: they were drawn as the Mario Party 2 characters whose places they take. Each now sits in a car of their own, Daisy a light blue one and Waluigi a violet one, with balloons of the same colour.
-- **Daisy and Waluigi are named in Mario Party 2's Face Lift**: their corners said the names of the Mario Party 2 characters whose places they take, such as MARIO and LUIGI.
-- **Daisy and Waluigi have their own hands in Mario Party 1's Face Lift**: they pointed with the glove of the character whose place they take. Daisy now has the slender one and Waluigi the white one, as in Mario Party 2's.
 - **Outlined words in the text boxes are solid again**: since v0.1.74 words such as Lite Play, 20 turns and 20 Coins looked hollow. They are drawn as in Mario Party 3 again.
 - **Toad's and Baby Bowser's names are easier to read**: on Mario Party 2's boards their names are now a brighter blue, which stands out from the dark outline.
