@@ -665,9 +665,14 @@ namespace {
         // MP2's voice lines (Mario's sound of each), and MP3's nearest by ear and by length; then the sounds of a
         // player's body, a row of them each player has (func_8000C6FC, 0x800BF7E4 + 28 * player), and MP3's of the same
         // places in its own (0x800EB784): a walk's step, a run's, a landing, a jump, a hip drop's landing (0x06C) and four others.
-        struct Line { uint16_t mp2, mp3; };
-        constexpr Line lines[] = { { 0x0F5, 0x262 }, { 0x0FC, 0x26B }, { 0x2CA, 0x26B }, { 0x103, 0x2BD },
-            { 0x1B8, 0x2BD }, { 0x4B6, 0x2BD }, { 0x10A, 0x27D }, { 0x111, 0x286 }, { 0x1DF, 0x286 }, { 0x2C3, 0x286 },
+        // MP2 plays its lines louder than MP3 does: its winner's cheer (0x103) by 3 dB, and Waluigi's laugh for it is
+        // MP3's quietest, 5 dB under MP2's own and lost in the winner's music. So where MP3's volume leaves a line over
+        // 1 dB under MP2's six (their waves' loudest 0.3 s at their scripts' volumes), it has one here that brings it
+        // to their mean, or to the full 0x7F.
+        struct Line { uint16_t mp2, mp3; uint8_t waluigi = 0, daisy = 0; }; // 0: MP3's volume
+        constexpr Line lines[] = { { 0x0F5, 0x262, 127, 102 }, { 0x0FC, 0x26B }, { 0x2CA, 0x26B },
+            { 0x103, 0x2BD, 127, 103 }, { 0x1B8, 0x2BD, 123, 93 }, { 0x4B6, 0x2BD, 123, 93 },
+            { 0x10A, 0x27D }, { 0x111, 0x286 }, { 0x1DF, 0x286 }, { 0x2C3, 0x286 },
             { 0x034, 0x01F }, { 0x03B, 0x028 }, { 0x049, 0x043 }, { 0x042, 0x03A }, { 0x050, 0x031 }, { 0x057, 0x04C },
             { 0x05E, 0x055 }, { 0x065, 0x05E }, { 0x06C, 0x067 } };
         // Move to the Music's dance cries: no line's run but four sounds of each character's own (Mario's 0x195 to
@@ -676,6 +681,7 @@ namespace {
         // (0x8010CC0C). So a stand-in's are its slot's character's four, each pointed at MP3's 0x2BD in its own voice,
         // Daisy's "Yahoo!" and Waluigi's laugh: MP3's other lines are sentences or cries of alarm.
         constexpr uint16_t CRIES = 0x195, CRY_LINE = 0x2BD;
+        constexpr uint8_t CRY_WALUIGI = 127, CRY_DAISY = 103; // their volumes, as the lines'
         constexpr int CRIES_EACH = 4, CRY_CHARACTERS = 5;
 
         uint32_t be32(std::span<const uint8_t> b, size_t o) {
@@ -867,16 +873,16 @@ namespace {
             }
 
             // The sounds table: MP2's, then a sound of one layer for each line or cry and character, as its own
-            // (a line's Mario's) but for its wave: MP3's, at MP3's rate, volume and pitch.
+            // (a line's Mario's) but for its wave: MP3's, at MP3's rate and pitch, and at the line's volume or MP3's.
             std::vector<uint8_t> sound_table(rom.begin() + old_sounds, rom.begin() + old_sounds + old_sounds_size);
-            struct Own { uint16_t mp2, mp3; int owner; };
+            struct Own { uint16_t mp2, mp3; int owner; uint8_t waluigi, daisy; };
             std::vector<Own> owns;
             for (const Line& line : lines) {
-                owns.push_back({ line.mp2, line.mp3, -1 });
+                owns.push_back({ line.mp2, line.mp3, -1, line.waluigi, line.daisy });
             }
             for (int c = 0; c < CRY_CHARACTERS; c++) {
                 for (int i = 0; i < CRIES_EACH; i++) {
-                    owns.push_back({ (uint16_t)(CRIES + CRIES_EACH * c + i), CRY_LINE, c });
+                    owns.push_back({ (uint16_t)(CRIES + CRIES_EACH * c + i), CRY_LINE, c, CRY_WALUIGI, CRY_DAISY });
                 }
             }
             for (const Own& line : owns) {
@@ -900,9 +906,10 @@ namespace {
                     const uint32_t script = at + 16;
                     const uint32_t wave = nwaves + (uint32_t)k;
                     const uint8_t high = (uint8_t)((uint16_t)w.pitch >> 8), low = (uint8_t)w.pitch;
+                    const uint8_t louder = character == WALUIGI ? line.waluigi : line.daisy;
                     std::vector<uint8_t> bytes = { 0x93, (uint8_t)(wave >> 8), (uint8_t)wave,
                         0xB5, (uint8_t)(w.rate >> 8), (uint8_t)w.rate,
-                        0x94, w.volume,
+                        0x94, louder != 0 ? louder : w.volume,
                         0x9B, (uint8_t)(mario.fx >= 0 ? mario.fx : 0x0A) };
                     if (w.hold != 0) {
                         bytes.insert(bytes.end(), { 0x10, w.hold, high, low, 0x91, 0x80 });

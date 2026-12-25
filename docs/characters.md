@@ -250,9 +250,17 @@ into its audio heap (0x802E0000, 512 KiB, a bank using about a third) by those, 
 
 src/combined.cpp (guest_voices) grows MP2's bank as its ROM is loaded: the waves table again after the ROM's end, with
 MP3's waves added as new ones, one for each line's sound of Waluigi and Daisy (their samples after the ROM too), and the sounds table with a sound for each
-line's or cry's Waluigi and Daisy that plays it at MP3's rate, volume and pitch, after MP2's own sounds (none of MP2's numbers moves). MP2 loads the bank
+line's or cry's Waluigi and Daisy that plays it at MP3's rate and pitch, and at MP3's volume but where that is too
+quiet for MP2, after MP2's own sounds (none of MP2's numbers moves). MP2 loads the bank
 anew each time it leaves its title and menus (func_80079DB4), so the sounds a stand-in's lines play (a line's sound of
 its slot, and its slot's character's cries) are pointed at those while one plays, at each of MP2's frames, and put back as the minigame ends.
+
+MP2 plays its lines louder than MP3 its own. A script's volume counts as its square, so a line's loudness is its wave's
+(its loudest 0.3 s) + 40 log10(volume / 127) dB: the winner's cheer (0x103) is -10.9 dB on average over MP2's six
+characters and -13.9 dB over the same six in MP3, where Waluigi's laugh is the quietest, -16.2 dB. At MP3's volume it
+was lost in the winner's music (issue 387, "does not play"). So a line more than 1 dB under MP2's six has a volume of
+its own (`Line`, and `CRY_WALUIGI` and `CRY_DAISY` for the cries) that brings it to their mean, or to the full 127.
+MP1's lines play at MP1's own volumes (mp1_voices), and need none.
 
 ## MP1's models, motions and faces
 

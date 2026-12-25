@@ -1,3 +1,4 @@
 - Online play (still hidden): every player's copy starts Mario Party 2 and 1 on the same frame of the match, so the host no longer has to repair another player's game right after the start.
 - The party's smaller, easier set of minigames now counts for Mario Party 1's and 2's minigames too. Before, their harder ones still came up.
 - Mods made for Trinity now have a game ID of their own, `mariopartytrinity`. Mods for Mario Party 3: Recompiled no longer load here as they are; docs/mods.md says how to port one.
+- In Mario Party 1's and 2's minigames, Waluigi and Daisy now make their own jump and landing sounds at their own pitch, instead of those of the character whose place they take. In Mario Party 2's, Waluigi's laugh when he wins, and Daisy's cheer, can be heard over the music.
