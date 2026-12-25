@@ -119,6 +119,9 @@ item room; here they stay rows in MP3's choice window, so the setup reads as MP3
 `boardData` (`mp3-patches/boards.c`'s `MP1_OPTIONS`, from `GuestBoard`'s `options`, which `src/boards.cpp`'s `mp1_options`
 fills) and played as docs/boards.md's "MP1's party options" says.
 
+MP3's Mini-Game option (all of them, or its easier set, flag 0x20) holds for the guests' minigames too: `mp3-patches/roulette.c`
+marks each of MP1's and MP2's as in the easier set or not, and draws again when the set is on and the pick isn't in it.
+
 They are rows on the party's setup, after Bonus, only where the board picked is an MP1 board. MP3 asks its rules one
 at a time (msetup, overlay 0x78: the number of turns, the Mini-Game option, Bonus, each a step of
 `func_80107FB4_msetup`'s table), so `mp3-patches/mp1_options.c` patches Bonus's step (`func_80107E48_msetup`) to ask

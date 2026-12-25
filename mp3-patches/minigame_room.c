@@ -18,6 +18,7 @@
 typedef struct GuestMinigame {
     s8 id;
     const char* name;
+    u8 easy;
 } GuestMinigame;
 const GuestMinigame* mp2_pool(s32 kind, s32* count);
 const GuestMinigame* mp1_pool(s32 kind, s32* count);
