@@ -103,6 +103,8 @@ Blocks.
 - One set of settings for the three, in the menu (Esc), Character Models and 2D Backgrounds among them.
 - A gamepad for each player, up to four, or the keyboard for player 1. To choose who plays which, press Assign players
   on the menu's Controls tab.
+- Fast-Forward: hold the right bumper, or Tab, to play the game three times as fast, for the computer players' turns or
+  an event seen before. The General tab sets its speed (2x to 5x) and whether it is held or pressed on and off.
 - Mods made for Trinity, and RT64 texture packs, from the launcher's Mods. Mods for the three games' own Recompiled
   programs don't load here, but can be ported: `docs/mods.md`.
 
