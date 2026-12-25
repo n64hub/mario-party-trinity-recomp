@@ -721,6 +721,17 @@ table (in the ROM, and the kept dir's table in RAM if 0x30 is the kept dir) at t
 `undress` puts the entries back. Stderr's "Waluigi's Bobsled Run rider at ROM ..." and "MP1's character 1 rides
 Bobsled Run as Waluigi" say it ran.
 
+### Mario Bandstand's faces
+
+MP1's Mario Bandstand (minigame 0x26, its overlay at ROM 0x1CCCF0, 0x800F65E0) shows a face by each of the three rows
+of the staff, and the conductor's in the box of notes: 16x16 pictures of 8 bits a pixel, by a table of files by
+character at 0x800FD128 (dir 0x3A's 0x1B-0x20, Mario's to DK's; no other file of MP1's is one of them). So the
+stand-in's showed: Luigi's for Waluigi, Mario's for Daisy (#372). Theirs are MP3's small heads as they are, 18x18
+(dir 0x21's 0x0E and 0x0F), which Toad Bandstand gives them too (MP2's own character files, above). `append_staff_faces`
+puts them after MP1's ROM as it is loaded, and while Mario Bandstand plays `dress_staff_face` points dir 0x3A's entry
+for the stand-in at theirs, as `dress_doll` does; `undress` puts it back. Stderr's "MP1's character 1's Mario Bandstand
+face is Waluigi's" says it ran.
+
 ### Crane Game's dolls
 
 MP1's Crane Game (minigame 0x23) puts a doll of each other player in the machine: dir 0x36's file `2 + character`

@@ -4485,13 +4485,14 @@ namespace {
             uint16_t box;        // MP3's status box of theirs, in MP3_BOXES
             std::vector<uint8_t> joints; // MP3's joint of each joint MP1's motions name (remap_motions)
             std::vector<uint8_t> rider;  // MP1's joint of each joint of the source's Bobsled Run rider (bobsled)
-            std::vector<uint8_t> high_bytes, low_bytes, box_bytes, head_bytes;
+            std::vector<uint8_t> high_bytes, low_bytes, box_bytes, head_bytes, staff_bytes;
             uint32_t dirs[SLOTS]{}; // the made-up dir of each slot, from MP1's file system's start; 0 none
             uint32_t face = 0;   // their face's file (FACE_DIR << 16 | file); 0 none
             uint32_t sign = 0;   // their pot sign's model (FACE_DIR << 16 | file); 0 none
             uint32_t bobsled[SLOTS][6]{}; // their Bobsled Run files by slot (bobsled_file), in the ROM; 0 none
             uint32_t bobsled_head = 0; // their head on Bobsled Run's progress bar (append_bobsled_head), in the ROM; 0 none
             uint32_t doll = 0;   // their Crane Game doll (append_dolls), in the ROM; 0 none
+            uint32_t staff = 0;  // their Mario Bandstand face (append_staff_faces), in the ROM; 0 none
             uint32_t flags[2]{}; // their Shy Guy Says red and white flag hands (append_flags), in the ROM; 0 none
         };
         // MP3's models: Waluigi's 0xA0 high, 0xA2 low; Daisy's 0 high, 3 low (her 1 and 2 are medium ones).
@@ -4896,6 +4897,27 @@ namespace {
             fprintf(stderr, "[combined] MP1: %s's Crane Game doll at ROM 0x%X\n", g.name, g.doll);
         }
 
+        // Mario Bandstand (minigame 0x26, its overlay at ROM 0x1CCCF0, 0x800F65E0) puts each player's face by their row of
+        // the staff, and the conductor's in the box of notes, from a table of files by character (0x800FD128: dir 0x3A's
+        // 0x1B-0x20, Mario's to DK's, 16x16 pictures). So a guest's was the stand-in's (#372). Theirs are MP3's small
+        // heads as they are, which MP2's Toad Bandstand gives them too (guest_files): 18x18, of the same layout.
+        constexpr int BANDSTAND = 0x26, STAFF_DIR = 0x3A, STAFF_FACE = 0x1B;
+
+        void append_staff_faces(std::vector<uint8_t>& rom, Guest& g) {
+            g.staff = 0;
+            const auto [dir, dir_end] = guest_dirs::dir_range(rom, MP1_FS, STAFF_DIR);
+            if (dir_end == 0 || be32(rom, dir) < (uint32_t)(STAFF_FACE + SLOTS) || g.staff_bytes.size() <= 8) {
+                fprintf(stderr, "[combined] MP1: no Mario Bandstand face for %s: the stand-in's shows\n", g.name);
+                return;
+            }
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            g.staff = (uint32_t)rom.size();
+            rom.insert(rom.end(), g.staff_bytes.begin(), g.staff_bytes.end());
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            g.staff_bytes.clear();
+            fprintf(stderr, "[combined] MP1: %s's Mario Bandstand face at ROM 0x%X\n", g.name, g.staff);
+        }
+
         // Shy Guy Says' flag hands (dir 0x3C's 0x0B + character red, 0x11 + character white; dress_flags). Daisy
         // holds Peach's, whose white gloves are hers too. Luigi's cuffs are his green shirt (lu_DEF, the files' one
         // texture), so Waluigi's are Luigi's made as his doll is: lu_DEF's greens his violet, its blues near black,
@@ -5079,6 +5101,8 @@ namespace {
                 g.box_bytes = box_of(rom, g);
                 g.head_bytes = guest_dirs::uncompressed(
                     guest_dirs::file_bytes(rom, MP3_FS, MP3_HEADS, g.mp3_character));
+                const guest_files::Source& head = g.mp3_character == 6 ? guest_files::WALUIGI_HEAD : guest_files::DAISY_HEAD;
+                g.staff_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, head.mp3_dir, head.mp3_file));
             }
         }
 
@@ -5370,6 +5394,7 @@ namespace {
                 append_bobsled(rom, g);
                 append_bobsled_head(rom, g);
                 append_dolls(rom, g);
+                append_staff_faces(rom, g);
                 append_flags(rom, g);
                 g.high_bytes.clear();
                 g.low_bytes.clear();
@@ -5509,23 +5534,35 @@ namespace {
             }
         }
 
-        // In Crane Game, MP1's character `stand_in` played by MP3's `character`: their doll in the machine.
-        void dress_doll(uint8_t* rdram, int stand_in, int character) {
+        // MP1's character `stand_in` played by MP3's `character`, in a minigame with a file a character in `dir_number`
+        // from `first`: the stand-in's is the guest's `own` file (an address in the ROM; 0 none), `what` for stderr.
+        void dress_file(uint8_t* rdram, int stand_in, int character, int dir_number, int first, uint32_t Guest::* own,
+            const char* what) {
             for (const Guest& g : guests) {
-                if (g.mp3_character != character || stand_in < 0 || stand_in >= SLOTS || g.doll == 0
+                if (g.mp3_character != character || stand_in < 0 || stand_in >= SLOTS || g.*own == 0
                     || mp1_rom == nullptr) {
                     continue;
                 }
-                const uint32_t dir = (uint32_t)MEM_W(DOLL_DIR * 4, (gpr)(int32_t)MEM_W(0, FS_DIRS));
+                const uint32_t dir = (uint32_t)MEM_W(dir_number * 4, (gpr)(int32_t)MEM_W(0, FS_DIRS));
                 const std::span<const uint8_t> rom(mp1_rom, mp1_rom_size);
-                const uint32_t file = DOLL + stand_in;
+                const uint32_t file = first + stand_in;
                 if (MP1_FS + (size_t)dir + 4 > rom.size() || be32(rom, MP1_FS + dir) <= file) {
                     continue;
                 }
                 riders.push_back({ dir, file, be32(rom, MP1_FS + dir + 4 + 4 * file) });
-                put_entry(rdram, dir, file, g.doll - (uint32_t)(MP1_FS + dir));
-                fprintf(stderr, "[combined] MP1's character %d's Crane Game doll is %s's\n", stand_in, g.name);
+                put_entry(rdram, dir, file, g.*own - (uint32_t)(MP1_FS + dir));
+                fprintf(stderr, "[combined] MP1's character %d's %s is %s's\n", stand_in, what, g.name);
             }
+        }
+
+        // In Crane Game, their doll in the machine.
+        void dress_doll(uint8_t* rdram, int stand_in, int character) {
+            dress_file(rdram, stand_in, character, DOLL_DIR, DOLL, &Guest::doll, "Crane Game doll");
+        }
+
+        // In Mario Bandstand, their face by the staff or in the conductor's box.
+        void dress_staff_face(uint8_t* rdram, int stand_in, int character) {
+            dress_file(rdram, stand_in, character, STAFF_DIR, STAFF_FACE, &Guest::staff, "Mario Bandstand face");
         }
 
         // MP1's character `stand_in` played by MP3's `character`: its models, and in a board scene (`scene`) its face,
@@ -8199,6 +8236,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             }
             if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::CRANE_GAME) {
                 mp1_guest_dirs::dress_doll(rdram, characters[i], p.character);
+            }
+            if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::BANDSTAND) {
+                mp1_guest_dirs::dress_staff_face(rdram, characters[i], p.character);
             }
             mp1_names::dress(rdram, characters[i], p.character);
             mp1_voices::dress(characters[i], p.character);
