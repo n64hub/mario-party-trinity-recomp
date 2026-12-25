@@ -66,6 +66,8 @@ extern "C" void __real_mp_netplay_flush(uint8_t* rdram, recomp_context* ctx);
 // list), as bytes, and taking the host's for the match.
 std::vector<uint8_t> combined_own_files();
 void combined_use_own_files(const std::vector<uint8_t>& bytes);
+// src/combined.cpp: MP2's and MP1's boots, once, at MP3's first pad flush.
+void combined_boot_guests(uint8_t* rdram);
 
 namespace {
     constexpr int GAMES = 3; // the runtime's slots: MP3, MP2, MP1
@@ -135,6 +137,37 @@ namespace {
         netplay::Session* s = mp_netplay::session();
         return s != nullptr ? s->play_aspect() : 0.0f;
     }
+
+    // The facts the game playing is handed this frame (the top of this file).
+    void hand_facts(uint8_t* rdram, gpr io, int slot, bool in_match) {
+        if (!in_match || slot < 0 || slot >= GAMES) {
+            // No match this frame: the next one counts its frames from 0.
+            flushed = 0;
+            std::fill(has_own, has_own + GAMES, false);
+            lent_to = -1;
+            return;
+        }
+        const uint64_t now = flushed++;
+        played_by[now % PLAYED] = int8_t(slot);
+        const uint64_t age = mp_netplay::facts_age();
+        if (age > now || age >= PLAYED) {
+            return; // from before the match's first frame: the engine's own
+        }
+        const int from = played_by[(now - age) % PLAYED];
+        if (from == slot) {
+            own_facts[slot] = uint32_t(MEM_W(0, io));
+            has_own[slot] = true;
+            lent_to = -1;
+            return;
+        }
+        MEM_W(0, io) = int32_t(has_own[slot] ? own_facts[slot] : 0xFFFFFFFFu);
+        if (lent_to != slot) {
+            lent_to = slot;
+            fprintf(stderr, "[combined] online: %s's facts at match frame %llu are %s's (its frame %llu): it keeps %s\n",
+                NAMES[slot], (unsigned long long)now, NAMES[from], (unsigned long long)(now - age),
+                has_own[slot] ? "its own from before" : "every fact set");
+        }
+    }
 }
 
 extern "C" void __wrap_mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
@@ -142,32 +175,9 @@ extern "C" void __wrap_mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
     const int slot = ultramodern::slots::active();
     start_watch::running(); // before the match's wait for the other players
     __real_mp_netplay_flush(rdram, ctx);
-    if (uint32_t(ctx->r2) == 0 || slot < 0 || slot >= GAMES) {
-        // No match this frame: the next one counts its frames from 0.
-        flushed = 0;
-        std::fill(has_own, has_own + GAMES, false);
-        lent_to = -1;
-        return;
-    }
-    const uint64_t now = flushed++;
-    played_by[now % PLAYED] = int8_t(slot);
-    const uint64_t age = mp_netplay::facts_age();
-    if (age > now || age >= PLAYED) {
-        return; // from before the match's first frame: the engine's own
-    }
-    const int from = played_by[(now - age) % PLAYED];
-    if (from == slot) {
-        own_facts[slot] = uint32_t(MEM_W(0, io));
-        has_own[slot] = true;
-        lent_to = -1;
-        return;
-    }
-    MEM_W(0, io) = int32_t(has_own[slot] ? own_facts[slot] : 0xFFFFFFFFu);
-    if (lent_to != slot) {
-        lent_to = slot;
-        fprintf(stderr, "[combined] online: %s's facts at match frame %llu are %s's (its frame %llu): it keeps %s\n",
-            NAMES[slot], (unsigned long long)now, NAMES[from], (unsigned long long)(now - age),
-            has_own[slot] ? "its own from before" : "every fact set");
+    hand_facts(rdram, io, slot, uint32_t(ctx->r2) != 0);
+    if (slot == 0) {
+        combined_boot_guests(rdram); // their own pad flushes come here in turn, on the match's next frames
     }
 }
 

@@ -187,7 +187,7 @@ Each release is a GitHub release with both builds, tagged `v<version>` (`COMBINE
   with their threads waiting, and a switch (`recomp::slots::switch_to`) swaps their state: RDRAM, scheduler, timers,
   events, overlays, ROM, save and microcode. The switch takes a few milliseconds, inside a fade to black.
   `tools/apply_runtime_patches.sh` applies it.
-- `src/combined.cpp`: where the games meet. MP2 boots once at MP3's first frame and MP1 at the next,
+- `src/combined.cpp`: where the games meet. MP2 boots once at MP3's first frame and MP1 right after it,
   and each parks before it shows anything. When an MP3 board leaves for a minigame of MP2's, it switches to MP2 (or
   MP1) with MP3's players, and takes the outcome back when the minigame ends. Values cross only here; its header lists
   what crosses for each kind of minigame.

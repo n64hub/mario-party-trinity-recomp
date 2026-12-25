@@ -1,0 +1,1 @@
+- Online play (still hidden): every player's copy starts Mario Party 2 and 1 on the same frame of the match, so the host no longer has to repair another player's game right after the start.
