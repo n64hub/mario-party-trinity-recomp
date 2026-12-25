@@ -101,8 +101,8 @@ Blocks.
 
 - Widescreen, high resolutions and high frame rates, in all three games' parts.
 - One set of settings for the three, in the menu (Esc), Character Models and 2D Backgrounds among them.
-- A gamepad for each player, up to four, or the keyboard for player 1. To choose who plays which, press Assign players on
-  the menu's Controls tab.
+- A gamepad for each player, up to four, or the keyboard for player 1. To choose who plays which, press Assign players
+  on the menu's Controls tab.
 
 ## Not there yet
 
