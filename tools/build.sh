@@ -36,7 +36,8 @@ for g in mario-party-recomp:marioparty mario-party-2-recomp:marioparty2 mario-pa
     rom=${g#*:}.us.z64 dir=lib/${g%%:*}/roms
     [ -f $dir/$rom ] || [ ! -f roms/$rom ] || { mkdir -p $dir && ln -sf ../../../roms/$rom $dir/$rom; }
 done
-cc_args=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+# No precompiled headers (RmlUi's): ccache can't cache a file that includes one.
+cc_args=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
     -DPATCHES_C_COMPILER=clang -DPATCHES_LD=ld.lld -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
 step() { echo "== $* ($(date +%T))"; }
 
