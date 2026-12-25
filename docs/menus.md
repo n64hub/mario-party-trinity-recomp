@@ -1,4 +1,4 @@
-# Menus with room for every board and minigame (the Mini-Game Room built; board select to come)
+# Menus with room for every board and minigame (the Mini-Game Room and board select, both built)
 
 What MP3's own menus are made of, and the design picked for growing them (MP3's own menus, not launcher screens, so it
 reads as one game). Decided with Alek: MP1's and MP2's minigames open in the Mini-Game Room the way MP3's do, once each

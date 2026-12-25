@@ -45,7 +45,7 @@ group.
 24. Spaces keep their own game's look and size (its own pictures; an MP1 space half an MP3 one), even where they work the MP3 way.
 25. MP1's boards get no shop or bank, only what each board had. MP1's village shop is out; its board extras are party-setup options instead (37).
 26. An MP1 Mushroom space rolls Mushroom or Poison Mushroom as in MP1, but gives it as MP3's item to keep rather than using it on the spot.
-27. MP1's 1-player space and MP3's Item space each keep their own look but do the same thing: one roulette of MP1's 1-player games (which pay coins) and the item games, MP3's and MP2's (which pay items). ⚠ Built for MP3's boards; MP1's boards in progress.
+27. MP1's 1-player space and MP3's Item space each keep their own look but do the same thing: one roulette of MP1's 1-player games (which pay coins) and the item games, MP3's and MP2's (which pay items).
 28. A board's Chance Time is its own game's, played in that game's code: MP1's on MP1's boards, MP2's on MP2's.
 29. Bowser Bomb: it is held, and goes off at the end of the round. On an MP2 board, Bowser comes from Baby Bowser's space, rolls three dice and takes the coins of everyone he passes. It is only on MP2's boards (35).
 30. Rejected for the Bomb: Bowser appearing at the old Star, at a random Star space or at the holder's space, and adding Baby Bowser to MP1's and MP3's boards.
