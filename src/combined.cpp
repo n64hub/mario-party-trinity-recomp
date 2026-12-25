@@ -3,9 +3,9 @@
 // (runtime-patches/slots.patch), MP1's (build/mp1_all.o) a third in slot 2. All the games stay alive: a game's threads are host threads, so a copy of its RDRAM could
 // not be resumed, and switching between them is a swap of their state.
 //
-// MP2 boots once, at MP3's first frame, and runs only its core init: its first trip to an overlay (its boot leaving for
+// MP2 boots once, at MP3's first pad flush (combined_boot_guests), and runs only its core init: its first trip to an overlay (its boot leaving for
 // the logos, 0x57) reaches the hook at its omOvlGotoEx (mp2_goto_hook), which parks it there and switches back to MP3.
-// Nothing of it has been shown or heard by then. MP1 boots the same way at MP3's next frame, and parks at its first trip
+// Nothing of it has been shown or heard by then. MP1 boots the same way right after it, and parks at its first trip
 // (its boot leaving for the logos, 0x67, or the save's check, 0x68: lib/marioparty's src/engine/gameman.c).
 //
 // MP3's roulette (mp3-patches/roulette.c) draws each kind's minigame (free-for-all, 1 vs 3, 2 vs 2, Item, Battle and
@@ -7342,7 +7342,7 @@ namespace {
             .entrypoint = mp1_recomp_entrypoint,
         };
         recomp::register_game(entry);
-        mp1_guest_dirs::take_mp3_files(); // on MP3's thread (frame_hook's slot 0), its ROM in place
+        mp1_guest_dirs::take_mp3_files(); // on MP3's thread (combined_boot_guests), its ROM in place
         mp1_voices::take_mp3_waves();
         recomp::slots::set_slot_game(mp1::SLOT, mp1_game_id, register_mp1);
         ultramodern::slots::set_frames_remaining(mp1::SLOT, mp2_frames_remaining);
@@ -7352,7 +7352,7 @@ namespace {
     }
 #endif
 
-    // MP2 boots at MP3's first frame, MP1 at the next (each parked before MP3's frame goes on).
+    // Each picture a game shows (its osViSwapBuffer, on its scheduler's thread, once the picture is drawn).
     void frame_hook(uint8_t* rdram) {
         const int slot = ultramodern::slots::active();
         frames[slot]++;
@@ -7376,22 +7376,6 @@ namespace {
             }
             mp1_voices::apply(rdram);
         }
-#endif
-        static const bool mp2_enabled = env_or("COMBINED_MP2", 1) != 0;
-        static const bool mp1_enabled = COMBINED_WITH_MP1 && env_or("COMBINED_MP1", 1) != 0;
-        if (slot != 0) {
-            return;
-        }
-        combined_boards_map_roms(); // src/boards.cpp: MP2's ROM in MP3's cartridge space, once, before MP2's boot
-        if (mp2_state == Guest::Off && mp2_enabled) {
-            boot_mp2(rdram);
-        }
-#if COMBINED_WITH_MP1
-        else if (mp2_state != Guest::Booting && mp1_state == Guest::Off && mp1_enabled) {
-            boot_mp1(rdram);
-        }
-#else
-        (void)mp1_enabled;
 #endif
     }
 
@@ -8744,6 +8728,28 @@ extern "C" void combined_room_unlocked(uint8_t* rdram, recomp_context* ctx) {
         return;
     }
     ctx->r2 = all || played_minigames().count({ game, id }) != 0 ? 1 : 0;
+}
+
+// MP2 and then MP1 boot, each parked before the next goes on, at MP3's first pad flush (src/online.cpp's
+// __wrap_mp_netplay_flush, on MP3's main thread). The flush is what counts a match's frames, so every player's copy
+// leaves for them at the same one. They booted at MP3's first two pictures (frame_hook), which its scheduler's thread
+// shows when the graphics are done with them, in real time: one copy was often a match frame later than another, and
+// the host had to repair it.
+void combined_boot_guests(uint8_t* rdram) {
+    static bool done = false;
+    if (done) {
+        return;
+    }
+    done = true;
+    combined_boards_map_roms(); // src/boards.cpp: the guests' ROMs in MP3's cartridge space, before MP2's boot
+    if (env_or("COMBINED_MP2", 1) != 0) {
+        boot_mp2(rdram);
+    }
+#if COMBINED_WITH_MP1
+    if (env_or("COMBINED_MP1", 1) != 0) {
+        boot_mp1(rdram);
+    }
+#endif
 }
 
 // The program's own files a game reads, for an online match's save (src/online.cpp: the engine sends them after the
