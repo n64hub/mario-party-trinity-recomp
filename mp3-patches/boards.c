@@ -2042,6 +2042,11 @@ static s16 fork_right;
 static s16 fork_left_at;
 static s16 fork_right_at;
 
+// That pick, for the Bowser Bomb's Bowser (bowser_bomb.c's MBComTreeExec, which takes any other fork at random).
+s32 combined_fork_pick(void) {
+    return fork_pick;
+}
+
 static s32 GuestForkRightIsShorter(void) {
     if (fork_pick >= 0) {
         return fork_pick;
@@ -8955,7 +8960,12 @@ static void PlThwomp(void) {
     s32 pay = PL_TOLL(t) + 1;
     s32 ret = 1;
 
-    if ((!t && space != pl_thwomp_fork[0]) || cur >= 4) {
+    if (!t && space != pl_thwomp_fork[0]) {
+        return;
+    }
+    if (cur >= 4) { // the Bowser Bomb's Bowser: the way round, no Thwomp shown, as MP2's (its 8010EADC)
+        combined_board_trace(41, space, 1, -1);
+        MBMoveNextMasuSet(-1, pl_thwomp_paths[t][0], 0);
         return;
     }
     combined_board_trace(41, space, pay, me->coin);
@@ -11236,8 +11246,12 @@ static void hl_happening(void) {
 
 // A computer's way at a Whomp's fork, MP2's (8010F548's 80113EB4, 80113ED8, 80113EFC, by the fork): toward the Star
 // at some places, certain (an easy one 7 times in 10), else the second way 7 times in 10, one time in 2 and 9 times in
-// 10 (6). MP2 has three more tables (by where the Whomps stand) for a fifth player, never there.
+// 10 (6). The Bowser Bomb's Bowser, the fifth player, takes the way the Whomp leaves open, as MP2's three tables of his
+// have it (80113F80, 80113F98, 80113FB0).
 static s32 hl_whomp_cpu(s32 w) {
+    if (GwSystem.current_player_index >= 4) {
+        return !((HL_WHOMPS >> w) & 1);
+    }
     switch (w) {
     case 0:
         return star_at(0x04) ? mp2_cpu(1, 100, 70) : star_at(0x08) ? mp2_cpu(0, 100, 70) : mp2_cpu(1, 70, 50);
@@ -11263,7 +11277,7 @@ static void HlWhomp(void) {
 
     for (w = 0; w < 3 && hl_whomp_fork[w] != space; w++) {
     }
-    if (w == 3 || cur >= 4) {
+    if (w == 3) {
         return;
     }
     link[0] = hl_link(hl_whomp_place[w][0]);
@@ -12887,6 +12901,18 @@ static s32 bl_office_cpu(s32 o, s32 way) {
     return way == o - 1 ? mp2_cpu(1, 90, 60) : mp2_cpu(0, 90, 60);
 }
 
+// The Bowser Bomb's Bowser's way there, MP2's (its 801132B0), by where the first player stands: on path 13, that way 7
+// times in 10; at the start of path 15 or 16, the other 7 times in 10 (MP2 asks after path 13 again there, which can't
+// be, so its last row); else either.
+static s32 bl_fork_bowser(void) {
+    GW_PLAYER* first = &GwPlayer[0];
+
+    if ((first->clink == 0xF && first->cidx <= 11) || (first->clink == 0x10 && first->cidx == 0)) {
+        return mp2_cpu(1, 70, 70);
+    }
+    return first->clink == 0xD && first->cidx <= 13 ? mp2_cpu(0, 70, 70) : mp2_cpu(0, 50, 50);
+}
+
 // A computer's way at the first office's fork, MP2's (80106FC4's 801130AC; 0 the first way, path 13, 1 the second,
 // 15). With the Star at places 1 to 4 the first way, certain (an easy one 7 times in 10), unless the parade is next
 // round and the sign points it the second way: then the first with many steps left (11 with the Star at 3, else 13),
@@ -12898,6 +12924,9 @@ static s32 bl_fork_cpu(void) {
     s32 n = steps_left();
     s32 next = BL_UNTIL == 1;
 
+    if (cur >= 4) {
+        return bl_fork_bowser();
+    }
     if (star_at(0x1E)) {
         if (!next || bl_sign_way(0) != 1) {
             return mp2_cpu(0, 100, 70);
@@ -12926,7 +12955,13 @@ static void BlOffice(void) {
     s32 way;
     s32 ret = -1;
 
-    if (cur >= 4 || o < 0) {
+    if (o < 0) {
+        return;
+    }
+    if (cur >= 4) { // the Bowser Bomb's Bowser: no office, its fork alone, as MP2's
+        if (o == 0) {
+            guest_choose_cpu(0xD, 0xF, bl_fork_cpu());
+        }
         return;
     }
     suit = bl_suit(cur);
