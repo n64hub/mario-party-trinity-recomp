@@ -2,3 +2,8 @@
 - **Toad's and Baby Bowser's names are easier to read**: on Mario Party 2's boards their names are now a brighter blue, which stands out from the dark outline.
 - **Daisy and Waluigi have their own faces in Mario Bandstand**: beside the music staff, and in the conductor's box, another character was shown for them, such as Mario or Luigi.
 - **Ridiculous Relay's distances keep still**: the numbers on the red signs and the pipes shook against them as the course scrolled.
+- **Four minigames look right at the sides of a wide window** ([#371](https://github.com/n64hub/mario-party-trinity-recomp/issues/371)):
+  - Bowser Toss's castle wall reaches the side at the start, where the sky showed past its end.
+  - Tile Driver's boards stay whole in the victory pose, where they were cut off at the sides of a 4:3 picture.
+  - Thwomp Pull's middle pole slides all the way off, where it stayed as a purple line in the victory pose.
+  - Hide and Sneak's pressed blocks stay out of sight, where one showed at the far right.
