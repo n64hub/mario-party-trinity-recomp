@@ -40,8 +40,9 @@ foreach(guest mp2 mp1)
 endforeach()
 # What Play opens: the program's own launcher, with Start Game, Mods and the rest.
 string(JSON launcher SET "${launcher}" start opens "\"launcher\"")
-# Where the program's files are when a launcher starts it: the settings, the saves with the minigame records and the
-# minigames played (src/combined.cpp), and the mods, with a button that opens their folder.
+# Where the program's files are when a launcher starts it: the settings, the saves with the records the program keeps
+# beside them (minigame_records.txt, played_minigames.txt: each named with a _, which a crash report's text is not), and
+# the mods, with a button that opens their folder.
 string(JSON last LENGTH "${launcher}" config)
 math(EXPR last "${last} - 1")
 foreach(i RANGE ${last})
@@ -49,7 +50,7 @@ foreach(i RANGE ${last})
     cmake_path(GET path FILENAME path)
     string(JSON launcher SET "${launcher}" config ${i} file "[{ \"path\": \"{data}/${path}\" }]")
 endforeach()
-string(JSON launcher SET "${launcher}" saves [=[["{data}/saves", "{data}/*minigame*.txt"]]=])
+string(JSON launcher SET "${launcher}" saves [=[["{data}/saves", "{data}/*_*.txt"]]=])
 string(JSON launcher SET "${launcher}" folders [=[{ "mods": [{ "path": "{data}/mods" }] }]=])
 string(JSON launcher SET "${launcher}" actions [=[[{ "id": "mods", "label": "Open Mods Folder", "open": "mods" }]]=])
 # What a PC needs, as the README has it (Vulkan 1.2 is RT64's).
