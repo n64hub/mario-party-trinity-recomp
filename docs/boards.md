@@ -485,12 +485,12 @@ minigame left the player, which the board, back, pays where it gives an Item min
   merged banks don't fit the driver's heap MP3 gives it (512 KB at 0x802E0000, 0x2BD0 bytes free with MP3's own banks;
   MP1's and MP2's instrument banks add about 104 KB), so the patch of `func_80077250_main` (libaudio's `alHeapInit`,
   called only by the driver's start) moves it to 1 MB at 0x80400000: MP3, a 4 MB game, never uses RDRAM past
-  0x80400000, and each game's slot swaps its own 16 MB. About 400 KB of it is free with all the merges in.
+  0x80400000, and each game's slot swaps its own 16 MB. About 135 KB of it is free with all the merges in.
 - **Sound effects.** MP3 plays effects from one bank. As MP3 boots, `merge_sfx` (`src/boards.cpp`) adds to it the
   MP2 effects listed in `board_sounds` and after them the castle's Sound Room's (`src/music_room.cpp`), with only the scripts they run and the sounds those name; the waves are read
   from MP2's ROM as they play. The bank's effect and sound sections are read into MP3's audio heap at boot. The merge
-  stays within `SFX_ROOM` (64 KB: about a sixth of the ~400 KB the moved heap has free with every merge in, and over
-  twice the 0x6C73 bytes MP2's and MP1's lists take now; it was 0x2000 when the heap had 0x2BD0 bytes free) and
+  stays within `SFX_ROOM` (128 KB: over twice the 0xD893 bytes MP2's and MP1's lists take with the Sound Room's, which
+  the ~135 KB free counts; it was 0x2000 when the heap had 0x2BD0 bytes free) and
   leaves MP3's bank alone, with a line on stderr, if the lists would take more. An event plays
   MP2's effect with `guest_sound(fx)`, MP2's own number; a number that isn't listed plays nothing and says so on
   stderr. Each board adds the effects its events play to `board_sounds`. Western Land's are 0x0C and 0x0D (the

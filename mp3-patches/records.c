@@ -98,7 +98,7 @@ extern u8 D_800A2194_main[];   // each letter's width
 // lists never up with a sheet).
 s32 castle_games[3];
 s32 castle_game_count;
-static s16 page_title;
+static s16 page_title = -1;
 
 void castle_tabs(s32 page, s32 y) {
     s32 game = castle_games[page];
