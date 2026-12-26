@@ -14,8 +14,8 @@
 // combined_board_info.
 //
 // The guest boards' music (each board's own game's song, MP2's or MP1's: merge_music) and the sound effects their
-// events play are merged into MP3's banks at the ROM's load (merge_sfx: only the effects guest_sounds and mp1_sounds
-// list, for the room MP3's audio heap has, MP1's made MP3's effects from its own FX table; combined_board_sound gives an
+// events play are merged into MP3's banks at the ROM's load (merge_sfx: only the effects board_sounds and mp1_board_sounds
+// list and the castle's Sound Room's, src/music_room.cpp, for the room MP3's audio heap has, MP1's made MP3's effects from its own FX table; combined_board_sound gives an
 // event MP3's number for MP2's or MP1's effect).
 //
 //   COMBINED_BOARD   a guest board for every new party, for a test: its name (mp2-western-land,
@@ -893,10 +893,10 @@ namespace {
     // and 0x84 jump and call (relative to the instruction). Both sections are read into MP3's audio heap when it boots,
     // after this. The merge was made when MP3's heap had little room left (0x2BD0 bytes of 0x80000), far from enough
     // for all of MP2's; mp3-patches/boards.c now gives the heap 1 MB, about 400 KB of it free with every merge in.
-    // Still only the effects the guest boards' events and the castle's Sound Room play are made MP3's here: both sections are remade past the end
-    // of the cartridge space with them after MP3's, MP2's (guest_sounds, each with only the script it runs and the
-    // sounds those name, its waves read from MP2's wave section) and then MP1's (mp1_sounds, MP1's FX IDs made MP3's
-    // effects by mp1_effects, their waves read from MP1's ROM). An event plays guest_sounds[i] as MP3's effect sfx_base
+    // Still only the effects the guest boards' events and the castle's Sound Room play are made MP3's here: both
+    // sections are remade past the end of the cartridge space with them after MP3's, MP2's (guest_sounds, each with
+    // only the script it runs and the sounds those name, its waves read from MP2's wave section) and then MP1's
+    // (mp1_sounds, MP1's FX IDs made MP3's effects by mp1_effects, their waves read from MP1's ROM). An event plays guest_sounds[i] as MP3's effect sfx_base
     // + i and mp1_sounds[i] as mp1_sfx_base + i (combined_board_sound).
     constexpr uint32_t MP3_SBF0 = 0x01A56870, MP2_SBF0 = 0x0190A090;
     // What the sections may grow by: SFXROOMTEXT

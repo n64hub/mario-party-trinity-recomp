@@ -107,6 +107,15 @@ has come up in a party.
   games were counted in MP3's save as its host's, Chilly Waters, and those stay there. In an online match the counts
   are the host's, sent with its other files, and no other player's are written. The green one's Duel Map sheet is MP3's
   own, with Backtrack's page from the start (`mp3-patches/records.c`'s `_CheckFlag`).
+- **The castle's Sound Room.** Toad's Music Box and the Parrot Box, in the same castle, have pages for each game too,
+  MP3's shown first and as they were (what they hide until it is won still hidden): L and R turn the games, with the
+  logo tabs over the list, and left and right the shown game's pages. `mp3-patches/music_room.c` replaces
+  MP3's two screens (`func_8010F138_option` and `func_8010E8E0_option`) with one written out in C. A guest's pages are
+  its own Option House's lists, all open from the start (`src/music_room.cpp`, read through `combined_music_room(which,
+  page, out)`, 0x8F000FBC): MP2's Orange Play List (57 songs) and Blue Play List (105 sounds) with its own titles and
+  names, MP1's Juke Box (45 songs, in its shop's order, nine to a page) and its Talking Parrot's 49 voices, which it
+  has no names for, so they are named as MP2 names its own. The songs and sounds are merged into MP3's banks with the
+  guest boards' (`merge_music` and `merge_sfx`, `docs/boards.md`), so MP3's own driver plays them.
 - **Testing.** A frame-dump plan: OR in MP3's unlocks (`0x800CC0DC 0x0000FFFF`, `0x800CC0E0 0xFFFFFFFF`,
   `0x800CC0E4 0xFFFFFF00`), into the room from the hub (w, A, a, A), then wait for omovl 0x69 and press A about 15
   times at 1.2-1.5 s: Toad's welcome, "Free-Play Information", the shelves (glove on the Duel shelf), the shelf's
