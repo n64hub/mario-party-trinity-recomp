@@ -280,6 +280,7 @@ namespace {
         constexpr gpr RECORDS = addr(0x800F8C62);
         constexpr int RECORD_COUNT = 13;
         constexpr int FLAG_NO_RESULTS = 0xC, FLAG_NO_RESULTS_2 = 0x13; // either sends the minigame back, not to 0x70
+        constexpr int FLAG_PRACTICE = 0x15; // its explanation's: set by R there (Practice), cleared as it starts the real one
         // A Duel started from Mario Land (0x5B), the only one to set it: clear, a duel plays without a wager, taking
         // and paying no coins of its own (each duel's init reads it into its mode word).
         constexpr int FLAG_DUEL_WAGER = 0x17;
@@ -7618,6 +7619,10 @@ namespace {
         uint8_t& byte = (uint8_t&)MEM_B(flag / 8, flags);
         byte = on ? (byte | bit) : (byte & ~bit);
     }
+
+    bool flag_set(uint8_t* rdram, gpr flags, int flag) {
+        return ((uint8_t)MEM_B(flag / 8, flags) >> (flag % 8) & 1) != 0;
+    }
 }
 
 // src/boards.cpp's: Waluigi's and Daisy's MP1 pot signs in MP3's image of the ROMs (mp1_guest_dirs::board_signs).
@@ -7942,6 +7947,19 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         // follows, and ends where the Superstar leaves for its results.
         playing = to;
         fprintf(stderr, "[combined] %.3f s: MP2's party end: 0x%02X on to 0x%02X\n", seconds(), from, to);
+        return;
+    }
+    else if (mp2_state == Guest::Playing && from == playing && to == mp2::explanation(minigame.id) &&
+             flag_set(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_PRACTICE)) {
+        // A practice, played out or quit: MP2 goes back to the explanation, where the minigame itself is started, so
+        // the trip goes on. What the practice gave is taken back, as the trip started without any.
+        for (int i = 0; i < 4; i++) {
+            const gpr player = mp2::PLAYERS + i * mp2::PLAYER_SIZE;
+            MEM_H(mp2::COINS_MG, player) = 0;
+            MEM_H(mp2::COINS_MG_BONUS, player) = 0;
+        }
+        fprintf(stderr, "[combined] %.3f s: MP2's minigame %d (overlay 0x%02X) practiced, back to its explanation"
+            " (0x%02X)\n", seconds(), minigame.id, from, to);
         return;
     }
     else if (mp2_state == Guest::Playing && from == playing) {
