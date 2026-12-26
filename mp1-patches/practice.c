@@ -24,7 +24,7 @@ void func_800F6990_MinigameInstructions(void);
 #define FILE_PRACTICE 0x020B0022
 #define FILE_QUIT 0x000094
 #define PRACTICE_X 258
-#define PRACTICE_Y 134
+#define PRACTICE_Y 129
 #define QUIT_X 160
 #define QUIT_Y 216
 
