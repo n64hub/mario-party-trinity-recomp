@@ -94,13 +94,14 @@ extern u8 D_800A2194_main[];   // each letter's width
 #define TITLE_W 0x90
 #define TITLE_H 0x18
 
-// ---- The pages: their games, MP1's first as the games came.
-static s32 page_games[3];
-static s32 page_count;
+// ---- The pages: their games, MP1's first as the games came. The castle's Sound Room has them too (music_room.c, its
+// lists never up with a sheet).
+s32 castle_games[3];
+s32 castle_game_count;
 static s16 page_title;
 
-static void page_tabs(s32 page, s32 y) {
-    s32 game = page_games[page];
+void castle_tabs(s32 page, s32 y) {
+    s32 game = castle_games[page];
     s32 left = 0;
     s32 right = 0;
 
@@ -108,16 +109,16 @@ static void page_tabs(s32 page, s32 y) {
         func_8005F364_main(page_title);
         page_title = -1;
     }
-    if (page_count < 2) {
+    if (castle_game_count < 2) {
         return;
     }
-    if (page_count > 2) {
-        left = page_games[(page + page_count - 1) % page_count];
-        right = page_games[(page + 1) % page_count];
+    if (castle_game_count > 2) {
+        left = castle_games[(page + castle_game_count - 1) % castle_game_count];
+        right = castle_games[(page + 1) % castle_game_count];
     } else if (page > 0) {
-        left = page_games[0];
+        left = castle_games[0];
     } else {
-        right = page_games[1];
+        right = castle_games[1];
     }
     if (!logo_tabs_show(left, game, right, 1, 0, y)) {
         page_title = func_80061188_main(-1, TITLE_X, TITLE_Y, TITLE_W, TITLE_H, 0);
@@ -128,7 +129,7 @@ static void page_tabs(s32 page, s32 y) {
     }
 }
 
-static void page_tabs_end(void) {
+void castle_tabs_end(void) {
     logo_tabs_hide();
     if (page_title != -1) {
         func_8005F364_main(page_title);
@@ -137,8 +138,8 @@ static void page_tabs_end(void) {
 }
 
 // The page L or R goes to.
-static s32 page_turned(s32 page, s32 pressed) {
-    return (page + (pressed & BUTTON_R ? 1 : page_count - 1)) % page_count;
+s32 castle_turned(s32 page, s32 pressed) {
+    return (page + (pressed & BUTTON_R ? 1 : castle_game_count - 1)) % castle_game_count;
 }
 
 // ---- What both sheets do: the sheet opening and closing, and a line's flash, a white bar that fades off it.
@@ -349,21 +350,21 @@ RECOMP_PATCH void func_80107F50_option(s32 file, s16 x, s16 y) {
     s32 i, page, game;
     s32 pressed = 0; // what turned the page (0: the sheet opens)
 
-    page_count = 0;
+    castle_game_count = 0;
     page_title = -1;
     for (game = GAME_MP1; game < GAME_MP3; game++) {
         guest_records(game, &ids);
         if (combined_room_unlocked(game, ids[0]) >= 0) {
-            page_games[page_count++] = game;
+            castle_games[castle_game_count++] = game;
         }
     }
-    page = page_count;
-    page_games[page_count++] = GAME_MP3;
+    page = castle_game_count;
+    castle_games[castle_game_count++] = GAME_MP3;
 
     HuPrcSleep(3);
     sheet = sheet_make(file, x, y, &sprite);
     do {
-        game = page_games[page];
+        game = castle_games[page];
         count = game == GAME_MP3 ? LINES : guest_records(game, &ids);
         for (i = 0; i < count; i++) {
             windows[i] = func_80061188_main(-1, x + TEXT_X, y + TEXT_Y + i * LINE_H, TEXT_W, TEXT_H, 0);
@@ -373,7 +374,7 @@ RECOMP_PATCH void func_80107F50_option(s32 file, s16 x, s16 y) {
         if (pressed == 0) {
             sheet_open(sheet);
         }
-        page_tabs(page, y + TABS_Y);
+        castle_tabs(page, y + TABS_Y);
         for (i = 0; i < count; i++) {
             if (game == GAME_MP3) {
                 mp3_line_set(windows[i], i);
@@ -385,18 +386,18 @@ RECOMP_PATCH void func_80107F50_option(s32 file, s16 x, s16 y) {
         func_8005F364_main(flash);
         do {
             HuPrcVSleep();
-            pressed = PRESSED & (BUTTON_A | BUTTON_B | (page_count > 1 ? BUTTON_L | BUTTON_R : 0));
+            pressed = PRESSED & (BUTTON_A | BUTTON_B | (castle_game_count > 1 ? BUTTON_L | BUTTON_R : 0));
         } while (pressed == 0);
         if (pressed & (BUTTON_A | BUTTON_B)) {
             break;
         }
         HuAudFXPlay(SOUND_PAGE);
-        page = page_turned(page, pressed);
+        page = castle_turned(page, pressed);
         windows_end(windows, count);
         HuPrcSleep(3);
     } while (1);
 
-    page_tabs_end();
+    castle_tabs_end();
     for (i = 0; i < count; i++) {
         func_8005FE90_main(windows[i]);
     }
@@ -482,17 +483,17 @@ RECOMP_PATCH void func_8010C3E4_option(s32 file, s16 x, s16 y) {
     s16 sheet, sprite, face_sprite, digit_sprite, flash;
     s32 i, j, page, game, boards, name, pressed, wins;
 
-    page_count = 0;
+    castle_game_count = 0;
     page_title = -1;
     for (game = GAME_MP1; game < GAME_MP3; game++) {
         at_board[game] = 0;
         if (combined_board_slot(game, 0, board_text) >= 0) {
-            page_games[page_count++] = game;
+            castle_games[castle_game_count++] = game;
         }
     }
     at_board[GAME_MP3] = 0;
-    page = page_count;
-    page_games[page_count++] = GAME_MP3;
+    page = castle_game_count;
+    castle_games[castle_game_count++] = GAME_MP3;
 
     HuPrcSleep(3);
     sheet = sheet_make(file, x, y, &sprite);
@@ -519,10 +520,10 @@ RECOMP_PATCH void func_8010C3E4_option(s32 file, s16 x, s16 y) {
     }
     flash = flash_make();
     sheet_open(sheet);
-    page_tabs(page, y + TABS_Y);
+    castle_tabs(page, y + TABS_Y);
 
     while (1) {
-        game = page_games[page];
+        game = castle_games[page];
         boards = boards_of(game);
         name = board_read(game, at_board[game], counts);
         for (i = 0; i < BOARD_LINES; i++) {
@@ -561,20 +562,20 @@ RECOMP_PATCH void func_8010C3E4_option(s32 file, s16 x, s16 y) {
         }
         do {
             HuPrcVSleep();
-            pressed = (PRESSED & (BUTTON_B | (page_count > 1 ? BUTTON_L | BUTTON_R : 0))) |
+            pressed = (PRESSED & (BUTTON_B | (castle_game_count > 1 ? BUTTON_L | BUTTON_R : 0))) |
                       ((PRESSED | func_801130E8_option(0)) & (BUTTON_LEFT | BUTTON_RIGHT));
         } while (pressed == 0);
         if (!(pressed & BUTTON_B)) {
             if (pressed & (BUTTON_L | BUTTON_R)) {
                 HuAudFXPlay(SOUND_PAGE);
-                page = page_turned(page, pressed);
-                page_tabs(page, y + TABS_Y);
+                page = castle_turned(page, pressed);
+                castle_tabs(page, y + TABS_Y);
             } else {
                 at_board[game] = (at_board[game] + (pressed & BUTTON_RIGHT ? 1 : boards - 1)) % boards;
             }
         } else {
             HuAudFXPlay(SOUND_CLOSE);
-            page_tabs_end();
+            castle_tabs_end();
             func_8005F364_main(flash);
         }
         for (i = 0; i < CHARACTERS; i++) {
