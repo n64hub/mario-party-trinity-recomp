@@ -16006,9 +16006,14 @@ void GWCharPlayNumInc(s16, s16);
 void func_80050064_main(s32); // saves the records
 void func_800500E0_main(s32); // saves the party too
 
-// The save's party closed, as boardresult closes it on its way out (func_8010BAD8_boardresult), which a guest's end
-// never comes to: the board and its winner's character counted as played once more, and a saved party over, so the mode
-// select no longer offers to go on with it.
+// The native (src/board_records.cpp): a party on a guest board over, won by that character.
+void combined_board_count(s32 guest_id, s32 chr);
+__asm__(".globl combined_board_count\n combined_board_count = 0x8F000FB4\n");
+
+// The save's party closed, as boardresult closes it on its way out (func_8010BAD8_boardresult, below), which a guest's
+// end never comes to: the board and its winner's character counted as played once more, and a saved party over, so the
+// mode select no longer offers to go on with it. MP3's save counts its own boards only, so a guest board, whose games it
+// took for its host's (Chilly Waters), is counted by the program.
 static void party_over(void) {
     if (GwSystem.playMode & 4) { // Story Mode
         if (_CheckFlag(0) != 0) {
@@ -16017,8 +16022,12 @@ static void party_over(void) {
         }
         return;
     }
-    GWPlayNumInc(-1);
-    GWCharPlayNumInc(-1, GwPlayer[RESULTS_ORDER[0]].chr);
+    if (guest_board() != NULL) {
+        combined_board_count(guest_read, GwPlayer[RESULTS_ORDER[0]].chr);
+    } else {
+        GWPlayNumInc(-1);
+        GWCharPlayNumInc(-1, GwPlayer[RESULTS_ORDER[0]].chr);
+    }
     if (_CheckFlag(0) != 0) {
         _ClearFlag(0);
         _ClearFlag(0x16);
@@ -16026,6 +16035,23 @@ static void party_over(void) {
     } else {
         func_80050064_main(1);
     }
+}
+
+void func_8010BD04_boardresult(void);
+void func_8010BC70_boardresult(void);
+
+// boardresult's way out, as MP3 has it but for party_over's count: a guest board's too, where MP3's own end played.
+RECOMP_PATCH void func_8010BAD8_boardresult(void) {
+    if (WipeStatGet() != 0) {
+        return;
+    }
+    func_8010BD04_boardresult();
+    func_8010BC70_boardresult();
+    if (*(s32*)0x8010E3E0 == 0) {
+        func_8005F524_main();
+    }
+    party_over();
+    omOvlGotoEx(RESULTS_BOARD, 0, RESULTS_BOARD_STAT);
 }
 
 // The guest's end, played (MP3's screen black all along): its Stars given, its song on, and on to the Results board.
