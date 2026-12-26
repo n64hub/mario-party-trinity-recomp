@@ -1,0 +1,1 @@
+- **The Mini-Game Room marks Mario Party 1's and 2's easy minigames.** Their pictures now say "Easy Set" along the bottom, as Mario Party 3's own do, for the minigames a party set to the easy ones picks from. Asked for by Kevan33 ([#438](https://github.com/n64hub/mario-party-trinity-recomp/issues/438)).
