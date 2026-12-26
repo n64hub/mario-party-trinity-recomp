@@ -41,8 +41,8 @@ endforeach()
 # What Play opens: the program's own launcher, with Start Game, Mods and the rest.
 string(JSON launcher SET "${launcher}" start opens "\"launcher\"")
 # Where the program's files are when a launcher starts it: the settings, the saves with the records the program keeps
-# beside them (minigame_records.txt, board_records.txt, played_minigames.txt: each named with a _, which a crash report's text is not), and
-# the mods, with a button that opens their folder.
+# beside them (minigame_records.txt, board_records.txt, played_minigames.txt: each named with a _, which a crash
+# report's text is not), and the mods, with a button that opens their folder.
 string(JSON last LENGTH "${launcher}" config)
 math(EXPR last "${last} - 1")
 foreach(i RANGE ${last})
