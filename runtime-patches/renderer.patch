@@ -1,7 +1,20 @@
+diff --git a/recompui/include/recompui/renderer.h b/recompui/include/recompui/renderer.h
+index 87ea7a5..d281970 100644
+--- a/recompui/include/recompui/renderer.h
++++ b/recompui/include/recompui/renderer.h
+@@ -29,6 +29,7 @@ namespace recompui {
+             void send_dl(const OSTask *task) override;
+             void send_dummy_workload(uint32_t fb_address) override;
+             void update_screen() override;
++            void rdram_replaced() override;
+ #ifdef __EMSCRIPTEN__
+             // RT64 builds what the game's boot draws with before the game starts (RT64::Application::prepareForGame()).
+             void prepare_for_game() override;
 diff --git a/recompui/src/renderer/rt64_render_context.cpp b/recompui/src/renderer/rt64_render_context.cpp
+index 9247f26..d793b50 100644
 --- a/recompui/src/renderer/rt64_render_context.cpp
 +++ b/recompui/src/renderer/rt64_render_context.cpp
-@@ -21,7 +21,8 @@ using namespace recompui;
+@@ -22,7 +22,8 @@ using namespace recompui;
  static RT64::UserConfiguration::Antialiasing device_max_msaa = RT64::UserConfiguration::Antialiasing::None;
  static bool sample_positions_supported = false;
  static bool high_precision_fb_enabled = false;
@@ -11,7 +24,7 @@ diff --git a/recompui/src/renderer/rt64_render_context.cpp b/recompui/src/render
  static bool render_to_ram_late = false;
  static bool render_to_ram_late_depth_only = false;
  // Set by a game's option on the UI's thread, read before each display list on the renderer's.
-@@ -382,6 +383,7 @@ renderer::RT64Context::~RT64Context() = default;
+@@ -389,6 +390,7 @@ renderer::RT64Context::~RT64Context() = default;
  
  void renderer::RT64Context::send_dl(const OSTask* task) {
      check_texture_pack_actions();
@@ -19,3 +32,17 @@ diff --git a/recompui/src/renderer/rt64_render_context.cpp b/recompui/src/render
      if (app->enhancementConfig.presentation.newestFrameFirst != newest_frame_first) {
          app->enhancementConfig.presentation.newestFrameFirst = newest_frame_first;
          app->updateEnhancementConfig();
+@@ -437,6 +439,13 @@ void renderer::RT64Context::update_screen() {
+     app->updateScreen();
+ }
+ 
++void renderer::RT64Context::rdram_replaced() {
++    // Every framebuffer's hash is of what RDRAM holds now, and none is compared with what it held before.
++    std::vector<RT64::Framebuffer *> different;
++    app->state->framebufferManager.checkRAM(app->core.RDRAM, different, true);
++    app->state->framebufferManager.forgetDrawnRAM();
++}
++
+ #ifdef __EMSCRIPTEN__
+ void renderer::RT64Context::prepare_for_game() {
+     app->prepareForGame();
