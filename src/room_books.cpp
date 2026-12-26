@@ -61,7 +61,7 @@ namespace {
     constexpr size_t MOST = 8;
     constexpr int EVERY = 60, RAM = 6;
     std::mutex mutex;
-    struct {
+    struct Play {
         bool on = false;
         int game = 0, id = 0;
         bool duel = false;
@@ -69,6 +69,11 @@ namespace {
         int every = EVERY;
         long frames = 0;
         std::vector<std::shared_ptr<const Picture>> taken;
+
+        // For rewind's copies of it (rewind_keep.h in MP3's engine), which share the pictures.
+        bool operator==(const Play&) const = default;
+        bool same(const Play& other) const { return *this == other; }
+        size_t size_outside() const { return taken.size() * sizeof(taken[0]); }
     } play;
 
     bool to_ram = false; // whether the renderer does
@@ -77,7 +82,7 @@ namespace {
         recompui::renderer::set_render_to_ram(on);
     }
 
-    // For rewind to put back (rewind_keep.h in MP3's engine), the renderer's copying off, for frame() to turn on again.
+    // For rewind to put back, the renderer's copying off, for frame() to turn on again.
     mp_rewind::Keep keep(play);
     class KeptToRam final : public mp_rewind::Kept {
     public:
