@@ -16,6 +16,9 @@
 // has one, but for those that came up before the program took them; there the words have the whole window until it is
 // played again.
 //
+// Mini-Game Room Pictures (src/settings.cpp) set to Off, none is taken, the renderer copies nothing, no file is written
+// and no book shows one. Those already kept stay, for when it is On again.
+//
 // The room is part of an online match, the same on every PC, and the pictures are each player's own: in a match none is
 // shown. None is taken in one either: what the renderer copies is each PC's own drawing, and the guests' framebuffers
 // are in the memory a match compares between them (src/online.cpp).
@@ -67,6 +70,16 @@ namespace {
         long frames = 0;
         std::vector<Picture> taken;
     } play;
+
+    // Whether the minigame's pictures are being taken, with the mutex held. Mini-Game Room Pictures set to Off as it is
+    // played drops what was taken of it, and set back to On it waits for the next minigame.
+    bool taking() {
+        if (play.on && !combined_room_pictures_on()) {
+            play = {};
+            recompui::renderer::set_render_to_ram(false);
+        }
+        return play.on;
+    }
 
     std::filesystem::path path(int game, int id) {
         char name[32];
@@ -233,7 +246,7 @@ namespace {
 void combined_room_books::begin(int game, int id, bool duel) {
     std::lock_guard lock{ mutex };
     play = {};
-    play.on = !combined_room_online();
+    play.on = combined_room_pictures_on() && !combined_room_online();
     play.game = game;
     play.id = id;
     play.duel = duel;
@@ -241,7 +254,7 @@ void combined_room_books::begin(int game, int id, bool duel) {
 
 void combined_room_books::frame(uint8_t* rdram, int32_t overlay) {
     std::lock_guard lock{ mutex };
-    if (!play.on) return;
+    if (!taking()) return;
     if (overlay != play.overlay) {
         play.overlay = overlay;
         play.every = EVERY;
@@ -269,7 +282,7 @@ void combined_room_books::frame(uint8_t* rdram, int32_t overlay) {
 
 void combined_room_books::explanation_frame() {
     std::lock_guard lock{ mutex };
-    if (!play.on || play.overlay < 0) return;
+    if (!taking() || play.overlay < 0) return;
     play.overlay = -1; // the next is from the start again
     play.taken.clear();
     recompui::renderer::set_render_to_ram(false);
@@ -277,7 +290,7 @@ void combined_room_books::explanation_frame() {
 
 void combined_room_books::end() {
     std::lock_guard lock{ mutex };
-    if (!play.on) return;
+    if (!taking()) return;
     play.on = false;
     recompui::renderer::set_render_to_ram(false);
     const std::vector<Picture> taken = std::move(play.taken);
@@ -309,12 +322,12 @@ void combined_room_books::end() {
 }
 
 // combined_room_picture(game, id, dst): that guest minigame's picture into dst (128x96, RGBA5551, as MP3's previews),
-// and 1; 0 with none, or in an online match. dst 0: whether there is one.
+// and 1; 0 with none, in an online match, or with Mini-Game Room Pictures Off. dst 0: whether there is one.
 extern "C" void combined_room_picture(uint8_t* rdram, recomp_context* ctx) {
     const gpr dst = ctx->r6;
     std::lock_guard lock{ mutex };
-    const bool online = combined_room_online();
-    const Picture* p = online ? nullptr : &picture((int32_t)ctx->r4, (int32_t)ctx->r5);
+    const bool shown = combined_room_pictures_on() && !combined_room_online();
+    const Picture* p = !shown ? nullptr : &picture((int32_t)ctx->r4, (int32_t)ctx->r5);
     ctx->r2 = p != nullptr && !p->empty() ? 1 : 0;
     if (ctx->r2 == 0 || (uint32_t)dst == 0) return;
     for (size_t i = 0; i < PIXELS; i++) MEM_H(i * 2, dst) = (int16_t)(*p)[i];

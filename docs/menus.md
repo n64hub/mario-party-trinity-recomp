@@ -95,6 +95,8 @@ has come up in a party.
   played before the program took them) shows its name and rules across the whole window. In an online match no guest
   book shows a picture: the room is part of the match, the same on every PC, and the pictures are each player's own.
   None is taken in one either: the copied frames are each PC's own, in memory the match compares between the PCs.
+  Mini-Game Room Pictures on the Graphics tab (src/settings.cpp), On unless set, turns all of it off: no frame is
+  copied, no file written, and no guest book shows a picture. The files already there stay, for when it is On again.
 - **The castle's computers.** The two in MP3's Peach's Castle (its option overlay, 0x7B) have a page for each game,
   MP3's shown first: L and R turn them, with the logo tabs on the sheet's lower edge.
   `mp3-patches/records.c` replaces MP3's two screens (`func_80107F50_option`, the red one's minigame records, and

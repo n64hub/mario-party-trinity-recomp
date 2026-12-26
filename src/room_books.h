@@ -21,3 +21,5 @@ std::string combined_guest_message(int game, int id);
 int combined_guest_half(int game, uint32_t at);
 // src/combined.cpp's: whether this run plays by an online host's files, its room the same on every PC.
 bool combined_room_online();
+// src/settings.cpp's: whether Mini-Game Room Pictures is On.
+bool combined_room_pictures_on();

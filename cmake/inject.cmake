@@ -59,7 +59,8 @@ string(JSON launcher SET "${launcher}" system linux minimum [=[{
     "os": "glibc 2.35 or newer (Ubuntu 22.04, Debian 12 or later)",
     "gpu": "A Vulkan driver"
 }]=])
-# The settings, with See-Through Models after Input Lag, as on the tab (launchers show them in this order).
+# The settings, with See-Through Models and the program's own Mini-Game Room Pictures (src/settings.cpp, the same words)
+# after Input Lag, as on the tab (launchers show them in this order).
 function(launcher_setting from id out)
     string(JSON last LENGTH "${from}" settings)
     math(EXPR last "${last} - 1")
@@ -76,6 +77,18 @@ endfunction()
 file(READ "${launcher_mp2}" guest_launcher)
 launcher_setting("${guest_launcher}" see_through_models see_through)
 string(JSON see_through SET "${see_through}" defaults see_through_models [["\"Smooth\""]])
+set(room_pictures [=[{
+    "id": "room_pictures",
+    "label": "Mini-Game Room Pictures",
+    "help": "The pictures in the Mini-Game Room's Mario Party 1 and Mario Party 2 books, which the game takes on this PC as you play each minigame. On: pictures are taken, kept on this PC and shown. Off: none is taken, saved or shown, and those books have only words. Pictures you already have are kept for when it is On again.",
+    "in": "graphics",
+    "group": "Graphics",
+    "choices": [
+        { "label": "Off", "set": { "room_pictures": "\"Off\"" } },
+        { "label": "On", "set": { "room_pictures": "\"On\"" } }
+    ],
+    "defaults": { "room_pictures": "\"On\"" }
+}]=])
 launcher_setting("${launcher}" input_lag input_lag)
 set(settings "[]")
 string(JSON last LENGTH "${launcher}" settings)
@@ -87,6 +100,8 @@ foreach(i RANGE ${last})
     if(setting STREQUAL input_lag)
         math(EXPR at "${at} + 1")
         string(JSON settings SET "${settings}" ${at} "${see_through}")
+        math(EXPR at "${at} + 1")
+        string(JSON settings SET "${settings}" ${at} "${room_pictures}")
     endif()
 endforeach()
 string(JSON launcher SET "${launcher}" settings "${settings}")
