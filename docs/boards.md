@@ -95,8 +95,8 @@ Bowser space played in MP2 (`src/combined.cpp`, beside Chance Time's 0x8F000F0C)
 played in the guest game (The party's end, below); 0x8F000F9C is `combined_mp2_last5(changes, turns)`, an MP2
 board's Last 5 Turns played in MP2 (Last 5 Turns, below). 0x8F000FA4 is `combined_item_coins(player)`, the coins an MP1 Item
 minigame left the player, which the board, back, pays where it gives an Item minigame's item (`mp3-patches/items.c`). 0x8F000F80, 0x8F000F84,
-0x8F000F8C, 0x8F000FAC and 0x8F000FB0 are the Mini-Game Room's, and 0x8F000FB4 and 0x8F000FB8 the guest boards' records'
-(`docs/menus.md`).
+0x8F000F8C, 0x8F000FAC and 0x8F000FB0 are the Mini-Game Room's, 0x8F000FB4 and 0x8F000FB8 the guest boards' records' and
+0x8F000FC0 the castle's Sound Room's (`docs/menus.md`).
 
 ## What the patch does with it
 
@@ -486,19 +486,19 @@ minigame left the player, which the board, back, pays where it gives an Item min
   merged banks don't fit the driver's heap MP3 gives it (512 KB at 0x802E0000, 0x2BD0 bytes free with MP3's own banks;
   MP1's and MP2's instrument banks add about 104 KB), so the patch of `func_80077250_main` (libaudio's `alHeapInit`,
   called only by the driver's start) moves it to 1 MB at 0x80400000: MP3, a 4 MB game, never uses RDRAM past
-  0x80400000, and each game's slot swaps its own 16 MB. About 400 KB of it is free with all the merges in.
+  0x80400000, and each game's slot swaps its own 16 MB. About 135 KB of it is free with all the merges in.
 - **Sound effects.** MP3 plays effects from one bank. As MP3 boots, `merge_sfx` (`src/boards.cpp`) adds to it the
-  MP2 effects listed in `guest_sounds`, with only the scripts they run and the sounds those name; the waves are read
+  MP2 effects listed in `board_sounds` and after them the castle's Sound Room's (`src/music_room.cpp`), with only the scripts they run and the sounds those name; the waves are read
   from MP2's ROM as they play. The bank's effect and sound sections are read into MP3's audio heap at boot. The merge
-  stays within `SFX_ROOM` (64 KB: about a sixth of the ~400 KB the moved heap has free with every merge in, and over
-  twice the 0x6C73 bytes MP2's and MP1's lists take now; it was 0x2000 when the heap had 0x2BD0 bytes free) and
+  stays within `SFX_ROOM` (128 KB: over twice the 0xD893 bytes MP2's and MP1's lists take with the Sound Room's, which
+  the ~135 KB free counts; it was 0x2000 when the heap had 0x2BD0 bytes free) and
   leaves MP3's bank alone, with a line on stderr, if the lists would take more. An event plays
   MP2's effect with `guest_sound(fx)`, MP2's own number; a number that isn't listed plays nothing and says so on
-  stderr. Each board adds the effects its events play to `guest_sounds`. Western Land's are 0x0C and 0x0D (the
+  stderr. Each board adds the effects its events play to `board_sounds`. Western Land's are 0x0C and 0x0D (the
   direction block's forward and back) and 0x399 (the engine's puff of smoke). Pirate Land's are 0x36D and 0x36E (a Thwomp rises and sinks), 0x3AA and 0x3AB (a cannon fires and hits) and 0x3AD (Sushi's splash). Bowser Land's are 0x408 (a pipe, in and out), 0x404 (an office's sign turning), and the parade's fanfare and its title's fireworks (0x40F, 0x409). Mystery Land's are 0x3EE (a warp), 0x3F4 (the UFO's beam) and 0x3EF (the UFO stopping over the player, before the alien speaks). Horror Land's are 0x3D1 and 0x3D2 (daybreak and nightfall, with MP2's word of it: `hl_turn`, so at a ? space, the round's end, the dance and the Darkness Lamp), 0xEA (a Whomp's voice by day), 0x3D3, 0x3E1 and 0x3DD (Mr. I appearing, lifting the player off, going), 0x379 (the lamp lit) and 0x3E2 (the ghosts' dance, after the ghosts' 0xEB as they come out). MP2's Horror Land code has three more routines with sounds of its own (0x3D4 to 0x3D7, 0x3E8, 0x3EA, at 0x801158C0, 0x8011A7B4 and 0x8011AAE8) that nothing in its overlay calls or lists, so none of its events plays them. Every MP2 board's are the voices of its Toad, Koopas and Boo (0x120, 0xE6, 0xEB) and Multiplying Toads' (0x11E the fake's offer, 0x332 Bowser's word, 0x36C the fake's smoke), and its players' cries and jumps in MP2's six characters' voices (0xFC to 0x101, 0x111 to 0x116, 0x103 to 0x108 and 0x42 to 0x47: Players' voices, below).
 - **MP1's sound effects.** MP1 has no SBF0 bank: its driver plays an FX ID from its FX table ('T3' at ROM
   0x01832AE0), whose entry names a sound, its rate and either a pan and volume or a script of its own byte code (MP1's
-  ops, each with a 16-bit wait). `merge_sfx` makes each ID in `mp1_sounds` one more MP3 effect after MP2's, in the same
+  ops, each with a 16-bit wait). `merge_sfx` makes each ID in `mp1_board_sounds`, and the Sound Room's after them, one more MP3 effect after MP2's, in the same
   bank and room: it plays the ID's script through as MP1's driver would, and writes what that does as MP3's script
   ops (sound, rate, pan, volume, reverb, note on, pitch, release, waits), MP1's loops unrolled and repeats folded back
   into MP3's loop op, a script that never ends (DK's boulder's roll, a gate's move) as MP3's jump back to its wait, and
@@ -540,7 +540,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
 - **Players' voices.** Where MP2's event has a player cry out, MP2 plays a line in that player's voice (its
   `0x800797DC`: the line's Mario sound plus the character), which MP3 has in every character's voice too, Daisy's and
   Waluigi's included. `guest_voice(line, player)` plays MP2's own sound for MP2's six characters, the line plus the
-  character, merged with the boards' effects (`guest_sounds`: 0xFC to 0x101, its "Oh no!", 0x111 to 0x116, a hurt
+  character, merged with the boards' effects (`board_sounds`: 0xFC to 0x101, its "Oh no!", 0x111 to 0x116, a hurt
   cry, 0x103 to 0x108, a cheer, and 0x42 to 0x47, the jump), as MP2 and its minigames do. Waluigi and Daisy, who have
   no MP2 voice, play MP3's nearest line in their own (`CharFXPlay`'s number, the line plus the character plus 1):
   0x111 as 0x286 and 0x103 as 0x2BD, as `src/combined.cpp`'s `guest_voices` pairs, and 0xFC as the short cry 0x286,
