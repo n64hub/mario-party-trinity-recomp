@@ -2174,17 +2174,21 @@ extern "C" void combined_results_picture(uint8_t* rdram, recomp_context* ctx) {
 
 // combined_board_message(id, char text[256]): the guest board's game's message id as MP3's window draws it, for its own
 // events (a 0x11 in it is MP3's insert 0: the caller gives the player's name). 0, with no guest board. With 0x10000 in
-// id, an MP1 message's 0x11 is kept, MP3's insert 0 too (the caller gives the number MP1's code puts there).
+// id, an MP1 message's 0x11 is kept, MP3's insert 0 too (the caller gives the number MP1's code puts there). The board
+// is the party's (party_board), not board select's pick: a party continued after the program restarts has no pick, and
+// every line of its board's events was empty then (issue 210: Pirate Land's Thwomp asked nothing and let nobody by).
 extern "C" void combined_board_message(uint8_t* rdram, recomp_context* ctx) {
     const int id = (int)(int32_t)ctx->r4 & 0xFFFF;
     const bool insert = ((int32_t)ctx->r4 & 0x10000) != 0;
     const gpr text = ctx->r5;
-    if (!playable(chosen)) {
+    const int party = party_board(rdram);
+    const int board = party != 0 ? party : chosen;
+    if (!playable(board)) {
         MEM_B(0, text) = 0;
         ctx->r2 = 0;
         return;
     }
-    std::string s = guest_message(game_of(boards[chosen - 1]), id, insert);
+    std::string s = guest_message(game_of(boards[board - 1]), id, insert);
     if (s.size() > 255) s.resize(255);
     for (size_t i = 0; i < s.size(); i++) MEM_B(i, text) = (int8_t)s[i];
     MEM_B(s.size(), text) = 0;

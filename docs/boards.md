@@ -761,7 +761,9 @@ byte 13 and the rounds until the next in byte 14 (and what its bank is owed in M
 bytes 6 and 7 and the party's MP1 options in byte 8. Byte 17, the last, is which board the party plays
 (`GUEST_SAVE_BYTE`): `MB1_SaveInit` writes it at a new party's start (0x80 with the guest's number, 0x80 alone for
 Chilly itself), and `guest_board()` plays the board it names, so a party resumed after the program restarts is on its
-own board whatever board select or `COMBINED_BOARD` says. A 0 there (a party saved before it was kept) plays board
+own board whatever board select or `COMBINED_BOARD` says. The program's side reads it the same way (`party_board` in
+`src/boards.cpp`): anything it gives a party's board goes by that, never by `chosen`, board select's pick, which a
+continued party hasn't (issue 210: every line of its board's events was empty). A 0 there (a party saved before it was kept) plays board
 select's pick. The array is 18 bytes long, so there is no byte 18.
 
 ### Western Land

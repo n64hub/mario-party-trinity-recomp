@@ -7,3 +7,4 @@
 - Mario Party 1's pause box in a minigame says Daisy and Waluigi where they play. It said another character's name.
 - When everybody loses coins in one of Mario Party 1's minigames, as when nobody lights the lamp in Running of the Bulb, a board takes them. Nobody paid before.
 - **The minigame roulette names a Mario Party 3 minigame you haven't played as soon as it lands on it**, as Mario Party 3 does. It stayed ???? until the next roulette with that minigame on it ([#405](https://github.com/n64hub/mario-party-trinity-recomp/issues/405)).
+- **A party on a Mario Party 1 or 2 board that you continue after closing the game asks its board's questions again.** Pirate Land's Thwomps showed an empty box and sent everybody the long way round, and the other things its board says were blank too, on every one of those boards. Found by elcanadiano ([#210](https://github.com/n64hub/mario-party-trinity-recomp/issues/210)).
