@@ -109,6 +109,12 @@ has come up in a party.
   games were counted in MP3's save as its host's, Chilly Waters, and those stay there. In an online match the counts
   are the host's, sent with its other files, and no other player's are written. The green one's Duel Map sheet is MP3's
   own, with Backtrack's page from the start (`mp3-patches/records.c`'s `_CheckFlag`).
+- **The Millennium Star's suggestion.** Spoken to in the Party Mode hub (modesel, omovl 0x77), he suggests a map and then,
+  when one character alone has the most wins there, names that character. MP3 draws one of eleven of its maps (never
+  Waluigi's Island), all in `func_8010CD00_modesel`. `mp3-patches/star_suggestion.c` replaces the small functions
+  that one calls for it: board select's guest boards are drawn with MP3's, each with the same chance, named as board
+  select names them and with their own wins (`combined_board_counts`). A guest without its ROM is never named. With MP1's
+  longest names the most-wins message says "wins" for "victories", which has no room there.
 - **File select's suspended party.** A file's Party Mode panel names the board of its suspended party with a picture,
   one for each of MP3's six boards by `GwSystem.current_board_index`, which is Chilly Waters' for every guest board.
   `mp3-patches/file_select.c` keeps each file's guest board as file select unpacks its party (`GUEST_SAVE_BYTE`,
