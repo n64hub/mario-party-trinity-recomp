@@ -50,11 +50,7 @@ void combined_board_counts(s32 guest_id, u8* counts);
 
 u8 rand8(void);
 void func_800601BC_main(s16 window, s32 message, s32 slot);
-char* func_800364DC_main(s32 message); // a message's text, to be freed with
-void func_800365E8_main(void* text);
-void func_8005D294_main(s16 window);
 void func_80019C00_main(void* text);
-void func_8005B43C_main(s16 window, s32 message, s32, s32);
 s32 func_80106B38_modesel(s32 message);
 
 // The guest board being suggested: whether there is one, its name (the window keeps the pointer, so it stays here) and
@@ -138,7 +134,7 @@ RECOMP_PATCH void func_801077FC_modesel(s32 window, s8 slot, s32 message) {
 static void most_wins_shorter(void) {
     static const char longer[] = "victories";
     static const char shorter[] = "wins";
-    char* text = func_800364DC_main(MSG_MOST_WINS);
+    char* text = func_800364DC_main((void*)MSG_MOST_WINS); // the text itself, to be freed
     const char* from = text;
     char* at = star_message;
     s32 i;
