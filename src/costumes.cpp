@@ -155,14 +155,16 @@ namespace {
         return m;
     }
 
-    // Where a part goes: each axis times `size`, then moved by `move`, in the mesh's own space (its joint at 0).
-    struct Fit { float size[3] = { 1, 1, 1 }, move[3] = { 0, 0, 0 }; };
+    // Where a part goes: each axis times `size`, then moved by `move`, in the mesh's own space (its joint at 0). A body is
+    // wider by `shoulders` at the height of its arms than at its waist.
+    struct Fit { float size[3] = { 1, 1, 1 }, move[3] = { 0, 0, 0 }, shoulders = 1; };
+    constexpr float WAIST = 16, ARMS = 36;
     struct Part { const char* mesh; Fit fit; };
 
     // Waluigi's arms and legs are longer than Luigi's by joint (32.5 and 42.2 against 27.5 and 34.1 for a leg, 18.7
     // against 14.3 for the upper arm), his body narrower and flat where Luigi's has a belly.
     constexpr Part WALUIGI_PARTS[] = {
-        { "c001_000-karada_1", { { 0.86f, 0.97f, 0.8f }, { 0, 2.5f, -1.0f } } },
+        { "c001_000-karada_1", { { 0.86f, 0.97f, 0.8f }, { 0, 2.5f, -1.0f }, 1.4f } },
         { "c001_000-hidari_asi1", { { 0.82f, 1.18f, 0.8f }, {} } },
         { "c001_000-hidari_asi2", { { 0.82f, 1.18f, 0.8f }, {} } },
         { "c001_000-hidari_sune1", { { 0.95f, 1.24f, 0.95f }, {} } },
@@ -230,6 +232,87 @@ namespace {
         { { 290, 327, 47, 1.7f, 0.95f }, { 327, 345, 33, 1.0f, 1.0f }, { 14, 18, 21, 1.5f, 1.0f } },
         { { 290, 327, 47, 1.7f, 0.95f }, { 327, 345, 33, 1.0f, 1.0f }, { 14, 18, 21, 1.5f, 1.0f } },
     };
+    // Closes the top of Waluigi's head, open where his cap sat: a forehead up from the edge the cap leaves, and a crown
+    // over it, inside any of the hats. His skin in front, the hair the edge has behind. MP2 draws no face from its back, so
+    // the scene would show through between his brow and a hat's brim.
+    // It slopes down to the back as the hats do.
+    constexpr float FOREHEAD = 9, NAPE = 2, CROWN = 34, MIDDLE = 4;
+    void close_head(std::vector<Face>& faces, std::vector<Vertex>& vertices, size_t first) {
+        struct Edge { const Face* face; Corner from, to; };
+        const auto same = [&](const Corner& a, const Corner& b) {
+            const float *p = vertices[a.vertex].at, *q = vertices[b.vertex].at;
+            return std::abs(p[0] - q[0]) + std::abs(p[1] - q[1]) + std::abs(p[2] - q[2]) < 0.3f;
+        };
+        const std::vector<Face> head(faces.begin() + first, faces.end());
+        std::vector<Edge> open;
+        for (const Face& f : head) {
+            for (size_t i = 0; i < f.corners.size(); i++) {
+                open.push_back({ &f, f.corners[i], f.corners[(i + 1) % f.corners.size()] });
+            }
+        }
+        const std::vector<Edge> all = open;
+        std::erase_if(open, [&](const Edge& e) {
+            return std::any_of(all.begin(), all.end(), [&](const Edge& o) { return same(o.from, e.to) && same(o.to, e.from); });
+        });
+        // Around the edge from the middle of his brow.
+        auto next = std::find_if(open.begin(), open.end(), [&](const Edge& e) {
+            const float* p = vertices[e.from.vertex].at;
+            return std::abs(p[0]) < 1 && p[1] > 20 && p[2] > 10;
+        });
+        std::vector<Edge> rim;
+        while (next != open.end() && rim.size() <= open.size()) {
+            rim.push_back(*next);
+            if (same(rim.back().to, rim.front().from)) {
+                break;
+            }
+            next = std::find_if(open.begin(), open.end(), [&](const Edge& e) { return same(e.from, rim.back().to); });
+        }
+        if (rim.size() < 3 || !same(rim.back().to, rim.front().from)) {
+            return;
+        }
+        const Corner skin = rim[0].from;
+        auto corner = [&](Corner like, float x, float y, float z) {
+            Vertex v{ { x, y, z }, { x, y - 24, z - MIDDLE } };
+            const float length = std::sqrt(v.normal[0] * v.normal[0] + v.normal[1] * v.normal[1] + v.normal[2] * v.normal[2]);
+            for (float& n : v.normal) {
+                n = n / length * 127;
+            }
+            like.vertex = (uint16_t)vertices.size();
+            vertices.push_back(v);
+            return like;
+        };
+        for (const Edge& e : rim) {
+            const std::array<float, 3> a = std::to_array(vertices[e.to.vertex].at), b = std::to_array(vertices[e.from.vertex].at);
+            const bool front = std::max(a[2], b[2]) > 5;
+            Face f = front ? *rim[0].face : *e.face;
+            const Corner like_a = front ? skin : e.to, like_b = front ? skin : e.from;
+            auto up = [&](const Corner& like, const std::array<float, 3>& p) {
+                const float up = NAPE + (FOREHEAD - NAPE) * std::clamp((p[2] + 8) / 16, 0.0f, 1.0f);
+                return corner(like, p[0] * 0.95f, p[1] + up, MIDDLE + (p[2] - MIDDLE) * 0.75f);
+            };
+            f.corners = { corner(like_a, a[0], a[1], a[2]), corner(like_b, b[0], b[1], b[2]), up(like_b, b), up(like_a, a) };
+            faces.push_back(f);
+            f.corners = { up(like_a, a), up(like_b, b), corner(like_a, 0, CROWN, MIDDLE) };
+            faces.push_back(f);
+        }
+    }
+
+    // The faces from `first` again from behind, for a hat's inside as it is seen from below.
+    void line(std::vector<Face>& faces, std::vector<Vertex>& vertices, size_t first) {
+        for (size_t i = first, end = faces.size(); i < end; i++) {
+            Face f = faces[i];
+            std::reverse(f.corners.begin(), f.corners.end());
+            for (Corner& c : f.corners) {
+                Vertex v = vertices[c.vertex];
+                for (float& n : v.normal) {
+                    n = -n;
+                }
+                c.vertex = (uint16_t)vertices.size();
+                vertices.push_back(v);
+            }
+            faces.push_back(std::move(f));
+        }
+    }
     constexpr int SPACE = 3; // Luigi's and Peach's own cap and crown there: a guest keeps theirs
 
     // The textures with the L of Luigi's hat, in texels too few to turn it there: a texture's other parts are brim and
@@ -238,7 +321,7 @@ namespace {
     constexpr float BADGE_WIDTH = 5, BADGE_HEIGHT = 10;
     void badge_upside_down(Model& m, const Mesh& hat) {
         std::vector<Face*> badge;
-        float low = 1e9f, high = -1e9f;
+        float low_u = 1e9f, high_u = -1e9f, low_v = 1e9f, high_v = -1e9f;
         for (int i = hat.first; i < hat.first + hat.count; i++) {
             Face& f = m.faces[i];
             const std::string t = m.texture(f);
@@ -254,13 +337,29 @@ namespace {
             if (texture && (u1 - u0) * u16(texture->data, 5) >= BADGE_WIDTH && (v1 - v0) * u16(texture->data, 7) >= BADGE_HEIGHT
                 && m.low(f) >= 20) {
                 badge.push_back(&f);
-                low = std::min(low, v0), high = std::max(high, v1);
+                low_u = std::min(low_u, u0), high_u = std::max(high_u, u1);
+                low_v = std::min(low_v, v0), high_v = std::max(high_v, v1);
+            }
+        }
+        // One of the pictures lies on its side: turned over the way it goes up the hat.
+        float up_u = 0, up_v = 0;
+        for (const Face* f : badge) {
+            for (size_t i = 0; i < f->corners.size(); i++) {
+                const Corner &a = f->corners[i], &b = f->corners[(i + 1) % f->corners.size()];
+                const float up = m.vertices[b.vertex].at[1] - m.vertices[a.vertex].at[1];
+                const float across = m.vertices[b.vertex].at[0] - m.vertices[a.vertex].at[0];
+                if (std::abs(up) > std::abs(across)) {
+                    up_u += std::abs(as_float(b.u) - as_float(a.u));
+                    up_v += std::abs(as_float(b.v) - as_float(a.v));
+                }
             }
         }
         for (Face* f : badge) {
             for (Corner& c : f->corners) {
-                const float v = low + high - as_float(c.v);
-                memcpy(&c.v, &v, 4);
+                const bool sideways = up_u > up_v;
+                uint32_t& at = sideways ? c.u : c.v;
+                const float turned = (sideways ? low_u + high_u : low_v + high_v) - as_float(at);
+                memcpy(&at, &turned, 4);
             }
         }
     }
@@ -362,7 +461,7 @@ std::vector<uint8_t> combined_costume(const std::vector<uint8_t>& guest_form, co
         return at->second;
     };
     bool ears = false; // Waluigi's ears, whose tips would stand through a brim: folded down under it
-    constexpr float EARS = 19;
+    constexpr float EARS = 17;
     // Adds the faces of `m` that `keep` picks, on vertices of their own, moved by `fit`.
     auto add = [&](Model& from, const Mesh& m, const Fit& fit, auto keep) {
         std::map<uint16_t, uint16_t> moved;
@@ -376,7 +475,7 @@ std::vector<uint8_t> combined_costume(const std::vector<uint8_t>& guest_form, co
                 if (added) {
                     Vertex v = from.vertices[c.vertex];
                     if (ears && std::abs(v.at[0]) >= 15 && v.at[1] > EARS) {
-                        v.at[1] = EARS + (v.at[1] - EARS) * 0.1f;
+                        v.at[1] = EARS + (v.at[1] - EARS) * 0.05f;
                     }
                     float length = 0;
                     for (int a = 0; a < 3; a++) {
@@ -384,6 +483,7 @@ std::vector<uint8_t> combined_costume(const std::vector<uint8_t>& guest_form, co
                         v.normal[a] /= fit.size[a];
                         length += v.normal[a] * v.normal[a];
                     }
+                    v.at[0] *= 1 + (fit.shoulders - 1) * std::clamp((v.at[1] - WAIST) / (ARMS - WAIST), 0.0f, 1.0f);
                     for (float& n : v.normal) {
                         n = length > 0 ? n / std::sqrt(length) * 127 : 0;
                     }
@@ -414,6 +514,9 @@ std::vector<uint8_t> combined_costume(const std::vector<uint8_t>& guest_form, co
                 badge_upside_down(*clothes, *worn);
             }
             add(*body, m, {}, [&](const Face& f) { return board == SPACE || !own_hat(*body, f, guest); });
+            if (ears) {
+                close_head(faces, vertices, first);
+            }
             ears = false;
             const size_t before = faces.size();
             add(*clothes, *worn, who.hat, [&](const Face& f) {
@@ -422,6 +525,7 @@ std::vector<uint8_t> combined_costume(const std::vector<uint8_t>& guest_form, co
                     && t != who.not_hat[1] && clothes->low(f) >= who.hat_low;
             });
             hat_faces = (int)(faces.size() - before);
+            line(faces, vertices, before);
         }
         else if (std::find(who.own.begin(), who.own.end(), m.name) != who.own.end()) {
             add(*body, m, {}, all);
