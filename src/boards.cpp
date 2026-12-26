@@ -1956,9 +1956,10 @@ namespace mp_character_models { bool high(); }
 // board, 0 for none (mp3-patches/boards.c's MBPlayerModelCreate). On five of its boards MP2's players wear the board's
 // costume the whole party (Bowser Land has none): a low and a high model in each character's directory, files 0xD4 to
 // 0xDD, a pair a board in MP2's own order (Western, Pirate, Horror, Space, Mystery Land). MP2's six are MP3's first
-// six; Waluigi's and Daisy's (6, 7) are made from Luigi's and Peach's (src/costumes.cpp). The directory is MP2's table's at 0x800CD438 (ROM 0xCE038, 0x18 bytes a
-// character, dir << 16 at 4), and the model the high one where Character Models is High Detail, as MP2's own swap
-// reads it (lib/mario-party-2-recomp's src/game/character_models.cpp).
+// six; Waluigi's and Daisy's (6, 7) are made from Luigi's and Peach's (src/costumes.cpp). The directory is MP2's
+// table's at 0x800CD438 (ROM 0xCE038, 0x18 bytes a character, dir << 16 at 4), and the model the high one where
+// Character Models is High Detail, as MP2's own swap reads it (lib/mario-party-2-recomp's
+// src/game/character_models.cpp).
 extern "C" void combined_board_costume(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     static const char* const costumed[] = { "mp2-western-land", "mp2-pirate-land", "mp2-horror-land",
