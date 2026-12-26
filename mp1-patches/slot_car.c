@@ -66,8 +66,9 @@ static void own_head(RulesPlayer* p) {
         return;
     }
     p->second_model = LoadFormFile((CHARACTER_DIRS[character] << 16) | FILE_LOW_MODEL, HIDDEN_MODEL);
-    func_80020EA0(p->second_model, HEADS[character], p->model, "head");
+    // Found first, as the race does: once joined, the place has the other model's part in it, not "head".
     place = func_80026A0C(p->model, "head");
+    func_80020EA0(p->second_model, HEADS[character], p->model, "head");
     place[0x3C / 4] += HEAD_MOVES[character][0];
     place[0x40 / 4] += HEAD_MOVES[character][1];
     place[0x50 / 4] = place[0x54 / 4] = place[0x58 / 4] = HEAD_SIZES[character];
