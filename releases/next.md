@@ -1,0 +1,1 @@
+- **Daisy's crown is her own gold in Mario Party 2's minigames.** In Bobsled Run, and on her tank in Shell Shocked, her kart in Magnet Carta, her archer in Archer-ival and her Crane Game doll, it was the paler yellow of Peach's crown. Found by Kevan33 ([#445](https://github.com/n64hub/mario-party-trinity-recomp/issues/445)).

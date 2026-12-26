@@ -2192,6 +2192,7 @@ namespace {
             { 0, 290, 350, 33, 1.15f, 1.35f },
             { 3, 290, 355, 33, 1.15f, 1.3f },
             { 3, 200, 235, 174, 1.0f, 1.0f },
+            { 3, 50, 70, 49, 1.4f, 0.94f }, // Peach's crown's pale yellow to the gold of Daisy's own (239, 202, 17)
             { -1, 50, 70, 36, 0.95f, 0.8f },
             { -1, 200, 240, 174, 0.9f, 1.0f },
         };
@@ -2259,6 +2260,7 @@ namespace {
             { -1, 50, 70, 36, 0.95f, 0.8f },
             { 1, 200, 240, 174, 1.0f, 1.0f },
             { 1, -30, 0, 174, 1.0f, 1.0f },
+            { 1, 50, 70, 49, 1.4f, 0.94f }, // her crown's gold, as the tank's
         };
         // Magnet Carta's drivers' heads (dir 0x30, 0x0D-0x12; the karts, 0x0B and 0x0C, are the teams'): Luigi's of
         // his face and his overalls and cap (c001l_0, c001l_1, the layout of MP3's 8 0xA0's 0 and 1, as Bobsled Run's
@@ -2270,6 +2272,7 @@ namespace {
             { 1, 290, 332, 33, 1.15f, 1.3f },
             { 1, 333, 360, 174, 1.0f, 1.0f },
             { 1, 200, 235, 174, 1.0f, 1.0f },
+            { 1, 50, 70, 49, 1.4f, 0.94f }, // her crown's gold, as the tank's
             { -1, 50, 70, 36, 0.95f, 0.8f },
             { -1, 200, 240, 174, 0.9f, 1.0f },
         };
@@ -2289,6 +2292,7 @@ namespace {
             { 0, 290, 332, 33, 1.15f, 1.3f },
             { 0, 333, 360, 174, 1.0f, 1.0f },
             { 0, 200, 235, 174, 1.0f, 1.0f },
+            { 0, 50, 70, 49, 1.4f, 0.94f }, // her crown's gold, as the tank's
         };
         // Bumper Balloon Cars (dir 0x19, its overlay's tables at 0x80108520, by the character): the cars, 0x00-0x05,
         // each one mesh of the car (one texture, the flag's too) and the character's head in it (Luigi's his face's
@@ -2354,6 +2358,7 @@ namespace {
             { 2, 333, 360, 174, 1.0f, 1.0f },
             { 2, 200, 235, 174, 1.0f, 1.0f },
             { 2, 50, 58, 24, 1.0f, 0.8f }, // her hair's back: Peach's hair yellow (55 degrees), not the crown's (61)
+            { 2, 59, 70, 49, 1.4f, 0.94f }, // and her crown's gold, as the tank's
         };
         Set sets[] = {
             { "Move to the Music, Toad Bandstand, Handcar Havoc (heads)", 0x2A, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
