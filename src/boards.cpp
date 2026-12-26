@@ -60,6 +60,7 @@
 #include "recomp.h"
 #include "librecomp/game.hpp"
 #include "mainfs.h"
+#include "room_books.h"
 #include "roms.h"
 
 #if defined(__linux__)
@@ -2068,6 +2069,14 @@ namespace {
         }
         return out;
     }
+}
+
+// The Mini-Game Room's guest books read their words with these (src/room_books.h).
+std::string combined_guest_message(int game, int id) {
+    return guest_message(guests[game == 1 ? G_MP1 : G_MP2], id);
+}
+int combined_guest_half(int game, uint32_t at) {
+    return half(guests[game == 1 ? G_MP1 : G_MP2], at);
 }
 
 // combined_board_picture(game, slot, dst): the picture of a guest game's board (as combined_board_slot numbers them) as
