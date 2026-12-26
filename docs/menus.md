@@ -58,7 +58,7 @@ has come up in a party.
   itself, which `room_play` takes to the guest again, its rules skipped (mgenter sets 0x800CD06B there, as for MP3's
   own), and B goes back to the room (0x69, event 1). `mp3-patches/play_again.c` makes it the guest's: its name in the
   same lettering and the picture its book has, or its game's logo where it has none. The native `combined_room_guest()`
-  (0x8F000FBC) answers which guest's minigame it is, 0 for MP3's own, whose screen is as it was.
+  (0x8F000FC4) answers which guest's minigame it is, 0 for MP3's own, whose screen is as it was.
 - **Unlocks.** A guest's minigame opens in the room once it has come up in a party: the party path calls
   `minigame_played`, which keeps "MP2 0x25"-style lines in `played_minigames.txt` in the program's settings folder
   (MP3's own unlocks stay in its save; GwCommon is packed, with no room for 100 more bits). The native

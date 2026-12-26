@@ -24,7 +24,7 @@ const GuestMinigame* mp1_pool(s32 kind, s32* count);
 // src/combined.cpp's: the guest's minigame the screen asks about, its game (1 MP1, 2 MP2) << 8 | its ID, 0 for one of
 // MP3's own. And src/room_books.cpp's, named in minigame_room.c: its picture.
 s32 combined_room_guest(void);
-__asm__(".globl combined_room_guest\n combined_room_guest = 0x8F000FBC\n");
+__asm__(".globl combined_room_guest\n combined_room_guest = 0x8F000FC4\n");
 s32 combined_room_picture(s32 game, s32 id, void* dst);
 
 // mp3-patches/logo_title.c's.
