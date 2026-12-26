@@ -45,6 +45,7 @@ void castle_tabs_end(void);
 s32 castle_turned(s32 page, s32 pressed);
 
 void func_8004A950_main(void);
+void func_8005BA90_main(s16, s16, s16);
 void func_8005C02C_main(s16, s32);
 void func_8005C060_main(s16, s32, s32, s32, s32);
 void func_8005C154_main(s16, s32, s32, s32);
@@ -101,14 +102,16 @@ void func_801133A0_option(s32 sprite);
 #define GLOVE_Y 0x28
 #define TABS_Y 0x10 // the tabs' middle, over the title
 
-// Where each of the two stands: its windows, the glove, and its character's.
+// Where each of the two stands: its windows, the glove, and its character's. The rows are wider than MP3's own (0x76 and
+// 0x78, its names' room), which shows nowhere but in the guests' longest names, else on two lines; mp1_left is how far
+// MP1's rows and the glove at them stand left of MP3's, for its longest song's name to end on the screen.
 typedef struct Box {
-    s32 title_x, rows_x, rows_w, help_x, help_y, glove_x, help_glove_x;
+    s32 title_x, rows_x, rows_w, mp1_left, help_x, help_y, glove_x, help_glove_x;
     s32 character, motion, motion_end;
     s32 pages;
 } Box;
-static const Box song_box = { 0xA4, 0xB4, 0x76, 0xB0, 0xBE, 0xAA, 0xE6, 3, 0xE, 0x10, SONG_PAGES };
-static const Box sound_box = { 0x18, 0x24, 0x78, 0x24, 0xB0, 0x1E, 0x5A, 2, 0xD, 0xF, SOUND_PAGES };
+static const Box song_box = { 0xA4, 0xB0, 0x98, 0x14, 0xB0, 0xBE, 0xAA, 0xE6, 3, 0xE, 0x10, SONG_PAGES };
+static const Box sound_box = { 0x18, 0x24, 0x98, 0, 0x24, 0xB0, 0x1E, 0x5A, 2, 0xD, 0xF, SOUND_PAGES };
 
 // MP3's pages with what is hidden (its tables leave it out) as it is won.
 static SoundPage own_pages[SOUND_PAGES];
@@ -209,6 +212,16 @@ static s32 box_model(const Box* box) {
     return *(s32*)(*(u8**)0x800D03F8 + (s16)func_80113218_option(box->character) * 0xC0 + 0x64);
 }
 
+static s32 rows_left(const Box* box, s32 game) {
+    return game == GAME_MP1 ? box->mp1_left : 0;
+}
+
+// Puts a row's window where the game's rows stand: by its middle, a window being 2 wider than it is asked for. MP3 asks
+// for its songs' at 0xB4, which the making of a window puts at 0xB0, to end by 0x128.
+static void row_place(const Box* box, s32 game, s16 window, s32 row) {
+    func_8005BA90_main(window, box->rows_x - rows_left(box, game) + (box->rows_w + 2) / 2, ROWS_Y + LINE_H * (row + 1) + ROW_H / 2);
+}
+
 static void box_play(const Box* box, s32 sounds, s32 id) {
     s16 sound;
 
@@ -236,6 +249,7 @@ static void box_screen(const Box* box, s32 sounds) {
     s32 row = 0;
     s32 page = 0;
     s32 frame = 0;
+    s32 glove_x = box->glove_x;
     s32 tab, game, pad, pressed, from, i;
 
     castle_game_count = 0;
@@ -269,6 +283,7 @@ static void box_screen(const Box* box, s32 sounds) {
     func_8005FFA8_main(title);
     for (i = 0; i < ROWS; i++) {
         rows[i] = window_make(box->rows_x, ROWS_Y + LINE_H * (i + 1), box->rows_w, ROW_H);
+        row_place(box, game, rows[i], i);
         row_set(rows[i], game, page, i);
         func_8005FFA8_main(rows[i]);
     }
@@ -297,6 +312,10 @@ static void box_screen(const Box* box, s32 sounds) {
                 game = castle_games[tab];
                 page = 0;
                 row = 0;
+                glove_x = box->glove_x - rows_left(box, game);
+                for (i = 0; i < ROWS; i++) {
+                    row_place(box, game, rows[i], i);
+                }
                 castle_tabs(tab, TABS_Y);
             } else {
                 page = (page + (pad & BUTTON_LEFT ? pages[game] - 1 : 1)) % pages[game];
@@ -317,10 +336,10 @@ static void box_screen(const Box* box, s32 sounds) {
             do {
                 row = (row + (pad & BUTTON_UP ? ROWS - 1 : 1)) % ROWS;
             } while (row_id(game, page, row) == -1);
-            func_8010E7FC_option(box->glove_x, GLOVE_Y + LINE_H * (from + 1), box->glove_x, GLOVE_Y + LINE_H * (row + 1), 4);
+            func_8010E7FC_option(glove_x, GLOVE_Y + LINE_H * (from + 1), glove_x, GLOVE_Y + LINE_H * (row + 1), 4);
         }
         frame = frame < 11 ? frame + 1 : 0;
-        func_8010E77C_option(box->glove_x, GLOVE_Y + LINE_H * (row + 1), frame);
+        func_8010E77C_option(glove_x, GLOVE_Y + LINE_H * (row + 1), frame);
     }
 
     castle_tabs_end();
