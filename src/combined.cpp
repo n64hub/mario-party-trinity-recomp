@@ -207,6 +207,7 @@ namespace {
         constexpr gpr PLAY_MODE = addr(0x800CD058);      // GwSystem's, bit 1: Duel mode (its own duels, 0x73)
         constexpr gpr CURRENT_PLAYER = addr(0x800CD067); // s8, GwSystem's: whose turn it is
         constexpr gpr MINIGAME_INDEX = addr(0x800CD068); // GwSystem's, the minigame's overlay (1 to 0x46)
+        constexpr gpr HIDE_EXPLANATIONS = addr(0x800CD06B); // s8, GwSystem's show_minigame_explanations: 1 hides them
         constexpr gpr MG_UNLOCK = addr(0x800CC0DE);      // GwCommon's, in its save: a bit a minigame (GWMgUnlockSet)
         constexpr int MINIGAMES = 0x46;                  // the bits this program sets of it, one for each overlay from 1
         constexpr gpr DUEL_OPPONENT = addr(0x800CD0B0);  // s16, GwSystem's unk_58: the Duel's other player
@@ -6679,7 +6680,7 @@ namespace {
         bool bowser = false; // Chance Time: Bowser's (he hosts it), else the ! space's
         int outcome = -1;  // Bowser space: its roulette's (mp2::BOWSER_OUTCOME), -1 none
         bool appearing_act = false; // Bowser space: Bowser walks at the turn's end
-        bool skip_rules = false; // its explanation skipped (the Mini-Game Room's Skip Rules)
+        bool skip_rules = false; // its explanation skipped (MP3's Hide Mini-Game Explanations, its room's Skip Rules)
         bool bonus_stars = true; // Ending: the party's Bonus, the bonus Stars given
     };
     Minigame minigame;
@@ -8264,7 +8265,8 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         *stat = mp2::EXPLANATION_STAT;
     }
     fprintf(stderr, "[combined] %.3f s: MP2 resumed %.1f ms after MP3 asked, for its %s minigame 0x%02X (overlay 0x%02X), to"
-        " 0x%02X\n", seconds(), resumed_ms, kind_names[(int)minigame.kind], minigame.id, playing, (int)*overlay);
+        " 0x%02X%s\n", seconds(), resumed_ms, kind_names[(int)minigame.kind], minigame.id, playing, (int)*overlay,
+        minigame.skip_rules ? ", its rules hidden" : "");
 }
 
 #if COMBINED_WITH_MP1
@@ -8556,7 +8558,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(0, mp1::BOARD) = (int16_t)minigame.pot;
         MEM_H(0, mp1::MAX_TURNS) = (int16_t)(minigame.stake & 0xFF);
         MEM_H(0, mp1::CURRENT_TURN) = (int16_t)(minigame.stake >> 8);
-        MEM_B(0, mp1::SKIP_EXPLANATION) = 0;
+        MEM_B(0, mp1::SKIP_EXPLANATION) = minigame.skip_rules ? 1 : 0; // the Bowser space's minigame's
         set_flag(rdram, mp1::FEATURE_FLAGS, mp1::FLAG_BOWSER_CHANCE_TIME, false);
         set_flag(rdram, mp1::FEATURE_FLAGS, mp1::FLAG_KOOPA_ALT, false);
         if (minigame.id == mp1::PEACH_PLANT || minigame.id == mp1::PEACH_STEAL) {
@@ -8681,14 +8683,17 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
     *overlay = mp1::INSTRUCTIONS;
     *event = 0;
     *stat = mp1::EXPLANATION_STAT;
-    fprintf(stderr, "[combined] %.3f s: MP1 resumed %.1f ms after MP3 asked, for its %s minigame 0x%02X, to 0x%02X\n",
-        seconds(), resumed_ms, kind_names[(int)minigame.kind], minigame.id, (int)*overlay);
+    fprintf(stderr, "[combined] %.3f s: MP1 resumed %.1f ms after MP3 asked, for its %s minigame 0x%02X, to 0x%02X%s\n",
+        seconds(), resumed_ms, kind_names[(int)minigame.kind], minigame.id, (int)*overlay,
+        minigame.skip_rules ? ", its rules hidden" : "");
 }
 #endif
 
 namespace {
-    // MP3's players, into what crosses.
+    // MP3's players, into what crosses, and whether MP3 hides its minigames' explanations: the pause menu's setting in
+    // a party, View Rules or Skip Rules in the Mini-Game Room, which sets the same one for the minigame picked.
     void mp3_players(uint8_t* rdram) {
+        minigame.skip_rules = MEM_B(0, mp3::HIDE_EXPLANATIONS) == 1;
         for (int i = 0; i < 4; i++) {
             const gpr player = mp3::PLAYERS + i * mp3::PLAYER_SIZE;
             minigame.players[i] = Player{
@@ -8790,7 +8795,6 @@ namespace {
     // The guest's minigame picked in the room, until MP3 leaves for its stand-in (0: none).
     int room_game = 0;
     int room_id = 0;
-    bool room_skip_rules = false;
 
     // A line of the played list: "MP2 0x25", the game and its minigame's ID (MP3's its unlock bit); false for no such
     // minigame. MP3's bits are written into its memory and a list can be another player's, so none is past its table.
@@ -8910,8 +8914,7 @@ namespace {
                 index);
             return;
         }
-        minigame = Minigame{ .kind = kind, .game = game, .id = id, .player = 0, .opponent = 1,
-            .skip_rules = room_skip_rules };
+        minigame = Minigame{ .kind = kind, .game = game, .id = id, .player = 0, .opponent = 1 };
         mp3_players(rdram);
         for (int i = 0; i < 4; i++) {
             switch (kind) {
@@ -9057,15 +9060,13 @@ void combined_use_own_files(const std::vector<uint8_t>& bytes) {
         " this run\n", records_taken, played_taken, boards_taken);
 }
 
-// combined_room_play(game, id, skip_rules): the guest's minigame picked in the room, played when MP3 leaves for its
-// stand-in, its explanation skipped when the room's Skip Rules was chosen.
+// combined_room_play(game, id): the guest's minigame picked in the room, played when MP3 leaves for its stand-in.
 extern "C" void combined_room_play(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     room_game = (int32_t)ctx->r4;
     room_id = (int32_t)ctx->r5;
-    room_skip_rules = (int32_t)ctx->r6 != 0;
-    fprintf(stderr, "[combined] %.3f s: the Mini-Game Room picked MP%d's minigame 0x%02X%s\n", seconds(), room_game,
-        room_id, room_skip_rules ? ", its rules skipped" : "");
+    fprintf(stderr, "[combined] %.3f s: the Mini-Game Room picked MP%d's minigame 0x%02X\n", seconds(), room_game,
+        room_id);
 }
 
 // combined_room_record(game, id, text): the record of that guest's minigame, as its own game's records screen writes it
