@@ -9175,6 +9175,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     }
 
     // Back with its outcome, as MP3's own minigame of the kind leaves it, and on to what follows that one.
+    int totals[4] = { 1, 1, 1, 1 }; // the coins its results add, of a kind that has those results
     for (int i = 0; i < 4; i++) {
         const gpr player = mp3::PLAYERS + i * mp3::PLAYER_SIZE;
         const Player& p = minigame.players[i];
@@ -9200,11 +9201,24 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
             // Its results add them to their coins.
             MEM_H(mp3::GAME_COIN, player) = (int16_t)p.won;
             MEM_H(mp3::BONUS_COIN, player) = (int16_t)p.bonus;
+            totals[i] = p.won + p.bonus;
             break;
         }
         fprintf(stderr, "[combined] MP3's player %d: %d coins, gameCoin %d, bonusCoin %d\n", i + 1,
             (int16_t)MEM_H(mp3::COIN, player), (int16_t)MEM_H(mp3::GAME_COIN, player),
             (int16_t)MEM_H(mp3::BONUS_COIN, player));
+    }
+    if (*std::max_element(totals, totals + 4) <= 0) {
+        // With nobody's coins to count up, MP3's results (4E6DC0.c's func_80105CE8_mgresultboard, case 4) go past the
+        // step that adds them, so where everybody lost (MP1's Running of the Bulb, 5 coins each) nobody paid. The loss
+        // is taken here instead, off the coins and the Minigame Star's count, which the results add to at their start.
+        for (int i = 0; i < 4; i++) {
+            const gpr player = mp3::PLAYERS + i * mp3::PLAYER_SIZE;
+            MEM_H(mp3::COIN, player) = (int16_t)std::max((int16_t)MEM_H(mp3::COIN, player) + totals[i], 0);
+            MEM_H(mp3::GAME_PRIZE, player) = (int16_t)((int16_t)MEM_H(mp3::GAME_PRIZE, player) + totals[i]);
+            MEM_H(mp3::GAME_COIN, player) = 0;
+            MEM_H(mp3::BONUS_COIN, player) = 0;
+        }
     }
     switch (kind) {
     case Kind::Battle:

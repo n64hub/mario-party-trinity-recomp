@@ -5,3 +5,4 @@
 - **Three of Mario Party 1's minigames come up where they belong.** Pipe Maze and Coin Shower Flower are 1-vs-3 minigames again, not Item ones for one player, and Ground Pound is a 1-player one, not 1-vs-3, on the boards and in the Mini-Game Room ([#399](https://github.com/n64hub/mario-party-trinity-recomp/issues/399)).
 - **Practice in Mario Party 2's minigames goes back to the rules** when it ends or you quit it with R, and the minigame itself is played from there. It ended the whole minigame before ([#400](https://github.com/n64hub/mario-party-trinity-recomp/issues/400)).
 - Mario Party 1's pause box in a minigame says Daisy and Waluigi where they play. It said another character's name.
+- When everybody loses coins in one of Mario Party 1's minigames, as when nobody lights the lamp in Running of the Bulb, a board takes them. Nobody paid before.
