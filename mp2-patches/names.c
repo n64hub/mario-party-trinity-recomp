@@ -6,7 +6,6 @@
 // rows. Every name but DK's has 5 letters, centred on a place of its own; WALUIGI has 7, so it reached a letter further
 // to each side, over the space between them or past the picture's edge.
 #include "patches.h"
-#include <stdarg.h>
 
 typedef struct {
     u8 type;
@@ -149,7 +148,7 @@ static void place_names(Message* message) {
 
 // Makes a message; -1 where all 8 are in use. MP2's own but for place_names.
 RECOMP_PATCH s32 func_800691FC_69DFC(s32 type, ...) {
-    va_list args;
+    __builtin_va_list args;
     Message* message;
     s32 index, i;
 
@@ -179,7 +178,7 @@ RECOMP_PATCH s32 func_800691FC_69DFC(s32 type, ...) {
         message->anims[i] = -1;
     }
 
-    va_start(args, type);
+    __builtin_va_start(args, type);
     switch ((s16)type) {
         case 0x0:
         case 0x1:
@@ -200,35 +199,35 @@ RECOMP_PATCH s32 func_800691FC_69DFC(s32 type, ...) {
             break;
         case 0x6:
         case 0x7:
-            message->numbers[3] = va_arg(args, s32);
+            message->numbers[3] = __builtin_va_arg(args, s32);
             break;
         case 0x8:
         case 0x9:
-            message->text = va_arg(args, u8*);
-            message->x = va_arg(args, s32);
-            message->y = va_arg(args, s32);
-            message->scale_x = va_arg(args, f64);
-            message->scale_y = va_arg(args, f64);
-            message->style = va_arg(args, s32);
+            message->text = __builtin_va_arg(args, u8*);
+            message->x = __builtin_va_arg(args, s32);
+            message->y = __builtin_va_arg(args, s32);
+            message->scale_x = __builtin_va_arg(args, f64);
+            message->scale_y = __builtin_va_arg(args, f64);
+            message->style = __builtin_va_arg(args, s32);
             break;
         case 0xA:
             TIMER = index;
-            message->numbers[0] = va_arg(args, s32);
+            message->numbers[0] = __builtin_va_arg(args, s32);
             message->x = 160.0f; // not the x and y it is given
             message->y = 28.0f;
             break;
         case 0x16:
-            message->numbers[0] = va_arg(args, s32);
+            message->numbers[0] = __builtin_va_arg(args, s32);
             // fallthrough
         case 0x15:
-            message->numbers[1] = va_arg(args, s32);
+            message->numbers[1] = __builtin_va_arg(args, s32);
             // fallthrough
         case 0x11:
-            message->numbers[2] = va_arg(args, s32);
-            message->numbers[3] = va_arg(args, s32);
+            message->numbers[2] = __builtin_va_arg(args, s32);
+            message->numbers[3] = __builtin_va_arg(args, s32);
             break;
     }
-    va_end(args);
+    __builtin_va_end(args);
     place_names(message);
     LAST_LENGTH = 90;
     return index;
