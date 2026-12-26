@@ -55,7 +55,7 @@ void HuSprKill(s16);
 void func_8005BA90_main(s16, s16, s16);
 void func_8005FBF8_main(s16, s32, s32, s32);
 s32 _CheckFlag(s32);
-s16 GWMgRecordGet(s32);
+u16 GWMgRecordGet(s16);
 s16 GWMgUnlockCheck(s16);
 s32 func_801130E8_option(s32); // the stick, held, as the buttons below, repeating
 f32 cosdf(f32);
@@ -228,31 +228,30 @@ static s32 guest_records(s32 game, const s8** ids) {
     return game == GAME_MP1 ? ARRAY_COUNT(mp1_records) : ARRAY_COUNT(mp2_records);
 }
 
-static void insert_two_digits(s16 window, s32 value, s32 insert) {
-    char text[16];
+// A number in a line's insert (0 to 2). The window keeps where the text is and reads it as the line is drawn, so each
+// insert has its own.
+static char insert_text[3][16] __attribute__((aligned(8)));
 
-    sprintf(text, "%02d", value);
-    func_8005B6BC_main(window, (u32)text, insert);
+static void insert_number(s16 window, s32 insert, const char* format, s32 value) {
+    sprintf(insert_text[insert], format, value);
+    func_8005B6BC_main(window, (u32)insert_text[insert], insert);
 }
 
 // A time in frames, so many a second: minutes, seconds and hundredths. MP3 shows a 30-a-second one's hundredths out of
 // 99.
 static void insert_time(s16 window, s32 frames, s32 rate) {
-    char text[16];
     s32 rest = frames % (rate * 60);
 
-    sprintf(text, "%d", frames / (rate * 60));
-    func_8005B6BC_main(window, (u32)text, 0);
-    insert_two_digits(window, rest / rate, 1);
-    insert_two_digits(window, rate == 60 ? (s32)((f32)(rest % 60) / 60.0f * 100.0f)
-                                         : (s32)((f32)(rest % 30) * (1.0f / 30.0f) * 99.0f), 2);
+    insert_number(window, 0, "%d", frames / (rate * 60));
+    insert_number(window, 1, "%02d", rest / rate);
+    insert_number(window, 2, "%02d", rate == 60 ? (s32)((f32)(rest % 60) / 60.0f * 100.0f)
+                                                : (s32)((f32)(rest % 30) * (1.0f / 30.0f) * 99.0f));
 }
 
 static void mp3_line_set(s16 window, s32 line) {
-    char text[16];
     s32 id = RECORD_IDS[line];
     s32 minigame = RECORD_MINIGAMES[line] - 1;
-    s32 record = GWMgRecordGet(id);
+    s32 record = (s16)GWMgRecordGet(id);
     s32 open;
 
     if (record < 0) {
@@ -260,21 +259,18 @@ static void mp3_line_set(s16 window, s32 line) {
     }
     switch (id) {
         case 0: // metres
-            sprintf(text, "%3d", record);
-            func_8005B6BC_main(window, (u32)text, 0);
+            insert_number(window, 0, "%3d", record);
             break;
         case 3:
         case 9:
             insert_time(window, record, 30);
             break;
         case 4: // metres, with hundredths
-            sprintf(text, "%3d", record / 100);
-            func_8005B6BC_main(window, (u32)text, 0);
-            insert_two_digits(window, record % 100, 1);
+            insert_number(window, 0, "%3d", record / 100);
+            insert_number(window, 1, "%02d", record % 100);
             break;
         case 8: // points
-            sprintf(text, "%4d", record);
-            func_8005B6BC_main(window, (u32)text, 0);
+            insert_number(window, 0, "%4d", record);
             break;
         default:
             insert_time(window, record, 60);
@@ -482,7 +478,6 @@ RECOMP_PATCH void func_8010C3E4_option(s32 file, s16 x, s16 y) {
     s16 digits[CHARACTERS][2];
     s8 at_board[GAME_MP3 + 1];
     u8 counts[1 + CHARACTERS];
-    char text[16];
     s16 sheet, sprite, face_sprite, digit_sprite, flash;
     s32 i, j, page, game, boards, name, pressed, wins;
 
@@ -536,8 +531,7 @@ RECOMP_PATCH void func_8010C3E4_option(s32 file, s16 x, s16 y) {
                 (s32)at[3], 0);
             func_8005BEE0_main(windows[i], 0);
             if (i == 2) {
-                sprintf(text, "%2d", counts[0] < 99 ? counts[0] : 99);
-                func_8005B6BC_main(windows[i], (u32)text, 0);
+                insert_number(windows[i], 0, "%2d", counts[0] < 99 ? counts[0] : 99);
             }
             func_8005B43C_main(windows[i], i == 1 ? name : messages[i], -1, -1);
         }
