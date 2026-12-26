@@ -335,7 +335,8 @@ namespace {
         constexpr int CHARACTERS = 6;                    // Mario, Luigi, Peach, Yoshi, Wario, DK: as MP3's first six
         // A character's name as the minigames' own text writes it (beside "WON", "LOSES"): a pointer a
         // character, Mario to DK, to its name in 7 letters, centred in spaces (" MARIO "), in MP2's main data.
-        constexpr gpr NAMES = addr(0x800CD028);
+        // The names themselves are at OWN_NAMES, DK's first, each with a NUL after it.
+        constexpr gpr NAMES = addr(0x800CD028), OWN_NAMES = addr(0x800D32DC);
         constexpr int NAME_SIZE = 7;
         // The data file system DataRead reads (tools/mainfs.py): in the ROM, u32 dirs and u32 dir_off[] at FS; a dir,
         // u32 files and u32 file_off[] from the dir's start; a file, u32 decoded size, u32 compression (0 none, 1
@@ -6848,25 +6849,14 @@ namespace {
         switch_slot(rdram, 1, "MP2's boot");
     }
 
-    // The minigame's names (mp2::NAMES): a slot a stand-in plays says its player's MP3 name (theirs), or MP2's own
-    // again (!theirs). In MP2's RDRAM, so while MP2 is the slot running. `characters`: each player's MP2 character
-    // (guest_characters), for a 2 vs 2's teams.
-    //
-    // MP2 centres each name in its 7 letters (" MARIO ") and a 2 vs 2's banner draws a team's two names side by side,
-    // so its own always had a letter or two between them. WALUIGI fills all 7: by a centred name ("WALUIGI" " DAISY ")
-    // the two touched, DAISYWALUIGI (#222). So a 7-letter name's teammate is put to the far side of its 7, away from
-    // it: the banner draws the team's lower player first (as Bobsled Run's riders: MP2's code at 0x8010562C gives
-    // a team's first rider to its first player), so that one's on the left ("DAISY  "), the other's on the right.
-    void minigame_names(uint8_t* rdram, bool theirs, const int* characters = nullptr) {
-        gpr names[mp2::CHARACTERS]{};
+    // The minigame's names (mp2::NAMES): a slot a stand-in plays says its player's MP3 name (theirs), centred in its 7
+    // letters as MP2's are, or MP2's own again (!theirs). In MP2's RDRAM, so while MP2 is the slot running. A banner that
+    // names players side by side moves them apart for WALUIGI, which fills all 7, by pointing the table at its own copy
+    // of a name (mp2-patches/names.c): so each is written where MP2 keeps it, and the table made to point there again.
+    void minigame_names(uint8_t* rdram, bool theirs) {
         for (int c = 0; c < mp2::CHARACTERS; c++) {
-            const gpr name = (int32_t)MEM_W(c * 4, mp2::NAMES);
-            if ((uint32_t)name < 0x80000000u || (uint32_t)name >= 0x80800000u - mp2::NAME_SIZE) {
-                fprintf(stderr, "[combined] MP2's name %d is at 0x%08X, not in its RDRAM: left as it is\n", c,
-                    (uint32_t)name);
-                continue;
-            }
-            names[c] = name;
+            const gpr name = mp2::OWN_NAMES + (mp2::CHARACTERS - 1 - c) * (mp2::NAME_SIZE + 1);
+            MEM_W(c * 4, mp2::NAMES) = (int32_t)name;
             if (!theirs) {
                 for (size_t i = 0; i < mp2_names[c].size(); i++) {
                     MEM_B(i, name) = mp2_names[c][i];
@@ -6875,54 +6865,18 @@ namespace {
                 continue;
             }
             mp2_names[c].clear();
+            if (stand_in[c] < 0) {
+                continue;
+            }
             for (int i = 0; i < mp2::NAME_SIZE; i++) {
                 mp2_names[c] += (char)MEM_B(i, name);
             }
-        }
-        if (!theirs) {
-            return;
-        }
-        // Each one's text, and where it goes in its 7: -1 left, 0 centred (MP2's way), 1 right.
-        std::string texts[mp2::CHARACTERS];
-        int sides[mp2::CHARACTERS]{};
-        for (int c = 0; c < mp2::CHARACTERS; c++) {
-            if (stand_in[c] >= 0) {
-                texts[c] = mp3_names[stand_in[c]];
-            }
-            else {
-                const std::string& own = mp2_names[c];
-                const size_t first = own.find_first_not_of(' ');
-                texts[c] = first == std::string::npos ? "" : own.substr(first, own.find_last_not_of(' ') + 1 - first);
-            }
-        }
-        if (minigame.kind == Kind::TwoVsTwo && characters) {
-            for (int a = 0; a < 4; a++) {
-                for (int b = a + 1; b < 4; b++) {
-                    const int ca = characters[a], cb = characters[b];
-                    if (minigame.players[a].group != minigame.players[b].group || ca < 0 || cb < 0 ||
-                        ca >= mp2::CHARACTERS || cb >= mp2::CHARACTERS) {
-                        continue;
-                    }
-                    if (texts[cb].size() >= (size_t)mp2::NAME_SIZE) {
-                        sides[ca] = -1;
-                    }
-                    if (texts[ca].size() >= (size_t)mp2::NAME_SIZE) {
-                        sides[cb] = 1;
-                    }
-                }
-            }
-        }
-        for (int c = 0; c < mp2::CHARACTERS; c++) {
-            if (!names[c] || (stand_in[c] < 0 && sides[c] == 0)) {
-                continue;
-            }
-            const std::string& text = texts[c];
+            const std::string text = mp3_names[stand_in[c]];
             const size_t room = text.size() < (size_t)mp2::NAME_SIZE ? mp2::NAME_SIZE - text.size() : 0;
-            const size_t left = sides[c] < 0 ? 0 : sides[c] > 0 ? room : room / 2;
-            std::string placed = std::string(left, ' ') + text;
+            std::string placed = std::string(room / 2, ' ') + text;
             placed.resize(mp2::NAME_SIZE, ' ');
             for (int i = 0; i < mp2::NAME_SIZE; i++) {
-                MEM_B(i, names[c]) = placed[i];
+                MEM_B(i, name) = placed[i];
             }
             fprintf(stderr, "[combined] MP2's \"%s\" says \"%s\" in this minigame\n", mp2_names[c].c_str(),
                 placed.c_str());
@@ -7444,10 +7398,6 @@ namespace {
         };
         const uint32_t dir0 = mp2::FS + ((uint32_t)mp2_rom[mp2::FS + 4] << 24 | mp2_rom[mp2::FS + 5] << 16
             | mp2_rom[mp2::FS + 6] << 8 | mp2_rom[mp2::FS + 7]);
-        // MP2's board scenes, whose text names players by MP2's name pictures: its opening (the turn order), Last 5
-        // Turns, Bowser space, Chance Time and the party's end. Not its minigames.
-        const bool board_text = minigame.kind == Kind::Scene || minigame.kind == Kind::BowserSpace
-            || minigame.kind == Kind::ChanceTime || minigame.kind == Kind::Ending;
         for (int c = 0; theirs && c < mp2::CHARACTERS; c++) {
             if (stand_in[c] < 6) {
                 continue;
@@ -7466,13 +7416,12 @@ namespace {
                     write(mp2::CHANCE_TIME_NAMES[c] + i, i < (int)strlen(name) ? name[i] : 0);
                 }
             }
-            // The board's text's name for the slot ("goes to YOSHI!", "YOSHI is First.", Bowser's "Well, well, well!
-            // YOSHI!"), in MP2's board scenes, where that text is (board_text): the picture's entry in dir 0 made the
-            // stand-in's, and the room its row gives it, in MP2's main data, made the picture's. Not in a minigame:
-            // with it in every minigame, Move to the Music's first HuMemMemoryAllocPerm found MP2's heap broken (as
-            // with the message offsets before it), a cause not found.
+            // MP2's text's name for the slot, a board scene's ("goes to YOSHI!", "YOSHI is First.", Bowser's "Well,
+            // well, well! YOSHI!") and a minigame's pause box's (each side's names over its controls): the picture's
+            // entry in dir 0 made the stand-in's, and the room its row gives it, in MP2's main data, made the
+            // picture's.
             const gpr row = mp2::WINDOW_NAMES + mp2::WINDOW_NAME_ROW * c;
-            if (board_text && window_name[stand_in[c]] != 0
+            if (window_name[stand_in[c]] != 0
                 && MEM_W(mp2::WINDOW_NAME_FILE, row) == mp2::WINDOW_NAME_FILES[c]) {
                 uint8_t to[4];
                 put_u32(to, window_name[stand_in[c]]);
@@ -7482,8 +7431,8 @@ namespace {
                 ram_kept.push_back({ row + mp2::WINDOW_NAME_WIDTH, MEM_BU(mp2::WINDOW_NAME_WIDTH, row) });
                 MEM_B(mp2::WINDOW_NAME_WIDTH, row) = window_name_width[stand_in[c]];
             }
-            fprintf(stderr, "[combined] MP2's %s's name picture, Chance Time name%s are %s's in this"
-                " minigame\n", mp3_names[c], board_text ? " and text's name" : "", name);
+            fprintf(stderr, "[combined] MP2's %s's name picture, Chance Time name and text's name are %s's in this"
+                " minigame\n", mp3_names[c], name);
         }
         if (theirs && minigame.kind == Kind::Item) {
             item_sets(rdram, write);
@@ -8168,7 +8117,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_B(mp2::SPACE_COLOR, player) =
             is_board_scene(minigame.kind) && minigame.id != mp2::OPENING ? p.color : 0;
     }
-    minigame_names(rdram, true, characters);
+    minigame_names(rdram, true);
     stand_in_rom(rdram, true);
     guest_voices::apply(rdram);
     records::put_in(rdram, 2);

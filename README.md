@@ -1,7 +1,5 @@
 # Mario Party Trinity: Recompiled
 
-<a href="https://recomplauncher.com/game/mario-party-trinity-recomp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
-
 > **Made with AI.** Almost all of the code, documentation and tests in this repo were written by AI agents
 > (Claude), directed and play-tested by people. None of it is offered to the upstream projects it builds on, which
 > don't take AI-written code.
@@ -42,7 +40,7 @@ The launcher has a row for each game. Load ROMs takes them in any order, one or 
 or `.n64` too), and says what is wrong with a file it refuses. Start Game shows once all three are in, and a later start
 asks for nothing.
 
-[RecompLauncher](https://recomplauncher.com) and Quiver Launcher can find the three among your files and hand them to the
+Quiver Launcher and RecompLauncher can find the three among your files and hand them to the
 program, which then starts with all three in: each release has the `recomplauncher.json` they read, made from the three
 games' own by `cmake/inject.cmake`.
 
