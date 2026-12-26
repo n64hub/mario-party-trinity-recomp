@@ -38,7 +38,7 @@ has come up in a party.
   (`pages_make`). L and R flip, with the pages' tabs under the shelf naming the games and the page (a dot for each of
   the game's pages), shown only when the shelf has more than one page (the look below). A shelf remembers its page for the next visit and for the way back
   from a minigame. The guests' lists are mp3-patches/roulette.c's pools (MP2's six kinds, MP1's 4P, 1 vs 3 and
-  2 vs 2: MP1's 1-player ones have no shelf), so the roulette and the room show the same names. MP3's grey shelf
+  2 vs 2, and its 1-player ones on the Item shelf), so the roulette and the room show the same names. MP3's grey shelf
   (kind 7, its specials) has no guests' page.
 - **Books.** A page refills `D_8011B6B0[kind]` (an open guest book as 0x80+n, its n in the page's pool; 0xFF a closed
   or missing one), the glove's lock marks (`D_8011B630`) and the books' colours (`books_colour`: the texture-coordinate
