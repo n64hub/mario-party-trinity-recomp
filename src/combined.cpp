@@ -9428,6 +9428,13 @@ extern "C" void combined_panel_face(uint8_t* rdram, recomp_context* ctx) {
         guest_dirs::PANEL_FACE + (uint32_t)(p != nullptr ? p->character : (int32_t)ctx->r4));
 }
 
+// combined_stand_in(character): whether that player is one of MP3's own two, Daisy or Waluigi (mp1-patches/slot_car.c).
+extern "C" void combined_stand_in(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    const Player* p = guest_player_of((int32_t)ctx->r4);
+    ctx->r2 = p != nullptr && p->character >= 6 ? 1 : 0;
+}
+
 // combined_panel_item(character, n): the n-th (0 to 2) item that player holds, MP3's ID; -1 none, and everywhere but in
 // a board's scene.
 extern "C" void combined_panel_item(uint8_t* rdram, recomp_context* ctx) {

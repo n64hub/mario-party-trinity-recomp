@@ -6,3 +6,4 @@ void combined_panel_file(unsigned char* rdram, void* ctx) { (void)rdram; (void)c
 void combined_panel_face(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }
 void combined_panel_item(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }
 void combined_item_used(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }
+void combined_stand_in(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }
