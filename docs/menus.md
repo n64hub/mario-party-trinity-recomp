@@ -42,8 +42,8 @@ has come up in a party.
   (kind 7, its specials) has no guests' page.
 - **Books.** A page refills `D_8011B6B0[kind]` (an open guest book as 0x80+n, its n in the page's pool; 0xFF a closed
   or missing one), the glove's lock marks (`D_8011B630`) and the books' colours (`books_colour`: the texture-coordinate
-  offsets func_801076B0 adds, undone and redone per book). A guest book shows its name in green with "From Mario
-  Party N" below it, and no picture. The shelf's hover text (func_80108CF4) counts the guests' open and all books
+  offsets func_801076B0 adds, undone and redone per book). A guest book's window is laid out as MP3's own: a
+  picture of the minigame, its name in green and its rules beside it (Guest books' windows, below). The shelf's hover text (func_80108CF4) counts the guests' open and all books
   with MP3's ("You can play all 16 of the Duel Mini-Games").
 - **Playing one.** A on a guest book goes the way MP3's own do (teams screen for 1 vs 3 and 2 vs 2, the View/Skip
   Rules prompt, mgenter 0x68), with MP3's first minigame of the shelf's type as minigame_index, a stand-in, and the
@@ -73,9 +73,23 @@ has come up in a party.
   byte and hundredths in the low). src/combined.cpp's `records` writes the kept ones into the guest's array before
   each of its minigames (a party's or the room's) and reads it back when it is over, so the guest's own code compares,
   shows NEW RECORD and sets one as in its own game; the changed ones go into `minigame_records.txt` ("MP2 4 7736"
-  lines) beside `played_minigames.txt`. A slot never set is the guest's own default. The book's window shows it under
-  "From Mario Party N" through the native `combined_room_record(game, id, text)` (0x8F000F8C), which writes it in
+  lines) beside `played_minigames.txt`. A slot never set is the guest's own default. The book's window shows it after
+  the name through the native `combined_room_record(game, id, text)` (0x8F000F8C), which writes it in
   MP3's records' style (M'SS"hh, or yards with MP3's . 0x85) and answers 0 for a minigame with none.
+- **Guest books' windows.** src/room_books.cpp, with two natives. `combined_room_rules(game, id, beside, text)`
+  (0x8F000FB0) writes what to do in the minigame, the guest's own words from its ROM: MP2's by the table of message ids
+  at ROM 0x3BC8B0 (four u16s a minigame, from 1, the first its rules), MP1's as message 0x2E8 + the minigame, and MP2's
+  Duels' from the windows they open with (messages 0x219 to 0x224), as the table has only a placeholder for those.
+  They are wrapped by MP3's font widths (a byte a character at 0x800A2194) to 160 pixels, the width of MP3's own books'
+  widest line, in the four lines below the name; where they are longer (12 of the 115), the sentences past the fourth
+  line are left out. `combined_room_picture(game, id, dst)` (0x8F000FAC) writes the picture, in MP3's preview format
+  (128x96, RGBA5551), into the next of the preview's three buffers (0x8011B654), as func_80116C18 does its own.
+  Neither ROM has a picture of its minigames, so the program takes them on the player's PC: while a guest's minigame
+  runs, in a party or from the room, `frame_hook` shrinks the framebuffer in RDRAM once a second, and at its end the one
+  nearest its middle with something to see is kept in `minigame_pictures/mp2-46.bin` (game and minigame) in the
+  program's settings folder. Each play's takes the last one's place. A minigame that has no picture yet (last played
+  before the program took them) shows its name and rules across the whole window. In an online match no guest book
+  shows a picture: the room is part of the match, the same on every PC, and the pictures are each player's own.
 - **Testing.** A frame-dump plan: OR in MP3's unlocks (`0x800CC0DC 0x0000FFFF`, `0x800CC0E0 0xFFFFFFFF`,
   `0x800CC0E4 0xFFFFFF00`), into the room from the hub (w, A, a, A), then wait for omovl 0x69 and press A about 15
   times at 1.2-1.5 s: Toad's welcome, "Free-Play Information", the shelves (glove on the Duel shelf), the shelf's
