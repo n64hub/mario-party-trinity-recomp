@@ -386,10 +386,11 @@ of them, a pointer a character, Mario to DK:
 MP1's Chance Time's overlay (0x01) has its own mixed-case names in its read-only data at ROM 0xE0230, DK's first and
 then Wario's to Mario's. (Another set, "DONKEY" and "YOSI", is in the overlay at 0x31BF04, which the combined program
 never plays.) The message bank's names (ROM 0xFCB860, messages 0x2C + character and 0x32 + character, "Mario" and its
-NUL) are read only by the board's code, which plays in the party's end MP1 plays for its own boards. A message is read
+NUL) are read by the board's code, which plays in the party's end MP1 plays for its own boards, and by a minigame's
+pause box, which heads each side's controls with its players' (0x8007B71C on). A message is read
 from the ROM by a copy in RAM of the bank's offsets (0x800D8918 points at it, 0x800D8910 holds the bank's ROM
 address): "Waluigi" and "Daisy" go after the ROM as messages of their own, and the stand-in's two offsets point at its
-player's while MP1 plays the party's end, only there. src/combined.cpp (mp1_names) writes the stand-in's MP3 name over
+player's while MP1 plays. src/combined.cpp (mp1_names) writes the stand-in's MP3 name over
 its slot's name in the three tables as the minigame starts. It also writes it into Chance Time's names in the ROM,
 which an overlay is loaded from after the handover. As the minigame ends it puts MP1's own names back.
 

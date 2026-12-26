@@ -6936,10 +6936,11 @@ namespace {
 
         // The message bank (ROM 0xFCB860, as MP2's: u32 count, each message's u32 offset from the bank; a message its
         // u16 size and its text). MP1 keeps the bank's ROM address at MESSAGE_BANK and a copy of its offsets at
-        // *MESSAGE_OFFSETS (func_8005B6D0), by which func_8005B75C finds a message to read from the ROM. The board's
-        // names of the characters ("Mario" and its NUL), Mario to DK from each of NAME_MESSAGES, are what its text
-        // says of a player, the end's among it: Waluigi's and Daisy's go after the ROM as it is loaded, and a
-        // stand-in's offsets are made theirs while MP1 plays the end (dress; only there, where its board's text is).
+        // *MESSAGE_OFFSETS (func_8005B6D0), by which func_8005B75C finds a message to read from the ROM. The names of
+        // the characters there ("Mario" and its NUL), Mario to DK from each of NAME_MESSAGES, are what the board's
+        // text says of a player, the end's among it, and what a minigame's pause box heads each side's controls with
+        // (0x8007B71C on): Waluigi's and Daisy's go after the ROM as it is loaded, and a stand-in's offsets are made
+        // theirs while MP1 plays (dress).
         constexpr gpr MESSAGE_BANK = (gpr)(int32_t)0x800D8910u, MESSAGE_OFFSETS = (gpr)(int32_t)0x800D8918u;
         constexpr int NAME_MESSAGES[] = { 0x2C, 0x32 };
         uint32_t messages[8]{}; // by MP3 character: the name's message's ROM address; 0 none
@@ -7084,9 +7085,6 @@ namespace {
             }
             const uint32_t bank = (uint32_t)MEM_W(0, MESSAGE_BANK), offsets = (uint32_t)MEM_W(0, MESSAGE_OFFSETS);
             for (const int id : NAME_MESSAGES) {
-                if (minigame.kind != Kind::Ending) {
-                    break;
-                }
                 const uint32_t n = (uint32_t)(id + stand_in);
                 const gpr entry = (gpr)(int32_t)(offsets + 4 * n);
                 if (mp1_rom == nullptr || messages[character] == 0 || offsets < 0x80000000u || offsets >= 0x80800000u
