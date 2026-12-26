@@ -447,6 +447,21 @@ index 1cb3f6a..632aa80 100644
  uint8_t dmem[0x1000];
  uint16_t rspReciprocals[512];
  uint16_t rspInverseSquareRoots[512];
+diff --git a/ultramodern/include/ultramodern/renderer_context.hpp b/ultramodern/include/ultramodern/renderer_context.hpp
+index 367baa9..5f4cc63 100644
+--- a/ultramodern/include/ultramodern/renderer_context.hpp
++++ b/ultramodern/include/ultramodern/renderer_context.hpp
+@@ -93,6 +93,10 @@ namespace ultramodern {
+                 // what the renderer has to build before the game draws is built here, where it holds up nothing the
+                 // player hears, rather than at the game's first frames, where the game waits with its sound started.
+                 virtual void prepare_for_game() {}
++                // Called on the graphics thread after a switch of game slots (ultramodern::slots::switch_runtime), before
++                // anything the slot switched to draws or shows: RDRAM holds another game's memory now, so what the
++                // renderer compares with it to find a framebuffer the CPU wrote to has to start over.
++                virtual void rdram_replaced() {}
+ 
+             protected:
+                 SetupResult setup_result;
 diff --git a/ultramodern/include/ultramodern/ultramodern.hpp b/ultramodern/include/ultramodern/ultramodern.hpp
 index 79670bc..4431510 100644
 --- a/ultramodern/include/ultramodern/ultramodern.hpp
@@ -564,10 +579,10 @@ index 212234e..46d3518 100644
  }
  
 diff --git a/ultramodern/src/events.cpp b/ultramodern/src/events.cpp
-index 1f88502..5913e68 100644
+index 1f88502..d4626cb 100644
 --- a/ultramodern/src/events.cpp
 +++ b/ultramodern/src/events.cpp
-@@ -43,7 +43,12 @@ struct PrepareForGameAction {
+@@ -43,7 +43,16 @@ struct PrepareForGameAction {
      moodycamel::LightweightSemaphore* done;
  };
  
@@ -577,11 +592,35 @@ index 1f88502..5913e68 100644
 +    moodycamel::LightweightSemaphore* done;
 +};
 +
-+using Action = std::variant<SpTaskAction, ScreenUpdateAction, UpdateConfigAction, DummyWorkloadAction, PrepareForGameAction, FenceAction>;
++// RDRAM holds another game slot's memory (ultramodern::slots::switch_runtime, RendererContext::rdram_replaced).
++struct RdramReplacedAction {
++};
++
++using Action = std::variant<SpTaskAction, ScreenUpdateAction, UpdateConfigAction, DummyWorkloadAction, PrepareForGameAction, FenceAction, RdramReplacedAction>;
  
  struct ViState {
      const OSViMode* mode = nullptr;
-@@ -492,15 +497,22 @@ void vi_thread_func() {
+@@ -104,6 +113,10 @@ static struct {
+         ViState states[2];
+         ultramodern::renderer::ViRegs regs;
+         ultramodern::renderer::ViRegs update_screen_regs;
++        // Set by a switch of game slots: the screen is black until the slot switched to swaps in a framebuffer it has
++        // drawn since (ultramodern::slots::switch_runtime).
++        bool blank = false;
++        std::atomic<bool> drawn = false;
+ 
+         ViState* get_next_state() {
+             return &states[cur_state ^ 1];
+@@ -131,7 +144,7 @@ static struct {
+ 
+             // Process the VI state flags.
+             uint32_t hStart = common_regs->hStart;
+-            if (next_state->state & VI_STATE_BLACK) {
++            if (blank || (next_state->state & VI_STATE_BLACK)) {
+                 hStart = 0;
+             }
+ 
+@@ -492,15 +505,22 @@ void vi_thread_func() {
          // The screen update shows the framebuffer this VI swaps in, queued right behind the workloads that drew it and
          // before the next frame's. Queued before the swap, it showed the one swapped in at the VI before: a VI late, after
          // the next frame's first workloads, where RT64_GAME_FRAME_WORKLOADS ends a game frame at its framebuffer's present.
@@ -609,7 +648,7 @@ index 1f88502..5913e68 100644
  #endif
  
          // If the game has started, handle sending VI and AI events.
-@@ -556,6 +568,9 @@ void dp_complete() {
+@@ -556,6 +576,9 @@ void dp_complete() {
      ultramodern::enqueue_external_message_src(events_context.dp.mq, events_context.dp.msg, false, ultramodern::EventMessageSource::Dp);
  }
  
@@ -619,7 +658,7 @@ index 1f88502..5913e68 100644
  void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_ready) {
      ultramodern::set_native_thread_name("SP Task Thread");
      ultramodern::set_native_thread_priority(ultramodern::ThreadPriority::Normal);
-@@ -580,6 +595,8 @@ void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_r
+@@ -580,6 +603,8 @@ void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_r
                  while (queue.try_dequeue(task_left)) {
                  }
              }(events_context.sp_task_queue);
@@ -628,7 +667,7 @@ index 1f88502..5913e68 100644
              events_context.sp_tasks_done.signal();
              continue;
          }
-@@ -591,6 +608,7 @@ void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_r
+@@ -591,6 +616,7 @@ void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_r
  
          // Tell the game that the RSP has completed
          sp_complete();
@@ -636,17 +675,20 @@ index 1f88502..5913e68 100644
      }
  }
  
-@@ -712,6 +730,9 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
+@@ -712,6 +738,12 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
                  renderer_context->prepare_for_game();
                  prepare_action->done->signal();
              }
 +            else if (const auto* fence_action = std::get_if<FenceAction>(&action)) {
 +                fence_action->done->signal();
 +            }
++            else if (std::get_if<RdramReplacedAction>(&action)) {
++                renderer_context->rdram_replaced();
++            }
          }
      }
  
-@@ -806,7 +827,94 @@ void ultramodern::set_present_at_swap(bool present_at_swap_) {
+@@ -806,9 +838,115 @@ void ultramodern::set_present_at_swap(bool present_at_swap_) {
      present_at_swap.store(present_at_swap_, std::memory_order_relaxed);
  }
  
@@ -678,6 +720,16 @@ index 1f88502..5913e68 100644
 +    using namespace std::chrono_literals;
 +    // The timer thread puts the slot's timers aside and waits.
 +    timer_switch_begin(from, to);
++
++    // The screen is black from here until the slot switched to shows a picture it drew (osViSwapBuffer): what either
++    // slot showed last is nothing to show, and a screen update of a black screen reads nothing of RDRAM, which one
++    // queued behind the fence would do while it's swapped.
++    {
++        std::lock_guard lock{ events_context.message_mutex };
++        events_context.vi.blank = true;
++        events_context.vi.drawn = false;
++        events_context.vi.regs.VI_H_START_REG = 0;
++    }
 +
 +    // Every graphics action and RSP task queued so far is done, so each one's completion went to this slot's queue
 +    // and nothing reads RDRAM while it's swapped.
@@ -712,9 +764,10 @@ index 1f88502..5913e68 100644
 +        vi.field = in.field;
 +        vi.states[0] = in.states[0];
 +        vi.states[1] = in.states[1];
-+        // A slot that never set a mode keeps the screen's last registers until it does.
++        // A slot that never set a mode keeps the screen's last registers, black, until it does.
 +        if (in.states[0].mode != nullptr || in.states[1].mode != nullptr) {
 +            vi.regs = in.regs;
++            vi.regs.VI_H_START_REG = 0;
 +        }
 +        events_context.sp.mq = in.sp_mq;
 +        events_context.sp.msg = in.sp_msg;
@@ -729,6 +782,11 @@ index 1f88502..5913e68 100644
 +        swap_running_queue(from, to);
 +        swap_audio(from, to);
 +        inside();
++
++        // The renderer keeps its pictures by address, which the slots share, and takes RDRAM's copy where that changed
++        // since it last looked, as if the CPU had written it. After a switch all of it changed, and a framebuffer the
++        // slot had just drawn showed what its RDRAM held there: an old frame, where any was ever copied to RDRAM.
++        events_context.action_queue.enqueue(RdramReplacedAction{});
 +    }
 +
 +    timer_switch_end();
@@ -740,8 +798,18 @@ index 1f88502..5913e68 100644
 +    }
      std::lock_guard lock{ events_context.message_mutex };
      events_context.vi.get_next_state()->framebuffer = frameBufPtr;
++    if (events_context.vi.drawn) {
++        events_context.vi.blank = false;
++    }
  #if ULTRAMODERN_SCREEN_UPDATE_AFTER_VI
-@@ -931,6 +1039,7 @@ void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_) {
+     // The screen update for the framebuffer swapped in, queued now behind the workloads that drew it, as the VI after
+     // would queue it (set_present_at_swap). Before the game starts the VI thread shows its own dummy framebuffers, and
+@@ -927,10 +1065,12 @@ void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_) {
+ 
+     // Send gfx tasks to the graphics action queue
+     if (task->t.type == M_GFXTASK) {
++        events_context.vi.drawn = true;
+         events_context.action_queue.enqueue(SpTaskAction{ *task });
      }
      // Set all other tasks as the RSP task
      else {
