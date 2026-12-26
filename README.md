@@ -1,5 +1,7 @@
 # Mario Party Trinity: Recompiled
 
+<a href="https://recomplauncher.com/game/mario-party-trinity-recomp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 > **Made with AI.** Almost all of the code, documentation and tests in this repo were written by AI agents
 > (Claude), directed and play-tested by people. None of it is offered to the upstream projects it builds on, which
 > don't take AI-written code.
@@ -46,7 +48,8 @@ games' own by `cmake/inject.cmake`.
 
 The ROMs, settings and saves are kept in the program's own folder, `%LOCALAPPDATA%\MarioPartyTrinityRecompiled` on
 Windows and `~/.config/MarioPartyTrinityRecompiled` on Linux, or beside the program with a `portable.txt` there. It
-shares nothing with an install of the single games.
+shares nothing with an install of the single games. A launcher that sets `RECOMPLAUNCHER_DATA` to a folder, as
+RecompLauncher and Quiver Launcher do, has everything the program writes kept there instead.
 
 ## What's in it
 
@@ -151,8 +154,14 @@ repository's root. The program and what it reads beside it are staged in `build/
 
     tools/build_windows.sh [<jobs>]
 
-Cross-built on Linux with clang-cl and lld-link, in the Windows image the games' own Windows builds are made in
-(the one with `xwin-build`), from the repository's root. The program and its DLLs are staged in `build/windows`.
+Cross-built on Linux with clang-cl and lld-link, in the image `tools/docker/Dockerfile.windows` makes, from the
+repository's root:
+
+    docker build -t trinity-windows - < tools/docker/Dockerfile.windows
+    docker run --rm -v "$PWD:/src" -v trinity-ccache:/ccache -w /src trinity-windows tools/build_windows.sh
+
+Building the image downloads Microsoft's C runtime and Windows SDK from Microsoft and accepts their license. The
+program and its DLLs are staged in `build/windows`.
 
 ### Testing
 
