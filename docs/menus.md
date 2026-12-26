@@ -85,9 +85,10 @@ has come up in a party.
   line are left out. `combined_room_picture(game, id, dst)` (0x8F000FAC) writes the picture, in MP3's preview format
   (128x96, RGBA5551), into the next of the preview's three buffers (0x8011B654), as func_80116C18 does its own.
   Neither ROM has a picture of its minigames, so the program takes them on the player's PC: while a guest's minigame
-  runs, in a party or from the room, `frame_hook` shrinks the framebuffer in RDRAM every two seconds (RT64 leaves its
-  frames out of RDRAM, so `runtime-patches/renderer.patch` lets it copy the six frames before each), and at its end
-  the one nearest its middle with something to see is kept in `minigame_pictures/mp2-46.bin` (game and minigame) in
+  runs, in a party or from the room, `frame_hook` shrinks the framebuffer in RDRAM every two seconds, past 16
+  seconds every four, past 32 every eight and so on (RT64 leaves its frames out of RDRAM, so
+  `runtime-patches/renderer.patch` lets it copy the six frames before each, some milliseconds more a frame on a busy
+  PC), and at its end the one nearest its middle with something to see is kept in `minigame_pictures/mp2-46.bin` (game and minigame) in
   the program's settings folder. Each play's takes the last one's place. A minigame that has no picture yet (last
   played before the program took them) shows its name and rules across the whole window. In an online match no guest
   book shows a picture: the room is part of the match, the same on every PC, and the pictures are each player's own.

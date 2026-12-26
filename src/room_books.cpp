@@ -8,12 +8,13 @@
 // sentences past the fourth line are left out.
 //
 // Neither ROM has a picture of its minigames (their explanation screens play the minigame itself), so the program takes
-// one as the player plays it: a picture of the game every two seconds while a guest's minigame runs (frame), one from
-// its middle kept as it ends (end), in minigame_pictures/ beside the launcher's ROMs, on this PC only. The next play's
-// takes its place. The renderer leaves what it draws out of RDRAM (MP3's main.cpp, a second draw of every frame), so it
-// copies only the few frames before each picture there (runtime-patches/renderer.patch). A minigame open in the room
-// has come up in a party, so it has one, but for those that came up before the program took them; there the words have
-// the whole window until it is played again.
+// one as the player plays it: a picture of the game every two seconds while a guest's minigame runs, less often as it
+// goes on (frame), one from its middle kept as it ends (end), in minigame_pictures/ beside the launcher's ROMs, on this
+// PC only. The next play's takes its place. The renderer leaves what it draws out of RDRAM (MP3's main.cpp, a second
+// draw of every frame), so it copies only the few frames before each picture there (runtime-patches/renderer.patch):
+// a busy PC takes some milliseconds longer over each of those. A minigame open in the room has come up in a party, so it
+// has one, but for those that came up before the program took them; there the words have the whole window until it is
+// played again.
 //
 // The room is part of an online match, the same on every PC, and the pictures are each player's own: in a match none is
 // shown. None is taken in one either: what the renderer copies is each PC's own drawing, and the guests' framebuffers
@@ -54,7 +55,7 @@ namespace {
     // The minigame being played, a picture of it every `every` frames (at 30 a second), which doubles, every other
     // picture dropped, when there are MOST. The renderer copies what it draws to RDRAM from RAM frames before each: the
     // frames queued by then come first. frame() runs on the guest's scheduler thread, begin() and end() on its main.
-    constexpr size_t MOST = 32;
+    constexpr size_t MOST = 8;
     constexpr int EVERY = 60, RAM = 6;
     std::mutex mutex;
     struct {
