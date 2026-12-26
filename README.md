@@ -1,5 +1,7 @@
 # Mario Party Trinity: Recompiled
 
+<a href="https://recomplauncher.com/game/mario-party-trinity-recomp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 > **Made with AI.** Almost all of the code, documentation and tests in this repo were written by AI agents
 > (Claude), directed and play-tested by people. None of it is offered to the upstream projects it builds on, which
 > don't take AI-written code.
@@ -46,7 +48,8 @@ games' own by `cmake/inject.cmake`.
 
 The ROMs, settings and saves are kept in the program's own folder, `%LOCALAPPDATA%\MarioPartyTrinityRecompiled` on
 Windows and `~/.config/MarioPartyTrinityRecompiled` on Linux, or beside the program with a `portable.txt` there. It
-shares nothing with an install of the single games.
+shares nothing with an install of the single games. A launcher that sets `RECOMPLAUNCHER_DATA` to a folder, as
+RecompLauncher and Quiver Launcher do, has everything the program writes kept there instead.
 
 ## What's in it
 

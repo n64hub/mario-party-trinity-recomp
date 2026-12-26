@@ -1,0 +1,46 @@
+diff --git a/recompui/src/renderer/rt64_render_context.cpp b/recompui/src/renderer/rt64_render_context.cpp
+index 25ce0c6..9247f26 100644
+--- a/recompui/src/renderer/rt64_render_context.cpp
++++ b/recompui/src/renderer/rt64_render_context.cpp
+@@ -6,6 +6,7 @@
+ #include "hle/rt64_application.h"
+ #include "rt64_render_hooks.h"
+ #include "overloaded.h"
++#include "util/file.h"
+ 
+ #include "ultramodern/ultramodern.hpp"
+ #include "ultramodern/config.hpp"
+@@ -299,6 +300,12 @@ renderer::RT64Context::RT64Context(uint8_t* rdram, ultramodern::renderer::Window
+     // Set up the RT64 application configuration fields.
+     RT64::ApplicationConfiguration appConfig;
+     appConfig.useConfigurationFile = false;
++    // RT64's own folder too is the one RecompLauncher keeps for the program (file::get_app_folder_path).
++    const char *data_folder = getenv("RECOMPLAUNCHER_DATA");
++    if (data_folder != nullptr && data_folder[0] != 0) {
++        appConfig.detectDataPath = false;
++        appConfig.dataPath = file::get_app_folder_path();
++    }
+ 
+     // Create the RT64 application.
+     app = std::make_unique<RT64::Application>(appCore, appConfig);
+diff --git a/recompui/src/util/file.cpp b/recompui/src/util/file.cpp
+index 098d3d1..7d6ef71 100644
+--- a/recompui/src/util/file.cpp
++++ b/recompui/src/util/file.cpp
+@@ -171,6 +171,16 @@ namespace recompui {
+ 
+     std::filesystem::path file::get_app_folder_path() {
+         // directly check for portable.txt (windows and native linux binary)
++        // after the folder RecompLauncher keeps for the program's files, which comes before every other place
++#if defined(_WIN32)
++        const wchar_t *data_folder = _wgetenv(L"RECOMPLAUNCHER_DATA");
++#else
++        const char *data_folder = getenv("RECOMPLAUNCHER_DATA");
++#endif
++        if (data_folder != nullptr && data_folder[0] != 0) {
++            return std::filesystem::path{data_folder};
++        }
++
+         if (std::filesystem::exists("portable.txt")) {
+             return std::filesystem::current_path();
+         }
