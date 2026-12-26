@@ -242,7 +242,8 @@ export XWIN_CASE=$root/$host/case PATH=$root/$host/bin:$PATH
 native=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
     -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
 if [ -f tools/recompile.sh ]; then
-    bash tools/recompile.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ > $host/recompile.log 2>&1 ||
+    bash tools/recompile.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+        -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > $host/recompile.log 2>&1 ||
         { tail -20 $host/recompile.log; exit 1; }
 fi
 if [ -d lib/N64ModernRuntime/N64Recomp ]; then

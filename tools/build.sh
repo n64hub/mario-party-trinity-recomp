@@ -12,10 +12,12 @@
 #      its engine's netplay, its own copy left out of the object
 #      (tools/netplay_layout.sh checks the hooks it fills are laid out as MP3's);
 #   3. MP1 the same way (lib/mario-party-recomp, build/mp1_all.o, mp1_*), with mp1-patches/*.c;
-#   4. plain MP3 (no guests) into build/plain, for the size the guests add (COMBINED_PLAIN=0 leaves it out), then MP3 by
-#      its own CMakeLists.txt with cmake/inject.cmake, adding build/mp2_all.o, build/mp1_all.o and src/combined.cpp, and with
-#      mp3-patches/*.c among its patches (copied into its patches/ as combined_*.c, which its Makefile takes, and
-#      taken out again before a plain build), into build/combined.
+#   4. MP3 by its own CMakeLists.txt with cmake/inject.cmake, adding build/mp2_all.o, build/mp1_all.o and
+#      src/combined.cpp, and with mp3-patches/*.c among its patches (copied into its patches/ as combined_*.c, which its
+#      Makefile takes), into build/combined. COMBINED_PLAIN=1 first builds plain MP3 (no guests, those patches taken out
+#      again) into build/plain and prints both programs' sizes: what the guests add, for a fourth build's time.
+# With $CCACHE_DIR set, what is compiled is kept there, the games' recompilers included, and the shaders beside it, in
+# $CCACHE_DIR-dxc (cmake/shader_cache.cmake), so a build in a new checkout compiles only what none has compiled.
 # The ROMs: lib/mario-party-{2,3}-recomp/roms/marioparty{2,3}.us.z64 and lib/mario-party-recomp/roms/marioparty.us.z64,
 # or the same names in roms/, never in git.
 set -euo pipefail
@@ -38,7 +40,16 @@ for g in mario-party-recomp:marioparty mario-party-2-recomp:marioparty2 mario-pa
 done
 # No precompiled headers (RmlUi's): ccache can't cache a file that includes one.
 cc_args=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
-    -DPATCHES_C_COMPILER=clang -DPATCHES_LD=ld.lld -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+    -DPATCHES_C_COMPILER=clang -DPATCHES_LD=ld.lld -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+    -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES="$root/cmake/shader_cache.cmake")
+# A game's recompilers, built by its tools/recompile.sh, which hands these to their configure.
+recompiler_args=(-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+    -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+if [ -n "${CCACHE_DIR:-}" ]; then
+    export DXC_CACHE="${CCACHE_DIR%/}-dxc"
+    mkdir -p "$DXC_CACHE"
+    find "$DXC_CACHE" -type f -mtime +30 -delete
+fi
 step() { echo "== $* ($(date +%T))"; }
 
 # A guest game: its recomp in lib/<dir>, built by its own CMakeLists.txt (target <target>), then all of it but its
@@ -47,7 +58,7 @@ step() { echo "== $* ($(date +%T))"; }
 guest() {
     local dir=lib/$1 target=$2 p=$3 name=$4 exports=${5:-} include=${6:-}
     step "$name: recompile and build"
-    (cd $dir && bash tools/recompile.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)
+    (cd $dir && bash tools/recompile.sh "${recompiler_args[@]}")
     cmake -S $dir -B $dir/build/combined "${cc_args[@]}" ${include:+"-DCMAKE_PROJECT_${target}_INCLUDE=$include"} \
         > build/$p-cmake.log 2>&1 || { tail -20 build/$p-cmake.log; exit 1; }
     ninja -C $dir/build/combined $target > build/$p-build.log 2>&1 ||
@@ -136,9 +147,9 @@ guest mario-party-recomp MarioPartyRecompiled mp1 MP1 "func_8007FAC0 func_8007F5
 
 step "MP3: recompile"
 mp3=lib/mario-party-3-recomp
-(cd $mp3 && bash tools/recompile.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)
+(cd $mp3 && bash tools/recompile.sh "${recompiler_args[@]}")
 
-if [ "${COMBINED_PLAIN:-1}" = 1 ]; then
+if [ "${COMBINED_PLAIN:-0}" = 1 ]; then
     step "MP3 alone (build/plain), for the size"
     bash tools/mp3_patches.sh out
     cmake -S $mp3 -B build/plain "${cc_args[@]}" > build/plain-cmake.log 2>&1 || { tail -20 build/plain-cmake.log; exit 1; }
@@ -161,7 +172,7 @@ ninja -k 0 -C build/combined MarioParty3Recompiled > build/combined-build.log 2>
     { grep -E ' error|FAILED|undefined|multiple definition' build/combined-build.log | head -60; exit 1; }
 # The program's own name, which cmake/inject.cmake gives it.
 id=$(cat build/combined/program_id.txt)
-if [ "${COMBINED_PLAIN:-1}" = 1 ]; then
+if [ "${COMBINED_PLAIN:-0}" = 1 ]; then
     ls -l build/plain/MarioParty3Recompiled build/combined/$id
     size build/plain/MarioParty3Recompiled build/combined/$id
 fi
