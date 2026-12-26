@@ -2464,6 +2464,62 @@ static void GuestShop(void) {
     combined_board_trace(35, g->shopMasu[i], keeper, GwPlayer[GwSystem.current_player_index].coin);
 }
 
+// The shop's first menu (buy, nothing, the map), as MP3 has it.
+static s32 shop_enter_choice(void) {
+    s32 cur = GwSystem.current_player_index;
+    s32 presses = 0;
+    s16 keys[MB_MAX_PLAYERS];
+    s32 i;
+
+    for (i = 0; i < MB_MAX_PLAYERS; i++) {
+        s16* key = &keys[GwPlayer[i].pad];
+
+        if (i != cur) {
+            *key = 0;
+        } else if (GwPlayer[i].stat & 1) {
+            presses = func_8011D1F8_ChillyWaters();
+            *key = 0x400;
+        } else {
+            func_8005FE54_main(mbDlgWinId, 1 << GwPlayer[i].pad);
+            *key = -1;
+        }
+    }
+    if (presses != 0) {
+        func_8005B63C_main(mbDlgWinId, 2, 2);
+        for (i = 0; presses != 0; i++) {
+            if (--presses == 0) {
+                keys[GwPlayer[cur].pad] = -0x8000;
+            }
+            func_8005F698_main(keys[0], keys[1], keys[2], keys[3], i == 0 ? func_800EDC40_shared_board() : 5);
+        }
+    } else {
+        func_8005F744_main(keys[0], keys[1], keys[2], keys[3]);
+    }
+    return func_8005E1D8_main(mbDlgWinId, 0, 1);
+}
+
+// The map from a guest board's shop is shown here, and the event never told of it. It takes a player whose path has
+// neither of Chilly's shop spaces for one who opened the shop with the Cellular Shopper, on whose map it opens a map
+// the item menu left live and pauses the board again for that menu to resume. Walked past, no item menu is there: the
+// map closed as it opened, and the board's processes, its camera's among them, stayed paused after the shop (issues
+// 420 and 421). The Shopper itself, on any board, still goes that way.
+RECOMP_PATCH s32 MB1_ComShopEnterChoice(void) {
+    s32 choice = shop_enter_choice();
+
+    while (shop_lines_on && choice == 2) {
+        MBDlgWinClose();
+        MBDlgWinKill();
+        MB1_MapScroll();
+        if (GwSystem.forceShopHost == SHOP_BABY_BOWSER) {
+            MBDlgWinCreate(5, 0x3D00);
+        } else {
+            MBDlgWinCreate(3, 0x3B00);
+        }
+        choice = shop_enter_choice();
+    }
+    return choice;
+}
+
 static s32 star_fake_line; // the real Toad's "calling me a fake?" due, while a fake is out (HuAudFXPlay, his voice)
 static void fake_toad_event(s32 fake);
 static void baby_bowser_event(s32 at);

@@ -711,7 +711,9 @@ minigame left the player, which the board, back, pays where it gives an Item min
   drawn here: `MB1Ev_ShopMasu` turns the camera to the shop, makes its house and keeper there and has him greet only
   on Chilly's two shop spaces (119 and 124, which no guest's shop has), so `GuestShop` does the turn and the greeting
   as MP2 does, rolls who keeps the shop so that he greets in his own voice, and the routine goes on with the lines and
-  the sale. The bank and the shop play on one of Chilly's two pairs (space and stand) by swapping its spaces with the
+  the sale. Its "View the Map" is `MB1_ComShopEnterChoice`'s, patched: the routine itself takes a player on
+  neither space for one using the Cellular Shopper, whose map closes at once off the item menu and leaves the board and
+  its camera paused. The bank and the shop play on one of Chilly's two pairs (space and stand) by swapping its spaces with the
   guest's (`host_event`; the board's drawing finds each space's own entry meanwhile, `guest_masu`), the other pair where the guest's numbers meet the first: Pirate Land's shop is passed on its
   space 115, Chilly's first shop keeper's (0x73), so it plays on the second (124 and 110). No guest's bank or shop meets
   both; one that did would play nothing (traced 6: the space, Chilly's, the stand). Traced (35: the shop, 1 the Koopa
