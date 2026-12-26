@@ -1,0 +1,1 @@
+- **A party on a Mario Party 1 or 2 board that you continue after closing the game asks its board's questions again.** Pirate Land's Thwomps showed an empty box and sent everybody the long way round, and the other things its board says were blank too, on every one of those boards. Found by elcanadiano ([#210](https://github.com/n64hub/mario-party-trinity-recomp/issues/210)).
