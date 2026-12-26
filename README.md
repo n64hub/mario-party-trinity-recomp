@@ -154,8 +154,14 @@ repository's root. The program and what it reads beside it are staged in `build/
 
     tools/build_windows.sh [<jobs>]
 
-Cross-built on Linux with clang-cl and lld-link, in the Windows image the games' own Windows builds are made in
-(the one with `xwin-build`), from the repository's root. The program and its DLLs are staged in `build/windows`.
+Cross-built on Linux with clang-cl and lld-link, in the image `tools/docker/Dockerfile.windows` makes, from the
+repository's root:
+
+    docker build -t trinity-windows - < tools/docker/Dockerfile.windows
+    docker run --rm -v "$PWD:/src" -v trinity-ccache:/ccache -w /src trinity-windows tools/build_windows.sh
+
+Building the image downloads Microsoft's C runtime and Windows SDK from Microsoft and accepts their license. The
+program and its DLLs are staged in `build/windows`.
 
 ### Testing
 
