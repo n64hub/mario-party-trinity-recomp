@@ -53,6 +53,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <span>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -60,6 +61,7 @@
 #include "recomp.h"
 #include "librecomp/game.hpp"
 #include "mainfs.h"
+#include "panel_names.h"
 #include "board_records.h"
 #include "room_books.h"
 #include "roms.h"
@@ -2181,6 +2183,31 @@ extern "C" void combined_results_picture(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = (gpr)(int32_t)out.size();
     if ((uint32_t)dst != 0) {
         for (size_t i = 0; i < out.size(); i++) MEM_B(i, dst) = (int8_t)out[i];
+    }
+}
+
+// combined_board_name_picture(guest, dst): a guest board's name (its number, 1-based) as file select's Party Mode panel
+// shows MP3's boards' (mp3-patches/file_select.c), in MP3's own letters (panel_names.h): an MP3 sprite file of one
+// image, 76 wide and 8 high, or 17 with two lines, written at dst; its size in bytes, 0 for none. dst 0: the size
+// alone, to allocate. The board's own ROM is not read: a party saved with it keeps its board's name without it.
+extern "C" void combined_board_name_picture(uint8_t* rdram, recomp_context* ctx) {
+    const int guest = (int)(int32_t)ctx->r4;
+    const gpr dst = ctx->r5;
+    ctx->r2 = 0;
+    const char* name = guest >= 1 && guest <= board_count ? panel_names::name_of(boards[guest - 1].name) : nullptr;
+    if (name == nullptr) return;
+    const std::span<const uint8_t> rom = recomp::get_rom(); // MP3's, viewed where it is
+    const std::vector<uint8_t> file = panel_names::picture([rom](size_t at, size_t n) {
+        if (at >= rom.size()) return std::vector<uint8_t>{};
+        return std::vector<uint8_t>(rom.begin() + at, rom.begin() + std::min(at + n, rom.size()));
+    }, name);
+    if (file.empty()) {
+        fprintf(stderr, "[combined] boards: no file select name for %s\n", boards[guest - 1].name);
+        return;
+    }
+    ctx->r2 = (gpr)(int32_t)file.size();
+    if ((uint32_t)dst != 0) {
+        for (size_t i = 0; i < file.size(); i++) MEM_B(i, dst) = (int8_t)file[i];
     }
 }
 
