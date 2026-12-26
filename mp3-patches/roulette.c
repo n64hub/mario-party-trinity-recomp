@@ -239,7 +239,9 @@ const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
 // with their names as MP1's own table spells them (ROM 0xFDBC00's table, in ID order). The 18 MP2 remade are here as
 // MP1's own, beside MP2's versions in MP2's pools: the two play differently, so each version is an entry of its own and
 // a pick of its own (guest_pick), counting against repeats alone. Each is of MP1's kind, which for some is not MP2's
-// (MP2's Battle Hot Bob-omb, Crazy Cutters, Face Lift and Grab Bag are MP1's 4-player ones).
+// (MP2's Battle Hot Bob-omb, Crazy Cutters, Face Lift and Grab Bag are MP1's 4-player ones). The kinds are the lists
+// MP1's own boards draw from (ROM 0xC58D0, each entry an ID plus 1), with Bumper Ball Maze 1-3, which its boards never
+// offer, among the 1-player ones.
 static const Mp2Minigame mp1_4p[] = {
     { 0x03, "\x0B" "Buried Treasure", TRUE },
     { 0x04, "\x0BTreasure Divers", FALSE },
@@ -268,15 +270,16 @@ static const Mp2Minigame mp1_4p[] = {
 };
 
 static const Mp2Minigame mp1_1v3[] = {
+    { 0x09, "\x0BPipe Maze", TRUE },
     { 0x10, "\x0B" "Bash \x5Cn\x5C Cash", TRUE },
     { 0x11, "\x0B" "Bowl Over", TRUE },
-    { 0x12, "\x0BGround Pound", TRUE },
     { 0x15, "\x0B" "Coin Block Bash", TRUE },
     { 0x1F, "\x0BTightRope Treachery", FALSE },
     { 0x23, "\x0B" "Crane Game", TRUE },
     { 0x32, "\x0BPiranha\x5Cs Pursuit", TRUE },
     { 0x33, "\x0BTug o\x5C War", FALSE },
     { 0x34, "\x0BPaddle Battle", FALSE },
+    { 0x36, "\x0B" "Coin Shower Flower", TRUE },
 };
 
 static const Mp2Minigame mp1_2v2[] = {
@@ -290,17 +293,16 @@ static const Mp2Minigame mp1_item[] = {
     { 0x00, "\x0BMemory Match", TRUE },
     { 0x02, "\x0BSlot Machine", TRUE },
     { 0x05, "\x0BShell Game", TRUE },
-    { 0x09, "\x0BPipe Maze", TRUE },
     { 0x0A, "\x0BGhost Guess", TRUE },
     { 0x0C, "\x0BPedal Power", FALSE },
     { 0x0F, "\x0BWhack\x3D" "a\x3DPlant", TRUE },
+    { 0x12, "\x0BGround Pound", TRUE },
     { 0x19, "\x0BTeetering Towers", FALSE },
     { 0x1B, "\x0B" "Bumper Ball Maze 1", FALSE },
     { 0x20, "\x0BKnock Block Tower", FALSE },
     { 0x24, "\x0B" "Bumper Ball Maze 2", FALSE },
     { 0x29, "\x0BLimbo Dance", FALSE },
     { 0x35, "\x0B" "Bumper Ball Maze 3", FALSE },
-    { 0x36, "\x0B" "Coin Shower Flower", TRUE },
 };
 
 // MP1's Bumper Ball Maze 1-3 (its overlay 0x34) has no computer play: it never reads whether its player is the
