@@ -60,6 +60,7 @@
 #include "recomp.h"
 #include "librecomp/game.hpp"
 #include "mainfs.h"
+#include "board_records.h"
 #include "room_books.h"
 #include "roms.h"
 
@@ -1979,6 +1980,17 @@ extern "C" void combined_board_costume(uint8_t* rdram, recomp_context* ctx) {
         }
         return;
     }
+}
+
+// src/board_records.cpp's: a guest board's name in the program's files, by its number, and back.
+const char* combined_board_file_name(int guest) {
+    return guest >= 1 && guest <= board_count ? boards[guest - 1].name : nullptr;
+}
+int combined_board_by_file_name(const std::string& name) {
+    for (int i = 0; i < board_count; i++) {
+        if (name == boards[i].name) return i + 1;
+    }
+    return 0;
 }
 
 // combined_board_slot(game, slot, char text[256]): board select's board of a guest game (2 MP2, 1 MP1) in a slot (MP2's

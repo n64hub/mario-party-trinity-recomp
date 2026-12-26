@@ -200,7 +200,8 @@ MP2 plays a character's voice line as one sound of a run of six in its sound ban
 (func_80079718 and func_800797DC: `base + chr`). MP3 has a run of nine for each of its lines, the first a silence
 (CharFXPlay: `base + chr + 1`), so Waluigi's is the line's 8th sound and Daisy's its 9th. Each game's sound effects
 are one Hudson SBF0 bank (MP2's boards' and minigames' at ROM 0x190A090, its title's and menus' at 0x1CBF410; MP3's at
-0x1A56870); voices are among the effects, not in a bank of their own. MP2's minigames use ten lines:
+0x1A56870); voices are among the effects, not in a bank of their own. MP2's minigames use ten lines, and
+a row of sounds of the player's body:
 
 | MP2 (Mario's sound) | MP3's nearest (its first sound) |
 |---|---|
@@ -211,10 +212,22 @@ are one Hudson SBF0 bank (MP2's boards' and minigames' at ROM 0x190A090, its tit
 | 0x111, 0x1DF, 0x2C3 | 0x286 |
 | 0x034 (walk's footstep) | 0x01F |
 | 0x03B (run's footstep) | 0x028 |
+| 0x049 (landing) | 0x043 |
+| 0x042 (jump) | 0x03A |
+| 0x050 | 0x031 |
+| 0x057 | 0x04C |
+| 0x05E | 0x055 |
+| 0x065 | 0x05E |
+| 0x06C (hip drop's landing) | 0x067 |
 
-"Nearest" is by ear and length: MP3 recorded its lines again, so none is MP2's. The last two are footsteps, not
-voices (MP1's and MP2's minigames play the same samples: MP1's voices below), and MP3's own of a walk and a run.
-Fourteen waves of MP3's are all of Waluigi's and Daisy's in them.
+"Nearest" is by ear and length: MP3 recorded its lines again, so none is MP2's. The nine from 0x034 on are no voices but
+the sounds of a player's body. Each player has a row of them, the same places in the same order in all three games (MP2
+0x800BF7E4, MP3 0x800EB784, MP1 0x800B89A4), so MP3's own of each place is the stand-in's.
+
+The body's sounds are a few samples, told apart by their scripts: 0xB5 sets a sample rate (11025 or 8000) that stands
+above the wave's own (22050), and the note a pitch of the character's, in cents. Played at the wave's rate and no pitch a
+stand-in's steps came out 8 to 12 semitones too high, and without a line for the jump and the landing they had the slot's
+character's: Waluigi in Mario's slot jumped with Mario's high one (#387).
 
 Move to the Music's dance cries are no line's run: each character has four of its own, sounds 0x195-0x1A8 (Mario's
 four, "Woohoo!", "Hee hee!", "Yee-hee!" and "Oh!", then Luigi's, Peach's, Yoshi's and Wario's; DK's after them, never a
@@ -232,13 +245,22 @@ into its audio heap (0x802E0000, 512 KiB, a bank using about a third) by those, 
   (0x30) and a wave table (0x18: the samples, from the bank's samples' start, their length, type, loop and book).
 - sounds: an offset each from the table, then each sound's layers (a byte of their count, its priority, 6 bytes, then
   8 a layer: flags and its script's offset), then the scripts: 0x93 the wave, 0xB5 its sample rate, 0x94 the volume,
-  0x9B, 0x90, 0x80 the end.
+  0x9B, 0x90 the note with its pitch in cents (16 bits, signed), 0x91 the note's end, 0x80 the script's. An op with its
+  bit 7 clear is the same op with a delay in ticks after it: `10 <ticks> <pitch> 91` is a note held that long.
 
 src/combined.cpp (guest_voices) grows MP2's bank as its ROM is loaded: the waves table again after the ROM's end, with
-MP3's fourteen waves added as new ones (their samples after the ROM too), and the sounds table with a sound for each
-line's or cry's Waluigi and Daisy that plays it, after MP2's own sounds (none of MP2's numbers moves). MP2 loads the bank
+MP3's waves added as new ones, one for each line's sound of Waluigi and Daisy (their samples after the ROM too), and the sounds table with a sound for each
+line's or cry's Waluigi and Daisy that plays it at MP3's rate and pitch, and at MP3's volume but where that is too
+quiet for MP2, after MP2's own sounds (none of MP2's numbers moves). MP2 loads the bank
 anew each time it leaves its title and menus (func_80079DB4), so the sounds a stand-in's lines play (a line's sound of
 its slot, and its slot's character's cries) are pointed at those while one plays, at each of MP2's frames, and put back as the minigame ends.
+
+MP2 plays its lines louder than MP3 its own. A script's volume counts as its square, so a line's loudness is its wave's
+(its loudest 0.3 s) + 40 log10(volume / 127) dB: the winner's cheer (0x103) is -10.9 dB on average over MP2's six
+characters and -13.9 dB over the same six in MP3, where Waluigi's laugh is the quietest, -16.2 dB. At MP3's volume it
+was lost in the winner's music (issue 387, "does not play"). So a line more than 1 dB under MP2's six has a volume of
+its own (`Line`, and `CRY_WALUIGI` and `CRY_DAISY` for the cries) that brings it to their mean, or to the full 127.
+MP1's lines play at MP1's own volumes (mp1_voices), and need none.
 
 ## MP1's models, motions and faces
 
@@ -440,12 +462,12 @@ The runs were matched by their waves' lengths and volume envelopes against MP2's
 for byte). Some of MP1's characters share a take between runs: Yoshi's 0x446 is his 0x45B, Wario's 0x447 his 0x455
 and DK's 0x448 his 0x456. The 0x45F run is scripts. 0x44A is played by Slot Machine, Bowl Over, Hot Rope Jump, Hot Bob-omb, Bash 'n' Cash
 and others, and 0x45F by Ground Pound, Ghost Guess, Pedal Power, Hammer Drop and others. The per-player sounds MP1's
-minigame code refills at each minigame's start (D_800B89A4, `0x113 + 7k + character`, seven a player) are no voices.
+minigame code refills at each minigame's start (D_800B89A4) are no voices but the sounds of the player's body, in MP2's
+and MP3's order (MP2's voices above; Mario's 0x113, 0x11A, 0x121, 0x128, 0x12F, 0x136, 0x13D, 0x148 and 0x14F).
 The first two (0x113 and 0x11A, Mario's) are footsteps, unpitched and 0.1 s loud in an 8 kHz sample of 0.2-0.8 s,
 Mario's and Luigi's one sample and Peach's the brightest, which the player's code (0x80005A28) plays as two of its motions
 loop (1 and 3: by their lengths a walk and a run); the others are one sample at seven rates, or scripts of one. MP2 has the same samples as
-its sounds 0x34-0x4E. MP3's own walk's and run's footsteps for each character (its sounds 0x20 and 0x29 on, Mario's)
-are the stand-in's there, as its voice lines are.
+its sounds 0x34-0x4E. MP3's own of each place of the row are the stand-in's there, as its voice lines are.
 
 The Superstar's scene (overlay 0x41) plays from the other table, the title's (omOvlGotoEx picks a table for the
 overlay it goes to, at 0x8005E31C: the title's for 0x41, 0x61, 0x63, 0x64, 0x66 to 0x68 and 0x81). Once "YOU ARE THE
@@ -458,13 +480,18 @@ MP1's scenes play that are none of these are its results scenes' (0x40's 0x46E, 
 combined program leaves for MP3's Results.
 
 src/combined.cpp (mp1_voices) adds MP3's waves to MP1's ROM as it is loaded, to each of the two tables those its lines
-play: fourteen to the main one, the winner's line's two to the title's. Their samples go after the ROM, and a new array
+play: 28 to the main one, the winner's line's two to the title's. Their samples go after the ROM, and a new array
 after them. The main table's new array holds MP1's 411 sounds, then a sound for each of MP3's waves, then the rest of
 the old array moved down to make room (each pointer the more for it). The descriptor then points at the new array
-and counts 425 sounds. The title's, of 66, counts 68. While a stand-in plays, MP1's frames write its IDs in the FX table
-in the audio heap, seven when the main table is loaded and the cheer when the title's is, where they are still MP1's
-own. Each ID becomes a plain sound, not a script:
-MP3's wave at its own rate (12500 Hz, the footsteps' 22050). The minigame's end puts MP1's entries back.
+and counts 439 sounds. The title's, of 66, counts 68. While a stand-in plays, MP1's frames write its IDs in the FX table
+in the audio heap, fourteen when the main table is loaded and the cheer when the title's is, where they are still MP1's
+own. Each ID becomes a plain sound, not a script: MP3's wave at the rate that gives MP3's rate and pitch in one, as an
+entry has no pitch (12500 Hz for a voice line). A sound of the body has MP3's volume where MP1's is a script, which has
+none in its entry. The minigame's end puts MP1's entries back.
+
+A test of the body's sounds, in MP2: `COMBINED_CHARACTERS=6712` (Waluigi in Mario's slot, Daisy in Yoshi's) and the
+survey with the event `0x4D500215`, a 1 vs 3 (Shock, Drop or Roll), and the jump button. The ratio a sound plays at is
+in the player's slot of the sound player (the pointer at 0x800D58E4).
 
 ## MP2 minigames with their own character files
 

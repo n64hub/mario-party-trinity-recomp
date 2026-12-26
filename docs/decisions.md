@@ -79,6 +79,7 @@ group.
 43. The room pays nothing out, and Skip Rules skips a guest's explanation too.
 66. A guest's book in the room shows what MP3's own do, a picture and the rules, the rules in the guest game's own words. Neither guest's ROM has a picture of its minigames and none is shipped, so each is taken on the player's PC as they play the minigame; until then its book has the words alone. In an online match no guest book shows one (`docs/menus.md`).
 67. MP1's rules screen offers Practice too, on R, as MP2's and MP3's do, which MP1 never had: nothing is won, lost or recorded, and R in the minigame ("QUIT R") or its end goes back to the rules, to practice again or START. MP2's button and MP3's quit sign, in MP1's own screen. In every place MP1's rules come up: a party, an MP1 board's Mini-Game and Bowser spaces, the Mini-Game Room (`mp1-patches/practice.c`).
+68. The two computers in Peach's Castle have a page for each game, turned with L and R as the other menus' are, MP3's first and as it was: the red one's minigame records and the green one's boards, with games played and wins by character. A guest board's games are counted as its own, no longer as Chilly Waters'; those counted there before stay, as nothing tells them apart (`docs/menus.md`).
 
 ## Characters
 
