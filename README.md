@@ -96,6 +96,8 @@ Blocks.
   coins in place of an item.
 - MP3's Mini-Game Room holds the guests' minigames too, on pages of their own, MP1's 1-player ones on the Item shelf.
   One opens there once it has come up in a party, and its best times and distances are kept.
+- The computers in MP3's Peach's Castle have pages for all three games: the minigame records, and each board's games
+  played and wins by character.
 
 ### Characters and items
 

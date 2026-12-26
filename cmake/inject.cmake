@@ -41,7 +41,7 @@ endforeach()
 # What Play opens: the program's own launcher, with Start Game, Mods and the rest.
 string(JSON launcher SET "${launcher}" start opens "\"launcher\"")
 # Where the program's files are when a launcher starts it: the settings, the saves with the records the program keeps
-# beside them (minigame_records.txt, played_minigames.txt: each named with a _, which a crash report's text is not), and
+# beside them (minigame_records.txt, board_records.txt, played_minigames.txt: each named with a _, which a crash report's text is not), and
 # the mods, with a button that opens their folder.
 string(JSON last LENGTH "${launcher}" config)
 math(EXPR last "${last} - 1")
@@ -122,11 +122,12 @@ function(combined_add_guest)
     # the program's own options on MP3's Graphics tab, which MP3's config.cpp calls (runtime-patches/config.patch).
     # src/online.cpp: online play, every game on MP3's one netplay. src/start_watch.cpp: a report of a start that got
     # stuck. src/room_books.cpp: the Mini-Game Room's guest books' pictures and rules.
+    # src/board_records.cpp: the guest boards' finished games and winners.
     target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
         "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp"
         "${COMBINED_SOURCE_DIR}/src/logos.cpp" "${COMBINED_SOURCE_DIR}/src/settings.cpp"
         "${COMBINED_SOURCE_DIR}/src/online.cpp" "${COMBINED_SOURCE_DIR}/src/start_watch.cpp"
-        "${COMBINED_SOURCE_DIR}/src/room_books.cpp")
+        "${COMBINED_SOURCE_DIR}/src/room_books.cpp" "${COMBINED_SOURCE_DIR}/src/board_records.cpp")
     # MP3's main.cpp calls src/launcher.cpp's options in place of its own (runtime-patches/launcher.patch).
     set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/main/main.cpp" APPEND PROPERTY COMPILE_DEFINITIONS COMBINED_LAUNCHER=1
         "COMBINED_VERSION=\"${COMBINED_VERSION}\"")
