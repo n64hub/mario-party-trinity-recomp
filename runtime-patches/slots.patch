@@ -579,7 +579,7 @@ index 212234e..46d3518 100644
  }
  
 diff --git a/ultramodern/src/events.cpp b/ultramodern/src/events.cpp
-index 1f88502..d4626cb 100644
+index 1f88502..df63204 100644
 --- a/ultramodern/src/events.cpp
 +++ b/ultramodern/src/events.cpp
 @@ -43,7 +43,16 @@ struct PrepareForGameAction {
@@ -600,7 +600,7 @@ index 1f88502..d4626cb 100644
  
  struct ViState {
      const OSViMode* mode = nullptr;
-@@ -104,6 +113,10 @@ static struct {
+@@ -104,6 +113,14 @@ static struct {
          ViState states[2];
          ultramodern::renderer::ViRegs regs;
          ultramodern::renderer::ViRegs update_screen_regs;
@@ -608,10 +608,14 @@ index 1f88502..d4626cb 100644
 +        // drawn since (ultramodern::slots::switch_runtime).
 +        bool blank = false;
 +        std::atomic<bool> drawn = false;
++        // A frame's first task has been queued, and its swap hasn't come. frame_cut: the slot switched to was left there,
++        // so its first swap shows a frame begun before it was left, which ends no black.
++        std::atomic<bool> frame_begun = false;
++        bool frame_cut = false;
  
          ViState* get_next_state() {
              return &states[cur_state ^ 1];
-@@ -131,7 +144,7 @@ static struct {
+@@ -131,7 +148,7 @@ static struct {
  
              // Process the VI state flags.
              uint32_t hStart = common_regs->hStart;
@@ -620,7 +624,7 @@ index 1f88502..d4626cb 100644
                  hStart = 0;
              }
  
-@@ -492,15 +505,22 @@ void vi_thread_func() {
+@@ -492,15 +509,22 @@ void vi_thread_func() {
          // The screen update shows the framebuffer this VI swaps in, queued right behind the workloads that drew it and
          // before the next frame's. Queued before the swap, it showed the one swapped in at the VI before: a VI late, after
          // the next frame's first workloads, where RT64_GAME_FRAME_WORKLOADS ends a game frame at its framebuffer's present.
@@ -648,7 +652,7 @@ index 1f88502..d4626cb 100644
  #endif
  
          // If the game has started, handle sending VI and AI events.
-@@ -556,6 +576,9 @@ void dp_complete() {
+@@ -556,6 +580,9 @@ void dp_complete() {
      ultramodern::enqueue_external_message_src(events_context.dp.mq, events_context.dp.msg, false, ultramodern::EventMessageSource::Dp);
  }
  
@@ -658,7 +662,7 @@ index 1f88502..d4626cb 100644
  void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_ready) {
      ultramodern::set_native_thread_name("SP Task Thread");
      ultramodern::set_native_thread_priority(ultramodern::ThreadPriority::Normal);
-@@ -580,6 +603,8 @@ void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_r
+@@ -580,6 +607,8 @@ void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_r
                  while (queue.try_dequeue(task_left)) {
                  }
              }(events_context.sp_task_queue);
@@ -667,7 +671,7 @@ index 1f88502..d4626cb 100644
              events_context.sp_tasks_done.signal();
              continue;
          }
-@@ -591,6 +616,7 @@ void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_r
+@@ -591,6 +620,7 @@ void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_r
  
          // Tell the game that the RSP has completed
          sp_complete();
@@ -675,7 +679,7 @@ index 1f88502..d4626cb 100644
      }
  }
  
-@@ -712,6 +738,12 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
+@@ -712,6 +742,12 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
                  renderer_context->prepare_for_game();
                  prepare_action->done->signal();
              }
@@ -688,7 +692,7 @@ index 1f88502..d4626cb 100644
          }
      }
  
-@@ -806,9 +838,115 @@ void ultramodern::set_present_at_swap(bool present_at_swap_) {
+@@ -806,9 +842,122 @@ void ultramodern::set_present_at_swap(bool present_at_swap_) {
      present_at_swap.store(present_at_swap_, std::memory_order_relaxed);
  }
  
@@ -704,6 +708,7 @@ index 1f88502..d4626cb 100644
 +    int field = 0;
 +    ViState states[2]{};
 +    ultramodern::renderer::ViRegs regs{};
++    bool frame_begun = false;
 +    PTR(OSMesgQueue) sp_mq = NULLPTR;
 +    OSMesg sp_msg = (OSMesg)0;
 +    PTR(OSMesgQueue) dp_mq = NULLPTR;
@@ -750,6 +755,7 @@ index 1f88502..d4626cb 100644
 +        out.states[0] = vi.states[0];
 +        out.states[1] = vi.states[1];
 +        out.regs = vi.regs;
++        out.frame_begun = vi.frame_begun;
 +        out.sp_mq = events_context.sp.mq;
 +        out.sp_msg = events_context.sp.msg;
 +        out.dp_mq = events_context.dp.mq;
@@ -764,6 +770,9 @@ index 1f88502..d4626cb 100644
 +        vi.field = in.field;
 +        vi.states[0] = in.states[0];
 +        vi.states[1] = in.states[1];
++        vi.frame_begun = in.frame_begun;
++        vi.frame_cut = in.frame_begun;
++        vi.drawn = false;
 +        // A slot that never set a mode keeps the screen's last registers, black, until it does.
 +        if (in.states[0].mode != nullptr || in.states[1].mode != nullptr) {
 +            vi.regs = in.regs;
@@ -798,17 +807,20 @@ index 1f88502..d4626cb 100644
 +    }
      std::lock_guard lock{ events_context.message_mutex };
      events_context.vi.get_next_state()->framebuffer = frameBufPtr;
-+    if (events_context.vi.drawn) {
++    if (events_context.vi.drawn && !events_context.vi.frame_cut) {
 +        events_context.vi.blank = false;
 +    }
++    events_context.vi.frame_begun = false;
++    events_context.vi.frame_cut = false;
  #if ULTRAMODERN_SCREEN_UPDATE_AFTER_VI
      // The screen update for the framebuffer swapped in, queued now behind the workloads that drew it, as the VI after
      // would queue it (set_present_at_swap). Before the game starts the VI thread shows its own dummy framebuffers, and
-@@ -927,10 +1065,12 @@ void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_) {
+@@ -927,10 +1076,13 @@ void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_) {
  
      // Send gfx tasks to the graphics action queue
      if (task->t.type == M_GFXTASK) {
 +        events_context.vi.drawn = true;
++        events_context.vi.frame_begun = true;
          events_context.action_queue.enqueue(SpTaskAction{ *task });
      }
      // Set all other tasks as the RSP task
