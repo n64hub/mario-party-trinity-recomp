@@ -45,7 +45,7 @@
 // MP3's Mini-Game Room (mp3-patches/minigame_room.c) shelves MP2's and MP1's minigames too, each open once it has come
 // up in a party (played_minigames, a file beside the launcher's ROMs). One picked there plays the same way: the room
 // leaves for MP3's first minigame of the kind, a stand-in, and at mgenter's goto to it or its instructions the hook
-// plays the guest's instead (room_play), with the room's teams, then goes back to the room. Their books' pictures are
+// plays the guest's instead (room_play), with the room's teams, then goes to its "Want to play again?". Their books' pictures are
 // taken as a guest's minigame plays, a party's too (src/room_books.cpp).
 //
 // Each game's values cross only here, in its own layout, by the plain struct between them.
