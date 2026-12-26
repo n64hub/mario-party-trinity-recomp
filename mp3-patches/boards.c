@@ -630,11 +630,12 @@ static Object* guest_model(s32 index) {
     return guest_model_as(index, 0);
 }
 
-// A player's piece on the board (MP3's shared board, 105D50.c): on an MP2 board with costumes, MP2's six wear the
+// A player's piece on the board (MP3's shared board, 105D50.c): on an MP2 board with costumes, the players wear the
 // board's (combined_board_costume), as in MP2, which puts its players in them for the whole party; MP3 made them in
 // MP3's own models, so they wore their costumes in MP2's opening and lost them as play began. The costume models share
 // the character's skeleton, so MP3's motions (arg1) play on them; made as MP3's piece is (its row of the board models'
-// table, D_80100850, for the shadow and scales). Waluigi, Daisy, and the Bowser Suit's pieces (arg2 1 and 2) are MP3's.
+// table, D_80100850, for the shadow and scales). Waluigi's and Daisy's are made on
+// their own MP3 models (src/costumes.cpp). The Bowser Suit's pieces (arg2 1 and 2) are MP3's.
 typedef struct BoardModelRow {
     s32 data;
     s32 shadow;

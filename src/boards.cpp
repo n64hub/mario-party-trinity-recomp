@@ -77,6 +77,9 @@ extern "C" void mp1_func_8007F54C(uint8_t* rdram, recomp_context* ctx);
 // src/combined.cpp's: Waluigi's and Daisy's MP1 pot signs, for the board view's pots, made in rom (MP3's image of the
 // ROMs, MP1's file system at fs): their data numbers in fs, 0 for one not made.
 std::array<uint32_t, 2> combined_mp1_board_signs(std::vector<uint8_t>& rom, uint32_t fs);
+// Its other: their costumes for MP2's five costume boards, MP2's file system at fs: each one's first of ten (a low and a
+// high model a board, in MP2's order), 0 for none.
+std::array<uint32_t, 2> combined_mp2_board_costumes(std::vector<uint8_t>& rom, uint32_t fs);
 
 namespace {
     // A guest game (US): its ROM, its place in MP3's cartridge space, and where in it are its file system, its
@@ -239,6 +242,7 @@ namespace {
 
     bool mapped = false;
     std::array<uint32_t, 2> mp1_signs{}; // Waluigi's and Daisy's MP1 pot signs in MP1's file system (combined_mp1_board_signs)
+    std::array<uint32_t, 2> mp2_costumes{}; // Waluigi's and Daisy's first in MP2's (combined_mp2_board_costumes)
     int chosen = 0; // the guest board, 1-based (0: MP3's own)
     bool forced = false; // chosen by COMBINED_BOARD, which board select doesn't change
 
@@ -1822,6 +1826,7 @@ void combined_boards_map_roms() {
     merge_sfx(rom);
     mp1_backgrounds(rom);
     if (!guests[G_MP1].rom.empty()) mp1_signs = combined_mp1_board_signs(rom, guests[G_MP1].base + guests[G_MP1].mainfs);
+    if (!guests[G_MP2].rom.empty()) mp2_costumes = combined_mp2_board_costumes(rom, guests[G_MP2].base + guests[G_MP2].mainfs);
     recomp::set_rom_contents(std::move(rom));
 
     if (const char* board = std::getenv("COMBINED_BOARD")) {
@@ -1950,7 +1955,7 @@ namespace mp_character_models { bool high(); }
 // board, 0 for none (mp3-patches/boards.c's MBPlayerModelCreate). On five of its boards MP2's players wear the board's
 // costume the whole party (Bowser Land has none): a low and a high model in each character's directory, files 0xD4 to
 // 0xDD, a pair a board in MP2's own order (Western, Pirate, Horror, Space, Mystery Land). MP2's six are MP3's first
-// six; Waluigi and Daisy have none. The directory is MP2's table's at 0x800CD438 (ROM 0xCE038, 0x18 bytes a
+// six; Waluigi's and Daisy's (6, 7) are made from Luigi's and Peach's (src/costumes.cpp). The directory is MP2's table's at 0x800CD438 (ROM 0xCE038, 0x18 bytes a
 // character, dir << 16 at 4), and the model the high one where Character Models is High Detail, as MP2's own swap
 // reads it (lib/mario-party-2-recomp's src/game/character_models.cpp).
 extern "C" void combined_board_costume(uint8_t* rdram, recomp_context* ctx) {
@@ -1960,9 +1965,14 @@ extern "C" void combined_board_costume(uint8_t* rdram, recomp_context* ctx) {
     const int id = (int)(int32_t)ctx->r4;
     const int chr = (int)(int32_t)ctx->r5;
     ctx->r2 = 0;
-    if (!playable(id) || chr < 0 || chr >= 6) return;
+    if (!playable(id) || chr < 0 || chr >= 8) return;
     for (uint32_t i = 0; i < sizeof(costumed) / sizeof(costumed[0]); i++) {
         if (std::strcmp(boards[id - 1].name, costumed[i]) != 0) continue;
+        if (chr >= 6) {
+            const uint32_t first = mp2_costumes[chr - 6];
+            ctx->r2 = first == 0 ? 0 : (gpr)(int32_t)(first + i * 2 + (mp_character_models::high() ? 1 : 0));
+            return;
+        }
         const uint32_t dir = word(guests[G_MP2], 0xCE038 + chr * 0x18 + 4) & 0xFFFF0000;
         if (dir != 0) {
             ctx->r2 = (gpr)(int32_t)(dir | (0xD4 + i * 2 + (mp_character_models::high() ? 1 : 0)));

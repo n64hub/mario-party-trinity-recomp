@@ -114,6 +114,7 @@
 #include <vector>
 
 #include "recomp.h"
+#include "costumes.h"
 #include "ultramodern/ultra64.h"
 #include "ultramodern/ultramodern.hpp"
 #include "librecomp/game.hpp"
@@ -1961,6 +1962,46 @@ namespace {
             rom.resize((rom.size() + 15) & ~(size_t)15);
         }
 
+        // Guest `g`'s costume for MP2's file `file` (0xD4 to 0xDD: a low and a high model for each of its five costume
+        // boards), decoded: their MP3 model of that level in `rom`'s MP2 costume, which MP2 (its file system at `fs`)
+        // has for the character whose motions they play, Luigi or Peach (src/costumes.cpp). Empty if it can't be made.
+        std::vector<uint8_t> costume(std::span<const uint8_t> rom, uint32_t fs, const Guest& g,
+            const std::vector<uint8_t>& model, int file) {
+            return combined_costume(model, ::decoded(file_bytes(rom, fs, g.source_dir, file)), (int)(&g - guests),
+                (file - 0xD4) / 2);
+        }
+
+        // The board view's pieces (combined_board_costume): the same costumes in MP3's own image of the ROMs, as
+        // mp1_guest_dirs::board_signs has its signs, MP2's file system at `fs`: its dir of the costumes' owner again at
+        // the image's end, the guest's ten after its own files. The first one's data number, Waluigi's then Daisy's; 0
+        // for a guest whose ten were not all made, who keeps MP3's model.
+        std::array<uint32_t, 2> board_costumes(std::vector<uint8_t>& rom, uint32_t fs) {
+            std::array<uint32_t, 2> numbers{};
+            for (size_t i = 0; i < std::size(guests); i++) {
+                const Guest& g = guests[i];
+                const auto [start, end] = dir_range(rom, fs, g.source_dir);
+                const uint32_t count = end == 0 ? 0 : be32(rom, start);
+                std::vector<std::vector<uint8_t>> made;
+                for (const File& f : g.files) {
+                    if (f.mp2 >= 0xD4 && f.mp2 <= 0xDD) {
+                        const std::vector<uint8_t> model = costume(rom, fs, g,
+                            uncompressed(file_bytes(rom, MP3_FS, g.mp3_dir, f.mp3)), f.mp2);
+                        if (!model.empty()) {
+                            made.push_back(plain_file(model));
+                        }
+                    }
+                }
+                if (made.size() == 10 && extend_dir(rom, fs, g.source_dir, made) != 0) {
+                    numbers[i] = (uint32_t)g.source_dir << 16 | count;
+                }
+                else {
+                    fprintf(stderr, "[combined] boards: no costumes for %s (%zu of 10 made): MP3's model there\n", g.name,
+                        made.size());
+                }
+            }
+            return numbers;
+        }
+
         // MP2's ROM as it is loaded: their dirs after it.
         void append_dirs(std::vector<uint8_t>& rom) {
             // For a test, what is theirs (COMBINED_GUEST_DIRS): 0 nothing, 1 the pictures, 2 the models, 3 both.
@@ -2013,7 +2054,6 @@ namespace {
                     put_be32(rom, at + 4 + 4 * g.files[i].mp2, (uint32_t)(rom.size() - at));
                     std::vector<uint8_t> file = g.bytes[i];
                     as_mp2_compression(file);
-                    rom.insert(rom.end(), file.begin(), file.end());
                     if (model) { // one decoded copy of each MP3 file, which several of MP2's share
                         size_t first = 0;
                         while (g.files[first].mp3 != g.files[i].mp3) {
@@ -2022,8 +2062,20 @@ namespace {
                         if (first == i) {
                             decoded[i] = uncompressed(g.bytes[i]);
                         }
+                        else if (g.files[i].mp2 >= 0xD4) { // the board costumes, for MP2's own scenes of its boards
+                            decoded[i] = costume(rom, MP2_FS, g, decoded[first], g.files[i].mp2);
+                            if (!decoded[i].empty()) {
+                                file = plain_file(decoded[i]);
+                                first = i;
+                            }
+                            else {
+                                fprintf(stderr, "[combined] MP2: no costume 0x%02X for %s: MP3's model\n",
+                                    g.files[i].mp2, g.name);
+                            }
+                        }
                         models.push_back({ g.files[i].mp2, &decoded[first] });
                     }
+                    rom.insert(rom.end(), file.begin(), file.end());
                 }
                 slot_dirs(rom, MP2_FS, tables, at, models, g.head, MP2_HEADS, g.dirs, g.name, body, g.face);
                 g.bytes.clear();
@@ -2815,25 +2867,7 @@ namespace {
 
         // A colour (RGB at `c`) turned by `h`, if its hue is in h's span and its saturation `grey` or more.
         void turn(uint8_t* c, const Hue& h, float grey = 0.2f) {
-            const float r = c[0] / 255.0f, g = c[1] / 255.0f, b = c[2] / 255.0f;
-            const float hi = std::max({ r, g, b }), lo = std::min({ r, g, b }), chroma = hi - lo;
-            if (hi <= 0 || chroma / hi < grey) {
-                return;
-            }
-            float hue = hi == r ? std::fmod((g - b) / chroma, 6.0f) : hi == g ? (b - r) / chroma + 2 : (r - g) / chroma + 4;
-            hue = std::fmod(hue * 60 + 360, 360.0f);
-            if (!(hue >= h.from && hue <= h.to) && !(hue - 360 >= h.from && hue - 360 <= h.to)) {
-                return;
-            }
-            const float s = std::min(1.0f, chroma / hi * h.saturation), v = std::min(1.0f, hi * h.value);
-            const float k = h.hue / 60.0f;
-            auto channel = [&](float n) {
-                const float m = std::fmod(n + k, 6.0f);
-                return v - v * s * std::max(0.0f, std::min({ m, 4 - m, 1.0f }));
-            };
-            c[0] = (uint8_t)std::lround(channel(5) * 255);
-            c[1] = (uint8_t)std::lround(channel(3) * 255);
-            c[2] = (uint8_t)std::lround(channel(1) * 255);
+            combined_turn_hue(c, { h.from, h.to, h.hue, h.saturation, h.value }, grey);
         }
 
         // `form`'s textures' and palettes' names (a BMP1's and a PAL1's first halfword, an index into STRG: u16 count,
@@ -7652,6 +7686,11 @@ namespace {
     bool flag_set(uint8_t* rdram, gpr flags, int flag) {
         return ((uint8_t)MEM_B(flag / 8, flags) >> (flag % 8) & 1) != 0;
     }
+}
+
+// src/boards.cpp's: Waluigi's and Daisy's MP2 board costumes in MP3's image of the ROMs (guest_dirs::board_costumes).
+std::array<uint32_t, 2> combined_mp2_board_costumes(std::vector<uint8_t>& rom, uint32_t fs) {
+    return guest_dirs::board_costumes(rom, fs);
 }
 
 // src/boards.cpp's: Waluigi's and Daisy's MP1 pot signs in MP3's image of the ROMs (mp1_guest_dirs::board_signs).

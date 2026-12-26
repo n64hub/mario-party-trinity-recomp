@@ -7,3 +7,4 @@
 - Mario Party 1's pause box in a minigame says Daisy and Waluigi where they play. It said another character's name.
 - When everybody loses coins in one of Mario Party 1's minigames, as when nobody lights the lamp in Running of the Bulb, a board takes them. Nobody paid before.
 - **The minigame roulette names a Mario Party 3 minigame you haven't played as soon as it lands on it**, as Mario Party 3 does. It stayed ???? until the next roulette with that minigame on it ([#405](https://github.com/n64hub/mario-party-trinity-recomp/issues/405)).
+- **Daisy and Waluigi dress up on Mario Party 2's boards too.** On Western, Pirate, Horror, Space and Mystery Land they wear the board's costume in their own colours, as everybody else does, on the board and in its opening, Last 5 Turns and ending scenes. They stood there in their usual clothes before.
