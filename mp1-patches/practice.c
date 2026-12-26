@@ -59,9 +59,9 @@ void func_800F6990_MinigameInstructions(void);
 #define NO_RESULTS 0x29
 #define RULES_NO_RESULTS (*(s16*)0x8010F4E0)
 
-enum { NONE, CHOSEN, PLAYING, RETURNING };
+enum { PRACTICE_NONE, PRACTICE_CHOSEN, PRACTICE_PLAYING, PRACTICE_RETURNING };
 
-NETPLAY_STATE static s16 practice = NONE;
+NETPLAY_STATE static s16 practice = PRACTICE_NONE;
 NETPLAY_STATE static s16 picture = -1;        // its sprite group, in the rules or the minigame
 NETPLAY_STATE static s16 leaving = 0;
 NETPLAY_STATE static f32 picture_scale = 0.0f;
@@ -139,7 +139,7 @@ static void rules_button(void) {
             }
         }
         if (practice_pressed()) {
-            practice = CHOSEN;
+            practice = PRACTICE_CHOSEN;
             RULES_WAITING = 0;
         }
     } else if (picture_scale > 0.0f) {
@@ -170,19 +170,19 @@ RECOMP_PATCH void func_800F6990_MinigameInstructions(void) {
     s16 stat = 0;
 
     func_80070ED4();
-    if (practice == CHOSEN) {
+    if (practice == PRACTICE_CHOSEN) {
         s16 event = OVERLAY_EVENT;
         u16 own_stat = OVERLAY_STAT;
         copy(kept_players, GwPlayer, sizeof(GwPlayer));
         copy(kept_common, &GwCommon, sizeof(GwCommon));
         copy(kept_system, &GwSystem, sizeof(GwSystem));
         kept_history = omovlhis[HISTORY_AT];
-        practice = PLAYING;
+        practice = PRACTICE_PLAYING;
         if (omOvlCallEx(overlay, 0, 0x14)) {
             omOvlHisChg(1, RULES, event, own_stat);
             return;
         }
-        practice = NONE; // no room in the history (it never fills): the minigame itself
+        practice = PRACTICE_NONE; // no room in the history (it never fills): the minigame itself
     }
     if (_CheckFlag(FOR_BOWSER)) {
         if (!_CheckFlag(FOR_BOWSER_ALREADY)) {
@@ -254,13 +254,13 @@ RECOMP_PATCH void func_80060088(void) {
     s32 i;
 
     if (OVERLAY == RULES) {
-        if (practice == RETURNING) {
+        if (practice == PRACTICE_RETURNING) {
             copy(GwPlayer, kept_players, sizeof(GwPlayer));
             copy(&GwCommon, kept_common, sizeof(GwCommon));
             copy(&GwSystem, kept_system, sizeof(GwSystem));
             omovlhis[HISTORY_AT] = kept_history;
         }
-        practice = NONE;
+        practice = PRACTICE_NONE;
     }
     picture = -1;
     picture_scale = 0.0f;
@@ -282,7 +282,7 @@ RECOMP_PATCH void func_80060088(void) {
         func_8005FFFC();
     }
     func_800607E8();
-    if (practice == PLAYING) {
+    if (practice == PRACTICE_PLAYING) {
         MESSAGES->func_ptr = practice_messages;
     }
 }
@@ -291,11 +291,11 @@ RECOMP_PATCH void func_80060088(void) {
 RECOMP_PATCH s32 omOvlReturnEx(s16 level) {
     s32 at;
 
-    if (practice == RETURNING && OVERLAY_ENDS) {
+    if (practice == PRACTICE_RETURNING && OVERLAY_ENDS) {
         return 1;
     }
-    if (practice == PLAYING) {
-        practice = RETURNING;
+    if (practice == PRACTICE_PLAYING) {
+        practice = PRACTICE_RETURNING;
     }
     at = HISTORY_AT - level;
     HISTORY_AT = at;
