@@ -27,9 +27,12 @@ void func_800F6990_MinigameInstructions(void);
 #define PRACTICE_Y 129
 #define QUIT_X 160
 #define QUIT_Y 216
-// Where that is on the minigame's own: Handcar Havoc's times, Mario Bandstand's notes.
+// Where that is on the minigame's own: Handcar Havoc's times, the player at Knock Block Tower's foot and on Teetering
+// Towers' first tower, Mario Bandstand's notes.
 #define HANDCAR_HAVOC 0x2F
-#define HANDCAR_QUIT_X 248
+#define KNOCK_BLOCK_TOWER 0x20
+#define TEETERING_TOWERS 0x19
+#define ASIDE_QUIT_X 248
 #define MARIO_BANDSTAND 0x26
 #define BANDSTAND_QUIT_Y 24
 
@@ -233,7 +236,8 @@ static void practice_messages(omObjData* object) {
     s32 pressed = quit_pressed();
 
     if (picture < 0) {
-        picture = picture_made(FILE_QUIT, OVERLAY == HANDCAR_HAVOC ? HANDCAR_QUIT_X : QUIT_X,
+        s32 aside = OVERLAY == HANDCAR_HAVOC || OVERLAY == KNOCK_BLOCK_TOWER || OVERLAY == TEETERING_TOWERS;
+        picture = picture_made(FILE_QUIT, aside ? ASIDE_QUIT_X : QUIT_X,
             OVERLAY == MARIO_BANDSTAND ? BANDSTAND_QUIT_Y : QUIT_Y);
     }
     if (picture >= 0) {
