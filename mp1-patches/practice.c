@@ -1,4 +1,4 @@
-// Practice on MP1's rules screen (overlay 0x6F), as MP2's and MP3's have it (docs/decisions.md 62): R there plays the
+// Practice on MP1's rules screen (overlay 0x6F), as MP2's and MP3's have it (docs/decisions.md 66): R there plays the
 // minigame with nothing won, lost or recorded, and R in it, or its end, goes back to the rules, where START plays it for
 // real and R practices again.
 //
