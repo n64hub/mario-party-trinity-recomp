@@ -69,7 +69,7 @@ windows)
 linux)
     clean
     notes_moved
-    COMBINED_PLAIN=0 bash tools/build.sh
+    bash tools/build.sh
     mkdir -p out && rm -rf "$archive-linux-x64" "$archive-linux-x64.tar.gz"
     cp -r build/stage "$archive-linux-x64"
     tar -C out -czf "$archive-linux-x64.tar.gz" "$name-$tag-linux-x64"
