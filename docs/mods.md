@@ -15,6 +15,8 @@ file in the `mods` folder (Open Mods Folder there opens it), in the folder Trini
 |----------------------------------------------------|------------------------------------------------|
 | `%LOCALAPPDATA%\MarioPartyTrinityRecompiled\mods`  | `~/.config/MarioPartyTrinityRecompiled/mods`   |
 
+Started by RecompLauncher, it is the folder the Open Mods Folder button on the game's page opens.
+
 Turn a mod on in the Mods list: the mods turned on load when the game starts. RT64 texture packs (`.rtz`) are
 installed the same way; one with a `mod.json` in it needs `mariopartytrinity` as its `game_id` too, one without goes in
 as it is.

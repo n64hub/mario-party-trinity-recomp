@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Patches the three games' runtimes: N64Recomp-browser's patches into each game's lib/ (as each game's own build does),
 # then runtime-patches/slots.patch into the host game's N64ModernRuntime (MP3's), which the combined program links,
+# runtime-patches/data-folder.patch into its RecompFrontend: everything the program writes goes in the folder
+# RECOMPLAUNCHER_DATA names, when RecompLauncher starts it with one,
 # runtime-patches/launcher.patch into MP3's main.cpp: its launcher calls src/launcher.cpp's, which asks for all three
 # ROMs, and the launcher shows the program's own version (COMBINED_VERSION), where cmake/inject.cmake defines
 # COMBINED_LAUNCHER (a plain MP3 build of the same checkout keeps its own), and runtime-patches/config.patch into MP3's
@@ -29,6 +31,7 @@ apply() { # <checkout> <patch> [<files the patch alone changes>...]
     fi
 }
 apply lib/mario-party-3-recomp/lib/N64ModernRuntime slots.patch
+apply lib/mario-party-3-recomp/lib/RecompFrontend data-folder.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend renderer.patch
 apply lib/mario-party-3-recomp launcher.patch src/main/main.cpp
 apply lib/mario-party-3-recomp config.patch src/game/config.cpp
