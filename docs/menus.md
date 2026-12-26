@@ -117,6 +117,12 @@ has come up in a party.
   names, MP1's Juke Box (45 songs, in its shop's order, nine to a page) and its Talking Parrot's 49 voices, which it
   has no names for, so they are named as MP2 names its own. The songs and sounds are merged into MP3's banks with the
   guest boards' (`merge_music` and `merge_sfx`, `docs/boards.md`), so MP3's own driver plays them.
+- **The Millennium Star's suggestion.** Spoken to in the Party Mode hub (modesel, omovl 0x77), he suggests a map and then,
+  when one character alone has the most wins there, names that character. MP3 draws one of eleven of its maps (never
+  Waluigi's Island), all in `func_8010CD00_modesel`. `mp3-patches/star_suggestion.c` replaces the small functions
+  that one calls for it: board select's guest boards are drawn with MP3's, each with the same chance, named as board
+  select names them and with their own wins (`combined_board_counts`). A guest without its ROM is never named. With MP1's
+  longest names the most-wins message says "wins" for "victories", which has no room there.
 - **File select's suspended party.** A file's Party Mode panel names the board of its suspended party with a picture,
   one for each of MP3's six boards by `GwSystem.current_board_index`, which is Chilly Waters' for every guest board.
   `mp3-patches/file_select.c` keeps each file's guest board as file select unpacks its party (`GUEST_SAVE_BYTE`,
