@@ -94,6 +94,18 @@ has come up in a party.
   played before the program took them) shows its name and rules across the whole window. In an online match no guest
   book shows a picture: the room is part of the match, the same on every PC, and the pictures are each player's own.
   None is taken in one either: the copied frames are each PC's own, in memory the match compares between the PCs.
+- **The castle's computers.** The two in MP3's Peach's Castle (its option overlay, 0x7B) have a page for each game,
+  MP3's shown first: L and R turn them, with the logo tabs on the sheet's lower edge.
+  `mp3-patches/records.c` replaces MP3's two screens (`func_80107F50_option`, the red one's minigame records, and
+  `func_8010C3E4_option`, the green one's Battle Royal boards) with the same ones written out in C. A guest's lines on
+  the red one are its minigames that keep a record, from the two natives above, question marks until the minigame has
+  come up. Its boards on the green one are board select's, the stick turning them, their games played and wins by
+  character from `combined_board_counts(guest, counts)` (0x8F000FB8). MP3's save counts its own boards only, so
+  src/board_records.cpp keeps the guests' in `board_records.txt` in the program's settings folder
+  ("mp2-horror-land 3 1 0 0 2 0 0 0 0" a line: the games, then each character's wins, 0 to 99), counted as a party ends
+  (`party_over` in `mp3-patches/boards.c`, `combined_board_count(guest, chr)`, 0x8F000FB4). Before, a guest board's
+  games were counted in MP3's save as its host's, Chilly Waters, and those stay there. In an online match the counts
+  are the host's, sent with its other files, and no other player's are written. The green one's Duel Map sheet is MP3's own.
 - **Testing.** A frame-dump plan: OR in MP3's unlocks (`0x800CC0DC 0x0000FFFF`, `0x800CC0E0 0xFFFFFFFF`,
   `0x800CC0E4 0xFFFFFF00`), into the room from the hub (w, A, a, A), then wait for omovl 0x69 and press A about 15
   times at 1.2-1.5 s: Toad's welcome, "Free-Play Information", the shelves (glove on the Duel shelf), the shelf's
