@@ -82,6 +82,7 @@ group.
 67. MP1's rules screen offers Practice too, on R, as MP2's and MP3's do, which MP1 never had: nothing is won, lost or recorded, and R in the minigame ("QUIT R") or its end goes back to the rules, to practice again or START. MP2's button and MP3's quit sign, in MP1's own screen. In every place MP1's rules come up: a party, an MP1 board's Mini-Game and Bowser spaces, the Mini-Game Room (`mp1-patches/practice.c`).
 68. The two computers in Peach's Castle have a page for each game, turned with L and R as the other menus' are, MP3's first and as it was: the red one's minigame records and the green one's boards, with games played and wins by character. A guest board's games are counted as its own, no longer as Chilly Waters'; those counted there before stay, as nothing tells them apart (`docs/menus.md`).
 70. The Millennium Star's suggestion in the Party Mode hub can be any game's board: MP1's and MP2's are drawn with MP3's own, each board with the same chance, and the character with the most wins there is named from that board's own count (68) (`docs/menus.md`).
+70. The Sound Room in Peach's Castle plays MP1's and MP2's songs and sounds too, on pages of their own turned with L and R as the castle's computers are, MP3's first and as it was. They are the guests' own Option Houses' lists, no more and no less, under their own names, and all open from the start: a guest sells its songs for coins or opens them for what was done in its own Option House, which isn't here (`docs/menus.md`).
 
 ## Characters
 

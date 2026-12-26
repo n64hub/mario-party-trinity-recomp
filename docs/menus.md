@@ -95,6 +95,8 @@ has come up in a party.
   played before the program took them) shows its name and rules across the whole window. In an online match no guest
   book shows a picture: the room is part of the match, the same on every PC, and the pictures are each player's own.
   None is taken in one either: the copied frames are each PC's own, in memory the match compares between the PCs.
+  One of the easy set (roulette.c's `easy`, the lists a party's Mini-Game option draws from) has MP3's "EASY SET" along
+  its picture's bottom edge, the sprite MP3's own easy books show, and none where it has no picture to be on.
 - **The castle's computers.** The two in MP3's Peach's Castle (its option overlay, 0x7B) have a page for each game,
   MP3's shown first: L and R turn them, with the logo tabs on the sheet's lower edge.
   `mp3-patches/records.c` replaces MP3's two screens (`func_80107F50_option`, the red one's minigame records, and
@@ -108,6 +110,15 @@ has come up in a party.
   games were counted in MP3's save as its host's, Chilly Waters, and those stay there. In an online match the counts
   are the host's, sent with its other files, and no other player's are written. The green one's Duel Map sheet is MP3's
   own, with Backtrack's page from the start (`mp3-patches/records.c`'s `_CheckFlag`).
+- **The castle's Sound Room.** Toad's Music Box and the Parrot Box, in the same castle, have pages for each game too,
+  MP3's shown first and as they were (what they hide until it is won still hidden): L and R turn the games, with the
+  logo tabs over the list, and left and right the shown game's pages. `mp3-patches/music_room.c` replaces
+  MP3's two screens (`func_8010F138_option` and `func_8010E8E0_option`) with one written out in C. A guest's pages are
+  its own Option House's lists, all open from the start (`src/music_room.cpp`, read through `combined_music_room(which,
+  page, out)`, 0x8F000FC0): MP2's Orange Play List (57 songs) and Blue Play List (105 sounds) with its own titles and
+  names, MP1's Juke Box (45 songs, in its shop's order, nine to a page) and its Talking Parrot's 49 voices, which it
+  has no names for, so they are named as MP2 names its own. The songs and sounds are merged into MP3's banks with the
+  guest boards' (`merge_music` and `merge_sfx`, `docs/boards.md`), so MP3's own driver plays them.
 - **The Millennium Star's suggestion.** Spoken to in the Party Mode hub (modesel, omovl 0x77), he suggests a map and then,
   when one character alone has the most wins there, names that character. MP3 draws one of eleven of its maps (never
   Waluigi's Island), all in `func_8010CD00_modesel`. `mp3-patches/star_suggestion.c` replaces the small functions
