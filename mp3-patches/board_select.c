@@ -28,7 +28,6 @@ void HuSprKill(s16);
 void* DataReadTemp(s32 dirAndFile);
 void DataCloseTemp(void* data);
 s16 func_80055810_main(void*);
-s32 _CheckFlag(s32);
 void HuPrcVSleep(void);
 void func_8010B82C_msetup(s32);
 void func_8010B858_msetup();
@@ -73,8 +72,6 @@ void combined_menu_colour(s32 game, void* form);
 
 #define MODE_PARTY 0
 #define MODE_DUEL 1
-#define FLAG_WALUIGIS_ISLAND 0x31
-#define FLAG_BACKTRACK 0x30
 #define HOST_BOARD 0
 #define MAX_SLOTS 8 // MP1's eight
 // The window naming the page's game, over the picture.
@@ -197,7 +194,7 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
     arg0->unk4 = 0;
     backgroundEspriteSlot = -1;
     var_s6 = -1;
-    boardCountMax = 6;
+    boardCountMax = 6; // Waluigi's Island and Backtrack too, which MP3 opens once Story Mode is finished (decision 38)
     var_fp = 70;
     tempFloat = 1.0f;
 
@@ -207,19 +204,11 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
             mainFSArray = D_80119E94_msetup;
             tempFloat = 1.0f;
             var_fp = 74;
-            boardCountMax = 5;
-            if (_CheckFlag(FLAG_WALUIGIS_ISLAND) != 0) {
-                boardCountMax = 6;
-            }
             break;
         case MODE_DUEL:
             boardDescriptionId = D_80119EE0_msetup;
             mainFSArray = D_80119EAC_msetup;
             var_fp = 74;
-            boardCountMax = 5;
-            if (_CheckFlag(FLAG_BACKTRACK) != 0) {
-                boardCountMax = 6;
-            }
             break;
     }
     boardCountMaxCopy = boardCountMax;
