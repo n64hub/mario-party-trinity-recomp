@@ -154,17 +154,19 @@ The message bank's names (ROM 0x1142DD0, messages 0x46 + character and 0x4C + ch
 are not read in a minigame: there the bank gives the explanation its minigame's name (0x3D9 + its number) and little
 else. The explanation writes no player's name; the results after a minigame are MP3's.
 
-The board's text, which plays in MP2's own scenes of its boards (docs/boards.md: the opening's turn order, the
-Bowser space, Chance Time, Last 5 Turns and the party's end), names a player by a picture, not a message: control code 0x18 and a character's number ("goes to \x18\x03!" in the Bonus Stars' awards,
+MP2's text, in the scenes of its boards (docs/boards.md: the opening's turn order, the Bowser space, Chance Time,
+Last 5 Turns and the party's end) and in a minigame's pause box, where the players' names head their side's controls
+(Torpedo Targets', a 2 vs 2, #427), names a player by a picture, not a message: control code 0x18 and a character's number ("goes to \x18\x03!" in the Bonus Stars' awards,
 "Captain \x18\x03!!!" in the Superstar's story) draws that character's name in green capitals. func_8008AA90 draws it
 as a sprite from a file of dir 0 (Mario 0x46, Luigi 0x47, Peach 0x48, Yoshi 0x49, Wario 0x4B, DK 0x4A: a 38x12 4-bit
 picture of the name's letters from column 0), named by a 12-byte row of a table in MP2's main data at 0x800CD988 (the
 file at +4, the room the text gives the name at +9). MP2 has no picture of WALUIGI or DAISY, so src/combined.cpp
 (window_name_for) puts them together from the letters of MP2's own names as it loads the ROM, a column apart (WALUIGI
-needs 40 columns, so its picture is widened). They go in the ROM's free end, and while MP2 plays one of those scenes the
-stand-in's dir 0 entry points at its player's picture and its row's room is made the picture's, MP2's own again
-after (stand_in_rom's board_text). Not in a minigame: with it in every minigame, Move to the Music's first allocation found MP2's heap broken as it
-started, as it did when the message bank's offsets were changed instead, a cause not found.
+needs 40 columns, so its picture is widened). They go in the ROM's free end, and while MP2 plays a scene or a minigame
+the stand-in's dir 0 entry points at its player's picture and its row's room is made the picture's, MP2's own again
+after (stand_in_rom). Until v0.2.3 that was in the board's scenes alone, so a pause box said the slots' names: with
+it in every minigame, Move to the Music had crashed as it started, at an allocation in func_80025384, on a broken
+heap. That was the faces' fault (The faces, by name, below), fixed a day later, not the names'.
 
 Some minigames draw a name as a picture instead: Slot Car Derby's corners (MARIO over its speed), Deep Sea Salvage's
 (over the coins), Rakin' 'em In's, Quicksand Cache's and Torpedo Targets'. The pictures are files of MP2's data file
@@ -834,4 +836,6 @@ A car's model has a head of its own, its character's. The race takes the player'
 (`func_80020EA0`, sized by a table of the race's), but MP1's rules screen (0x6F) shows the car as it is, so Peach and
 Luigi came up in Daisy's and Waluigi's cars there (#433). `mp1-patches/slot_car.c` puts the player's own on for those two
 as the car's run in starts (`func_80105B24_MinigameInstructions`), with the race's sizes; `combined_stand_in` (0x8F000F10)
-says who they are. MP2's rules (0x60) join it themselves.
+says who they are. MP2's rules (0x60) join it themselves. A part's current size (0x50 of its place, what the race sets) is
+drawn only in a model with an animation. The rules' cars have none and are drawn by matrices made at the load, so there
+the size goes in the place's loaded one (0x20) and `func_8003394C` makes the matrices again.

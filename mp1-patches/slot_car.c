@@ -33,6 +33,8 @@ typedef struct {
 // Joins the head named in one model, in place of the part named in another, and finds a part's place in a model.
 void func_80020EA0(s16 from, const char* head, s16 to, const char* part);
 void* func_80026A0C(s16 model, const char* part);
+// Makes the matrices a model without an animation is drawn by, from its parts' places: the loader's own call.
+void func_8003394C(void* data);
 // A point of the screen in the world.
 void func_8001DD24(s16 index, f32 depth, Vec3f* screen, Vec3f* world);
 s32 func_8006035C(s16 sound, s32 volume);
@@ -41,6 +43,9 @@ s16 func_800FA2C0_MinigameInstructions(s16 sound, RulesPlayer* p);
 void func_800FA380_MinigameInstructions(s16 handle);
 void func_800FA3AC_MinigameInstructions(s16 kind, RulesPlayer* p);
 
+#define MODELS (*(u8**)0x800F2B7C)
+#define MODEL_DATA(model) (*(void**)(MODELS + (model) * 0xC0 + 0x6C))
+#define NO_PLACE ((f32*)-1)
 #define SCREEN_DEPTH (*(f32*)0x800EE98C)
 // Each character's dir.
 #define CHARACTER_DIRS ((s16*)0x8010E964)
@@ -68,10 +73,15 @@ static void own_head(RulesPlayer* p) {
     p->second_model = LoadFormFile((CHARACTER_DIRS[character] << 16) | FILE_LOW_MODEL, HIDDEN_MODEL);
     // Found first, as the race does: once joined, the place has the other model's part in it, not "head".
     place = func_80026A0C(p->model, "head");
+    if (place != NO_PLACE) {
+        // The race writes the place's current move and size (0x3C, 0x50), which only a model with an animation is drawn
+        // by. The cars here have none, so it's the ones it was loaded with, and the matrices made of them again.
+        place[0x0C / 4] += HEAD_MOVES[character][0];
+        place[0x10 / 4] += HEAD_MOVES[character][1];
+        place[0x20 / 4] = place[0x24 / 4] = place[0x28 / 4] = HEAD_SIZES[character];
+        func_8003394C(MODEL_DATA(p->model));
+    }
     func_80020EA0(p->second_model, HEADS[character], p->model, "head");
-    place[0x3C / 4] += HEAD_MOVES[character][0];
-    place[0x40 / 4] += HEAD_MOVES[character][1];
-    place[0x50 / 4] = place[0x54 / 4] = place[0x58 / 4] = HEAD_SIZES[character];
 }
 
 static void put_car(RulesPlayer* p, Vec3f* world) {
