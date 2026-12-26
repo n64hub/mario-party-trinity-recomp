@@ -134,13 +134,21 @@ A minigame writes a player's name in text ("LUIGI WON!", "MARIO / LUIGI WON!") f
 and Daisy's names use. src/combined.cpp writes "WALUIGI" or " DAISY " over the name of the slot one plays as the
 minigame starts, and MP2's own back as it ends.
 
-A 2 vs 2's banner ("MARIO / LUIGI WON!", func_8006F10C's message type 0x14) draws a team's two names side by side, the
-first at x 85 and the second at 220, about 22 units a letter, so MP2's centred names always had a letter or two
-between them. WALUIGI fills its 7 letters, so by a centred name the two touched (DAISYWALUIGI, #222). So in a 2 vs 2
-the teammate of a 7-letter name has its name put at the far side of its 7: "DAISY  " when it is drawn first,
-"  DAISY" when second, MP2's own names too ("MARIO  "). The first is the team's lower player (Bobsled Run gives a
-team's first rider to its first player in its group, MP2's code at 0x8010562C), and the names are put back as the
-minigame ends. A name alone is then a letter off its centre.
+A banner that names two players ("MARIO  LUIGI  WON!", func_8006F10C, a message of type 0x11) draws them side by side,
+centred at x 85 and 220 (236 after DK), 22 units a letter and 11 a space, so MP2's own names, 5 letters each, are 25
+units apart. WALUIGI's 7 letters reach 22 units further to each side: by a centred name it left 3, and the two read as
+one (DAISYWALUIGI, #222; WALUIGIYOSHI, #428). So the shorter of two such names is moved 22 units outward, which keeps
+MP2's 25 (`mp2-patches/names.c`). Three players' banner (type 0x15, func_8006FCE4) and four's (0x16, func_800708AC) fly
+their names in at half size, and only where they come to rest counts: in three's the first two change sides, the first
+from x 95 to about 230 and the second from 210 to about 85, with the third alone above them; four's go from x 50 and 260
+to 80 and 230, in two rows. The same 22 units outward keep MP2's space there too, 35 to 40 units.
+
+The order is the message's own, not the players': most 2 vs 2 minigames name the lower player first, but five (0x1A,
+0x1F, 0x20, 0x42 and Torpedo Targets, 0x43) seat each team's two at random in the rules screen (func at 0x80108170) and
+name them by seat. #222's fix went by the lower player and put half of Torpedo Targets' names on the wrong side. So the
+names are placed as the message is made (func_800691FC, which every one goes through), before its letters are: a moved
+name is a copy with 4 spaces before or after it, the table's pointer made its, and every next message points the table at
+MP2's own again, so a name alone is on its centre.
 
 MP2's Face Lift (minigame 0x0C, its overlay at ROM 0x1CFB60, 0x80102800) draws each player's name in their corner from
 a table of its own, as MP1's does (Face Lift, below): pointers by character at 0x80109A24 (ROM 0x1D6D84) to full-width
