@@ -3,7 +3,8 @@
 // boards, each with its games played and won by character; both have a page for each game now, MP3's shown first and as
 // it was, L and R turning them and the games' logo tabs naming them on the sheet's lower edge, as in board select
 // (mp3-patches/board_select.c). On the green one the stick turns the shown game's boards, as MP3's own. A guest without
-// its ROM has no page. The green one's Duel Map sheet (func_8010D5B0_option) stays MP3's: Duel's boards are its own.
+// its ROM has no page. The green one's Duel Map sheet (func_8010D5B0_option) stays MP3's, Duel's boards
+// being its own, but has Backtrack's page from the start, as Duel has the board (decision 38).
 //
 // A guest's records are its own game's, kept by src/combined.cpp (minigame_records.txt), a line for each minigame that
 // keeps one, hidden as MP3 hides its own until the minigame has come up. Its boards' games and wins are kept by
@@ -414,7 +415,7 @@ RECOMP_PATCH void func_80107F50_option(s32 file, s16 x, s16 y) {
 #define BOARDS_MAX 8 // MP1's eight
 #define SPRITE_FACES 0x1F0004
 #define SPRITE_DIGITS 0x1F0007
-#define FLAG_WALUIGIS_ISLAND 0x31
+#define MP3_BOARDS 6 // Waluigi's Island too, open from the start here (decision 38)
 #define MSG_TITLE 0x5000 // "Battle Royal Map"
 #define MSG_BOARD 0x5002 // Chilly Waters, then MP3's others in their order
 #define MSG_PLAYED 0x500E
@@ -436,7 +437,7 @@ static s32 boards_of(s32 game) {
     s32 n = 0;
 
     if (game == GAME_MP3) {
-        return _CheckFlag(FLAG_WALUIGIS_ISLAND) ? 6 : 5;
+        return MP3_BOARDS;
     }
     while (n < BOARDS_MAX && combined_board_slot(game, n, board_text) >= 0) {
         n++;
@@ -598,4 +599,29 @@ RECOMP_PATCH void func_8010C3E4_option(s32 file, s16 x, s16 y) {
     HuSprKill(digit_sprite);
     func_8000C184_main(sheet);
     HuSprKill(sprite);
+}
+
+// ---- The green computer's other sheet, the Duel Map (func_8010D5B0_option), MP3's own. It passes over Backtrack's page
+// until the save has the flag Story Mode sets at its end. The board is open from the start here, so the flag reads as set
+// while that sheet can be up: from the computer's question which map to its next words. The save's own flag is never
+// written, and the castle's song list, which reads it too, still waits for Story Mode.
+#define FLAG_BACKTRACK 0x30
+#define MSG_WHICH_MAP 0x4E11
+#define SAVE_FLAGS ((const u8*)0x800CC153)
+
+s32 func_80111C50_option(s32, s32);
+
+static s32 maps_open;
+
+// A window's words in the castle.
+RECOMP_PATCH s32 func_80113408_option(s32 window, s32 message) {
+    maps_open = message == MSG_WHICH_MAP;
+    return func_80111C50_option(window, message);
+}
+
+RECOMP_PATCH s32 _CheckFlag(s32 flag) {
+    if (flag == FLAG_BACKTRACK && maps_open) {
+        return 1;
+    }
+    return SAVE_FLAGS[flag / 8] & (1 << (flag % 8));
 }

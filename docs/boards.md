@@ -571,7 +571,11 @@ minigame left the player, which the board, back, pays where it gives an Item min
   character of the same build, Waluigi in Luigi's and Daisy in Peach's, whose models have the same meshes by name. Each
   part is fitted by a size of its own (Waluigi's longer arms and legs), the hat moved onto their head in place of
   their cap or crown (on Space Land, where MP2's have only their own, they keep theirs), and the colours turned:
-  Luigi's green to violet, his blue overalls to near black, his L to a Γ, Peach's pinks to yellow and orange. The
+  Luigi's green to violet, his blue overalls to near black, his L to a Γ (its picture flipped along whichever of its
+  sides runs up the hat), Peach's pinks to yellow and orange. Neither game draws a face from its back, so what the
+  other character's shape leaves open shows the sky: Waluigi's head, open where his cap was, is closed with a forehead
+  and hair from that edge up (`close_head`), a hat's faces are there a second time turned inwards (`line`), and his
+  body is wider at the shoulders, to meet his arms. The
   textures get names of their own (`W001…`, `D002…`), since MP2 draws one texture for all of a name and Luigi or
   Peach may stand beside them. The ten are in two places: in the guest's MP2 dirs at 0xD4-0xDD, for MP2's own
   scenes of these boards (docs/characters.md), and for the board view after the files of Luigi's (3) and Peach's (7)
@@ -772,7 +776,9 @@ byte 13 and the rounds until the next in byte 14 (and what its bank is owed in M
 bytes 6 and 7 and the party's MP1 options in byte 8. Byte 17, the last, is which board the party plays
 (`GUEST_SAVE_BYTE`): `MB1_SaveInit` writes it at a new party's start (0x80 with the guest's number, 0x80 alone for
 Chilly itself), and `guest_board()` plays the board it names, so a party resumed after the program restarts is on its
-own board whatever board select or `COMBINED_BOARD` says. A 0 there (a party saved before it was kept) plays board
+own board whatever board select or `COMBINED_BOARD` says. The program's side reads it the same way (`party_board` in
+`src/boards.cpp`): anything it gives a party's board goes by that, never by `chosen`, board select's pick, which a
+continued party hasn't (issue 210: every line of its board's events was empty). A 0 there (a party saved before it was kept) plays board
 select's pick. The array is 18 bytes long, so there is no byte 18.
 
 ### Western Land
@@ -1265,8 +1271,7 @@ turning (0x404, its creak, as MP2's office plays it when the sign starts to turn
 
 Board select has a page for each game, MP1's first, flipped with L and R, and a window over the picture naming the
 page's game. It opens on the page and board last shown. Each page holds all of its game's boards: MP1's eight, MP2's six
-and MP3's five, or six once Waluigi's Island is open. A guest board shows its own game's picture, name, difficulty and
-story, read from that game's ROM:
+and MP3's six. A guest board shows its own game's picture, name, difficulty and story, read from that game's ROM:
 
 - MP2's slots, in MP2's own order, are in `src/boards.cpp`'s `slots` table. Each has its MP2 message (name, difficulty
   and story, as MP2's board select shows them) and its picture (main file system dir 9, files 30-35: sprite files MP3
@@ -1280,7 +1285,8 @@ story, read from that game's ROM:
 
 A guest board with no `BoardEntry` yet is dimmed, makes the buzzer sound and can't be picked. Picking a guest board picks
 the host for MP3 and tells the program the guest. The pages are Party mode only, and a game's page shows only with its
-ROM; Duel keeps MP3's boards.
+ROM; Duel keeps MP3's boards, its own six. MP3 opens Waluigi's Island (the save's flag 0x31) and Duel's Backtrack (0x30)
+when Story Mode is finished; here both are open from the start, the flags neither read for it nor set.
 
 ## Testing a board
 
