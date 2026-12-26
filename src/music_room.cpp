@@ -98,13 +98,14 @@ namespace {
         return out;
     }
 
-    // A message's lines, without its codes (its colours and tab stops), its spaces kept.
+    // A message's lines, without its codes (its colours and tab stops), its spaces kept, and without the 0x98 that ends
+    // MP2's "Door Opening", the only one in these names, which MP3's font has as an É.
     std::vector<std::string> lines(int game, int message) {
         std::vector<std::string> out(1);
         for (const char ch : combined_guest_message(game, message)) {
             const uint8_t c = (uint8_t)ch;
             if (c == 0x0A) out.emplace_back();
-            else if (c == 0x10 || c >= 0x20) out.back() += ch;
+            else if (c == 0x10 || (c >= 0x20 && c != 0x98)) out.back() += ch;
         }
         return out;
     }
