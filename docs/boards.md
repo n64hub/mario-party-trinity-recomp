@@ -653,7 +653,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
   are MP3's here. The items stand above a box at the bottom and below one at the top, whoever's it is
   (Chance Time puts the giver's at the top and the getter's at the bottom), but below all four in Last 5 Turns, which
   stacks them at the left.
-- **Practice on MP1's rules screen** (`mp1-patches/practice.c`, decision 66). R on the rules (overlay 0x6F) calls the
+- **Practice on MP1's rules screen** (`mp1-patches/practice.c`, decision 67). R on the rules (overlay 0x6F) calls the
   minigame with the rules themselves under it in the overlays' history, as MP1's boards have their results there: every
   MP1 minigame leaves by `omOvlReturnEx(1)`, so each comes back on its own. The players, `GwCommon` and `GwSystem` are
   kept as the practice starts and put back in the rules' set-up (`func_80060088`, before it reads which minigame it is
