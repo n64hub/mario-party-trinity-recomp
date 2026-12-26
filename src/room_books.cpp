@@ -8,10 +8,12 @@
 // sentences past the fourth line are left out.
 //
 // Neither ROM has a picture of its minigames (their explanation screens play the minigame itself), so the program takes
-// one as the player plays it: a picture of the game a second while a guest's minigame runs (frame), one from its middle
-// kept as it ends (end), in minigame_pictures/ beside the launcher's ROMs, on this PC only. The next play's takes its
-// place. A minigame open in the room has come up in a party, so it has one, but for those that came up before the
-// program took them; there the words have the whole window until it is played again.
+// one as the player plays it: a picture of the game every two seconds while a guest's minigame runs (frame), one from
+// its middle kept as it ends (end), in minigame_pictures/ beside the launcher's ROMs, on this PC only. The next play's
+// takes its place. The renderer leaves what it draws out of RDRAM (MP3's main.cpp, a second draw of every frame), so it
+// copies only the few frames before each picture there (runtime-patches/renderer.patch). A minigame open in the room
+// has come up in a party, so it has one, but for those that came up before the program took them; there the words have
+// the whole window until it is played again.
 //
 // The room is part of an online match, the same on every PC, and the pictures are each player's own: in a match none is
 // shown.
@@ -32,6 +34,7 @@
 #include <vector>
 
 #include "librecomp/game.hpp"
+#include "recompui/renderer.h"
 
 extern "C" void osViGetNextFramebuffer_recomp(uint8_t* rdram, recomp_context* ctx);
 
@@ -48,9 +51,10 @@ namespace {
     constexpr int EDGE_X = 16, EDGE_Y = 12;
 
     // The minigame being played, a picture of it every `every` frames (at 30 a second), which doubles, every other
-    // picture dropped, when there are MOST. frame() runs on the guest's scheduler thread, begin() and end() on its main.
+    // picture dropped, when there are MOST. The renderer copies what it draws to RDRAM from RAM frames before each: the
+    // frames queued by then come first. frame() runs on the guest's scheduler thread, begin() and end() on its main.
     constexpr size_t MOST = 32;
-    constexpr int EVERY = 30;
+    constexpr int EVERY = 60, RAM = 6;
     std::mutex mutex;
     struct {
         bool on = false;
@@ -241,8 +245,12 @@ void combined_room_books::frame(uint8_t* rdram, int32_t overlay) {
         play.every = EVERY;
         play.frames = 0;
         play.taken.clear();
+        recompui::renderer::set_render_to_ram(false);
     }
-    if (++play.frames % play.every != 0) return;
+    const int left = play.every - 1 - (int)(play.frames++ % play.every);
+    if (left == RAM) recompui::renderer::set_render_to_ram(true);
+    if (left != 0) return;
+    recompui::renderer::set_render_to_ram(false);
     // The picture on the screen: the one queued now isn't it yet (the hook is at osViSwapBuffer's start).
     recomp_context ctx{};
     ctx.f_odd = &ctx.f0.u32h;
@@ -261,6 +269,7 @@ void combined_room_books::end() {
     std::lock_guard lock{ mutex };
     if (!play.on) return;
     play.on = false;
+    recompui::renderer::set_render_to_ram(false);
     const std::vector<Picture> taken = std::move(play.taken);
     // The one nearest the middle, clear of its start and its winners; a Duel's a bit later, as its own rules come first.
     // Not one with much less to see than the others (a flash, a fade).
