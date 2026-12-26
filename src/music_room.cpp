@@ -14,7 +14,7 @@
 #include "music_room.h"
 #include "room_books.h"
 
-namespace combined_music_room {
+namespace music_room {
 namespace {
     constexpr int ROWS = 9;    // a page's, as MP3's
     constexpr int TEXT = 64;   // a text's bytes, its end's 0 one of them
@@ -161,7 +161,7 @@ void set(Kind kind, int game, std::vector<int16_t> to) {
 // sounds, not the songs), its nine rows' songs or sounds as MP3 plays them (-1: an empty row), then its title and its
 // rows' names in MP3's codes; its rows' count. With page -1, how many pages the guest has there, 0 without its ROM.
 extern "C" void combined_music_room(uint8_t* rdram, recomp_context* ctx) {
-    using namespace combined_music_room;
+    using namespace music_room;
     const int which = (int)(int32_t)ctx->r4, page = (int)(int32_t)ctx->r5, game = which & 0xFF;
     const Kind kind = which & 0x100 ? SOUNDS : SONGS;
     const gpr out = ctx->r6;

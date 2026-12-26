@@ -761,7 +761,7 @@ namespace {
         for (auto& song : guest_songs) song = -1;
         for (auto& song : guest_event_songs) song = -1;
         for (auto& song : guest_end_songs) song = -1;
-        for (int game = 1; game <= 2; game++) combined_music_room::set(combined_music_room::SONGS, game, {});
+        for (int game = 1; game <= 2; game++) music_room::set(music_room::SONGS, game, {});
         if (guests[G_MP2].rom.empty() && guests[G_MP1].rom.empty()) return;
         const uint32_t host = MP3_MBF0;
         if (get32(rom, host) != 0x4D424630) { // "MBF0"
@@ -803,8 +803,8 @@ namespace {
         // And the castle's Sound Room's (src/music_room.cpp): a game's pages with every song of its list, or none.
         std::vector<int16_t> room[3];
         for (int game = 1; game <= 2; game++) {
-            for (const uint16_t song : combined_music_room::list(combined_music_room::SONGS, game)) {
-                const int from = game == 2 ? G_MP2 : song & combined_music_room::FILE_2 ? G_MP1_2 : G_MP1;
+            for (const uint16_t song : music_room::list(music_room::SONGS, game)) {
+                const int from = game == 2 ? G_MP2 : song & music_room::FILE_2 ? G_MP1_2 : G_MP1;
                 room[game].push_back(add(from, song & 0xFF));
             }
             if (std::find(room[game].begin(), room[game].end(), -1) != room[game].end()) room[game].clear();
@@ -878,7 +878,7 @@ namespace {
         for (const auto& [at, midi] : moved) std::memcpy(rom.data() + at, midi.data(), midi.size());
         std::memcpy(rom.data() + b1_at, b1.data(), b1.size());
         std::memcpy(rom.data() + host, table.data(), table.size());
-        for (int game = 1; game <= 2; game++) combined_music_room::set(combined_music_room::SONGS, game, std::move(room[game]));
+        for (int game = 1; game <= 2; game++) music_room::set(music_room::SONGS, game, std::move(room[game]));
         fprintf(stderr, "[combined] boards: MP3's music with %zu of the guests' songs (%zu instrument banks, %zu MIDIs moved): "
             "a bank file of %zu bytes (MP3's %u)\n", songs.size(), banks.size(), moved.size(), b1.size(), host_b1_size);
     }
@@ -928,7 +928,7 @@ namespace {
     // (src/music_room.cpp) that aren't among them.
     template <size_t N> std::vector<uint16_t> with_room(const uint16_t (&from)[N], int game) {
         std::vector<uint16_t> all(from, from + N);
-        for (const uint16_t x : combined_music_room::list(combined_music_room::SOUNDS, game)) {
+        for (const uint16_t x : music_room::list(music_room::SOUNDS, game)) {
             if (std::find(all.begin(), all.end(), x) == all.end()) all.push_back(x);
         }
         return all;
@@ -1312,7 +1312,7 @@ namespace {
         guest_sounds = with_room(board_sounds, 2);
         mp1_sounds = with_room(mp1_board_sounds, 1);
         const int guest_sound_count = (int)guest_sounds.size(), mp1_sound_count = (int)mp1_sounds.size();
-        for (int game = 1; game <= 2; game++) combined_music_room::set(combined_music_room::SOUNDS, game, {});
+        for (int game = 1; game <= 2; game++) music_room::set(music_room::SOUNDS, game, {});
         const uint32_t host = MP3_SBF0, guest = guests[G_MP2].base + MP2_SBF0;
         if (get32(rom, host) != 0x53424630) { // "SBF0"
             fprintf(stderr, "[combined] boards: no sound bank where MP3's should be, MP3's sound effects alone\n");
@@ -1629,10 +1629,10 @@ namespace {
             const std::vector<uint16_t>& all = game == 2 ? guest_sounds : mp1_sounds;
             const int base = game == 2 ? sfx_base : mp1_sfx_base;
             std::vector<int16_t> room;
-            for (const uint16_t x : combined_music_room::list(combined_music_room::SOUNDS, game)) {
+            for (const uint16_t x : music_room::list(music_room::SOUNDS, game)) {
                 if (base >= 0) room.push_back((int16_t)(base + (std::find(all.begin(), all.end(), x) - all.begin())));
             }
-            combined_music_room::set(combined_music_room::SOUNDS, game, std::move(room));
+            music_room::set(music_room::SOUNDS, game, std::move(room));
         }
         fprintf(stderr, "[combined] boards: MP3's sound effects with %d of MP2's from 0x%X (%zu sounds, %zu instructions) and "
             "%d of MP1's from 0x%X (%zu sounds, %zu layers): 0x%X bytes more of its audio heap\n", mp2 ? guest_sound_count : 0,

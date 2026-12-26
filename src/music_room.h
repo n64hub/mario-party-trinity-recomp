@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace combined_music_room {
+namespace music_room {
     enum Kind { SONGS, SOUNDS };
 
     // A guest's (game 2 MP2, 1 MP1) songs or sounds in the order of its pages, by its own game's numbers. MP1 has two
