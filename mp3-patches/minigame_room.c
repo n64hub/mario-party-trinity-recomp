@@ -31,7 +31,7 @@ const GuestMinigame* mp1_pool(s32 kind, s32* count);
 // src/room_books.cpp's: its picture, as MP3's previews (dst 0: whether there is one), and its rules, up to four lines
 // after a name, beside a picture or across the window.
 s32 combined_room_unlocked(s32 game, s32 id);
-void combined_room_play(s32 game, s32 id, s32 skip_rules);
+void combined_room_play(s32 game, s32 id);
 s32 combined_room_record(s32 game, s32 id, char* text);
 s32 combined_room_picture(s32 game, s32 id, void* dst);
 void combined_room_rules(s32 game, s32 id, s32 beside, char* text);
@@ -608,7 +608,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
             GwSystem.show_minigame_explanations = choice == 1;
             if (guest != NULL) {
                 index = stand_in(kind);
-                combined_room_play(pages[page].game, guest->id, choice == 1);
+                combined_room_play(pages[page].game, guest->id);
                 // The room's other functions see MP3's page again.
                 for (i = 0; i < count; i++) {
                     D_8011B6B0_mgmode[kind][i] = mp3_books[i];

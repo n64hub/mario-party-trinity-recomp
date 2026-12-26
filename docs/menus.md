@@ -47,12 +47,13 @@ has come up in a party.
   with MP3's ("You can play all 16 of the Duel Mini-Games").
 - **Playing one.** A on a guest book goes the way MP3's own do (teams screen for 1 vs 3 and 2 vs 2, the View/Skip
   Rules prompt, mgenter 0x68), with MP3's first minigame of the shelf's type as minigame_index, a stand-in, and the
-  native `combined_room_play(game, id, skip_rules)` (0x8F000F84) telling src/combined.cpp the guest's pick. At
+  native `combined_room_play(game, id)` (0x8F000F84) telling src/combined.cpp the guest's pick. At
   mgenter's goto to the stand-in (its instructions 0x70, or itself), `__wrap_mp_survey_goto` calls `room_play`, which
   hands the trip to the guest game as a party's minigame goes (the room's teams; an Item one the first player's, a
-  Duel the first two players'; Skip Rules sets the guest's own skip flag) and, when it parks again, sends MP3 back to
-  the room's entry in the overlay history (0x69, event 1), as after MP3's own. Nothing is paid: the room's players are
-  not a party's. A record is kept, as below.
+  Duel the first two players'; Skip Rules sets the field Hide Mini-Game Explanations does, 0x800CD06B, and either way
+  the guest's own skip flag follows it) and, when it parks again, sends MP3 back to the room's entry in the overlay
+  history (0x69, event 1), as after MP3's own. Nothing is paid: the room's players are not a party's. A record is kept,
+  as below.
 - **Unlocks.** A guest's minigame opens in the room once it has come up in a party: the party path calls
   `minigame_played`, which keeps "MP2 0x25"-style lines in `played_minigames.txt` in the program's settings folder
   (MP3's own unlocks stay in its save; GwCommon is packed, with no room for 100 more bits). The native
