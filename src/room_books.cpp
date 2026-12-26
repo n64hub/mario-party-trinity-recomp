@@ -30,6 +30,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -37,6 +38,8 @@
 
 #include "librecomp/game.hpp"
 #include "recompui/renderer.h"
+
+#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/rewind_keep.h"
 
 extern "C" void osViGetNextFramebuffer_recomp(uint8_t* rdram, recomp_context* ctx);
 
@@ -65,8 +68,24 @@ namespace {
         int32_t overlay = -1;
         int every = EVERY;
         long frames = 0;
-        std::vector<Picture> taken;
+        std::vector<std::shared_ptr<const Picture>> taken;
     } play;
+
+    bool to_ram = false; // whether the renderer does
+    void render_to_ram(bool on) {
+        to_ram = on;
+        recompui::renderer::set_render_to_ram(on);
+    }
+
+    // For rewind to put back (rewind_keep.h in MP3's engine), the renderer's copying off, for frame() to turn on again.
+    mp_rewind::Keep keep(play);
+    class KeptToRam final : public mp_rewind::Kept {
+    public:
+        std::shared_ptr<const void> copy() const override { return nullptr; }
+        void put_back(const void*) override {
+            if (to_ram) render_to_ram(false);
+        }
+    } to_ram_kept;
 
     std::filesystem::path path(int game, int id) {
         char name[32];
@@ -247,19 +266,19 @@ void combined_room_books::frame(uint8_t* rdram, int32_t overlay) {
         play.every = EVERY;
         play.frames = 0;
         play.taken.clear();
-        recompui::renderer::set_render_to_ram(false);
+        render_to_ram(false);
     }
     const int left = play.every - 1 - (int)(play.frames++ % play.every);
-    if (left == RAM) recompui::renderer::set_render_to_ram(true);
+    if (left <= RAM && !to_ram) render_to_ram(true);
     if (left != 0) return;
-    recompui::renderer::set_render_to_ram(false);
+    render_to_ram(false);
     // The picture on the screen: the one queued now isn't it yet (the hook is at osViSwapBuffer's start).
     recomp_context ctx{};
     ctx.f_odd = &ctx.f0.u32h;
     osViGetNextFramebuffer_recomp(rdram, &ctx);
     const uint32_t fb = (uint32_t)ctx.r2 & 0x1FFFFFFF;
     if (fb == 0 || fb + SCREEN_W * SCREEN_H * 2 > 0x800000) return;
-    play.taken.push_back(shrink(rdram, addr(0x80000000 | fb)));
+    play.taken.push_back(std::make_shared<const Picture>(shrink(rdram, addr(0x80000000 | fb))));
     if (play.taken.size() == MOST) {
         for (size_t i = 0; i < MOST / 2; i++) play.taken[i] = std::move(play.taken[2 * i + 1]);
         play.taken.resize(MOST / 2);
@@ -272,19 +291,19 @@ void combined_room_books::explanation_frame() {
     if (!play.on || play.overlay < 0) return;
     play.overlay = -1; // the next is from the start again
     play.taken.clear();
-    recompui::renderer::set_render_to_ram(false);
+    render_to_ram(false);
 }
 
 void combined_room_books::end() {
     std::lock_guard lock{ mutex };
     if (!play.on) return;
     play.on = false;
-    recompui::renderer::set_render_to_ram(false);
-    const std::vector<Picture> taken = std::move(play.taken);
+    render_to_ram(false);
+    const std::vector<std::shared_ptr<const Picture>> taken = std::move(play.taken);
     // The one nearest the middle, clear of its start and its winners; a Duel's a bit later, as its own rules come first.
     // Not one with much less to see than the others (a flash, a fade).
     std::vector<float> spreads;
-    for (const Picture& p : taken) spreads.push_back(spread(p));
+    for (const std::shared_ptr<const Picture>& p : taken) spreads.push_back(spread(*p));
     const float most = spreads.empty() ? 0 : *std::max_element(spreads.begin(), spreads.end());
     const float middle = (float)taken.size() * (play.duel ? 0.65f : 0.5f);
     int best = -1;
@@ -301,11 +320,11 @@ void combined_room_books::end() {
     std::error_code ec;
     std::filesystem::create_directories(file.parent_path(), ec);
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
-    for (const uint16_t c : taken[(size_t)best]) out.put((char)(c >> 8)).put((char)c);
+    for (const uint16_t c : *taken[(size_t)best]) out.put((char)(c >> 8)).put((char)c);
     out.flush();
     fprintf(stderr, "[combined] MP%d's minigame 0x%02X: a picture for its book, %d of %zu%s\n", play.game, play.id,
         best + 1, taken.size(), out ? "" : ", but its file could not be written");
-    kept()[{ play.game, play.id }] = taken[(size_t)best];
+    kept()[{ play.game, play.id }] = *taken[(size_t)best];
 }
 
 // combined_room_picture(game, id, dst): that guest minigame's picture into dst (128x96, RGBA5551, as MP3's previews),

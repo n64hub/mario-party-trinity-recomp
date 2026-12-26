@@ -22,6 +22,7 @@
 #include "librecomp/game.hpp"
 
 #include "board_records.h"
+#include "rewind_state.h"
 
 namespace {
     constexpr int CHARACTERS = 8;
@@ -97,6 +98,8 @@ namespace {
             fprintf(stderr, "[combined] the boards' records could not be written to %s\n", path().string().c_str());
         }
     }
+
+    KeptRecords records_kept(kept, save); // for rewind: a party taken back isn't counted
 }
 
 std::string combined_board_records::own_lines() {

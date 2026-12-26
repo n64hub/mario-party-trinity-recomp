@@ -63,6 +63,7 @@
 #include "board_records.h"
 #include "room_books.h"
 #include "roms.h"
+#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/rewind_keep.h"
 
 #if defined(__linux__)
 #include <csignal>
@@ -2248,6 +2249,8 @@ extern "C" void combined_board_pick(uint8_t* rdram, recomp_context* ctx) {
 // The player's MP1 party options, as party setup's rows set them (mp3-patches/mp1_options.c): all six on until they
 // are changed, and kept for the next party.
 static int mp1_chosen = 0x3F;
+
+static mp_rewind::Keep keep(chosen, mp1_chosen); // for rewind to put back (rewind_keep.h in MP3's engine)
 
 // combined_mp1_options(set): the MP1 party options party setup shows, set to set first where set is 0 or more; -1,
 // and nothing set, where the board picked is not an MP1 board.
