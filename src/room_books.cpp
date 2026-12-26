@@ -16,7 +16,8 @@
 // the whole window until it is played again.
 //
 // The room is part of an online match, the same on every PC, and the pictures are each player's own: in a match none is
-// shown.
+// shown. None is taken in one either: what the renderer copies is each PC's own drawing, and the guests' framebuffers
+// are in the memory a match compares between them (src/online.cpp).
 
 #include "room_books.h"
 
@@ -231,7 +232,7 @@ namespace {
 void combined_room_books::begin(int game, int id, bool duel) {
     std::lock_guard lock{ mutex };
     play = {};
-    play.on = true;
+    play.on = !combined_room_online();
     play.game = game;
     play.id = id;
     play.duel = duel;
