@@ -404,7 +404,12 @@ static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u1
         } else {
             func_8000BB94_main(picture);
         }
-        func_8000BB94_main(marker);
+        // MP3's "EASY SET" along its picture's bottom edge, as its own books of the easy set have it.
+        if (beside && guest->easy) {
+            func_8000BB54_main(marker);
+        } else {
+            func_8000BB94_main(marker);
+        }
         func_8005B6BC_main(window, (u32)guest->name, 0);
         func_8005B43C_main(window, (s32)(u32)book_text, -1, -1);
         return;
