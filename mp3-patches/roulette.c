@@ -239,7 +239,9 @@ const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
 // with their names as MP1's own table spells them (ROM 0xFDBC00's table, in ID order). The 18 MP2 remade are here as
 // MP1's own, beside MP2's versions in MP2's pools: the two play differently, so each version is an entry of its own and
 // a pick of its own (guest_pick), counting against repeats alone. Each is of MP1's kind, which for some is not MP2's
-// (MP2's Battle Hot Bob-omb, Crazy Cutters, Face Lift and Grab Bag are MP1's 4-player ones).
+// (MP2's Battle Hot Bob-omb, Crazy Cutters, Face Lift and Grab Bag are MP1's 4-player ones). The kinds are the lists
+// MP1's own boards draw from (ROM 0xC58D0, each entry an ID plus 1), with Bumper Ball Maze 1-3, which its boards never
+// offer, among the 1-player ones.
 static const Mp2Minigame mp1_4p[] = {
     { 0x03, "\x0B" "Buried Treasure", TRUE },
     { 0x04, "\x0BTreasure Divers", FALSE },
@@ -268,15 +270,16 @@ static const Mp2Minigame mp1_4p[] = {
 };
 
 static const Mp2Minigame mp1_1v3[] = {
+    { 0x09, "\x0BPipe Maze", TRUE },
     { 0x10, "\x0B" "Bash \x5Cn\x5C Cash", TRUE },
     { 0x11, "\x0B" "Bowl Over", TRUE },
-    { 0x12, "\x0BGround Pound", TRUE },
     { 0x15, "\x0B" "Coin Block Bash", TRUE },
     { 0x1F, "\x0BTightRope Treachery", FALSE },
     { 0x23, "\x0B" "Crane Game", TRUE },
     { 0x32, "\x0BPiranha\x5Cs Pursuit", TRUE },
     { 0x33, "\x0BTug o\x5C War", FALSE },
     { 0x34, "\x0BPaddle Battle", FALSE },
+    { 0x36, "\x0B" "Coin Shower Flower", TRUE },
 };
 
 static const Mp2Minigame mp1_2v2[] = {
@@ -290,17 +293,16 @@ static const Mp2Minigame mp1_item[] = {
     { 0x00, "\x0BMemory Match", TRUE },
     { 0x02, "\x0BSlot Machine", TRUE },
     { 0x05, "\x0BShell Game", TRUE },
-    { 0x09, "\x0BPipe Maze", TRUE },
     { 0x0A, "\x0BGhost Guess", TRUE },
     { 0x0C, "\x0BPedal Power", FALSE },
     { 0x0F, "\x0BWhack\x3D" "a\x3DPlant", TRUE },
+    { 0x12, "\x0BGround Pound", TRUE },
     { 0x19, "\x0BTeetering Towers", FALSE },
     { 0x1B, "\x0B" "Bumper Ball Maze 1", FALSE },
     { 0x20, "\x0BKnock Block Tower", FALSE },
     { 0x24, "\x0B" "Bumper Ball Maze 2", FALSE },
     { 0x29, "\x0BLimbo Dance", FALSE },
     { 0x35, "\x0B" "Bumper Ball Maze 3", FALSE },
-    { 0x36, "\x0B" "Coin Shower Flower", TRUE },
 };
 
 // MP1's Bumper Ball Maze 1-3 (its overlay 0x34) has no computer play: it never reads whether its player is the
@@ -388,11 +390,12 @@ static u8* mp3_pool(s32 kind, s32* count) {
     return D_801020C8_shared_board[kind];
 }
 
-// A list entry's name: MP3's message for one of its own (or its "?" one, not unlocked yet), a guest's own text for its.
-static void roulette_name_set(s16 obj, s32 kind, s32 minigame) {
+// A list entry's name: MP3's message for one of its own (or its "?" one, not unlocked yet and not landed on: the one
+// landed on is always named, as in MP3), a guest's own text for its.
+static void roulette_name_set(s16 obj, s32 kind, s32 minigame, s32 landed) {
     if (minigame < 0) {
         func_8005B43C_main(obj, (s32)(u32)guest_name(kind, minigame), -2, 4);
-    } else if (GWMgUnlockCheck(minigame - 1) != FALSE) {
+    } else if (landed || GWMgUnlockCheck(minigame - 1) != FALSE) {
         func_8005B43C_main(obj, minigame + FILE_FROM_OVL_ID(boardcall) - 1, -2, 4);
     } else {
         func_8005B43C_main(obj, 0x4748, -2, 4);
@@ -674,7 +677,7 @@ RECOMP_PATCH void MBMgCallListExec_000F295C(omObjData* arg0) {
                         func_8005D2D4_main(entry->obj);
                         func_8005D294_main(D_80102BD0_shared_board[arg0->work[1]].obj);
                         roulette_name_set(D_80102BD0_shared_board[arg0->work[1]].obj, kind,
-                            D_80102C08_shared_board[arg0->work[1]]);
+                            D_80102C08_shared_board[arg0->work[1]], TRUE);
                         func_8005C02C_main(D_80102BD0_shared_board[arg0->work[1]].obj, 1);
                         func_8005C154_main(D_80102BD0_shared_board[arg0->work[1]].obj, 0xA0, 0xA0, 0xA0);
                         func_8005FBF8_main(D_80102BD0_shared_board[arg0->work[1]].obj, 0xFE, 0xFF, 0xD0);
@@ -874,7 +877,7 @@ RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
 
         func_8005D2D4_main(entry->obj);
         minigame = D_80102C08_shared_board[i];
-        roulette_name_set(entry->obj, category, minigame);
+        roulette_name_set(entry->obj, category, minigame, FALSE);
         func_8005C02C_main(entry->obj, D_80100E9B_shared_board[minigame > 0 ? minigame : D_801020C8_shared_board[category][0]]);
         func_8005BDFC_main(entry->obj, 0);
     }

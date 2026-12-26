@@ -20,7 +20,7 @@ group.
 8. Out of scope: playing MP1 or MP2 on its own, rewriting guest minigames in MP3's engine, and custom PartyPlanner64/Legacy boards (not yet).
 9. Windows test builds go out as prereleases on the repository (no ROM in them), deleted once the work they test is on main. A version is an ordinary release.
 56. The settings are MP3's, on its own tabs. A guest's setting MP3 has none of is added to them as the program's own and drives the guest's code through the guest's own switch: MP2's See-Through Models, on the Graphics tab, Smooth by default as in MP2. A setting the games share (2D Backgrounds, say) stays one, MP3's.
-66. With `RECOMPLAUNCHER_DATA` set, everything the program writes goes in the folder it names, RT64's own folder too, before `portable.txt` and the usual folder (`runtime-patches/data-folder.patch`): RecompLauncher and Quiver Launcher keep a game's settings and saves with the game that way. Without it nothing changes.
+68. With `RECOMPLAUNCHER_DATA` set, everything the program writes goes in the folder it names, RT64's own folder too, before `portable.txt` and the usual folder (`runtime-patches/data-folder.patch`): RecompLauncher and Quiver Launcher keep a game's settings and saves with the game that way. Without it nothing changes.
 
 ## Minigames
 
@@ -32,7 +32,7 @@ group.
 15. Battle: the guest game's placings split MP3's pot on MP3's own results screen.
 16. Duel: the guest game plays with no wager, and MP3's board handles the stake.
 17. MP2's Item minigames pay an item. Nine of MP2's ten items exist in MP3; the Bowser Bomb came over as a new MP3 item.
-18. MP1's 14 1-player minigames are in MP3's Item roulette: the player plays alone for MP1's coins, won or lost, and gets no item.
+18. MP1's 13 1-player minigames are in MP3's Item roulette: the player plays alone for MP1's coins, won or lost, and gets no item. Which kind an MP1 minigame is follows the lists MP1's own boards draw from (Ground Pound 1-player, Pipe Maze and Coin Shower Flower 1 vs 3); Bumper Ball Maze 1-3, in none of them, are 1-player ones.
 19. MP2's explanation and results screens keep MP2's look for now, to be looked at later.
 20. MP1's unused Bombsketball stays out.
 51. Every minigame, MP3's own and the guests', ends in a fade to black and fades into what follows (its results), not MP3's stripes: one look after every minigame, and no Tumble from the board's wipe after a guest's. An MP3 minigame's other wipes out are fades too.
@@ -78,6 +78,8 @@ group.
 41. Mini-Game Room: each of Toad's shelves also holds MP2's and MP1's minigames of its kind, on pages titled with each game's logo, flipped with L and R as in 40. A guest minigame opens there once it has come up in a party.
 42. Guest minigames keep their own records in the room.
 43. The room pays nothing out, and Skip Rules skips a guest's explanation too.
+66. A guest's book in the room shows what MP3's own do, a picture and the rules, the rules in the guest game's own words. Neither guest's ROM has a picture of its minigames and none is shipped, so each is taken on the player's PC as they play the minigame; until then its book has the words alone. In an online match no guest book shows one (`docs/menus.md`).
+67. MP1's rules screen offers Practice too, on R, as MP2's and MP3's do, which MP1 never had: nothing is won, lost or recorded, and R in the minigame ("QUIT R") or its end goes back to the rules, to practice again or START. MP2's button and MP3's quit sign, in MP1's own screen. In every place MP1's rules come up: a party, an MP1 board's Mini-Game and Bowser spaces, the Mini-Game Room (`mp1-patches/practice.c`).
 
 ## Characters
 

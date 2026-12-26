@@ -92,10 +92,10 @@ Blocks.
   game's logo beside it.
 - What a minigame pays goes back to the board: its coins, the Battle's pot, an item or the Duel's stakes.
 - The minigames MP2 remade from MP1 (Bumper Balls, Face Lift, Bobsled Run...) are in twice, each game's own version.
-- MP1's 1-player minigames (Memory Match, Pipe Maze, Bumper Ball Maze...) are in the Item roulette, played alone for
+- MP1's 1-player minigames (Memory Match, Ground Pound, Bumper Ball Maze...) are in the Item roulette, played alone for
   coins in place of an item.
-- MP3's Mini-Game Room holds the guests' minigames too, on pages of their own, but for MP1's 1-player ones. One opens
-  there once it has come up in a party, and its best times and distances are kept.
+- MP3's Mini-Game Room holds the guests' minigames too, on pages of their own, MP1's 1-player ones on the Item shelf.
+  One opens there once it has come up in a party, and its best times and distances are kept.
 
 ### Characters and items
 

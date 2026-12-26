@@ -45,7 +45,8 @@
 // MP3's Mini-Game Room (mp3-patches/minigame_room.c) shelves MP2's and MP1's minigames too, each open once it has come
 // up in a party (played_minigames, a file beside the launcher's ROMs). One picked there plays the same way: the room
 // leaves for MP3's first minigame of the kind, a stand-in, and at mgenter's goto to it or its instructions the hook
-// plays the guest's instead (room_play), with the room's teams, then goes back to the room.
+// plays the guest's instead (room_play), with the room's teams, then goes back to the room. Their books' pictures are
+// taken as a guest's minigame plays, a party's too (src/room_books.cpp).
 //
 // Each game's values cross only here, in its own layout, by the plain struct between them.
 //
@@ -119,6 +120,7 @@
 #include "librecomp/overlays.hpp"
 #include "librecomp/rsp.hpp"
 #include "roms.h"
+#include "room_books.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/crash_report.h"
 
 extern "C" void mp2_register_overlays();
@@ -156,6 +158,7 @@ size_t get_frames_remaining();
 void queue_samples(int16_t* audio_data, size_t sample_count);
 
 void combined_boards_map_roms();
+const std::vector<uint8_t>& combined_boards_guest_rom(combined_roms::Game game); // src/boards.cpp's
 uint32_t combined_boards_item_mask(uint8_t* rdram); // src/boards.cpp: the items (MP3's, a bit each) the board can't use
 int combined_boards_mp1_board(uint8_t* rdram); // src/boards.cpp: the party's MP1 board, MP1's number, -1 none
 int combined_boards_mp2_board(uint8_t* rdram); // src/boards.cpp: the party's MP2 board, MP2's number, -1 none
@@ -174,6 +177,7 @@ namespace {
     enum class Kind { None, FourPlayer, OneVsThree, TwoVsTwo, Battle, Item, Duel, ChanceTime, BowserSpace, Scene, Ending };
     constexpr const char* kind_names[] = { "none", "4-player", "1 vs 3", "2 vs 2", "Battle", "Item", "Duel",
         "Chance Time", "Bowser space", "scene", "ending" };
+    constexpr bool is_minigame(Kind kind) { return kind >= Kind::FourPlayer && kind <= Kind::Duel; }
     // One of a guest board's scenes, whose status panels are MP3's as the board's are.
     constexpr bool is_board_scene(Kind kind) {
         return kind == Kind::Scene || kind == Kind::ChanceTime || kind == Kind::BowserSpace;
@@ -558,21 +562,22 @@ namespace {
         constexpr int32_t INSTRUCTIONS = 0x6F;
         constexpr int32_t EXPLANATION_STAT = 0x94;       // as a board goes there
         constexpr int CHARACTERS = 6;                    // Mario, Luigi, Peach, Yoshi, Wario, DK: as MP3's first six
-        // The kinds of its party minigames, by their teams (its tools/shader_plan.json opens each with the teams a board
-        // gives it), its 1-player ones (a board's Mini-Game space's, one player playing for coins) MP3's Item ones. The
-        // other courses of Slot Car Derby and Minigame 0x2A are none MP3 plays.
+        // The kinds of its party minigames, by the lists its boards' roulettes draw from (0x800C4CD0 on, each entry an ID
+        // plus 1: 4-player, 1 vs 3, 2 vs 2, 1-player), its 1-player ones (a board's Mini-Game space's, one player playing
+        // for coins) MP3's Item ones, as are Bumper Ball Maze 1-3 (0x1B, 0x24, 0x35), which are in none of the lists. The
+        // other courses of Slot Car Derby and Bombsketball (0x2A) are none MP3 plays.
         Kind kind(int id) {
             switch (id) {
             case 0x03: case 0x04: case 0x07: case 0x0B: case 0x0D: case 0x0E: case 0x13: case 0x14: case 0x16: case 0x17:
             case 0x18: case 0x1A: case 0x1C: case 0x1E: case 0x21: case 0x22: case 0x25: case 0x26: case 0x28: case 0x2B:
             case 0x2C: case 0x2D: case 0x2E: case 0x37:
                 return Kind::FourPlayer;
-            case 0x10: case 0x11: case 0x12: case 0x15: case 0x1F: case 0x23: case 0x32: case 0x33: case 0x34:
+            case 0x09: case 0x10: case 0x11: case 0x15: case 0x1F: case 0x23: case 0x32: case 0x33: case 0x34: case 0x36:
                 return Kind::OneVsThree;
             case 0x1D: case 0x27: case 0x2F: case 0x31:
                 return Kind::TwoVsTwo;
-            case 0x00: case 0x02: case 0x05: case 0x09: case 0x0A: case 0x0C: case 0x0F: case 0x19: case 0x1B: case 0x20:
-            case 0x24: case 0x29: case 0x35: case 0x36:
+            case 0x00: case 0x02: case 0x05: case 0x0A: case 0x0C: case 0x0F: case 0x12: case 0x19: case 0x1B: case 0x20:
+            case 0x24: case 0x29: case 0x35:
                 return Kind::Item;
             default:
                 return Kind::None;
@@ -1662,12 +1667,14 @@ namespace {
         constexpr FileRange PANEL_FILES[] = { { 0x1300CF, 0x1300CF }, { 0x1300D1, 0x1300D1 }, { PANEL_FACE, 0x130112 },
             { 0x1301A2, 0x1301B0 }, { 0x1301B2, 0x1301B5 } };
 
-        void take_panel_files(std::span<const uint8_t> rom, std::span<const FileRange> ranges, PanelFiles& out) {
+        // Of the file system at `fs`, each kept by its number there with `mark` over it.
+        void take_panel_files(std::span<const uint8_t> rom, std::span<const FileRange> ranges, PanelFiles& out,
+            uint32_t fs = MP3_FS, uint32_t mark = 0) {
             for (const FileRange& range : ranges) {
                 for (uint32_t file = range.first; file <= range.last; file++) {
-                    std::vector<uint8_t> data = uncompressed(file_bytes(rom, MP3_FS, (int)(file >> 16), (int)(file & 0xFFFF)));
+                    std::vector<uint8_t> data = uncompressed(file_bytes(rom, fs, (int)(file >> 16), (int)(file & 0xFFFF)));
                     data.erase(data.begin(), data.begin() + std::min<size_t>(8, data.size()));
-                    out.push_back({ file, std::move(data) });
+                    out.push_back({ mark | file, std::move(data) });
                 }
             }
         }
@@ -1677,7 +1684,7 @@ namespace {
             for (PanelFile& f : files) {
                 f.number = f.data.empty() ? 0 : add(f.data);
                 if (f.data.empty()) {
-                    fprintf(stderr, "[combined] %s: no file 0x%06X of MP3's for its status panels\n", game, f.mp3);
+                    fprintf(stderr, "[combined] %s: no file 0x%06X for its panels and pictures\n", game, f.mp3);
                 }
                 f.data = {};
             }
@@ -5205,6 +5212,11 @@ namespace {
 
         // MP3's status panels' pictures for MP1's scenes, with the spray's cloud and can and the Boo who brings the can.
         constexpr guest_dirs::FileRange SPRAY_FILES[] = { { 0x1301B9, 0x1301BA }, { 0x21002C, 0x21002C } };
+        // For Practice on MP1's rules screen (mp1-patches/practice.c): MP3's "QUIT R", and MP2's "PRACTICE R", from MP2's
+        // ROM, whose number a guest asks for with FROM_MP2 over it.
+        constexpr guest_dirs::FileRange QUIT_FILES[] = { { 0x000094, 0x000094 } };
+        constexpr guest_dirs::FileRange PRACTICE_FILES[] = { { 0x0B0022, 0x0B0022 } };
+        constexpr uint32_t FROM_MP2 = 0x02000000;
         guest_dirs::PanelFiles panel_files;
 
         // On MP3's thread, MP3's ROM in place: their models and status boxes, decoded, and its panels' pictures.
@@ -5213,6 +5225,10 @@ namespace {
             panel_files.clear();
             guest_dirs::take_panel_files(rom, guest_dirs::PANEL_FILES, panel_files);
             guest_dirs::take_panel_files(rom, SPRAY_FILES, panel_files);
+            guest_dirs::take_panel_files(rom, QUIT_FILES, panel_files);
+            if (const std::vector<uint8_t>& mp2 = combined_boards_guest_rom(combined_roms::MP2); !mp2.empty()) {
+                guest_dirs::take_panel_files(mp2, PRACTICE_FILES, panel_files, guest_dirs::MP2_FS, FROM_MP2);
+            }
             for (Guest& g : guests) {
                 g.high_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.high));
                 g.low_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.low));
@@ -6924,10 +6940,11 @@ namespace {
 
         // The message bank (ROM 0xFCB860, as MP2's: u32 count, each message's u32 offset from the bank; a message its
         // u16 size and its text). MP1 keeps the bank's ROM address at MESSAGE_BANK and a copy of its offsets at
-        // *MESSAGE_OFFSETS (func_8005B6D0), by which func_8005B75C finds a message to read from the ROM. The board's
-        // names of the characters ("Mario" and its NUL), Mario to DK from each of NAME_MESSAGES, are what its text
-        // says of a player, the end's among it: Waluigi's and Daisy's go after the ROM as it is loaded, and a
-        // stand-in's offsets are made theirs while MP1 plays the end (dress; only there, where its board's text is).
+        // *MESSAGE_OFFSETS (func_8005B6D0), by which func_8005B75C finds a message to read from the ROM. The names of
+        // the characters there ("Mario" and its NUL), Mario to DK from each of NAME_MESSAGES, are what the board's
+        // text says of a player, the end's among it, and what a minigame's pause box heads each side's controls with
+        // (0x8007B71C on): Waluigi's and Daisy's go after the ROM as it is loaded, and a stand-in's offsets are made
+        // theirs while MP1 plays (dress).
         constexpr gpr MESSAGE_BANK = (gpr)(int32_t)0x800D8910u, MESSAGE_OFFSETS = (gpr)(int32_t)0x800D8918u;
         constexpr int NAME_MESSAGES[] = { 0x2C, 0x32 };
         uint32_t messages[8]{}; // by MP3 character: the name's message's ROM address; 0 none
@@ -7072,9 +7089,6 @@ namespace {
             }
             const uint32_t bank = (uint32_t)MEM_W(0, MESSAGE_BANK), offsets = (uint32_t)MEM_W(0, MESSAGE_OFFSETS);
             for (const int id : NAME_MESSAGES) {
-                if (minigame.kind != Kind::Ending) {
-                    break;
-                }
                 const uint32_t n = (uint32_t)(id + stand_in);
                 const gpr entry = (gpr)(int32_t)(offsets + 4 * n);
                 if (mp1_rom == nullptr || messages[character] == 0 || offsets < 0x80000000u || offsets >= 0x80800000u
@@ -7508,6 +7522,14 @@ namespace {
                 fprintf(stderr, "[combined] %.3f s: MP2's sounds the main set's, not the title's its boot set\n", seconds());
             }
             guest_voices::apply(rdram);
+            const int32_t overlay = (int32_t)MEM_W(0, mp2::OMOVL);
+            if (mp2_state == Guest::Playing) {
+                if (overlay == mp2::explanation(1) || overlay == mp2::explanation(30)) {
+                    combined_room_books::explanation_frame();
+                } else {
+                    combined_room_books::frame(rdram, overlay);
+                }
+            }
         }
 #if COMBINED_WITH_MP1
         if (slot == mp1::SLOT) {
@@ -7519,6 +7541,14 @@ namespace {
                 fprintf(stderr, "[combined] %.3f s: MP1's sounds the main set's, not the title's its boot set\n", seconds());
             }
             mp1_voices::apply(rdram);
+            const int32_t overlay = (int32_t)MEM_W(0, mp1::OMOVL);
+            if (mp1_state == Guest::Playing) {
+                if (overlay == mp1::INSTRUCTIONS) {
+                    combined_room_books::explanation_frame();
+                } else {
+                    combined_room_books::frame(rdram, overlay);
+                }
+            }
         }
 #endif
     }
@@ -7777,6 +7807,7 @@ extern "C" void combined_baby_bowser_test(uint8_t* rdram, recomp_context* ctx) {
 // rest of the run: none is written over the player's own file from then on, as the match plays on a save of its own. Only
 // the minigames that come up in the match are added to the player's own list (minigame_found).
 static bool own_files_online = false;
+bool combined_room_online() { return own_files_online; }
 
 namespace records {
     struct Game {
@@ -8032,6 +8063,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         guest_voices::undress(rdram);
         guest_dirs::undress(rdram);
         records::take_out(rdram, 2);
+        combined_room_books::end();
     }
     else {
         return;
@@ -8104,6 +8136,9 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
     stand_in_rom(rdram, true);
     guest_voices::apply(rdram);
     records::put_in(rdram, 2);
+    if (is_minigame(minigame.kind)) {
+        combined_room_books::begin(2, minigame.id, minigame.kind == Kind::Duel);
+    }
     MEM_H(0, mp2::MINIGAME_INDEX) = (int16_t)minigame.id;
     MEM_B(0, mp2::SKIP_EXPLANATION) = minigame.skip_rules ? 1 : 0;
     set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_NO_RESULTS, false);
@@ -8352,6 +8387,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         mp1_names::undress(rdram);
         mp1_voices::undress(rdram);
         records::take_out(rdram, 1);
+        combined_room_books::end();
     }
     else {
         return;
@@ -8418,6 +8454,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             minigame.kind == Kind::Scene && minigame.id != mp1::BOARD_INTRO ? p.color : 0;
     }
     records::put_in(rdram, 1);
+    if (is_minigame(minigame.kind)) {
+        combined_room_books::begin(1, minigame.id, false);
+    }
     if (minigame.kind == Kind::Ending) {
         // The party's end, as its board pushes it (mp1::BONUS, ENDING, NO_STARS): every Star and the bonus Stars'
         // counts, its board and turns, and the history the bonus Stars go back by (its board's entry under theirs).
@@ -9136,6 +9175,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     }
 
     // Back with its outcome, as MP3's own minigame of the kind leaves it, and on to what follows that one.
+    int totals[4] = { 1, 1, 1, 1 }; // the coins its results add, of a kind that has those results
     for (int i = 0; i < 4; i++) {
         const gpr player = mp3::PLAYERS + i * mp3::PLAYER_SIZE;
         const Player& p = minigame.players[i];
@@ -9161,11 +9201,24 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
             // Its results add them to their coins.
             MEM_H(mp3::GAME_COIN, player) = (int16_t)p.won;
             MEM_H(mp3::BONUS_COIN, player) = (int16_t)p.bonus;
+            totals[i] = p.won + p.bonus;
             break;
         }
         fprintf(stderr, "[combined] MP3's player %d: %d coins, gameCoin %d, bonusCoin %d\n", i + 1,
             (int16_t)MEM_H(mp3::COIN, player), (int16_t)MEM_H(mp3::GAME_COIN, player),
             (int16_t)MEM_H(mp3::BONUS_COIN, player));
+    }
+    if (*std::max_element(totals, totals + 4) <= 0) {
+        // With nobody's coins to count up, MP3's results (4E6DC0.c's func_80105CE8_mgresultboard, case 4) go past the
+        // step that adds them, so where everybody lost (MP1's Running of the Bulb, 5 coins each) nobody paid. The loss
+        // is taken here instead, off the coins and the Minigame Star's count, which the results add to at their start.
+        for (int i = 0; i < 4; i++) {
+            const gpr player = mp3::PLAYERS + i * mp3::PLAYER_SIZE;
+            MEM_H(mp3::COIN, player) = (int16_t)std::max((int16_t)MEM_H(mp3::COIN, player) + totals[i], 0);
+            MEM_H(mp3::GAME_PRIZE, player) = (int16_t)((int16_t)MEM_H(mp3::GAME_PRIZE, player) + totals[i]);
+            MEM_H(mp3::GAME_COIN, player) = 0;
+            MEM_H(mp3::BONUS_COIN, player) = 0;
+        }
     }
     switch (kind) {
     case Kind::Battle:
