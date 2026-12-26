@@ -2184,15 +2184,18 @@ namespace {
         // model colours (Peach's hair, yellow, and earrings, blue). Waluigi's is Luigi's with MP3's Waluigi's head
         // (WALUIGI_TANK_HEAD), violet bricks;
         // Daisy's Peach's with MP3's Daisy's face (9 0's texture 0), orange bricks and dress, auburn hair and turquoise
-        // jewels (MP3's Daisy's colours). A model colour draws about squared (its green to red 0.40, at 22 degrees,
-        // shows 0.16, a red), so the hair is turned to 36 degrees to show MP3's auburn.
+        // earrings (MP3's Daisy's colours). Peach's crown (c002l_4) is Daisy's (9 0's texture 4) in other colours, its
+        // blue gem the same: her gold (hue 61) is Daisy's red and her red gem Daisy's gold, so the rows below turn
+        // them to that, the gem first (#445: the crown stayed Peach's gold, its gems turquoise). A model colour draws
+        // about squared (its green to red 0.40, at 22 degrees, shows 0.16, a red), so the hair is turned to 36 degrees
+        // to show MP3's auburn.
         constexpr Swap DAISY_TANK_SWAPS[] = { { 2, 0 } };
         constexpr Hue WALUIGI_TANK_HUES[] = { { 0, 190, 240, 268, 1.0f, 0.85f } };
         constexpr Hue DAISY_TANK_HUES[] = {
             { 0, 290, 350, 33, 1.15f, 1.35f },
-            { 3, 290, 355, 33, 1.15f, 1.3f },
-            { 3, 200, 235, 174, 1.0f, 1.0f },
-            { 3, 50, 70, 49, 1.4f, 0.94f }, // Peach's crown's pale yellow to the gold of Daisy's own (239, 202, 17)
+            { 3, 290, 332, 33, 1.15f, 1.3f },
+            { 3, 333, 360, 50, 2.0f, 1.05f }, // her crown's red gem, gold on Daisy's
+            { 3, 58, 70, 0, 1.6f, 1.0f }, // and her gold crown, red
             { -1, 50, 70, 36, 0.95f, 0.8f },
             { -1, 200, 240, 174, 0.9f, 1.0f },
         };
@@ -2240,7 +2243,7 @@ namespace {
         constexpr Hue WALUIGI_PENGUIN_HUES[] = { { -1, 140, 185, 268, 1.0f, 1.0f } };
         constexpr Hue DAISY_PENGUIN_HUES[] = { { -1, 290, 330, 33, 1.1f, 1.2f }, { -1, 50, 70, 36, 0.95f, 0.8f } };
         // Bobsled Run's riders (below): Peach's model colours are her earrings' blues and her hair's yellows, its
-        // texture 1 her crown, gold with a red and a blue gem.
+        // texture 1 her crown, gold with a red and a blue gem (Daisy's: red, a gold and a blue gem).
         constexpr Swap DAISY_RIDER_SWAPS[] = { { 0, 0 } };
         // Waluigi's head on Luigi's Bobsled Run's rider, Magnet Carta's driver, Shell Shocked's tank, Filet Relay's
         // penguin and Torpedo Targets' subs. Luigi's mesh with Waluigi's face on it had Luigi's round ears and short
@@ -2258,21 +2261,19 @@ namespace {
         constexpr Hue DAISY_RIDER_HUES[] = {
             { -1, 200, 240, 174, 0.9f, 1.0f },
             { -1, 50, 70, 36, 0.95f, 0.8f },
-            { 1, 200, 240, 174, 1.0f, 1.0f },
-            { 1, -30, 0, 174, 1.0f, 1.0f },
-            { 1, 50, 70, 49, 1.4f, 0.94f }, // her crown's gold, as the tank's
+            { 1, 333, 360, 50, 2.0f, 1.05f }, // her crown, as the tank's
+            { 1, 58, 70, 0, 1.6f, 1.0f },
         };
         // Magnet Carta's drivers' heads (dir 0x30, 0x0D-0x12; the karts, 0x0B and 0x0C, are the teams'): Luigi's of
         // his face and his overalls and cap (c001l_0, c001l_1, the layout of MP3's 8 0xA0's 0 and 1, as Bobsled Run's
         // rider's); Peach's of her face and her dress and crown (c002l_4: the dress's pink, the crown's blue and red
         // gems), her hair and earrings model colours. Waluigi's is MP3's Waluigi's head; Daisy's Peach's with MP3's
-        // face, an orange dress, turquoise gems and earrings and auburn hair (as on Shell Shocked's tank).
+        // face, an orange dress, her crown, turquoise earrings and auburn hair (as on Shell Shocked's tank).
         constexpr Swap DAISY_HEAD_SWAPS[] = { { 0, 0 } };
         constexpr Hue DAISY_HEAD_HUES[] = {
             { 1, 290, 332, 33, 1.15f, 1.3f },
-            { 1, 333, 360, 174, 1.0f, 1.0f },
-            { 1, 200, 235, 174, 1.0f, 1.0f },
-            { 1, 50, 70, 49, 1.4f, 0.94f }, // her crown's gold, as the tank's
+            { 1, 333, 360, 50, 2.0f, 1.05f }, // her crown, as the tank's
+            { 1, 58, 70, 0, 1.6f, 1.0f },
             { -1, 50, 70, 36, 0.95f, 0.8f },
             { -1, 200, 240, 174, 0.9f, 1.0f },
         };
@@ -2290,9 +2291,8 @@ namespace {
         constexpr Hue DAISY_TARGET_HUES[] = { { 1, 290, 340, 36, 1.1f, 1.15f }, { 1, 45, 65, 22, 0.9f, 0.75f } };
         constexpr Hue DAISY_ARCHER_HUES[] = {
             { 0, 290, 332, 33, 1.15f, 1.3f },
-            { 0, 333, 360, 174, 1.0f, 1.0f },
-            { 0, 200, 235, 174, 1.0f, 1.0f },
-            { 0, 50, 70, 49, 1.4f, 0.94f }, // her crown's gold, as the tank's
+            { 0, 333, 360, 50, 2.0f, 1.05f }, // her crown, as the tank's
+            { 0, 58, 70, 0, 1.6f, 1.0f },
         };
         // Bumper Balloon Cars (dir 0x19, its overlay's tables at 0x80108520, by the character): the cars, 0x00-0x05,
         // each one mesh of the car (one texture, the flag's too) and the character's head in it (Luigi's his face's
@@ -2355,10 +2355,10 @@ namespace {
             { 1, 200, 245, 174, 1.0f, 1.0f },
             { 1, 50, 65, 24, 1.0f, 0.8f },
             { 2, 290, 332, 33, 1.15f, 1.3f },
-            { 2, 333, 360, 174, 1.0f, 1.0f },
             { 2, 200, 235, 174, 1.0f, 1.0f },
             { 2, 50, 58, 24, 1.0f, 0.8f }, // her hair's back: Peach's hair yellow (55 degrees), not the crown's (61)
-            { 2, 59, 70, 49, 1.4f, 0.94f }, // and her crown's gold, as the tank's
+            { 2, 333, 360, 50, 2.0f, 1.05f }, // her crown, as the tank's
+            { 2, 59, 70, 0, 1.6f, 1.0f },
         };
         Set sets[] = {
             { "Move to the Music, Toad Bandstand, Handcar Havoc (heads)", 0x2A, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
@@ -2447,8 +2447,8 @@ namespace {
             // the five a character (0x1D + 5 * character: 0 its seat, 4 its ride; 1-3, the push and jump, are the
             // player's model's). A guest rode as the stand-in once seated (#180). Waluigi's rider is Luigi's with his
             // head (WALUIGI_RIDER_HEAD); Daisy's Peach's with her face
-            // (9 0's 0, 64x64, sampled to the rider's 48x48), auburn hair, and turquoise for the earrings' blue and the
-            // crown's gems. Each rides with its source's motions, made for its root and joints.
+            // (9 0's 0, 64x64, sampled to the rider's 48x48), auburn hair, turquoise earrings and her red crown. Each
+            // rides with its source's motions, made for its root and joints.
             { "Bobsled Run (riders)", 0x29, { 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C },
                 { { From::Made, 1, 0x08, 0xA0, {}, {}, 'W', {}, &WALUIGI_RIDER_HEAD },
                   { From::Made, 2, 0x09, 0x00, DAISY_RIDER_SWAPS, DAISY_RIDER_HUES, 'D' } } },
