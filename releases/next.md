@@ -6,3 +6,4 @@
 - **Practice in Mario Party 2's minigames goes back to the rules** when it ends or you quit it with R, and the minigame itself is played from there. It ended the whole minigame before ([#400](https://github.com/n64hub/mario-party-trinity-recomp/issues/400)).
 - Mario Party 1's pause box in a minigame says Daisy and Waluigi where they play. It said another character's name.
 - When everybody loses coins in one of Mario Party 1's minigames, as when nobody lights the lamp in Running of the Bulb, a board takes them. Nobody paid before.
+- **The minigame roulette names a Mario Party 3 minigame you haven't played as soon as it lands on it**, as Mario Party 3 does. It stayed ???? until the next roulette with that minigame on it ([#405](https://github.com/n64hub/mario-party-trinity-recomp/issues/405)).
