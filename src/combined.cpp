@@ -558,21 +558,22 @@ namespace {
         constexpr int32_t INSTRUCTIONS = 0x6F;
         constexpr int32_t EXPLANATION_STAT = 0x94;       // as a board goes there
         constexpr int CHARACTERS = 6;                    // Mario, Luigi, Peach, Yoshi, Wario, DK: as MP3's first six
-        // The kinds of its party minigames, by their teams (its tools/shader_plan.json opens each with the teams a board
-        // gives it), its 1-player ones (a board's Mini-Game space's, one player playing for coins) MP3's Item ones. The
-        // other courses of Slot Car Derby and Minigame 0x2A are none MP3 plays.
+        // The kinds of its party minigames, by the lists its boards' roulettes draw from (0x800C4CD0 on, each entry an ID
+        // plus 1: 4-player, 1 vs 3, 2 vs 2, 1-player), its 1-player ones (a board's Mini-Game space's, one player playing
+        // for coins) MP3's Item ones, as are Bumper Ball Maze 1-3 (0x1B, 0x24, 0x35), which are in none of the lists. The
+        // other courses of Slot Car Derby and Bombsketball (0x2A) are none MP3 plays.
         Kind kind(int id) {
             switch (id) {
             case 0x03: case 0x04: case 0x07: case 0x0B: case 0x0D: case 0x0E: case 0x13: case 0x14: case 0x16: case 0x17:
             case 0x18: case 0x1A: case 0x1C: case 0x1E: case 0x21: case 0x22: case 0x25: case 0x26: case 0x28: case 0x2B:
             case 0x2C: case 0x2D: case 0x2E: case 0x37:
                 return Kind::FourPlayer;
-            case 0x10: case 0x11: case 0x12: case 0x15: case 0x1F: case 0x23: case 0x32: case 0x33: case 0x34:
+            case 0x09: case 0x10: case 0x11: case 0x15: case 0x1F: case 0x23: case 0x32: case 0x33: case 0x34: case 0x36:
                 return Kind::OneVsThree;
             case 0x1D: case 0x27: case 0x2F: case 0x31:
                 return Kind::TwoVsTwo;
-            case 0x00: case 0x02: case 0x05: case 0x09: case 0x0A: case 0x0C: case 0x0F: case 0x19: case 0x1B: case 0x20:
-            case 0x24: case 0x29: case 0x35: case 0x36:
+            case 0x00: case 0x02: case 0x05: case 0x0A: case 0x0C: case 0x0F: case 0x12: case 0x19: case 0x1B: case 0x20:
+            case 0x24: case 0x29: case 0x35:
                 return Kind::Item;
             default:
                 return Kind::None;
