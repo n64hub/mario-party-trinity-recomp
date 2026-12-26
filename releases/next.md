@@ -1,0 +1,1 @@
+- **Easy Setup in RecompLauncher and Quiver Launcher asks for all three ROMs** and hands them to the game, which then starts with all three in. It asked for Mario Party 3's alone before, and the game's own launcher for the other two ([#393](https://github.com/n64hub/mario-party-trinity-recomp/issues/393)).
