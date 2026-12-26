@@ -1257,8 +1257,7 @@ turning (0x404, its creak, as MP2's office plays it when the sign starts to turn
 
 Board select has a page for each game, MP1's first, flipped with L and R, and a window over the picture naming the
 page's game. It opens on the page and board last shown. Each page holds all of its game's boards: MP1's eight, MP2's six
-and MP3's five, or six once Waluigi's Island is open. A guest board shows its own game's picture, name, difficulty and
-story, read from that game's ROM:
+and MP3's six. A guest board shows its own game's picture, name, difficulty and story, read from that game's ROM:
 
 - MP2's slots, in MP2's own order, are in `src/boards.cpp`'s `slots` table. Each has its MP2 message (name, difficulty
   and story, as MP2's board select shows them) and its picture (main file system dir 9, files 30-35: sprite files MP3
@@ -1272,7 +1271,8 @@ story, read from that game's ROM:
 
 A guest board with no `BoardEntry` yet is dimmed, makes the buzzer sound and can't be picked. Picking a guest board picks
 the host for MP3 and tells the program the guest. The pages are Party mode only, and a game's page shows only with its
-ROM; Duel keeps MP3's boards.
+ROM; Duel keeps MP3's boards, its own six. MP3 opens Waluigi's Island (the save's flag 0x31) and Duel's Backtrack (0x30)
+when Story Mode is finished; here both are open from the start, the flags neither read for it nor set.
 
 ## Testing a board
 
