@@ -653,6 +653,14 @@ minigame left the player, which the board, back, pays where it gives an Item min
   are MP3's here. The items stand above a box at the bottom and below one at the top, whoever's it is
   (Chance Time puts the giver's at the top and the getter's at the bottom), but below all four in Last 5 Turns, which
   stacks them at the left.
+- **Practice on MP1's rules screen** (`mp1-patches/practice.c`, decision 67). R on the rules (overlay 0x6F) calls the
+  minigame with the rules themselves under it in the overlays' history, as MP1's boards have their results there: every
+  MP1 minigame leaves by `omOvlReturnEx(1)`, so each comes back on its own. The players, `GwCommon` and `GwSystem` are
+  kept as the practice starts and put back in the rules' set-up (`func_80060088`, before it reads which minigame it is
+  for), so its coins and records are gone, and the trip from MP3, still under way, sees only the real game. R in a
+  practice is read from the pads as they were read (0x800ECE08), as many minigames clear the buttons of a player who
+  waits, by the object of the messages over a minigame, which each of them has. The "PRACTICE R" button is MP2's
+  picture (`FROM_MP2` over its number, `combined_panel_file`), "QUIT R" MP3's.
 - `tools/guest_patches.sh` adds `mp1-patches/*.c` and `mp2-patches/*.c` to MP1's and MP2's patches for the combined
   program only. Their natives, whose addresses are the guest's own and apart from MP3's of the same number: 0x8F000F00
   `combined_panel_file`, 0x8F000F04 `combined_panel_face`, 0x8F000F08 `combined_panel_item`, 0x8F000F0C

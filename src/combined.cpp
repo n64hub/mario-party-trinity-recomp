@@ -158,6 +158,7 @@ size_t get_frames_remaining();
 void queue_samples(int16_t* audio_data, size_t sample_count);
 
 void combined_boards_map_roms();
+const std::vector<uint8_t>& combined_boards_guest_rom(combined_roms::Game game); // src/boards.cpp's
 uint32_t combined_boards_item_mask(uint8_t* rdram); // src/boards.cpp: the items (MP3's, a bit each) the board can't use
 int combined_boards_mp1_board(uint8_t* rdram); // src/boards.cpp: the party's MP1 board, MP1's number, -1 none
 int combined_boards_mp2_board(uint8_t* rdram); // src/boards.cpp: the party's MP2 board, MP2's number, -1 none
@@ -1666,12 +1667,14 @@ namespace {
         constexpr FileRange PANEL_FILES[] = { { 0x1300CF, 0x1300CF }, { 0x1300D1, 0x1300D1 }, { PANEL_FACE, 0x130112 },
             { 0x1301A2, 0x1301B0 }, { 0x1301B2, 0x1301B5 } };
 
-        void take_panel_files(std::span<const uint8_t> rom, std::span<const FileRange> ranges, PanelFiles& out) {
+        // Of the file system at `fs`, each kept by its number there with `mark` over it.
+        void take_panel_files(std::span<const uint8_t> rom, std::span<const FileRange> ranges, PanelFiles& out,
+            uint32_t fs = MP3_FS, uint32_t mark = 0) {
             for (const FileRange& range : ranges) {
                 for (uint32_t file = range.first; file <= range.last; file++) {
-                    std::vector<uint8_t> data = uncompressed(file_bytes(rom, MP3_FS, (int)(file >> 16), (int)(file & 0xFFFF)));
+                    std::vector<uint8_t> data = uncompressed(file_bytes(rom, fs, (int)(file >> 16), (int)(file & 0xFFFF)));
                     data.erase(data.begin(), data.begin() + std::min<size_t>(8, data.size()));
-                    out.push_back({ file, std::move(data) });
+                    out.push_back({ mark | file, std::move(data) });
                 }
             }
         }
@@ -1681,7 +1684,7 @@ namespace {
             for (PanelFile& f : files) {
                 f.number = f.data.empty() ? 0 : add(f.data);
                 if (f.data.empty()) {
-                    fprintf(stderr, "[combined] %s: no file 0x%06X of MP3's for its status panels\n", game, f.mp3);
+                    fprintf(stderr, "[combined] %s: no file 0x%06X for its panels and pictures\n", game, f.mp3);
                 }
                 f.data = {};
             }
@@ -5209,6 +5212,11 @@ namespace {
 
         // MP3's status panels' pictures for MP1's scenes, with the spray's cloud and can and the Boo who brings the can.
         constexpr guest_dirs::FileRange SPRAY_FILES[] = { { 0x1301B9, 0x1301BA }, { 0x21002C, 0x21002C } };
+        // For Practice on MP1's rules screen (mp1-patches/practice.c): MP3's "QUIT R", and MP2's "PRACTICE R", from MP2's
+        // ROM, whose number a guest asks for with FROM_MP2 over it.
+        constexpr guest_dirs::FileRange QUIT_FILES[] = { { 0x000094, 0x000094 } };
+        constexpr guest_dirs::FileRange PRACTICE_FILES[] = { { 0x0B0022, 0x0B0022 } };
+        constexpr uint32_t FROM_MP2 = 0x02000000;
         guest_dirs::PanelFiles panel_files;
 
         // On MP3's thread, MP3's ROM in place: their models and status boxes, decoded, and its panels' pictures.
@@ -5217,6 +5225,10 @@ namespace {
             panel_files.clear();
             guest_dirs::take_panel_files(rom, guest_dirs::PANEL_FILES, panel_files);
             guest_dirs::take_panel_files(rom, SPRAY_FILES, panel_files);
+            guest_dirs::take_panel_files(rom, QUIT_FILES, panel_files);
+            if (const std::vector<uint8_t>& mp2 = combined_boards_guest_rom(combined_roms::MP2); !mp2.empty()) {
+                guest_dirs::take_panel_files(mp2, PRACTICE_FILES, panel_files, guest_dirs::MP2_FS, FROM_MP2);
+            }
             for (Guest& g : guests) {
                 g.high_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.high));
                 g.low_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.low));
@@ -6928,10 +6940,11 @@ namespace {
 
         // The message bank (ROM 0xFCB860, as MP2's: u32 count, each message's u32 offset from the bank; a message its
         // u16 size and its text). MP1 keeps the bank's ROM address at MESSAGE_BANK and a copy of its offsets at
-        // *MESSAGE_OFFSETS (func_8005B6D0), by which func_8005B75C finds a message to read from the ROM. The board's
-        // names of the characters ("Mario" and its NUL), Mario to DK from each of NAME_MESSAGES, are what its text
-        // says of a player, the end's among it: Waluigi's and Daisy's go after the ROM as it is loaded, and a
-        // stand-in's offsets are made theirs while MP1 plays the end (dress; only there, where its board's text is).
+        // *MESSAGE_OFFSETS (func_8005B6D0), by which func_8005B75C finds a message to read from the ROM. The names of
+        // the characters there ("Mario" and its NUL), Mario to DK from each of NAME_MESSAGES, are what the board's
+        // text says of a player, the end's among it, and what a minigame's pause box heads each side's controls with
+        // (0x8007B71C on): Waluigi's and Daisy's go after the ROM as it is loaded, and a stand-in's offsets are made
+        // theirs while MP1 plays (dress).
         constexpr gpr MESSAGE_BANK = (gpr)(int32_t)0x800D8910u, MESSAGE_OFFSETS = (gpr)(int32_t)0x800D8918u;
         constexpr int NAME_MESSAGES[] = { 0x2C, 0x32 };
         uint32_t messages[8]{}; // by MP3 character: the name's message's ROM address; 0 none
@@ -7076,9 +7089,6 @@ namespace {
             }
             const uint32_t bank = (uint32_t)MEM_W(0, MESSAGE_BANK), offsets = (uint32_t)MEM_W(0, MESSAGE_OFFSETS);
             for (const int id : NAME_MESSAGES) {
-                if (minigame.kind != Kind::Ending) {
-                    break;
-                }
                 const uint32_t n = (uint32_t)(id + stand_in);
                 const gpr entry = (gpr)(int32_t)(offsets + 4 * n);
                 if (mp1_rom == nullptr || messages[character] == 0 || offsets < 0x80000000u || offsets >= 0x80800000u
@@ -7513,8 +7523,12 @@ namespace {
             }
             guest_voices::apply(rdram);
             const int32_t overlay = (int32_t)MEM_W(0, mp2::OMOVL);
-            if (mp2_state == Guest::Playing && overlay != mp2::explanation(1) && overlay != mp2::explanation(30)) {
-                combined_room_books::frame(rdram, overlay);
+            if (mp2_state == Guest::Playing) {
+                if (overlay == mp2::explanation(1) || overlay == mp2::explanation(30)) {
+                    combined_room_books::explanation_frame();
+                } else {
+                    combined_room_books::frame(rdram, overlay);
+                }
             }
         }
 #if COMBINED_WITH_MP1
@@ -7528,8 +7542,12 @@ namespace {
             }
             mp1_voices::apply(rdram);
             const int32_t overlay = (int32_t)MEM_W(0, mp1::OMOVL);
-            if (mp1_state == Guest::Playing && overlay != mp1::INSTRUCTIONS) {
-                combined_room_books::frame(rdram, overlay);
+            if (mp1_state == Guest::Playing) {
+                if (overlay == mp1::INSTRUCTIONS) {
+                    combined_room_books::explanation_frame();
+                } else {
+                    combined_room_books::frame(rdram, overlay);
+                }
             }
         }
 #endif
@@ -9157,6 +9175,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     }
 
     // Back with its outcome, as MP3's own minigame of the kind leaves it, and on to what follows that one.
+    int totals[4] = { 1, 1, 1, 1 }; // the coins its results add, of a kind that has those results
     for (int i = 0; i < 4; i++) {
         const gpr player = mp3::PLAYERS + i * mp3::PLAYER_SIZE;
         const Player& p = minigame.players[i];
@@ -9182,11 +9201,24 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
             // Its results add them to their coins.
             MEM_H(mp3::GAME_COIN, player) = (int16_t)p.won;
             MEM_H(mp3::BONUS_COIN, player) = (int16_t)p.bonus;
+            totals[i] = p.won + p.bonus;
             break;
         }
         fprintf(stderr, "[combined] MP3's player %d: %d coins, gameCoin %d, bonusCoin %d\n", i + 1,
             (int16_t)MEM_H(mp3::COIN, player), (int16_t)MEM_H(mp3::GAME_COIN, player),
             (int16_t)MEM_H(mp3::BONUS_COIN, player));
+    }
+    if (*std::max_element(totals, totals + 4) <= 0) {
+        // With nobody's coins to count up, MP3's results (4E6DC0.c's func_80105CE8_mgresultboard, case 4) go past the
+        // step that adds them, so where everybody lost (MP1's Running of the Bulb, 5 coins each) nobody paid. The loss
+        // is taken here instead, off the coins and the Minigame Star's count, which the results add to at their start.
+        for (int i = 0; i < 4; i++) {
+            const gpr player = mp3::PLAYERS + i * mp3::PLAYER_SIZE;
+            MEM_H(mp3::COIN, player) = (int16_t)std::max((int16_t)MEM_H(mp3::COIN, player) + totals[i], 0);
+            MEM_H(mp3::GAME_PRIZE, player) = (int16_t)((int16_t)MEM_H(mp3::GAME_PRIZE, player) + totals[i]);
+            MEM_H(mp3::GAME_COIN, player) = 0;
+            MEM_H(mp3::BONUS_COIN, player) = 0;
+        }
     }
     switch (kind) {
     case Kind::Battle:

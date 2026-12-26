@@ -267,6 +267,14 @@ void combined_room_books::frame(uint8_t* rdram, int32_t overlay) {
     }
 }
 
+void combined_room_books::explanation_frame() {
+    std::lock_guard lock{ mutex };
+    if (!play.on || play.overlay < 0) return;
+    play.overlay = -1; // the next is from the start again
+    play.taken.clear();
+    recompui::renderer::set_render_to_ram(false);
+}
+
 void combined_room_books::end() {
     std::lock_guard lock{ mutex };
     if (!play.on) return;
