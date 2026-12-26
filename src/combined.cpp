@@ -120,6 +120,7 @@
 #include "librecomp/overlays.hpp"
 #include "librecomp/rsp.hpp"
 #include "roms.h"
+#include "board_records.h"
 #include "room_books.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/crash_report.h"
 
@@ -8963,7 +8964,8 @@ void combined_boot_guests(uint8_t* rdram) {
 
 // The program's own files a game reads, for an online match's save (src/online.cpp: the engine sends them after the
 // host's save): the guests' minigame records ("R MP2 1 4950" a line) and the room's played list ("P MP2 0x25", MP3's
-// found online too, which its save may not have yet). This player's own, after a match by another host's as well.
+// found online too, which its save may not have yet), and the guest boards' records ("B mp2-horror-land 3 1 0 0 2 0 0 0 0",
+// src/board_records.cpp). This player's own, after a match by another host's as well.
 std::vector<uint8_t> combined_own_files() {
     std::string text;
     char line[48];
@@ -8975,6 +8977,7 @@ std::vector<uint8_t> combined_own_files() {
         std::snprintf(line, sizeof(line), "P MP%d 0x%02X\n", game, id);
         text += line;
     }
+    text += combined_board_records::own_lines();
     return std::vector<uint8_t>(text.begin(), text.end());
 }
 
@@ -8988,10 +8991,15 @@ void combined_use_own_files(const std::vector<uint8_t>& bytes) {
     own_files_online = true;
     records::kept().clear();
     played_minigames().clear();
+    combined_board_records::use_hosts();
     std::istringstream in(std::string(bytes.begin(), bytes.end()));
     std::string line;
-    int records_taken = 0, played_taken = 0;
+    int records_taken = 0, played_taken = 0, boards_taken = 0;
     while (std::getline(in, line)) {
+        if (combined_board_records::use_line(line)) {
+            boards_taken++;
+            continue;
+        }
         std::istringstream words(line);
         std::string kind, game, id;
         words >> kind >> game >> id;
@@ -9011,8 +9019,8 @@ void combined_use_own_files(const std::vector<uint8_t>& bytes) {
             played_taken++;
         }
     }
-    fprintf(stderr, "[combined] online: the host's %d minigame records and %d played minigames, for this run\n",
-        records_taken, played_taken);
+    fprintf(stderr, "[combined] online: the host's %d minigame records, %d played minigames and %d boards' records, for"
+        " this run\n", records_taken, played_taken, boards_taken);
 }
 
 // combined_room_play(game, id, skip_rules): the guest's minigame picked in the room, played when MP3 leaves for its
