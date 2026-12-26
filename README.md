@@ -114,6 +114,9 @@ Blocks.
   on the menu's Controls tab.
 - Fast-Forward: hold the right bumper, or Tab, to play the game three times as fast, for the computer players' turns or
   an event seen before. The General tab sets its speed (2x to 5x) and whether it is held or pressed on and off.
+- Rewind and save states, once Rewind and Save States is on (General tab; off by default, from the next start): hold the
+  left stick pressed in, or Backspace, to go back through the last minutes. F5 keeps one moment and F7 returns to it,
+  until the program closes. The Controls tab binds them to a gamepad. Not in online play.
 - Mods made for Trinity, and RT64 texture packs, from the launcher's Mods. Mods for the three games' own Recompiled
   programs don't load here, but can be ported: `docs/mods.md`.
 
