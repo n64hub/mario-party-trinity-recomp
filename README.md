@@ -96,6 +96,7 @@ Blocks.
   One opens there once it has come up in a party, and its best times and distances are kept.
 - The computers in MP3's Peach's Castle have pages for all three games: the minigame records, and each board's games
   played and wins by character.
+- The Sound Room there plays the songs and sounds of all three games: MP2's play lists, MP1's Juke Box and its parrot.
 
 ### Characters and items
 

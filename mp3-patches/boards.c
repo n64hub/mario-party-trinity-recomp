@@ -3844,7 +3844,7 @@ static void guest_sound(s32 fx) {
     }
 }
 
-// MP1's sound effect fx (its FX ID), played as MP3's (src/boards.cpp's merge_sfx, its mp1_sounds), where an MP1 board's
+// MP1's sound effect fx (its FX ID), played as MP3's (src/boards.cpp's merge_sfx, its mp1_board_sounds), where an MP1 board's
 // event plays it in MP1: what HuAudFXPlay returns (for HuAudFXStop), or -1 without MP1's sounds. mp1_sound_or plays
 // MP3's sound mp3 instead without them, and mp3_sound MP3's alone, where MP1 plays nothing.
 #define MP1_FX 0x10000
@@ -4151,7 +4151,7 @@ finish:
 
 // A player's voice where MP2's event plays one (its 0x800797DC: the line's Mario's sound plus the character). MP2's
 // six play MP2's own sound, the line plus the character (merged with the board's effects: src/boards.cpp's
-// guest_sounds), as the minigames do. Waluigi and Daisy, who have no MP2 voice, play MP3's nearest line in their own
+// board_sounds), as the minigames do. Waluigi and Daisy, who have no MP2 voice, play MP3's nearest line in their own
 // (MP3's CharFXPlay: the line plus the character plus 1): 0x111, a hurt cry, as 0x286, 0x103, a cheer, as 0x2BD, and
 // 0xFC, MP2's "Oh no!", which MP3 hasn't (its 0x26B, which the minigames' stand-ins play for it, is "I lost!"), as
 // the short cry 0x286. 0x42 is the boards' own: not a voice but the character's jump, MP2's as its player leaves the
