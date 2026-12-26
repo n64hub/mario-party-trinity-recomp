@@ -4,7 +4,8 @@
 // game. A guest's book is filled once that minigame has come up in a party (src/combined.cpp keeps which have), as
 // MP3's own open, and played as MP3 plays its own from the room: the same teams screen and question, MP3's first
 // minigame of the kind standing in for it as the minigame_index, and src/combined.cpp playing the guest's when MP3
-// leaves for the stand-in, then back to the room. The shelf's hover count (func_80108CF4) counts the guests' too.
+// leaves for the stand-in, then back to the room. Its window shows its picture and its rules as MP3's own books do
+// (src/room_books.cpp has both). The shelf's hover count (func_80108CF4) counts the guests' too.
 //
 // func_801090C4_mgmode is lib/marioparty3's (asm/nonmatchings/overlays/mgmode/46CC10), written out in C, as MP3
 // builds it but for the pages. The room's other functions read its book list (D_8011B6B0) too, so a guest page is in
@@ -13,6 +14,7 @@
 #include "patches.h"
 #include "game/hmfman.h"
 #include "game/gamework_data.h"
+#include "game/sprite.h"
 
 // roulette.c's MP2 and MP1 minigames of a roulette kind (enums.h's MINIGAME_*), each by its game's ID and name.
 typedef struct GuestMinigame {
@@ -25,13 +27,19 @@ const GuestMinigame* mp1_pool(s32 kind, s32* count);
 
 // The natives (src/combined.cpp): whether a guest's minigame has come up in a party (1), not yet (0) or the game is
 // not there to play it (-1); the guest's minigame picked, to play when MP3 leaves for the stand-in; and its record
-// (its own game's, kept by src/combined.cpp), as its game's records screen writes it, 0 for one that keeps none.
+// (its own game's, kept by src/combined.cpp), as its game's records screen writes it, 0 for one that keeps none. And
+// src/room_books.cpp's: its picture, as MP3's previews (dst 0: whether there is one), and its rules, up to four lines
+// after a name, beside a picture or across the window.
 s32 combined_room_unlocked(s32 game, s32 id);
 void combined_room_play(s32 game, s32 id, s32 skip_rules);
 s32 combined_room_record(s32 game, s32 id, char* text);
+s32 combined_room_picture(s32 game, s32 id, void* dst);
+void combined_room_rules(s32 game, s32 id, s32 beside, char* text);
 __asm__(".globl combined_room_unlocked\n combined_room_unlocked = 0x8F000F80\n"
         ".globl combined_room_play\n combined_room_play = 0x8F000F84\n"
-        ".globl combined_room_record\n combined_room_record = 0x8F000F8C\n");
+        ".globl combined_room_record\n combined_room_record = 0x8F000F8C\n"
+        ".globl combined_room_picture\n combined_room_picture = 0x8F000FAC\n"
+        ".globl combined_room_rules\n combined_room_rules = 0x8F000FB0\n");
 
 #define GAME_MP1 1
 #define GAME_MP2 2
@@ -107,6 +115,7 @@ extern u8 D_800D20AC_main[];              // + 4: the shelf a minigame was picke
 #define EMPTY 0xFF
 #define GUEST 0x80
 #define COLOUR_EMPTY 0xE00
+#define INDENT "\x1A\x1A\x1A\x1A\x1A\x1A\x1A\x1A\x1A\x1A"
 
 // The minigame table's types as roulette.c's kinds (enums.h's MINIGAME_TYPE).
 static const s8 roulette_kind[8] = { MINIGAME_4P, MINIGAME_2V2, MINIGAME_1V3, MINIGAME_BATTLE,
@@ -129,7 +138,7 @@ static u8 mp3_books[BOOKS];          // the shelf's MP3 page, as MP3 filled it
 static u8 shown[BOOKS];              // and the page in the list, each book filled (1) or not
 static const GuestMinigame* page_pool;
 static s32 page_pool_count;
-static char book_text[160] __attribute__((aligned(8)));
+static char book_text[512] __attribute__((aligned(8)));
 static char page_text[64] __attribute__((aligned(8)));
 
 static const GuestMinigame* guest_pool(s32 game, s32 kind, s32* count) {
@@ -336,8 +345,26 @@ static void page_window_text(s16 window, s32 page) {
     func_8005B43C_main(window, (s32)(u32)page_text, -1, -1);
 }
 
-// The book the glove is on, in the shelf's window: MP3's as MP3 shows it, a guest's name with its game, its picture
-// hidden.
+// The room's preview, as func_80116C18_mgmode sets it: the picture's sprite, and three buffers of 128x96 RGBA16 it goes
+// round, each new picture into the next so the one on the screen stays whole.
+#define PREVIEW_SPRITE (*(s16*)0x8011B650)
+#define PREVIEW_NEXT (*(s16*)0x8011B652)
+#define PREVIEW_BUFFERS ((void**)0x8011B654)
+#define SPRITE_MEMBER(sprite) (*(s16*)(*(u8**)0x800CD1DC + (sprite) * 0x24 + 4))
+
+// A guest's minigame's picture in the preview's place, as MP3 shows its own there; 0 with none.
+static s32 guest_picture(s32 game, s32 id) {
+    void* buffer = PREVIEW_BUFFERS[PREVIEW_NEXT];
+    if (buffer == NULL || !combined_room_picture(game, id, buffer)) {
+        return 0;
+    }
+    **(void***)*(void**)((u8*)HuSprGet(SPRITE_MEMBER(PREVIEW_SPRITE), 0) + 0x84) = buffer;
+    PREVIEW_NEXT = (PREVIEW_NEXT + 1) % 3;
+    return 1;
+}
+
+// The book the glove is on, in the shelf's window: MP3's as MP3 shows it, and a guest's the same, its picture with its
+// name and rules beside it, or the name and rules alone across the window where it has no picture yet.
 static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u16 marker, s32 first) {
     s32 kind = D_801191E4_mgmode[shelf];
     u8 index = D_8011B6B0_mgmode[kind][book];
@@ -347,17 +374,23 @@ static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u1
         func_80109C10_mgmode(shelf, book);
     }
     if (guest != NULL && index != EMPTY) {
-        // Green, as MP3's names are (0x05; 0x08 back to white), its game below, and its record if it keeps one.
+        // The name green and set off, past the picture by ten of its wide indents, as MP3's books' are; its record on the
+        // same line if it keeps one, as the rules take the four below.
         char record[32];
-        char* at = text_add(book_text, "\x0B\x05");
+        s32 beside = guest_picture(pages[page].game, guest->id);
+        char* at = text_add(book_text, beside ? "\x0B" INDENT "\x05\x0F" : "\x0B\x05\x0F");
         at = text_add(at, guest->name[0] == 0x0B ? guest->name + 1 : guest->name);
-        at = text_add(at, "\x08\x0A" "From Mario Party ");
-        at = number_add(at, pages[page].game == GAME_MP2 ? 2 : 1);
+        at = text_add(at, "\x16\x19");
         if (combined_room_record(pages[page].game, guest->id, record)) {
-            at = text_add(at, "\x0A" "Record  ");
-            text_add(at, record);
+            at = text_add(at, "  ");
+            at = text_add(at, record);
         }
-        func_8000BB94_main(picture);
+        combined_room_rules(pages[page].game, guest->id, beside, at);
+        if (beside) {
+            func_8000BB54_main(picture);
+        } else {
+            func_8000BB94_main(picture);
+        }
         func_8000BB94_main(marker);
         func_8005B6BC_main(window, (u32)guest->name, 0);
         func_8005B43C_main(window, (s32)(u32)book_text, -1, -1);

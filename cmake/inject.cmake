@@ -14,15 +14,63 @@ set(COMBINED_PROGRAM_NAME "Mario Party Trinity: Recompiled")
 set(COMBINED_VERSION "0.2.2")
 set(COMBINED_REPO "n64hub/mario-party-trinity-recomp")
 string(REGEX REPLACE "[^A-Za-z0-9]" "" COMBINED_PROGRAM_ID "${COMBINED_PROGRAM_NAME}")
-# For the build scripts' staging, beside the program in the build folder: its id, and MP3's recomplauncher.json (the
-# launcher's entry: name, repo, program, config and saves folders) made the program's.
+# For the build scripts' staging, beside the program in the build folder: its id, and its recomplauncher.json, which
+# RecompLauncher and Quiver Launcher read to set the program up, show its settings and start it. It is MP3's with the
+# program's name, repo and folders, and what the guests add, each from its own game's file: its ROM, asked for beside
+# MP3's and passed in the variable src/launcher.cpp reads it from (MP3's goes as --rom=, as in MP3's), and
+# See-Through Models, MP2's option on the program's Graphics tab, with the program's own default (src/settings.cpp).
 file(WRITE "${CMAKE_BINARY_DIR}/program_id.txt" "${COMBINED_PROGRAM_ID}\n")
-file(READ "${CMAKE_SOURCE_DIR}/recomplauncher.json" launcher)
+set(launcher_mp3 "${CMAKE_SOURCE_DIR}/recomplauncher.json")
+set(launcher_mp2 "${COMBINED_SOURCE_DIR}/lib/mario-party-2-recomp/recomplauncher.json")
+set(launcher_mp1 "${COMBINED_SOURCE_DIR}/lib/mario-party-recomp/recomplauncher.json")
+file(READ "${launcher_mp3}" launcher)
 string(REPLACE "\"Mario Party 3: Recompiled\"" "\"${COMBINED_PROGRAM_NAME}\"" launcher "${launcher}")
 string(REPLACE "\"n64hub/mario-party-3-recomp\"" "\"${COMBINED_REPO}\"" launcher "${launcher}")
 string(REPLACE "MarioParty3Recompiled" "${COMBINED_PROGRAM_ID}" launcher "${launcher}")
-file(WRITE "${CMAKE_BINARY_DIR}/recomplauncher.json" "${launcher}")
-set_property(DIRECTORY "${CMAKE_SOURCE_DIR}" APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/recomplauncher.json")
+string(JSON launcher SET "${launcher}" start env "{}")
+foreach(guest mp2 mp1)
+    file(READ "${launcher_${guest}}" guest_launcher)
+    string(JSON input GET "${guest_launcher}" inputs 0)
+    string(JSON input SET "${input}" id "\"${guest}\"")
+    string(JSON at LENGTH "${launcher}" inputs)
+    string(JSON launcher SET "${launcher}" inputs ${at} "${input}")
+    string(TOUPPER "COMBINED_${guest}_ROM" variable)
+    string(JSON launcher SET "${launcher}" start env ${variable} "\"{input:${guest}}\"")
+endforeach()
+# The settings, with See-Through Models after Input Lag, as on the tab (launchers show them in this order).
+function(launcher_setting from id out)
+    string(JSON last LENGTH "${from}" settings)
+    math(EXPR last "${last} - 1")
+    foreach(i RANGE ${last})
+        string(JSON at GET "${from}" settings ${i} id)
+        if(at STREQUAL id)
+            string(JSON setting GET "${from}" settings ${i})
+            set(${out} "${setting}" PARENT_SCOPE)
+            return()
+        endif()
+    endforeach()
+    message(FATAL_ERROR "recomplauncher.json has no setting ${id}")
+endfunction()
+file(READ "${launcher_mp2}" guest_launcher)
+launcher_setting("${guest_launcher}" see_through_models see_through)
+string(JSON see_through SET "${see_through}" defaults see_through_models [["\"Smooth\""]])
+launcher_setting("${launcher}" input_lag input_lag)
+set(settings "[]")
+string(JSON last LENGTH "${launcher}" settings)
+math(EXPR last "${last} - 1")
+foreach(i RANGE ${last})
+    string(JSON setting GET "${launcher}" settings ${i})
+    string(JSON at LENGTH "${settings}")
+    string(JSON settings SET "${settings}" ${at} "${setting}")
+    if(setting STREQUAL input_lag)
+        math(EXPR at "${at} + 1")
+        string(JSON settings SET "${settings}" ${at} "${see_through}")
+    endif()
+endforeach()
+string(JSON launcher SET "${launcher}" settings "${settings}")
+file(WRITE "${CMAKE_BINARY_DIR}/recomplauncher.json" "${launcher}\n")
+set_property(DIRECTORY "${CMAKE_SOURCE_DIR}" APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${launcher_mp3}" "${launcher_mp2}" "${launcher_mp1}")
 
 # RT64's options are MP3's CMakeLists.txt's, which adds RT64 after this file is read, and a guest needs one MP3 leaves
 # off. An MP2 board's opening parade (overlay 0x55: Toad and the players running across under the board's name) draws
@@ -51,11 +99,12 @@ function(combined_add_guest)
     # src/logos.cpp: the games' logos, read from their ROMs as the program runs (the roulette's marks). src/settings.cpp:
     # the program's own options on MP3's Graphics tab, which MP3's config.cpp calls (runtime-patches/config.patch).
     # src/online.cpp: online play, every game on MP3's one netplay. src/start_watch.cpp: a report of a start that got
-    # stuck.
+    # stuck. src/room_books.cpp: the Mini-Game Room's guest books' pictures and rules.
     target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
         "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp"
         "${COMBINED_SOURCE_DIR}/src/logos.cpp" "${COMBINED_SOURCE_DIR}/src/settings.cpp"
-        "${COMBINED_SOURCE_DIR}/src/online.cpp" "${COMBINED_SOURCE_DIR}/src/start_watch.cpp")
+        "${COMBINED_SOURCE_DIR}/src/online.cpp" "${COMBINED_SOURCE_DIR}/src/start_watch.cpp"
+        "${COMBINED_SOURCE_DIR}/src/room_books.cpp")
     # MP3's main.cpp calls src/launcher.cpp's options in place of its own (runtime-patches/launcher.patch).
     set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/main/main.cpp" APPEND PROPERTY COMPILE_DEFINITIONS COMBINED_LAUNCHER=1
         "COMBINED_VERSION=\"${COMBINED_VERSION}\"")
