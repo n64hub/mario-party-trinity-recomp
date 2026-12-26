@@ -133,6 +133,8 @@ and 0x8F000F8C are the Mini-Game Room's (`docs/menus.md`).
   recompiled decoder (`func_8007FAC0`, `func_8007F54C`, which `tools/build.sh` exports as `mp1_func_...`, the names the
   Windows build gives them too), run on a memory of its own since its globals sit where MP3's code is, and writes them
   that way into a background directory after the guest ROMs: MP1's file 0, MP3's own HVQ-MPS tables, then the tiles.
+  That decoder's hooks keep each tile's full colors as it goes, whether or not Background Colors is Full Color then, and
+  a tile is known by its pixels, so MP3's code finds them for the tiles it draws (`tools/guest_settings.txt`).
 - **Background animations.** MP2 animates a board's background by banks: other pictures of some of its tiles (Western
   Land's windmill, Pirate Land's sea, Space Land's lights...), a pack of them per board at 0x16EC470 of its ROM, which
   the board's start loads (MP2's 80053AA0) and a process steps through (its 800539A8): the next bank every 16 frames

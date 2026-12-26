@@ -12,10 +12,10 @@ diff --git a/src/game/config.cpp b/src/game/config.cpp
  void marioparty::init_config() {
      std::filesystem::path app_dir = recompui::file::get_app_folder_path();
      if (!app_dir.empty()) {
-@@ -60,6 +65,9 @@
-     mp_texture_filter::default_nearest(graphics);
+@@ -61,6 +66,9 @@
      mp_input_lag::add(graphics);
      mp_console_grain::add(graphics);
+     mp_background_colors::add(graphics);
 +#ifdef COMBINED_SETTINGS
 +    combined_graphics_options(graphics);
 +#endif
