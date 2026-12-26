@@ -40,6 +40,10 @@ The launcher has a row for each game. Load ROMs takes them in any order, one or 
 or `.n64` too), and says what is wrong with a file it refuses. Start Game shows once all three are in, and a later start
 asks for nothing.
 
+[RecompLauncher](https://recomplauncher.com) and Quiver Launcher can find the three among your files and hand them to the
+program, which then starts with all three in: each release has the `recomplauncher.json` they read, made from the three
+games' own by `cmake/inject.cmake`.
+
 The ROMs, settings and saves are kept in the program's own folder, `%LOCALAPPDATA%\MarioPartyTrinityRecompiled` on
 Windows and `~/.config/MarioPartyTrinityRecompiled` on Linux, or beside the program with a `portable.txt` there. It
 shares nothing with an install of the single games.
@@ -150,8 +154,9 @@ Cross-built on Linux with clang-cl and lld-link, in the Windows image the games'
 
 ### Testing
 
-`COMBINED_MP2_ROM` and `COMBINED_MP1_ROM`, set to a ROM's path, are read over the stored MP2 and MP1 ones (as is
-`marioparty2.us.z64` or `marioparty.us.z64` in the directory it is run from when none is stored). `COMBINED_MP2=0` plays
+`COMBINED_MP2_ROM` and `COMBINED_MP1_ROM`, set to a ROM's path, are read over the stored MP2 and MP1 ones (and
+`marioparty2.us.z64` or `marioparty.us.z64` in the directory it is run from when none is stored). A file that is not
+that game is passed over for the next. `COMBINED_MP2=0` plays
 MP3's minigames alone, `COMBINED_MP2=2` MP2's alone, `COMBINED_MP1=0` leaves MP1 out, and `COMBINED_MP1=2` with
 `COMBINED_MP2=0` plays MP1's alone where it has them. `docs/boards.md` (Testing a board) has the boards' own.
 
