@@ -69,7 +69,6 @@ group.
 63. No "unlock all", online either: the Mini-Game Room's minigames open by coming up in a party, as in MP3. One that comes up in an online party opens for every player in it, in their own room at home (41, 46); the match's save is still a copy that nobody keeps. (`docs/menus.md`, Unlocks).
 64. Mods are Trinity's own (`game_id` `mariopartytrinity`), loaded into MP3's code. Mods for MP1, MP2 and MP3 as they are don't load: an MP3 mod is made for MP3 without Trinity's patches on it, and the runtime's mod loader knows only the game that starts, so MP1's and MP2's would need a loader each. Their makers can port them (`docs/mods.md`). MP1's and MP2's own minigames and scenes can't be modded yet.
 65. MP3's Mini-Game option set to its easier set holds for MP1's and MP2's minigames too: each game's share of each kind is about MP3's, the ones easiest to pick up on a first try (`mp3-patches/roulette.c`'s `easy`). Before, only MP3's were cut.
-66. MP1's rules screen offers Practice too, on R, as MP2's and MP3's do, which MP1 never had: nothing is won, lost or recorded, and R in the minigame ("QUIT R") or its end goes back to the rules, to practice again or START. MP2's button and MP3's quit sign, in MP1's own screen. In every place MP1's rules come up: a party, an MP1 board's Mini-Game and Bowser spaces, the Mini-Game Room (`mp1-patches/practice.c`).
 
 ## Menus
 
@@ -79,6 +78,7 @@ group.
 42. Guest minigames keep their own records in the room.
 43. The room pays nothing out, and Skip Rules skips a guest's explanation too.
 66. A guest's book in the room shows what MP3's own do, a picture and the rules, the rules in the guest game's own words. Neither guest's ROM has a picture of its minigames and none is shipped, so each is taken on the player's PC as they play the minigame; until then its book has the words alone. In an online match no guest book shows one (`docs/menus.md`).
+67. MP1's rules screen offers Practice too, on R, as MP2's and MP3's do, which MP1 never had: nothing is won, lost or recorded, and R in the minigame ("QUIT R") or its end goes back to the rules, to practice again or START. MP2's button and MP3's quit sign, in MP1's own screen. In every place MP1's rules come up: a party, an MP1 board's Mini-Game and Bowser spaces, the Mini-Game Room (`mp1-patches/practice.c`).
 
 ## Characters
 
