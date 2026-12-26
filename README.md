@@ -46,7 +46,8 @@ games' own by `cmake/inject.cmake`.
 
 The ROMs, settings and saves are kept in the program's own folder, `%LOCALAPPDATA%\MarioPartyTrinityRecompiled` on
 Windows and `~/.config/MarioPartyTrinityRecompiled` on Linux, or beside the program with a `portable.txt` there. It
-shares nothing with an install of the single games.
+shares nothing with an install of the single games. A launcher that sets `RECOMPLAUNCHER_DATA` to a folder, as
+RecompLauncher and Quiver Launcher do, has everything the program writes kept there instead.
 
 ## What's in it
 
