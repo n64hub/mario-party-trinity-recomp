@@ -106,6 +106,11 @@ has come up in a party.
   (`party_over` in `mp3-patches/boards.c`, `combined_board_count(guest, chr)`, 0x8F000FB4). Before, a guest board's
   games were counted in MP3's save as its host's, Chilly Waters, and those stay there. In an online match the counts
   are the host's, sent with its other files, and no other player's are written. The green one's Duel Map sheet is MP3's own.
+- **The Millennium Star's suggestion.** Spoken to in the Party Mode hub (modesel, omovl 0x77), he suggests a map and then,
+  when one character alone has the most wins there, names that character. MP3 draws one of eleven of its maps (never
+  Waluigi's Island), all in `func_8010CD00_modesel`. `mp3-patches/star_suggestion.c` replaces the four small functions
+  that one calls for it: board select's guest boards are drawn with MP3's, each with the same chance, named as board
+  select names them and with their own wins (`combined_board_counts`). A guest without its ROM is never named.
 - **Testing.** A frame-dump plan: OR in MP3's unlocks (`0x800CC0DC 0x0000FFFF`, `0x800CC0E0 0xFFFFFFFF`,
   `0x800CC0E4 0xFFFFFF00`), into the room from the hub (w, A, a, A), then wait for omovl 0x69 and press A about 15
   times at 1.2-1.5 s: Toad's welcome, "Free-Play Information", the shelves (glove on the Duel shelf), the shelf's
