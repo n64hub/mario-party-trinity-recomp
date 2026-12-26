@@ -388,11 +388,12 @@ static u8* mp3_pool(s32 kind, s32* count) {
     return D_801020C8_shared_board[kind];
 }
 
-// A list entry's name: MP3's message for one of its own (or its "?" one, not unlocked yet), a guest's own text for its.
-static void roulette_name_set(s16 obj, s32 kind, s32 minigame) {
+// A list entry's name: MP3's message for one of its own (or its "?" one, not unlocked yet and not landed on: the one
+// landed on is always named, as in MP3), a guest's own text for its.
+static void roulette_name_set(s16 obj, s32 kind, s32 minigame, s32 landed) {
     if (minigame < 0) {
         func_8005B43C_main(obj, (s32)(u32)guest_name(kind, minigame), -2, 4);
-    } else if (GWMgUnlockCheck(minigame - 1) != FALSE) {
+    } else if (landed || GWMgUnlockCheck(minigame - 1) != FALSE) {
         func_8005B43C_main(obj, minigame + FILE_FROM_OVL_ID(boardcall) - 1, -2, 4);
     } else {
         func_8005B43C_main(obj, 0x4748, -2, 4);
@@ -674,7 +675,7 @@ RECOMP_PATCH void MBMgCallListExec_000F295C(omObjData* arg0) {
                         func_8005D2D4_main(entry->obj);
                         func_8005D294_main(D_80102BD0_shared_board[arg0->work[1]].obj);
                         roulette_name_set(D_80102BD0_shared_board[arg0->work[1]].obj, kind,
-                            D_80102C08_shared_board[arg0->work[1]]);
+                            D_80102C08_shared_board[arg0->work[1]], TRUE);
                         func_8005C02C_main(D_80102BD0_shared_board[arg0->work[1]].obj, 1);
                         func_8005C154_main(D_80102BD0_shared_board[arg0->work[1]].obj, 0xA0, 0xA0, 0xA0);
                         func_8005FBF8_main(D_80102BD0_shared_board[arg0->work[1]].obj, 0xFE, 0xFF, 0xD0);
@@ -874,7 +875,7 @@ RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
 
         func_8005D2D4_main(entry->obj);
         minigame = D_80102C08_shared_board[i];
-        roulette_name_set(entry->obj, category, minigame);
+        roulette_name_set(entry->obj, category, minigame, FALSE);
         func_8005C02C_main(entry->obj, D_80100E9B_shared_board[minigame > 0 ? minigame : D_801020C8_shared_board[category][0]]);
         func_8005BDFC_main(entry->obj, 0);
     }
