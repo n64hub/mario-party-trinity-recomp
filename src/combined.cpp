@@ -1963,12 +1963,14 @@ namespace {
         }
 
         // Guest `g`'s costume for MP2's file `file` (0xD4 to 0xDD: a low and a high model for each of its five costume
-        // boards), decoded: their MP3 model of that level in `rom`'s MP2 costume, which MP2 (its file system at `fs`)
-        // has for the character whose motions they play, Luigi or Peach (src/costumes.cpp). Empty if it can't be made.
+        // boards): `model`, their MP3 model of that level, in `rom`'s MP2 costume, which MP2 (its file system at `fs`)
+        // has for the character whose motions they play, Luigi or Peach (src/costumes.cpp). Both are files as
+        // uncompressed gives them. Empty if it can't be made.
         std::vector<uint8_t> costume(std::span<const uint8_t> rom, uint32_t fs, const Guest& g,
             const std::vector<uint8_t>& model, int file) {
-            return combined_costume(model, ::decoded(file_bytes(rom, fs, g.source_dir, file)), (int)(&g - guests),
-                (file - 0xD4) / 2);
+            const std::vector<uint8_t> made = combined_costume(::decoded(model),
+                ::decoded(uncompressed(file_bytes(rom, fs, g.source_dir, file))), (int)(&g - guests), (file - 0xD4) / 2);
+            return made.empty() ? made : plain_file(made);
         }
 
         // The board view's pieces (combined_board_costume): the same costumes in MP3's own image of the ROMs, as
@@ -1984,10 +1986,10 @@ namespace {
                 std::vector<std::vector<uint8_t>> made;
                 for (const File& f : g.files) {
                     if (f.mp2 >= 0xD4 && f.mp2 <= 0xDD) {
-                        const std::vector<uint8_t> model = costume(rom, fs, g,
+                        std::vector<uint8_t> file = costume(rom, fs, g,
                             uncompressed(file_bytes(rom, MP3_FS, g.mp3_dir, f.mp3)), f.mp2);
-                        if (!model.empty()) {
-                            made.push_back(plain_file(model));
+                        if (!file.empty()) {
+                            made.push_back(std::move(file));
                         }
                     }
                 }
@@ -2065,7 +2067,7 @@ namespace {
                         else if (g.files[i].mp2 >= 0xD4) { // the board costumes, for MP2's own scenes of its boards
                             decoded[i] = costume(rom, MP2_FS, g, decoded[first], g.files[i].mp2);
                             if (!decoded[i].empty()) {
-                                file = plain_file(decoded[i]);
+                                file = decoded[i];
                                 first = i;
                             }
                             else {
