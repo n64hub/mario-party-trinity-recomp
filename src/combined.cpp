@@ -8792,7 +8792,7 @@ namespace {
 namespace {
     constexpr int32_t MP3_MGENTER = 0x68, MP3_MGMODE = 0x69; // the room's minigame entrance, and the room
 
-    // The guest's minigame picked in the room, until MP3 leaves for its stand-in (0: none).
+    // The guest's minigame picked in the room, until MP3 is back in the room or gone from it (0: none).
     int room_game = 0;
     int room_id = 0;
 
@@ -8894,12 +8894,11 @@ namespace {
 
     // The guest's minigame picked in the room, at mgenter's goto to the stand-in (its instructions or itself): played
     // with MP3's players, the teams the room's (its teams screen for 1 vs 3 and 2 vs 2; the first player alone for an
-    // Item one, against the second for a Duel), then back to the room as after its own.
+    // Item one, against the second for a Duel), then to mgenter's "Want to play again?" as after its own, which names it
+    // (mp3-patches/play_again.c) and plays it again, coming here once more, or goes back to the room.
     void room_play(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat) {
         const int game = room_game;
         const int id = room_id;
-        room_game = 0;
-        room_id = 0;
         const int index = (int8_t)MEM_B(0, mp3::MINIGAME_INDEX);
         const int type = index >= 1 ? MEM_B((index - 1) * mp3::MINIGAME_SIZE, mp3::MINIGAME_TABLE) : -1;
         const Kind kind = mp3::kind(type);
@@ -8912,6 +8911,8 @@ namespace {
             fprintf(stderr, "[combined] %.3f s: the Mini-Game Room's MP%d minigame 0x%02X: %s; MP3's stand-in 0x%02X plays\n",
                 seconds(), game, id, kind == Kind::None ? "no kind" : !teams ? "the teams not its kind's" : "the game not there",
                 index);
+            room_game = 0;
+            room_id = 0;
             return;
         }
         minigame = Minigame{ .kind = kind, .game = game, .id = id, .player = 0, .opponent = 1 };
@@ -8941,13 +8942,23 @@ namespace {
         switch_slot(rdram, game == 1 ? mp1::SLOT : 1, "the Mini-Game Room's minigame");
         mp3_wipe_after_guest(rdram);
 
-        // Back to the room: its entry in the history, as mgenter's return after MP3's own goes.
-        int16_t top = (int16_t)MEM_H(0, mp3::OMOVLHISIDX);
-        while (top > 0 && (int32_t)MEM_W(top * mp3::OMOVLHIS_SIZE, mp3::OMOVLHIS) != MP3_MGMODE) {
-            top--;
+        // To mgenter's "Want to play again?", its entry in the history (mgenter's own as it left for the instructions), as
+        // MP3's own minigames return; without one, to the room's, which is under it.
+        const auto entry_of = [&](int32_t ovl) {
+            int16_t at = (int16_t)MEM_H(0, mp3::OMOVLHISIDX);
+            while (at >= 0 && (int32_t)MEM_W(at * mp3::OMOVLHIS_SIZE, mp3::OMOVLHIS) != ovl) {
+                at--;
+            }
+            return at;
+        };
+        int16_t top = entry_of(MP3_MGENTER);
+        if (top < 0) {
+            top = std::max<int16_t>(entry_of(MP3_MGMODE), 0);
+            room_game = 0;
+            room_id = 0;
         }
         const gpr entry = mp3::OMOVLHIS + top * mp3::OMOVLHIS_SIZE;
-        if ((int32_t)MEM_W(0, entry) != MP3_MGMODE) {
+        if (room_game == 0 && (int32_t)MEM_W(0, entry) != MP3_MGMODE) {
             // Not in the history (none of MP3's own ways there): the room's own entry, as it sets it before leaving.
             MEM_W(0, entry) = MP3_MGMODE;
             MEM_H(4, entry) = 1;
@@ -8957,8 +8968,8 @@ namespace {
         *overlay = (int32_t)MEM_W(0, entry);
         *event = (int16_t)MEM_H(4, entry);
         *stat = (uint16_t)MEM_H(6, entry);
-        fprintf(stderr, "[combined] %.3f s: MP3 back to the room, 0x%02X (event %d, stat 0x%X)\n", seconds(),
-            (int)*overlay, (int)*event, (int)*stat);
+        fprintf(stderr, "[combined] %.3f s: MP3 back to %s, 0x%02X (event %d, stat 0x%X)\n", seconds(),
+            room_game != 0 ? "\"Want to play again?\"" : "the room", (int)*overlay, (int)*event, (int)*stat);
     }
 }
 
@@ -9069,6 +9080,13 @@ extern "C" void combined_room_play(uint8_t* rdram, recomp_context* ctx) {
         room_id);
 }
 
+// combined_room_guest(): the guest's minigame mgenter's "Want to play again?" asks about, its game << 8 | its ID, 0 for
+// one of MP3's own.
+extern "C" void combined_room_guest(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->r2 = room_game != 0 ? (room_game << 8 | room_id) : 0;
+}
+
 // combined_room_record(game, id, text): the record of that guest's minigame, as its own game's records screen writes it
 // (records::text), into text (32 bytes, MP3's text without its 0x0B), and 1; 0 for one that keeps none.
 extern "C" void combined_room_record(uint8_t* rdram, recomp_context* ctx) {
@@ -9098,11 +9116,14 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     }
     mp3_unlocks(rdram);
     if (room_game != 0) {
-        if ((int32_t)*overlay == MP3_MGMODE) {
-            room_game = 0;
-        } else if (from == MP3_MGENTER && (int32_t)*overlay != MP3_MGENTER) {
+        const int32_t to = (int32_t)*overlay;
+        if (from == MP3_MGENTER && (to == mp3::INSTRUCTIONS || (to >= 0x01 && to <= 0x46))) {
+            // Picked in the room, or again from "Want to play again?", which leaves for the stand-in itself.
             room_play(rdram, overlay, event, stat);
             return;
+        }
+        if (to == MP3_MGMODE || (from == MP3_MGENTER && to != MP3_MGENTER)) {
+            room_game = 0; // back in the room, or gone from it (a reset)
         }
     }
     // A script's guest minigame: the survey (MP3's patches/survey.c) taking MP3 to one of its own 4-player, 1 vs 3 or

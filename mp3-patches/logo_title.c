@@ -31,6 +31,13 @@ void logo_title_hide(void) {
     }
 }
 
+// The shown logo's centre moved to (x, y).
+void logo_title_move(s32 x, s32 y) {
+    if (logo_group != -1) {
+        func_80054904_main(logo_group, 0, (s16)x, (s16)y);
+    }
+}
+
 // Game's logo (1 MP1, 2 MP2, 3 MP3) fit in max_w x max_h of the game's pixels, centred on (x, y), in place of any
 // shown; its width, 0 if it can't be read (then the caller names the game in text).
 s32 logo_title_show(s32 game, s32 x, s32 y, s32 max_w, s32 max_h) {

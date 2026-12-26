@@ -51,9 +51,14 @@ has come up in a party.
   mgenter's goto to the stand-in (its instructions 0x70, or itself), `__wrap_mp_survey_goto` calls `room_play`, which
   hands the trip to the guest game as a party's minigame goes (the room's teams; an Item one the first player's, a
   Duel the first two players'; Skip Rules sets the field Hide Mini-Game Explanations does, 0x800CD06B, and either way
-  the guest's own skip flag follows it) and, when it parks again, sends MP3 back to the room's entry in the overlay
-  history (0x69, event 1), as after MP3's own. Nothing is paid: the room's players are not a party's. A record is kept,
-  as below.
+  the guest's own skip flag follows it) and, when it parks again, sends MP3 to mgenter's entry in the overlay history
+  (0x68, event 0), as after MP3's own: "Want to play again?". Nothing is paid: the room's players are not a party's. A
+  record is kept, as below.
+- **Playing it again.** That screen is MP3's (`func_80106294_mgenter`), its two buttons too: A leaves for the stand-in
+  itself, which `room_play` takes to the guest again, its rules skipped (mgenter sets 0x800CD06B there, as for MP3's
+  own), and B goes back to the room (0x69, event 1). `mp3-patches/play_again.c` makes it the guest's: its name in the
+  same lettering and the picture its book has, or its game's logo where it has none. The native `combined_room_guest()`
+  (0x8F000FBC) answers which guest's minigame it is, 0 for MP3's own, whose screen is as it was.
 - **Unlocks.** A guest's minigame opens in the room once it has come up in a party: the party path calls
   `minigame_played`, which keeps "MP2 0x25"-style lines in `played_minigames.txt` in the program's settings folder
   (MP3's own unlocks stay in its save; GwCommon is packed, with no room for 100 more bits). The native
