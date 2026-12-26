@@ -8,6 +8,10 @@
 // and func_8010F234 (which wins, Battle Royal's or Duel's), then func_801077FC with the name, once for each of the two
 // messages. Only the Star calls the second and the third; the first and the last also name the maps elsewhere in the
 // hub, where func_8010F204 has always been called first, so it is what ends a guest's turn.
+//
+// The most-wins message has room for "victories on Wario's Battle Canyon is...", and MP1's longest names run into the
+// window's arrow, their dots on a page of their own. With one of those func_80107730, which shows a message in one of
+// the hub's windows, shows the same message with "wins" for "victories".
 
 #include "patches.h"
 
@@ -28,8 +32,17 @@
 #define WINS_ROW 9
 #define WINS_ROYAL 1
 #define WINS_DUEL 2
-// The hub's windows, twelve bytes each, the window's number first.
-#define HUB_WINDOW(i) (*(const s16*)(0x80110998 + (i) * 12))
+// The Star's most-wins message, and the letters of a name from which on it needs the shorter word.
+#define MSG_MOST_WINS 0x3126
+#define LONG_NAME 22
+
+// The hub's windows: the window's number, and the text it shows where the hub made one for it.
+typedef struct HubWindow {
+    s16 window;
+    void* text;
+    s32 unk8;
+} HubWindow;
+#define HUB_WINDOWS ((HubWindow*)0x80110998)
 
 // src/boards.cpp's and src/board_records.cpp's natives (mp3-patches/board_select.c and records.c have their addresses).
 s32 combined_board_slot(s32 game, s32 slot, char* text);
@@ -37,12 +50,19 @@ void combined_board_counts(s32 guest_id, u8* counts);
 
 u8 rand8(void);
 void func_800601BC_main(s16 window, s32 message, s32 slot);
+char* func_800364DC_main(s32 message); // a message's text, to be freed with
+void func_800365E8_main(void* text);
+void func_8005D294_main(s16 window);
+void func_80019C00_main(void* text);
+void func_8005B43C_main(s16 window, s32 message, s32, s32);
+s32 func_80106B38_modesel(s32 message);
 
 // The guest board being suggested: whether there is one, its name (the window keeps the pointer, so it stays here) and
 // its wins, with room to start on a whole row counted from ROYAL_WINS.
 static s32 star_guest;
 static char star_name[64] __attribute__((aligned(8)));
 static u8 star_wins[2 * WINS_ROW];
+static char star_message[256] __attribute__((aligned(8)));
 
 // The number of a drawn guest board, 0 with one of MP3's own drawn. One rand8 whatever is there, so that a match's
 // players stay on the same numbers.
@@ -111,5 +131,56 @@ RECOMP_PATCH void func_801077FC_modesel(s32 window, s8 slot, s32 message) {
     if (star_guest != 0 && message >= MSG_MAP && message <= MSG_MAP_LAST) {
         message = (s32)(u32)star_name;
     }
-    func_800601BC_main(HUB_WINDOW(window), message, slot);
+    func_800601BC_main(HUB_WINDOWS[window].window, message, slot);
+}
+
+// star_message: MSG_MOST_WINS with "wins" for "victories", as it is where it hasn't that word.
+static void most_wins_shorter(void) {
+    static const char longer[] = "victories";
+    static const char shorter[] = "wins";
+    char* text = func_800364DC_main(MSG_MOST_WINS);
+    const char* from = text;
+    char* at = star_message;
+    s32 i;
+
+    while (*from != 0 && at < star_message + sizeof(star_message) - sizeof(shorter)) {
+        for (i = 0; longer[i] != 0 && from[i] == longer[i]; i++) {
+        }
+        if (longer[i] != 0) {
+            *at++ = *from++;
+            continue;
+        }
+        from += i;
+        for (i = 0; shorter[i] != 0; i++) {
+            *at++ = shorter[i];
+        }
+    }
+    *at = 0;
+    func_800365E8_main(text);
+}
+
+RECOMP_PATCH void func_80107730_modesel(s32 window, s32 message) {
+    HubWindow* w = &HUB_WINDOWS[window];
+    s32 letters = 0;
+
+    func_8005D294_main(w->window);
+    if (w->text != NULL) {
+        func_80019C00_main(w->text);
+        w->text = NULL;
+    }
+    if (star_guest != 0 && message == MSG_MOST_WINS) {
+        while (star_name[1 + letters] != 0) {
+            letters++;
+        }
+    }
+    if (letters >= LONG_NAME) {
+        most_wins_shorter();
+        message = (s32)(u32)star_message;
+    } else {
+        message = func_80106B38_modesel(message);
+        if ((u32)message > 0x80000000) {
+            w->text = (void*)(u32)message;
+        }
+    }
+    func_8005B43C_main(w->window, message, -1, -1);
 }
