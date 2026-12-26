@@ -64,8 +64,9 @@ has come up in a party.
   0x12" lines (its unlock bit), noted as MP3 leaves for its explanation (`mp3_minigame_played`). `mp3_unlocks` sets
   those bits in `GwCommon.mgUnlock` at every overlay change, so MP3 has them as its own and saves them itself. One
   picked in the room (from mgenter) opens nothing.
-  A book not open yet is grey and its window says so ("??? Not played yet..."): MP3's own text for a locked book,
-  message 0x4401, is another minigame's blurb, as MP3's glove never stops on one. Text written for MP3 uses its own
+  A book not open yet, a guest's or MP3's own, is grey and its window says so ("??? Not played yet..."): MP3's own text
+  for a locked book, message 0x4401, is another minigame's blurb, as MP3's glove never stops on one. A page turned
+  under the glove does. Text written for MP3 uses its own
   codes for punctuation (? 0xC3, . 0x85, ! 0xC2, comma 0x82, ' 0x5C): an ASCII ? or . crashes its text.
 - **Records.** A guest's minigame that keeps a record in its own game keeps it here: MP1's 8 u16s at 0x800ED102
   (GwCommon's mgRecord: 0 Bobsled Run, 1-2 Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's toy,
