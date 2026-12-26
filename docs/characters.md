@@ -138,9 +138,10 @@ A banner that names two players ("MARIO  LUIGI  WON!", func_8006F10C, a message 
 centred at x 85 and 220 (236 after DK), 22 units a letter and 11 a space, so MP2's own names, 5 letters each, are 25
 units apart. WALUIGI's 7 letters reach 22 units further to each side: by a centred name it left 3, and the two read as
 one (DAISYWALUIGI, #222; WALUIGIYOSHI, #428). So the shorter of two such names is moved 22 units outward, which keeps
-MP2's 25 (`mp2-patches/names.c`). Three players' banner (type 0x15) has its first two at x 95 and 210, 5 units apart,
-where WALUIGI would lie over the other by 17: the same 22 keep the 5. Four's (0x16) stand at x 50 and 260 in two rows,
-far apart, but WALUIGI reached past the picture's side: it is moved in as much, so its outer end is where MP2's are.
+MP2's 25 (`mp2-patches/names.c`). Three players' banner (type 0x15, func_8006FCE4) and four's (0x16, func_800708AC) fly
+their names in at half size, and only where they come to rest counts: in three's the first two change sides, the first
+from x 95 to about 230 and the second from 210 to about 85, with the third alone above them; four's go from x 50 and 260
+to 80 and 230, in two rows. The same 22 units outward keep MP2's space there too, 35 to 40 units.
 
 The order is the message's own, not the players': most 2 vs 2 minigames name the lower player first, but five (0x1A,
 0x1F, 0x20, 0x42 and Torpedo Targets, 0x43) seat each team's two at random in the rules screen (func at 0x80108170) and

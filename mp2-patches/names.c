@@ -2,9 +2,9 @@
 // (docs/characters.md, "MP2's names in a minigame").
 //
 // MP2 draws its big texts from 8 messages, each made here with its type and the numbers or text it says. Three types name
-// players side by side, by character, in the order given: 0x11 two, 0x15 three (the third alone, below), 0x16 four in two
+// players side by side, by character, in the order given: 0x11 two, 0x15 three (the third alone, above), 0x16 four in two
 // rows. Every name but DK's has 5 letters, centred on a place of its own; WALUIGI has 7, so it reached a letter further
-// to each side, over the space between them or past the picture's edge.
+// to each side, over the space between them.
 #include "patches.h"
 
 typedef struct {
@@ -110,19 +110,6 @@ static void place_pair(s32 slot, s32 left, s32 right) {
     }
 }
 
-// Four names stand at the picture's sides, far from each other: a longer one is moved in, its outer end where MP2's are.
-static void place_at_side(s32 slot, s32 character, s32 in) {
-    s32 first, over;
-
-    if (!is_character(character)) {
-        return;
-    }
-    over = name_letters(character, &first) - NAME_LETTERS;
-    if (over > 0) {
-        place_name(slot, character, over * in);
-    }
-}
-
 // Before the banner's letters are made, from NAMES, as it is first drawn. Each other message has the names centred again.
 static void place_names(Message* message) {
     s16* names = message->numbers;
@@ -136,12 +123,12 @@ static void place_names(Message* message) {
             place_pair(0, names[2], names[3]);
             break;
         case 0x15:
-            place_pair(0, names[1], names[2]);
+            // The two change sides as they fly in: the first comes to rest on the right (func_8006FCE4).
+            place_pair(0, names[2], names[1]);
             break;
         case 0x16:
-            for (i = 0; i < 4; i++) {
-                place_at_side(i, names[i], i % 2 == 0 ? 1 : -1);
-            }
+            place_pair(0, names[0], names[1]);
+            place_pair(1, names[2], names[3]);
             break;
     }
 }
