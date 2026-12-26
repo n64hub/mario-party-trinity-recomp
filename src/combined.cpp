@@ -156,6 +156,7 @@ size_t get_frames_remaining();
 void queue_samples(int16_t* audio_data, size_t sample_count);
 
 void combined_boards_map_roms();
+const std::vector<uint8_t>& combined_boards_guest_rom(combined_roms::Game game); // src/boards.cpp's
 uint32_t combined_boards_item_mask(uint8_t* rdram); // src/boards.cpp: the items (MP3's, a bit each) the board can't use
 int combined_boards_mp1_board(uint8_t* rdram); // src/boards.cpp: the party's MP1 board, MP1's number, -1 none
 int combined_boards_mp2_board(uint8_t* rdram); // src/boards.cpp: the party's MP2 board, MP2's number, -1 none
@@ -1661,12 +1662,14 @@ namespace {
         constexpr FileRange PANEL_FILES[] = { { 0x1300CF, 0x1300CF }, { 0x1300D1, 0x1300D1 }, { PANEL_FACE, 0x130112 },
             { 0x1301A2, 0x1301B0 }, { 0x1301B2, 0x1301B5 } };
 
-        void take_panel_files(std::span<const uint8_t> rom, std::span<const FileRange> ranges, PanelFiles& out) {
+        // Of the file system at `fs`, each kept by its number there with `mark` over it.
+        void take_panel_files(std::span<const uint8_t> rom, std::span<const FileRange> ranges, PanelFiles& out,
+            uint32_t fs = MP3_FS, uint32_t mark = 0) {
             for (const FileRange& range : ranges) {
                 for (uint32_t file = range.first; file <= range.last; file++) {
-                    std::vector<uint8_t> data = uncompressed(file_bytes(rom, MP3_FS, (int)(file >> 16), (int)(file & 0xFFFF)));
+                    std::vector<uint8_t> data = uncompressed(file_bytes(rom, fs, (int)(file >> 16), (int)(file & 0xFFFF)));
                     data.erase(data.begin(), data.begin() + std::min<size_t>(8, data.size()));
-                    out.push_back({ file, std::move(data) });
+                    out.push_back({ mark | file, std::move(data) });
                 }
             }
         }
@@ -1676,7 +1679,7 @@ namespace {
             for (PanelFile& f : files) {
                 f.number = f.data.empty() ? 0 : add(f.data);
                 if (f.data.empty()) {
-                    fprintf(stderr, "[combined] %s: no file 0x%06X of MP3's for its status panels\n", game, f.mp3);
+                    fprintf(stderr, "[combined] %s: no file 0x%06X for its panels and pictures\n", game, f.mp3);
                 }
                 f.data = {};
             }
@@ -5204,6 +5207,11 @@ namespace {
 
         // MP3's status panels' pictures for MP1's scenes, with the spray's cloud and can and the Boo who brings the can.
         constexpr guest_dirs::FileRange SPRAY_FILES[] = { { 0x1301B9, 0x1301BA }, { 0x21002C, 0x21002C } };
+        // For Practice on MP1's rules screen (mp1-patches/practice.c): MP3's "QUIT R", and MP2's "PRACTICE R", from MP2's
+        // ROM, whose number a guest asks for with FROM_MP2 over it.
+        constexpr guest_dirs::FileRange QUIT_FILES[] = { { 0x000094, 0x000094 } };
+        constexpr guest_dirs::FileRange PRACTICE_FILES[] = { { 0x0B0022, 0x0B0022 } };
+        constexpr uint32_t FROM_MP2 = 0x02000000;
         guest_dirs::PanelFiles panel_files;
 
         // On MP3's thread, MP3's ROM in place: their models and status boxes, decoded, and its panels' pictures.
@@ -5212,6 +5220,10 @@ namespace {
             panel_files.clear();
             guest_dirs::take_panel_files(rom, guest_dirs::PANEL_FILES, panel_files);
             guest_dirs::take_panel_files(rom, SPRAY_FILES, panel_files);
+            guest_dirs::take_panel_files(rom, QUIT_FILES, panel_files);
+            if (const std::vector<uint8_t>& mp2 = combined_boards_guest_rom(combined_roms::MP2); !mp2.empty()) {
+                guest_dirs::take_panel_files(mp2, PRACTICE_FILES, panel_files, guest_dirs::MP2_FS, FROM_MP2);
+            }
             for (Guest& g : guests) {
                 g.high_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.high));
                 g.low_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.low));
