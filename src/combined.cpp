@@ -4353,10 +4353,19 @@ namespace {
             return out;
         }
 
+        // A model's file (of no compression) with nothing to see of these meshes (extra_guests::without_meshes).
+        std::vector<uint8_t> without_meshes(std::vector<uint8_t> file, const std::vector<std::string>& meshes) {
+            const std::vector<uint8_t> form = extra_guests::without_meshes({ file.begin() + 8, file.end() }, meshes);
+            file.resize(8);
+            guest_dirs::put_be32(file, 0, (uint32_t)form.size());
+            file.insert(file.end(), form.begin(), form.end());
+            return file;
+        }
+
         // A model (a file of no compression) as its head alone: each part its root holds but the one holding the
-        // object named `head` scaled to nothing, that one at rest, and the root at rest at (0, `y`, `z`), of scale
-        // `scale` (0: its own). A root that holds one part alone (Bowser's, his body with all the rest on it) has that
-        // at rest too, and the parts are the ones it holds. Empty if it is not one. OBJ1: a u16 count, 3 bytes, then each object: its size, its
+        // object named `head` scaled to nothing, or without its faces where it is a mesh, that one at rest, and the root at
+        // rest at (0, `y`, `z`), of scale `scale` (0: its own). A root that holds one part alone (Bowser's, his body with
+        // all the rest on it) has that at rest too, and the parts are the ones it holds. Empty if it is not one. OBJ1: a u16 count, 3 bytes, then each object: its size, its
         // kind, its body: a u16 name (of STRG's); a group's (0x3D) u16 count of children and their names, then
         // position, rotation and scale; a mesh's (0x3A) 5 bytes, then the same.
         std::vector<uint8_t> head_alone(std::vector<uint8_t> file, const std::string& head, float y, float z, float scale) {
@@ -4450,6 +4459,7 @@ namespace {
                     holder = only;
                 }
                 int kept = 0;
+                std::vector<std::string> meshes;
                 for (uint16_t k : holder->second.kids) {
                     const auto kid = parts.find(k);
                     if (kid == parts.end() || kid->second.transform == 0) {
@@ -4459,6 +4469,9 @@ namespace {
                     if (holds(holds, k, 0)) {
                         std::fill(file.begin() + t, file.begin() + t + 24, 0); // at rest: position, rotation 0
                         kept++;
+                    }
+                    else if (kid->second.kind == 0x3A && k < names.size()) {
+                        meshes.push_back(names[k]);
                     }
                     else {
                         std::fill(file.begin() + t + 24, file.begin() + t + 36, 0); // scale 0
@@ -4480,14 +4493,14 @@ namespace {
                 }
                 // Without its motions, as MP2's heads have none: drawn with them, each joint takes its pose's scale, and
                 // the parts scaled to nothing above are all there again.
-                return without_motions(file);
+                return without_motions(without_meshes(std::move(file), meshes));
             }
             return {};
         }
 
         // Bowser's model (a file of no compression, MP3's {10, 46}) for one of Sneak 'n' Snore's barrels, where the others
-        // are a head over the rim and two shoes under it: his body, shell, arms and tail, all wider than the barrel, have
-        // their meshes scaled to nothing (a motion moves the joints, never a mesh), his head is over the middle of his body
+        // are a head over the rim and two shoes under it: there is nothing to see of his body, shell, arms, legs and tail,
+        // all wider than the barrel, his head is over the middle of his body
         // and higher (`HEAD`, of his body's joint; it is before his chest, its chin under the rim), and all of him `SIZE`
         // times as big, for the head to be of the barrel's width. Without his motions, which have the head where it was;
         // those the minigame plays turn it and no more. Empty if it is not one.
@@ -4507,12 +4520,12 @@ namespace {
                 const size_t end = at + 8 + size;
                 size_t p = at + 8 + 5;
                 int shown = 0, moved = 0;
+                std::vector<std::string> meshes;
                 for (uint32_t i = 0, count = size < 5 ? 0 : rom_u16(file, at + 8); i < count && p + 6 <= end; i++) {
                     const size_t body = p + 2, name = rom_u16(file, body);
                     const std::string n = name < names.size() ? std::string(names[name].c_str()) : "";
-                    const size_t transform = file[p + 1] == 0x3A ? body + 7
-                        : file[p + 1] == 0x3D ? body + 4 + 2 * (size_t)rom_u16(file, body + 2) : 0;
-                    if (transform != 0 && transform + 36 > end) {
+                    const size_t transform = file[p + 1] == 0x3D ? body + 4 + 2 * (size_t)rom_u16(file, body + 2) : 0;
+                    if (file[p + 1] == 0x3D && transform + 36 > end) {
                         return {};
                     }
                     if (file[p + 1] == 0x3D && n.ends_with("-head_group")) {
@@ -4522,17 +4535,17 @@ namespace {
                         moved++;
                     }
                     else if (file[p + 1] == 0x3A) {
-                        if (n == std::string(head.c_str()) || n.ends_with("-ago") || n.ends_with("-footL")
-                                || n.ends_with("-footR")) {
+                        if (n == std::string(head.c_str()) || n.ends_with("-footL") || n.ends_with("-footR")) {
                             shown++;
                         }
                         else {
-                            std::fill(file.begin() + transform + 24, file.begin() + transform + 36, 0);
+                            meshes.push_back(names[name]);
                         }
                     }
                     p += 2 + file[p];
                 }
-                return shown == 4 && moved == 1 ? without_motions(file) : std::vector<uint8_t>{};
+                return shown == 3 && moved == 1 ? without_motions(without_meshes(std::move(file), meshes))
+                    : std::vector<uint8_t>{};
             }
             return {};
         }
@@ -5691,17 +5704,417 @@ namespace {
         }
     }
 
+    // What the minigames of MP1 and MP2 have of one character each, made for Party Extras' characters (guest_files has
+    // Waluigi's and Daisy's): the cars, tanks and balloons in their colours, their head on what has one, and themselves
+    // where there is more to see of a player. MP3 has none of these, so each is Luigi's (or, of a rider or a driver,
+    // Mario's), whose colours are told apart by their hue.
+    namespace extra_pieces {
+        using namespace guest_files;
+
+        // The colours each is known by, MP3's: what a thing of theirs has most of, what goes with that, their hands, and
+        // what they wear, with what is under it. A thing of one colour has the first, which none of the others has:
+        // Toad's is the white of his cap (its spots are Mario's red), Baby Bowser's his shell, darker than Luigi's green,
+        // Bowser's the near black of his armbands, with the orange of his hair.
+        enum Colour : uint8_t { MAIN, SECOND, SKIN, BODY, SHIRT, COLOURS };
+        struct Shade { float hue, saturation, value; };
+        constexpr Shade SHADES[extra_guests::LOOKS][COLOURS] = {
+            { { 220, 0.04f, 1.0f }, { 0, 0.95f, 0.9f }, { 24, 0.42f, 0.95f }, { 228, 0.95f, 0.9f }, { 220, 0.04f, 0.95f } },
+            { { 166, 0.85f, 0.95f }, { 18, 0.9f, 0.97f }, { 24, 0.42f, 0.95f }, { 18, 0.9f, 0.95f }, { 22, 0.6f, 1.0f } },
+            { { 128, 0.9f, 0.5f }, { 40, 0.85f, 0.95f }, { 40, 0.8f, 0.95f }, { 128, 0.9f, 0.5f }, { 40, 0.85f, 0.95f } },
+            { { 354, 0.9f, 0.55f }, { 40, 0.85f, 0.95f }, { 40, 0.8f, 0.95f }, { 354, 0.9f, 0.55f }, { 40, 0.85f, 0.95f } },
+            { { 222, 0.85f, 0.7f }, { 40, 0.85f, 0.95f }, { 40, 0.8f, 0.95f }, { 222, 0.85f, 0.7f }, { 40, 0.85f, 0.95f } },
+            { { 52, 0.88f, 0.95f }, { 343, 0.9f, 0.8f }, { 30, 0.35f, 0.95f }, { 343, 0.9f, 0.8f }, { 30, 0.35f, 0.95f } },
+            { { 25, 0.25f, 0.27f }, { 18, 0.95f, 0.95f }, { 40, 0.8f, 0.95f }, { 128, 0.9f, 0.45f }, { 40, 0.85f, 0.95f } },
+        };
+
+        // The colours of a texture (guest_files' number of it; -1 the model's own, COL1; a picture has the one, 0) from
+        // one hue to another, of more colour than `grey`, that become one of theirs. A colour is one paint's, the first
+        // it fits. The palest and darkest of them keep their place, so a ramp stays one; `flat` ones are all of one colour.
+        struct Paint {
+            int texture;
+            float from, to;
+            Colour colour;
+            float grey = 0.2f;
+            bool flat = false;
+        };
+
+        struct Hsv { float h, s, v; };
+        Hsv hsv_of(const uint8_t* c) {
+            const float r = c[0] / 255.0f, g = c[1] / 255.0f, b = c[2] / 255.0f;
+            const float hi = std::max({ r, g, b }), chroma = hi - std::min({ r, g, b });
+            if (chroma <= 0) {
+                return { 0, 0, hi };
+            }
+            const float hue = hi == r ? (g - b) / chroma : hi == g ? (b - r) / chroma + 2 : (r - g) / chroma + 4;
+            return { std::fmod(hue * 60 + 360, 360.0f), chroma / hi, hi };
+        }
+
+        // `count` colours, `step` bytes each from `at` (a palette's RGBA8888), painted for a look. A model's own colours
+        // are drawn about squared (`squared`), so those are the root of what is to be seen.
+        void paint(std::vector<uint8_t>& form, size_t at, int count, std::span<const Paint> paints, int texture, int look,
+            bool squared) {
+            std::vector<int> whose(count, -1);
+            std::vector<Hsv> was(count);
+            for (int c = 0; c < count; c++) {
+                was[c] = hsv_of(&form[at + 4 * c]);
+                for (size_t p = 0; p < paints.size() && whose[c] < 0; p++) {
+                    const float h = was[c].h;
+                    if (paints[p].texture == texture && was[c].s >= paints[p].grey
+                        && ((h >= paints[p].from && h <= paints[p].to) || (h - 360 >= paints[p].from && h - 360 <= paints[p].to))) {
+                        whose[c] = (int)p;
+                    }
+                }
+            }
+            for (size_t p = 0; p < paints.size(); p++) {
+                float s = 0, v = 0;
+                for (int c = 0; c < count; c++) {
+                    if (whose[c] == (int)p) {
+                        s = std::max(s, was[c].s), v = std::max(v, was[c].v);
+                    }
+                }
+                const Shade& shade = SHADES[look][paints[p].colour];
+                for (int c = 0; c < count; c++) {
+                    if (whose[c] != (int)p) {
+                        continue;
+                    }
+                    // Where whites and greys are painted too, or are all there is, all are of the full colour.
+                    const bool full = paints[p].flat || paints[p].grey <= 0 || s <= 0.25f;
+                    const float saturation = shade.saturation * (full ? 1.0f : was[c].s / s);
+                    const float value = shade.value * (paints[p].flat && was[c].v > 0.35f * v ? 1.0f : v > 0 ? was[c].v / v : 0);
+                    for (int i = 0; i < 3; i++) {
+                        const float m = std::fmod((float)(5 - 2 * i) + shade.hue / 60, 6.0f);
+                        const float channel = value - value * saturation * std::max(0.0f, std::min({ m, 4 - m, 1.0f }));
+                        form[at + 4 * c + i] = (uint8_t)std::lround(255 * (squared ? std::sqrt(channel) : channel));
+                    }
+                }
+            }
+        }
+
+        // A model (FORM) so painted. False if it has not the textures.
+        bool paint_model(std::vector<uint8_t>& form, std::span<const Paint> paints, int look) {
+            size_t colour_chunk = 0;
+            const std::vector<Texture> textures = form_textures(form, &colour_chunk);
+            for (const Paint& p : paints) {
+                if (p.texture < 0 ? colour_chunk == 0
+                    : (size_t)p.texture >= textures.size() || textures[p.texture].pixels == 0) {
+                    return false;
+                }
+            }
+            if (colour_chunk != 0) {
+                paint(form, colour_chunk + 2, rom_u16(form, colour_chunk), paints, -1, look, true);
+            }
+            for (size_t t = 0; t < textures.size(); t++) {
+                if (textures[t].pixels != 0) {
+                    paint(form, textures[t].palette, textures[t].colours, paints, (int)t, look, false);
+                }
+            }
+            return true;
+        }
+
+        // A picture (picture_pixels' layout) so painted; empty if it is not one.
+        std::vector<uint8_t> painted_picture(std::vector<uint8_t> f, std::span<const Paint> paints, int look) {
+            int w = 0, h = 0;
+            if (f.size() < 0x1C || picture_pixels(f, w, h).empty()) {
+                return {};
+            }
+            const uint32_t palette = rom_u32(f, 0xC);
+            std::vector<uint8_t> colours;
+            for (int i = 0; i < f[0x1A]; i++) {
+                const uint16_t c = rom_u16(f, palette + 2 * i);
+                for (const int shift : { 11, 6, 1 }) {
+                    colours.push_back((uint8_t)((c >> shift & 31) * 255 / 31));
+                }
+                colours.push_back((uint8_t)(c & 1));
+            }
+            paint(colours, 0, f[0x1A], paints, 0, look, false);
+            for (int i = 0; i < f[0x1A]; i++) {
+                const uint8_t* c = &colours[4 * i];
+                put_u16(&f[palette + 2 * i], (uint16_t)((c[0] * 31 + 127) / 255 << 11 | (c[1] * 31 + 127) / 255 << 6
+                    | (c[2] * 31 + 127) / 255 << 1 | c[3]));
+            }
+            return f;
+        }
+
+        // A texture's pixel, the number of its colour.
+        int pixel(const std::vector<uint8_t>& form, const Texture& t, int x, int y) {
+            const size_t i = (size_t)y * t.w + x;
+            return t.bits == 8 ? form[t.pixels + i] : form[t.pixels + i / 2] >> (i % 2 ? 0 : 4) & 15;
+        }
+        void set_pixel(std::vector<uint8_t>& form, const Texture& t, int x, int y, int colour) {
+            const size_t i = (size_t)y * t.w + x;
+            uint8_t& b = form[t.pixels + (t.bits == 8 ? i : i / 2)];
+            b = t.bits == 8 ? (uint8_t)colour : i % 2 ? (uint8_t)((b & 0xF0) | colour) : (uint8_t)((b & 0x0F) | colour << 4);
+        }
+
+        // Archer-ival's targets are a board with a picture of who it is, 32x48, on wood whose grain runs down it: Luigi's
+        // with the wood where he was, from the row at the top he doesn't reach, and MP3's small picture of them on it.
+        // False if it is not so.
+        bool picture_on_board(std::vector<uint8_t>& form, int look) {
+            constexpr int CLEAR = 1, SIDE = 32;
+            const std::vector<Texture> textures = form_textures(form);
+            const extra_guests::Icon& icon = extra_guests::icon(look);
+            if (textures.empty() || textures[0].bits != 8 || textures[0].w != SIDE || textures[0].h != 48) {
+                return false;
+            }
+            const Texture& t = textures[0];
+            std::set<int> wood;
+            for (int y = 0; y < t.h; y++) {
+                for (int x = 0; x < t.w; x++) {
+                    set_pixel(form, t, x, y, pixel(form, t, x, CLEAR));
+                    wood.insert(pixel(form, t, x, y));
+                }
+            }
+            std::vector<int> free; // the colours he had
+            for (int c = 0; c < t.colours; c++) {
+                if (!wood.count(c)) {
+                    free.push_back(c);
+                }
+            }
+            if (free.size() < icon.colours.size()) {
+                return false;
+            }
+            for (size_t c = 1; c < icon.colours.size(); c++) {
+                for (int i = 0; i < 3; i++) {
+                    form[t.palette + 4 * free[c] + i] = (uint8_t)((icon.colours[c] >> (11 - 5 * i) & 31) * 255 / 31);
+                }
+                form[t.palette + 4 * free[c] + 3] = 0xFF;
+            }
+            for (int y = 0; y < SIDE; y++) {
+                for (int x = 0; x < SIDE; x++) {
+                    if (const int c = icon.pixels[y * SIDE + x]; c != 0) {
+                        set_pixel(form, t, x, y + (t.h - SIDE) / 2, free[c]);
+                    }
+                }
+            }
+            return true;
+        }
+
+        // Sneak 'n' Snore's barrels have who is under each on the front, black in a red line on the staves, as a stencil:
+        // Luigi's is his cap, its badge the wood. Theirs, by body: Toad, Baby Bowser, Game Guy's hat and Bowser ('#' black, '.' the
+        // wood within).
+        constexpr int STENCIL_W = 24, STENCIL_H = 20;
+        constexpr const char* STENCILS[extra_guests::BODIES][STENCIL_H] = {
+            { "         ######         ",
+              "      #####..#####      ",
+              "    #####......#####    ",
+              "   #####........#####   ",
+              "  ######........######  ",
+              "  ######........######  ",
+              " ########......######## ",
+              " ....##############.... ",
+              "#....##############....#",
+              "#....##############....#",
+              "#....##############....#",
+              " ....###........###.... ",
+              " ######..#....#..###### ",
+              "     ##..#....#..##     ",
+              "      #..#....#..#      ",
+              "      #..........#      ",
+              "      #...####...#      ",
+              "       #........#       ",
+              "        ##....##        ",
+              "          ####          " },
+            { "                        ",
+              "  #        ##        #  ",
+              "  ##      ####      ##  ",
+              "   #     ######     #   ",
+              "   ##    ######    ##   ",
+              "   ### ########## ###   ",
+              "   ##################   ",
+              "   ##################   ",
+              "    ###.#.####.#.###    ",
+              "    ###.#.####.#.###    ",
+              "   #####.######.#####   ",
+              "    ################    ",
+              "   #######.##.#######   ",
+              "  ####################  ",
+              "  ####################  ",
+              "  ##.##############.##  ",
+              "  ###.#..#..#..#..####  ",
+              "   ##################   ",
+              "     ##############     ",
+              "       ##########       " },
+            { "   ###            ###   ",
+              "   #..##        ##..#   ",
+              "   #....##    ##....#   ",
+              "   #..##  ####  ##..#   ",
+              "   ###  ########  ###   ",
+              "      ############      ",
+              "     ####......####     ",
+              "    #####......#####    ",
+              "    #########..#####    ",
+              "   #########..#######   ",
+              "   ########..########   ",
+              "  #########..#########  ",
+              "  #########..#########  ",
+              "  ####################  ",
+              " ###################### ",
+              "########################",
+              " ###################### ",
+              "                        ",
+              "                        ",
+              "                        " },
+            { " ##        ##        ## ",
+              " ###    #  ##  #    ### ",
+              "#####   ## ## ##   #####",
+              "######  ########  ######",
+              "######  ########  ######",
+              " ###################### ",
+              "  ####################  ",
+              "   #...##########...#   ",
+              "   #.....######.....#   ",
+              "   ##..##.####.##..##   ",
+              "    ##.##.####.##.##    ",
+              "    ################    ",
+              "  ######..####..######  ",
+              " #######..####..####### ",
+              " ###################### ",
+              " ##..##############..## ",
+              " ##.#..#..#..#..#..#.## ",
+              "  ##.##.##.##.##.##.##  ",
+              "   ##################   ",
+              "      ############      " }
+        };
+        // The wood where his was, its stripes going up to the right, and theirs on it. False if it is not his.
+        bool stencil_on_barrel(std::vector<uint8_t>& form, int look) {
+            constexpr int EMBLEM = 2, SIDE = 32, BLACK = 0xB, RED = 0xC, FIRST_OF_HIS = 0xA; // the last of the 16 colours are his
+            const std::vector<Texture> textures = form_textures(form);
+            if (textures.size() <= EMBLEM || textures[EMBLEM].bits != 4 || textures[EMBLEM].w != SIDE
+                || textures[EMBLEM].h != SIDE || textures[EMBLEM].colours != 16) {
+                return false;
+            }
+            const Texture& t = textures[EMBLEM];
+            const std::vector<uint8_t> was = form;
+            auto wood = [&](int x, int y) {
+                return x >= 0 && y >= 0 && x < SIDE && y < SIDE && pixel(was, t, x, y) < FIRST_OF_HIS;
+            };
+            const char* const* stencil = STENCILS[extra_guests::body_of(look)];
+            auto theirs = [&](int x, int y) {
+                x -= (SIDE - STENCIL_W) / 2, y -= (SIDE - STENCIL_H) / 2;
+                return x >= 0 && y >= 0 && x < STENCIL_W && y < STENCIL_H ? stencil[y][x] : ' ';
+            };
+            for (int y = 0; y < SIDE; y++) {
+                for (int x = 0; x < SIDE; x++) {
+                    if (theirs(x, y) == '#') {
+                        set_pixel(form, t, x, y, BLACK);
+                        continue;
+                    }
+                    if (theirs(x, y) == ' ' && (theirs(x - 1, y) != ' ' || theirs(x + 1, y) != ' ' || theirs(x, y - 1) != ' '
+                        || theirs(x, y + 1) != ' ')) {
+                        set_pixel(form, t, x, y, RED);
+                        continue;
+                    }
+                    for (int k = 0; k < SIDE; k++) {
+                        if (const int way = wood(x - k, y + k) ? -k : k; wood(x + way, y - way)) {
+                            set_pixel(form, t, x, y, pixel(was, t, x + way, y - way));
+                            break;
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+
+        // Where a head of theirs goes, for each body (extra_guests::body_of: Toad's, Baby Bowser's, Game Guy's, Bowser's): how big,
+        // of the size it has on them, and how far from where Luigi's is.
+        struct Fit { float size, x, y, z; };
+
+        // How a file is made of the one the minigame has (Luigi's, or each slot's own).
+        struct Recipe {
+            std::span<const Paint> paints{};
+            const Head* head = nullptr;     // their head for the mesh (with_head)
+            const Driver* driver = nullptr; // their head for the driver of the textures (with_driver)
+            // Bowser's head hangs from its middle, the others stand on their necks.
+            Fit fit[extra_guests::BODIES]{ { 1, 0, 0, 0 }, { 1, 0, 0, 0 }, { 1, 0, 0, 0 }, { 1, 0, 30, 8 } };
+            // Named their own: MP1 and MP2 draw one texture of a name. Not where a minigame looks for a slot's names.
+            bool own_name = true;
+            bool (*draw)(std::vector<uint8_t>& form, int look) = nullptr; // what else is on it, before its colours
+        };
+
+        // The recipe's file of `form` (decoded) for a look, decoded; empty if it is not as expected.
+        std::vector<uint8_t> made(std::vector<uint8_t> form, const Recipe& recipe, int look) {
+            const Fit& fit = recipe.fit[extra_guests::body_of(look)];
+            if (recipe.head) {
+                Head head = *recipe.head;
+                head.size *= fit.size, head.x += fit.x, head.y += fit.y, head.z += fit.z;
+                form = with_head(form, extra_guests::model(look, GUEST_HEAD, "", ""), head);
+            }
+            if (recipe.driver) {
+                constexpr const char* GROUPS[extra_guests::BODIES] = { "c100_1-atama_group", "c162_000-atama_group", "kao_group",
+                    "C161_000-head_group" };
+                Driver driver = *recipe.driver;
+                driver.group = GROUPS[extra_guests::body_of(look)];
+                driver.size *= fit.size, driver.x += fit.x, driver.y += fit.y, driver.z += fit.z;
+                form = with_driver(form, extra_guests::model(look, "", "", ""), driver);
+            }
+            if (form.empty() || (recipe.draw && !recipe.draw(form, look)) || !paint_model(form, recipe.paints, look)
+                || (recipe.own_name && !own_names(form, (char)('0' + look)))) {
+                return {};
+            }
+            return form;
+        }
+
+        // Luigi's, in both games: his greens, his blues.
+        constexpr Head RIDER_HEAD{ "c001_000-atama_2", 1, 0, 0, 0, 0 }, CARTA_HEAD{ "141_atama_all-atama_2", 1, 0, 0, 0, 0 };
+        constexpr Head TANK_HEAD{ "143tank-l_head", 1, 7.4f, 0, 0, 0 }, PENGUIN_HEAD{ "pengin-atama", 1.12f, 0, 0, 0.96f, 2.34f };
+        constexpr Head SUB_HEAD{ "m177_kyara-atama_4_1", 0.99f, 6.5f, -57.38f, 43.71f, 13.55f };
+        constexpr Head OTHER_SUB_HEAD{ "m177_kyara-atama_4", 0.99f, 4.8f, 73.43f, 40.15f, 16.48f };
+        constexpr Head PASSENGER_HEAD{ "kyara-atama_4", 1, 0, 0, 0, 0 };
+        constexpr Driver IN_CAR{ LUIGI_IN_CAR, "", 1.02f, 2.5f, 0, 63.63f, -17.26f };
+        constexpr Driver IN_ED_CAR{ LUIGI_IN_ED_CAR, "", 1, 4, 0, 50.1f, -37.58f };
+
+        constexpr Paint TANK_PAINTS[] = { { 0, 190, 240, MAIN } };
+        constexpr Paint SHELL_PAINTS[] = { { 1, -1, 361, MAIN } }; // each slot's own ramp
+        constexpr Paint PENGUIN_PAINTS[] = { { -1, 140, 185, BODY } };
+        constexpr Paint CAR_PAINTS[] = { { 0, 60, 185, MAIN } };
+        constexpr Paint SLOT_CAR_PAINTS[] = { { 0, 90, 200, MAIN }, { 0, 205, 260, SECOND }, { 1, 150, 200, MAIN } };
+        constexpr Paint MP1_SLOT_CAR_PAINTS[] = { { 0, 90, 170, MAIN }, { 0, 190, 260, SECOND } };
+        constexpr Paint BALLOON_PAINTS[] = { { 0, 60, 200, MAIN, 0.05f } };
+        constexpr Paint SALVAGE_PAINTS[] = { { 1, 205, 245, MAIN }, { 2, 90, 190, SECOND }, { 3, 205, 245, MAIN } };
+        constexpr Paint PLAYER_PIN_PAINTS[] = { { -1, 90, 150, SECOND }, { -1, 255, 295, MAIN } };
+        constexpr Paint PIN_PAINTS[] = { { 0, 90, 150, SECOND }, { 0, 255, 295, MAIN }, { -1, 90, 150, SECOND } };
+        // MP1's have every slot's stripes in one texture, each on white: theirs are on their second colour.
+        constexpr Paint MP1_PIN_PAINTS[] = { { 0, -1, 361, MAIN, 0.2f, true }, { 0, -1, 361, SECOND, 0 } };
+        constexpr Paint FAR_HEAD_PAINTS[] = { { -1, 90, 150, MAIN }, { -1, 10, 60, SKIN } };
+        constexpr Paint BARREL_PAINTS[] = { { 0, 60, 130, MAIN }, { 2, 60, 130, MAIN } };
+        constexpr Paint HAND_PAINTS[] = { { 0, 90, 185, SKIN }, { 0, -1, 361, SKIN, 0 } }; // the sleeve; the glove
+        constexpr Paint BACK_PAINTS[] = { { 0, 90, 185, SHIRT }, { 0, 200, 260, BODY }, { 0, 40, 70, BODY } }; // and the buttons
+
+        constexpr Recipe RIDER{ {}, &RIDER_HEAD }, CARTA{ {}, &CARTA_HEAD }, PASSENGER{ {}, &PASSENGER_HEAD };
+        constexpr Recipe TANK{ TANK_PAINTS, &TANK_HEAD }, PENGUIN{ PENGUIN_PAINTS, &PENGUIN_HEAD };
+        // Under the sub's glass, which their heads as they are come out of.
+        constexpr Recipe SUB{ {}, &SUB_HEAD, nullptr, { { 0.68f, 0, -3, 0 }, { 0.66f, 0, -1, -6 }, { 0.57f, 0, 7, 6 },
+            { 0.66f, 0, 18, -1 } } };
+        constexpr Recipe OTHER_SUB{ {}, &OTHER_SUB_HEAD, nullptr,
+            { { 0.68f, 0, -10, 6 }, { 0.66f, 0, -3, -12 }, { 0.57f, 0, 1, 12 }, { 0.66f, 0, 16, -7 } } };
+        constexpr Recipe CAR{ CAR_PAINTS, nullptr, &IN_CAR }, ED_CAR{ CAR_PAINTS, nullptr, &IN_ED_CAR };
+        constexpr Recipe SHELL{ .paints = SHELL_PAINTS, .own_name = false };
+        constexpr Recipe SLOT_CAR{ SLOT_CAR_PAINTS }, MP1_SLOT_CAR{ MP1_SLOT_CAR_PAINTS }, BALLOON{ BALLOON_PAINTS };
+        constexpr Recipe SALVAGE{ SALVAGE_PAINTS }, PIN{ PIN_PAINTS }, MP1_PIN{ MP1_PIN_PAINTS };
+        constexpr Recipe BARREL{ .paints = BARREL_PAINTS, .draw = stencil_on_barrel };
+        constexpr Recipe PLAYER_PIN{ .paints = PLAYER_PIN_PAINTS, .own_name = false };
+        constexpr Recipe FAR_HEAD{ .paints = FAR_HEAD_PAINTS, .own_name = false };
+        constexpr std::array<float, 3> RIDER_LIFT[extra_guests::BODIES] = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 },
+            { 0, -38, 0 } };
+        constexpr std::array<float, 3> PILOT_LIFT[extra_guests::BODIES] = { { 0, 18, 0 }, { 0, 20, -10 }, { 0, 6, 0 },
+            { 0, -10, 0 } };
+        constexpr Recipe HAND{ HAND_PAINTS }, BACK{ BACK_PAINTS };
+        constexpr Recipe TARGET{ .draw = picture_on_board };
+    }
+
     // Shell Shocked's hits left, as shells in the corner of each player's view (MP2's, dir 0x32 file 0x14): a picture of 28
     // frames, 40x32 each at 8 bits a pixel in one palette, four of each character (1 to 4 shells, Mario's to DK's by
     // the player's character) and of Bowser's. Waluigi's and Daisy's are Mario's with his red turned to the colours of
-    // their shells in the 3D view (guest_files). The palette has no room for more (254 colours), so they go where the
-    // slot's own frames alone have theirs, and no other's change. As chance_icons: the file goes after MP2's ROM
-    // uncompressed, and its bytes and the dir's entry are a stand-in's while one plays.
+    // their shells in the 3D view (guest_files), Party Extras' characters' to their tanks' (extra_pieces). The palette
+    // has no room for more (254 colours), so they go where the slot's own frames alone have theirs, and no other's
+    // change. As chance_icons: the file goes after MP2's ROM uncompressed, and its bytes and the dir's entry are a
+    // stand-in's, or an extra's, while one plays.
     namespace shell_icons {
         constexpr uint32_t DIR = 0x32, FILE = 0x14;
         constexpr int EACH = 4, KINDS = mp2::CHARACTERS + 1, W = 40, H = 32, PIXELS = EACH * W * H;
         // The shells' own (WALUIGI_SHELL_HUES, DAISY_SHELL_HUES), of a wider span: the picture's red has browns in it.
         constexpr guest_files::Hue HUES[2] = { { 0, -20, 32, 262, 1.0f, 0.95f }, { 0, -20, 32, 35, 1.15f, 1.3f } };
+        constexpr extra_pieces::Paint EXTRAS[] = { { 0, -20, 32, extra_pieces::MAIN } }; // that red, one of theirs
         struct Dress {
             std::vector<uint8_t> pixels;                      // the slot's four frames, one after the other
             std::vector<std::pair<uint8_t, uint16_t>> colours; // the palette's entries it changes
@@ -5709,7 +6122,7 @@ namespace {
         uint32_t entry = 0;                 // the copy, its offset from the dir's start; 0 none
         size_t palette_at = 0;              // its palette in the ROM
         size_t frame_at[KINDS * EACH]{};    // each frame's pixels in the ROM
-        Dress dresses[2][mp2::CHARACTERS];  // Waluigi's, Daisy's, in each slot
+        Dress dresses[2 + extra_guests::LOOKS][mp2::CHARACTERS]; // Waluigi's, Daisy's, each extra's look's, in each slot
 
         // The dresses of the file `f` (decoded), each frame's pixels' offset in `at`. False if it is not as expected.
         bool make(const std::vector<uint8_t>& f, uint32_t (&at)[KINDS * EACH]) {
@@ -5739,7 +6152,19 @@ namespace {
                 }
                 return true;
             };
-            for (int g = 0; g < 2; g++) {
+            std::vector<uint8_t> marios; // the palette, in RGBA8888, of his colours: the others are clear
+            for (int i = 0; i < colours; i++) {
+                const uint16_t c = used[0][i] == 0 ? 0 : rom_u16(f, palette + 2 * i);
+                for (const int shift : { 11, 6, 1 }) {
+                    marios.push_back((uint8_t)((c >> shift & 31) * 255 / 31));
+                }
+                marios.push_back((uint8_t)(c & 1));
+            }
+            for (int g = 0; g < (int)std::size(dresses); g++) {
+                std::vector<uint8_t> theirs = marios;
+                if (g >= 2) {
+                    extra_pieces::paint(theirs, 0, colours, EXTRAS, 0, g - 2, false);
+                }
                 // Mario's colours that turn, and those his frames alone have (his slot may be the other guest's).
                 std::vector<guest_files::Colour> turned;
                 int place[256];
@@ -5748,16 +6173,13 @@ namespace {
                     if (used[0][i] == 0) {
                         continue;
                     }
-                    const uint16_t c = rom_u16(f, palette + 2 * i);
-                    uint8_t rgb[3] = { (uint8_t)((c >> 11) * 255 / 31), (uint8_t)((c >> 6 & 31) * 255 / 31),
-                        (uint8_t)((c >> 1 & 31) * 255 / 31) };
-                    const uint8_t was[3] = { rgb[0], rgb[1], rgb[2] };
-                    if ((c & 1) != 0) {
+                    uint8_t* const rgb = &theirs[4 * i];
+                    if (g < 2 && rgb[3] != 0) {
                         guest_files::turn(rgb, HUES[g]);
                     }
-                    if (memcmp(rgb, was, 3) != 0 || only(0, i)) {
+                    if (memcmp(rgb, &marios[4 * i], 3) != 0 || only(0, i)) {
                         place[i] = (int)turned.size();
-                        turned.push_back({ rgb[0], rgb[1], rgb[2], (c & 1) * 255, used[0][i] });
+                        turned.push_back({ rgb[0], rgb[1], rgb[2], rgb[3] * 255, used[0][i] });
                     }
                 }
                 for (int slot = 0; slot < mp2::CHARACTERS; slot++) {
@@ -5795,7 +6217,8 @@ namespace {
             const std::vector<uint8_t> f = mp2_file(rom, DIR, FILE);
             uint32_t at[KINDS * EACH]{};
             if (dir == 0 || !make(f, at)) {
-                fprintf(stderr, "[combined] MP2: Shell Shocked's hits left are not as expected: a stand-in's show\n");
+                fprintf(stderr, "[combined] MP2: Shell Shocked's hits left are not as expected: a stand-in's, or an"
+                    " extra's, show\n");
                 return;
             }
             rom.resize((rom.size() + 15) & ~(size_t)15);
@@ -5810,15 +6233,17 @@ namespace {
             rom.insert(rom.end(), f.begin(), f.end());
         }
 
-        // The slots stand-ins play, their frames and colours their guests' and the dir's entry the copy (by `write`).
-        template <typename Write> void dress(const int (&stand_in)[mp2::CHARACTERS], Write write) {
+        // The slots stand-ins and extras (`looks`, -1 none) play, their frames and colours theirs and the dir's entry the
+        // copy (by `write`).
+        template <typename Write>
+        void dress(const int (&stand_in)[mp2::CHARACTERS], const int (&looks)[mp2::CHARACTERS], Write write) {
             if (entry == 0) {
                 return;
             }
             bool any = false;
             for (int c = 0; c < mp2::CHARACTERS; c++) {
-                const int g = stand_in[c] - 6;
-                if (g < 0 || g > 1) {
+                const int g = looks[c] >= 0 ? 2 + looks[c] : stand_in[c] - 6;
+                if (g < 0 || (looks[c] < 0 && g > 1)) {
                     continue;
                 }
                 const Dress& d = dresses[g][c];
@@ -5843,9 +6268,9 @@ namespace {
 
     // Party Extras' characters' files in MP2's minigames, for the ones made for one character each that show the character
     // or move their model (guest_files has Waluigi's and Daisy's): all made of their model, their face and MP3's
-    // pictures of them (src/extra_guests.h), or of Mario's file. What the minigames have in a character's colours or
-    // shape (cars, balloons, dolls, pins and such) stays the one's they play as. The files go after MP2's ROM, and while
-    // one plays, the dirs' entries point at theirs (stand_in_rom).
+    // pictures of them (src/extra_guests.h), or of Mario's file, and what the minigames have in a character's colours or
+    // shape (cars, balloons, dolls, pins and such) as extra_pieces says. The files go after MP2's ROM, and while one
+    // plays, the dirs' entries point at theirs (stand_in_rom).
     namespace extra_files {
         using guest_dirs::be32, guest_files::NAMES;
         enum class How {
@@ -5857,12 +6282,21 @@ namespace {
             Eyes, Open, Round, // Look Away's strips: open, half shut and shut, and two mouths
             Motion,   // Mario's movement made over
             Moving,   // a model with a movement of its own in it, Mario's
+            Luigis,   // Luigi's as it is
+            Piece,    // Luigi's made theirs by the recipe (extra_pieces)
+            SlotPiece, // the slot's own, whose names the minigame looks for, by the recipe
+            Picture,  // a picture of Luigi's, in the recipe's paints
+            Doll,     // their model as Mario's sits
+            Pilot,    // their model as Mario's rides
+            Driver,   // and as he drives, with the movements he has for it (Speed Hockey, whose files are HOCKEY's)
         };
         struct Set {
             const char* what;
             uint16_t dir;
             uint16_t files[mp2::CHARACTERS];
             How how;
+            const extra_pieces::Recipe* recipe = nullptr;
+            int part = 0; // Driver: 0 the model, or which movement
             uint32_t entry[extra_guests::LOOKS][mp2::CHARACTERS]{}; // each look's in each slot, from the dir's start; 0 none
         };
         Set sets[] = {
@@ -5883,6 +6317,56 @@ namespace {
             { "Bobsled Run (jump)", 0x29, { 0x20, 0x25, 0x2A, 0x2F, 0x34, 0x39 }, How::Motion },
             { "Dizzy Dancing (stagger)", 0x46, { 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A }, How::Moving },
             { "Mecha-Marathon (winding up)", 0x35, { 0x22, 0x23, 0x24, 0x25, 0x26, 0x27 }, How::Moving },
+            { "Bobsled Run (riders)", 0x29, { 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C }, How::Piece, &extra_pieces::RIDER },
+            { "Bobsled Run (riders' seats)", 0x29, { 0x1D, 0x22, 0x27, 0x2C, 0x31, 0x36 }, How::Luigis },
+            { "Bobsled Run (riders' rides)", 0x29, { 0x21, 0x26, 0x2B, 0x30, 0x35, 0x3A }, How::Luigis },
+            { "Sky Pilots (pilots)", 0x2C, { 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D }, How::Pilot },
+            { "Sky Pilots (passengers)", 0x2C, { 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23 },
+                How::Piece, &extra_pieces::PASSENGER },
+            { "Slot Car Derby (cars)", 0x40, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05 }, How::Piece, &extra_pieces::SLOT_CAR },
+            { "Speed Hockey (drivers)", 0x2D, { 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20 }, How::Driver, nullptr, 0 },
+            { "Speed Hockey (motions)", 0x2D, { 0x09, 0x0C, 0x0F, 0x12, 0x15, 0x18 }, How::Driver, nullptr, 1 },
+            { "Speed Hockey (motions)", 0x2D, { 0x0A, 0x0D, 0x10, 0x13, 0x16, 0x19 }, How::Driver, nullptr, 2 },
+            { "Speed Hockey (motions)", 0x2D, { 0x0B, 0x0E, 0x11, 0x14, 0x17, 0x1A }, How::Driver, nullptr, 3 },
+            { "Bumper Balloon Cars (cars)", 0x19, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05 }, How::Piece, &extra_pieces::CAR },
+            { "Bumper Balloon Cars (balloons)", 0x19, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
+                How::Picture, &extra_pieces::BALLOON },
+            { "Driver's Ed (cars)", 0x43, { 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C }, How::Piece, &extra_pieces::ED_CAR },
+            { "Crane Game (dolls)", 0x20, { 0x02, 0x03, 0x04, 0x05, 0x06, 0x07 }, How::Doll },
+            { "Bowl Over (players' pins)", 0x1E, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
+                How::Piece, &extra_pieces::PLAYER_PIN },
+            { "Bowl Over (striped pins)", 0x1E, { 0x12, 0x13, 0x14, 0x15, 0x16, 0x17 }, How::Piece, &extra_pieces::PIN },
+            { "Shell Shocked (tanks)", 0x32, { 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A }, How::Piece, &extra_pieces::TANK },
+            { "Shell Shocked (shells)", 0x32, { 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11 }, How::SlotPiece, &extra_pieces::SHELL },
+            { "Deep Sea Salvage (subs)", 0x4C, { 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 }, How::Piece, &extra_pieces::SALVAGE },
+            { "Torpedo Targets (heads)", 0x4A, { 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D }, How::Piece, &extra_pieces::SUB },
+            { "Torpedo Targets (heads, other side)", 0x4A, { 0x24, 0x25, 0x26, 0x27, 0x28, 0x29 },
+                How::Piece, &extra_pieces::OTHER_SUB },
+            { "Torpedo Targets (far heads)", 0x4A, { 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23 },
+                How::Piece, &extra_pieces::FAR_HEAD },
+            { "Torpedo Targets (far heads, other side)", 0x4A, { 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F },
+                How::Piece, &extra_pieces::FAR_HEAD },
+            { "Filet Relay (penguins)", 0x26, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 }, How::Piece, &extra_pieces::PENGUIN },
+            { "Magnet Carta (heads)", 0x30, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 }, How::Piece, &extra_pieces::CARTA },
+            { "Archer-ival (archers)", 0x27, { 0x0E, 0x10, 0x12, 0x14, 0x16, 0x18 }, How::Piece, &extra_pieces::HAND },
+            { "Archer-ival (archers, quiver)", 0x27, { 0x0F, 0x11, 0x13, 0x15, 0x17, 0x19 },
+                How::Piece, &extra_pieces::BACK },
+            { "Archer-ival (targets)", 0x27, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05 }, How::Piece, &extra_pieces::TARGET },
+            { "Sneak 'n' Snore (barrels)", 0x42, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05 }, How::Piece, &extra_pieces::BARREL },
+            { "Rakin' 'em In (machines)", 0x1A, { 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B },
+                How::Picture, &extra_pieces::BALLOON },
+            { "Shy Guy Says (flag hands)", 0x41, { 0x00, 0x04, 0x08, 0x0C, 0x10, 0x14 }, How::Piece, &extra_pieces::HAND },
+            { "Shy Guy Says (flag hands)", 0x41, { 0x01, 0x05, 0x09, 0x0D, 0x11, 0x15 }, How::Piece, &extra_pieces::HAND },
+            { "Shy Guy Says (flag hands)", 0x41, { 0x02, 0x06, 0x0A, 0x0E, 0x12, 0x16 }, How::Piece, &extra_pieces::HAND },
+            { "Shy Guy Says (flag hands)", 0x41, { 0x03, 0x07, 0x0B, 0x0F, 0x13, 0x17 }, How::Piece, &extra_pieces::HAND },
+            { "Shy Guy Says (balloons)", 0x41, { 0x21, 0x22, 0x23, 0x24, 0x25, 0x26 }, How::Piece, &extra_pieces::BALLOON },
+            { "Face Lift (gloves)", 0x31, { 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B }, How::Picture, &extra_pieces::HAND },
+            { "Mecha-Marathon (Fly Guys)", 0x35, { 0x10, 0x11, 0x12, 0x13, 0x14, 0x15 },
+                How::Picture, &extra_pieces::BALLOON },
+            { "Mecha-Marathon (Fly Guys)", 0x35, { 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B },
+                How::Picture, &extra_pieces::BALLOON },
+            { "Mecha-Marathon (Fly Guys)", 0x35, { 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x21 },
+                How::Picture, &extra_pieces::BALLOON },
         };
 
         // The file `f` of a look's dir in a slot (guest_dirs::append_extra_dirs), its place in the ROM; 0 none.
@@ -5890,6 +6374,9 @@ namespace {
             const uint32_t dir = guest_dirs::extra_dirs[look][slot];
             return dir == 0 ? 0 : guest_dirs::MP2_FS + dir + be32(rom, guest_dirs::MP2_FS + dir + 4 + 4 * f);
         }
+
+        // Speed Hockey's Mario, and the three movements he has.
+        constexpr uint16_t HOCKEY_DRIVER = 0x1B, HOCKEY_MOTIONS[] = { 0x09, 0x0A, 0x0B };
 
         // Which look's file, of a set of one for each look (a movement is one for each body).
         std::vector<uint8_t> made(const std::vector<uint8_t>& rom, const Set& s, const std::vector<uint8_t>& mario, int look) {
@@ -5904,6 +6391,19 @@ namespace {
                 case How::Round: return extra_guests::face_strip(look, true, ROUND);
                 case How::Motion: return extra_guests::movements(Game::MP2, mario, { his }, extra_guests::body_of(look))[0];
                 case How::Moving: return extra_guests::moving_model(Game::MP2, mario, his, look);
+                case How::Piece: return extra_pieces::made(mp2_file(rom, s.dir, s.files[1]), *s.recipe, look);
+                case How::Picture:
+                    return extra_pieces::painted_picture(mp2_file(rom, s.dir, s.files[1]), s.recipe->paints, look);
+                case How::Doll: return extra_guests::doll(his, look);
+                case How::Pilot: return extra_guests::piece(his, {}, look, true, extra_pieces::PILOT_LIFT[extra_guests::body_of(look)]).model;
+                case How::Driver: {
+                    std::vector<extra_guests::Bytes> motions;
+                    for (const uint16_t f : HOCKEY_MOTIONS) {
+                        motions.push_back(mp2_file(rom, s.dir, f));
+                    }
+                    extra_guests::Piece p = extra_guests::piece(mp2_file(rom, s.dir, HOCKEY_DRIVER), motions, look, false, {});
+                    return p.model.empty() ? p.model : s.part == 0 ? p.model : p.motions[s.part - 1];
+                }
                 default: return {};
             }
         }
@@ -5942,6 +6442,14 @@ namespace {
                                     rom.begin() + place + 8 + be32(rom, place) }, guest_dirs::MP2_HEADS[c]);
                                 place = his.empty() ? 0 : guest_dirs::append_file(rom, his);
                             }
+                        }
+                        else if (s.how == How::Luigis) {
+                            place = (uint32_t)dir + be32(rom, dir + 4 + 4 * s.files[1]);
+                        }
+                        else if (s.how == How::SlotPiece) {
+                            const std::vector<uint8_t> data = extra_pieces::made(mp2_file(rom, s.dir, s.files[c]), *s.recipe,
+                                look);
+                            place = data.empty() ? 0 : guest_dirs::append_file(rom, guest_dirs::plain_file(data));
                         }
                         else if (s.how == How::HeadOnly) {
                             const uint32_t from = own_file(rom, look, c, 0xD1);
@@ -6169,13 +6677,8 @@ namespace {
             return motion.size() < 0x18 || rom_u32(motion, 0) != 0x4D544E58 ? 0 : rom_u16(motion, 0xA);
         }
 
-        // A motion of Mario's (`his`, decoded; `mario` his low model) in no more than `frames`, retimed or else cut, made
-        // over for a body of Party Extras' characters. Empty if it is not one.
-        std::vector<uint8_t> made_over(const std::vector<uint8_t>& mario, std::vector<uint8_t> his, uint16_t frames,
-            int body) {
-            if (motion_frames(his) == 0) {
-                return {};
-            }
+        // A motion (its data, decoded) in no more than `frames`, retimed or else cut.
+        std::vector<uint8_t> in_frames(std::vector<uint8_t> his, uint16_t frames) {
             if (frames < motion_frames(his)) {
                 const std::vector<uint8_t> file = guest_dirs::retimed(guest_dirs::plain_file(his), frames);
                 if (file.empty()) {
@@ -6184,7 +6687,15 @@ namespace {
                     his.assign(file.begin() + 8, file.end());
                 }
             }
-            return extra_guests::movements(extra_guests::Game::MP1, mario, { his }, body)[0];
+            return his;
+        }
+
+        // A motion of Mario's (`his`, decoded; `mario` his low model) in no more than `frames` (in_frames), made over for a
+        // body of Party Extras' characters. Empty if it is not one.
+        std::vector<uint8_t> made_over(const std::vector<uint8_t>& mario, const std::vector<uint8_t>& his, uint16_t frames,
+            int body) {
+            return motion_frames(his) == 0 ? std::vector<uint8_t>{}
+                : extra_guests::movements(extra_guests::Game::MP1, mario, { in_frames(his, frames) }, body)[0];
         }
 
         // MP1's Bobsled Run (minigame 0x1D) reads its riders from its own dir, 0x30, by the player's character, which
@@ -7189,7 +7700,7 @@ namespace {
 
         // Party Extras' characters' files in the minigames' dirs, and of SHARED_MOTIONS: each look's in each slot, as MP2's
         // (extra_files). What is Mario's made over is as long as the slot's own where that is shorter (append_bobsled).
-        // Bobsled Run's riders, a part of a model each, stay the one's they play as.
+        // What a minigame has of one character each is made as MP2's too (extra_pieces).
         struct ExtraFile { int look, slot, dir; uint32_t file, at; };
         std::vector<ExtraFile> extra_files;
         // Bowser's model in each slot for Shy Guy Says, where he stands in a barrel: smaller, or his feet are through its
@@ -7272,6 +7783,12 @@ namespace {
                 return data.empty() ? 0 : guest_dirs::append_file(rom, guest_dirs::plain_file(data));
             };
 
+            // One of a motion's length in a slot: the slot's own, where that is shorter than Mario's.
+            auto frames_in = [&](int dir, uint32_t file, const std::vector<uint8_t>& his) {
+                const int own = motion_frames(file_of(dir, file)), whole = motion_frames(his);
+                return own > 0 ? std::min(own, whole) : whole;
+            };
+
             struct Movement { int dir; std::function<uint32_t(int slot)> file; };
             std::vector<Movement> movements;
             for (int i = 2; i < BOBSLED_FILES - 1; i++) { // the push and the jump
@@ -7284,8 +7801,7 @@ namespace {
                 const std::vector<uint8_t> his = file_of(m.dir, m.file(0));
                 std::map<std::pair<int, int>, uint32_t> made; // by body and length: its place in the ROM
                 for (int slot = 0; slot < SLOTS; slot++) {
-                    const int own = motion_frames(file_of(m.dir, m.file(slot))), whole = motion_frames(his);
-                    const int frames = own > 0 ? std::min(own, whole) : whole;
+                    const int frames = frames_in(m.dir, m.file(slot), his);
                     for (int look = 0; look < extra_guests::LOOKS; look++) {
                         const int body = extra_guests::body_of(look);
                         const auto [at, first] = made.try_emplace({ body, frames }, 0);
@@ -7310,20 +7826,71 @@ namespace {
                 }
             }
 
-            // Shy Guy Says' flags, in the slot's hands.
-            for (int slot = 0; slot < SLOTS && FLAG_HANDS + sizeof(FLAG_HANDS_BYTES) <= rom.size()
-                && memcmp(&rom[FLAG_HANDS], FLAG_HANDS_BYTES, sizeof(FLAG_HANDS_BYTES)) == 0; slot++) {
-                const int own[2] = { FLAG_HANDS_BYTES[4 * slot + 1], FLAG_HANDS_BYTES[4 * slot + 3] };
-                for (const int first : { RED_FLAGS, WHITE_FLAGS }) {
-                    const std::vector<uint8_t> flags = file_of(FLAGS_DIR, (uint32_t)(first + slot));
-                    uint32_t made[extra_guests::BODIES]{};
-                    for (int look = 0; look < extra_guests::LOOKS; look++) {
-                        uint32_t& at = made[extra_guests::body_of(look)];
-                        if (at == 0) {
-                            at = put(flags_for(flags, own, { extra_guests::hand_number(look, true),
-                                extra_guests::hand_number(look, false) }));
+            // A model, its parts of colour alone lit as MP1's own are (textured_colours).
+            auto put_model = [&](const std::vector<uint8_t>& data) {
+                if (data.empty()) {
+                    return 0u;
+                }
+                std::vector<uint8_t> file = guest_dirs::plain_file(data);
+                textured_colours(file);
+                return (uint32_t)guest_dirs::append_file(rom, file);
+            };
+
+            // Bobsled Run's rider, in Mario's place, and its two movements.
+            const std::vector<uint8_t> rider = file_of(BOBSLED_DIR, bobsled_file(0, 0));
+            const std::vector<uint8_t> rides[2] = { file_of(BOBSLED_DIR, bobsled_file(0, 1)),
+                file_of(BOBSLED_DIR, bobsled_file(0, BOBSLED_FILES - 1)) };
+            std::array<int, 2> frames[SLOTS];
+            for (int slot = 0; slot < SLOTS; slot++) {
+                for (int i = 0; i < 2; i++) {
+                    frames[slot][i] = frames_in(BOBSLED_DIR, bobsled_file(slot, i == 0 ? 1 : BOBSLED_FILES - 1), rides[i]);
+                }
+            }
+            for (int look = 0; look < extra_guests::LOOKS; look++) {
+                std::map<std::array<int, 2>, std::array<uint32_t, 2>> made; // by length: their places in the ROM
+                uint32_t model = 0;
+                for (int slot = 0; slot < SLOTS; slot++) {
+                    const auto [at, first] = made.try_emplace(frames[slot]);
+                    if (first) {
+                        const extra_guests::Piece piece = extra_guests::piece(rider, { in_frames(rides[0],
+                            (uint16_t)frames[slot][0]), in_frames(rides[1], (uint16_t)frames[slot][1]) }, look, true,
+                            extra_pieces::RIDER_LIFT[extra_guests::body_of(look)]);
+                        if (piece.motions.size() == 2) {
+                            at->second = { put(piece.motions[0]), put(piece.motions[1]) };
                         }
-                        add(look, slot, FLAGS_DIR, (uint32_t)(first + slot), at);
+                        model = model != 0 ? model : put_model(piece.model);
+                    }
+                    add(look, slot, BOBSLED_DIR, bobsled_file(slot, 0), model);
+                    add(look, slot, BOBSLED_DIR, bobsled_file(slot, 1), at->second[0]);
+                    add(look, slot, BOBSLED_DIR, bobsled_file(slot, BOBSLED_FILES - 1), at->second[1]);
+                }
+            }
+
+            // Crane Game's dolls, Slot Car Derby's cars, and Bowl Over's pins, whose parts are named by the slot.
+            const std::vector<uint8_t> doll = file_of(DOLL_DIR, DOLL), car = file_of(SLOT_CAR_DIR, 1);
+            for (int look = 0; look < extra_guests::LOOKS; look++) {
+                const uint32_t their_doll = put_model(extra_guests::doll(doll, look));
+                const uint32_t their_car = put(extra_pieces::made(car, extra_pieces::MP1_SLOT_CAR, look));
+                for (int slot = 0; slot < SLOTS; slot++) {
+                    add(look, slot, DOLL_DIR, (uint32_t)(DOLL + slot), their_doll);
+                    add(look, slot, SLOT_CAR_DIR, (uint32_t)slot, their_car);
+                    add(look, slot, PIN_DIR, (uint32_t)(PIN + slot),
+                        put(extra_pieces::made(file_of(PIN_DIR, (uint32_t)(PIN + slot)), extra_pieces::MP1_PIN, look)));
+                }
+            }
+
+            // Shy Guy Says' flags: Luigi's in their hands, whose cuffs the green of his texture tells from his gloves.
+            if (FLAG_HANDS + sizeof(FLAG_HANDS_BYTES) <= rom.size()
+                && memcmp(&rom[FLAG_HANDS], FLAG_HANDS_BYTES, sizeof(FLAG_HANDS_BYTES)) == 0) {
+                const int own[2] = { FLAG_HANDS_BYTES[4 + 1], FLAG_HANDS_BYTES[4 + 3] };
+                for (const int first : { RED_FLAGS, WHITE_FLAGS }) {
+                    const std::vector<uint8_t> flags = file_of(FLAGS_DIR, (uint32_t)(first + 1));
+                    for (int look = 0; look < extra_guests::LOOKS; look++) {
+                        const uint32_t at = put(extra_pieces::made(flags_for(flags, own, { extra_guests::hand_number(look, true),
+                            extra_guests::hand_number(look, false) }), extra_pieces::HAND, look));
+                        for (int slot = 0; slot < SLOTS; slot++) {
+                            add(look, slot, FLAGS_DIR, (uint32_t)(first + slot), at);
+                        }
                     }
                 }
             }
@@ -7681,8 +8248,7 @@ namespace {
 
         // MP1's character `slot` played by Party Extras' `look`, -1 none: its dir, its own files of the minigames'
         // (append_extra_files), and in a board scene (`scene`) its face, sign and icon as dress has the guests'. In Shy
-        // Guy Says (`barrels`) Bowser's model is the one that fits there. After all of a stand-in's, whose the rest stay:
-        // those not made for them (cars, dolls, pins and such).
+        // Guy Says (`barrels`) Bowser's model is the one that fits there. After all of a stand-in's, whose the rest stay.
         void dress_extra(uint8_t* rdram, int slot, int look, bool scene, bool barrels) {
             if (slot < 0 || slot >= SLOTS || look < 0 || look >= extra_guests::LOOKS || extra_dirs[look][slot] == 0) {
                 return;
@@ -9578,7 +10144,7 @@ namespace {
             return;
         }
         source_rows(write, { { SHY_GUY_HANDS, 0x40 } }, "Shy Guy Says (hands)");
-        // Party Extras' characters' own hands, the right one first; the flags' hands stay the one's they play as.
+        // Party Extras' characters' own hands, the right one first.
         for (int c = 0; c < mp2::CHARACTERS; c++) {
             for (int left = 0; extra_in[c] >= 0 && left < 2; left++) {
                 const std::string hand = extra_guests::hand(extra_in[c], left == 0);
@@ -9763,7 +10329,7 @@ namespace {
         if (theirs) {
             guest_files::dress(stand_in, write);
             chance_icons::dress(stand_in, extra_in, write);
-            shell_icons::dress(stand_in, write);
+            shell_icons::dress(stand_in, extra_in, write);
             extra_files::dress(extra_in, write);
         }
         if (theirs && minigame.kind == Kind::OneVsThree && minigame.id == BOWL_OVER) {

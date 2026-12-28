@@ -1,6 +1,7 @@
 #ifndef __EXTRA_GUESTS_H__
 #define __EXTRA_GUESTS_H__
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -36,6 +37,9 @@ namespace extra_guests {
     // Its number among the model's meshes, in their order; -1 none.
     int hand_number(int look, bool right);
 
+    // Any model with nothing to see of the meshes of these names. A mesh's own size does it not: the games take no notice.
+    Bytes without_meshes(Bytes model, const std::vector<std::string>& meshes);
+
     // The look's body with the movement a model of Mario's has in it (its MTN1 chunks, one a joint), made over for it.
     // `standing` is the model he has in `game` with the same joints. Empty if either is not as expected.
     Bytes moving_model(Game game, const Bytes& standing, const Bytes& moving, int look);
@@ -44,6 +48,18 @@ namespace extra_guests {
     // movement plays that one. Game Guy's in MP3 has none, so his is the one Mario's model (`mario`) has, made over.
     Bytes standing_model(Game game, const Bytes& mario, int look, const std::string& head, const std::string& body,
         const std::string& face);
+
+    // The look in the place of Mario in a piece a minigame has of him, `his` (a rider, a driver): its model posed as he
+    // is, and the movements the minigame has for him made over. `seated`: he is at a place in something, which hides his
+    // legs and what else of him there is no model of. So it is where he is, moved by `lift`, and has no more of it than he
+    // has. Else it stands as high as he does. Empty if the model is not as expected.
+    struct Piece {
+        Bytes model;
+        std::vector<Bytes> motions;
+    };
+    Piece piece(const Bytes& his, const std::vector<Bytes>& motions, int look, bool seated, const std::array<float, 3>& lift);
+    // The look as a doll that sits, as big as Mario's in Crane Game, `his`.
+    Bytes doll(const Bytes& his, int look);
 
     // MP3's pictures of its head: 18x18, or for `tiny` 16x16; and its box on the status panel, 98x38, the head in it.
     const Bytes& head(int look, bool tiny);

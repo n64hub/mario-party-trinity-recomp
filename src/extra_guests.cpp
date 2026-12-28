@@ -1,6 +1,7 @@
 #include "extra_guests.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -304,14 +305,8 @@ namespace {
         return icon;
     }
 
-    // The movement `moving` has in it, made over for the look (extra_guests::moving_model). Empty if it can't be.
-    Bytes own_made_over(extra_guests::Game game, const Bytes& standing, const Bytes& moving, int look) {
-        const std::vector<mp3::Joint> from = mp3::read_joints(standing), start = mp3::read_joints(moving);
-        Movement movement = own_movement(moving);
-        if (looks.empty() || from.empty() || from.size() != start.size() || movement.tracks.empty()) {
-            return {};
-        }
-        // A joint that isn't moved is as this model has it, which is not how the one he stands in does.
+    // A joint that isn't moved is as the movement's own model has it, which is not how the one it is made over from does.
+    void complete(Movement& movement, const std::vector<mp3::Joint>& start) {
         for (uint32_t j = 0; j < start.size(); j++) {
             for (uint8_t kind : { MOVE, TURN }) {
                 for (int axis = 0; axis < 3; axis++) {
@@ -323,9 +318,87 @@ namespace {
                 }
             }
         }
+    }
+
+    // The movement `moving` has in it, made over for the look (extra_guests::moving_model). Empty if it can't be.
+    Bytes own_made_over(extra_guests::Game game, const Bytes& standing, const Bytes& moving, int look) {
+        const std::vector<mp3::Joint> from = mp3::read_joints(standing), start = mp3::read_joints(moving);
+        Movement movement = own_movement(moving);
+        if (looks.empty() || from.empty() || from.size() != start.size() || movement.tracks.empty()) {
+            return {};
+        }
+        complete(movement, start);
         const Look& l = looks[look];
         return mp3::retarget(movement_file(movement), from,
             game == extra_guests::Game::MP1 ? MP1_MARIO : mp3_extra::mario_build(), l.joints, l.body.build);
+    }
+
+    // The model standing still with its joints as `joints` are, of as many; without a movement of its own.
+    Bytes standing_as(const Bytes& model, const std::vector<mp3::Joint>& joints) {
+        Bytes out = with_movement(model, {});
+        const std::vector<mp3::Chunk> objects = mp3::chunks(out, "OBJ1");
+        size_t next = 0;
+        for (size_t i = 0, at = objects.empty() ? out.size() : objects[0].at + 4; at + 7 < out.size() && next < joints.size()
+            && i < mp3::get16(out, objects[0].at); i++) {
+            if (mp3::get8(out, at + 2) == mp3::JOINT) {
+                const size_t place = at + 7 + 2 * mp3::get16(out, at + 5);
+                if (place + 36 > out.size()) {
+                    return {};
+                }
+                const mp3::Joint& joint = joints[next++];
+                for (const auto& [to, of] : { std::pair{ 0, &joint.move }, { 12, &joint.turn }, { 24, &joint.scale } }) {
+                    for (int axis = 0; axis < 3; axis++) {
+                        uint32_t v;
+                        memcpy(&v, &(*of)[axis], 4);
+                        set32(out, place + to + 4 * axis, v);
+                    }
+                }
+            }
+            at += 2 + mp3::get16(out, at);
+        }
+        return next == joints.size() ? out : Bytes{};
+    }
+
+    // Which joints of a piece of Mario are what, by where they are: a minigame names them as it likes. The first is the
+    // body; of those on it the one in the middle is the head, the others are arms, or legs where they are below.
+    mp3::Build parts_of(const std::vector<mp3::Joint>& joints) {
+        mp3::Build build;
+        for (int i = 1; i < (int)joints.size(); i++) {
+            if (joints[i].parent != 0) {
+                continue;
+            }
+            const std::array<float, 3>& at = joints[i].move;
+            if (std::abs(at[0]) < 2) {
+                build.head = i;
+                continue;
+            }
+            std::vector<int>& limb = at[1] > 0 ? at[0] < 0 ? build.right_arm : build.left_arm
+                : at[0] < 0 ? build.right_leg : build.left_leg;
+            limb = { i };
+            for (int j = i + 1; j < (int)joints.size(); j++) {
+                if (joints[j].parent == limb.back()) {
+                    limb.push_back(j);
+                }
+            }
+        }
+        return build;
+    }
+
+    // How high the lowest and the highest point of a model standing as `joints` are, its first joint at the ground and of
+    // its own size.
+    std::pair<float, float> reach(std::vector<mp3::Joint> joints) {
+        joints[0].move = {};
+        const std::vector<mp3::Placed> places = mp3::place(joints);
+        float low = 1e9f, high = -1e9f;
+        for (size_t i = 0; i < joints.size(); i++) {
+            for (const std::array<float, 3>& p : joints[i].points) {
+                const auto& t = places[i].turn;
+                const float y = p[0] * t[0][1] + p[1] * t[1][1] + p[2] * t[2][1] + places[i].at[1];
+                low = std::min(low, y);
+                high = std::max(high, y);
+            }
+        }
+        return { low, high };
     }
 }
 
@@ -443,6 +516,21 @@ namespace extra_guests {
         return -1;
     }
 
+    Bytes without_meshes(Bytes model, const std::vector<std::string>& meshes) {
+        const std::vector<std::string> names = names_of(model);
+        const std::span<const uint8_t> list = mp3::chunk(model, "OBJ1");
+        const Bytes objects(list.begin(), list.end());
+        for (uint32_t i = 0, at = 4; i < mp3::get16(objects, 0) && at + 10 <= objects.size(); i++) {
+            const uint32_t name = mp3::get16(objects, at + 3);
+            if (mp3::get8(objects, at + 2) == mp3::MESH && name < names.size()
+                    && std::find(meshes.begin(), meshes.end(), names[name]) != meshes.end()) {
+                model = mp3::hidden(model, { mp3::get16(objects, at + 6), mp3::get16(objects, at + 8) });
+            }
+            at += 2 + mp3::get16(objects, at);
+        }
+        return model;
+    }
+
     Bytes moving_model(Game game, const Bytes& standing, const Bytes& moving, int look) {
         const Bytes made = own_made_over(game, standing, moving, look);
         return made.empty() ? Bytes{} : with_movement(model(look, "", "", ""), movement_of(made));
@@ -456,6 +544,145 @@ namespace extra_guests {
         }
         const Bytes made = own_made_over(game, mario, mario, look);
         return made.empty() ? theirs : with_movement(theirs, movement_of(made));
+    }
+
+    Piece piece(const Bytes& his, const std::vector<Bytes>& motions, int look, bool seated, const std::array<float, 3>& lift) {
+        std::vector<mp3::Joint> from = mp3::read_joints(his);
+        if (looks.empty() || from.empty()) {
+            return {};
+        }
+        const Look& l = looks[look];
+        const mp3::Build& build = l.body.build;
+        const std::vector<mp3::Joint> start = from;
+        for (mp3::Joint& joint : from) { // Mario's parts hang straight down where they aren't turned
+            joint.turn = {};
+        }
+        const mp3::Build his_build = parts_of(from);
+        auto made_over = [&](Movement movement) {
+            complete(movement, start);
+            const Bytes made = mp3::retarget(movement_file(movement), from, his_build, l.joints, build);
+            if (made.empty()) {
+                return Movement{};
+            }
+            Movement theirs = movement_of(made);
+            if (seated) {
+                auto of_the_seat = [](const Track& t) { return t.joint == 0 && t.kind == MOVE; };
+                // Where the body is one on the first joint (Bowser's), it stays where it is on that.
+                std::erase_if(theirs.tracks, [&](const Track& t) {
+                    return of_the_seat(t) || (t.joint == (uint32_t)build.body && t.kind == MOVE);
+                });
+                for (Track t : movement.tracks) {
+                    if (of_the_seat(t)) {
+                        for (Key& key : t.keys) {
+                            key.value += lift[t.axis - 'E'];
+                        }
+                        theirs.tracks.push_back(std::move(t));
+                    }
+                }
+            }
+            return theirs;
+        };
+
+        Movement own = own_movement(his);
+        const bool moves = !own.tracks.empty();
+        own.frames = std::max(own.frames, 2u);
+        own = made_over(own);
+        if (own.tracks.empty()) {
+            return {};
+        }
+        std::vector<mp3::Joint> joints = mp3::moved(movement_file(own), l.joints, 0);
+        // What isn't there in his: a scale of nothing hides the joint and all on it.
+        auto hide = [&](int joint) {
+            if (joint >= 0) {
+                joints[joint].scale = {};
+            }
+        };
+        hide(build.hook);
+        if (seated) {
+            for (const auto& [theirs, had] : { std::pair{ &build.right_leg, &his_build.right_leg },
+                    { &build.left_leg, &his_build.left_leg }, { &build.right_arm, &his_build.right_arm },
+                    { &build.left_arm, &his_build.left_arm } }) {
+                hide(had->empty() && !theirs->empty() ? theirs->front() : -1);
+            }
+        }
+        Piece out{ standing_as(model(look, "", "", ""), joints), {} };
+        if (moves && !out.model.empty()) {
+            out.model = with_movement(out.model, own);
+        }
+        for (const Bytes& motion : motions) {
+            // One that moves nothing is anyone's.
+            out.motions.push_back(motion.size() < 24 ? motion : movement_file(made_over(movement_of(motion))));
+        }
+        return out;
+    }
+
+    Bytes doll(const Bytes& his, int look) {
+        const std::vector<mp3::Joint> mario = mp3::read_joints(his);
+        if (looks.empty() || mario.empty()) {
+            return {};
+        }
+        const Look& l = looks[look];
+        const mp3::Build& build = l.body.build;
+        // Its arms out to those who would grab it, its legs out before it: for each body, how a leg and an arm is turned,
+        // and how far from where it stands a leg is.
+        struct Sits { std::array<float, 3> leg, arm, leg_by; };
+        static constexpr Sits SITS[BODIES] = {
+            { { -75, 15, 0 }, { 0, 35, 0 }, { 2, -8, 15 } },
+            { { -65, 0, 0 }, { 0, 50, 0 }, { 0, -4, 12 } },
+            { { -80, 0, 0 }, { 0, 55, 0 }, { 0, -4, 6 } },
+            { { -75, 10, 0 }, { 0, 45, 0 }, { 0, -4, 10 } },
+        };
+        const Sits& sits = SITS[body_of(look)];
+        std::vector<mp3::Joint> joints = l.joints;
+        joints[0].turn = {};
+        auto pose = [&](const std::vector<int>& limb, const std::array<float, 3>& turn, const std::array<float, 3>& by, bool right) {
+            if (limb.empty()) {
+                return;
+            }
+            mp3::Joint& joint = joints[limb.front()];
+            const float side = right ? -1.0f : 1.0f;
+            joint.turn = { turn[0], -side * turn[1], side * turn[2] };
+            joint.move = { joint.move[0] + side * by[0], joint.move[1] + by[1], joint.move[2] + by[2] };
+        };
+        for (const bool right : { true, false }) {
+            pose(right ? build.right_leg : build.left_leg, sits.leg, sits.leg_by, right);
+            pose(right ? build.right_arm : build.left_arm, sits.arm, {}, right);
+        }
+        if (build.hook >= 0) {
+            joints[build.hook].scale = {};
+            joints[build.hook].points.clear();
+        }
+        // As big as Mario's, and with its seat where his is.
+        const auto [his_low, his_high] = reach(mario);
+        const auto [low, high] = reach(joints);
+        const float size = (his_high - his_low) / (high - low);
+        joints[0].scale = { size, size, size };
+        joints[0].move = { 0, his_low + mario[0].move[1] - low * size, 0 };
+
+        // It sways, as they do: up and down, from side to side, and its arms and legs.
+        constexpr uint32_t FRAMES = 39;
+        Movement sway{ FRAMES, {} };
+        auto track = [&](int joint, uint8_t kind, int axis, float by, int times) {
+            const float middle = (kind == MOVE ? joints[joint].move : joints[joint].turn)[axis];
+            Track t{ (uint32_t)joint, kind, (uint8_t)('E' + axis), { { 0, middle, 0, 0 } } };
+            for (int i = 0; i < 2 * times; i++) {
+                t.keys.push_back({ (FRAMES * (2 * i + 1) + 2 * times) / (4 * times), middle + (i % 2 ? -by : by), 0, 0 });
+            }
+            t.keys.push_back({ FRAMES, middle, 0, 0 });
+            sway.tracks.push_back(std::move(t));
+        };
+        track(0, MOVE, 1, 5, 2);
+        track(0, TURN, 1, 10, 1);
+        if (build.head >= 0) {
+            track(build.head, TURN, 1, 10, 1);
+        }
+        for (const std::vector<int>* limb : { &build.right_leg, &build.left_leg, &build.right_arm, &build.left_arm }) {
+            if (!limb->empty()) {
+                track(limb->front(), TURN, 0, limb == &build.left_leg || limb == &build.left_arm ? -10.0f : 10.0f, 1);
+            }
+        }
+        const Bytes still = standing_as(model(look, "", "", ""), joints);
+        return still.empty() ? still : with_movement(still, sway);
     }
 
     const Bytes& head(int look, bool tiny) { return tiny ? looks[look].tiny_head : looks[look].head; }

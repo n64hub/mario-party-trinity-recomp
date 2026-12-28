@@ -364,10 +364,27 @@ Mecha-Marathon's winding up; in MP1 also Mario Bandstand's faces and Shy Guy Say
 Shy Guy Says also has Bowser three quarters his size (`barrel_models`), or his feet are through the barrel's sides.
 Sneak 'n' Snore's barrels, where the others are a head over the rim and two shoes under it, have of Bowser his head and
 feet alone (`bowser_in_barrel`): his body and shell are wider than the barrel. His head alone, for Look Away, is not what
-his model's root holds, as for the others, but what the one part on that root holds (`head_alone`).
-Still those of the one it plays as: what is only in a character's colours or shape (cars, tanks, balloons, dolls, pins,
-penguins, archers, gliders), the gloves that hold Shy Guy Says' flags, and the riders once seated in Bobsled Run and Sky
-Pilots.
+his model's root holds, as for the others, but what the one part on that root holds (`head_alone`). A mesh is hidden by
+its faces (`without_meshes`), as the games ignore a mesh's own scale; a group is by a scale of 0.
+
+What is only in a character's colours or shape is the extra's own too, by one recipe each (`extra_pieces`, in
+`src/combined.cpp`), so all seven looks are told apart in every minigame as on a board:
+
+- Riders, drivers and dolls are MP3's model of theirs, posed as Mario's file has him (`piece` and `doll` in
+  `src/extra_guests.cpp`): Bobsled Run's seated riders in both games, Sky Pilots' pilots, Speed Hockey's drivers with
+  the three movements Mario has there, and the Crane Games' dolls. `PILOT_LIFT` and `RIDER_LIFT` move a body that
+  would sit too low or too far back.
+- Cars, tanks, shells, submarines, pins, balloons, penguins, magnets, archers, targets, barrels, gloves and Sky Pilots'
+  passengers are Luigi's file in the look's colours. A car's or a pin's head is found by name and is the player's own
+  model's; under Torpedo Targets' glass it is about two thirds of its size (`SUB`, `OTHER_SUB`), as it would come out of it.
+  A pin and a shell are made from each slot's own file, where the minigame looks its parts up by the slot's
+  names.
+- The colours (`SHADES`): Toad white with red, the other Toad turquoise with orange, the Baby Bowsers their shell's
+  green, red or blue with orange, Game Guy yellow with crimson, Bowser near black with orange. Sneak 'n' Snore's barrels
+  have a stencil of each body (`STENCILS`: a mushroom, a horned head, a hat with a 7, Bowser's face), as MP2's have its
+  characters' marks.
+
+MP1 and MP2 keep one texture of each name, so what is painted is renamed with the look's number.
 
 A test needs `party_extras` "On" and the characters picked by hand, as `COMBINED_CHARACTERS` has only MP3's eight; from
 there the survey's event plays any minigame.
@@ -687,7 +704,7 @@ The minigame's end puts the entry back.
 | 0x2D 0x1B-0x20 | Speed Hockey | each character's car: a small posed body (head, torso, gloves, shoes) in their low model's textures | made at the ROM's load: Peach's car with MP3's Daisy's textures, Luigi's with Waluigi's face, colours and cap; their textures named their own (W, D) |
 | 0x2D 0x09-0x1A | Speed Hockey (its overlay's list at 0x80106B08, three by the character: 0x09 + 3 * character + 0-2) | each character's three motions in their car, of its body's joints | Luigi's for Waluigi, Peach's for Daisy, as their cars are made from those |
 | 0x32 0x0C-0x11 | Shell Shocked | each character's shell, one colour ramp | made at the ROM's load for each slot: the slot's own shell with Mario's red ramp turned orange-yellow for Daisy, violet (bluer than Wario's purple) for Waluigi |
-| 0x32 0x14 | Shell Shocked | the hits a player can still take, as shells in the corner of their view: one picture of 28 frames (40x32, 8 bits a pixel, one palette of 254 colours), 1 to 4 shells for each character by the slot, then Bowser's | a copy after MP2's ROM (`shell_icons`): the slot's four frames are Mario's with his red turned to the colour of the guest's shell above, put in the palette's entries that slot's frames alone use (16 for Yoshi's to 31 for Luigi's), so no other player's change. The slot's own colour stood there, Daisy's green in Yoshi's (#546) |
+| 0x32 0x14 | Shell Shocked | the hits a player can still take, as shells in the corner of their view: one picture of 28 frames (40x32, 8 bits a pixel, one palette of 254 colours), 1 to 4 shells for each character by the slot, then Bowser's | a copy after MP2's ROM (`shell_icons`): the slot's four frames are Mario's with his red turned to the colour of the guest's shell above, put in the palette's entries that slot's frames alone use (16 for Yoshi's to 31 for Luigi's), so no other player's change. The slot's own colour stood there, Daisy's green in Yoshi's (#546). Party Extras' characters' are made the same way, in their tank's colour (#634) |
 | 0x42 0x06-0x0B | Sneak 'n' Snore (overlay 0x32's func_80106EA4 makes 0x42 6 + the character) | each character's player model, a light one of the full model's skeleton, textures and names | MP3's low models as they are (Waluigi's 8 0xA2, Daisy's 9 0x03): the stand-in's (Luigi's 29 joints under Peach's motions of 35) was drawn mangled, and a game crashed at the close-up of a guest's win (#79) |
 | 0x42 0x00-0x05 | Sneak 'n' Snore (by character: the overlay's jump table at ROM 0x253A60) | each character's barrel: striped wood (texture 0) and a black emblem stamped on its lid (2), in the character's colour (Luigi's greens, Peach's crimson, Wario's purple) | made at the ROM's load: Luigi's with its greens a bluer violet than Wario's and the cap's L turned upside down (a Γ: the 5x5 of it at 9, 13 of texture 2, a Source's flips), for Waluigi; Peach's, its crimson gold under the crown, for Daisy. Named their own (W, D), as the six name their textures alike |
 | 0x26 0x07-0x0C | Filet Relay (its overlay's table at 0x80109274, a row of 16 bytes a character: penguin, penguin, head) | the heads on its progress bar, the files of 0x2A 0x0B-0x10 byte for byte | MP3's 0x21 0x0F and 0x0E, as for 0x2A |
