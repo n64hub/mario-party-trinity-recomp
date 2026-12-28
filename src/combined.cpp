@@ -4338,9 +4338,25 @@ namespace {
             return file;
         }
 
+        // A model's file (of no compression) without its motions (MTN1, one a joint, its pose).
+        std::vector<uint8_t> without_motions(const std::vector<uint8_t>& file) {
+            std::vector<uint8_t> out(file.begin(), file.begin() + 20);
+            for (size_t c = 20; c + 8 <= file.size();) {
+                const size_t next = std::min(file.size(), c + 8 + be32(file, c + 4) + (be32(file, c + 4) & 1));
+                if (memcmp(&file[c], "MTN1", 4) != 0) {
+                    out.insert(out.end(), file.begin() + c, file.begin() + next);
+                }
+                c = next;
+            }
+            guest_dirs::put_be32(out, 0, (uint32_t)(out.size() - 8));
+            guest_dirs::put_be32(out, 12, (uint32_t)(out.size() - 16));
+            return out;
+        }
+
         // A model (a file of no compression) as its head alone: each part its root holds but the one holding the
         // object named `head` scaled to nothing, that one at rest, and the root at rest at (0, `y`, `z`), of scale
-        // `scale` (0: its own). Empty if it is not one. OBJ1: a u16 count, 3 bytes, then each object: its size, its
+        // `scale` (0: its own). A root that holds one part alone (Bowser's, his body with all the rest on it) has that
+        // at rest too, and the parts are the ones it holds. Empty if it is not one. OBJ1: a u16 count, 3 bytes, then each object: its size, its
         // kind, its body: a u16 name (of STRG's); a group's (0x3D) u16 count of children and their names, then
         // position, rotation and scale; a mesh's (0x3A) 5 bytes, then the same.
         std::vector<uint8_t> head_alone(std::vector<uint8_t> file, const std::string& head, float y, float z, float scale) {
@@ -4417,8 +4433,24 @@ namespace {
                 if (r == parts.end()) {
                     return {};
                 }
+                auto holder = r;
+                for (int depth = 0; depth < 8; depth++) {
+                    auto only = parts.end();
+                    int placed = 0;
+                    for (uint16_t k : holder->second.kids) {
+                        if (const auto kid = parts.find(k); kid != parts.end() && kid->second.transform != 0) {
+                            only = kid;
+                            placed++;
+                        }
+                    }
+                    if (placed != 1 || only->second.kids.empty() || !holds(holds, only->first, 0)) {
+                        break;
+                    }
+                    std::fill(file.begin() + only->second.transform, file.begin() + only->second.transform + 24, 0);
+                    holder = only;
+                }
                 int kept = 0;
-                for (uint16_t k : r->second.kids) {
+                for (uint16_t k : holder->second.kids) {
                     const auto kid = parts.find(k);
                     if (kid == parts.end() || kid->second.transform == 0) {
                         continue;
@@ -4446,19 +4478,61 @@ namespace {
                 for (int i = 0; i < 3; i++) {
                     put_float(t + 24 + 4 * i, scale);
                 }
-                // Without its motions (MTN1, one a joint, its pose), as MP2's heads have none: drawn with them, each
-                // joint takes its pose's scale, and the parts scaled to nothing above are all there again.
-                std::vector<uint8_t> out(file.begin(), file.begin() + 20);
-                for (size_t c = 20; c + 8 <= file.size();) {
-                    const size_t next = std::min(file.size(), c + 8 + be32(file, c + 4) + (be32(file, c + 4) & 1));
-                    if (memcmp(&file[c], "MTN1", 4) != 0) {
-                        out.insert(out.end(), file.begin() + c, file.begin() + next);
-                    }
-                    c = next;
+                // Without its motions, as MP2's heads have none: drawn with them, each joint takes its pose's scale, and
+                // the parts scaled to nothing above are all there again.
+                return without_motions(file);
+            }
+            return {};
+        }
+
+        // Bowser's model (a file of no compression, MP3's {10, 46}) for one of Sneak 'n' Snore's barrels, where the others
+        // are a head over the rim and two shoes under it: his body, shell, arms and tail, all wider than the barrel, have
+        // their meshes scaled to nothing (a motion moves the joints, never a mesh), his head is over the middle of his body
+        // and higher (`HEAD`, of his body's joint; it is before his chest, its chin under the rim), and all of him `SIZE`
+        // times as big, for the head to be of the barrel's width. Without his motions, which have the head where it was;
+        // those the minigame plays turn it and no more. Empty if it is not one.
+        std::vector<uint8_t> bowser_in_barrel(std::vector<uint8_t> file, const std::string& head) {
+            constexpr float SIZE = 0.75f, HEAD[3] = { 0, 185, 19 };
+            const std::vector<std::string> names = guest_dirs::object_names(file);
+            file = guest_dirs::root_scaled(std::move(file), SIZE); // a model, or empty
+            for (size_t at = 20; at + 8 <= file.size();) {
+                const uint32_t size = be32(file, at + 4);
+                if (at + 8 + size > file.size()) {
+                    return {};
                 }
-                guest_dirs::put_be32(out, 0, (uint32_t)(out.size() - 8));
-                guest_dirs::put_be32(out, 12, (uint32_t)(out.size() - 16));
-                return out;
+                if (memcmp(&file[at], "OBJ1", 4) != 0) {
+                    at += 8 + size + (size & 1);
+                    continue;
+                }
+                const size_t end = at + 8 + size;
+                size_t p = at + 8 + 5;
+                int shown = 0, moved = 0;
+                for (uint32_t i = 0, count = size < 5 ? 0 : rom_u16(file, at + 8); i < count && p + 6 <= end; i++) {
+                    const size_t body = p + 2, name = rom_u16(file, body);
+                    const std::string n = name < names.size() ? std::string(names[name].c_str()) : "";
+                    const size_t transform = file[p + 1] == 0x3A ? body + 7
+                        : file[p + 1] == 0x3D ? body + 4 + 2 * (size_t)rom_u16(file, body + 2) : 0;
+                    if (transform != 0 && transform + 36 > end) {
+                        return {};
+                    }
+                    if (file[p + 1] == 0x3D && n.ends_with("-head_group")) {
+                        for (int axis = 0; axis < 3; axis++) {
+                            guest_dirs::put_be32(file, transform + 4 * axis, std::bit_cast<uint32_t>(HEAD[axis]));
+                        }
+                        moved++;
+                    }
+                    else if (file[p + 1] == 0x3A) {
+                        if (n == std::string(head.c_str()) || n.ends_with("-ago") || n.ends_with("-footL")
+                                || n.ends_with("-footR")) {
+                            shown++;
+                        }
+                        else {
+                            std::fill(file.begin() + transform + 24, file.begin() + transform + 36, 0);
+                        }
+                    }
+                    p += 2 + file[p];
+                }
+                return shown == 4 && moved == 1 ? without_motions(file) : std::vector<uint8_t>{};
             }
             return {};
         }
@@ -5863,6 +5937,11 @@ namespace {
                         uint32_t place = at;
                         if (s.how == How::Light) {
                             place = own_file(rom, look, c, 0xD3);
+                            if (look == mp3_extra::Bowser && place != 0) {
+                                const std::vector<uint8_t> his = guest_files::bowser_in_barrel({ rom.begin() + place,
+                                    rom.begin() + place + 8 + be32(rom, place) }, guest_dirs::MP2_HEADS[c]);
+                                place = his.empty() ? 0 : guest_dirs::append_file(rom, his);
+                            }
                         }
                         else if (s.how == How::HeadOnly) {
                             const uint32_t from = own_file(rom, look, c, 0xD1);
