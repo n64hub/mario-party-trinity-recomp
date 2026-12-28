@@ -1,0 +1,1 @@
+- **"2nd is GameGuy." fits its box.** As a Mario Party 1 board opened, the arrow in the turn-order box covered the end of a long name. The box is now as wide as the name needs.

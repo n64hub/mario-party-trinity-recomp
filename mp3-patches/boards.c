@@ -16360,11 +16360,31 @@ static void mp1_star_places_set(GuestBoard* g) {
     }
 }
 
+// A party can be left from the pause menu in the middle of an event. The board's models go with it, but the event never
+// comes to its end, where it lets go of those it made as it ran: the next party's first such event then killed them a
+// second time, a crash (the sparkles of Mystery Land's warp). So a board starts with none. Those a board's setup or
+// the event's start makes anew aren't here.
+static void event_models_forget(void) {
+    s32 i;
+
+    for (i = 0; i < WL_PUFFS; i++) {
+        wl_puff[i] = NULL;
+    }
+    for (i = 0; i < WBC_SMOKES; i++) {
+        wbc_smoke[i] = NULL;
+    }
+    wbc_in = NULL;
+    for (i = 0; i < ML_SPARKLES; i++) {
+        ml_sparkle[i] = NULL;
+    }
+}
+
 static void guest_object_setup(GuestBoard* g) {
     s32 last = g->stars - 1;
     s32 i;
 
     borrowed_count = 0; // a board left in the middle of an event
+    event_models_forget();
     omInitObjMan(0xA0, 0x28);
     HmfLightColorSet(1, 0xFF, 0xFF, 0xFF);
     HmfLightColorSet(2, 0xC8, 0xC8, 0xC8);
