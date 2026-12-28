@@ -1126,9 +1126,9 @@ namespace {
     constexpr int EXTRA = 8, WHO = EXTRA + extra_guests::LOOKS;
     // Their names as MP1's and MP2's tables have room for (7 letters), and in full.
     const char* const mp3_names[WHO] = { "MARIO", "LUIGI", "PEACH", "YOSHI", "WARIO", "DK", "WALUIGI", "DAISY",
-        "TOAD", "TOAD", "BABY B", "BABY B", "BABY B", "GAMEGUY" };
+        "TOAD", "TOAD", "BABY B", "BABY B", "BABY B", "GAMEGUY", "BOWSER" };
     const char* const full_names[WHO] = { "MARIO", "LUIGI", "PEACH", "YOSHI", "WARIO", "DK", "WALUIGI", "DAISY",
-        "TOAD", "BATTLE T", "BABY BOWSER", "BABY BOWSER", "BABY BOWSER", "GAME GUY" };
+        "TOAD", "BATTLE T", "BABY BOWSER", "BABY BOWSER", "BABY BOWSER", "GAME GUY", "BOWSER" };
     // The one its name picture says: in full where that is about as wide as WALUIGI, a corner's room.
     const char* picture_name(int who) { return strlen(full_names[who]) > 8 ? mp3_names[who] : full_names[who]; }
     // A name with a small letter after each word's first; GAMEGUY is two words.
