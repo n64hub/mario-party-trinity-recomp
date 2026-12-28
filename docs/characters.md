@@ -320,9 +320,10 @@ MP1's lines play at MP1's own volumes (mp1_voices), and need none.
 
 ### Party Extras' characters
 
-Toad, Baby Bowser and Game Guy play in the slot of an MP3 character nobody picked (Mario's, Luigi's, Waluigi's or
-Wario's), and said that one's lines in all three games (#635). MP3 has clips of them for other things: Toad's four
-calls (0x298 to 0x29B), one of Baby Bowser's (0x2A0) and one of Game Guy's (0x2A1). Its `mp3_extra::voice`
+Toad, Baby Bowser, Game Guy and Tumble play in the slot of an MP3 character nobody picked (Mario's, Luigi's, Waluigi's
+or Wario's), and said that one's lines in all three games (#635). MP3 has clips of them for other things: Toad's four
+calls (0x298 to 0x29B), one of Baby Bowser's (0x2A0), one of Game Guy's (0x2A1) and the call Tumble
+shows the Star with (0x2A7). Its `mp3_extra::voice`
 (lib/mario-party-3-recomp's src/game/extra_characters.cpp) says which stands for each of MP3's ten lines, and at what
 pitch: with one clip, a loss is it lower and a hurt it higher. MP3 asks it as each sound effect starts, so MP3's
 boards, minigames and results have theirs with nothing here.
@@ -330,7 +331,7 @@ boards, minigames and results have theirs with nothing here.
 MP2's and MP1's minigames and scenes: guest_voices and mp1_voices take those clips from MP3 beside Waluigi's and
 Daisy's (`says`: who, and MP3's line, to MP3's sound and its pitch), and `dress` points a player's lines at its extra
 character's, in its own slot as in a stand-in's. The sounds of its body stay those of who it plays as. MP2's bank has
-the same recordings of Toad and Baby Bowser (0x11E to 0x121, 0x145), but none of Game Guy.
+the same recordings of Toad and Baby Bowser (0x11E to 0x121, 0x145), but none of Game Guy or Tumble.
 
 MP1's and MP2's boards: their events play a player's voice from MP2's or MP1's sounds (mp3-patches/boards.c,
 `guest_voice` and `mp1_cry`), which MP3 doesn't ask about, so an extra character has MP3's line there, as Waluigi and
@@ -343,13 +344,14 @@ own. `src/extra_guests.cpp` makes what the two games need from MP3's ROM as the 
   looks a part up by, and its textures' names marked with the look, as a game keeps one texture of each name and Baby
   Bowser's three colours share theirs. Toad's two looks share a body, as Baby Bowser's three do: `BODIES`.
   A model has a movement of its own, to stand in where a scene asks for none (MP2's ending); Game Guy's has none in MP3,
-  so his is Mario's, made over.
+  so his is Mario's, made over. Tumble has no body under his die: MP3's `with_body` gives his arms and legs an unseen one
+  to hang on, and his die, face and lid are one head.
 - Movements: MP3 has only its own for them, so each of Mario's in MP2 and in MP1 is made over for the body
   (`mp3_extra`'s retarget, lib/mario-party-3-recomp's src/game/retarget.cpp), the way MP3's Party Extras makes MP3's.
 - A dir for each look in each slot it can have (`extra_dirs`, `mp1_guest_dirs::extra_dirs`), as Waluigi's and Daisy's.
   Where MP1 gives a movement a length by the slot (above all Chance Time, below), theirs is retimed to it first.
 - The pictures: heads, status boxes, Chance Time's icons and the signs with a player's face are MP3's of them, in each game's sizes
-  and colours. Names are TOAD, BABY B and GAMEGUY where a game has room for so many letters, drawn or written.
+  and colours. Names are TOAD, BABY B, GAMEGUY and TUMBLE where a game has room for so many letters, drawn or written.
 
 An extra that plays as Mario, Luigi or Wario sits in that one's own slot, and one that plays as Waluigi in a stand-in's:
 that slot is first dressed as Waluigi, then as the extra, and undressed the other way round. So whatever has no file of
@@ -361,7 +363,7 @@ players, Day at the Races' bubbles, Bobsled Run's push and jump, Dizzy Dancing's
 Mecha-Marathon's winding up; in MP1 also Mario Bandstand's faces and Shy Guy Says' flags, hung on the extra's own hands.
 
 What is only in a character's colours or shape is the extra's own too, by one recipe each (`extra_pieces`, in
-`src/combined.cpp`), so all six looks are told apart in every minigame as on a board:
+`src/combined.cpp`), so all seven looks are told apart in every minigame as on a board:
 
 - Riders, drivers and dolls are MP3's model of theirs, posed as Mario's file has him (`piece` and `doll` in
   `src/extra_guests.cpp`): Bobsled Run's seated riders in both games, Sky Pilots' pilots, Speed Hockey's drivers with
@@ -369,12 +371,13 @@ What is only in a character's colours or shape is the extra's own too, by one re
   would sit too low or too far back.
 - Cars, tanks, shells, submarines, pins, balloons, penguins, magnets, archers, targets, barrels, gloves and Sky Pilots'
   passengers are Luigi's file in the look's colours. A car's or a pin's head is found by name and is the player's own
-  model's; under Torpedo Targets' glass it is about two thirds of its size (`SUB`, `OTHER_SUB`), as it would come out of it.
+  model's (Tumble's is set higher, `HEAD_LIFT`: his joint is in the middle of the die, theirs at the neck); under Torpedo Targets' glass it is about two thirds of its size (`SUB`, `OTHER_SUB`), as it would come out of it.
   A pin and a shell are made from each slot's own file, where the minigame looks its parts up by the slot's
   names.
 - The colours (`SHADES`): Toad white with red, the other Toad turquoise with orange, the Baby Bowsers their shell's
-  green, red or blue with orange, Game Guy yellow with crimson. Sneak 'n' Snore's barrels have a stencil of each body
-  (`STENCILS`: a mushroom, a horned head, a hat with a 7), as MP2's have its characters' marks.
+  green, red or blue with orange, Game Guy yellow with crimson, Tumble his die's pale blue with
+  red. Sneak 'n' Snore's barrels have a stencil of each body
+  (`STENCILS`: a mushroom, a horned head, a hat with a 7, a die with a face), as MP2's have its characters' marks.
 
 MP1 and MP2 keep one texture of each name, so what is painted is renamed with the look's number.
 
