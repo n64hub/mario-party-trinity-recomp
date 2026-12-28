@@ -579,8 +579,8 @@ static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
 // numbers), MP2's five and the five outfits themed on a board, and Yoshi's ten colours (src/yoshi.cpp's), each with its
 // price until it is bought, then whether it is on. An outfit's board has to be played first. The glove picks one: A asks
 // before it buys one, which puts it on, and puts a bought one on or takes it off. Here all four players put a costume on
-// or take it off, and the character select changes one character's with L and R, and Yoshi's colour with Z
-// (src/bank.cpp's offer_looks). A costume is worn on every board (src/boards.cpp's combined_boards_costume), Yoshi's
+// or take it off, and the character select changes one character's with L and R, the party's board outfit with Start, and
+// Yoshi's colour with Z (src/bank.cpp's offer_looks). A costume is worn on every board (src/boards.cpp's combined_boards_costume), Yoshi's
 // colour in every scene of the three games. The four special banks have one page, and what each does is in its
 // question.
 #define SHOP_ROWS 5 // a page's, of its own numbers
