@@ -1126,9 +1126,9 @@ namespace {
     constexpr int EXTRA = 8, WHO = EXTRA + extra_guests::LOOKS;
     // Their names as MP1's and MP2's tables have room for (7 letters), and in full.
     const char* const mp3_names[WHO] = { "MARIO", "LUIGI", "PEACH", "YOSHI", "WARIO", "DK", "WALUIGI", "DAISY",
-        "TOAD", "TOAD", "BABY B", "BABY B", "BABY B", "GAMEGUY" };
+        "TOAD", "TOAD", "BABY B", "BABY B", "BABY B", "GAMEGUY", "TUMBLE" };
     const char* const full_names[WHO] = { "MARIO", "LUIGI", "PEACH", "YOSHI", "WARIO", "DK", "WALUIGI", "DAISY",
-        "TOAD", "BATTLE T", "BABY BOWSER", "BABY BOWSER", "BABY BOWSER", "GAME GUY" };
+        "TOAD", "BATTLE T", "BABY BOWSER", "BABY BOWSER", "BABY BOWSER", "GAME GUY", "TUMBLE" };
     // The one its name picture says: in full where that is about as wide as WALUIGI, a corner's room.
     const char* picture_name(int who) { return strlen(full_names[who]) > 8 ? mp3_names[who] : full_names[who]; }
     // A name with a small letter after each word's first; GAMEGUY is two words.
@@ -5622,6 +5622,7 @@ namespace {
             { { 354, 0.9f, 0.55f }, { 40, 0.85f, 0.95f }, { 40, 0.8f, 0.95f }, { 354, 0.9f, 0.55f }, { 40, 0.85f, 0.95f } },
             { { 222, 0.85f, 0.7f }, { 40, 0.85f, 0.95f }, { 40, 0.8f, 0.95f }, { 222, 0.85f, 0.7f }, { 40, 0.85f, 0.95f } },
             { { 52, 0.88f, 0.95f }, { 343, 0.9f, 0.8f }, { 30, 0.35f, 0.95f }, { 343, 0.9f, 0.8f }, { 30, 0.35f, 0.95f } },
+            { { 228, 0.5f, 0.95f }, { 0, 0.95f, 0.8f }, { 44, 0.2f, 1.0f }, { 228, 0.5f, 0.95f }, { 220, 0.04f, 0.95f } },
         };
 
         // The colours of a texture (guest_files' number of it; -1 the model's own, COL1; a picture has the one, 0) from
@@ -5787,8 +5788,8 @@ namespace {
         }
 
         // Sneak 'n' Snore's barrels have who is under each on the front, black in a red line on the staves, as a stencil:
-        // Luigi's is his cap, its badge the wood. Theirs, by body: Toad, Baby Bowser and Game Guy's hat ('#' black, '.' the
-        // wood within).
+        // Luigi's is his cap, its badge the wood. Theirs, by body: Toad, Baby Bowser, Game Guy's hat and Tumble ('#'
+        // black, '.' the wood within).
         constexpr int STENCIL_W = 24, STENCIL_H = 20;
         constexpr const char* STENCILS[extra_guests::BODIES][STENCIL_H] = {
             { "         ######         ",
@@ -5850,7 +5851,27 @@ namespace {
               " ###################### ",
               "                        ",
               "                        ",
-              "                        " }
+              "                        " },
+            { "    ################    ",
+              "   ##################   ",
+              "  ####################  ",
+              "  ###..##########..###  ",
+              "  ###..##########..###  ",
+              "  ########....########  ",
+              "  #######......#######  ",
+              "  #######......#######  ",
+              "  #######......#######  ",
+              "  ########....########  ",
+              "  ###..##########..###  ",
+              "  ###..##########..###  ",
+              "  ####################  ",
+              "   ##################   ",
+              "    #..............#    ",
+              "    #...##....##...#    ",
+              "    #...##....##...#    ",
+              "     #............#     ",
+              "      #...####...#      ",
+              "       ##########       " }
         };
         // The wood where his was, its stripes going up to the right, and theirs on it. False if it is not his.
         bool stencil_on_barrel(std::vector<uint8_t>& form, int look) {
@@ -5892,16 +5913,19 @@ namespace {
             return true;
         }
 
-        // Where a head of theirs goes, for each body (extra_guests::body_of: Toad's, Baby Bowser's, Game Guy's): how big,
-        // of the size it has on them, and how far from where Luigi's is.
+        // Where a head of theirs goes, for each body (extra_guests::body_of: Toad's, Baby Bowser's, Game Guy's,
+        // Tumble's): how big, of the size it has on them, and how far from where Luigi's is. Tumble's die has the joint in its
+        // middle, theirs is at the neck.
         struct Fit { float size, x, y, z; };
+        constexpr float HEAD_LIFT[extra_guests::BODIES] = { 0, 0, 0, 36 };
 
         // How a file is made of the one the minigame has (Luigi's, or each slot's own).
         struct Recipe {
             std::span<const Paint> paints{};
             const Head* head = nullptr;     // their head for the mesh (with_head)
             const Driver* driver = nullptr; // their head for the driver of the textures (with_driver)
-            Fit fit[extra_guests::BODIES]{ { 1, 0, 0, 0 }, { 1, 0, 0, 0 }, { 1, 0, 0, 0 } };
+            Fit fit[extra_guests::BODIES]{ { 1, 0, 0, 0 }, { 1, 0, 0, 0 }, { 1, 0, 0, 0 },
+                { 1, 0, HEAD_LIFT[3], 0 } };
             // Named their own: MP1 and MP2 draw one texture of a name. Not where a minigame looks for a slot's names.
             bool own_name = true;
             bool (*draw)(std::vector<uint8_t>& form, int look) = nullptr; // what else is on it, before its colours
@@ -5916,7 +5940,8 @@ namespace {
                 form = with_head(form, extra_guests::model(look, GUEST_HEAD, "", ""), head);
             }
             if (recipe.driver) {
-                constexpr const char* GROUPS[extra_guests::BODIES] = { "c100_1-atama_group", "c162_000-atama_group", "kao_group" };
+                constexpr const char* GROUPS[extra_guests::BODIES] = { "c100_1-atama_group", "c162_000-atama_group", "kao_group",
+                    "atama_group" };
                 Driver driver = *recipe.driver;
                 driver.group = GROUPS[extra_guests::body_of(look)];
                 driver.size *= fit.size, driver.x += fit.x, driver.y += fit.y, driver.z += fit.z;
@@ -5958,9 +5983,10 @@ namespace {
         constexpr Recipe RIDER{ {}, &RIDER_HEAD }, CARTA{ {}, &CARTA_HEAD }, PASSENGER{ {}, &PASSENGER_HEAD };
         constexpr Recipe TANK{ TANK_PAINTS, &TANK_HEAD }, PENGUIN{ PENGUIN_PAINTS, &PENGUIN_HEAD };
         // Under the sub's glass, which their heads as they are come out of.
-        constexpr Recipe SUB{ {}, &SUB_HEAD, nullptr, { { 0.68f, 0, -3, 0 }, { 0.66f, 0, -1, -6 }, { 0.57f, 0, 7, 6 } } };
+        constexpr Recipe SUB{ {}, &SUB_HEAD, nullptr,
+            { { 0.68f, 0, -3, 0 }, { 0.66f, 0, -1, -6 }, { 0.57f, 0, 7, 6 }, { 0.62f, 0, 29, -6 } } };
         constexpr Recipe OTHER_SUB{ {}, &OTHER_SUB_HEAD, nullptr,
-            { { 0.68f, 0, -10, 6 }, { 0.66f, 0, -3, -12 }, { 0.57f, 0, 1, 12 } } };
+            { { 0.68f, 0, -10, 6 }, { 0.66f, 0, -3, -12 }, { 0.57f, 0, 1, 12 }, { 0.62f, 0, 22, 0 } } };
         constexpr Recipe CAR{ CAR_PAINTS, nullptr, &IN_CAR }, ED_CAR{ CAR_PAINTS, nullptr, &IN_ED_CAR };
         constexpr Recipe SHELL{ .paints = SHELL_PAINTS, .own_name = false };
         constexpr Recipe SLOT_CAR{ SLOT_CAR_PAINTS }, MP1_SLOT_CAR{ MP1_SLOT_CAR_PAINTS }, BALLOON{ BALLOON_PAINTS };
@@ -5968,8 +5994,10 @@ namespace {
         constexpr Recipe BARREL{ .paints = BARREL_PAINTS, .draw = stencil_on_barrel };
         constexpr Recipe PLAYER_PIN{ .paints = PLAYER_PIN_PAINTS, .own_name = false };
         constexpr Recipe FAR_HEAD{ .paints = FAR_HEAD_PAINTS, .own_name = false };
-        constexpr std::array<float, 3> RIDER_LIFT[extra_guests::BODIES] = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } };
-        constexpr std::array<float, 3> PILOT_LIFT[extra_guests::BODIES] = { { 0, 18, 0 }, { 0, 20, -10 }, { 0, 6, 0 } };
+        constexpr std::array<float, 3> RIDER_LIFT[extra_guests::BODIES] = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 },
+            { 0, 0, 0 } };
+        constexpr std::array<float, 3> PILOT_LIFT[extra_guests::BODIES] = { { 0, 18, 0 }, { 0, 20, -10 }, { 0, 6, 0 },
+            { 0, 12, 0 } };
         constexpr Recipe HAND{ HAND_PAINTS }, BACK{ BACK_PAINTS };
         constexpr Recipe TARGET{ .draw = picture_on_board };
     }
@@ -6322,7 +6350,7 @@ namespace {
                             const uint32_t from = own_file(rom, look, c, 0xD1);
                             const std::vector<uint8_t> head = guest_files::head_alone(
                                 { rom.begin() + from, rom.begin() + from + 8 + be32(rom, from) }, guest_dirs::MP2_HEADS[c],
-                                0, 0, 0);
+                                extra_pieces::HEAD_LIFT[extra_guests::body_of(look)], 0, 0);
                             place = head.empty() ? 0 : guest_dirs::append_file(rom, head);
                         }
                         s.entry[look][c] = place == 0 ? 0 : (uint32_t)(place - dir);
