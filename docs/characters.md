@@ -361,6 +361,7 @@ Files the minigames keep for each character are the extra's own where they show 
 (`extra_files` for MP2, `append_extra_files` for MP1): the small heads, Look Away's heads and faces, Sneak 'n' Snore's
 players, Day at the Races' bubbles, Bobsled Run's push and jump, Dizzy Dancing's stagger, Rakin' 'em In's levers and
 Mecha-Marathon's winding up; in MP1 also Mario Bandstand's faces and Shy Guy Says' flags, hung on the extra's own hands.
+Shy Guy Says also has Bowser three quarters his size (`barrel_models`), or his feet are through the barrel's sides.
 Still those of the one it plays as: what is only in a character's colours or shape (cars, tanks, balloons, dolls, pins,
 penguins, archers, gliders), the gloves that hold Shy Guy Says' flags, and the riders once seated in Bobsled Run and Sky
 Pilots.
