@@ -1,0 +1,1 @@
+- **Game Guy stands properly at the party setup's questions.** As a Party Extras character he floated there with his arms straight out and his face to the ceiling. Now he stands and breathes as the others do. Reported by Kevan33 ([#655](https://github.com/n64hub/mario-party-trinity-recomp/issues/655)).
