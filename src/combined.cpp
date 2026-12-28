@@ -1126,9 +1126,9 @@ namespace {
     constexpr int EXTRA = 8, WHO = EXTRA + extra_guests::LOOKS;
     // Their names as MP1's and MP2's tables have room for (7 letters), and in full.
     const char* const mp3_names[WHO] = { "MARIO", "LUIGI", "PEACH", "YOSHI", "WARIO", "DK", "WALUIGI", "DAISY",
-        "TOAD", "TOAD", "BABY B", "BABY B", "BABY B", "GAMEGUY" };
+        "TOAD", "TOAD", "BABY B", "BABY B", "BABY B", "GAMEGUY", "BOWSER" };
     const char* const full_names[WHO] = { "MARIO", "LUIGI", "PEACH", "YOSHI", "WARIO", "DK", "WALUIGI", "DAISY",
-        "TOAD", "BATTLE T", "BABY BOWSER", "BABY BOWSER", "BABY BOWSER", "GAME GUY" };
+        "TOAD", "BATTLE T", "BABY BOWSER", "BABY BOWSER", "BABY BOWSER", "GAME GUY", "BOWSER" };
     // The one its name picture says: in full where that is about as wide as WALUIGI, a corner's room.
     const char* picture_name(int who) { return strlen(full_names[who]) > 8 ? mp3_names[who] : full_names[who]; }
     // A name with a small letter after each word's first; GAMEGUY is two words.
@@ -1725,16 +1725,16 @@ namespace {
         // scaled as the model's root is: the whole of Luigi's pose 1.2 times as big, from the ground. The few that scale
         // the root do it in the model's place, for Luigi's model, whose root is 1 (1 in his jump at the dice, #617, 0.5
         // in some of MP2's): those too, or he shrinks while they play. Daisy's root is 1, as Peach's: nothing to do.
-        // A model's root scale (its OBJ1's first group's, Y); 1 if it has none. `model` as the file system holds it,
-        // decoded (its size, compression 0, its data).
-        float root_scale(const std::vector<uint8_t>& model) {
+        // Where a model's root scale is (its OBJ1's first group's three floats); 0 if it has none. `model` as the file
+        // system holds it, decoded (its size, compression 0, its data).
+        size_t root_scale_at(const std::vector<uint8_t>& model) {
             if (model.size() < 20 || be32(model, 4) != 0 || memcmp(&model[8], "FORM", 4) != 0) {
-                return 1;
+                return 0;
             }
             for (size_t at = 20; at + 8 <= model.size();) {
                 const uint32_t size = be32(model, at + 4);
                 if (at + 8 + size > model.size()) {
-                    return 1;
+                    return 0;
                 }
                 if (memcmp(&model[at], "OBJ1", 4) != 0) {
                     at += 8 + size + (size & 1);
@@ -1746,18 +1746,32 @@ namespace {
                     if (model[p + 1] == 0x3D) { // a group: its name, its children's count and names, then 9 floats
                         const size_t scale = p + 2 + 4 + 2 * (size_t)rom_u16(model, p + 4) + 24;
                         if (scale + 12 > end || scale + 12 > p + 2 + model[p]) {
-                            return 1;
+                            return 0;
                         }
-                        const uint32_t bits = be32(model, scale + 4);
-                        float y;
-                        memcpy(&y, &bits, 4);
-                        return std::isfinite(y) && y > 0.25f && y < 4 ? y : 1;
+                        return scale;
                     }
                     p += 2 + model[p];
                 }
-                return 1;
+                return 0;
             }
-            return 1;
+            return 0;
+        }
+        // The root scale (its Y); 1 if it has none.
+        float root_scale(const std::vector<uint8_t>& model) {
+            const size_t at = root_scale_at(model);
+            const float y = at == 0 ? 1 : std::bit_cast<float>(be32(model, at + 4));
+            return std::isfinite(y) && y > 0.25f && y < 4 ? y : 1;
+        }
+        // The model with its root scaled `k` times more, its size and all under it so; empty if it has no root scale.
+        std::vector<uint8_t> root_scaled(std::vector<uint8_t> model, float k) {
+            const size_t at = root_scale_at(model);
+            if (at == 0) {
+                return {};
+            }
+            for (size_t axis = at; axis < at + 12; axis += 4) {
+                put_be32(model, axis, std::bit_cast<uint32_t>(std::bit_cast<float>(be32(model, axis)) * k));
+            }
+            return model;
         }
         // An MTNX (from its magic, `size` bytes at `data`) with its root's (joint 0's) position and scale tracks (X, Y,
         // Z: kinds 0x1745-0x1747 and 0x1B45-0x1B47) scaled by `k`, in place: a Hermite key's value and its two slopes
@@ -4324,9 +4338,25 @@ namespace {
             return file;
         }
 
+        // A model's file (of no compression) without its motions (MTN1, one a joint, its pose).
+        std::vector<uint8_t> without_motions(const std::vector<uint8_t>& file) {
+            std::vector<uint8_t> out(file.begin(), file.begin() + 20);
+            for (size_t c = 20; c + 8 <= file.size();) {
+                const size_t next = std::min(file.size(), c + 8 + be32(file, c + 4) + (be32(file, c + 4) & 1));
+                if (memcmp(&file[c], "MTN1", 4) != 0) {
+                    out.insert(out.end(), file.begin() + c, file.begin() + next);
+                }
+                c = next;
+            }
+            guest_dirs::put_be32(out, 0, (uint32_t)(out.size() - 8));
+            guest_dirs::put_be32(out, 12, (uint32_t)(out.size() - 16));
+            return out;
+        }
+
         // A model (a file of no compression) as its head alone: each part its root holds but the one holding the
         // object named `head` scaled to nothing, that one at rest, and the root at rest at (0, `y`, `z`), of scale
-        // `scale` (0: its own). Empty if it is not one. OBJ1: a u16 count, 3 bytes, then each object: its size, its
+        // `scale` (0: its own). A root that holds one part alone (Bowser's, his body with all the rest on it) has that
+        // at rest too, and the parts are the ones it holds. Empty if it is not one. OBJ1: a u16 count, 3 bytes, then each object: its size, its
         // kind, its body: a u16 name (of STRG's); a group's (0x3D) u16 count of children and their names, then
         // position, rotation and scale; a mesh's (0x3A) 5 bytes, then the same.
         std::vector<uint8_t> head_alone(std::vector<uint8_t> file, const std::string& head, float y, float z, float scale) {
@@ -4403,8 +4433,24 @@ namespace {
                 if (r == parts.end()) {
                     return {};
                 }
+                auto holder = r;
+                for (int depth = 0; depth < 8; depth++) {
+                    auto only = parts.end();
+                    int placed = 0;
+                    for (uint16_t k : holder->second.kids) {
+                        if (const auto kid = parts.find(k); kid != parts.end() && kid->second.transform != 0) {
+                            only = kid;
+                            placed++;
+                        }
+                    }
+                    if (placed != 1 || only->second.kids.empty() || !holds(holds, only->first, 0)) {
+                        break;
+                    }
+                    std::fill(file.begin() + only->second.transform, file.begin() + only->second.transform + 24, 0);
+                    holder = only;
+                }
                 int kept = 0;
-                for (uint16_t k : r->second.kids) {
+                for (uint16_t k : holder->second.kids) {
                     const auto kid = parts.find(k);
                     if (kid == parts.end() || kid->second.transform == 0) {
                         continue;
@@ -4432,19 +4478,61 @@ namespace {
                 for (int i = 0; i < 3; i++) {
                     put_float(t + 24 + 4 * i, scale);
                 }
-                // Without its motions (MTN1, one a joint, its pose), as MP2's heads have none: drawn with them, each
-                // joint takes its pose's scale, and the parts scaled to nothing above are all there again.
-                std::vector<uint8_t> out(file.begin(), file.begin() + 20);
-                for (size_t c = 20; c + 8 <= file.size();) {
-                    const size_t next = std::min(file.size(), c + 8 + be32(file, c + 4) + (be32(file, c + 4) & 1));
-                    if (memcmp(&file[c], "MTN1", 4) != 0) {
-                        out.insert(out.end(), file.begin() + c, file.begin() + next);
-                    }
-                    c = next;
+                // Without its motions, as MP2's heads have none: drawn with them, each joint takes its pose's scale, and
+                // the parts scaled to nothing above are all there again.
+                return without_motions(file);
+            }
+            return {};
+        }
+
+        // Bowser's model (a file of no compression, MP3's {10, 46}) for one of Sneak 'n' Snore's barrels, where the others
+        // are a head over the rim and two shoes under it: his body, shell, arms and tail, all wider than the barrel, have
+        // their meshes scaled to nothing (a motion moves the joints, never a mesh), his head is over the middle of his body
+        // and higher (`HEAD`, of his body's joint; it is before his chest, its chin under the rim), and all of him `SIZE`
+        // times as big, for the head to be of the barrel's width. Without his motions, which have the head where it was;
+        // those the minigame plays turn it and no more. Empty if it is not one.
+        std::vector<uint8_t> bowser_in_barrel(std::vector<uint8_t> file, const std::string& head) {
+            constexpr float SIZE = 0.75f, HEAD[3] = { 0, 185, 19 };
+            const std::vector<std::string> names = guest_dirs::object_names(file);
+            file = guest_dirs::root_scaled(std::move(file), SIZE); // a model, or empty
+            for (size_t at = 20; at + 8 <= file.size();) {
+                const uint32_t size = be32(file, at + 4);
+                if (at + 8 + size > file.size()) {
+                    return {};
                 }
-                guest_dirs::put_be32(out, 0, (uint32_t)(out.size() - 8));
-                guest_dirs::put_be32(out, 12, (uint32_t)(out.size() - 16));
-                return out;
+                if (memcmp(&file[at], "OBJ1", 4) != 0) {
+                    at += 8 + size + (size & 1);
+                    continue;
+                }
+                const size_t end = at + 8 + size;
+                size_t p = at + 8 + 5;
+                int shown = 0, moved = 0;
+                for (uint32_t i = 0, count = size < 5 ? 0 : rom_u16(file, at + 8); i < count && p + 6 <= end; i++) {
+                    const size_t body = p + 2, name = rom_u16(file, body);
+                    const std::string n = name < names.size() ? std::string(names[name].c_str()) : "";
+                    const size_t transform = file[p + 1] == 0x3A ? body + 7
+                        : file[p + 1] == 0x3D ? body + 4 + 2 * (size_t)rom_u16(file, body + 2) : 0;
+                    if (transform != 0 && transform + 36 > end) {
+                        return {};
+                    }
+                    if (file[p + 1] == 0x3D && n.ends_with("-head_group")) {
+                        for (int axis = 0; axis < 3; axis++) {
+                            guest_dirs::put_be32(file, transform + 4 * axis, std::bit_cast<uint32_t>(HEAD[axis]));
+                        }
+                        moved++;
+                    }
+                    else if (file[p + 1] == 0x3A) {
+                        if (n == std::string(head.c_str()) || n.ends_with("-ago") || n.ends_with("-footL")
+                                || n.ends_with("-footR")) {
+                            shown++;
+                        }
+                        else {
+                            std::fill(file.begin() + transform + 24, file.begin() + transform + 36, 0);
+                        }
+                    }
+                    p += 2 + file[p];
+                }
+                return shown == 4 && moved == 1 ? without_motions(file) : std::vector<uint8_t>{};
             }
             return {};
         }
@@ -5849,6 +5937,11 @@ namespace {
                         uint32_t place = at;
                         if (s.how == How::Light) {
                             place = own_file(rom, look, c, 0xD3);
+                            if (look == mp3_extra::Bowser && place != 0) {
+                                const std::vector<uint8_t> his = guest_files::bowser_in_barrel({ rom.begin() + place,
+                                    rom.begin() + place + 8 + be32(rom, place) }, guest_dirs::MP2_HEADS[c]);
+                                place = his.empty() ? 0 : guest_dirs::append_file(rom, his);
+                            }
                         }
                         else if (s.how == How::HeadOnly) {
                             const uint32_t from = own_file(rom, look, c, 0xD1);
@@ -7099,6 +7192,10 @@ namespace {
         // Bobsled Run's riders, a part of a model each, stay the one's they play as.
         struct ExtraFile { int look, slot, dir; uint32_t file, at; };
         std::vector<ExtraFile> extra_files;
+        // Bowser's model in each slot for Shy Guy Says, where he stands in a barrel: smaller, or his feet are through its
+        // sides. 0 where it is not made: his own then.
+        constexpr float IN_BARREL = 0.75f;
+        uint32_t barrel_models[SLOTS]{};
 
         // One of MP1's flag models (append_flags) with the flag hands `from` where a body has its hands, `to` (their
         // meshes' numbers): Shy Guy Says draws the mesh of one number in both. Its objects' records change places, not
@@ -7229,6 +7326,18 @@ namespace {
                         add(look, slot, FLAGS_DIR, (uint32_t)(first + slot), at);
                     }
                 }
+            }
+            // Bowser in the barrel.
+            for (int slot = 0; slot < SLOTS; slot++) {
+                barrel_models[slot] = 0;
+                const size_t dir = MP1_FS + extra_dirs[mp3_extra::Bowser][slot];
+                const size_t at = dir + be32(rom, dir + 4 + 4 * (size_t)HIGH);
+                if (at + 8 <= rom.size() && at + 8 + (size_t)be32(rom, at) <= rom.size()) {
+                    const std::vector<uint8_t> smaller = guest_dirs::root_scaled(std::vector<uint8_t>(rom.begin() + at,
+                        rom.begin() + at + 8 + be32(rom, at)), IN_BARREL);
+                    barrel_models[slot] = smaller.empty() ? 0 : guest_dirs::append_file(rom, smaller);
+                }
+                missing += barrel_models[slot] == 0;
             }
             fprintf(stderr, "[combined] MP1: %zu files of Party Extras' characters in its minigames, %d not as expected"
                 " (the one's each plays as is used)\n", extra_files.size(), missing);
@@ -7571,9 +7680,10 @@ namespace {
         }
 
         // MP1's character `slot` played by Party Extras' `look`, -1 none: its dir, its own files of the minigames'
-        // (append_extra_files), and in a board scene (`scene`) its face, sign and icon as dress has the guests'. After
-        // all of a stand-in's, whose the rest stay: those not made for them (cars, dolls, pins and such).
-        void dress_extra(uint8_t* rdram, int slot, int look, bool scene) {
+        // (append_extra_files), and in a board scene (`scene`) its face, sign and icon as dress has the guests'. In Shy
+        // Guy Says (`barrels`) Bowser's model is the one that fits there. After all of a stand-in's, whose the rest stay:
+        // those not made for them (cars, dolls, pins and such).
+        void dress_extra(uint8_t* rdram, int slot, int look, bool scene, bool barrels) {
             if (slot < 0 || slot >= SLOTS || look < 0 || look >= extra_guests::LOOKS || extra_dirs[look][slot] == 0) {
                 return;
             }
@@ -7586,6 +7696,11 @@ namespace {
                 return;
             }
             const std::span<const uint8_t> rom(mp1_rom, mp1_rom_size);
+            if (barrels && look == mp3_extra::Bowser && barrel_models[slot] != 0) {
+                const uint32_t dir = extra_dirs[look][slot];
+                riders.push_back({ dir, HIGH, be32(rom, MP1_FS + dir + 4 + 4 * (size_t)HIGH) });
+                put_entry(rdram, dir, HIGH, barrel_models[slot] - (uint32_t)(MP1_FS + dir));
+            }
             bool flags = false;
             for (const ExtraFile& f : extra_files) {
                 const uint32_t dir = (uint32_t)MEM_W(f.dir * 4, (gpr)(int32_t)MEM_W(0, FS_DIRS));
@@ -10792,7 +10907,8 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         if (extras[p.character] >= 0) {
             mp1_names::dress(rdram, characters[i], EXTRA + extras[p.character]);
         }
-        mp1_guest_dirs::dress_extra(rdram, characters[i], extras[p.character], scene);
+        mp1_guest_dirs::dress_extra(rdram, characters[i], extras[p.character], scene,
+            minigame.kind == Kind::FourPlayer && minigame.id == mp1_guest_dirs::SHY_GUY_SAYS);
         mp1_voices::dress(characters[i], p.character, extras[p.character]);
         mp1_guest_dirs::dress_costume(rdram, characters[i], p.character, p.costume);
         MEM_B(mp1::CHARACTER, player) = characters[i];

@@ -320,9 +320,10 @@ MP1's lines play at MP1's own volumes (mp1_voices), and need none.
 
 ### Party Extras' characters
 
-Toad, Baby Bowser and Game Guy play in the slot of an MP3 character nobody picked (Mario's, Luigi's, Waluigi's or
-Wario's), and said that one's lines in all three games (#635). MP3 has clips of them for other things: Toad's four
-calls (0x298 to 0x29B), one of Baby Bowser's (0x2A0) and one of Game Guy's (0x2A1). Its `mp3_extra::voice`
+Toad, Baby Bowser, Game Guy and Bowser play in the slot of an MP3 character nobody picked (Mario's, Luigi's, Waluigi's
+or Wario's), and said that one's lines in all three games (#635). MP3 has clips of them for other things: Toad's four
+calls (0x298 to 0x29B), a laugh and three roars of Bowser's (0x29C to 0x29F), one of Baby Bowser's (0x2A0) and one of
+Game Guy's (0x2A1). Its `mp3_extra::voice`
 (lib/mario-party-3-recomp's src/game/extra_characters.cpp) says which stands for each of MP3's ten lines, and at what
 pitch: with one clip, a loss is it lower and a hurt it higher. MP3 asks it as each sound effect starts, so MP3's
 boards, minigames and results have theirs with nothing here.
@@ -330,7 +331,7 @@ boards, minigames and results have theirs with nothing here.
 MP2's and MP1's minigames and scenes: guest_voices and mp1_voices take those clips from MP3 beside Waluigi's and
 Daisy's (`says`: who, and MP3's line, to MP3's sound and its pitch), and `dress` points a player's lines at its extra
 character's, in its own slot as in a stand-in's. The sounds of its body stay those of who it plays as. MP2's bank has
-the same recordings of Toad and Baby Bowser (0x11E to 0x121, 0x145), but none of Game Guy.
+the same recordings of Toad, Bowser and Baby Bowser (0x11E to 0x121, 0x122 to 0x125, 0x145), but none of Game Guy.
 
 MP1's and MP2's boards: their events play a player's voice from MP2's or MP1's sounds (mp3-patches/boards.c,
 `guest_voice` and `mp1_cry`), which MP3 doesn't ask about, so an extra character has MP3's line there, as Waluigi and
@@ -342,6 +343,7 @@ own. `src/extra_guests.cpp` makes what the two games need from MP3's ROM as the 
 - A body: MP3's own model of theirs, its head's and body's meshes and its face's texture renamed to what MP2 or MP1
   looks a part up by, and its textures' names marked with the look, as a game keeps one texture of each name and Baby
   Bowser's three colours share theirs. Toad's two looks share a body, as Baby Bowser's three do: `BODIES`.
+  Bowser's is smaller than the Bowser of the boards (MP3's `CHARACTER`), who still comes to them as he always did.
   A model has a movement of its own, to stand in where a scene asks for none (MP2's ending); Game Guy's has none in MP3,
   so his is Mario's, made over.
 - Movements: MP3 has only its own for them, so each of Mario's in MP2 and in MP1 is made over for the body
@@ -349,7 +351,7 @@ own. `src/extra_guests.cpp` makes what the two games need from MP3's ROM as the 
 - A dir for each look in each slot it can have (`extra_dirs`, `mp1_guest_dirs::extra_dirs`), as Waluigi's and Daisy's.
   Where MP1 gives a movement a length by the slot (above all Chance Time, below), theirs is retimed to it first.
 - The pictures: heads, status boxes, Chance Time's icons and the signs with a player's face are MP3's of them, in each game's sizes
-  and colours. Names are TOAD, BABY B and GAMEGUY where a game has room for so many letters, drawn or written.
+  and colours. Names are TOAD, BABY B, GAMEGUY and BOWSER where a game has room for so many letters, drawn or written.
 
 An extra that plays as Mario, Luigi or Wario sits in that one's own slot, and one that plays as Waluigi in a stand-in's:
 that slot is first dressed as Waluigi, then as the extra, and undressed the other way round. So whatever has no file of
@@ -359,6 +361,10 @@ Files the minigames keep for each character are the extra's own where they show 
 (`extra_files` for MP2, `append_extra_files` for MP1): the small heads, Look Away's heads and faces, Sneak 'n' Snore's
 players, Day at the Races' bubbles, Bobsled Run's push and jump, Dizzy Dancing's stagger, Rakin' 'em In's levers and
 Mecha-Marathon's winding up; in MP1 also Mario Bandstand's faces and Shy Guy Says' flags, hung on the extra's own hands.
+Shy Guy Says also has Bowser three quarters his size (`barrel_models`), or his feet are through the barrel's sides.
+Sneak 'n' Snore's barrels, where the others are a head over the rim and two shoes under it, have of Bowser his head and
+feet alone (`bowser_in_barrel`): his body and shell are wider than the barrel. His head alone, for Look Away, is not what
+his model's root holds, as for the others, but what the one part on that root holds (`head_alone`).
 Still those of the one it plays as: what is only in a character's colours or shape (cars, tanks, balloons, dolls, pins,
 penguins, archers, gliders), the gloves that hold Shy Guy Says' flags, and the riders once seated in Bobsled Run and Sky
 Pilots.

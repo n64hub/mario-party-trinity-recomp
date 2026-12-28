@@ -360,13 +360,15 @@ namespace extra_guests {
     bool taken() { return !looks.empty(); }
 
     int body_of(int look) {
-        return look == mp3_extra::GameGuy ? 2 : look == mp3_extra::Toad || look == mp3_extra::BattleT ? 0 : 1;
+        return look == mp3_extra::Bowser ? 3 : look == mp3_extra::GameGuy ? 2
+            : look == mp3_extra::Toad || look == mp3_extra::BattleT ? 0 : 1;
     }
 
     const char* name(int look) { return mp3_extra::name(look); }
 
     std::vector<Bytes> movements(Game game, const Bytes& mario, const std::vector<Bytes>& motions, int body) {
-        const int look = body == 0 ? mp3_extra::Toad : body == 1 ? mp3_extra::BabyBowser : mp3_extra::GameGuy;
+        constexpr int LOOK[BODIES] = { mp3_extra::Toad, mp3_extra::BabyBowser, mp3_extra::GameGuy, mp3_extra::Bowser };
+        const int look = LOOK[body];
         const std::vector<mp3::Joint> from = mp3::read_joints(mario);
         const mp3::Build& build = game == Game::MP1 ? MP1_MARIO : mp3_extra::mario_build();
         std::vector<Bytes> made(motions.size());
