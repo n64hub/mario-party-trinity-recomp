@@ -567,6 +567,11 @@ by 4 spaces before or after a copy of it, as MP2's names are moved (`mp1-patches
 func_8007A0FC) has them side by side, WALUIGI 12 units from a name of 5 letters, but no one sees it: only what Trinity
 doesn't play makes it (minigame 0x08, which is unused, Bombsketball, 0x2A, and the Mini-Game House, 0x6B).
 
+A board's opening (overlay 0x62) names each player in their order from the message bank ("2nd is GameGuy."), in a box 8
+letters wide (its call at ROM 0x2A4958), enough for a name of 5: the arrow at the box's right side covered the end of a
+7-letter one. `CreateTextWindow` (0x8004D930, `mp1-patches/names.c`) makes that box a letter wider for each letter the
+longest name has over 5.
+
 Face Lift (overlay 0x0E, ROM 0x12BC20 at 0x800F65E0) draws each player's name in their quarter of the screen, in
 full-width Shift-JIS ("ＭＡＲＩＯ", ROM 0x131F2C, DK's 4 bytes then 12 each), through a table of pointers by character
 at 0x800FC7AC (ROM 0x131DEC; its code at 0x800F83E4). A full-width WALUIGI and its NUL are 15 bytes, more than a slot,

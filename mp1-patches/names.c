@@ -4,6 +4,8 @@
 // MP1 draws its big texts from 8 messages, each made here with its type and the numbers or text it says. Type 19 names
 // three players by character, each on a line of its own: the first centred at x 80, the second at 160, the third at 240.
 // Every name but DK's has 5 letters; WALUIGI has 7, so as the first or the third it reached a letter nearer the side.
+//
+// And the boxes of a board's opening that name the players in their order ("2nd is GameGuy."), wide enough for them.
 #include "patches.h"
 
 typedef struct {
@@ -37,6 +39,12 @@ typedef struct {
 // letter wide, and half of what is added goes to the other side.
 #define NAME_LETTERS 5
 #define SPACES_A_LETTER 4
+
+// The overlay there now, a board's opening, and the size in letters and lines of its boxes with a name in them.
+#define OVERLAY (*(s32*)0x800F09F4)
+#define BOARD_OPENING 0x62
+#define ORDER_LETTERS 8
+#define ORDER_LINES 1
 
 #define PLACED_SIZE (MAX_LETTERS + (MAX_LETTERS - NAME_LETTERS) * SPACES_A_LETTER / 2 + 1)
 NETPLAY_STATE static u8 placed[2][PLACED_SIZE] = { { 0 } };
@@ -157,4 +165,34 @@ RECOMP_PATCH s32 GMesCreate(s16 type, ...) {
     place_names(message);
     LAST_LENGTH = 90;
     return index;
+}
+
+// The letters the longest name has over MP1's own.
+static s32 letters_over(void) {
+    s32 over = 0, i, letters;
+
+    for (i = 0; i < CHARACTERS; i++) {
+        u8* name = OWN_NAME(i);
+        for (letters = 0; letters < MAX_LETTERS && name[letters] != 0; letters++) {
+        }
+        if (letters - NAME_LETTERS > over) {
+            over = letters - NAME_LETTERS;
+        }
+    }
+    return over;
+}
+
+// Makes a text box of so many letters and lines. MP1's own, but the opening's with a name in it is as much wider as the
+// longest name is longer: the arrow at its right side covered the end of "GameGuy.".
+RECOMP_PATCH s32 CreateTextWindow(s32 x, s32 y, s32 letters, s32 lines) {
+    s32 window;
+
+    if (OVERLAY == BOARD_OPENING && letters == ORDER_LETTERS && lines == ORDER_LINES) {
+        letters += letters_over();
+    }
+    window = func_8006D010(x, y, letters * 11 + 8, lines * 14 + 6, 0, 0);
+    func_8006E154(window, 0xC8);
+    func_800717C0(window);
+    func_8006DA1C(window, 0x40, 0x40);
+    return window;
 }
