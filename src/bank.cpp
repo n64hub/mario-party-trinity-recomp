@@ -3,11 +3,11 @@
 // any board (mp3-patches/records.c's bank page). It is this player's, for every save file, as the played list is, in a file
 // beside the launcher's ROMs ("coins 523"). The Stars that came in are counted too ("stars 12"), only to be shown on the
 // castle's green computer (mp3-patches/records.c). The costumes bought are there as bits ("costumes 5": 0 and 2), in
-// src/costumes.h's numbers, and the one each of MP3's eight characters wears ("wears3 2": Yoshi, the wizard's), on every
-// board of a party until it is changed: on the character select each on its own (offer_looks), on the green computer all
-// eight at once. Before each had their own it was one for everybody ("worn 2"), and such a file is still read. They are
-// MP2's five, for sale from the start, and five outfits themed on a board, each once a party was finished on it. Yoshi's
-// colours (src/yoshi.cpp) are there the same way ("yoshis 5" and "yoshi 2").
+// src/costumes.h's numbers: MP2's five, for sale from the start, and five outfits themed on a board, each once a party was
+// finished on it. Each of MP3's eight characters wears one of MP2's five ("wears3 2": Yoshi, the wizard's), and the whole
+// party can wear a board's instead ("party 6"), which leaves what each has on under it. Both are for every board of a party
+// until they are changed: on the character select (offer_looks), or on the green computer, which dresses all eight at once.
+// Before each had their own it was one for everybody ("worn 2"), and such a file is still read. Yoshi's colours (src/yoshi.cpp) are there the same way ("yoshis 5" and "yoshi 2").
 //
 // It sells special banks too, MP1's Lucky Box and Casino Box and two of the program's own ("specials 3", a bit each in
 // Special's order, and "special 1", the one in use): each party's coins, the Stars' with them, come to more there, by a
@@ -56,6 +56,7 @@ namespace {
     constexpr int32_t STAR = 50;
     constexpr int COSTUMES = COMBINED_COSTUMES;
     constexpr int CHARACTERS = 8, YOSHI = 3; // MP3's
+    constexpr int32_t OWN = (1 << COMBINED_MP2_COSTUMES) - 1; // the costumes a character has of its own, a bit each
     using Wears = std::array<int32_t, CHARACTERS>; // each one's costume, -1 none
     constexpr Wears everybody(int32_t costume) {
         Wears all{};
@@ -73,12 +74,25 @@ namespace {
         int32_t coins = 0; // to spend
         int32_t stars = 0; // ever put in
         int32_t costumes = 0; // bought, a bit each
-        Wears wears = everybody(-1); // of those
+        Wears wears = everybody(-1); // of those, MP2's
+        int32_t party = -1;   // of the others, the one all eight wear instead, -1 none
         int32_t yoshis = 0;   // his colours bought, a bit each
         int32_t yoshi = -1;   // the one put on, -1 his own green
         int32_t specials = 0; // special banks bought, a bit each
         int32_t special = -1; // the one in use, -1 the plain one
         int32_t extra = 0;    // what it gave the last party, for the scene; not in the file
+
+        // A costume for all eight, -1 none: a board's over their own, one of MP2's as each one's own.
+        void dress(int32_t costume) {
+            party = costume >= COMBINED_MP2_COSTUMES ? costume : -1;
+            if (party < 0) {
+                wears = everybody(costume);
+            }
+        }
+        // The one all eight have on, -1 none or not the same.
+        int32_t on_all() const {
+            return party >= 0 ? party : wears == everybody(wears[0]) ? wears[0] : -1;
+        }
 
         bool operator==(const Bank&) const = default;
     };
@@ -89,7 +103,6 @@ namespace {
             std::string word;
             int32_t value = 0;
             Bank read;
-            int32_t worn = -1; // everybody's, an older file's
             while (in >> word >> value) {
                 if (word == "coins" || word == "stars") {
                     (word == "coins" ? read.coins : read.stars) = std::clamp<int32_t>(value, 0, MOST);
@@ -98,7 +111,10 @@ namespace {
                     read.costumes = value & ((1 << COSTUMES) - 1);
                 }
                 else if (word == "worn") {
-                    worn = value;
+                    read.dress(value); // everybody's, an older file's
+                }
+                else if (word == "party") {
+                    read.party = value;
                 }
                 else if (word.size() == 6 && word.starts_with("wears") && word[5] >= '0' && word[5] < '0' + CHARACTERS) {
                     read.wears[word[5] - '0'] = value;
@@ -116,20 +132,16 @@ namespace {
                     read.special = value;
                 }
             }
-            if (worn >= 0) {
-                read.wears = everybody(worn);
-            }
             for (int32_t& wears : read.wears) {
-                if (wears < 0 || wears >= COSTUMES || (read.costumes >> wears & 1) == 0) {
+                if (wears < 0 || wears >= COMBINED_MP2_COSTUMES || (read.costumes >> wears & 1) == 0) {
                     wears = -1;
                 }
             }
+            if (read.party < COMBINED_MP2_COSTUMES || read.party >= COSTUMES || (read.costumes >> read.party & 1) == 0) {
+                read.party = -1;
+            }
             if (read.yoshi < 0 || read.yoshi >= COMBINED_YOSHIS || (read.yoshis >> read.yoshi & 1) == 0) {
                 read.yoshi = -1;
-            }
-            // Everybody's outfit was not on a Yoshi in a colour of the bank's: he looks as he did.
-            if (worn >= COMBINED_MP2_COSTUMES && read.yoshi >= 0) {
-                read.wears[YOSHI] = -1;
             }
             if (read.special < 0 || read.special >= SPECIALS || (read.specials >> read.special & 1) == 0) {
                 read.special = -1;
@@ -155,6 +167,9 @@ namespace {
                 if (value.wears[c] >= 0) {
                     out << "wears" << c << ' ' << value.wears[c] << '\n';
                 }
+            }
+            if (value.party >= 0) {
+                out << "party " << value.party << '\n';
             }
             if (value.yoshis != 0) {
                 out << "yoshis " << value.yoshis << '\n';
@@ -206,14 +221,23 @@ namespace {
 }
 
 int combined_bank::worn(int chr) {
-    return chr < 0 || chr >= CHARACTERS ? -1 : combined_room_online() ? hosts_wears[chr] : bank().wears[chr];
+    return chr < 0 || chr >= CHARACTERS ? -1 : combined_room_online() ? hosts_wears[chr]
+        : bank().party >= 0 ? bank().party : bank().wears[chr];
 }
 
 // On the character select, what was bought and nothing else, in the shop's order: 1 the first of them, and so on, 0 none.
 // Not in an online match, where everybody has the host's.
 namespace {
+    // The green computer's (mp3-patches/records.c, costume_names).
+    constexpr const char* names[COSTUMES] = { "Cowboy", "Pirate", "Wizard", "Space", "Explorer",
+        "Birthday Cake", "Battle Canyon", "Bowser Land", "Chilly Waters", "Creepy Cavern" };
+
     int32_t costumes_to_wear(int chr) {
-        return combined_room_online() || !combined_boards_costumes() || chr < 0 || chr >= CHARACTERS ? 0 : bank().costumes;
+        return combined_room_online() || !combined_boards_costumes() || chr < 0 || chr >= CHARACTERS ? 0
+            : bank().costumes & OWN;
+    }
+    int32_t party_to_wear() {
+        return combined_room_online() || !combined_boards_costumes() ? 0 : bank().costumes & ~OWN;
     }
     int32_t colours_to_have(int chr) {
         return combined_room_online() || chr != YOSHI ? 0 : bank().yoshis;
@@ -246,11 +270,23 @@ namespace {
         save(bank());
     }
     const char* looks_outfit_name(int chr, int outfit) {
-        // The green computer's (mp3-patches/records.c, costume_names).
-        static constexpr const char* names[COSTUMES] = { "Cowboy", "Pirate", "Wizard", "Space", "Explorer",
-            "Birthday Cake", "Battle Canyon", "Bowser Land", "Chilly Waters", "Creepy Cavern" };
         const int costume = bit_of(costumes_to_wear(chr), outfit);
         return costume < 0 ? "Default" : names[costume];
+    }
+    int looks_party_outfits() { return std::popcount((uint32_t)party_to_wear()); }
+    int looks_party_outfit() { return choice_of(party_to_wear(), bank().party); }
+    void looks_party_wear(int outfit) {
+        const int32_t bought = party_to_wear();
+        if (bought == 0) {
+            return;
+        }
+        bank().party = bit_of(bought, outfit);
+        fprintf(stderr, "[combined] the party wears costume %d\n", bank().party);
+        save(bank());
+    }
+    const char* looks_party_outfit_name(int outfit) {
+        const int costume = bit_of(party_to_wear(), outfit);
+        return costume < 0 ? "" : names[costume];
     }
     int looks_colours(int chr) { return std::popcount((uint32_t)colours_to_have(chr)); }
     int looks_colour(int chr) {
@@ -270,7 +306,7 @@ namespace {
 
 void combined_bank::offer_looks() {
     mp3_character_mods::set_looks({ looks_outfits, looks_outfit, looks_wear, looks_outfit_name, looks_colours, looks_colour,
-        looks_paint });
+        looks_paint, looks_party_outfits, looks_party_outfit, looks_party_wear, looks_party_outfit_name });
 }
 
 int combined_bank::yoshi() {
@@ -304,8 +340,9 @@ int combined_bank::before(int banked) {
 std::string combined_bank::own_lines() {
     std::string wears;
     for (int c = 0; c < CHARACTERS; c++) {
-        if (bank().wears[c] >= 0) {
-            wears += "C " + std::to_string(c) + ' ' + std::to_string(bank().wears[c]) + '\n';
+        const int32_t costume = bank().party >= 0 ? bank().party : bank().wears[c];
+        if (costume >= 0) {
+            wears += "C " + std::to_string(c) + ' ' + std::to_string(costume) + '\n';
         }
     }
     return wears + (bank().yoshi < 0 ? "" : "Y " + std::to_string(bank().yoshi) + '\n')
@@ -398,8 +435,7 @@ extern "C" void combined_bank_costumes(uint8_t* rdram, recomp_context* ctx) {
         ctx->r2 = -1;
         return;
     }
-    const Wears& wears = bank().wears;
-    int32_t state = bank().costumes | (wears == everybody(wears[0]) ? wears[0] + 1 : 0) << 20;
+    int32_t state = bank().costumes | (bank().on_all() + 1) << 20;
     for (int i = 0; i < COSTUMES; i++) {
         if (!for_sale(rdram, i)) {
             state |= 1 << (10 + i);
@@ -409,7 +445,7 @@ extern "C" void combined_bank_costumes(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // combined_bank_costume(costume, price): that costume put on all eight characters, bought first if it isn't yet, or taken
-// off them if they all wear it; 0 where the bank has too few coins, it isn't for sale yet, or the bank could not be written.
+// off them if they all have it on, a board's outfit over what each has of its own; 0 where the bank has too few coins, it isn't for sale yet, or the bank could not be written.
 extern "C" void combined_bank_costume(uint8_t* rdram, recomp_context* ctx) {
     const int costume = (int32_t)ctx->r4;
     const int32_t price = (int32_t)ctx->r5;
@@ -426,8 +462,13 @@ extern "C" void combined_bank_costume(uint8_t* rdram, recomp_context* ctx) {
         after.coins -= price;
         after.costumes |= 1 << costume;
     }
-    const bool off = bought && after.wears == everybody(costume);
-    after.wears = everybody(off ? -1 : costume);
+    const bool off = bought && after.on_all() == costume;
+    if (off && after.party >= 0) {
+        after.party = -1;
+    }
+    else {
+        after.dress(off ? -1 : costume);
+    }
     if (after.coins < 0 || !save(after)) {
         return;
     }

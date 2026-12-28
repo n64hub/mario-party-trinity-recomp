@@ -66,7 +66,8 @@ see differently, is at the end (To be settled).
   of a character is changed with Z on its square, and the hint for it shows only where there is one ([Mario Party
   3's #565](https://github.com/n64hub/mario-party-3-recomp/pull/565)). Story Mode keeps its own characters.
 - At one PC each character can wear an outfit of their own, among those already bought, changed with L and R on the
-  character select in the same way. The coin bank still sells them, and putting one on there dresses everybody (103).
+  character select in the same way. The coin bank still sells them, and putting one on there dresses everybody (103). An
+  outfit themed on a board is the whole party's or nobody's, changed with Start (105).
 - A new character is off until it is well tested. After that it is earned, through the coin bank.
 - The characters can always be told apart, in the colours each is known by, the same in all three games. Where a costume
   hides who is who, the usual clothes are worn (74, 100).

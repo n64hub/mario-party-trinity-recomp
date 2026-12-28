@@ -729,7 +729,8 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   keep the costume: each is in its player's own colour. Shell Shocked's drivers are part of their tanks and never wear
   one. `COMBINED_PARTY_COSTUMES` is the setting for a test: 0 off, 1 on, 10 to 14
   that costume in every scene, on any board or none, 15 to 19 an outfit (below).
-- **A costume from the coin bank** (issues 484 and 626, `docs/menus.md`). Each character has their own, which goes over
+- **A costume from the coin bank** (issues 484 and 626, `docs/menus.md`). Each character has their own of MP2's five, or
+  all of them one of the board outfits (below) over it, which goes over
   the board's own on every board of all three games until it is taken off (`combined_boards_costume` in src/boards.cpp;
   `combined_bank::worn` is the bank's), on MP1's also with Costumes on Boards Off. Who wears none has the board's, if it
   has one, so a party can hold four different ones, in the minigames too (`dress_mp1`, `dress_mp2` and `dress_mp3` in
@@ -746,7 +747,8 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   `combined_own_files`). The Mini-Game Room keeps the usual clothes.
 - **The board outfits** (issue 556, `docs/decisions.md`, 88). Five more of the bank's costumes, numbered 5 to 9 after
   MP2's: Peach's Birthday Cake, Wario's Battle Canyon, Bowser Land, Chilly Waters and Creepy Cavern, each for sale once
-  a party was finished on its board. Only a costume from the bank is ever one: no board puts its own on. An outfit is
+  a party was finished on its board. Only a costume from the bank is ever one: no board puts its own on. The whole
+  party wears it or nobody does (decision 105). An outfit is
   the character's own model with other colours, no new shape or picture: `combined_outfit` in src/costumes.cpp turns the
   colours of a decoded model's materials, corners and palettes, one piece of clothing at a time (`DRESSERS`: the
   colours each character's cap, sleeves, overalls, dress, fur or skin have in the three games) to the outfit's

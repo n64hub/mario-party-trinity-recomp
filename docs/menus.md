@@ -108,9 +108,10 @@ has come up in a party.
 - **The bank's costumes.** A on the green computer's bank page opens MP2's five on the same sheet (`shop_page`,
   `mp3-patches/records.c`), and a sixth line there the five board outfits, on a second page: 500 coins each
   (`COSTUME_PRICE`), asked for before they are taken. A bought one is put on at once, A on it takes it off or puts it on
-  again, on all eight characters each time; it reads "On" while all eight wear it. The character select changes one
-  character's (below). `coin_bank.txt` keeps them ("costumes 5", a bit each in src/costumes.h's numbers, and "wears3 2",
-  Yoshi in the wizard's; "worn 2", an older file's, is read as everybody's). An outfit is for sale once a party was
+  again, on all eight characters each time; it reads "On" while all eight wear it. A board outfit goes over what each has
+  of its own, which is there again when it is taken off. The character select changes one character's, and the party's
+  board outfit (below). `coin_bank.txt` keeps them ("costumes 5", a bit each in src/costumes.h's numbers, "wears3 2",
+  Yoshi in the wizard's, and "party 6", all in Battle Canyon's; "worn 2", an older file's, is read as everybody's). An outfit is for sale once a party was
   finished on its board (`for_sale`: the guests' counts in `board_records.txt`, MP3's in its save) and reads "Not yet"
   until then; A on it says which board. One bought stays bought. `combined_bank_costumes()` (0x8F000FEC) is what is
   bought, not for sale yet and worn by all, and `combined_bank_costume(costume, price)` (0x8F000FF0) buys, puts on and
@@ -119,8 +120,10 @@ has come up in a party.
 - **Outfits and colours on the character select.** MP3's own patch draws them (`patches/skins.c` in
   lib/mario-party-3-recomp): L and R beside the portrait under a cursor and the outfit's name below it, Z above it for
   another colour or look, each only where there is something to choose. What there is for a character comes from the
-  bank (`combined_bank::offer_looks`, src/bank.cpp): the outfits bought, and the colours bought for Yoshi. A choice is
-  kept at once, in `coin_bank.txt`. An online match has none: everybody's characters wear what the host's do.
+  bank (`combined_bank::offer_looks`, src/bank.cpp): those of MP2's five bought, and the colours bought for Yoshi. The
+  board outfits bought are the party's, on Start: a box over the panel (`patches/board_outfits.c` there), for which the
+  panel and its portraits are 6 pixels lower. While one is on, L and R do nothing and aren't shown. A choice is kept at
+  once, in `coin_bank.txt`. An online match has none: everybody's characters wear what the host's do.
 - **The bank's colours for Yoshi.** Z on the bank page opens ten colours for Yoshi, on two pages of the same sheet, with
   or without MP2's ROM: 200 coins each, the black and the white one 500 (`yoshis`, `mp3-patches/records.c`). They are
   bought, put on and taken off as the costumes are, beside whichever of those is worn; off, he is green. `coin_bank.txt`

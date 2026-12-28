@@ -11,7 +11,7 @@ namespace combined_bank {
     int worn(int chr);
     // The bought colour Yoshi has (src/yoshi.h), the host's in an online match; -1 his own green.
     int yoshi();
-    // Both to choose on MP3's character select, by its L, R and Z (lib/mario-party-3-recomp's character_mods.h).
+    // To choose on MP3's character select, by its L, R and Z, and Start for the whole party's outfit (lib/mario-party-3-recomp's character_mods.h).
     void offer_looks();
     // The special banks, in the order they are sold in: MP1's Lucky Box and Casino Box, and the program's two.
     enum { LUCKY_BOX, CASINO_BOX, PLAYER_BANK, WINNER_BANK, SPECIALS };
