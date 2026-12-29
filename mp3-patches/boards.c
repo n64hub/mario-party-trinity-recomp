@@ -9024,13 +9024,63 @@ static void luigi_puffs(void) {
     omDelPrcObj(NULL);
 }
 
+// A player's own MP1 motion (file, in their MP1 dir; LUIGI_KICK, LUIGI_GET_UP) for their piece, MP3's model: -1 for
+// none, where the piece isn't one of the eight's own skeletons (Party Extras' characters) or wears the Bowser Suit,
+// which has MP3's motions alone. A motion names each track's joint by its number in the model: MP1 numbers them depth
+// first, children in order, and MP3 children reversed, the same joints by name, so the numbers are put in MP3's here
+// (as src/combined.cpp's remap_motions for MP1's minigames). Waluigi moves as Luigi and Daisy as Peach, who have the
+// same joints; Waluigi's bones are his own, so of Luigi's moves he takes the turns, and the root's place at his size.
+#define LUIGI_KICK 0x49   // on the back in the air, legs kicking, looped
+#define LUIGI_GET_UP 0x68 // down sitting, the head shaken, then up: 100 frames
+#define MOTION_JOINTS 16
+#define WALUIGI_ROOT 1.2f // MP3's Waluigi's root's size, as MP1's minigames have it (src/combined.cpp's root_scale)
+void func_8001C624_main(s16 model, s16 motion, s16 from, s16 frames, s16 flags); // MBMotionShiftSet's
+static s16 mp1_player_motion(s32 p, s32 file) {
+    static const u8 dirs[8] = { 1, 2, 6, 3, 4, 5, 2, 6 };
+    static const u8 joints[6][MOTION_JOINTS] = {
+        { 0, 12, 9, 10, 11, 6, 7, 8, 3, 4, 5, 1, 2 },             // Mario
+        { 0, 12, 9, 10, 11, 6, 7, 8, 3, 4, 5, 1, 2 },             // Luigi, Waluigi
+        { 0, 13, 12, 9, 10, 11, 7, 8, 4, 5, 6, 1, 2, 3 },         // Yoshi
+        { 0, 12, 9, 10, 11, 6, 7, 8, 4, 5, 1, 2, 3 },             // Wario
+        { 0, 14, 12, 13, 9, 10, 11, 7, 8, 4, 5, 6, 1, 2, 3 },     // DK
+        { 0, 13, 14, 15, 10, 11, 12, 8, 9, 5, 6, 7, 2, 3, 4, 1 }, // Peach, Daisy
+    };
+    GuestBoard* g = guest_board();
+    s32 chr = GwPlayer[p].chr;
+    u8* data;
+    u8* track;
+    f32* value;
+    s32 i, k, kind;
+
+    if (g == NULL || chr >= 8 || GwPlayer[p].itemTurn != 0 || is_extra(chr)
+        || (data = guest_file(g->fs, dirs[chr], file)) == NULL) {
+        return -1;
+    }
+    for (i = 0; i < *(u16*)(data + 8); i++) { // a track: its kind, how it runs, its first frame, ..., 0x80, its joint
+        track = data + *(u32*)(data + 0x18 + 4 * i);
+        kind = *(u16*)track >> 8;             // 0x4C a turn, 0x17 a place, 0x1B a size
+        if (chr == 6 && kind == 0x17 && track[9] == 0) {
+            value = (f32*)(data + *(u32*)(data + 0x14)) + *(u16*)(track + 12);
+            for (k = *(u16*)(track + 14) > 1 && track[2] == 0x23 ? 3 * *(u16*)(track + 14) : *(u16*)(track + 14); k > 0; k--) {
+                *value++ *= WALUIGI_ROOT;
+            }
+        } else if (chr == 6 && kind != 0x4C) {
+            *(s16*)(track + 4) = -1; // MP3 passes over a track whose first frame is negative (mp1_motion_whole)
+        }
+        track[9] = joints[dirs[chr] - 1][track[9] % MOTION_JOINTS];
+    }
+    return func_8001F1FC_main(data, 8); // the load lets the file go itself (magma_erupt)
+}
+
 // The steam (its ? spaces 0x3E and 0x3D, landed on), MP1's 800F87A4: once the camera has come to rest, the ? space
 // goes, the grate under it showing, and the steam puffs out of it (luigi_puffs). Ten frames on, the pad shakes (no cry:
 // the sound MP1 plays there, its 0x45E, has volume 0 in its table), and the player, on their back with their legs
-// kicking (MP1's motion 0x49, here MP3's nearest, LUIGI_STEAM_MOTION), turns away from the screen over 8 frames and is
-// blown up: a hop of 45 a frame less 3 each frame (315 high at its top), over the 30 frames of a straight run from the grate to the steam's path's first space (from 0x3E) or second (0x3D). The camera
-// follows that straight run, not the hop, as MP1's follows its hidden player there. Thirty frames after landing the ?
-// space comes back, the player stands on the path and every other ? space turns the doors over.
+// kicking (MP1's motion 0x49, LUIGI_KICK; MP3's dazed LUIGI_STEAM_MOTION where mp1_player_motion has none), turns
+// away from the screen over 8 frames and is blown up: a hop of 45 a frame less 3 each frame (315 high at its top), over
+// the 30 frames of a straight run from the grate to the steam's path's first space (from 0x3E) or second (0x3D). The camera
+// follows that straight run, not the hop, as MP1's follows its hidden player there. Landed, the player sits, shakes
+// their head and gets up (LUIGI_GET_UP to its end), then stands on the path, and the ? space comes back. Every other ?
+// space turns the doors over.
 #define LUIGI_STEAM_FRAMES 30
 #define LUIGI_STEAM_MOTION 4
 static Vec luigi_steam_at;
@@ -9043,6 +9093,8 @@ static void luigi_happening(void) {
     s32 i;
     s32 k;
     s32 kind;
+    s16 kick;
+    s16 rise;
     f32 up;
     f32 hop;
     f32 yaw;
@@ -9075,7 +9127,14 @@ static void luigi_happening(void) {
     omAddPrcObj(luigi_puffs, 0x4800, 0, 0);
     HuPrcSleep(10);
     MBPlayerVibrate(-1, 1);
-    MBPlayerMotionSet(cur, LUIGI_STEAM_MOTION, 2);
+    kick = mp1_player_motion(cur, LUIGI_KICK);
+    rise = kick >= 0 ? mp1_player_motion(cur, LUIGI_GET_UP) : -1;
+    if (kick >= 0) {
+        func_8001F304_main(o->omObj1->model[0], kick);
+        func_8001C814_main(o->omObj1->model[0], -1, 2);
+    } else {
+        MBPlayerMotionSet(cur, LUIGI_STEAM_MOTION, 2);
+    }
     yaw = MBVecAngleGet(&o->rot);
     turn = 180.0f - yaw;
     while (turn > 180.0f) {
@@ -9105,9 +9164,25 @@ static void luigi_happening(void) {
         HuPrcVSleep();
     }
     HuVecCopy3F(&o->coords, to);
-    HuPrcSleep(15);
-    MBPlayerMotionSet(cur, -1, 2);
-    HuPrcSleep(15);
+    if (rise >= 0) { // each motion runs into the next over 15 frames, as MP1's, and is let go once that is done
+        func_8001C624_main(o->omObj1->model[0], rise, 0, 15, 0);
+        HuPrcSleep(17);
+        for (k = 0; k < 200 && !MBMotionCheck(o); k++) {
+            HuPrcVSleep();
+        }
+        MBMotionShiftSet(o, -1, 0, 15, 2);
+        HuPrcSleep(17);
+    } else {
+        HuPrcSleep(15);
+        MBPlayerMotionSet(cur, -1, 2);
+        HuPrcSleep(15);
+    }
+    if (kick >= 0) {
+        func_8002D4B8_main(kick);
+    }
+    if (rise >= 0) {
+        func_8002D4B8_main(rise);
+    }
     MBMoveMasuSet(cur, LUIGI_STEAM_PATH, i);
     MBPlayerPosFixSet(cur, 0);
     while (luigi_puffs_left > 0) {

@@ -1386,10 +1386,13 @@ Bowser spaces, its Boo, its Koopa at the start (passing space 94) and Bowser's v
 - **The steam** (`luigi_happening`), MP1's 800F87A4: on its ? spaces 62 and 61, once the camera rests, the ? space
   goes (blank, the grate under it showing) and the steam puffs out of it, `luigi_puffs`: 20 of MP1's model 0x57, one
   every 2 frames, each rising 9 a frame, drifting up to 6 a frame on x and z and fading out over 26 frames. Ten frames
-  on, the pad shakes, and the player kicks (`LUIGI_STEAM_MOTION`), turns away from the screen and is blown up: a hop of 45 a
-  frame less 3 each frame (315 at its top) over 30 frames, along a straight run to the upper path's first or second
-  space, which the camera follows (not the hop). Thirty frames after it lands the ? space comes back, and the blue
-  space the player now stands on pays (A ? space that moves its lander, above). Its other ? spaces turn the doors over.
+  on, the pad shakes, and the player, on their back with their legs kicking, turns away from the screen and is blown
+  up: a hop of 45 a frame less 3 each frame (315 at its top) over 30 frames, along a straight run to the upper path's
+  first or second space, which the camera follows (not the hop). Landed, they sit, shake their head and get up; then
+  the ? space comes back, and the blue space the player now stands on pays (A ? space that moves its lander, above).
+  Both motions are MP1's own, files 0x49 and 0x68 of the character's dir, on MP3's model (`mp1_player_motion`):
+  Waluigi's are Luigi's and Daisy's Peach's; Party Extras' characters and a player in the Bowser Suit sit dazed, MP3's
+  motion 4, instead. Its other ? spaces turn the doors over.
 
 ### Bowser's Magma Mountain
 
