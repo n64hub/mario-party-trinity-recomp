@@ -1,0 +1,1 @@
+- **Bowser Land has its own text on the Battle Royal Map.** It showed a line from the board's opening, with no difficulty. It now has Mario Party 2's: its name, three stars and "Bowser's very own theme park!" ([#776](https://github.com/n64hub/mario-party-trinity-recomp/issues/776)).

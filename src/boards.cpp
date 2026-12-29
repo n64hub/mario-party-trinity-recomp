@@ -305,8 +305,7 @@ namespace {
     bool forced = false; // chosen by COMBINED_BOARD, which board select doesn't change
 
     // Board select's MP2 set (mp3-patches/board_select.c), in MP2's own order: each board's name here and its MP2
-    // message, its name, difficulty and story as MP2's board select shows them (Bowser Land, which MP2's hasn't, its
-    // host's welcome).
+    // message, its name, difficulty and story as MP2's board select shows them.
     // Each one's picture is MP2's board select's, its main file system's dir 9 file `picture`.
     struct Slot {
         const char* name;
@@ -315,7 +314,7 @@ namespace {
     };
     const Slot slots[6] = {
         { "mp2-western-land", 0xC5, 30 }, { "mp2-pirate-land", 0xC6, 31 }, { "mp2-horror-land", 0xC9, 32 },
-        { "mp2-space-land", 0xC7, 33 }, { "mp2-mystery-land", 0xC8, 34 }, { "mp2-bowser-land", 0xDC, 35 },
+        { "mp2-space-land", 0xC7, 33 }, { "mp2-mystery-land", 0xC8, 34 }, { "mp2-bowser-land", 0xCA, 35 },
     };
 
     // The game a board is from; a board is played only with its game's ROM here.
@@ -2206,11 +2205,16 @@ extern "C" void combined_board_slot(uint8_t* rdram, recomp_context* ctx) {
             return;
         }
         s = guest_message(guests[G_MP2], slots[slot].message);
-        // Its name (in MP2's 0x06, which guest_message makes 0x02, to 0x19) and its difficulty (0x04, made 0x03, to the
-        // line's end, its stars past a 0x19) in MP3's look.
+        // Its name (in MP2's 0x06, which guest_message makes 0x02, to the last 0x19 before the difficulty: Bowser Land's
+        // two words are each in it) and its difficulty (0x04, made 0x03, to the line's end, its stars past a 0x19) in
+        // MP3's look.
         if (s.size() > 2 && s[1] == '\x02') {
-            const size_t end = s.find('\x19');
-            if (end != std::string::npos) s = std::string("\x0B") + NAME_START + s.substr(2, end - 2) + LOOK_END + s.substr(end + 1);
+            const size_t end = s.rfind('\x19', s.find('\x03'));
+            if (end != std::string::npos) {
+                std::string name = s.substr(2, end - 2);
+                name.erase(std::remove_if(name.begin(), name.end(), [](char c) { return c == '\x02' || c == '\x19'; }), name.end());
+                s = std::string("\x0B") + NAME_START + name + LOOK_END + s.substr(end + 1);
+            }
         }
         const size_t difficulty = s.find('\x03');
         if (difficulty != std::string::npos) {
