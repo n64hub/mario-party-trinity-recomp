@@ -1554,9 +1554,10 @@ page's game. It opens on the page and board last shown, the first time on MP1's.
 boards: MP1's eight, MP2's six and MP3's six. A guest board shows its own game's picture, name, difficulty and story,
 read from that game's ROM:
 
-- MP2's slots, in MP2's own order, are in `src/boards.cpp`'s `slots` table. Each has its MP2 message (name, difficulty
-  and story, as MP2's board select shows them) and its picture (main file system dir 9, files 30-35: sprite files MP3
-  reads as they are).
+- MP2's slots, in the order MP2's records and Sound Room list its boards (Pirate, Western, Space, Mystery, Horror,
+  Bowser), not that of its board numbers (Western first), are in `src/boards.cpp`'s `slots` table. Each has its MP2
+  message (name, difficulty and story, as MP2's board select shows them) and its picture (main file system dir 9, files
+  30-35: sprite files MP3 reads as they are).
 - MP1's are its messages 652-658 and 660 and its pictures (dir 9, files 17-24): each picture is a model file whose
   four 64x32 textures tile, 2x2, into one 128x64 picture.
 - The names and difficulties are put in MP3's look: the name green and set off (`0x05 0x0F` ... `0x16 0x19`), the
