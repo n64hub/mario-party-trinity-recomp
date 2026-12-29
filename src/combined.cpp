@@ -8616,9 +8616,10 @@ namespace {
                 std::memcpy(p.own, mp1_rom + tables[p.table].fx + 4 + 8 * p.id, 8);
                 // Its own pan and volume, if it plays a sound, not a script; else MP1's voices', and for a sound of the
                 // body MP3's volume. The two after them are its own either way: the last is its priority (the high
-                // half) and the one channel it plays on (the low half, 0 any). A cry that is a script (0x45F's) got the
-                // body's there, 0x51, in place of its 0x62, and the next sound of the player's own body cut it off or
-                // kept it from starting (#782).
+                // half) and the one channel it plays on (the low half, 0 any). MP1 looks at that channel, before it
+                // adds the player's step to it, and starts nothing while a higher priority plays there. A cry that is a
+                // script (0x45F's) got the body's there, 0x51, in place of its 0x62, and Grab Bag's own sound of a grab,
+                // 0x81, kept every one of them from starting (#782).
                 const bool body = line.table == MAIN && line.mp1 < 0x443;
                 const bool script = (p.own[0] & 0x80) != 0;
                 p.ours[0] = script ? 0x40 : p.own[0];
