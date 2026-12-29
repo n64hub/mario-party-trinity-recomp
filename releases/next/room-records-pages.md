@@ -1,0 +1,1 @@
+- **The Mini-Game Room's records show all three games.** "View Mini-Game Records" at Toad's desk has a page for Mario Party 1, 2 and 3, turned with L and R, the same as the red computer in Peach's Castle; it only had Mario Party 3's ([#798](https://github.com/n64hub/mario-party-trinity-recomp/issues/798)). Reported by MoldyPond.

@@ -6,6 +6,9 @@
 // without its ROM has no page. The green one's Duel Map sheet (func_8010D5B0_option) stays MP3's, Duel's boards being
 // its own, but has Backtrack's page from the start, as Duel has the board (decision 38).
 //
+// The Mini-Game Room's own computer (mgmode, 0x69: "View Mini-Game Records") is the red one's screen again, with the
+// same pages.
+//
 // The green one asks which to view, the Battle Royal Map or the Duel Map, and has a third choice under them, Bank: the
 // coin bank's sheet (src/bank.cpp), the parties' results' with that one page and no tabs: its coins and the Stars that
 // came in, and from there its costumes, MP2's five and five outfits themed on a board, to buy and put on for any board,
@@ -17,7 +20,7 @@
 // src/board_records.cpp (board_records.txt), counted by mp3-patches/boards.c's party_over.
 //
 // func_80107F50_option and func_8010C3E4_option are written out in C from the game's own code (rom 0x5334D0), as MP3
-// has them but for the pages.
+// has them but for the pages. func_80107D0C_mgmode is the first one's code over again, with its own copy of the tables.
 
 #include "patches.h"
 #include "combined_shop_preview.h"
@@ -285,7 +288,7 @@ static void windows_end(s16* windows, s32 count) {
     }
 }
 
-// ---- The red computer: the minigame records.
+// ---- The red computer, and the Mini-Game Room's: the minigame records.
 #define LINES 10
 #define LINE_H 14
 #define MSG_HIDDEN 0x4500  // a minigame not come up yet: its name and record as question marks
@@ -293,11 +296,16 @@ static void windows_end(s16* windows, s32 count) {
 #define VALUE_END 194      // where MP3's times end
 #define VALUE_ROOM 24      // a bank number's window past its text; MP3 moves a window that ends right of 296 left
 
-// MP3's records in its sheet's order, the tables func_80107F50_option has: each one's number in the save, its minigame
-// (counted from 1, 0 and -1 the two flags below), and its line, 0x4501 on.
-#define RECORD_IDS ((const u8*)0x80113A08)
-#define RECORD_MINIGAMES ((const s8*)0x80113A14)
-#define RECORD_MESSAGES ((const u32*)0x80113A20)
+// MP3's records in its sheet's order, the tables func_80107F50_option and func_80107D0C_mgmode each have in their own
+// overlay: each one's number in the save, its minigame (counted from 1, 0 and -1 the two flags below), and its line,
+// 0x4501 on.
+typedef struct RecordTables {
+    u8 ids[12];
+    s8 minigames[12];
+    u32 messages[LINES];
+} RecordTables;
+#define OPTION_RECORDS ((const RecordTables*)0x80113A08)
+#define ROOM_RECORDS ((const RecordTables*)0x8011A484)
 #define FLAG_RECORD_72 0x2B // the last minigame's
 #define FLAG_RECORD_0 0x1E
 #define FLAG_RECORD_M1 0x1F
@@ -332,9 +340,9 @@ static void insert_time(s16 window, s32 frames, s32 rate) {
                                                 : (s32)((f32)(rest % 30) * (1.0f / 30.0f) * 99.0f));
 }
 
-static void mp3_line_set(s16 window, s32 line) {
-    s32 id = RECORD_IDS[line];
-    s32 minigame = RECORD_MINIGAMES[line] - 1;
+static void mp3_line_set(s16 window, const RecordTables* tables, s32 line) {
+    s32 id = tables->ids[line];
+    s32 minigame = tables->minigames[line] - 1;
     s32 record = (s16)GWMgRecordGet(id);
     s32 open;
 
@@ -368,7 +376,7 @@ static void mp3_line_set(s16 window, s32 line) {
     } else {
         open = _CheckFlag(minigame == -1 ? FLAG_RECORD_0 : FLAG_RECORD_M1);
     }
-    func_8005B43C_main(window, open ? RECORD_MESSAGES[line] : MSG_HIDDEN, -1, -1);
+    func_8005B43C_main(window, open ? tables->messages[line] : MSG_HIDDEN, -1, -1);
 }
 
 static const char* guest_name(s32 game, s32 id) {
@@ -424,7 +432,7 @@ static void guest_line_set(s16 window, s32 game, s32 id, char* text) {
 
 static char line_text[LINES][80] __attribute__((aligned(8)));
 
-RECOMP_PATCH void func_80107F50_option(s32 file, s16 x, s16 y) {
+static void minigame_records(s32 file, s16 x, s16 y, const RecordTables* tables) {
     s16 windows[LINES];
     const s8* ids = NULL;
     s16 sheet, sprite, flash;
@@ -459,7 +467,7 @@ RECOMP_PATCH void func_80107F50_option(s32 file, s16 x, s16 y) {
         castle_tabs(page, y + TABS_Y);
         for (i = 0; i < count; i++) {
             if (game == GAME_MP3) {
-                mp3_line_set(windows[i], i);
+                mp3_line_set(windows[i], tables, i);
             } else {
                 guest_line_set(windows[i], game, ids[i], line_text[i]);
             }
@@ -490,6 +498,14 @@ RECOMP_PATCH void func_80107F50_option(s32 file, s16 x, s16 y) {
     }
     func_8000C184_main(sheet);
     HuSprKill(sprite);
+}
+
+RECOMP_PATCH void func_80107F50_option(s32 file, s16 x, s16 y) {
+    minigame_records(file, x, y, OPTION_RECORDS);
+}
+
+RECOMP_PATCH void func_80107D0C_mgmode(s32 file, s16 x, s16 y) {
+    minigame_records(file, x, y, ROOM_RECORDS);
 }
 
 // ---- The green computer: the Battle Royal boards.
