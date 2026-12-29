@@ -304,8 +304,8 @@ namespace {
     int chosen = 0; // the guest board, 1-based (0: MP3's own)
     bool forced = false; // chosen by COMBINED_BOARD, which board select doesn't change
 
-    // Board select's MP2 set (mp3-patches/board_select.c), in MP2's own order: each board's name here and its MP2
-    // message, its name, difficulty and story as MP2's board select shows them (Bowser Land, which MP2's hasn't, its
+    // Board select's MP2 set (mp3-patches/board_select.c), in the order MP2 lists its boards in (its records and Sound
+    // Room, messages 0x52E-0x533 and 0x677 on), not that of its board numbers: each board's name here and its MP2 message, its name, difficulty and story as MP2's board select shows them (Bowser Land, which MP2's hasn't, its
     // host's welcome).
     // Each one's picture is MP2's board select's, its main file system's dir 9 file `picture`.
     struct Slot {
@@ -314,8 +314,8 @@ namespace {
         uint16_t picture;
     };
     const Slot slots[6] = {
-        { "mp2-western-land", 0xC5, 30 }, { "mp2-pirate-land", 0xC6, 31 }, { "mp2-horror-land", 0xC9, 32 },
-        { "mp2-space-land", 0xC7, 33 }, { "mp2-mystery-land", 0xC8, 34 }, { "mp2-bowser-land", 0xDC, 35 },
+        { "mp2-pirate-land", 0xC6, 31 }, { "mp2-western-land", 0xC5, 30 }, { "mp2-space-land", 0xC7, 33 },
+        { "mp2-mystery-land", 0xC8, 34 }, { "mp2-horror-land", 0xC9, 32 }, { "mp2-bowser-land", 0xDC, 35 },
     };
 
     // The game a board is from; a board is played only with its game's ROM here.

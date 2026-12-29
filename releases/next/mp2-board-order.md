@@ -1,0 +1,1 @@
+- **Mario Party 2's boards are in their own order.** The board select, and the castle's green computer, list them as Mario Party 2 does: Pirate Land, Western Land, Space Land, Mystery Land, Horror Land, Bowser Land ([#773](https://github.com/n64hub/mario-party-trinity-recomp/issues/773)).
