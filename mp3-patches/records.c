@@ -928,7 +928,7 @@ static void shop_page(s32 page, s16 x, s16 y) {
 
 // The characters whose colours it sells, on two pages of the same sheet, until B on the first.
 static void colours_page(s16 x, s16 y) {
-    static const s8 order[2][SHOP_ROWS] = { { 0, 1, 2, YOSHI, 4 }, { 6, 7, 5 } };
+    static const s8 order[2][SHOP_ROWS] = { { 0, 1, 2, YOSHI, 4 }, { 5, 6, 7 } };
     static const s8 counts[2] = { SHOP_ROWS, CHARACTERS - SHOP_ROWS };
     s16 lines[4];
     s16 value;
