@@ -57,7 +57,10 @@ has come up in a party.
   window stayed empty.
 - **Books.** A page refills `D_8011B6B0[kind]` (an open guest book as 0x80+n, its n in the page's pool; 0xFF a closed
   one or none), the glove's lock marks (`D_8011B630`) and the books' colours (`books_colour`: the texture-coordinate
-  offsets func_801076B0 adds, undone and redone per book). A guest book's window is laid out as MP3's own: a
+  offsets func_801076B0 adds, undone and redone per book). MP3 has the ??? shelf's first book apart, Stardust Battle's:
+  +0x1000, brown, and pulled out or picked a brown model of its own (D_8011B8B6[7], in func_80109C10 and func_80109DBC,
+  by shelf 6 and book 0 alone). A guest's book there has the shelf's yellow and, for those two calls, the shelf's own
+  model in that slot (`book_colour`, `secret_model`; #796). A guest book's window is laid out as MP3's own: a
   picture of the minigame, its name in green and its rules beside it (Guest books' windows, below). The shelf's hover text (func_80108CF4) counts the guests' open and all books
   with MP3's ("You can play all 16 of the Duel Mini-Games").
 - **Playing one.** A on a guest book goes the way MP3's own do (teams screen for 1 vs 3 and 2 vs 2, the View/Skip
