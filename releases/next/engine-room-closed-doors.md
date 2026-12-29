@@ -1,0 +1,1 @@
+- **Closed doors stop a Reverse Mushroom in Luigi's Engine Room.** A player who had come through a red or blue door walked back through it after it closed. They now turn around there and walk on forward ([#766](https://github.com/n64hub/mario-party-trinity-recomp/issues/766)).
