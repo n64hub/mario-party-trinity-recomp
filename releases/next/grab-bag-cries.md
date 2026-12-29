@@ -1,0 +1,1 @@
+- **Waluigi and Daisy cry out when they are robbed in Grab Bag.** In Mario Party 1's minigames their exasperated cry was cut off, or never started, by the sound of their own steps. It now plays as the other characters' do, in Grab Bag and in every other of its minigames that has it ([#782](https://github.com/n64hub/mario-party-trinity-recomp/issues/782)).

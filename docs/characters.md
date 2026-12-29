@@ -672,8 +672,9 @@ dir 0's table DataRead keeps in RAM (0x800D1304) when dir 0 is the one it keeps.
 ## MP1's voices
 
 MP1's sound effects are no SBF0 bank and no ALBank. A sound is an ID in a Hudson FX table ('T3', ROM 0x01832AE0,
-0x4AE IDs of 8 bytes: pan, volume, priority, an index into an array of libaudio ALSounds, the sample rate; or a script
-when the first byte's bit 7 is set). The table's descriptor after its entries (ROM 0x01835058) gives the ALSounds'
+0x4AE IDs of 8 bytes: pan, volume, an effect amount (0xFF for a voice, 0 for a sound of the body), a byte with the
+priority in its high half and in its low half the one channel the sound plays on (0 any free one), an index into an
+array of libaudio ALSounds, the sample rate; or a script when the first byte's bit 7 is set). The table's descriptor after its entries (ROM 0x01835058) gives the ALSounds'
 array (411 of them, ROM 0x01835080, 0x13860 bytes with their envelopes, wave tables, books and loops) and the samples'
 start (ROM 0x018488E0). The loader (func_8000D65C) reads the table and the array into the audio heap (0x802E0000, 512
 KiB) and makes the array's offsets pointers. The samples stay in the ROM and are read as they play. The title's, the
@@ -723,7 +724,10 @@ as the sound system's start gives up at the first block that does not fit, and M
 in the audio heap, all its lines' when the main table is loaded and the cheer's when the title's is, where they are still MP1's
 own. Each ID becomes a plain sound, not a script: MP3's wave at the rate that gives MP3's rate and pitch in one, as an
 entry has no pitch (12500 Hz for a voice line). A sound of the body has MP3's volume where MP1's is a script, which
-has none in its entry. MP3's ending (MP2's voices above) becomes the sound's volume envelope: its decay time lasts to
+has none in its entry. The effect amount, priority and channel stay MP1's own, a script's too: a voice line is
+0xFF 0x62 (priority 6 on channel 2) and a sound of the body 0x00 0x51 to 0x71 (channel 1). A sound started on a channel
+stops the one there, or doesn't start when that one's priority is higher. Until #782 the lines that are scripts, the
+0x45F run and Yoshi's 0x44D, got 0x00 0x51, so a stand-in's cry shared the channel of its own steps. MP3's ending (MP2's voices above) becomes the sound's volume envelope: its decay time lasts to
 where the script begins its fade or ends the note, and its release time is three times the fade's length. (libaudio's
 release falls evenly in dB, 90 of them by its end, and a script's volume counts as its square: at three times the
 length the two are within 3 dB for three quarters of the fade, and the release is 30 dB down when MP3's is silent.) An
