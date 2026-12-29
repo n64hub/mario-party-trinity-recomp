@@ -1,0 +1,1 @@
+- **No more lines through the logos.** Pressing L or R in Toad's Music Box could show lines through the selected game's logo for a moment, or strips of a dim logo sliding across it. The logo tabs now change cleanly there and everywhere else they are used ([#777](https://github.com/n64hub/mario-party-trinity-recomp/issues/777)).

@@ -82,6 +82,9 @@ s32 logo_title_show(s32 game, s32 x, s32 y, s32 max_w, s32 max_h) {
 // each, page's filled. src/logos.cpp's combined_logo_tab draws each.
 s32 combined_logo_tab(s32 kind, void* dst, s32 look, s32 detail);
 __asm__(".globl combined_logo_tab\n combined_logo_tab = 0x8F000F6C\n");
+// MP3's native (its patches/syms.ld): told another row for its key than the last time, the engine unpairs what this
+// game frame draws from the frame before.
+void recomp_hud_cursor_at(u32 key, s32 row);
 
 #define TAB_X 160
 #define TAB_SIDE 97  // the dim tabs' centres from the lit one's
@@ -91,6 +94,7 @@ __asm__(".globl combined_logo_tab\n combined_logo_tab = 0x8F000F6C\n");
 #define TABS 5
 
 static s16 tab_group = -1;
+static s32 tabs_shown;  // how many times they were
 static s16 tab_anims[TABS] = { -1, -1, -1, -1, -1 };
 
 void logo_tabs_hide(void) {
@@ -123,6 +127,9 @@ static s16 tab_anim(s32 kind, s32 look) {
 }
 
 // 1 if shown; 0 if the lit tab couldn't be made (then the caller shows its window).
+// The tabs are new sprites, in the last ones' places. The game frame they come in is unpaired from the one before
+// (recomp_hud_cursor_at, a new row each time): RT64 paired strips of them with strips of the last tabs, and in the frames
+// between, the lit logo had gaps through it, or a dim tab that changed sides slid across it in bands (#777).
 s32 logo_tabs_show(s32 left, s32 game, s32 right, s32 pages, s32 page, s32 y) {
     s32 kinds[TABS];
     s32 xs[TABS];
@@ -166,5 +173,6 @@ s32 logo_tabs_show(s32 left, s32 game, s32 right, s32 pages, s32 page, s32 y) {
         func_80054904_main(tab_group, i, (s16)xs[i], (s16)y);
         HuSprScaleSet(tab_group, i, 1.0f / LOGO_DETAIL, 1.0f / LOGO_DETAIL);
     }
+    recomp_hud_cursor_at((u32)tab_anims, ++tabs_shown);
     return 1;
 }
