@@ -125,6 +125,12 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   a space of no kind takes none, and as in MP2 no hidden block is on one (`guest_blocks_set`, from the table each of
   MP2's boards has). On Peach's Birthday Cake, Yoshi's Tropical Island, Mario's Rainbow Castle and Eternal Star, where
   the Star doesn't travel, a Star place without one is blank.
+- **A ? space that moves its lander** (`mp1_happening_end`, trace 127). MP3 and MP2 colour the player's panel by the
+  space landed on, before its event. MP1 (its 80057B48) runs the event first, then colours the panel and pays by the
+  space the player stands on by then. So on an MP1 board a ? space's panel stays uncoloured until its event is over, and
+  a player it left on a blue space gets that space's 3 coins (6 in the last five turns) and a blue panel: past the end
+  of the boulder's path on DK's Jungle Adventure (63), by the steam on Luigi's Engine Room (46, 47) and at the start's
+  path on Eternal Star (10).
 - **The spaces' look.** A guest board's spaces are drawn as its own game draws them, not by MP3's `MBMasuDraw` (its
   octagons): `guest_masu_draw`, which `MBMasuCreate` registers in its place, draws each space with its own game's
   picture (MP2's or MP1's round ones, read from that game's ROM, directory 0x0A) at its own size, even where the space
@@ -634,8 +640,8 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
     0xC1 and its stop 0xC8; nothing as a player shot there lands, as in MP1; 0xCF as the Fly Guy brings a player down
     on Bowser's plateau;
   - Luigi's Engine Room: 0xD5 and 0xD6 as the doors move and stop, 0xDA at a door switch without the coins, 0xD4
-    into the pipe and out, 0xDF for the steam, with the player's own cry (`mp1_cry`; MP1
-    plays 0x45E, Mario's, for everyone);
+    into the pipe and out, 0xDF for the steam. Nobody cries out on it: MP1 plays 0x45E there, whose
+    entry in its sound table has volume 0;
   - Mario's Rainbow Castle: 0xE5, Lakitu's ride down;
   - Bowser's Magma Mountain: 0xE8 and 0xEE (the eruption and Bowser's voice) as the eruption opens, and 0xEB, 0xEC
     and 0xED in turn, one for each fireball;
@@ -1092,7 +1098,8 @@ MP1's own, played in MP1 (above), and so are its Koopa at the start (passing spa
   roll 13 frames into the scene's 16-frame fade in (`DK_DROP`): MP1 counts 30 frames from the event's start, while its
   camera's own process fades out and in. Players
   other than the current one run beside the path, at MP1's places for them (60 off on x and z), with the same motions
-  (`guest_player_motion`; MP1's stood stiff there: `docs/decisions.md`, 59). About ten seconds.
+  (`guest_player_motion`; MP1's stood stiff there: `docs/decisions.md`, 59). About ten seconds. A lander it pushed ahead
+  gets 63's 3 coins and a blue panel; one off its path a green one.
 
 ### Peach's Birthday Cake
 
@@ -1382,10 +1389,13 @@ Bowser spaces, its Boo, its Koopa at the start (passing space 94) and Bowser's v
 - **The steam** (`luigi_happening`), MP1's 800F87A4: on its ? spaces 62 and 61, once the camera rests, the ? space
   goes (blank, the grate under it showing) and the steam puffs out of it, `luigi_puffs`: 20 of MP1's model 0x57, one
   every 2 frames, each rising 9 a frame, drifting up to 6 a frame on x and z and fading out over 26 frames. Ten frames
-  on, the player cries out, the pad shakes, and the player turns away from the screen and is blown up: a hop of 45 a
-  frame less 3 each frame (315 at its top) over 30 frames, along a straight run to the upper path's first or second
-  space, which the camera follows (not the hop). Thirty frames after it lands the ? space comes back. Its other ?
-  spaces turn the doors over.
+  on, the pad shakes, and the player, on their back with their legs kicking, turns away from the screen and is blown
+  up: a hop of 45 a frame less 3 each frame (315 at its top) over 30 frames, along a straight run to the upper path's
+  first or second space, which the camera follows (not the hop). Landed, they sit, shake their head and get up; then
+  the ? space comes back, and the blue space the player now stands on pays (A ? space that moves its lander, above).
+  Both motions are MP1's own, files 0x49 and 0x68 of the character's dir, on MP3's model (`mp1_player_motion`):
+  Waluigi's are Luigi's and Daisy's Peach's; Party Extras' characters and a player in the Bowser Suit sit dazed, MP3's
+  motion 4, instead. Its other ? spaces turn the doors over.
 
 ### Bowser's Magma Mountain
 
@@ -1607,7 +1617,7 @@ the signs' byte plus 256 on the last turn plus 4096 times the line-up (a round's
 the turn); 96 a runner: as the lead reaches them, the player, their space, -1; once set down, the player, the coins
 paid, the space); on every MP1 board 97 its setup's figures: Koopa made, Bowser made, the
 Boos made; on Luigi's Engine Room 98 its warp pipes made; on an MP2 board 100 a portrait made 8-bit (Portraits, above): its
-pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all; 106 the parade's title (`bl_title`): its sprite group and sprite (-1, none: its picture not found), and 0; 107 a reversed walk's next space (A reversed walk, above): the space, the event (1 arriving, 8 going on) times 16 plus the spaces found before it (0 none: the way forward), the next space.; 108 a path's end joined to the path it is partway along (Paths, above): its last space, the path joined, the place on it.; on an MP1 board 109 a step that is a jump: its space, the next, MP3's frames times 1000 plus the frames it takes.; on Horror Land 110 the time's medallion as the time changes: the time (byte 12), the sprite's group (-1: its picture not found), 1 if shown (the panels not hidden).; on an MP2 board 112 its background's next bank (Background animations, above): the bank (0 the picture's own), the holds (0), 1 if shown again after the Board view, else 0; 113 an event holding the banks (1) or letting them go (0): that, the holds now, and 0; 114 a landmark arrow turned (The landmark arrows, above): its space, the space's type (13), the way to its landmark in degrees; on an MP1 board 120 its Star's show (MP1's Star show, above): the first page's message, the Star's place, 1 if the guide's hop was read; on every board the Bomb's Bowser: 123 his walk's start: his space, his steps, MP3's board; 124 his own way on (`combined_bowser_way`): his space, how (1 on, 2 back along the path, 3 as he was, 4 put down there), the path times 256 plus the place on it; 125 his walk's end: his space, the steps left, the spaces left of the most he may pass; 126, with `COMBINED_BOMB_WALK`, a space passed: it, its path times 256 plus its place, the steps left. |
+pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all; 106 the parade's title (`bl_title`): its sprite group and sprite (-1, none: its picture not found), and 0; 107 a reversed walk's next space (A reversed walk, above): the space, the event (1 arriving, 8 going on) times 16 plus the spaces found before it (0 none: the way forward), the next space.; 108 a path's end joined to the path it is partway along (Paths, above): its last space, the path joined, the place on it.; on an MP1 board 109 a step that is a jump: its space, the next, MP3's frames times 1000 plus the frames it takes.; on Horror Land 110 the time's medallion as the time changes: the time (byte 12), the sprite's group (-1: its picture not found), 1 if shown (the panels not hidden).; on an MP2 board 112 its background's next bank (Background animations, above): the bank (0 the picture's own), the holds (0), 1 if shown again after the Board view, else 0; 113 an event holding the banks (1) or letting them go (0): that, the holds now, and 0; 114 a landmark arrow turned (The landmark arrows, above): its space, the space's type (13), the way to its landmark in degrees; on an MP1 board 120 its Star's show (MP1's Star show, above): the first page's message, the Star's place, 1 if the guide's hop was read; on every board the Bomb's Bowser: 123 his walk's start: his space, his steps, MP3's board; 124 his own way on (`combined_bowser_way`): his space, how (1 on, 2 back along the path, 3 as he was, 4 put down there), the path times 256 plus the place on it; 125 his walk's end: his space, the steps left, the spaces left of the most he may pass; 126, with `COMBINED_BOMB_WALK`, a space passed: it, its path times 256 plus its place, the steps left; on an MP1 board 127 a ? space's event over (`mp1_happening_end`): the space landed on, the space the lander is on now, its type. |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
