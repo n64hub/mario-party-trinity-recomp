@@ -131,7 +131,9 @@ extern u8 D_800D20AC_main[];              // + 4: the shelf a minigame was picke
 #define MP3_MINIGAMES 0x48
 #define EMPTY 0xFF
 #define GUEST 0x80
-#define COLOUR_EMPTY 0xE00
+#define COLOUR_EMPTY 7  // the books' texture's columns, 0x200 wide: a locked book's
+#define COLOUR_SECRET 8 // and the ??? shelf's first book's, MP3's Stardust Battle, brown
+#define MODEL_SECRET 7  // that one's own model pulled out, after the seven shelves'
 #define SOUND_BOUGHT 0x105 // a coin, as the room's Game Guy games count them
 #define INDENT "\x1A\x1A\x1A\x1A\x1A\x1A\x1A\x1A\x1A\x1A"
 
@@ -160,7 +162,7 @@ static s32 page_count;
 static s32 page_own;                 // MP3's, the last
 static u8 mp3_books[BOOKS];          // the shelf's MP3 page, as MP3 filled it
 static u8 mp3_index[BOOKS];          // which minigame each of its books is, the locked ones too; EMPTY not known
-static u8 shown[BOOKS];              // and the page in the list, each book filled (1) or not
+static u8 shown[BOOKS];              // and each book's colour as the shelf shows it
 static u8 away[BOOKS];               // and off the shelf (1): a guest's last page has fewer minigames than the shelf books
 static const GuestMinigame* page_pool;
 static s32 page_pool_count;
@@ -249,12 +251,21 @@ static s32 shelf_faces(s32 shelf, u8** faces) {
     return count;
 }
 
-// A book filled or empty, as func_801076B0 colours them: by the texture's column, moved in each of the face's
-// vertices' texture coordinates.
-static void books_colour(s32 shelf, s32 count) {
-    HmfData* hmf = HmfModelData[(&D_8011B8B4_mgmode)[-4]].hmf;
+// A book's colour, as func_801076B0 picks it: its shelf's, or a locked one's. MP3's first on the ??? shelf has one of its
+// own; a guest's there is its shelf's, as the others of its page.
+static u8 book_colour(s32 shelf, s32 page, s32 book) {
     s32 kind = D_801191E4_mgmode[shelf];
-    s16 filled = D_801192F4_mgmode[shelf] << 9;
+
+    if (D_8011B6B0_mgmode[kind][book] == EMPTY) {
+        return COLOUR_EMPTY;
+    }
+    return kind == KIND_SPECIAL && book == 0 && pages[page].game == 0 ? COLOUR_SECRET : D_801192F4_mgmode[shelf];
+}
+
+// The books in the page's colours, as func_801076B0 colours them: by the texture's column, moved in each of the face's
+// vertices' texture coordinates.
+static void books_colour(s32 shelf, s32 page, s32 count) {
+    HmfData* hmf = HmfModelData[(&D_8011B8B4_mgmode)[-4]].hmf;
     u8* faces[BOOKS];
     s32 n = shelf_faces(shelf, faces);
     s32 i;
@@ -265,12 +276,11 @@ static void books_colour(s32 shelf, s32 count) {
         n = count;
     }
     for (i = 0; i < n; i++) {
-        s32 now = D_8011B6B0_mgmode[kind][i] != EMPTY;
-        s16 move;
-        if (now == shown[i]) {
+        u8 now = book_colour(shelf, page, i);
+        s16 move = (now - shown[i]) * 0x200;
+        if (move == 0) {
             continue;
         }
-        move = now ? filled - COLOUR_EMPTY : COLOUR_EMPTY - filled;
         for (b = 0; b < D_800D1FF0_main; b++) {
             u8* vertices = *(u8**)((u8*)hmf + 0x44 + b * 4);
             for (k = 0; k < faces[i][0]; k++) {
@@ -279,6 +289,21 @@ static void books_colour(s32 shelf, s32 count) {
         }
         shown[i] = now;
     }
+}
+
+// The model MP3 pulls out for the ??? shelf's first book, brown as that book is (func_80109C10, func_80109DBC): on a
+// guest's page the shelf's own, until secret_model_back.
+static s16 secret_model(s32 page) {
+    s16 model = D_8011B8B6_mgmode[MODEL_SECRET];
+
+    if (pages[page].game != 0) {
+        D_8011B8B6_mgmode[MODEL_SECRET] = D_8011B8B6_mgmode[MODEL_SECRET - 1];
+    }
+    return model;
+}
+
+static void secret_model_back(s16 model) {
+    D_8011B8B6_mgmode[MODEL_SECRET] = model;
 }
 
 // The books past the page's last minigame off the shelf, the others on it: a book taken off has its face's corners all
@@ -440,7 +465,7 @@ static void page_set(s32 shelf, s32 page, s32 count) {
         D_8011B630_mgmode[i] = book == EMPTY ? book_sale(shelf, page, i, &id) == 0
                                              : pages[page].game == 0 && book >= MP3_MINIGAMES;
     }
-    books_colour(shelf, count);
+    books_colour(shelf, page, count);
     books_place(shelf, page_books(page, count));
 }
 
@@ -541,6 +566,7 @@ static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u1
     s32 game;
     s32 id;
     u16 info;
+    s16 model;
 
     if (index == EMPTY && (game = book_sale(shelf, page, book, &id)) != 0) {
         // One not yet open that can be bought: its name (MP3's insert 0, 0x11), the price and what the bank holds.
@@ -571,7 +597,9 @@ static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u1
         func_8005B43C_main(window, (s32)(u32)book_text, -1, -1);
         return;
     }
+    model = secret_model(page);
     func_80109C10_mgmode(shelf, book);
+    secret_model_back(model);
     if (guest != NULL) {
         // The name green and set off, past the picture by ten of its wide indents, as MP3's books' are; its record on the
         // same line if it keeps one, as the rules take the four below.
@@ -728,11 +756,13 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
     // The shelf's pages, the one it was left on, and its books as MP3 marks them.
     for (i = 0; i < count && i < BOOKS; i++) {
         mp3_books[i] = D_8011B6B0_mgmode[kind][i];
-        shown[i] = mp3_books[i] != EMPTY;
         away[i] = FALSE;
     }
     mp3_index_make(kind, count);
     pages_make(kind, count);
+    for (i = 0; i < count && i < BOOKS; i++) {
+        shown[i] = book_colour((s16)shelf, page_own, i);
+    }
     page = shelf_page[(s16)shelf] < page_count ? shelf_page[(s16)shelf] : 0;
     if (page != page_own) {
         page_set(shelf, page, count);
@@ -833,6 +863,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
             u8 index = D_8011B6B0_mgmode[kind][book];
             s16 teams = 1;
             s16 choice;
+            s16 model;
 
             HuAudFXPlay(2);
             for (i = 0; i < 4; i++) {
@@ -866,7 +897,9 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
             logo_title_hide(); // before the room goes, its sprites with it
             logo_tabs_hide();
             _SetFlag(0xD);
+            model = secret_model(page);
             func_80109DBC_mgmode(shelf, book);
+            secret_model_back(model);
             GwSystem.show_minigame_explanations = choice == 1;
             if (guest != NULL) {
                 index = stand_in(kind);
