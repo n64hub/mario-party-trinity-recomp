@@ -674,12 +674,13 @@ dir 0's table DataRead keeps in RAM (0x800D1304) when dir 0 is the one it keeps.
 MP1's sound effects are no SBF0 bank and no ALBank. A sound is an ID in a Hudson FX table ('T3', ROM 0x01832AE0,
 0x4AE IDs of 8 bytes: pan, volume, an effect amount (0xFF for a voice, 0 for a sound of the body), a byte with the
 priority in its high half and in its low half the one channel the sound plays on (0 any free one), an index into an
-array of libaudio ALSounds, the sample rate; or a script when the first byte's bit 7 is set). The table's descriptor after its entries (ROM 0x01835058) gives the ALSounds'
-array (411 of them, ROM 0x01835080, 0x13860 bytes with their envelopes, wave tables, books and loops) and the samples'
-start (ROM 0x018488E0). The loader (func_8000D65C) reads the table and the array into the audio heap (0x802E0000, 512
-KiB) and makes the array's offsets pointers. The samples stay in the ROM and are read as they play. The title's, the
-results' and a few other overlays have a table of their own (ROM 0x01BB8460), and the sound system loads the other
-when an overlay change switches between them (func_80060AF0). MP1 parks in one of those overlays.
+array of libaudio ALSounds, the sample rate; or a script when the first byte's bit 7 is set). The table's descriptor
+after its entries (ROM 0x01835058) gives the ALSounds' array (411 of them, ROM 0x01835080, 0x13860 bytes with their
+envelopes, wave tables, books and loops) and the samples' start (ROM 0x018488E0). The loader (func_8000D65C) reads the
+table and the array into the audio heap (0x802E0000, 512 KiB) and makes the array's offsets pointers. The samples stay
+in the ROM and are read as they play. The title's, the results' and a few other overlays have a table of their own (ROM
+0x01BB8460), and the sound system loads the other when an overlay change switches between them (func_80060AF0). MP1
+parks in one of those overlays.
 
 A minigame plays a voice line as `base + character + 1`, as MP3 does (Slot Machine: `addiu a0, a0, 0x44A`). The ID at
 `base` is another take, not a character's. MP1 recorded the same lines MP2 did, and the same samples encoded again:
@@ -727,12 +728,13 @@ entry has no pitch (12500 Hz for a voice line). A sound of the body has MP3's vo
 has none in its entry. The effect amount, priority and channel stay MP1's own, a script's too: a voice line is
 0xFF 0x62 (priority 6 on channel 2) and a sound of the body 0x00 0x51 to 0x71 (channel 1). A sound started on a channel
 stops the one there, or doesn't start when that one's priority is higher. Until #782 the lines that are scripts, the
-0x45F run and Yoshi's 0x44D, got 0x00 0x51, so a stand-in's cry shared the channel of its own steps. MP3's ending (MP2's voices above) becomes the sound's volume envelope: its decay time lasts to
-where the script begins its fade or ends the note, and its release time is three times the fade's length. (libaudio's
-release falls evenly in dB, 90 of them by its end, and a script's volume counts as its square: at three times the
-length the two are within 3 dB for three quarters of the fade, and the release is 30 dB down when MP3's is silent.) An
-envelope's times are in microseconds at MP1's 32000 Hz output, and libaudio divides them by the rate the sound plays
-at over that, so each is written multiplied by it. The minigame's end puts MP1's entries back.
+0x45F run and Yoshi's 0x44D, got 0x00 0x51, so a stand-in's cry shared the channel of its own steps. MP3's ending (MP2's
+voices above) becomes the sound's volume envelope: its decay time lasts to where the script begins its fade or ends the
+note, and its release time is three times the fade's length. (libaudio's release falls evenly in dB, 90 of them by its
+end, and a script's volume counts as its square: at three times the length the two are within 3 dB for three quarters of
+the fade, and the release is 30 dB down when MP3's is silent.) An envelope's times are in microseconds at MP1's 32000 Hz
+output, and libaudio divides them by the rate the sound plays at over that, so each is written multiplied by it. The
+minigame's end puts MP1's entries back.
 
 A test of the body's sounds, in MP2: `COMBINED_CHARACTERS=6712` (Waluigi in Mario's slot, Daisy in Yoshi's) and the
 survey with the event `0x4D500215`, a 1 vs 3 (Shock, Drop or Roll), and the jump button. The ratio a sound plays at is
