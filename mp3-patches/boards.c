@@ -8619,12 +8619,30 @@ static void wario_setup(GuestBoard* g) {
 static const s16 luigi_door_at[LUIGI_DOOR_COUNT] = { 0x4A, 0x4C, 0x4B, 0x4D, 0x4E, 0x4F, 0x50, 0x52, 0x53, 0x55, 0x56 };
 static const s8 luigi_door_colour[LUIGI_DOOR_COUNT] = { 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 1 };
 static const s16 luigi_door_yaw[LUIGI_DOOR_COUNT] = { 90, 0, 90, 0, 90, 90, 90, 90, 90, 0, 90 };
+// The step each door stands across: from its fork's space to the first space of the way behind it. The door's own space
+// is on no path.
+static const s16 luigi_door_step[LUIGI_DOOR_COUNT][2] = {
+    { 0x67, 0x09 }, { 0x67, 0x0F }, { 0x67, 0x31 }, { 0x6B, 0x63 }, { 0x6B, 0x13 }, { 0x68, 0x1E },
+    { 0x68, 0x6C }, { 0x6A, 0x2D }, { 0x6A, 0x2C }, { 0x6F, 0x70 }, { 0x6F, 0x39 },
+};
 
 static Object* luigi_door[LUIGI_DOOR_COUNT];
 static f32 luigi_door_full[LUIGI_DOOR_COUNT];
 
 static s32 luigi_shut(s32 d) {
     return luigi_door_colour[d] == LUIGI_DOORS;
+}
+
+// Whether a shut door stands across the step from one space to the next.
+static s32 luigi_shut_between(s16 from, s16 to) {
+    s32 d;
+
+    for (d = 0; d < LUIGI_DOOR_COUNT; d++) {
+        if (luigi_door_step[d][0] == from && luigi_door_step[d][1] == to) {
+            return luigi_shut(d);
+        }
+    }
+    return 0;
 }
 
 // A door's height: whole shut, a tenth open (MP1's).
@@ -15480,13 +15498,16 @@ RECOMP_PATCH void MB1_SaveInit(void) {
 //    into another path a forward walk could only take now by paying, with a key or not at all (a gate's open way, a
 //    Thwomp's or a Whomp's guarded one, a shut door's: guest_barred_way), across or where it ends on this space (the
 //    Flower Lottery's way, back round to its fork), nor back out of one the player is not on (a shut door's way,
-//    from the space it comes to). A board's own send (a warp, a cannon, a pipe) is no step: the walk turns forward
-//    at the first space it sends a player to, as at a start;
+//    from the space it comes to), nor through a shut door from behind, whatever path the player is on and on the first
+//    step too (Luigi's Engine Room's doors turn over behind a player who came through one: luigi_shut_between). A
+//    board's own send (a warp, a cannon, a pipe) is no step: the walk turns forward at the first space it sends a
+//    player to, as at a start;
 //  - two or more of them, the player's choice, asked on going on, so where a walk ends on one the first is kept: two as
 //    at a fork (guest_choose_way), more (up to a board's own fork's four: Space Land's hub, three) with MP3's arrows
 //    as that fork asks going forward (guest_choose_arrows), a computer taking the way nearest the Star as at a fork,
 //    by the same chance (guest_reverse_cpu);
-//  - none (a start), on along the way forward, as MP3's start does, the walk turning back past it.
+//  - none (a start, a shut door behind), on along the way forward: the walk turns round and is a forward one from there,
+//    as at MP3's own starts (the flag's bit 0 off), so its forks, joins and doors are a forward walk's again.
 // Where the walk ends, its back is set to the space's way forward, which MP3's end of a reversed walk swaps into the
 // next turn's way on (else, ended just past a start it turned at, the next turn walked back to it).
 // A space's forward way events (a join's, a fork's, a gate's, a board's own fork's: guest_fork_event) stand aside
@@ -16023,6 +16044,9 @@ static s32 guest_ways_back(s32 link, s32 idx, s16 back, GuestPlace* out) {
             if (L != link && guest_barred_way(L)) {
                 continue;
             }
+            if (guest_read == LUIGI_ENGINE && luigi_shut_between(l->spaces[i], space)) {
+                continue;
+            }
             if (i + 1 < l->chainIndicies && l->spaces[i + 1] == space) {
                 m = 0;
             } else {
@@ -16141,6 +16165,9 @@ void guest_reverse_walk(s16 space, s16 activation) {
         MBMoveNextMasuSet(-1, ways[0].link, ways[0].idx);
     } else if (guest_ways_on(p->clink, p->cidx, ways) > 0) {
         MBMoveNextMasuSet(-1, ways[0].link, ways[0].idx);
+        if (activation == 8) {
+            p->rev &= ~1;
+        }
     } else if (back >= 0) {
         MBMoveNextMasuSet(-1, p->blink, p->bidx);
     } else {
