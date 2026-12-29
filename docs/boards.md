@@ -441,8 +441,10 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   out of one the player is not on (Luigi's Engine Room's door at 107 leads to 99 past the way round by 24: shut, a walk
   back from 99 that came round by 24 goes back to 24 only), nor through a shut door from behind, on the walk's first
   step too (its doors turn over behind a player who came through one: `luigi_shut_between` has the step each of the
-  eleven stands across). A board's own send (Eternal Star's warps and Bowser's visit, Wario's cannons, Luigi's pipes) is no step: the walk
-  turns forward at the space it sends a player to, as at a start. Two
+  eleven stands across). A board's own send (Eternal Star's warps and Bowser's visit, Wario's cannons and Fly Guy, Luigi's pipes and steam,
+  Rainbow Castle's top, Bowser Land's warps) is no step: a walk comes back to the space it puts a player down on (`guest_paths_sent`) and turns forward
+  there, as at a start: in Luigi's Engine Room from the red space at 32 to 42, the pipes' end at 98, and on to 42. Each
+  path whose first spaces no walk comes to is traced at the board's start (127: the path, how many, its length). Two
   are the player's choice, asked as a fork's are (`guest_choose_way`) as they go on; more (Space Land's hub at 120,
   where paths 9, 14 and 18 end) with MP3's arrows, one toward each, as the hub asks going forward
   (`guest_choose_arrows`), a computer taking the one nearest the Star at a fork's chance (`guest_reverse_cpu`); none, at a start or just past a shut door, turns the walk
