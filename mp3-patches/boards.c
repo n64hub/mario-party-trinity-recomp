@@ -4106,11 +4106,18 @@ static void wl_jump(Object* o, Vec* to, s32 frames, f32 height) {
     }
 }
 
+// A player hidden, or shown again. In the Bowser Suit (MP3's: the player whose turn it is, itemTurn), the piece seen is
+// the suit's own model, put where the player's is each frame, and the player's stays hidden until the suit comes off.
 static void wl_player_shown(s32 p, s32 shown) {
+    Object* o = GwPlayer[p].player_obj;
+
+    if (p == GwSystem.current_player_index && GwPlayer[p].itemTurn != 0 && D_801011FC_shared_board != NULL) {
+        o = D_801011FC_shared_board;
+    }
     if (shown) {
-        MBModelDispOn(GwPlayer[p].player_obj);
+        MBModelDispOn(o);
     } else {
-        MBModelDispOff(GwPlayer[p].player_obj);
+        MBModelDispOff(o);
     }
 }
 

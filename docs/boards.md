@@ -1388,6 +1388,8 @@ Bowser spaces, its Boo, its Koopa at the start (passing space 94) and Bowser's v
   line, and the camera, following it as it follows a walk, pans across the board after it, with no wipe (MP1 moves its
   camera no other way). Shown again, it rises out of that pipe at 10 a frame and walks on along the board's
   path 5, jumping down off it as MP1's walk jumps (on an MP1 board a jump is MP1's, above), as onto a pipe.
+  A player in the Bowser Suit is hidden and shown by the suit's own model (`wl_player_shown`, every board's way of doing
+  it): theirs stays hidden until the suit comes off (issue #774).
 - **The warp pipes**: MP1's five (model 0x16) at spaces 98 to 102, on the floor as MP1 sets them.
 - **The steam** (`luigi_happening`), MP1's 800F87A4: on its ? spaces 62 and 61, once the camera rests, the ? space
   goes (blank, the grate under it showing) and the steam puffs out of it, `luigi_puffs`: 20 of MP1's model 0x57, one
