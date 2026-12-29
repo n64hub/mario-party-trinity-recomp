@@ -271,7 +271,9 @@ badges at the ends. In the room, a game with more than one page has a dot under 
 filled. `src/logos.cpp`'s `combined_logo_tab(kind, dst, look, detail)` (0x8F000F6C) draws each tab or badge as an MP3
 sprite file, the logo read from its game's ROM (as `combined_logo`, 0x8F000F14), and `mp3-patches/logo_title.c`'s
 `logo_tabs_show` makes them one sprite group, each twice as fine as the game's pixels (one picture of the whole strip
-would not fit the temp heap). If the lit tab can't be made, the screens show the old window with the game's name.
+would not fit the temp heap). Each time it does, it has the engine unpair that game frame from the one before
+(`recomp_hud_cursor_at`), or RT64 slides the old tabs' strips into the new ones' in the frames between, with gaps through
+the lit logo. If the lit tab can't be made, the screens show the old window with the game's name.
 
 Each game's pages take its colour: MP1's orange, MP2's green, MP3's blue as MP3 has it. Board select's backdrop is a
 model, MP3's file 0x14/4, a 64x64 4-bit texture with 16 colours (its FORM's PAL1). `mp3-patches/boards.c`'s
