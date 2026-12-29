@@ -640,6 +640,7 @@ static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
 #define DOES_LINES 2
 #define SHOP_LIST_H 98 // all six lines: MP3 turns the page after four in one of 74
 #define SOUND_YES 2
+#define SOUND_NO 4
 #define SOUND_BOUGHT 0x105 // minigame_room.c's
 #define ROW_INDENT "\x1A\x1A" // the glove's room
 #define ROW(name) ROW_INDENT "\x0C" name "\x0D"
@@ -695,11 +696,12 @@ static s32 shop_price(s32 page, s32 item) {
         : shop_chr == YOSHI ? yoshis[item].price : COLOUR_PRICE;
 }
 
-// MP3's list (func_8005E1D8_main) plays its own sound for A and for B, so the pages add none for a pick, only for coins
-// spent: a second one is heard after it or over it.
+// MP3's list (func_8005E1D8_main) plays its own sound for A and for B, so the pages add none for a pick, only where one
+// is refused or coins are spent: a second one is heard after it, or cuts it off when it starts in the same frame.
 
 // What the list says for one that can't be bought, until A or B.
 static void shop_refuse(s16 list) {
+    HuAudFXPlay(SOUND_NO);
     func_8005B43C_main(list, (s32)(u32)shop_text, -1, -1);
     do {
         HuPrcVSleep();
