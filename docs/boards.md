@@ -529,7 +529,8 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   the routine's own grows, and grows back after. The keeper is two thirds of MP3's size, about Mario's height
   (`SHOP_KEEPER_SIZE`, his row of the board models' table for as long as the shop plays): at MP3's he towered over the
   players there (issue 571). A walk that ends on the shop's space gets the shop, then the space's
-  own effect. Traced 35, as an MP2 board's.
+  own effect, and so does a player MP1's Warp Block puts there, whose turn ends on it (`mp1_warp_shop`, #770); the one
+  they swapped with gets neither, as it isn't their turn. Traced 35, as an MP2 board's.
 - **An MP1 board's battle spaces** (decision 37), while the party's Battle Spaces option is on (`MP1_BATTLE_SPACES`,
   0x80): three or four of the board's own Mini-Game and Mushroom spaces, `mp1_battles` in `src/boards.cpp`, picked by
   hand to be spread around the board and to leave it more than half of each kind. `guest_space_types` makes them MP3's
@@ -1553,9 +1554,10 @@ page's game. It opens on the page and board last shown, the first time on MP1's.
 boards: MP1's eight, MP2's six and MP3's six. A guest board shows its own game's picture, name, difficulty and story,
 read from that game's ROM:
 
-- MP2's slots, in MP2's own order, are in `src/boards.cpp`'s `slots` table. Each has its MP2 message (name, difficulty
-  and story, as MP2's board select shows them) and its picture (main file system dir 9, files 30-35: sprite files MP3
-  reads as they are).
+- MP2's slots, in the order MP2's records and Sound Room list its boards (Pirate, Western, Space, Mystery, Horror,
+  Bowser), not that of its board numbers (Western first), are in `src/boards.cpp`'s `slots` table. Each has its MP2
+  message (name, difficulty and story, as MP2's board select shows them) and its picture (main file system dir 9, files
+  30-35: sprite files MP3 reads as they are).
 - MP1's are its messages 652-658 and 660 and its pictures (dir 9, files 17-24): each picture is a model file whose
   four 64x32 textures tile, 2x2, into one 128x64 picture.
 - The names and difficulties are put in MP3's look: the name green and set off (`0x05 0x0F` ... `0x16 0x19`), the
