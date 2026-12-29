@@ -2500,6 +2500,37 @@ static void guest_mp1_space(s32 kind) {
 // A ? space: the guest's own happening where it is ported (its setup sets it), else nothing. An MP1 Mushroom, Chance
 // Time or Bowser space is one too, for its own.
 static void (*guest_happening)(void);
+static s32 happening_over; // an MP1 ? space's event is done, so its lander's panel takes its colour (MBPlayerMasuColorSet)
+
+// MP1 plays a ? space's event before it colours the lander's panel and pays them, and then goes by the space they stand
+// on (its 0x80057B88): moved to a blue space, as by DK's boulder, Luigi's steam and Eternal Star's warp, they get its
+// coins and its blue (#764). MP2 and MP3 go by the space landed on. Traced (127: the space landed on, the space after,
+// its type).
+static void mp1_happening_end(void) {
+    s32 cur = GwSystem.current_player_index;
+    GW_PLAYER* player = MBPlayerGet(cur);
+    s32 at = MBMasuLinkMasuIdGet(player->clink, player->cidx);
+    s32 type = MBMasuGet(at)->space_type;
+    s32 coins;
+
+    combined_board_trace(127, MBMasuCurGet(), at, type);
+    if (at != MBMasuCurGet()) {
+        HuPrcSleep(30);
+    }
+    happening_over = 1;
+    MBPlayerMasuColorSet(-1, type);
+    happening_over = 0;
+    MBStatusColorSet(cur, player->color);
+    if (at != MBMasuCurGet() && guest_mark(at) == 0 && (type == SPACE_BLUE || type == SPACE_RED)) {
+        coins = GWBoardFlagCheck(2) != 0 ? 6 : 3; // the last five turns'
+        if (type == SPACE_RED) {
+            coins = -coins;
+        }
+        MBCoinChangeCreate(cur, coins);
+        MBCoinTakeCreate(cur, coins);
+        HuPrcSleep(30);
+    }
+}
 
 static void GuestHappening(void) {
     s32 mark = guest_mark(MBMasuCurGet());
@@ -2515,12 +2546,16 @@ static void GuestHappening(void) {
     }
     if (guest_happening != NULL) {
         guest_happening();
+        if (guest_board() != NULL && guest_board()->game == GAME_MP1) {
+            mp1_happening_end();
+        }
     }
 }
 
 // The colour of a player's panel by the space landed on (1 blue, 2 red, 4 green), which picks the sides of the round's
 // minigame. MP3's (1006F0.c), and on an MP1 board MP1's (its SetPlayerLandedSpaceType, 4D770.c): a Bowser space is red
 // and a Mini-Game, Mushroom or Chance Time one blue, where MP3's is green for the ? and Item spaces they are here.
+// An MP1 board's own ? space gives none until its event is over (mp1_happening_end).
 RECOMP_PATCH void MBPlayerMasuColorSet(s16 playerNo, s16 spaceType) {
     GW_PLAYER* player = MBPlayerGet(playerNo);
     GuestBoard* g = guest_board();
@@ -2534,6 +2569,10 @@ RECOMP_PATCH void MBPlayerMasuColorSet(s16 playerNo, s16 spaceType) {
         }
         if (mark != 0 || spaceType == SPACE_ITEM) {
             player->color = 1;
+            return;
+        }
+        if (spaceType == SPACE_HAPPENING && guest_happening != NULL && !happening_over) {
+            player->color = 0;
             return;
         }
     }
@@ -8986,13 +9025,14 @@ static void luigi_puffs(void) {
 }
 
 // The steam (its ? spaces 0x3E and 0x3D, landed on), MP1's 800F87A4: once the camera has come to rest, the ? space
-// goes, the grate under it showing, and the steam puffs out of it (luigi_puffs). Ten frames on, the player cries out
-// (in their own voice, mp1_cry: MP1 plays its 0x45E, Mario's, for everyone), the pad shakes and the player turns away
-// from the screen over 8 frames and is blown up: a hop of 45 a frame less 3 each frame (315 high at its top), over the
-// 30 frames of a straight run from the grate to the steam's path's first space (from 0x3E) or second (0x3D). The camera
+// goes, the grate under it showing, and the steam puffs out of it (luigi_puffs). Ten frames on, the pad shakes (no cry:
+// the sound MP1 plays there, its 0x45E, has volume 0 in its table), and the player, on their back with their legs
+// kicking (MP1's motion 0x49, here MP3's nearest, LUIGI_STEAM_MOTION), turns away from the screen over 8 frames and is
+// blown up: a hop of 45 a frame less 3 each frame (315 high at its top), over the 30 frames of a straight run from the grate to the steam's path's first space (from 0x3E) or second (0x3D). The camera
 // follows that straight run, not the hop, as MP1's follows its hidden player there. Thirty frames after landing the ?
 // space comes back, the player stands on the path and every other ? space turns the doors over.
 #define LUIGI_STEAM_FRAMES 30
+#define LUIGI_STEAM_MOTION 4
 static Vec luigi_steam_at;
 static void luigi_happening(void) {
     s16 space = MBMasuCurGet();
@@ -9034,8 +9074,8 @@ static void luigi_happening(void) {
     luigi_puffs_left = LUIGI_PUFFS;
     omAddPrcObj(luigi_puffs, 0x4800, 0, 0);
     HuPrcSleep(10);
-    mp1_cry(cur);
     MBPlayerVibrate(-1, 1);
+    MBPlayerMotionSet(cur, LUIGI_STEAM_MOTION, 2);
     yaw = MBVecAngleGet(&o->rot);
     turn = 180.0f - yaw;
     while (turn > 180.0f) {
@@ -9065,7 +9105,9 @@ static void luigi_happening(void) {
         HuPrcVSleep();
     }
     HuVecCopy3F(&o->coords, to);
-    HuPrcSleep(30);
+    HuPrcSleep(15);
+    MBPlayerMotionSet(cur, -1, 2);
+    HuPrcSleep(15);
     MBMoveMasuSet(cur, LUIGI_STEAM_PATH, i);
     MBPlayerPosFixSet(cur, 0);
     while (luigi_puffs_left > 0) {
