@@ -15878,9 +15878,12 @@ static void path_entered(s16* from, s32 link, s32 idx) {
     }
 }
 
-// The places an MP1 board's own sends put a player down on, the walk going on from there: Eternal Star's warps' paths
-// and Bowser's, Wario's cannons' plateaus, Luigi's pipes' and steam's paths, Rainbow Castle's way down from the top.
+// The places a board's own sends put a player down on that no walk may come to, the walk going on from there: Eternal
+// Star's warps' paths and Bowser's, Wario's plateaus (the cannons' four, and Bowser's, where the Fly Guy flies one),
+// Luigi's pipes' and steam's paths, Rainbow Castle's way down from the top, Bowser Land's warps (57 begins a path).
 static void guest_paths_sent(s16* from) {
+    s32 link;
+    s32 at;
     s32 i;
     s32 k;
 
@@ -15892,7 +15895,7 @@ static void guest_paths_sent(s16* from) {
             path_entered(from, ES_START_PATH, 1);
             break;
         case WARIO_CANYON:
-            for (i = 0; i < 4; i++) {
+            for (i = 0; i < (s32)sizeof(wbc_plateau_path); i++) {
                 for (k = 0; k < D_80105218_shared_board[wbc_plateau_path[i]].chainIndicies; k++) {
                     if (wbc_landing(i, k)) {
                         path_entered(from, wbc_plateau_path[i], k);
@@ -15906,6 +15909,13 @@ static void guest_paths_sent(s16* from) {
             break;
         case MARIO_CASTLE:
             path_entered(from, MRC_DOWN_PATH, 0);
+            break;
+        case BOWSER_LAND:
+            for (i = 0; i < (s32)(sizeof(bl_warp_to) / sizeof(bl_warp_to[0])); i++) {
+                if (space_place(bl_warp_to[i], &link, &at)) {
+                    path_entered(from, link, at);
+                }
+            }
             break;
     }
 }
