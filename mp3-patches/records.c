@@ -640,7 +640,6 @@ static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
 #define DOES_LINES 2
 #define SHOP_LIST_H 98 // all six lines: MP3 turns the page after four in one of 74
 #define SOUND_YES 2
-#define SOUND_NO 4
 #define SOUND_BOUGHT 0x105 // minigame_room.c's
 #define ROW_INDENT "\x1A\x1A" // the glove's room
 #define ROW(name) ROW_INDENT "\x0C" name "\x0D"
@@ -696,9 +695,11 @@ static s32 shop_price(s32 page, s32 item) {
         : shop_chr == YOSHI ? yoshis[item].price : COLOUR_PRICE;
 }
 
+// MP3's list (func_8005E1D8_main) plays its own sound for A and for B, so the pages add none for a pick, only for coins
+// spent: a second one is heard after it or over it.
+
 // What the list says for one that can't be bought, until A or B.
 static void shop_refuse(s16 list) {
-    HuAudFXPlay(SOUND_NO);
     func_8005B43C_main(list, (s32)(u32)shop_text, -1, -1);
     do {
         HuPrcVSleep();
@@ -723,7 +724,6 @@ static s32 shop_ask(s16 list, s32 page, s32 item, s32 price, s32 coins, s32 lock
         shop_refuse(list);
         return 0;
     }
-    HuAudFXPlay(SOUND_YES);
     at = text_add(at, "Buy ");
     if (page == SHOP_BANKS) {
         at = text_add(at, "the ");
@@ -897,7 +897,6 @@ static void shop_page(s32 page, s16 x, s16 y) {
             break;
         }
         if (i < 0 || i >= count) { // the other page, B's from the second
-            HuAudFXPlay(SOUND_PAGE);
             page ^= 1;
             row = (page & 1) == 0 ? SHOP_ROWS : 0;
             func_8005B43C_main(lines[0], (s32)(u32)titles[page], -1, -1);
@@ -913,8 +912,9 @@ static void shop_page(s32 page, s16 x, s16 y) {
         }
         if ((bought || shop_ask(list, page, item, price, coins, state >> (10 + item) & 1)) &&
             (banks ? combined_bank_special(item, price)
-                : colours ? combined_bank_colour(shop_chr, item, price) : combined_bank_costume(item, price))) {
-            HuAudFXPlay(bought ? SOUND_YES : SOUND_BOUGHT);
+                : colours ? combined_bank_colour(shop_chr, item, price) : combined_bank_costume(item, price)) &&
+            !bought) {
+            HuAudFXPlay(SOUND_BOUGHT);
         }
         windows_end(values, bought ? 1 + count : 1);
     }
@@ -964,8 +964,7 @@ static void colours_page(s16 x, s16 y) {
             if ((i < 0 && page == 0) || (i >= 0 && i < counts[page])) {
                 break;
             }
-            HuAudFXPlay(SOUND_PAGE); // the other page, B's from the second
-            page ^= 1;
+            page ^= 1; // the other page, B's from the second
             row = page == 0 ? SHOP_ROWS : 0;
         }
         windows_end(&value, 1);
@@ -974,7 +973,6 @@ static void colours_page(s16 x, s16 y) {
         if (i < 0) {
             return;
         }
-        HuAudFXPlay(SOUND_YES);
         row = i;
         shop_chr = order[page][i];
         shop_page(SHOP_COLOURS, x, y);

@@ -1,0 +1,1 @@
+- **Choosing in the Bank plays one sound.** Picking a character in Character Colors played two select sounds right after each other, and the Bank's other lists played two at once. Each choice now makes the one sound the rest of the game makes, and paying still has its own on top ([#786](https://github.com/n64hub/mario-party-trinity-recomp/issues/786)).
