@@ -205,7 +205,9 @@ has come up in a party.
   `func_8010C3E4_option`, the green one's Battle Royal boards) with the same ones written out in C. A guest's lines on
   the red one are its minigames that keep a record, from the two natives above, question marks until the minigame has
   come up. Its boards on the green one are board select's, the stick turning them, their games played and wins by
-  character from `combined_board_counts(guest, counts)` (0x8F000FB8). MP3's save counts its own boards only, so
+  character from `combined_board_counts(guest, counts)` (0x8F000FB8). The Mini-Game Room's own computer ("View Mini-Game
+  Records", `func_80107D0C_mgmode`) is the red one's code over again in its own overlay, so both run the same C, with the
+  same pages. MP3's save counts its own boards only, so
   src/board_records.cpp keeps the guests' in `board_records.txt` in the program's settings folder
   ("mp2-horror-land 3 1 0 0 2 0 0 0 0" a line: the games, then each character's wins, 0 to 99), counted as a party ends
   (`party_over` in `mp3-patches/boards.c`, `combined_board_count(guest, chr)`, 0x8F000FB4). Before, a guest board's
