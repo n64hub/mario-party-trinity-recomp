@@ -1,0 +1,1 @@
+- **The Bowser Suit goes into the pipe with you.** On Mario Party 1's and 2's boards, a player in the Bowser Suit stayed in sight while a warp pipe, cannon, warp or UFO carried them, and came out with their usual self drawn inside the suit. The suit now disappears and comes back as any player does ([#774](https://github.com/n64hub/mario-party-trinity-recomp/issues/774)).
