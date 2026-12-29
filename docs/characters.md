@@ -672,13 +672,15 @@ dir 0's table DataRead keeps in RAM (0x800D1304) when dir 0 is the one it keeps.
 ## MP1's voices
 
 MP1's sound effects are no SBF0 bank and no ALBank. A sound is an ID in a Hudson FX table ('T3', ROM 0x01832AE0,
-0x4AE IDs of 8 bytes: pan, volume, priority, an index into an array of libaudio ALSounds, the sample rate; or a script
-when the first byte's bit 7 is set). The table's descriptor after its entries (ROM 0x01835058) gives the ALSounds'
-array (411 of them, ROM 0x01835080, 0x13860 bytes with their envelopes, wave tables, books and loops) and the samples'
-start (ROM 0x018488E0). The loader (func_8000D65C) reads the table and the array into the audio heap (0x802E0000, 512
-KiB) and makes the array's offsets pointers. The samples stay in the ROM and are read as they play. The title's, the
-results' and a few other overlays have a table of their own (ROM 0x01BB8460), and the sound system loads the other
-when an overlay change switches between them (func_80060AF0). MP1 parks in one of those overlays.
+0x4AE IDs of 8 bytes: pan, volume, an effect amount (0xFF for a voice, 0 for a sound of the body), a byte with the
+priority in its high half and in its low half the one channel the sound plays on (0 any free one), an index into an
+array of libaudio ALSounds, the sample rate; or a script when the first byte's bit 7 is set). The table's descriptor
+after its entries (ROM 0x01835058) gives the ALSounds' array (411 of them, ROM 0x01835080, 0x13860 bytes with their
+envelopes, wave tables, books and loops) and the samples' start (ROM 0x018488E0). The loader (func_8000D65C) reads the
+table and the array into the audio heap (0x802E0000, 512 KiB) and makes the array's offsets pointers. The samples stay
+in the ROM and are read as they play. The title's, the results' and a few other overlays have a table of their own (ROM
+0x01BB8460), and the sound system loads the other when an overlay change switches between them (func_80060AF0). MP1
+parks in one of those overlays.
 
 A minigame plays a voice line as `base + character + 1`, as MP3 does (Slot Machine: `addiu a0, a0, 0x44A`). The ID at
 `base` is another take, not a character's. MP1 recorded the same lines MP2 did, and the same samples encoded again:
@@ -713,22 +715,30 @@ MP1's scenes play that are none of these are its results scenes' (0x40's 0x46E, 
 combined program leaves for MP3's Results.
 
 src/combined.cpp (mp1_voices) adds MP3's waves to MP1's ROM as it is loaded, to each of the two tables those its lines
-play: 38 to the main one, the winner's line's five to the title's (Party Extras' among both). Their samples go after the ROM, and a new array
-after them. The main table's new array holds MP1's 411 sounds, then a sound for each of MP3's waves, then the rest of
-the old array moved down to make room (each pointer the more for it). The descriptor then points at the new array
-and counts 449 sounds. The title's, of 66, counts 71. Sounds of one wave (a line at two pitches, most of a body's)
-share its samples and wave table: MP1's audio heap has room for 0x1650 bytes more in the main table's array and no more,
-as the sound system's start gives up at the first block that does not fit, and MP1 then waits on a white screen
-(`Table::room`; an array that would take more is left out, with a line in the log). While a stand-in plays, MP1's frames write its IDs in the FX table
-in the audio heap, all its lines' when the main table is loaded and the cheer's when the title's is, where they are still MP1's
-own. Each ID becomes a plain sound, not a script: MP3's wave at the rate that gives MP3's rate and pitch in one, as an
-entry has no pitch (12500 Hz for a voice line). A sound of the body has MP3's volume where MP1's is a script, which
-has none in its entry. MP3's ending (MP2's voices above) becomes the sound's volume envelope: its decay time lasts to
-where the script begins its fade or ends the note, and its release time is three times the fade's length. (libaudio's
-release falls evenly in dB, 90 of them by its end, and a script's volume counts as its square: at three times the
-length the two are within 3 dB for three quarters of the fade, and the release is 30 dB down when MP3's is silent.) An
-envelope's times are in microseconds at MP1's 32000 Hz output, and libaudio divides them by the rate the sound plays
-at over that, so each is written multiplied by it. The minigame's end puts MP1's entries back.
+play: 38 to the main one, the winner's line's five to the title's (Party Extras' among both). Their samples go after the
+ROM, and a new array after them. The main table's new array holds MP1's 411 sounds, then a sound for each of MP3's
+waves, then the rest of the old array moved down to make room (each pointer the more for it). The descriptor then points
+at the new array and counts 449 sounds. The title's, of 66, counts 71. Sounds of one wave (a line at two pitches, most
+of a body's) share its samples and wave table: MP1's audio heap has room for 0x1650 bytes more in the main table's array
+and no more, as the sound system's start gives up at the first block that does not fit, and MP1 then waits on a white
+screen (`Table::room`; an array that would take more is left out, with a line in the log). While a stand-in plays, MP1's
+frames write its IDs in the FX table in the audio heap, all its lines' when the main table is loaded and the cheer's
+when the title's is, where they are still MP1's own. Each ID becomes a plain sound, not a script: MP3's wave at the rate
+that gives MP3's rate and pitch in one, as an entry has no pitch (12500 Hz for a voice line). A sound of the body has
+MP3's volume where MP1's is a script, which has none in its entry. The effect amount, priority and channel stay MP1's
+own, a script's too: a voice line is 0xFF 0x62 (priority 6 on channel 2) and a sound of the body 0x00 0x51 to 0x71
+(channel 1). A sound started on a channel stops the one there, or doesn't start when that one's priority is higher; the
+channel looked at is the entry's own, before the player's step (the second table's) is added to it, so it is the first
+player's for all four. Until #782 the lines that are scripts, the 0x45F run and Yoshi's 0x44D, got 0x00 0x51, and in
+Grab Bag the sound of the grab (0x297, 0x81: priority 8 on channel 1), still playing as the 5 coins are taken, kept
+every stand-in's cry from starting. A line holds its channel until its envelope's end (100 frames for Waluigi's cry, 86
+for Daisy's, about 38 for MP1's own), so the same player's next cry within that time starts only once it is over: up to
+0.8 s late in a play that forced the thefts. MP3's ending (MP2's voices above) becomes the sound's volume envelope: its
+decay time lasts to where the script begins its fade or ends the note, and its release time is three times the fade's
+length. (libaudio's release falls evenly in dB, 90 of them by its end, and a script's volume counts as its square: at
+three times the length the two are within 3 dB for three quarters of the fade, and the release is 30 dB down when MP3's
+is silent.) An envelope's times are in microseconds at MP1's 32000 Hz output, and libaudio divides them by the rate the
+sound plays at over that, so each is written multiplied by it. The minigame's end puts MP1's entries back.
 
 A test of the body's sounds, in MP2: `COMBINED_CHARACTERS=6712` (Waluigi in Mario's slot, Daisy in Yoshi's) and the
 survey with the event `0x4D500215`, a 1 vs 3 (Shock, Drop or Roll), and the jump button. The ratio a sound plays at is
