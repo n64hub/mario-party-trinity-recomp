@@ -5766,10 +5766,31 @@ void mp1_turn_start(void) {
     }
 }
 
+// Put on the space of an MP1 board's item shop by a Warp, which ends the turn there, the player gets the shop, then the
+// space's own effect, as where a walk ends on it (#770): no step passes it, which is what the shop's event waits for.
+static void mp1_warp_shop(s16 space) {
+    GuestBoard* g = guest_board();
+    s16 before = MBMasuCurGet();
+    s32 i;
+
+    if (g == NULL || g->game != GAME_MP1) {
+        return;
+    }
+    for (i = 0; i < g->shops; i++) {
+        if (g->addedShopSpace[i] == space) {
+            MBMasuCurSet(space);
+            GuestShop();
+            MBMasuCurSet(before);
+            return;
+        }
+    }
+}
+
 // Returns the space a Warp put the player on, -1 none.
 s16 mp1_block_after(void) {
     s32 cur = GwSystem.current_player_index;
     s32 kind = mp1_block;
+    s16 space;
 
     mp1_turn = 0;
     mp1_block = -1;
@@ -5787,7 +5808,9 @@ s16 mp1_block_after(void) {
         MBItemWarpBlockSwapPlayerSet(mp1_warp_to);
         MBItemWarpBlockSwapCreate();
         mp1_warp_to = -1;
-        return mp1_player_space(cur);
+        space = mp1_player_space(cur);
+        mp1_warp_shop(space);
+        return space;
     }
     return -1;
 }
