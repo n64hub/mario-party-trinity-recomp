@@ -131,9 +131,9 @@ static s32 model_load(s32 item, s32 chr) {
             combined_shop_colour(chr, item & 0xF);
         }
         data = DataRead(own);
-        combined_shop_colour(-1, 0);
     }
     if (data == NULL) {
+        combined_shop_colour(-1, 0);
         return FALSE;
     }
     model = Hu3DModelCreate(data, MODEL_FLAGS);
@@ -144,8 +144,11 @@ static s32 model_load(s32 item, s32 chr) {
         func_8001F304_main(model, motion);
         func_8001C814_main(model, -1, LOOP);
     }
-    // As func_80017790_main, which keeps one a character for the whole scene, the castle's own among them.
+    // As func_80017790_main, which keeps one a character for the whole scene, the castle's own among them. Its pictures
+    // take the place of the model's own, and Yoshi's and DK's are of more than eyes: his crest, his fur. So the colour is
+    // on for them too (#781).
     data = DataRead(func_80017BB8_main(chr, FACE_IDLE));
+    combined_shop_colour(-1, 0);
     if (data != NULL) {
         face = HmfAnimCreate(HmfModelData[model].hmf, data, 0, FACE_NAME(chr));
         if (face >= 0) {
