@@ -815,8 +815,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
 - **A character's colour** (`docs/characters.md`) goes with these. In one of MP2's five Yoshi has the costume on over his
   skin in that colour, and the others over what shows of their own clothes. A board outfit is colours itself, so its model
   is left as it is (src/yoshi.cpp and src/character_colours.cpp know it by the names `combined_outfit` gave its
-  textures), while the icons and portraits keep the character's colour, but for the character select's, which show the
-  outfit (`docs/characters.md`).
+  textures), and the icons and portraits are in the outfit's colours as well (`docs/characters.md`).
 - **Portraits.** A board window shows MP2's speaker's portrait: the event passes the speaker number MP2's code passes
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,

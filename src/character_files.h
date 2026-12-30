@@ -624,8 +624,12 @@ namespace character_files {
     };
 
     // A frame of a picture with a frame for each of several characters: how many it has and their size, which this is and
-    // its pixels' hash.
-    struct Strip { uint16_t frames, width, height, frame; uint32_t hash; uint8_t who; Kind kind; uint8_t nose, chin, face_left, face_right; };
+    // its pixels' hash. `like` is what it looks like (src/recolour.h's likeness), for MP3's, which are made again with others
+    // in some of its frames, and so with other numbers for the pixels of all.
+    struct Strip {
+        uint16_t frames, width, height, frame; uint32_t hash; uint8_t who; Kind kind; uint8_t nose, chin, face_left, face_right;
+        uint64_t like = 0;
+    };
     constexpr Strip STRIPS[] = {
         { 7, 32, 32, 1, 0xEA7EA0D7, 0, ON_DISC, 16, 29, 0, 17 }, // MP1 08/00
         { 7, 32, 32, 2, 0x225C04E7, 1, ON_DISC, 26, 29, 12, 23 }, // MP1 08/00
@@ -637,40 +641,47 @@ namespace character_files {
         { 6, 48, 48, 2, 0x4A497465, 2, PORTRAIT, 30, 38, 14, 29 }, // MP1 08/0E
         { 6, 48, 48, 4, 0x7EA04498, 4, PORTRAIT, 40, 45, 19, 39 }, // MP1 08/0E
         { 6, 48, 48, 5, 0x83FE70E9, 5, PORTRAIT, 18, 26, 14, 40 }, // MP1 08/0E
-        { 24, 32, 32, 0, 0x31489F30, 0, PORTRAIT, 18, 27, 5, 27 }, // MP3 18/08
-        { 24, 32, 32, 1, 0x15744CA9, 0, PORTRAIT, 18, 27, 6, 26 }, // MP3 18/08
-        { 24, 32, 32, 2, 0x63C0C57B, 0, PORTRAIT, 18, 24, 8, 27 }, // MP3 18/08
-        { 24, 32, 32, 3, 0xBABE2072, 1, PORTRAIT, 19, 27, 6, 27 }, // MP3 18/08
-        { 24, 32, 32, 4, 0x5F437855, 1, PORTRAIT, 19, 26, 7, 22 }, // MP3 18/08
-        { 24, 32, 32, 5, 0x2D57F964, 1, PORTRAIT, 20, 26, 13, 25 }, // MP3 18/08
-        { 24, 32, 32, 6, 0x78955D61, 2, PORTRAIT, 19, 26, 10, 24 }, // MP3 18/08
-        { 24, 32, 32, 7, 0x707964D4, 2, PORTRAIT, 18, 27, 7, 24 }, // MP3 18/08
-        { 24, 32, 32, 8, 0xAE659A48, 2, PORTRAIT, 20, 26, 9, 22 }, // MP3 18/08
-        { 24, 32, 32, 12, 0xB396E5F9, 4, PORTRAIT, 13, 26, 5, 26 }, // MP3 18/08
-        { 24, 32, 32, 13, 0xD0152B20, 4, PORTRAIT, 21, 26, 8, 28 }, // MP3 18/08
-        { 24, 32, 32, 14, 0xC691DB30, 4, PORTRAIT, 22, 25, 4, 28 }, // MP3 18/08
-        { 24, 32, 32, 15, 0x54304F1D, 5, PORTRAIT, 21, 29, 5, 25 }, // MP3 18/08
-        { 24, 32, 32, 16, 0x8F85737E, 5, PORTRAIT, 17, 28, 5, 28 }, // MP3 18/08
-        { 24, 32, 32, 17, 0x1C4A1AF4, 5, PORTRAIT, 21, 29, 5, 26 }, // MP3 18/08
-        { 24, 32, 32, 18, 0xA757556F, 6, PORTRAIT, 19, 29, 6, 22 }, // MP3 18/08
-        { 24, 32, 32, 19, 0x9D6B3A5B, 6, PORTRAIT, 17, 29, 6, 19 }, // MP3 18/08
-        { 24, 32, 32, 20, 0x0735CA71, 6, PORTRAIT, 20, 28, 6, 22 }, // MP3 18/08
-        { 24, 32, 32, 21, 0xBDC390AA, 7, PORTRAIT, 18, 25, 9, 24 }, // MP3 18/08
-        { 24, 32, 32, 22, 0x7A350557, 7, PORTRAIT, 19, 24, 10, 23 }, // MP3 18/08
-        { 24, 32, 32, 23, 0xACAD1706, 7, PORTRAIT, 19, 21, 7, 12 }, // MP3 18/08
-        { 8, 32, 32, 0, 0xF63921BB, 0, HEAD_ONLY, 19, 27, 6, 28 }, // MP3 1C/02
-        { 8, 32, 32, 1, 0x657F67BA, 1, HEAD_ONLY, 19, 28, 6, 26 }, // MP3 1C/02
-        { 8, 32, 32, 2, 0x10707A6B, 2, HEAD_ONLY, 22, 29, 9, 23 }, // MP3 1C/02
-        { 8, 32, 32, 4, 0x3DAB292C, 4, HEAD_ONLY, 25, 28, 13, 25 }, // MP3 1C/02
-        { 8, 32, 32, 5, 0xB392433D, 5, HEAD_ONLY, 17, 31, 1, 31 }, // MP3 1C/02
-        { 8, 32, 32, 6, 0x060B7D23, 6, HEAD_ONLY, 23, 27, 12, 20 }, // MP3 1C/02
-        { 8, 32, 32, 7, 0x112FB6CF, 7, HEAD_ONLY, 21, 26, 7, 25 }, // MP3 1C/02
-        { 9, 32, 32, 0, 0xEBC8FC67, 0, PORTRAIT, 19, 30, 2, 23 }, // MP3 4D/10
-        { 9, 32, 32, 1, 0xE7862C08, 1, PORTRAIT, 19, 30, 5, 22 }, // MP3 4D/10
-        { 9, 32, 32, 2, 0x4642C0A0, 2, PORTRAIT, 22, 30, 6, 23 }, // MP3 4D/10
-        { 9, 32, 32, 4, 0x5102B3C2, 4, PORTRAIT, 21, 28, 1, 21 }, // MP3 4D/10
-        { 9, 32, 32, 5, 0x0B2F355C, 5, PORTRAIT, 20, 31, 5, 21 }, // MP3 4D/10
-        { 9, 32, 32, 6, 0x6DD0D853, 6, PORTRAIT, 24, 32, 12, 21 }, // MP3 4D/10
-        { 9, 32, 32, 7, 0x765C3A24, 7, PORTRAIT, 23, 30, 8, 23 }, // MP3 4D/10
+        { 24, 32, 32, 0, 0x31489F30, 0, PORTRAIT, 18, 27, 5, 27, 0x8C8CBC9C56948CAC }, // MP3 18/08
+        { 24, 32, 32, 1, 0x15744CA9, 0, PORTRAIT, 18, 27, 6, 26, 0x888CC84AD88C9C8C }, // MP3 18/08
+        { 24, 32, 32, 2, 0x63C0C57B, 0, PORTRAIT, 18, 24, 8, 27, 0x989CBCE4B69CACAA }, // MP3 18/08
+        { 24, 32, 32, 3, 0xBABE2072, 1, PORTRAIT, 19, 27, 6, 27, 0x8C8CAC9C569C8C9C }, // MP3 18/08
+        { 24, 32, 32, 4, 0x5F437855, 1, PORTRAIT, 19, 26, 7, 22, 0x8C8C8C9CB49C8C8C }, // MP3 18/08
+        { 24, 32, 32, 5, 0x2D57F964, 1, PORTRAIT, 20, 26, 13, 25, 0x98AC98822CCC8C8C }, // MP3 18/08
+        { 24, 32, 32, 6, 0x78955D61, 2, PORTRAIT, 19, 26, 10, 24, 0x8C8C8E9CB4ACCCAA }, // MP3 18/08
+        { 24, 32, 32, 7, 0x707964D4, 2, PORTRAIT, 18, 27, 7, 24, 0x989C9CAC8C9A8B92 }, // MP3 18/08
+        { 24, 32, 32, 8, 0xAE659A48, 2, PORTRAIT, 20, 26, 9, 22, 0xB8BC3CBC9C9AB3AA }, // MP3 18/08
+        { 24, 32, 32, 12, 0xB396E5F9, 4, PORTRAIT, 13, 26, 5, 26, 0x848CCCCCB46EACD6 }, // MP3 18/08
+        { 24, 32, 32, 13, 0xD0152B20, 4, PORTRAIT, 21, 26, 8, 28, 0x9CBC9C9CF25ACADA }, // MP3 18/08
+        { 24, 32, 32, 14, 0xC691DB30, 4, PORTRAIT, 22, 25, 4, 28, 0x8C8C36F2B09CAC9C }, // MP3 18/08
+        { 24, 32, 32, 15, 0x54304F1D, 5, PORTRAIT, 21, 29, 5, 25, 0x8C8C9C8CAC8C6CE6 }, // MP3 18/08
+        { 24, 32, 32, 16, 0x8F85737E, 5, PORTRAIT, 17, 28, 5, 28, 0x8C9C986A4C8CBC3A }, // MP3 18/08
+        { 24, 32, 32, 17, 0x1C4A1AF4, 5, PORTRAIT, 21, 29, 5, 26, 0x989C9CAC949C9CCE }, // MP3 18/08
+        { 24, 32, 32, 18, 0xA757556F, 6, PORTRAIT, 19, 29, 6, 22, 0x8C848CDC848CCCEC }, // MP3 18/08
+        { 24, 32, 32, 19, 0x9D6B3A5B, 6, PORTRAIT, 17, 29, 6, 19, 0x8C84E49C9C9BC386 }, // MP3 18/08
+        { 24, 32, 32, 20, 0x0735CA71, 6, PORTRAIT, 20, 28, 6, 22, 0x8C8CD89C9C9CC8C8 }, // MP3 18/08
+        { 24, 32, 32, 21, 0xBDC390AA, 7, PORTRAIT, 18, 25, 9, 24, 0x8C8C94849C8C445E }, // MP3 18/08
+        { 24, 32, 32, 22, 0x7A350557, 7, PORTRAIT, 19, 24, 10, 23, 0x848C948C9CDC5C96 }, // MP3 18/08
+        { 24, 32, 32, 23, 0xACAD1706, 7, PORTRAIT, 19, 21, 7, 12, 0x8C9C9CBCBC949CB6 }, // MP3 18/08
+        { 8, 32, 32, 0, 0xF63921BB, 0, HEAD_ONLY, 19, 27, 6, 28, 0x72D8999DB459D9F0 }, // MP3 1C/02
+        { 8, 32, 32, 1, 0x657F67BA, 1, HEAD_ONLY, 19, 28, 6, 26, 0x72C8D8BD59B1D8E1 }, // MP3 1C/02
+        { 8, 32, 32, 2, 0x10707A6B, 2, HEAD_ONLY, 22, 29, 9, 23, 0x72D89D1A3A1C98F0 }, // MP3 1C/02
+        { 8, 32, 32, 4, 0x3DAB292C, 4, HEAD_ONLY, 25, 28, 13, 25, 0xE0D8BCA45CBD9DE0 }, // MP3 1C/02
+        { 8, 32, 32, 5, 0xB392433D, 5, HEAD_ONLY, 17, 31, 1, 31, 0xE0F0D9BC9DBD9DF0 }, // MP3 1C/02
+        { 8, 32, 32, 6, 0x060B7D23, 6, HEAD_ONLY, 23, 27, 12, 20, 0x73C9C9B4D9D8D961 }, // MP3 1C/02
+        { 8, 32, 32, 7, 0x112FB6CF, 7, HEAD_ONLY, 21, 26, 7, 25, 0xE0D9AD9DB59DD9E0 }, // MP3 1C/02
+        { 8, 18, 18, 0, 0x786F9534, 0, HEAD_ONLY, 10, 15, 2, 15, 0x8C8CEC8C88D8AC88 }, // MP3 1F/04
+        { 8, 18, 18, 1, 0x085C47BA, 1, HEAD_ONLY, 9, 15, 3, 14, 0x8CACCCAC5CAC8C88 }, // MP3 1F/04
+        { 8, 18, 18, 2, 0xB83B5503, 2, HEAD_ONLY, 8, 15, 5, 12, 0x88AC0CC8C88C88CC }, // MP3 1F/04
+        { 8, 18, 18, 4, 0x5BE7FD10, 4, HEAD_ONLY, 7, 15, 2, 14, 0x88AC2CAC8C0C8C88 }, // MP3 1F/04
+        { 8, 18, 18, 5, 0x1CB9E3B2, 5, HEAD_ONLY, 8, 15, 3, 14, 0x889CACACAC2CAC8C }, // MP3 1F/04
+        { 8, 18, 18, 6, 0xFF14E109, 6, HEAD_ONLY, 8, 16, 3, 13, 0x8C8C8CEC8C8C8C88 }, // MP3 1F/04
+        { 8, 18, 18, 7, 0x5A3E6C42, 7, HEAD_ONLY, 8, 15, 5, 13, 0x888CACEC8C8CCCE8 }, // MP3 1F/04
+        { 9, 32, 32, 0, 0xEBC8FC67, 0, PORTRAIT, 19, 30, 2, 23, 0x1E1E3E1E365A361E }, // MP3 4D/10
+        { 9, 32, 32, 1, 0xE7862C08, 1, PORTRAIT, 19, 30, 5, 22, 0x0C1E5E3E1A771C1E }, // MP3 4D/10
+        { 9, 32, 32, 2, 0x4642C0A0, 2, PORTRAIT, 22, 30, 6, 23, 0x1C1E1E1A1A3E1F52 }, // MP3 4D/10
+        { 9, 32, 32, 4, 0x5102B3C2, 4, PORTRAIT, 21, 28, 1, 21, 0x1C1E3EB41C1E1CBC }, // MP3 4D/10
+        { 9, 32, 32, 5, 0x0B2F355C, 5, PORTRAIT, 20, 31, 5, 21, 0x181E3E1E1E3E1E7A }, // MP3 4D/10
+        { 9, 32, 32, 6, 0x6DD0D853, 6, PORTRAIT, 24, 32, 12, 21, 0x1C0E0E361E1E1E5A }, // MP3 4D/10
+        { 9, 32, 32, 7, 0x765C3A24, 7, PORTRAIT, 23, 30, 8, 23, 0x0C0E362F0E2E1F4B }, // MP3 4D/10
     };
 }
