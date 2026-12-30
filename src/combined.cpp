@@ -1617,7 +1617,7 @@ namespace {
 
     namespace guest_files {
         std::vector<uint8_t> posed_motion(const std::vector<uint8_t>& motion, const std::vector<uint8_t>& model, bool size,
-            bool legs = false);
+            int legs = -1);
     }
 
     // Daisy and Waluigi in MP2's minigames (docs/characters.md). MP2 reads all of a character's things (models,
@@ -2131,13 +2131,13 @@ namespace {
         // six an elbow, 0x49 his height. MP3's Waluigi rests in a crouch, his elbows bent, so there his legs folded or
         // his arm did. And a third of them (57 in MP1, 45 in MP2) only turn the legs, where the others also place the
         // hips, knees and feet as far apart as Luigi's: Waluigi's own legs are longer, so in those his feet were in the
-        // floor (#816), and they get the places too. Each of the first `files` of the dir
+        // floor (#816), and they get the places too; the legs' six joints are from `legs` on in the game's Luigi. Each of the first `files` of the dir
         // copied at `at` (its end the ROM's) that does gets it written in from `source`, the model it was made for
         // (decoded, without its size), and is appended, uncompressed. One that does not turn the root is played over
         // another (every character's 0x13, 0x19, 0x37, 0x6A, 0x97 in MP2) and stays. Only for a `model` (as root_scale's)
         // whose root is scaled, Waluigi's: Daisy's rests as Peach's. Before the root's position is scaled. How many.
         int pose_motions(std::vector<uint8_t>& rom, size_t at, uint32_t files, const std::vector<uint8_t>& model,
-            const std::vector<uint8_t>& source, const char* game, const char* name) {
+            const std::vector<uint8_t>& source, int legs, const char* game, const char* name) {
             const size_t end = rom.size();
             const uint32_t count = be32(rom, at);
             if (std::fabs(root_scale(model) - 1) < 1e-4f || at + 4 + 4 * (size_t)count > end) {
@@ -2161,7 +2161,7 @@ namespace {
                     const size_t track = be32(motion, 0x18 + 4 * t);
                     whole = whole || (track + 16 <= motion.size() && motion[track + 9] == 0 && motion[track] == 0x4C);
                 }
-                const std::vector<uint8_t> posed = whole ? guest_files::posed_motion(motion, source, false, true)
+                const std::vector<uint8_t> posed = whole ? guest_files::posed_motion(motion, source, false, legs)
                     : std::vector<uint8_t>{};
                 if (posed.empty()) {
                     continue;
@@ -2778,7 +2778,7 @@ namespace {
                 rom.insert(rom.end(), copy.begin(), copy.end());
                 if (what & 2) { // its motions, 0-0xD0, on their model
                     const std::vector<uint8_t> model = uncompressed(g.bytes[0]);
-                    pose_motions(rom, at, 0xD1, model, rest_model(rom, MP2_FS, g.source_dir, 0xD1), "MP2", g.name);
+                    pose_motions(rom, at, 0xD1, model, rest_model(rom, MP2_FS, g.source_dir, 0xD1), 6, "MP2", g.name);
                     scale_root_motions(rom, at, 0xD1, model, "MP2", g.name);
                     fit_figure_motions(rom, at, 0xD1, g.figure, "MP2", g.name);
                     own_poses(rom, at, MP2_POSES, g.poses, "MP2", g.name);
@@ -5531,13 +5531,13 @@ namespace {
         // A motion (an MTNX, decoded) with what it leaves to the model at rest written in from `model` (a FORM, decoded:
         // the character's it was made for): a track for each angle it does not turn of a joint that rests turned, and
         // for the root's (joint 0's) position and, for `size`, its scale where it has none. So a model of the same
-        // joints that rests otherwise takes the whole pose; its limbs stay their own length, but for `legs` its legs'
-        // (joints 2 to 7), which get the places they have in `model` too. A track's keys are Hermite,
+        // joints that rests otherwise takes the whole pose; its limbs stay their own length, but its legs, the
+        // six joints from `legs` on unless it is -1, get the places they have in `model` too. A track's keys are Hermite,
         // at the first and the last frame, as the games' own are (every motion of more than a frame has two or more a
         // track); its byte in the table at +0xC is 13, as every track's in MP2. As a file of no compression; empty if
         // there is nothing to write in, or if either is not as expected.
         std::vector<uint8_t> posed_motion(const std::vector<uint8_t>& motion, const std::vector<uint8_t>& model, bool size,
-            bool legs) {
+            int legs) {
             constexpr uint16_t POSITION = 0x1745, ROTATION = 0x4C45, SCALE = 0x1B45, HERMITE = 0x23CD; // X; then Y, Z
             Car form{ form_chunks(model) };
             const Chunk* obj = form.chunk("OBJ1");
@@ -5577,7 +5577,7 @@ namespace {
                 const bool turned = rom_u32(obj->data, o.transform + 12) << 1 != 0 // not 0 or -0
                     || rom_u32(obj->data, o.transform + 16) << 1 != 0 || rom_u32(obj->data, o.transform + 20) << 1 != 0;
                 for (const auto& [kind, at] : { std::pair(POSITION, 0), std::pair(ROTATION, 12), std::pair(SCALE, 24) }) {
-                    const bool leg = legs && kind == POSITION && joint >= 2 && joint <= 7;
+                    const bool leg = legs >= 0 && kind == POSITION && joint >= legs && joint < legs + 6;
                     if (kind == ROTATION ? !turned : (joint != 0 && !leg) || (kind == SCALE && !size)) {
                         continue;
                     }
@@ -7742,7 +7742,7 @@ namespace {
                 rom.insert(rom.end(), copy.begin(), copy.end());
                 // On MP1's own joints: before they are MP3's.
                 guest_dirs::pose_motions(rom, at, HIGH, g.high_bytes,
-                    guest_dirs::rest_model(rom, MP1_FS, g.source_dir, HIGH), "MP1", g.name);
+                    guest_dirs::rest_model(rom, MP1_FS, g.source_dir, HIGH), 2, "MP1", g.name);
                 const int motions = remap_motions(rom, at, g.joints);
                 guest_dirs::scale_root_motions(rom, at, DIR_FILES, g.high_bytes, "MP1", g.name);
                 guest_dirs::fit_figure_motions(rom, at, HIGH, g.figure, "MP1", g.name);
