@@ -16,6 +16,7 @@
 #include <iterator>
 #include <list>
 #include <mutex>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -254,7 +255,8 @@ namespace combined_roms {
             }
 
             void take(const std::list<std::filesystem::path>& paths) {
-                std::string wrong, loaded;
+                std::string wrong;
+                std::set<Game> loaded;
                 for (const std::filesystem::path& path : paths) {
                     std::vector<uint8_t> rom = read_file(path);
                     Game game;
@@ -275,7 +277,7 @@ namespace combined_roms {
                         stored = out.good();
                     }
                     if (stored) {
-                        loaded += (loaded.empty() ? "" : " ") + std::string(infos[game].display_name) + "'s ROM is in.";
+                        loaded.insert(game);
                     } else {
                         wrong += (wrong.empty() ? "" : " ") + std::string(infos[game].display_name) +
                             "'s ROM could not be saved in " + file_name(recomp::get_config_path()) + ".";
@@ -283,7 +285,9 @@ namespace combined_roms {
                 }
                 check();
                 refused = !wrong.empty();
-                said = refused ? wrong : loaded;
+                said = refused ? wrong : loaded.empty() ? ""
+                    : loaded.size() == 1 ? std::string(infos[*loaded.begin()].display_name) + "'s ROM is in."
+                    : std::to_string(loaded.size()) + " ROMs are in.";
                 revision++;
             }
 
