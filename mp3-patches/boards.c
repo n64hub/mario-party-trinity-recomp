@@ -2280,10 +2280,25 @@ static s32 guest_fork_ways(s16 space, GuestPlace* out);
 static s32 guest_barred_way(s32 link);
 
 // Where a player goes on from a space, up to NEXT_WAYS: at a board's own fork (guest_fork_ways) the ways its event may
-// set but those barred now (guest_barred_way), else where its event sends them (sent_next), else on along its path or by
-// the event at the path's end. With barred_too, the barred ways as well, and a gate's.
+// set but those barred now (guest_barred_way), else where its event sends them (sent_next), else on along each path it
+// is on that a walk goes along there, or by the event at that path's end. With barred_too, the barred ways as well, and
+// a gate's. A path no walk comes to counts only where no other holds the space (walk_from; a party's start; DK's
+// boulder's is most of another's spaces, but not the Star's place on it, 127).
 #define NEXT_WAYS (FORK_WAYS + 4)
+#define MAX_PATHS 64
 static s32 barred_too;
+static s16 walk_from[MAX_PATHS]; // where a walk first comes onto each path (guest_paths_entered), as the board is made
+
+static s32 next_add(s16* out, s32 n, s16 space) {
+    s32 i;
+
+    for (i = 0; i < n && out[i] != space; i++) {
+    }
+    if (i == n && n < NEXT_WAYS) {
+        out[n++] = space;
+    }
+    return n;
+}
 
 static s32 next_spaces(s16 space, s16* out) {
     GuestPlace way[FORK_WAYS];
@@ -2296,7 +2311,7 @@ static s32 next_spaces(s16 space, s16* out) {
 
     for (i = 0; i < ways; i++) {
         if (barred_too || !guest_barred_way(way[i].link)) {
-            out[n++] = MBMasuLinkMasuIdGet(way[i].link, way[i].idx);
+            n = next_add(out, n, MBMasuLinkMasuIdGet(way[i].link, way[i].idx));
         }
     }
     if (n != 0 && !barred_too) {
@@ -2305,33 +2320,29 @@ static s32 next_spaces(s16 space, s16* out) {
     if (n == 0 && (i = sent_next(space, out)) != 0) {
         return i;
     }
-    out += n;
-    for (c = 0; c < D_80105212_shared_board; c++) {
-        link = &D_80105218_shared_board[c];
-        for (i = 0; i < link->chainIndicies; i++) {
-            if (link->spaces[i] != space) {
-                continue;
+    for (c = 0; c < D_80105212_shared_board * 2 && (c < D_80105212_shared_board || n == 0); c++) {
+        link = &D_80105218_shared_board[c % D_80105212_shared_board];
+        i = c < D_80105212_shared_board && c < MAX_PATHS ? walk_from[c] : 0;
+        while (i < link->chainIndicies && link->spaces[i] != space) {
+            i++;
+        }
+        if (i >= link->chainIndicies) {
+            continue;
+        }
+        if (i + 1 < link->chainIndicies) {
+            n = next_add(out, n, link->spaces[i + 1]);
+        } else if ((e = guest_event(space, MERGE)) != NULL) {
+            n = next_add(out, n, MBMasuLinkMasuIdGet(e->a, e->b));
+        } else if ((e = guest_event(space, GATE)) != NULL) {
+            n = next_add(out, n, MBMasuLinkMasuIdGet(e->a, 0));
+            if (barred_too) {
+                n = next_add(out, n, MBMasuLinkMasuIdGet(e->b, 0));
             }
-            if (i + 1 < link->chainIndicies) {
-                out[0] = link->spaces[i + 1];
-                return n + 1;
-            }
-            if ((e = guest_event(space, MERGE)) != NULL) {
-                out[0] = MBMasuLinkMasuIdGet(e->a, e->b);
-                return n + 1;
-            }
-            if ((e = guest_event(space, GATE)) != NULL) {
-                out[0] = MBMasuLinkMasuIdGet(e->a, 0);
-                out[1] = MBMasuLinkMasuIdGet(e->b, 0);
-                return n + 1 + barred_too;
-            }
-            if ((e = guest_event(space, SPLIT)) != NULL) {
-                out[0] = MBMasuLinkMasuIdGet(e->a, 0);
-                out[1] = MBMasuLinkMasuIdGet(e->b, 0);
-                return n + 2;
-            }
-            // Eternal Star's warps and Bowser: its forks are above.
-            return n + (n == 0 && guest_read == ETERNAL_STAR ? es_next(space, out) : 0);
+        } else if ((e = guest_event(space, SPLIT)) != NULL) {
+            n = next_add(out, n, MBMasuLinkMasuIdGet(e->a, 0));
+            n = next_add(out, n, MBMasuLinkMasuIdGet(e->b, 0));
+        } else if (n == 0 && guest_read == ETERNAL_STAR) { // its warps and Bowser: its forks are above
+            n = es_next(space, out);
         }
     }
     return n;
@@ -15663,7 +15674,6 @@ RECOMP_PATCH void MB1_SaveInit(void) {
 // times 16 plus the spaces found before it (0 none: the way forward), the next space.
 #define REV_WAYS 6
 #define ON_WAYS (FORK_WAYS + 2)
-#define MAX_PATHS 64
 static s32 rev_first;            // a reversed walk's first step is next (MBMasuEventCall's 9, just before the walk)
 static GuestPlace rev_choice[FORK_WAYS]; // the ways asked at a fork walked backward (GuestReverseFork)
 static s32 rev_choices;                  // how many
@@ -17118,6 +17128,7 @@ static void guest_object_setup(GuestBoard* g) {
     func_800EBDAC_shared_board();
     guest_path_joins(g);
     guest_events_add(g);
+    guest_paths_entered(walk_from);
     combined_board_trace(3, D_80105212_shared_board, D_80105218_shared_board[0].chainIndicies,
         MBMasuLinkMasuIdGet(0, 0));
     combined_board_trace(4, MBMasuLinkMasuIdGet(0, D_80105218_shared_board[0].chainIndicies - 1),
