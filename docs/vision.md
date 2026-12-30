@@ -76,7 +76,8 @@ see differently, is at the end (To be settled).
   everybody as they came (105, 113). Every picture of a character shows the colour or board outfit they have on (123).
 - A new character is off until it is well tested. After that it is earned, through the coin bank.
 - A player never looks like somebody who has a job on the board. The red Toad runs the shop and stands by the Star, so
-  the Toads to play as are blue, yellow and Battle T (110).
+  the Toads to play as are blue, yellow and Battle T (110). The green Baby Bowser runs the other shop, so those to play as are
+  blue, red and purple (125).
 - The characters can always be told apart, in the colours each is known by, the same in all three games. Where a costume
   hides who is who, the usual clothes are worn (74, 100).
 - What is brought to another game's boards does the same on all of them, and leaves room for what that game has of its

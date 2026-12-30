@@ -422,9 +422,10 @@ namespace {
     }
 
     // One of them made over: the head and the feet go as his do, the chin at the rim and the soles at the ground where his
-    // are, and the barrel is around the body as his is. The arms and the rest of the body are still.
+    // are, and the barrel is around the body as his is. The arms and the rest of the body are still. The head is `head_size`
+    // of its own.
     Bytes barrel_movement(Movement m, const std::vector<mp3::Joint>& from, const mp3::Build& his,
-        const std::vector<mp3::Joint>& to, const mp3::Build& theirs) {
+        const std::vector<mp3::Joint>& to, const mp3::Build& theirs, float head_size) {
         if (theirs.head < 0 || theirs.hook < 0 || theirs.right_leg.empty() || theirs.left_leg.empty()
                 || theirs.right_arm.empty() || to[theirs.head].parent != theirs.body
                 || to[theirs.right_leg.back()].parent != theirs.body || to[theirs.left_leg.back()].parent != theirs.body) {
@@ -458,7 +459,7 @@ namespace {
 
         std::vector<mp3::Joint> still = to; // what isn't moved below
         Movement out{ m.frames, {} };
-        auto follow = [&](int joint, int source, float hidden_size, float sunk) {
+        auto follow = [&](int joint, int source, float size, float hidden_size, float sunk) {
             const float rest = first(source, MOVE, 1);
             const float low = std::min(rest, value_near(source, MOVE, 1, m.frames));
             const float his_low = span_of(from[source], start[source].turn).first;
@@ -466,7 +467,7 @@ namespace {
             auto size_at = [&](uint32_t time) { // smaller the deeper it is in the barrel
                 const float down = rest - low < 20 ? 0
                     : std::clamp((rest - value_near(source, MOVE, 1, time)) / (rest - low), 0.0f, 1.0f);
-                return 1 + (hidden_size - 1) * down;
+                return size + (hidden_size - size) * down;
             };
             for (Track t : m.tracks) {
                 if ((int)t.joint != source) {
@@ -492,21 +493,21 @@ namespace {
         for (const std::array<float, 3>& p : to[theirs.head].points) {
             wide = std::max(wide, 2 * std::abs(p[0]));
         }
-        const float hidden = std::min({ 1.0f, 75 / (0.7f * wide), 50 / (0.7f * (top - chin)) });
+        const float hidden = std::min({ head_size, 75 / (0.7f * wide), 50 / (0.7f * (top - chin)) });
         // A head higher than his is a bit deeper in it, and so is a chin that ends in a point, up to where it is wide: the
         // opening shows beneath them.
         const auto [his_chin, his_top] = span_of(from[his.head], {});
         float point = top;
         for (const std::array<float, 3>& p : to[theirs.head].points) {
-            if (std::abs(p[0]) >= 9) {
+            if (std::abs(p[0]) * head_size >= 9) {
                 point = std::min(point, p[1]);
             }
         }
-        const float sunk = std::max(0.0f, (top - chin) - (his_top - his_chin)) * 0.2f + point - chin;
-        follow(theirs.body, his.body, 1, 0);
-        follow(theirs.head, his.head, hidden, sunk);
-        follow(theirs.right_leg.back(), his.right_leg.back(), 1, 0);
-        follow(theirs.left_leg.back(), his.left_leg.back(), 1, 0);
+        const float sunk = std::max(0.0f, (top - chin) - (his_top - his_chin) / head_size) * 0.2f + point - chin;
+        follow(theirs.body, his.body, 1, 1, 0);
+        follow(theirs.head, his.head, head_size, hidden, sunk);
+        follow(theirs.right_leg.back(), his.right_leg.back(), 1, 1, 0);
+        follow(theirs.left_leg.back(), his.left_leg.back(), 1, 1, 0);
 
         // The arms small, so no hand comes through the barrel, and the hook out of its hand.
         constexpr float ARMS = 0.4f;
@@ -582,9 +583,11 @@ namespace extra_guests {
     const char* name(int look) { return mp3_extra::name(look); }
 
     std::vector<Bytes> movements(Game game, const Bytes& mario, const std::vector<Bytes>& motions, int body) {
-        const int look = body == 0 ? mp3_extra::ToadBlue : body == 1 ? mp3_extra::BabyBowser : mp3_extra::Belltop;
+        const int look = body == 0 ? mp3_extra::ToadBlue : body == 1 ? mp3_extra::BabyBowserPurple : mp3_extra::Belltop;
         const std::vector<mp3::Joint> from = mp3::read_joints(mario);
         const mp3::Build& build = game == Game::MP1 ? MP1_MARIO : mp3_extra::mario_build();
+        // Baby Bowser's head is most of him: over the barrel, with the rest of him inside it, it looked as big as the barrel.
+        static constexpr float HEAD_IN_BARREL[BODIES] = { 1, 0.58f, 1 };
         std::vector<Bytes> made(motions.size());
         if (looks.empty() || from.empty()) {
             return made;
@@ -594,7 +597,7 @@ namespace extra_guests {
             for (size_t i; (i = next++) < motions.size();) {
                 const Look& l = looks[look];
                 if (const Movement m = motions[i].size() < 24 ? Movement{} : movement_of(motions[i]); in_barrel(m, build)) {
-                    made[i] = barrel_movement(m, from, build, l.joints, l.body.build);
+                    made[i] = barrel_movement(m, from, build, l.joints, l.body.build, HEAD_IN_BARREL[body]);
                 }
                 else {
                     made[i] = mp3::retarget(motions[i], from, build, l.joints, l.body.build);

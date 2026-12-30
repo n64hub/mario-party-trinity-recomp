@@ -73,7 +73,7 @@
 //                           numbers (67: Waluigi and Daisy), for a test of MP3's own two in one (MP3's party picks at
 //                           random)
 //   COMBINED_EXTRAS         for a test, the first players' looks of Party Extras' characters in a guest's game, a digit
-//                           each (mp3_extra::Extra: 0 blue Toad, 1 Battle T, 2 to 4 Baby Bowser green, red and blue,
+//                           each (mp3_extra::Extra: 0 blue Toad, 1 Battle T, 2 to 4 Baby Bowser purple, red and blue,
 //                           5 Belltop, 6 yellow Toad; - none), with COMBINED_CHARACTERS saying whom each plays as
 //                           (0 Mario, 1 Luigi, 6 Waluigi or 4 Wario, as in a party)
 //   COMBINED_GUEST_DIRS     for a test, what of Daisy's and Waluigi's MP3 files an MP2 minigame plays them with
@@ -5955,13 +5955,13 @@ namespace {
 
         // The colours each is known by, MP3's: what a thing of theirs has most of, what goes with that, their hands, and
         // what they wear, with what is under it. A thing of one colour has the first, which nobody else in a party has:
-        // Toad's is the white of his cap (only one of the two can play), Baby Bowser's his shell, darker than Luigi's green.
+        // Toad's is the white of his cap (only one of the two can play), Baby Bowser's his shell, the purple one darker than Waluigi's.
         enum Colour : uint8_t { MAIN, SECOND, SKIN, BODY, SHIRT, COLOURS };
         struct Shade { float hue, saturation, value; };
         constexpr Shade SHADES[extra_guests::LOOKS][COLOURS] = {
             { { 220, 0.04f, 1.0f }, { 220, 0.95f, 0.9f }, { 24, 0.42f, 0.95f }, { 228, 0.95f, 0.9f }, { 220, 0.04f, 0.95f } },
             { { 166, 0.85f, 0.95f }, { 18, 0.9f, 0.97f }, { 24, 0.42f, 0.95f }, { 18, 0.9f, 0.95f }, { 22, 0.6f, 1.0f } },
-            { { 128, 0.9f, 0.5f }, { 40, 0.85f, 0.95f }, { 40, 0.8f, 0.95f }, { 128, 0.9f, 0.5f }, { 40, 0.85f, 0.95f } },
+            { { 280, 0.9f, 0.55f }, { 40, 0.85f, 0.95f }, { 40, 0.8f, 0.95f }, { 280, 0.9f, 0.55f }, { 40, 0.85f, 0.95f } },
             { { 354, 0.9f, 0.55f }, { 40, 0.85f, 0.95f }, { 40, 0.8f, 0.95f }, { 354, 0.9f, 0.55f }, { 40, 0.85f, 0.95f } },
             { { 222, 0.85f, 0.7f }, { 40, 0.85f, 0.95f }, { 40, 0.8f, 0.95f }, { 222, 0.85f, 0.7f }, { 40, 0.85f, 0.95f } },
             { { 52, 0.88f, 0.95f }, { 343, 0.9f, 0.8f }, { 30, 0.35f, 0.95f }, { 343, 0.9f, 0.8f }, { 30, 0.35f, 0.95f } },
