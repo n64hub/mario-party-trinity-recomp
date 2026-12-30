@@ -2799,8 +2799,8 @@ static void mp2_bank_event(void) {
         HuPrcSleep(10);
     } else if (GwSystem.bank_coins != 0) {
         sprintf(sp20, D_8011F8D4_ChillyWaters, GwSystem.bank_coins);
+        // MP2's line (0x19) has two pages where MP3's has three: the bonus, then, with the coins paid, "Congratulations!".
         MBDlgWinInsertCreate(2, 0x1203, (s32)sp20, 0, 0, 0, 0);
-        func_800EC9DC_shared_board();
         MBDlgWinClose();
         MBCoinChangeCreate(cur, GwSystem.bank_coins);
         MBCoinTakeCreate(cur, GwSystem.bank_coins);

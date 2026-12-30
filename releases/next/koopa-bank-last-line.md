@@ -1,0 +1,1 @@
+- **Koopa Bank says its last line.** On Mario Party 2's boards, landing on the bank showed "Congratulations!" before the coins, then an empty box that closed by itself. The line now comes after the coins, and waits for you.
