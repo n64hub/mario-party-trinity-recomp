@@ -197,6 +197,8 @@ static void rival_start(void) {
 // The ending's list of the hero's name in gold has Mario's there too, though MP3 has both names drawn, next to the six.
 #define STAMP_DIR 0x1D
 #define NAME_MARIO FILE_ID(STAMP_DIR, 0x1F) // the eight names, in the characters' order
+// The ending's line: where the name is (X) and where "is THE SUPERSTAR!" is after it, 3 past the name's last column.
+#define NAME_PLACES ((s16(*)[2])0x801120F4) // [character]
 
 static void hero_lists(void) {
     static const u32 mstory1[] = { 0x80114D10, 0x80114D30, 0x80114D50, 0x80114D70,   // event 3
@@ -236,6 +238,8 @@ static void hero_lists(void) {
         if (files[MARIO] == NAME_MARIO) {
             files[WALUIGI] = NAME_MARIO + WALUIGI;
             files[DAISY] = NAME_MARIO + DAISY;
+            NAME_PLACES[WALUIGI][1] = 105; // both had Mario's 98, over his last letter
+            NAME_PLACES[DAISY][1] = 96;
         } else {
             files[WALUIGI] = files[LUIGI];
             files[DAISY] = files[PEACH];
