@@ -518,25 +518,30 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
 - **An MP1 board's item shops** (decision 25), while the party's Item Shop option is on (`MP1_ITEM_SHOP`, 0x40): MP3's
   shops, two on DK's Jungle Adventure, Wario's Battle Canyon and Luigi's Engine Room and one on the others, at
   `mp1_shops`' places (`src/boards.cpp`): each a space of the board's with no event of its own, where a player passes
-  the shop, and the place behind it where the shop stands (beside or before it the open house covers its keeper), over 64 of the
-  board's units from each star's Toad, as the open house reaches about that far to each side (#759). The board's file has no space there, so `MBMasuCreate` makes
+  the shop, and the place behind it where the shop's pad lies, over 64 of the board's units from each star's Toad, as
+  the grown pad reaches about that far to each side (#759). The board's file has no space there, so `MBMasuCreate` makes
   one past the board's own (`guest_shops_set`), and the board has shops (`shops`, `shopMasu`) only with the option on:
-  its SHOP events are left out without it, and the Cellular Shopper out of its prizes. A Koopa's house, shut, stands at
-  each at half its size (`mp1_shop_houses`, trace 121: the shops, whether each house was made), and the Board view marks it
-  with Toad's head, a mark MP3 has (9 of `D_801007A0`) but never puts up, as its boards' pictures show their shops. The
-  space it is passed at has the white chest of MP2's Item space over its own picture (`guest_shop_marks_draw`), at three
-  quarters of its size, so it still shows the blue space it is, and in the map view too. The chest is cut out of its green
-  as the picture is read from MP2's ROM (`green_mark_cut`), so without that ROM there is none. A player passing gets the whole of
-  MP3's shop, not MP2's way of it below (`mp1_shop_visit`): the path has the number of Chilly's shop space for as long
-  as `MB1Ev_ShopMasu` plays (`mp1_shop_play`), so it turns the camera, grows the house and keeper of its roll (the
-  Koopa's, or Baby Bowser's Joint a third of the time) and shows the map as on MP3's boards. The standing house goes as
-  the routine's own grows, and grows back after. The keeper is two thirds of MP3's size, about Mario's height
-  (`SHOP_KEEPER_SIZE`, his row of the board models' table for as long as the shop plays): at MP3's he towered over the
-  players there (issue 571). The others on the space step aside for as long as the shop plays (`mp1_shop_aside`), to the
-  shopper's sides and across from the shop: behind the space, where `MBPlayerPosFixSet` puts them, is where the keeper
-  comes out (#806). A walk that ends on the shop's space gets the shop, then the space's
-  own effect, and so does a player MP1's Warp Block puts there, whose turn ends on it (`mp1_warp_shop`, #770); the one
-  they swapped with gets neither, as it isn't their turn. Traced 35, as an MP2 board's.
+  its SHOP events are left out without it, and the Cellular Shopper out of its prizes. A small blue octagonal pad lies
+  at each (`mp1_shop_pads`, trace 121: the shops, whether each pad was made), not MP3's mushroom house, which hid the
+  board behind it (#845). It is that house's own floor: the house's file is read with its two halves left off, its
+  colour is its material's, set as it is drawn (`shop_pad_set`), and the file's own light colours are made white, as
+  they left no blue in it. The Board view marks it with Toad's head, a mark MP3 has (9 of `D_801007A0`) but never puts
+  up, as its boards' pictures show their shops. The space it is passed at has the white chest of MP2's Item space over
+  its own picture (`guest_shop_marks_draw`), at three quarters of its size, so it still shows the blue space it is, and
+  in the map view too. The chest is cut out of its green as the picture is read from MP2's ROM (`green_mark_cut`), so
+  without that ROM there is none. A player passing gets the
+  whole of MP3's shop, not MP2's way of it below (`mp1_shop_visit`), kept by Toad, or Baby Bowser a third of
+  the time, rolled as MP3 rolls it. The pad grows to its full size and turns the keeper's colour, orange for Toad and
+  purple for Baby Bowser; as it is all but grown the keeper spins in on it in a flash of light, with the sound of a warp,
+  and greets as MP3's does. `MB1Ev_ShopMasu` then sells, with MP3's lines and map: as on an MP2 board it finds none of
+  Chilly's shop spaces on the path, so it makes no house or keeper of its own. After it the keeper spins out, the pad
+  shrinks to its small blue self, and the steps left are shown again. The keeper is two thirds of MP3's size, about
+  Mario's height (`SHOP_KEEPER_SIZE`): at MP3's he towered over the players there (issue 571). The others on the space
+  step aside for as long as the shop plays (`mp1_shop_aside`), to the shopper's sides and across from the shop: behind
+  the space, where `MBPlayerPosFixSet` puts them, is where the keeper comes out (#806). A walk that ends on the shop's
+  space gets the shop, then the space's own effect, and so does a player MP1's Warp Block puts there, whose turn ends on
+  it (`mp1_warp_shop`, #770); the one they swapped with gets neither, as it isn't their turn. Traced 35, as an MP2
+  board's.
 - **An MP1 board's battle spaces** (decision 37), while the party's Battle Spaces option is on (`MP1_BATTLE_SPACES`,
   0x80): three or four of the board's own Mini-Game and Mushroom spaces, `mp1_battles` in `src/boards.cpp`, picked by
   hand to be spread around the board and to leave it more than half of each kind. `guest_space_types` makes them MP3's
