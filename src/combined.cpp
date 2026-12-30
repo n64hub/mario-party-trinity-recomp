@@ -232,6 +232,7 @@ namespace {
         constexpr gpr OMOVLHISIDX = addr(0x800A1768);    // s16, omovlhis's top
         constexpr gpr OMOVLHIS = addr(0x800D2010);       // omOvlHisData[12]: s32 overlay, s16 event, u16 stat
         constexpr int OMOVLHIS_SIZE = 0x08;
+        constexpr gpr RND_SEED = addr(0x80097650);       // rand8's state
         constexpr gpr PLAYERS = addr(0x800D1108);        // GwPlayer[4]
         constexpr int PLAYER_SIZE = 0x38;
         constexpr gpr ROULETTE_LIST = addr(0x80102C08);  // s8[5], the roulette's entries (mp3-patches/roulette.c's picks)
@@ -286,6 +287,7 @@ namespace {
         constexpr gpr OMOVL = addr(0x800FA63C);          // the overlay running
         constexpr gpr OMOVLHISIDX = addr(0x800CD418);    // s16, omovlhis's top
         constexpr gpr OMOVLHIS = addr(0x800FDBE8);       // [12] { s32 overlay, s16 event, u16 stat }
+        constexpr gpr RND_SEED = addr(0x800C99B4);       // rand8's state
         constexpr gpr PLAYERS = addr(0x800FD2C0);        // gPlayers[4]
         constexpr int PLAYER_SIZE = 0x34;
         constexpr int GROUP = 0x00, CPU_DIFFICULTY = 0x01, PORT = 0x03, CHARACTER = 0x04;
@@ -467,6 +469,7 @@ namespace {
     namespace mp1 {
         constexpr int SLOT = 2;
         constexpr gpr OMOVL = addr(0x800F09F4);          // the overlay running
+        constexpr gpr RND_SEED = addr(0x800C2FF4);       // rand8's state
         constexpr gpr PLAYERS = addr(0x800F32B0);        // GwPlayer[4]
         constexpr int PLAYER_SIZE = 0x30;
         constexpr int GROUP = 0x00, CPU_DIFFICULTY = 0x01, CPU_DIFFICULTY_COPY = 0x02, PORT = 0x03, CHARACTER = 0x04;
@@ -9891,7 +9894,30 @@ namespace {
         mp_crash_report::fail(message);
     }
 
+    // The guest's next rand8 state, drawn from MP3's as MP3 leaves for it (guest_random). Each game starts its own at
+    // one number at power-on and only its draws move it on. A console's draws go on all through a party, but a parked
+    // guest draws nothing, so its scenes met the same few numbers in every party: the first Boo robbed by the same roll
+    // each time. From MP3's memory alone, which the two PCs of an online match share. One draw of MP3's, so that two
+    // trips with nothing drawn between them differ; then stirred, so that the guest doesn't draw what MP3 draws next.
+    uint32_t guest_seed = 0;
+
+    void draw_guest_seed(uint8_t* rdram) {
+        uint32_t x = (uint32_t)MEM_W(0, mp3::RND_SEED) * 0x41C64E6D + 0x3039;
+        MEM_W(0, mp3::RND_SEED) = (int32_t)x;
+        x = (x ^ (x >> 16)) * 0x85EBCA6B;
+        x = (x ^ (x >> 13)) * 0xC2B2AE35;
+        guest_seed = x ^ (x >> 16);
+    }
+
+    // In the guest, woken for a minigame or a scene. seed: its game's RND_SEED.
+    void guest_random(uint8_t* rdram, gpr seed) {
+        fprintf(stderr, "[combined] the guest's random numbers go on from 0x%08X, not 0x%08X\n", guest_seed,
+            (uint32_t)MEM_W(0, seed));
+        MEM_W(0, seed) = (int32_t)guest_seed;
+    }
+
     void switch_slot(uint8_t* rdram, int to, const char* why) {
+        if (ultramodern::slots::active() == 0) draw_guest_seed(rdram);
         fprintf(stderr, "[combined] %.3f s: %s: switch %d -> %d at MP3 frame %ld, MP2 frame %ld, MP1 frame %ld, %s\n",
             seconds(), why, ultramodern::slots::active(), to, frames[0], frames[1], frames[mp1::SLOT], memory().c_str());
         report_scenes(to);
@@ -11392,6 +11418,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
 
     // MP3 asked for a minigame: this trip goes to it instead, with MP3's players, as MP2's board would.
     mp2_state = Guest::Playing;
+    guest_random(rdram, mp2::RND_SEED);
     if (mp2_boot_sound_set) {
         MEM_H(0, mp2::SOUND_SIZE_LOADED) = (int16_t)-1; // no overlay's: its change reloads (mp2_boot_sound_set)
     }
@@ -11790,6 +11817,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
 
     // MP3 asked for a minigame: this trip goes to its explanation instead, with MP3's players and the teams of its kind.
     mp1_state = Guest::Playing;
+    guest_random(rdram, mp1::RND_SEED);
     if (mp1_boot_sound_set) {
         MEM_H(0, mp1::SOUND_SIZE_LOADED) = (int16_t)-1; // no overlay's: its change reloads (mp1_boot_sound_set)
     }
