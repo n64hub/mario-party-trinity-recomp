@@ -6256,8 +6256,19 @@ namespace {
                 if (o.transform == 0 || o.name >= names.size() || !names[o.name].ends_with(name)) {
                     continue;
                 }
-                for (size_t at = o.transform + 24; at < o.transform + 36; at += 4) {
-                    put_u32(&obj->data[at], std::bit_cast<uint32_t>(std::bit_cast<float>(rom_u32(obj->data, at)) * size));
+                // Where it has a skeleton the part is where its bone is, whatever its own place: of 56 bytes from 3, the
+                // name (u16) at 1, and as an object's the position, rotation and size (nine floats) from 3.
+                Chunk* skl = model.chunk("SKL1");
+                std::vector<uint8_t>& data = skl ? skl->data : obj->data;
+                size_t place = skl ? 0 : o.transform;
+                for (size_t bone = 3; skl && bone + 56 <= data.size() && place == 0; bone += 56) {
+                    place = (data[bone + 1] << 8 | data[bone + 2]) == o.name ? bone + 3 : 0;
+                }
+                if (place == 0) {
+                    return false;
+                }
+                for (size_t at = place + 24; at < place + 36; at += 4) {
+                    put_u32(&data[at], std::bit_cast<uint32_t>(std::bit_cast<float>(rom_u32(data, at)) * size));
                 }
                 const std::vector<uint8_t> file = form_file(model.chunks);
                 form.assign(file.begin() + 8, file.end());
