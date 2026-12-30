@@ -31,6 +31,7 @@
 #include "costumes.h"
 #include "model_meshes.h"
 #include "recolour.h"
+#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/same_math.h"
 #include "yoshi.h"
 
 namespace {
@@ -273,7 +274,7 @@ namespace {
             strength = (hi - lo) / (top - low);
             white = std::max(0.0f, lo - strength * low);
         }
-        strength = std::min(std::pow(strength, lift), 1.2f);
+        strength = std::min(mp::same_math::pow(strength, lift), 1.2f);
         Rgb out;
         for (int i = 0; i < 3; i++) {
             out.c[i] = std::min(255.0f, to.c[i] * strength + white);
@@ -282,7 +283,7 @@ namespace {
     }
     // The same in a picture, by how light it is alone: its shades are of other hues.
     Rgb drawn(const Rgb& was, const Band& b, const Rgb& to) {
-        const float light = luma(was) / luma(rgb(b.flat)), strength = std::min(std::pow(light, luma(to) > 0.7f ? 0.6f : 1.0f), 1.1f);
+        const float light = luma(was) / luma(rgb(b.flat)), strength = std::min(mp::same_math::pow(light, luma(to) > 0.7f ? 0.6f : 1.0f), 1.1f);
         const float white = std::min(std::max(light - 1.1f, 0.0f) * 60, 70.0f);
         Rgb out;
         for (int i = 0; i < 3; i++) {

@@ -148,6 +148,23 @@ Spaces there, off at first too, makes three or four of its spaces MP2's and MP3'
 - Mods made for Trinity, and RT64 texture packs, from the launcher's Mods. Mods for the three games' own Recompiled
   programs don't load here, but can be ported: `docs/mods.md`.
 
+### Online play (experimental)
+
+Two to four people play a whole party together over the internet, each on their own computer. It is new and has been
+played by few people so far: when something goes wrong in it, please open an
+[issue](https://github.com/n64hub/mario-party-trinity-recomp/issues).
+
+- Choose **Online** in the start menu. One player hosts with a room code and sends it to the others, who join with it.
+  The match starts from the room when everyone is ready. Most home routers need no setup. Two strict ones may not
+  reach each other: the game then says so, and the host can forward a port on theirs and be joined by address.
+- Everyone needs the same version of the game, the same mods, and the same setting for what changes the game. The room
+  says what differs. Window, graphics, frame rate and sound are each player's own.
+- A press takes effect once it has reached everyone, so the delay grows with the distance between you. The game keeps
+  it as short as the connection allows. A wired connection helps.
+- Everyone plays on a copy of the host's save. No one's own save changes.
+- The players' computers connect straight to each other, so the others in your room can see your internet address.
+  Play with people you trust, and give the code only to them.
+
 ## Not there yet
 
 - The guests' minigames in MP3's other minigame modes, beyond the Mini-Game Room.
@@ -236,6 +253,10 @@ Each release is a GitHub release with both builds, tagged `v<version>` (`COMBINE
 Thanks to [clintosfan](https://github.com/clintosfan), who has played it build after build, reported what was off in
 its boards and minigames, and sent fixes for some of it, and to [Fridolin86](https://github.com/Fridolin86), who works
 on it too.
+
+Online play is built from [drwienerful](https://github.com/drwienerful)'s netplay for Mario Party 3.
+[emmabyte](https://github.com/emmabyte) proposed online play for Mario Party, built its first version and wrote parts
+of the engine it runs on.
 
 ## License
 

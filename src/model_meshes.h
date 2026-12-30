@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "recolour.h"
+#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/same_math.h"
 
 // A model file (FORM) by its meshes, for src/yoshi.cpp and src/character_colours.cpp: which of them each texel of a
 // texture is on, so that two pieces of one colour, as a cap and a shirt or a shoe and a saddle, can be told apart.
@@ -177,7 +178,7 @@ namespace recolour {
                 for (int n = 1; n < f.corners - 1; n++) {
                     const float ax = along(0, n, 0), ay = along(0, n, 1), az = along(0, n, 2), bx = along(0, n + 1, 0),
                         by = along(0, n + 1, 1), bz = along(0, n + 1, 2);
-                    size += std::hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx) / 2;
+                    size += mp::same_math::hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx) / 2;
                 }
                 int count = 0;
                 texels(f, *t, 0, [&](size_t) { count++; });

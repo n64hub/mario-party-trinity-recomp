@@ -139,6 +139,7 @@
 #include "room_books.h"
 #include "rewind_state.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/crash_report.h"
+#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/same_math.h"
 #include "../lib/mario-party-3-recomp/src/game/character_mods.h"
 
 extern "C" void mp2_register_overlays();
@@ -4966,7 +4967,7 @@ namespace {
             }
             // The vertices, turned and moved, in the model's scale; their normals turned.
             const float scale = corner_float(*vtx, 4), their_scale = corner_float(*their_vtx, 4);
-            const float up = head.pitch * std::numbers::pi_v<float> / 180, cos = std::cos(up), sin = std::sin(up);
+            const float up = head.pitch * std::numbers::pi_v<float> / 180, cos = mp::same_math::cos(up), sin = mp::same_math::sin(up);
             if (!(scale > 0)) {
                 return {};
             }
@@ -5232,8 +5233,8 @@ namespace {
                     t[i] = corner_float(*their_obj, at + 4 * i);
                 }
                 const float d = std::numbers::pi_v<float> / 180;
-                const float cx = std::cos(t[3] * d), sx = std::sin(t[3] * d), cy = std::cos(t[4] * d);
-                const float sy = std::sin(t[4] * d), cz = std::cos(t[5] * d), sz = std::sin(t[5] * d);
+                const float cx = mp::same_math::cos(t[3] * d), sx = mp::same_math::sin(t[3] * d), cy = mp::same_math::cos(t[4] * d);
+                const float sy = mp::same_math::sin(t[4] * d), cz = mp::same_math::cos(t[5] * d), sz = mp::same_math::sin(t[5] * d);
                 return Place{ { { cz * cy * t[6], (cz * sy * sx - sz * cx) * t[7], (cz * sy * cx + sz * sx) * t[8] },
                                   { sz * cy * t[6], (sz * sy * sx + cz * cx) * t[7], (sz * sy * cx - cz * sx) * t[8] },
                                   { -sy * t[6], cy * sx * t[7], cy * cx * t[8] } },
@@ -5311,7 +5312,7 @@ namespace {
                 return o.kind == 0x3D && o.name < their_names.size() && their_names[o.name] == driver.group;
             });
             const float up = driver.pitch * std::numbers::pi_v<float> / 180, k = driver.size;
-            const Place place{ { { k, 0, 0 }, { 0, k * std::cos(up), k * std::sin(up) }, { 0, -k * std::sin(up), k * std::cos(up) } },
+            const Place place{ { { k, 0, 0 }, { 0, k * mp::same_math::cos(up), k * mp::same_math::sin(up) }, { 0, -k * mp::same_math::sin(up), k * mp::same_math::cos(up) } },
                 { driver.x, driver.y, driver.z } };
             if (head == parts.end() || !add(add, *head, place, 0) || came == 0 || vertices.size() / 9 > 0xFFFF
                 || attribute.size() < driver.attributes.size()) {

@@ -346,8 +346,8 @@ void combined_launcher_options(recompui::GameOptionsMenu* menu, const recomp::Ga
     l.primary = menu->add_option("Load ROMs", [] { launcher.pressed(); });
     l.primary->set_as_primary_focus(true);
     context.set_autofocus_element(l.primary);
-    // Online, as in MP3's own launcher (lib/mario-party-engine's docs/netplay.md, The Online menu): shown only with
-    // MPNET_ONLINE=1 for now, as in each game. src/online.cpp first gives the engine every game's hooks.
+    // Online, as in MP3's own launcher (lib/mario-party-engine's docs/netplay.md, The Online menu). src/online.cpp
+    // first gives the engine every game's hooks.
     combined_online_init();
     mp_netplay_menu::add_option(menu, game.game_id, game.mod_game_id);
     menu->add_setup_controls_option();
