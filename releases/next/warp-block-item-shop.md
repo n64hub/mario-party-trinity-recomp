@@ -1,1 +1,0 @@
-- **A Warp Block onto an item shop's space opens the shop.** On Mario Party 1's boards with Item Shop on, a player the Warp Block swapped onto the space with the white chest only got its 3 coins. Now the shop opens first, as when a roll ends there ([#770](https://github.com/n64hub/mario-party-trinity-recomp/issues/770)).

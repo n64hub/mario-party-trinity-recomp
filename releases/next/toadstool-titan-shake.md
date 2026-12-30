@@ -1,1 +1,0 @@
-- **Toadstool Titan's room shakes in one piece.** In a wide window, when a player hit the wall and the screen shook, the room came apart into squares with black gaps between them for single frames. It now moves as one, as in 4:3 ([#801](https://github.com/n64hub/mario-party-trinity-recomp/issues/801)).

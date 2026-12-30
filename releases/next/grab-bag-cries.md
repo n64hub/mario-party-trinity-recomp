@@ -1,1 +1,0 @@
-- **Waluigi and Daisy cry out when they are robbed in Mario Party 1's Grab Bag.** The sound of the grab kept their exasperated cry from starting, so they lost their 5 coins in silence. They now cry out as the others do ([#782](https://github.com/n64hub/mario-party-trinity-recomp/issues/782)).
