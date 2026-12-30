@@ -101,10 +101,21 @@ Waluigi (8 0xA0) rests in a crouch with bent elbows where Luigi (3 0xD1; MP1's 2
 of the whole body, those that turn the root, MP2's 0x59 and 0xCF leave the knees, feet and the root's height, 0x20,
 0x25, 0x29, 0x2A, 0x45 and 0xB9 the height, 0x20 and 0x5D an arm; MP1's 0x07, 0x1A, 0x1B, 0x21, 0x36 and 0x37 a hand
 and 0x49 the height. `guest_dirs::pose_motions` writes those in from Luigi's model (`posed_motion`) before the root is
-scaled, and before MP1's joints are renumbered; stderr: "Waluigi: N motions with the rest of their pose written in" (9
-in MP2, 7 in MP1). Motions that leave the root alone (0x13, 0x19, 0x37, 0x6A, 0x97 of every character) are of the arms
-and head, played over another, and stay so. Worked out from the files; which minigames play them was not looked up. Seen
+scaled, and before MP1's joints are renumbered; stderr: "Waluigi: N motions with the rest of their pose written in" (with
+the legs below, 45 in MP2 and 57 in MP1). Motions that leave the root alone (0x13, 0x19, 0x37, 0x6A, 0x97 of every
+character) are of the arms and head, played over another, and stay so. Worked out from the files; which minigames play them was not looked up. Seen
 in play in Rakin' 'em In, whose own two motions have the same gap (#497).
+
+Most of Luigi's motions of the whole body also place every joint, so Waluigi has Luigi's bones in them, 1.2 times as
+long. The others (57 in MP1, 45 in MP2) only turn the joints and place the root. In those his legs were his own, and they
+are longer: thigh 32.3 and shin 42.2 against Luigi's 27.5 and 34.1, before the 1.2. The root was as high as Luigi's legs
+need, so his shoes were up to 24 under the floor. One is MP1's 0x0F, the pose the bowler of Bowl Over lands in when he
+wins, with both shoes in the lane (#816). `pose_motions` writes in the places of the legs' joints (hips, knees, feet: 2
+to 7 in MP1's Luigi, 6 to 11 in MP2's) from Luigi's model too (`posed_motion`'s `legs`), so there his legs are as in the
+rest. His head and arms stay his own in them. Worked out joint by joint, 0x0F's lowest point goes from 14.2 to 1.7 lower than Luigi's times 1.2. What is
+left elsewhere, up to 12, is where Luigi is on his toes or lying: Waluigi's shoes are longer. A test: Bowl Over by the
+survey (below) with `COMBINED_CHARACTERS=6217`, the first player the computer's, and look at him after "FINISH". In MP2,
+Bumper Balls (0x4D50022E in 0x19's place): his shoes were inside the ball he balances on, and stand on it now.
 
 ### MP1's motions outside the characters' dirs
 
