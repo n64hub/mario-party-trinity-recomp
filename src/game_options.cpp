@@ -3,7 +3,7 @@
 // the options that skip things in a popup, Quick Options. The options themselves stay where they were, in
 // RecompFrontend's three configs (general.json, graphics.json, sound.json), which MP3, the engine and src/settings.cpp
 // add them to: this file says where each is on the screen, and what it does and is called comes from there. An option
-// added there is on this screen only once it is in one of the lists below.
+// added there that is in none of the lists below comes last in the third column.
 //
 //   icons/game_options.svg  the pictures, drawn for this program: the title, the headings, the icons
 //   icons/game_options.png  the same, rendered at twice the size: what the program has in it
@@ -170,8 +170,29 @@ namespace {
         }
     }
 
+    // The options no list has, but for those that are for the program's makers or that a player can't help by changing.
+    std::vector<Item> others() {
+        const std::vector<std::string> kept{ config::general::options::debug_mode, config::graphics::options::developer_mode,
+            config::graphics::options::api_option, config::graphics::options::hpfb_option };
+        std::vector<Item> found;
+        for (Store store : { Store::General, Store::Graphics, Store::Sound }) {
+            for (const ConfigOption& option : config_of(store).get_config_schema().options) {
+                const auto same = [&](const Item& item) { return item.id == option.id; };
+                bool listed = option.hidden || std::count(kept.begin(), kept.end(), option.id) != 0;
+                for (const std::vector<Item>* list : { &gameplay, &display, &advanced, &sound, &quick }) {
+                    listed = listed || std::any_of(list->begin(), list->end(), same);
+                }
+                if (!listed) {
+                    found.push_back({ store, option.id });
+                }
+            }
+        }
+        return found;
+    }
+
     void set_defaults() {
-        for (const std::vector<Item>* list : { &gameplay, &display, &advanced, &sound, &quick }) {
+        const std::vector<Item> unlisted = others();
+        for (const std::vector<Item>* list : { &gameplay, &display, &advanced, &sound, &quick, &unlisted }) {
             for (const Item& item : *list) {
                 if (!config_of(item.store).has_option(item.id) || item.store == Store::Rumble || item.store == Store::Deadzone) {
                     continue;
@@ -1096,6 +1117,9 @@ namespace {
                 for (const Item& item : *lists[i]) {
                     add(c.scroll, c.spots, item, looks[i].chip, false);
                 }
+            }
+            for (const Item& item : others()) {
+                add(columns[2].scroll, columns[2].spots, item, looks[2].chip, false);
             }
             spot<MapInputs>(columns[3].scroll, columns[3].spots)->chosen = [] {
                 config::set_tab(config::controls::id);
