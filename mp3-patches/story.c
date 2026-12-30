@@ -192,7 +192,8 @@ static void rival_start(void) {
 
 // The stamps' scenes and the ending take the hero's motions made for the scene (running to the stamp, holding the card)
 // from lists by character in their overlays. MP3's last two places hold Mario's again, whose joints are not Daisy's or
-// Waluigi's: her skirt swung off her legs, his feet stretched. They get Peach's and Wario's, as their other motions are.
+// Waluigi's: her skirt swung off her legs, his feet stretched. They get Peach's and Luigi's, whose joints theirs are
+// (Wario's skeleton is another: Waluigi came apart in his).
 // The ending's list of the hero's name in gold has Mario's there too, though MP3 has both names drawn, next to the six.
 #define STAMP_DIR 0x1D
 #define NAME_MARIO FILE_ID(STAMP_DIR, 0x1F) // the eight names, in the characters' order
@@ -236,8 +237,47 @@ static void hero_lists(void) {
             files[WALUIGI] = NAME_MARIO + WALUIGI;
             files[DAISY] = NAME_MARIO + DAISY;
         } else {
-            files[WALUIGI] = files[WARIO];
+            files[WALUIGI] = files[LUIGI];
             files[DAISY] = files[PEACH];
+        }
+    }
+}
+
+// Waluigi's size is in his root's scale, which his own motions set again: Luigi's set 1, and the root as high as Luigi's
+// legs are long. So the root's place and scale in one of Luigi's of hero_lists are made his, in the file (an MTNX) as
+// read: a sixth smaller he shrank while it played. As src/combined.cpp's scale_root does for the guests' motions. No
+// other track of these six shares a value with the root's.
+#define WALUIGI_SCALE 1.201f // his model's root's (8 0x00's)
+
+static void waluigi_size(s32 file, u8* data) {
+    static const u8 luigis[] = { 0x48, 0x4B, 0x4C, 0x4D, 0x4E, 0x7E };
+    u32* track_at = (u32*)(data + 0x18);
+    f32* values;
+    s32 i;
+    s32 k;
+
+    if (OMOVL < OVL_MSTORY1 || OMOVL > OVL_MSTORY5 || STORY_HERO != WALUIGI || (file >> 16) != STAMP_DIR ||
+        data == NULL || *(u32*)data != 0x4D544E58) { // "MTNX"
+        return;
+    }
+    for (i = 0; i < ARRAY_COUNT(luigis) && luigis[i] != (file & 0xFFFF); i++) {}
+    if (i == ARRAY_COUNT(luigis)) {
+        return;
+    }
+    values = (f32*)(data + *(u32*)(data + 0x14));
+    for (i = 0; i < *(u16*)(data + 8); i++) {
+        u8* track = data + track_at[i];
+        u16 kind = *(u16*)track; // X, Y, Z of a place 0x1745-0x1747, of a scale 0x1B45-0x1B47
+        s32 count = *(u16*)(track + 14);
+
+        if (track[9] != 0 || !((kind >= 0x1745 && kind <= 0x1747) || (kind >= 0x1B45 && kind <= 0x1B47))) {
+            continue;
+        }
+        if (track[2] == 0x23 && count > 1) {
+            count *= 3; // a Hermite key: its value and two slopes
+        }
+        for (k = 0; k < count; k++) {
+            values[*(u16*)(track + 12) + k] *= WALUIGI_SCALE;
         }
     }
 }
@@ -277,7 +317,10 @@ RECOMP_PATCH s32 func_80017BB8_main(s16 character, s16 number) {
 }
 
 RECOMP_PATCH s16 func_8000B13C_main(s32 file) {
-    return Hu3DModelCreate(DataRead(combined_story_file(file)), 0x1D);
+    void* data = DataRead(combined_story_file(file));
+
+    waluigi_size(file, data);
+    return Hu3DModelCreate(data, 0x1D);
 }
 
 // A face's textures are kept by character and found by the part's name, so the stand-in's model's go by its number.
