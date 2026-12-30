@@ -129,7 +129,7 @@ has come up in a party.
   for another colour or look, each only where there is something to choose. What there is for a character comes from the
   bank (`combined_bank::offer_looks`, src/bank.cpp): those of MP2's five bought, and the colours bought for them. The
   board outfits are the party's, in the bar over the panel (`patches/select_bar.c` there; decision 116), for which the
-  panel and its portraits are 6 pixels lower. Start opens the bar and closes it, and an outfit stays on as it closes. L
+  panel and its portraits are 6 pixels lower. Start opens the bar, Start or B closes it, and an outfit stays on as it closes. L
   and R in it go through Custom (each in what they have of their own), Off, always there, which is nobody in anything bought (decision 113),
   and those bought. Z in it turns New Characters on and off: the third row, Toad's, Baby Bowser's and Belltop's, opens
   and closes under the bar, and can't be closed while one of them is picked. While the bar is open the buttons around

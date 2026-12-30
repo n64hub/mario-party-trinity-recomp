@@ -1,0 +1,1 @@
+- **B closes the Start menu on the character select.** With Board Outfits and New Characters open, B went back past the character select. It now closes that menu, as Start does, and B goes back only once the menu is closed. Found by clintosfan ([#904](https://github.com/n64hub/mario-party-trinity-recomp/issues/904)).
