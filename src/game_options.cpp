@@ -433,6 +433,7 @@ namespace {
 
         bool focused() const { return has_focus; }
         bool noticed() const { return has_focus || has_mouse; }
+        bool under_mouse() const { return has_mouse; }
         bool gone = false; // not on the screen now, by another option's value
 
     protected:
@@ -631,6 +632,7 @@ namespace {
             set_padding_right(in_popup ? 16.0f : 6.0f);
             set_gap(8.0f);
             label = words(this, name(), 18.0f);
+            label->set_position(Position::Relative); // over the light behind the line
             label->set_white_space(WhiteSpace::Normal);
             label->set_flex(1.0f, 1.0f, 0.0f, Unit::Dp);
             holder = row(this, in_popup ? 10.0f : 5.0f);
@@ -979,11 +981,21 @@ namespace {
         int drawn = -1;   // how many of them had a place when it was laid out
     };
 
+    // The descriptions' own coloured words are a dark blue, made for a lighter ground than the note's.
+    std::string on_dark(std::string text) {
+        static constexpr std::string_view was = "<recomp-color primary>", is = "<recomp-color style=\"color: #ffe27a;\">";
+        for (size_t at = text.find(was); at != std::string::npos; at = text.find(was, at + is.size())) {
+            text.replace(at, was.size(), is);
+        }
+        return text;
+    }
+
     class Page;
     Page* page = nullptr;
     // The menu opens on this screen: the first option gets the focus, as soon as it can. Not when a tab is gone to, where
     // the focus stays on the tabs, for the next one.
     bool take_focus = true;
+    unsigned open_frames = 0; // since then: the menu puts the focus on its tab first
 
     class Page : public Element {
     public:
@@ -1067,7 +1079,10 @@ namespace {
                 line = spot<Choice>(parent, list, item, chip, in_popup);
             }
             // One option's value can grey out or bring another.
-            line->changed = [this] { refresh(); };
+            line->changed = [this] {
+                unasked = nullptr;
+                refresh();
+            };
         }
 
         void sign(Element*& e, const Two& colours, float radius, float gap) {
@@ -1130,6 +1145,7 @@ namespace {
                 Cut* cut = context.create_element<Cut>(button, art);
                 cut->set_height(height);
                 cut->set_width(height * art.w / art.h);
+                footer_art.push_back(cut);
             };
             reset = spot<Button>(this, footer, looks[0].plate, "", 21.0f, white);
             picture(reset, reset_art, 28.0f);
@@ -1243,6 +1259,15 @@ namespace {
             place(bar, { bar_left, footer_top - top, std::max(bar_right - bar_left, 1.0f), footer_height });
             for (Button* b : { reset, quick_button, apply_button }) {
                 b->label->set_font_size(button < 200.0f ? 16.0f : 21.0f);
+            }
+            for (Cut* cut : footer_art) {
+                show(cut, button >= 180.0f);
+            }
+            // What stood beside an option stands somewhere else now.
+            if (note != nullptr && noted) {
+                noted = false;
+                looked_since = Clock::now();
+                note->display_hide();
             }
             const float bar_scale = std::clamp((bar_right - bar_left) / 1080.0f, 0.5f, 1.0f);
             if (bar_scale != prompt_scale) {
@@ -1428,6 +1453,9 @@ namespace {
                 return;
             }
             looked_at = s;
+            if (s != nullptr && s != unasked) {
+                unasked = nullptr;
+            }
             looked_since = Clock::now();
             noted = false;
             if (note != nullptr) {
@@ -1437,7 +1465,7 @@ namespace {
 
         // What an option does, beside it once it has been looked at for a moment, over the column next to it.
         void draw_note() {
-            if (looked_at == nullptr || !looked_at->noticed()) {
+            if (looked_at == nullptr || !looked_at->noticed() || (looked_at == unasked && !looked_at->under_mouse())) {
                 return;
             }
             const float dp = get_dp_to_pixel_ratio();
@@ -1450,7 +1478,7 @@ namespace {
                 if (text.empty()) {
                     return;
                 }
-                note_words->set_text_unsafe(text);
+                note_words->set_text_unsafe(on_dark(text));
                 note->set_opacity(0.0f);
                 note->set_top(0.0f);
                 note->display_show();
@@ -1479,11 +1507,12 @@ namespace {
             }
             frames++;
             const Clock::time_point now = Clock::now();
-            if (take_focus && frames > 2 && config::get_config_modal()->is_open_now()) {
+            if (take_focus && config::get_config_modal()->is_open_now() && ++open_frames > 3) {
                 take_focus = false;
                 column = 0;
                 columns[0].at = 0;
                 layout();
+                unasked = columns[0].spots[0];
                 focus_column();
             }
             if (reset_done) {
@@ -1628,6 +1657,7 @@ namespace {
         std::array<Column, 4> columns;
         int column = 0, first_shown = 0;
         std::vector<Spot*> footer;
+        std::vector<Cut*> footer_art;
         Button *reset = nullptr, *quick_button = nullptr, *apply_button = nullptr;
         bool apply_lit = true, reset_done = false;
         Clock::time_point applied_until{};
@@ -1646,6 +1676,7 @@ namespace {
         Element* note = nullptr;
         Label* note_words = nullptr;
         Spot* looked_at = nullptr;
+        Spot* unasked = nullptr; // it has the focus because the screen opened: no note until something is done
         Clock::time_point looked_since{};
         bool noted = false, note_placed = false;
     };
@@ -1653,6 +1684,7 @@ namespace {
 
 void game_options::opening() {
     take_focus = true;
+    open_frames = 0;
 }
 
 std::string game_options::reworded(std::string text) {
@@ -1683,6 +1715,7 @@ void combined_create_options_tab() {
                 page->leave();
             }
             take_focus = to == TabCloseContext::ModalClose;
+            open_frames = 0;
         });
 }
 
