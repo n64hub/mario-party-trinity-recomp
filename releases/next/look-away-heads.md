@@ -1,0 +1,1 @@
+- **Waluigi's and Daisy's heads in Look Away are clean.** A black shape stuck in Waluigi's head for the whole minigame, and a thin spike stood up through Daisy's crown: both were a piece of their body that should have been hidden. The same is put right for Sky Pilots' passengers ([#818](https://github.com/n64hub/mario-party-trinity-recomp/issues/818)).
