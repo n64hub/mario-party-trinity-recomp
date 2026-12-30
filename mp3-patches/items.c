@@ -336,9 +336,17 @@ void func_80109A90_inst(void);
 void func_8010A1D0_inst(void);
 void func_8010B990_inst(void);
 
-// An item of list's the board can't use has its place taken by the first of other's it can. The two lists share the
-// Skeleton Key alone, and other's are each used once, so five drawn are still five different ones; every item of
-// either is one the six minigames have a picture for.
+static s32 in_list(u8* list, u8 item) {
+    s32 i;
+
+    for (i = 0; i < PRIZES && list[i] != item; i++) {
+    }
+    return i < PRIZES;
+}
+
+// An item of list's the board can't use has its place taken by the first of other's it can that list doesn't have (the
+// Skeleton Key is in both), so five drawn are still five different ones. Every item of either is one the six minigames
+// have a picture for.
 static void inst_list_fix(u32 mask, u8* list, u8* other) {
     s32 i;
     s32 k = 0;
@@ -347,7 +355,7 @@ static void inst_list_fix(u32 mask, u8* list, u8* other) {
         if (!masked(mask, list[i])) {
             continue;
         }
-        while (k < PRIZES && masked(mask, other[k])) {
+        while (k < PRIZES && (masked(mask, other[k]) || in_list(list, other[k]))) {
             k++;
         }
         if (k < PRIZES) {
