@@ -41,7 +41,7 @@ endforeach()
 # What Play opens: the program's own launcher, with Start Game, Mods and the rest.
 string(JSON launcher SET "${launcher}" start opens "\"launcher\"")
 # The saves, with the records the program keeps beside them (minigame_records.txt, board_records.txt,
-# minigame_choices.txt, played_minigames.txt, coin_bank.txt: each named with a _, which a crash report's text is not).
+# minigame_choices.txt, party_options.txt, played_minigames.txt, coin_bank.txt: each named with a _, which a crash report's text is not).
 # A launcher matches the copies it keeps by their place in this list, and only while it has as many entries.
 string(JSON launcher SET "${launcher}" saves [=[["{data}/saves", "{data}/*_*.txt"]]=])
 # What a PC needs, as the README has it (Vulkan 1.2 is RT64's).
@@ -171,7 +171,8 @@ function(combined_add_guest)
     # stuck. src/room_books.cpp: the Mini-Game Room's guest books' pictures and rules. src/costumes.cpp: Waluigi's and
     # Daisy's costumes on MP2's costume boards. src/board_records.cpp: the guest boards' finished games and winners.
     # src/music_room.cpp: the castle's Sound Room's pages of the guests' songs and sounds. src/bank.cpp: the coin bank.
-    # src/minigame_toggles.cpp: the minigames a party draws from, as party setup has them set. src/yoshi.cpp: Yoshi's
+    # src/minigame_toggles.cpp: the minigames a party draws from, as party setup has them set, and
+    # src/party_options.cpp: its Party Options. src/yoshi.cpp: Yoshi's
     # colours from the coin bank, and src/character_colours.cpp: the other characters', put on them in every file of theirs
     # the three games unpack. src/updater.cpp: newer releases, and an update to one. src/update_page.cpp: the launcher's
     # page for them. src/village.cpp: the launcher's picture and menu, a village (icons/village*). src/extra_guests.cpp:
@@ -185,7 +186,7 @@ function(combined_add_guest)
         "${COMBINED_SOURCE_DIR}/src/online.cpp" "${COMBINED_SOURCE_DIR}/src/start_watch.cpp"
         "${COMBINED_SOURCE_DIR}/src/room_books.cpp" "${COMBINED_SOURCE_DIR}/src/costumes.cpp"
         "${COMBINED_SOURCE_DIR}/src/board_records.cpp" "${COMBINED_SOURCE_DIR}/src/bank.cpp"
-        "${COMBINED_SOURCE_DIR}/src/minigame_toggles.cpp"
+        "${COMBINED_SOURCE_DIR}/src/minigame_toggles.cpp" "${COMBINED_SOURCE_DIR}/src/party_options.cpp"
         "${COMBINED_SOURCE_DIR}/src/music_room.cpp" "${COMBINED_SOURCE_DIR}/src/yoshi.cpp"
         "${COMBINED_SOURCE_DIR}/src/character_colours.cpp"
         "${COMBINED_SOURCE_DIR}/src/updater.cpp" "${COMBINED_SOURCE_DIR}/src/update_page.cpp"
