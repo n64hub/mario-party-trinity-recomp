@@ -6302,9 +6302,9 @@ namespace {
         constexpr Recipe RIDER{ {}, &RIDER_HEAD }, CARTA{ {}, &CARTA_HEAD }, PASSENGER{ {}, &PASSENGER_HEAD };
         constexpr Recipe TANK{ TANK_PAINTS, &TANK_HEAD }, PENGUIN{ PENGUIN_PAINTS, &PENGUIN_HEAD };
         // Under the sub's glass, which their heads as they are come out of.
-        constexpr Recipe SUB{ {}, &SUB_HEAD, nullptr, { { 0.68f, 0, -3, 0 }, { 0.66f, 0, -1, -6 }, { 0.57f, 0, 7, 6 } } };
+        constexpr Recipe SUB{ {}, &SUB_HEAD, nullptr, { { 0.68f, 0, -3, 0 }, { 0.66f, 0, -1, -6 }, { 0.73f, 0, 7, 6 } } };
         constexpr Recipe OTHER_SUB{ {}, &OTHER_SUB_HEAD, nullptr,
-            { { 0.68f, 0, -10, 6 }, { 0.66f, 0, -3, -12 }, { 0.57f, 0, 1, 12 } } };
+            { { 0.68f, 0, -10, 6 }, { 0.66f, 0, -3, -12 }, { 0.73f, 0, 1, 12 } } };
         constexpr Recipe CAR{ CAR_PAINTS, nullptr, &IN_CAR }, ED_CAR{ CAR_PAINTS, nullptr, &IN_ED_CAR };
         constexpr Recipe SHELL{ .paints = SHELL_PAINTS, .own_name = false };
         constexpr Recipe SLOT_CAR{ SLOT_CAR_PAINTS }, MP1_SLOT_CAR{ MP1_SLOT_CAR_PAINTS }, BALLOON{ BALLOON_PAINTS };
