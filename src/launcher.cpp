@@ -389,9 +389,25 @@ namespace combined_roms {
 
     void ask() {
         recompui::file::open_file_dialog_multiple([](bool success, const std::list<std::filesystem::path>& paths) {
-            if (success) {
-                launcher.wait_for(paths);
+            if (!success) {
+                return;
             }
+#ifdef __EMSCRIPTEN__
+            // The page's copies of what was picked, in memory, are deleted as this returns: they are moved, and deleted once
+            // read (take_waiting).
+            static int picked = 0;
+            const std::filesystem::path folder = "/tmp/roms-" + std::to_string(++picked);
+            std::error_code ec;
+            std::filesystem::create_directories(folder, ec);
+            std::list<std::filesystem::path> moved;
+            for (const std::filesystem::path& path : paths) {
+                moved.push_back(folder / path.filename());
+                std::filesystem::rename(path, moved.back(), ec);
+            }
+            launcher.wait_for(std::move(moved));
+#else
+            launcher.wait_for(paths);
+#endif
         });
     }
 
@@ -405,6 +421,12 @@ namespace combined_roms {
         if (!paths.empty() && !ultramodern::is_game_started()) {
             launcher.take(paths);
         }
+#ifdef __EMSCRIPTEN__
+        for (const std::filesystem::path& path : paths) {
+            std::error_code ec;
+            std::filesystem::remove(path, ec);
+        }
+#endif
     }
 
     void forget_last() {
