@@ -701,6 +701,7 @@ namespace {
                 meshes.find_places(textures, plain);
             }
         }
+        meshes.spread(textures);
 
         // A lady's hat cut from her skirt's cloth, as her explorer's one is, turns with the skirt.
         for (const Meshes::Mesh& m : meshes.meshes) {
@@ -773,8 +774,13 @@ namespace {
                     continue;
                 }
                 const Rgb was = Rgba32::read(&c.data[2 + 4 * i]);
-                const Rgb now = worn(was, wears, LOOKS[who][colours[who]], plain[i] == HEAD ? HEAD_PLAIN : BODY_PLAIN);
+                Rgb now = worn(was, wears, LOOKS[who][colours[who]], plain[i] == HEAD ? HEAD_PLAIN : BODY_PLAIN);
                 if (!(now == was)) {
+                    // The games draw it about squared, purer than the textures beside it: as pure as they are, as bright as it is.
+                    const float hi = std::max({ now.c[0], now.c[1], now.c[2] });
+                    for (float& channel : now.c) {
+                        channel = hi > 0 ? hi * std::sqrt(channel / hi) : 0;
+                    }
                     Rgba32::write(&c.data[2 + 4 * i], now);
                     changed = true;
                 }
