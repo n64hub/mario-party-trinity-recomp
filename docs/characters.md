@@ -101,9 +101,9 @@ Waluigi (8 0xA0) rests in a crouch with bent elbows where Luigi (3 0xD1; MP1's 2
 of the whole body, those that turn the root, MP2's 0x59 and 0xCF leave the knees, feet and the root's height, 0x20,
 0x25, 0x29, 0x2A, 0x45 and 0xB9 the height, 0x20 and 0x5D an arm; MP1's 0x07, 0x1A, 0x1B, 0x21, 0x36 and 0x37 a hand
 and 0x49 the height. `guest_dirs::pose_motions` writes those in from Luigi's model (`posed_motion`) before the root is
-scaled, and before MP1's joints are renumbered; stderr: "Waluigi: N motions with the rest of their pose written in" (9
-in MP2, 7 in MP1). Motions that leave the root alone (0x13, 0x19, 0x37, 0x6A, 0x97 of every character) are of the arms
-and head, played over another, and stay so. Worked out from the files; which minigames play them was not looked up. Seen
+scaled, and before MP1's joints are renumbered; stderr: "Waluigi: N motions with the rest of their pose written in" (with
+the legs below, 45 in MP2 and 57 in MP1). Motions that leave the root alone (0x13, 0x19, 0x37, 0x6A, 0x97 of every
+character) are of the arms and head, played over another, and stay so. Worked out from the files; which minigames play them was not looked up. Seen
 in play in Rakin' 'em In, whose own two motions have the same gap (#497).
 
 Most of Luigi's motions of the whole body also place every joint, so Waluigi has Luigi's bones in them, 1.2 times as
