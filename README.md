@@ -43,7 +43,7 @@ start asks for nothing. The version you run is in the bottom left corner, and be
 
 The bulletin board, What's New (X from anywhere in the village), has the notes of every recent release. When there is a
 newer one the board says so, and Update and Restart on its page downloads it, puts it in the program's place and starts
-it: your saves, settings and ROMs stay. The launcher looks at each start; Check for Updates on the General tab turns that
+it: your saves, settings and ROMs stay. The launcher looks at each start; Check for Updates in Game Options turns that
 off.
 
 Quiver Launcher and RecompLauncher can find the three among your files and hand them to the
@@ -137,14 +137,14 @@ Spaces there, off at first too, makes three or four of its spaces MP2's and MP3'
 - A gamepad for each player, up to four, or the keyboard for player 1. To choose who plays which, press Assign Players
   on the menu's Controls tab. The same tab has each player's own buttons, rumble strength and stick deadzone.
 - Fast-Forward: hold the right bumper, or Tab, to play the game three times as fast, for the computer players' turns or
-  an event seen before. The music and sounds keep their normal speed. The General tab sets its speed (2x to 5x),
+  an event seen before. The music and sounds keep their normal speed. Game Options sets its speed (2x to 5x),
   whether it is held or pressed on and off, and how loud the game is meanwhile, down to silent.
-- Options that skip a wait, on the General tab and off at first. Startup Logos goes straight to the title screen, Mode
+- Options that skip a wait, under Quick Options in Game Options and off at first. Startup Logos goes straight to the title screen, Mode
   Rules starts Battle Royal, Duel and the Mini-Game Room without asking whether you want to hear the rules, and Board
   Introduction starts a board at the first star's place and the first turn, the players in a random order. Quick Bank,
   Quick Shop and Quick Boo shorten those stops on a board (the bank and Boo on Mario Party 2's and 3's boards), and
   Quick Game Guy and Quick Doors cut what Game Guy and a locked door say.
-- Rewind and save states, once Rewind and Save States is on (General tab; off by default, from the next start): hold the
+- Rewind and save states, once Rewind and Save States is on (in Game Options; off by default, from the next start): hold the
   left stick pressed in, or Backspace, to go back through the last minutes. F5 keeps one moment and F7 returns to it,
   until the program closes. The Controls tab binds them to a gamepad. Not in online play.
 - Mods made for Trinity, and RT64 texture packs, from the launcher's Mods. Mods for the three games' own Recompiled

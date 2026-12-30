@@ -1,7 +1,7 @@
 diff --git a/src/game/config.cpp b/src/game/config.cpp
 --- a/src/game/config.cpp
 +++ b/src/game/config.cpp
-@@ -48,6 +48,15 @@ extern "C" void recomp_bg_zoom_2d(uint8_t* rdram, recomp_context* ctx) {
+@@ -48,12 +48,27 @@ extern "C" void recomp_bg_zoom_2d(uint8_t* rdram, recomp_context* ctx) {
      ctx->r2 = (static_cast<Bg2DMode>(std::get<uint32_t>(value)) == Bg2DMode::ZoomToFill) ? 1 : 0;
  }
  
@@ -12,12 +12,24 @@ diff --git a/src/game/config.cpp b/src/game/config.cpp
 +void combined_general_options(recomp::config::Config& general);
 +// Its own Controls tab (its src/controls_page.cpp).
 +void combined_create_controls_tab();
++// And one screen for the options of General, Graphics and Sound (its src/game_options.cpp), whose tabs are hidden.
++void combined_create_options_tab();
++void combined_hide_option_tabs();
 +#endif
 +
  void marioparty::init_config() {
      std::filesystem::path app_dir = recompui::file::get_app_folder_path();
      if (!app_dir.empty()) {
-@@ -66,13 +75,23 @@ void marioparty::init_config() {
+         std::filesystem::create_directories(app_dir);
+     }
+ 
++#ifdef COMBINED_SETTINGS
++    combined_create_options_tab();
++#endif
+     recompui::config::GeneralTabOptions general_options{};
+     general_options.has_rumble_strength = true;
+     general_options.has_gyro_sensitivity = true;
+@@ -66,13 +81,23 @@ void marioparty::init_config() {
      mp_rewind::add(general);
      mp3_skips::add(general);
      mp3_party_extras::add(general);
@@ -41,3 +53,12 @@ diff --git a/src/game/config.cpp b/src/game/config.cpp
      graphics.add_enum_option(
          bg_2d_option,
          "2D Backgrounds",
+@@ -84,5 +109,8 @@ void marioparty::init_config() {
+     );
+     recompui::config::create_sound_tab();
+     recompui::config::create_mods_tab();
++#ifdef COMBINED_SETTINGS
++    combined_hide_option_tabs();
++#endif
+     recompui::config::finalize();
+ }

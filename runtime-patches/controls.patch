@@ -507,8 +507,33 @@ index b113762..a3d2df4 100644
                      profile_index = recompinput::profiles::get_sp_controller_profile_index();
                  }
                  else if (int player_index = get_player_index_from_joystick_id(joystick_id); player_index >= 0) {
+diff --git a/recompui/src/data/base_rcss.cpp b/recompui/src/data/base_rcss.cpp
+index fdbc97e..6944d6a 100644
+--- a/recompui/src/data/base_rcss.cpp
++++ b/recompui/src/data/base_rcss.cpp
+@@ -80,6 +80,20 @@ scrollbarvertical sliderbar {
+   width: 12dp;
+ }
+ 
++scrollpanel scrollbarvertical slidertrack {
++  background: #000000;
++  border-radius: 6dp;
++  opacity: 0.4;
++}
++scrollpanel scrollbarvertical sliderbar {
++  background: #ffffff;
++  border-radius: 6dp;
++  opacity: 0.75;
++}
++scrollpanel scrollbarvertical sliderbar:hover:not(:active), scrollpanel scrollbarvertical sliderbar:active {
++  opacity: 1;
++}
++
+ scrollbarhorizontal {
+   height: 12dp;
+ }
 diff --git a/recompui/src/elements/ui_modal.cpp b/recompui/src/elements/ui_modal.cpp
-index b057f46..228d66c 100644
+index b057f46..dfff8bf 100644
 --- a/recompui/src/elements/ui_modal.cpp
 +++ b/recompui/src/elements/ui_modal.cpp
 @@ -60,7 +60,16 @@ Modal::Modal(
@@ -529,15 +554,18 @@ index b057f46..228d66c 100644
      modal_whole_page_wrapper->set_display(Display::Flex);
      modal_whole_page_wrapper->set_position(Position::Absolute);
      modal_whole_page_wrapper->set_top(0);
-@@ -113,6 +122,22 @@ Modal::Modal(
+@@ -113,6 +122,25 @@ Modal::Modal(
  Modal::~Modal() {
  }
  
-+Element *Modal::set_full_window(bool full_window) {
++Element *Modal::set_full_window(bool full_window, bool with_hints) {
 +    backdrop->clear_children();
 +    backdrop->set_display(full_window ? Display::Block : Display::None);
 +    modal_whole_page_wrapper->set_padding(full_window ? 0.0f : modal_page_padding);
-+    modal_whole_page_wrapper->set_padding_bottom(modal_page_padding);
++    modal_whole_page_wrapper->set_padding_bottom(with_hints ? modal_page_padding : 0.0f);
++    if (menu_actions_wrapper != nullptr) {
++        menu_actions_wrapper->set_display(with_hints ? Display::Flex : Display::None);
++    }
 +    if (full_window) {
 +        modal_element->set_max_width(100.0f, Unit::Percent);
 +    } else {
@@ -552,16 +580,32 @@ index b057f46..228d66c 100644
  void Modal::open() {
      if (!recompui::is_context_shown(modal_root_context)) {
          recompui::show_context(modal_root_context, "");
-@@ -336,6 +361,7 @@ void TabbedModal::process_event(const Event &e) {
+@@ -318,6 +346,14 @@ TabbedModal::TabbedModal(
+     ModalType modal_type
+ ) : Modal(rid, parent, modal_root_context, modal_type)
+ {
++    set_own_menu_actions();
++}
++
++void TabbedModal::set_own_menu_actions() {
++    menu_action_callbacks.clear();
++    set_menu_action_callback(MenuAction::Toggle, [this]() {
++        this->close();
++    }, "Close");
+     set_menu_action_callback(MenuAction::Back, [this]() {
+         if (this->tabs != nullptr) {
+             this->tabs->focus_on_active_tab();
+@@ -336,6 +372,8 @@ void TabbedModal::process_event(const Event &e) {
          case EventType::Update: {
              if (previous_tab_index != current_tab_index) {
                  body->clear_children();
 +                set_full_window(false);
++                set_own_menu_actions();
                  if (current_tab_index >= 0 && current_tab_index < tab_contexts.size()) {
                      tab_contexts[current_tab_index].create_contents(modal_root_context, body);
                  }
 diff --git a/recompui/src/elements/ui_modal.h b/recompui/src/elements/ui_modal.h
-index d065a14..081d7b2 100644
+index d065a14..ab5ba2a 100644
 --- a/recompui/src/elements/ui_modal.h
 +++ b/recompui/src/elements/ui_modal.h
 @@ -65,6 +65,8 @@ namespace recompui {
@@ -573,15 +617,34 @@ index d065a14..081d7b2 100644
          Element *body = nullptr;
          Element *menu_actions_wrapper = nullptr;
          ModalType modal_type;
-@@ -89,6 +91,11 @@ namespace recompui {
+@@ -89,6 +91,12 @@ namespace recompui {
          ConfigHeaderFooter *get_header() { return header; }
          Element *get_body() { return body; }
  
 +        // For a tab that draws its own screen: the modal without its panel, over the whole window but for the hints'
 +        // strip at the bottom, and an element behind it all for the tab's own background. TabbedModal goes back to the
-+        // panel, and empties that element, before it makes another tab's contents.
-+        Element *set_full_window(bool full_window);
++        // panel, and empties that element, before it makes another tab's contents. Without the hints it is over the
++        // whole window, for a tab that says what the buttons do itself.
++        Element *set_full_window(bool full_window, bool with_hints = true);
 +
          void set_on_close_callback(std::function<void()> callback);
          // Adds a callback for MenuAction events. Description is shown under the modal if provided.
          void set_menu_action_callback(MenuAction action, std::function<void()> callback, std::string description = "");
+@@ -105,7 +113,8 @@ namespace recompui {
+         virtual void process_event(const Event &e) override;
+         std::string_view get_type_name() override { return "TabbedModal"; }
+         void on_tab_change(int tab_index);
+-        void navigate_tab_direction(int direction);
++        // What the menu's buttons do on a tab that says nothing else, put back before each tab's contents are made.
++        void set_own_menu_actions();
+         void initialize_tab(TabContext &tab_context);
+     public:
+         virtual void open() override;
+@@ -121,6 +130,7 @@ namespace recompui {
+             tab_callbacks::on_close_t on_close = nullptr
+         );
+         void set_selected_tab(int tab_index);
++        void navigate_tab_direction(int direction);
+         void set_selected_tab(const std::string &id);
+         Element *get_active_tab() { return tabs != nullptr ? static_cast<Tab*>(tabs->get_active_tab_element()) : nullptr; }
+         void set_tab_visible(const std::string &id, bool is_visible);
