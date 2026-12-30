@@ -53,7 +53,7 @@ index b68a9c8..209f179 100644
 +#ifndef COMBINED_LAUNCHER
  static void add_start_menu_options(recompui::GameOptionsMenu* menu, const recomp::GameEntry& game) {
      menu->add_start_game_or_load_rom_option();
-     mp_netplay_menu::add_option(menu, game.game_id, game.mod_game_id);
+     mp_netplay_menu::add_option(menu, game.game_id, game.mod_game_id, true);
 @@ -460,11 +488,25 @@ static void add_start_menu_options(recompui::GameOptionsMenu* menu, const recomp
      menu->add_exit_option();
  #endif

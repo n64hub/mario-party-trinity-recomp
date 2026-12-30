@@ -5,6 +5,7 @@
 //   icons/village_sky.jpg    the sky that goes on above it, down to a 4:3 window
 //   icons/village_signs.png  the title and the signs, cut out: each at rest, with a soft edge that lies over the
 //                            village without a seam, and lit
+//   icons/village_new.png    the badge on Online Play's sign, while it is new: twelve pictures, a light sweeping over it
 //
 // The 16:9 middle is always whole and never stretched. In a window wider than that it is as high as the window and the
 // forest fills the sides (past 32:9 mirrored); in a narrower one it is as wide as the window, at its foot, with the sky
@@ -55,6 +56,7 @@
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/ui_ticker.h"
 
 #include "village_bytes.h"
+#include "village_new_bytes.h"
 #include "village_signs_bytes.h"
 #include "village_sky_bytes.h"
 
@@ -66,6 +68,7 @@ namespace {
     const std::string land_name = "?/trinity/village";
     const std::string sky_name = "?/trinity/village_sky";
     const std::string signs_name = "?/trinity/village_signs";
+    const std::string new_name = "?/trinity/village_new";
 
     constexpr float core_w = 2688.0f; // the village's 16:9 middle
     constexpr float core_h = 1512.0f;
@@ -86,6 +89,11 @@ namespace {
 
     constexpr Sign title{ { 2, 2, 1726, 289 }, 491, 83 };
     constexpr Sign x_badge{ { 1866, 664, 71, 69 }, 1082, 995 };
+
+    // The badge on Online Play: its pictures, four in a row, and where its middle goes, over the observatory's dome.
+    constexpr Rect new_cut{ 0, 0, 320, 200 };
+    constexpr int new_pictures = 12;
+    constexpr float new_x = 548.0f, new_y = 632.0f, new_scale = 0.62f;
 
     struct Spot {
         Sign rest, lit;
@@ -148,10 +156,14 @@ namespace {
     class Cut : public Image {
     public:
         Cut(ResourceId rid, Element* parent, std::string_view src, Rect cut) : Image(rid, parent, src) {
-            set_attribute("rect", std::to_string(cut.x) + " " + std::to_string(cut.y) + " " + std::to_string(cut.w) +
-                " " + std::to_string(cut.h));
+            take(cut);
             set_position(Position::Absolute);
             set_pointer_events(PointerEvents::None);
+        }
+
+        void take(Rect cut) {
+            set_attribute("rect", std::to_string(cut.x) + " " + std::to_string(cut.y) + " " + std::to_string(cut.w) +
+                " " + std::to_string(cut.h));
         }
 
     protected:
@@ -272,6 +284,8 @@ namespace {
         GameOption* places[PlaceCount] = {};
         Label* offer = nullptr;
         Label* experimental = nullptr; // under Online's sign
+        Cut* fresh = nullptr;          // the badge over it
+        int fresh_picture = 0;
         std::function<void()> news;
 
         Element* bar = nullptr;
@@ -494,6 +508,8 @@ namespace {
         g.experimental->set_top(std::round(f.y + (spots[Online].lit.y + online.h - 4.0f) * f.scale), Unit::Px);
         g.experimental->set_font_size(30.0f * to_dp);
         g.experimental->set_padding(8.0f * to_dp);
+        const float w = new_cut.w * new_scale, h = new_cut.h * new_scale;
+        place(g.fresh, f.x + (new_x - w / 2.0f) * f.scale, f.y + (new_y - h / 2.0f) * f.scale, w * f.scale, h * f.scale);
 
         // The bar is in dp, which follow the window's height: in the middle where the ROMs' words leave room, else at
         // the right, and all of it smaller in a window narrower than 4:3.
@@ -534,6 +550,21 @@ namespace {
             const float scale = on ? 1.0f + 0.045f * in * (2.0f - in) + 0.012f * std::sin(t * 3.0f) * in : 1.0f;
             g.lit[p]->set_scale_2D(scale, scale);
         }
+    }
+
+    // Every few seconds the badge jumps up and a light sweeps over it.
+    void draw_fresh() {
+        Village& g = v();
+        static const auto start = std::chrono::steady_clock::now();
+        const float t = std::fmod(std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count(), 2.4f);
+        const int picture = std::min(int(t / 0.07f), new_pictures) % new_pictures;
+        if (picture != g.fresh_picture) {
+            g.fresh_picture = picture;
+            g.fresh->take({ new_cut.w * (picture % 4), new_cut.h * (picture / 4), new_cut.w, new_cut.h });
+        }
+        const float jump = t < 0.84f ? std::sin(t / 0.84f * 3.14159f) : 0.0f;
+        const float scale = 1.0f + 0.14f * jump + 0.015f * std::sin(t / 2.4f * 6.28318f * 2.0f);
+        g.fresh->set_scale_2D(scale, scale);
     }
 
     // The settings' menus are made after the launcher, so their village is put in once they are there.
@@ -590,6 +621,7 @@ void village::build(LauncherMenu* menu, GameOptionsMenu* options) {
     queue(land_name, reinterpret_cast<const char*>(village_bytes), sizeof(village_bytes));
     queue(sky_name, reinterpret_cast<const char*>(village_sky_bytes), sizeof(village_sky_bytes));
     queue(signs_name, reinterpret_cast<const char*>(village_signs_bytes), sizeof(village_signs_bytes));
+    queue(new_name, reinterpret_cast<const char*>(village_new_bytes), sizeof(village_new_bytes));
 
     SDL_AddEventWatch(watch_x, nullptr);
 
@@ -675,6 +707,9 @@ void village::finish(std::function<void()> news) {
     g.experimental->set_background_color(Color{ 208, 28, 40, 255 });
     g.experimental->set_color(Color{ 255, 255, 255, 255 });
     show(g.experimental, there(Online));
+    // And that it is new. This badge goes in a later release, when it no longer is.
+    g.fresh = context.create_element<Cut>(g.hub, new_name, new_cut);
+    show(g.fresh, there(Online));
 
     g.bar = context.create_element<Element>(g.options, 0, "div", false);
     g.bar->set_position(Position::Absolute);
@@ -736,6 +771,7 @@ void village::tick() {
         g.places[g.chosen]->focus();
     }
     draw_signs();
+    draw_fresh();
 
     // Asked every frame: a press from while another menu was open is dropped, not kept.
     const bool x = x_pressed();
