@@ -3271,13 +3271,15 @@ namespace {
             return party && (MEM_B(0, mp3::PLAY_MODE) & 2) == 0; // Duel mode's boards are MP3's own
         }
 
+        // What MP3's characters have on (dress_mp3), a costume each, -1 none.
+        std::array<int, CHARACTERS> mp3_wears = { -1, -1, -1, -1, -1, -1, -1, -1 };
+
         // MP3's four players, or all eight characters where `everybody`, in their costumes from here on, `of` each
         // character (-1 none, their own models): their dirs' places in its DataDirTbl, which DataRead reads a dir's
         // file table by when the dir's place is not the kept one's. In MP3's RDRAM, as it leaves for another scene.
         template <typename Of>
         void dress_mp3(uint8_t* rdram, bool everybody, Of&& of) {
             constexpr gpr DATA_DIR_MAX = addr(0x800ABFC4), DATA_DIR_TBL = addr(0x800ABFC8);
-            static std::array<int, CHARACTERS> worn = { -1, -1, -1, -1, -1, -1, -1, -1 };
             std::array<int, CHARACTERS> wears;
             wears.fill(-1);
             const gpr table = (gpr)(int32_t)MEM_W(0, DATA_DIR_TBL);
@@ -3295,12 +3297,15 @@ namespace {
                     continue;
                 }
                 const uint32_t own = guest_dirs::be32(rom, guest_dirs::MP3_FS + 4 + 4 * (size_t)dir);
-                const uint32_t to = wears[c] >= 0 && mp3_dirs[c][wears[c]] != 0 ? mp3_dirs[c][wears[c]] : own;
+                if (wears[c] >= 0 && mp3_dirs[c][wears[c]] == 0) {
+                    wears[c] = -1;
+                }
+                const uint32_t to = wears[c] >= 0 ? mp3_dirs[c][wears[c]] : own;
                 if ((uint32_t)MEM_W(4 * dir, table) != to) {
                     MEM_W(4 * dir, table) = (int32_t)to;
                 }
             }
-            if (worn != wears) {
+            if (mp3_wears != wears) {
                 std::string text;
                 for (int c = 0; c < CHARACTERS; c++) {
                     if (wears[c] >= 0) {
@@ -3309,7 +3314,7 @@ namespace {
                 }
                 fprintf(stderr, "[combined] %.3f s: MP3's characters: %s\n", seconds(),
                     text.empty() ? "all in their own clothes" : text.c_str());
-                worn = wears;
+                mp3_wears = wears;
             }
         }
 
@@ -11130,6 +11135,19 @@ static bool own_files_online = false;
 bool combined_room_online() { return own_files_online; }
 
 uint8_t* combined_mp3_parked() { return recomp::slots::parked_rdram(0); }
+
+int combined_outfit_on(int chr) {
+    int costume = -1;
+    if (combined_mp3_parked() == nullptr) {
+        costume = party_costumes::mp3_wears[chr];
+    }
+    else {
+        for (const Player& p : minigame.players) {
+            costume = p.character == chr ? p.costume : costume;
+        }
+    }
+    return costume - party_costumes::MP2_COSTUMES >= 0 ? costume - party_costumes::MP2_COSTUMES : -1;
+}
 
 namespace records {
     struct Game {

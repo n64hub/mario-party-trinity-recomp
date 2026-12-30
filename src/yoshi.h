@@ -10,5 +10,5 @@ constexpr int COMBINED_YOSHIS = 10;
 // `file`, a file of one of the three games as it is unpacked, with what is Yoshi's in it in colour `colour`, of the
 // same size and layout; false, and nothing changed, if there is nothing of him in it.
 bool combined_yoshi_recolour(std::span<uint8_t> file, int colour);
-// A picture of his with this skin and these shoes (RGB) instead.
+// A picture of his, or a model, with this skin and these shoes (RGB) instead.
 bool combined_yoshi_repaint(std::span<uint8_t> file, uint32_t skin, uint32_t shoes);
