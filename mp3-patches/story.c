@@ -7,9 +7,9 @@
 //   Playing Waluigi  Luigi has Wario's chapter, and Wario is the Mischief Stamp's rival on Waluigi's Island.
 //
 // The scenes are MP3's own. A scene is an overlay (0x6B to 0x6F) and an event number, and each has a process for the
-// hero and one for the rival, which load a model, its motions and its faces. Daisy has Peach's skeleton and Waluigi
-// Wario's, so a part written for one is played by the other with only the files, the faces' part names, the voice and
-// the name in the text changed. Three ways, as the scenes are written:
+// hero and one for the rival, which load a model, its motions and its faces. So a part written for Daisy or Waluigi is
+// played by another with only the files, the faces' part names, the voice and the name in the text changed. Three ways,
+// as the scenes are written:
 //   - Wario's and Peach's own chapters' openings choose their cast by the hero's number: they are told Wario (Peach)
 //     plays, which gives the stamp to Luigi, and that character's files and voice are Waluigi's (Daisy's).
 //   - The rivals' scenes load their rival by number: that process, and only it, gets the stand-in's files.

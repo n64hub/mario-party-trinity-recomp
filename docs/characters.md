@@ -1183,17 +1183,19 @@ the two parts away when one of them is the hero:
 
 - **The menu** (`func_80118D48_msetup`) is MP3's with a fourth column: Mario, Luigi, Peach, Daisy over Yoshi, Wario,
   DK, Waluigi. The panel is drawn a column wider out of MP3's own.
-- **A scene** is one of the overlays mstory1 to mstory5 and an event (0x800CE20A, `storycall`'s table). Daisy has Peach's
-  skeleton and Waluigi has Wario's, so a part plays with the stand-in's files, face names, voice and name in the text.
+- **A scene** is one of the overlays mstory1 to mstory5 and an event (0x800CE20A, `storycall`'s table). A part of theirs
+  plays with the stand-in's files, face names, voice and name in the text.
   The openings of Wario's and Peach's own chapters choose their cast by the hero's number, and are told that Wario
   (Peach) plays; in the rivals' scenes only the process of the rival gets the stand-in's files, since the hero is
   the character whose files it asks for.
 - **The stamps and the ending.** Here the hero also has motions made for the scene (directory 0x1D: running to the
   stamp, holding the card), from 27 lists by character in mstory1, mstory4 and mstory5. Their last two places hold
-  Mario's again, so Daisy's skirt swung off her legs and Waluigi's feet stretched (#825). `hero_lists` gives them Peach's
-  and Luigi's (Wario's have 78 tracks for another skeleton: Waluigi came apart in them). Luigi's set the root's scale to
-  1, so `waluigi_size` makes the root's place and scale 1.201 times as big in the file as read, as for the guests. The ending's list of the hero's name in gold (0x801120D4 in mstory4) said MARIO the same way: MP3 has both
-  names drawn (0x1D files 0x25 and 0x26). The rest of the line starts 3 past the name (0x801120F4). The stamp scenes are events 3, 5, 7, 9, 11 and 13, the ending 14.
+  Mario's again, so Daisy's skirt swung off her legs and Waluigi's feet stretched (#825). `hero_lists` gives them
+  Peach's and Luigi's (Wario's have 78 tracks for another skeleton: Waluigi came apart in them). Luigi's set the root's
+  scale to 1, so `waluigi_size` makes the root's place and scale 1.201 times as big in the file as read, as for the
+  guests. The ending's list of the hero's name in gold (0x801120D4 in mstory4) said MARIO the same way: MP3 has both
+  names drawn (0x1D files 0x25 and 0x26). The rest of the line starts 3 past the name (0x801120F4). The stamp scenes are
+  events 3, 5, 7, 9, 11 and 13, the ending 14.
 - **A chapter's players** (`func_80108F74_msetup`): on a Duel board you and the rival, on a party board
   three others, with the rival among them on Waluigi's Island.
 - **The results** (`mp3-patches/story_results.c`). A chapter's card takes the character's face and name from lists of
