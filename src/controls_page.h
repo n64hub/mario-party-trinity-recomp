@@ -3,3 +3,8 @@
 #pragma once
 
 void combined_create_controls_tab();
+
+namespace controls_page {
+    // Once the menu has been put on this tab from Game Options' Map Inputs: Back goes there again, and not out of the menu.
+    void from_options();
+}

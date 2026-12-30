@@ -33,4 +33,6 @@ namespace village {
     // The village without its signs behind another of the program's menus, darkened by `dim` (0 to 255). It fills
     // `parent`, which must be positioned, and is there from the next frame.
     void behind(recompui::Element* parent, int dim);
+    // Words that stand on the picture itself get a dark edge, to be read on any part of it.
+    void outlined(recompui::Element* words);
 }

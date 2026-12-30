@@ -717,9 +717,7 @@ void village::finish(std::function<void()> news) {
     g.bar->set_bottom(0.0f);
     g.bar->set_width(100.0f, Unit::Percent);
     g.bar->set_height(bar_height);
-    g.bar->set_background_color(Color{ 8, 16, 44, 226 });
-    g.bar->set_border_top_width(2.0f);
-    g.bar->set_border_top_color(Color{ 70, 130, 235, 255 });
+    outlined(g.bar);
 
     Element* left = context.create_element<Element>(g.bar, 0, "div", false);
     g.prompts = context.create_element<Element>(g.bar, 0, "div", false);
@@ -813,6 +811,23 @@ void village::ready(int games, int of) {
 void village::offer(const std::string& text) {
     v().offer->set_text(text);
     v().offer->display_show();
+}
+
+void village::outlined(Element* words) {
+    // RecompFrontend's Style has no setter for RmlUi's font effects, which the words in it inherit.
+    struct Outline : Style {
+        Outline() {
+            Rml::PropertyDictionary properties;
+            Rml::StyleSheetSpecification::ParsePropertyDeclaration(properties, "font-effect", "outline(2dp #081024d8)");
+            for (const auto& [id, property] : properties.GetProperties()) {
+                set_property(id, property);
+            }
+        }
+    };
+    static Outline outline;
+    constexpr std::string_view name = "trinity_outlined";
+    words->add_style(&outline, name);
+    words->set_style_enabled(name, true);
 }
 
 void village::behind(Element* parent, int dim) {
