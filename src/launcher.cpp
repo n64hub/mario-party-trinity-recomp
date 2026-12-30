@@ -438,11 +438,14 @@ void combined_launcher_options(recompui::LauncherMenu* menu, recompui::GameOptio
     }
     village::add(village::News, options->add_option("What's New", update_page::open));
     village::add(village::Start, options->add_option("Start Game", [] { launcher.pressed(); }));
+#ifndef __EMSCRIPTEN__
+    // Not on a page, which a program that ends leaves dead: there the bridge has no sign.
     village::add(village::Exit, options->add_option("Exit", [] {
         if (village::settled()) {
             ultramodern::quit();
         }
     }));
+#endif
     village::add(village::Tower, options->add_option("Install Game / Mods", [] { launcher.tower(); }));
     village::add(village::Options, options->add_option("Game Options", [] {
         game_options::opening();

@@ -161,6 +161,28 @@ set(RT64_TILE_COPY_TMEM_FALLBACK ON)
 # and RT64_HASH_FILLED_FRAMEBUFFERS takes the hash again as such a list ends.
 set(RT64_HASH_FILLED_FRAMEBUFFERS ON)
 
+# The shaders the page is built with (each game's src/rt64_shaders.txt says how it was recorded): MP3's list as it is,
+# its first part built before the first frame, then each guest's, every section named after its game (two have a
+# RulesBoard), and what the guest's own page builds before its first frame a section too, since here it comes later.
+if (EMSCRIPTEN)
+    set(COMBINED_SHADER_LIST "${CMAKE_BINARY_DIR}/combined_shaders.txt")
+    set(shader_lists "${CMAKE_SOURCE_DIR}/src/rt64_shaders.txt")
+    file(READ "${shader_lists}" shaders)
+    foreach(guest mp2:mario-party-2-recomp mp1:mario-party-recomp)
+        string(REPLACE ":" ";" guest "${guest}")
+        list(GET guest 0 name)
+        list(GET guest 1 dir)
+        set(list "${COMBINED_SOURCE_DIR}/lib/${dir}/src/rt64_shaders.txt")
+        list(APPEND shader_lists "${list}")
+        file(READ "${list}" guest_shaders)
+        string(REGEX REPLACE "\nsection +" "\nsection ${name}_" guest_shaders "${guest_shaders}")
+        string(APPEND shaders "\nsection ${name}_start\n${guest_shaders}")
+    endforeach()
+    file(CONFIGURE OUTPUT "${COMBINED_SHADER_LIST}" CONTENT "${shaders}" @ONLY)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${shader_lists})
+    set(CMAKE_PROJECT_rt64_INCLUDE "${CMAKE_CURRENT_LIST_DIR}/web_shader_list.cmake")
+endif()
+
 function(combined_add_guest)
     set_target_properties(MarioParty3Recompiled PROPERTIES OUTPUT_NAME "${COMBINED_PROGRAM_ID}")
     target_compile_definitions(MarioParty3Recompiled PRIVATE

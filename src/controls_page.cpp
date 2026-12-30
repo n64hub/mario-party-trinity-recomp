@@ -130,7 +130,7 @@ namespace {
         GameInput input;
         const char* name;
     };
-    constexpr std::array<Extra, 10> extras{ {
+    constexpr Extra extras[] = {
         { GameInput::TOGGLE_MENU, "Open Menu" },
         { GameInput::ACCEPT_MENU, "Menu: Choose" },
         { GameInput::BACK_MENU, "Menu: Back" },
@@ -138,10 +138,12 @@ namespace {
         { GameInput::TAB_LEFT_MENU, "Tab Left" },
         { GameInput::TAB_RIGHT_MENU, "Tab Right" },
         { GameInput::FAST_FORWARD, "Fast-Forward" },
+#ifdef RECOMPINPUT_REWIND // not on a page, whose build leaves Rewind out
         { GameInput::REWIND, "Rewind" },
         { GameInput::SAVE_STATE, "Save State" },
         { GameInput::LOAD_STATE, "Load State" },
-    } };
+#endif
+    };
 
     void queue_art() {
         static bool queued = false;
@@ -599,7 +601,7 @@ namespace {
                 row.part_x = part.x;
                 row.part_y = part.y;
             };
-            rows.reserve(left_parts.size() + right_parts.size() + extras.size());
+            rows.reserve(left_parts.size() + right_parts.size() + std::size(extras));
             for (const Part& part : left_parts) {
                 add_part(part, true);
             }

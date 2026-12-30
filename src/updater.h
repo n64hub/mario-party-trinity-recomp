@@ -37,6 +37,7 @@ namespace updater {
     enum class Way {
         Here,      // install() can do it
         Launcher,  // the launcher that started the program updates it (RecompLauncher, Quiver Launcher)
+        Page,      // a page in a browser, which is the site's newest each time it opens: only the notes are looked for
         ByHand,    // not a release's own folder (a build run from its repository), or a system releases have no build for
     };
 

@@ -496,7 +496,9 @@ namespace {
         g.prompts->clear_children();
         prompt(now.way, Color{ 255, 205, 40, 255 }, "Select Location");
         prompt(now.accept, Color{ 46, 160, 67, 255 }, "Enter");
-        prompt(now.back, Color{ 205, 48, 48, 255 }, "Back");
+        if (there(Exit)) { // where it goes, and a page has none
+            prompt(now.back, Color{ 205, 48, 48, 255 }, "Back");
+        }
         prompt(now.news, Color{ 40, 100, 220, 255 }, "What's New");
         g.drawn = true;
     }
