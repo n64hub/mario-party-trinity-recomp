@@ -1285,7 +1285,7 @@ namespace {
     uint32_t rom_u32(const std::vector<uint8_t>& rom, size_t at) {
         return at + 4 > rom.size() ? 0 : (uint32_t)rom[at] << 24 | rom[at + 1] << 16 | rom[at + 2] << 8 | rom[at + 3];
     }
-    uint16_t rom_u16(const std::vector<uint8_t>& data, size_t at) {
+    uint16_t rom_u16(std::span<const uint8_t> data, size_t at) {
         return at + 2 > data.size() ? 0 : (uint16_t)(data[at] << 8 | data[at + 1]);
     }
     void put_u32(uint8_t* to, uint32_t value) {
@@ -1638,6 +1638,14 @@ namespace {
         constexpr uint32_t ONE = 0x3F800000;              // 1.0f: MP3's Daisy's and Waluigi's scale
         constexpr uint32_t DIR_FILES = 236;               // a character's dir in MP2
 
+        // What Peach's motions need on Daisy, whose skeleton is hers but whose figure is not: her shoulders are 3.6 units
+        // nearer each other's middle, so Peach's arms put her hands in her skirt, and the skirt's size is a track of
+        // nearly every motion, Peach's wider and deeper than her own idle has it (docs/characters.md, Daisy's figure).
+        struct Figure {
+            float wide = 1, deep = 1; // the skirt's scale over the motion's, across, and from front to back as she stands
+            float arms = 0;           // degrees each upper arm is turned out from the body; 0 for a guest not so made
+        };
+
         // MP2's file in the made-up dir, MP3's in the character's MP3 dir. MP2's models: 0xD1 high, 0xD2 medium, 0xD3
         // low, and ten more in pairs, low then high, with the same skeleton; its pictures 0xDE-0xEB (the faces table,
         // 0x800C9A70, is 0xDF-0xE8 of the dir). Daisy's MP3 dir has her fourteen in MP2's order; Waluigi's has nine, as
@@ -1653,6 +1661,7 @@ namespace {
             const char* face;    // their models' face textures' name, before its "l_0_DEF" or "n_0_DEF" (slot_dirs)
             int first_pose;      // MP3's file of FIRST_POSE in mp3_dir, the rest after it (own_poses)
             std::vector<File> files;
+            Figure figure;       // what the source's motions need on their model (fit_figure)
             std::vector<std::vector<uint8_t>> bytes; // MP3's files, taken while MP3 runs (boot_mp2)
             std::vector<std::vector<uint8_t>> poses; // and their win and lose poses (take_poses)
             uint32_t dirs[6]{};  // the made-up dir of each slot (slot_dirs), from MP2's file system's start; 0 none
@@ -1674,7 +1683,7 @@ namespace {
             { "Waluigi", 6, 3, 8, "c001_000-atama_2", "c300", 0x2F, files(0xA0, 0xA1, 0xA2,
                 { 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA7, 0xA7, 0xA8, 0xA8, 0xA9, 0xA9, 0xAA, 0xAA, 0xAB }) },
             { "Daisy", 7, 7, 9, "C002_000b-bmerge10_1", "c301", 0x07, files(0x00, 0x01, 0x03,
-                { 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27 }) },
+                { 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27 }), { 0.945f, 0.86f, 6 } },
         };
 
         uint32_t be32(std::span<const uint8_t> rom, size_t at) {
@@ -1936,16 +1945,15 @@ namespace {
             }
             return true;
         }
-        // Every motion among the first `files` of the dir copied at `at` (its end the ROM's) with its root's position
-        // (and scale, if it has one) scaled by the root scale of `model` (decoded, as root_scale): one stored
-        // uncompressed in place (MP1's), one compressed (MP2's, LZSS 1 or 2, which every game numbers so) decoded, scaled
+        // Every file among the first `files` of the dir copied at `at` (its end the ROM's) through `edit`, which changes a
+        // motion's data where it is, or returns false and leaves it (one that is not such a motion): one stored
+        // uncompressed in place (MP1's), one compressed (MP2's, LZSS 1 or 2, which every game numbers so) decoded, edited
         // and appended, stored uncompressed, its entry pointed at it. How many.
-        int scale_root_motions(std::vector<uint8_t>& rom, size_t at, uint32_t files, const std::vector<uint8_t>& model,
-            const char* game, const char* name) {
-            const float k = root_scale(model);
+        int edit_motions(std::vector<uint8_t>& rom, size_t at, uint32_t files,
+            const std::function<bool(uint8_t* data, size_t size)>& edit) {
             const size_t end = rom.size();
             const uint32_t count = be32(rom, at);
-            if (std::fabs(k - 1) < 1e-4f || at + 4 + 4 * (size_t)count > end) {
+            if (at + 4 + 4 * (size_t)count > end) {
                 return 0;
             }
             std::vector<size_t> starts;
@@ -1966,14 +1974,14 @@ namespace {
                 }
                 const uint32_t size = be32(rom, start), kind = be32(rom, start + 4);
                 if (kind == 0) {
-                    done += start + 8 + size <= stop && scale_root(&rom[start + 8], size, k);
+                    done += start + 8 + size <= stop && edit(&rom[start + 8], size);
                     continue;
                 }
                 if (kind != 1 && kind != 2) {
                     continue;
                 }
                 std::vector<uint8_t> file = uncompressed(std::vector<uint8_t>(rom.begin() + start, rom.begin() + stop));
-                if (file.size() < 8 || !scale_root(&file[8], file.size() - 8, k)) {
+                if (file.size() < 8 || !edit(&file[8], file.size() - 8)) {
                     continue;
                 }
                 rom.resize((rom.size() + 15) & ~(size_t)15);
@@ -1982,8 +1990,132 @@ namespace {
                 done++;
             }
             rom.resize((rom.size() + 15) & ~(size_t)15);
+            return done;
+        }
+
+        // Every motion among the first `files` of the dir copied at `at` with its root's position (and scale, if it has
+        // one) scaled by the root scale of `model` (decoded, as root_scale). How many.
+        int scale_root_motions(std::vector<uint8_t>& rom, size_t at, uint32_t files, const std::vector<uint8_t>& model,
+            const char* game, const char* name) {
+            const float k = root_scale(model);
+            if (std::fabs(k - 1) < 1e-4f) {
+                return 0;
+            }
+            const int done = edit_motions(rom, at, files,
+                [k](uint8_t* data, size_t size) { return scale_root(data, size, k); });
             fprintf(stderr, "[combined] %s: %s's root scale %.3f: %d motions with their root's position so\n", game, name,
                 k, done);
+            return done;
+        }
+
+        // MP3's joints of Daisy's model, and MP2's of Peach's: the skirt, the legs' six, the upper arms.
+        constexpr uint8_t SKIRT = 1, FIRST_LEG = 2, LAST_LEG = 7, LEFT_ARM = 8, RIGHT_ARM = 10;
+
+        // The least and the most each of the legs' turns (kind << 8 | joint) is at a motion's keys; empty if it is not one.
+        using LegTurns = std::map<uint32_t, std::pair<float, float>>;
+        LegTurns leg_turns(std::span<const uint8_t> d) {
+            LegTurns out;
+            if (d.size() < 0x18 || be32(d, 0) != 0x4D544E58) { // "MTNX"
+                return out;
+            }
+            const uint32_t tracks = rom_u16(d, 8), values = be32(d, 0x14);
+            for (uint32_t t = 0; t < tracks && 0x1C + 4 * (size_t)t <= d.size(); t++) {
+                const size_t track = be32(d, 0x18 + 4 * (size_t)t);
+                if (track + 16 > d.size() || d[track] != 0x4C || d[track + 9] < FIRST_LEG || d[track + 9] > LAST_LEG) {
+                    continue;
+                }
+                const uint16_t first = rom_u16(d, track + 12), keys = rom_u16(d, track + 14);
+                const size_t step = d[track + 2] == 0x23 && keys > 1 ? 3 : 1; // a value and its two slopes a key
+                for (size_t k = 0; k < keys && values + 4 * (first + k * step) + 4 <= d.size(); k++) {
+                    const uint32_t bits = be32(d, values + 4 * (first + k * step));
+                    float turn;
+                    memcpy(&turn, &bits, 4);
+                    const auto [at, added] = out.try_emplace((uint32_t)rom_u16(d, track) << 8 | d[track + 9], turn, turn);
+                    at->second = { std::min(at->second.first, turn), std::max(at->second.second, turn) };
+                }
+            }
+            return out;
+        }
+        // Whether legs that turn so stand as the idle's do throughout, within 3 degrees.
+        bool stands(const LegTurns& legs, const LegTurns& idle) {
+            constexpr float WITHIN = 3;
+            return !idle.empty() && legs.size() == idle.size()
+                && std::equal(legs.begin(), legs.end(), idle.begin(), [](const auto& a, const auto& b) {
+                       return a.first == b.first && a.second.first >= b.second.first - WITHIN
+                           && a.second.second <= b.second.second + WITHIN;
+                   });
+        }
+
+        // A motion's data made for `figure`, on those joints: its skirt's scale tracks' keys (0x1B45 x, 0x1B47 z), slopes
+        // and all, multiplied, and its upper arms' turn about z (0x4C47) moved by a constant, which a slope does not feel.
+        // The depth only of one that `standing` says stands as the idle does: a leg stretched back in another would come
+        // through a skirt less deep, and her own walk has Peach's depth.
+        // No track of the two games' motions shares a value with another. False (and left) if it is not one or has neither.
+        bool fit_figure(uint8_t* data, size_t size, const Figure& figure, bool standing) {
+            const std::span<const uint8_t> d(data, size);
+            if (size < 0x18 || be32(d, 0) != 0x4D544E58) { // "MTNX"
+                return false;
+            }
+            const uint32_t tracks = rom_u16(d, 8), values = be32(d, 0x14);
+            struct Change { size_t at; float times, plus; };
+            std::vector<Change> changes;
+            for (uint32_t t = 0; t < tracks; t++) {
+                if (0x1C + 4 * (size_t)t > size) {
+                    return false;
+                }
+                const size_t track = be32(d, 0x18 + 4 * (size_t)t);
+                if (track + 16 > size) {
+                    return false;
+                }
+                const uint16_t kind = rom_u16(d, track), keys = rom_u16(d, track + 14);
+                const uint8_t joint = data[track + 9];
+                const bool wide = joint == SKIRT && kind == 0x1B45, deep = standing && joint == SKIRT && kind == 0x1B47;
+                const bool arm = (joint == LEFT_ARM || joint == RIGHT_ARM) && kind == 0x4C47;
+                if (!wide && !deep && !arm) {
+                    continue;
+                }
+                const bool slopes = data[track + 2] == 0x23 && keys > 1; // a value and its two slopes a key
+                const size_t first = values + 4 * (size_t)rom_u16(d, track + 12), count = slopes ? 3 * (size_t)keys : keys;
+                if (first + 4 * count > size) {
+                    return false;
+                }
+                for (size_t v = 0; v < count; v++) {
+                    const float plus = !arm || (slopes && v % 3 != 0) ? 0 : joint == LEFT_ARM ? figure.arms : -figure.arms;
+                    changes.push_back({ first + 4 * v, wide ? figure.wide : deep ? figure.deep : 1, plus });
+                }
+            }
+            for (const Change& change : changes) {
+                uint32_t bits = be32(d, change.at);
+                float value;
+                memcpy(&value, &bits, 4);
+                value = value * change.times + change.plus;
+                memcpy(&bits, &value, 4);
+                put_u32(data + change.at, bits);
+            }
+            return !changes.empty();
+        }
+
+        // Every motion among the first `files` of the dir copied at `at`, on MP3's joints, made for `figure`. Before their
+        // own poses go in, which are made for it. How many.
+        int fit_figure_motions(std::vector<uint8_t>& rom, size_t at, uint32_t files, const Figure& figure,
+            const char* game, const char* name) {
+            if (figure.arms == 0) {
+                return 0;
+            }
+            // Motion 0 is the idle. Its end is not needed to decode it: its size is.
+            const size_t start = at + be32(rom, at + 4);
+            const size_t stop = std::min(rom.size(), start + 8 + 2 * (size_t)be32(rom, start) + 16);
+            const std::vector<uint8_t> first = start + 8 > stop ? std::vector<uint8_t>{}
+                : uncompressed(std::vector<uint8_t>(rom.begin() + start, rom.begin() + stop));
+            const LegTurns idle = first.size() < 8 ? LegTurns{} : leg_turns(std::span(first).subspan(8));
+            int standing = 0;
+            const int done = edit_motions(rom, at, files, [&](uint8_t* data, size_t size) {
+                const bool still = stands(leg_turns({ data, size }), idle);
+                standing += still;
+                return fit_figure(data, size, figure, still);
+            });
+            fprintf(stderr, "[combined] %s: %s: %d motions made for their figure, %d of them standing\n", game, name,
+                done, standing);
             return done;
         }
 
@@ -2645,6 +2777,7 @@ namespace {
                     const std::vector<uint8_t> model = uncompressed(g.bytes[0]);
                     pose_motions(rom, at, 0xD1, model, rest_model(rom, MP2_FS, g.source_dir, 0xD1), "MP2", g.name);
                     scale_root_motions(rom, at, 0xD1, model, "MP2", g.name);
+                    fit_figure_motions(rom, at, 0xD1, g.figure, "MP2", g.name);
                     own_poses(rom, at, MP2_POSES, g.poses, "MP2", g.name);
                 }
                 std::vector<std::vector<uint8_t>> decoded(g.files.size());
@@ -6553,6 +6686,7 @@ namespace {
             uint16_t box;        // MP3's status box of theirs, in MP3_BOXES
             std::vector<uint8_t> joints; // MP3's joint of each joint MP1's motions name (remap_motions)
             std::vector<uint8_t> rider;  // MP1's joint of each joint of the source's Bobsled Run rider (bobsled)
+            guest_dirs::Figure figure;   // what the source's motions need on their model (guest_dirs::fit_figure)
             std::vector<uint8_t> high_bytes, low_bytes, box_bytes, head_bytes, staff_bytes;
             std::vector<std::vector<uint8_t>> poses; // MP3's win and lose poses of theirs (guest_dirs::take_poses)
             uint32_t dirs[SLOTS]{}; // the made-up dir of each slot, from MP1's file system's start; 0 none
@@ -6575,7 +6709,7 @@ namespace {
             { "Waluigi", 6, 2, 8, 0xA0, 0xA2, "c001_000-atama_2", 0x10D, { 0, 12, 9, 10, 11, 6, 7, 8, 3, 4, 5, 1, 2 },
                 { 0, 1, 11, 12 } },
             { "Daisy", 7, 6, 9, 0x00, 0x03, "C002_000b-bmerge10_1", 0x10E,
-                { 0, 13, 14, 15, 10, 11, 12, 8, 9, 5, 6, 7, 2, 3, 4, 1 }, { 0, 1, 2, 7, 8 } },
+                { 0, 13, 14, 15, 10, 11, 12, 8, 9, 5, 6, 7, 2, 3, 4, 1 }, { 0, 1, 2, 7, 8 }, { 0.92f, 0.86f, 6 } },
         };
 
         // A motion (MTNX) names each track's joint by number: the joint is the model's Nth group object, in its OBJ1's
@@ -7479,6 +7613,9 @@ namespace {
                             SHARED_MOTIONS[i] + source, g.name);
                         continue;
                     }
+                    if (g.figure.arms != 0) {
+                        guest_dirs::fit_figure(&file[8], file.size() - 8, g.figure, false);
+                    }
                     rom.resize((rom.size() + 15) & ~(size_t)15);
                     g.shared[i] = (uint32_t)rom.size();
                     rom.insert(rom.end(), file.begin(), file.end());
@@ -7602,6 +7739,7 @@ namespace {
                     guest_dirs::rest_model(rom, MP1_FS, g.source_dir, HIGH), "MP1", g.name);
                 const int motions = remap_motions(rom, at, g.joints);
                 guest_dirs::scale_root_motions(rom, at, DIR_FILES, g.high_bytes, "MP1", g.name);
+                guest_dirs::fit_figure_motions(rom, at, HIGH, g.figure, "MP1", g.name);
                 guest_dirs::own_poses(rom, at, guest_dirs::MP1_POSES, g.poses, "MP1", g.name);
                 const std::vector<std::pair<uint32_t, const std::vector<uint8_t>*>> models = { { HIGH, &g.high_bytes },
                     { LOW, &g.low_bytes } };

@@ -26,8 +26,8 @@ count: 0x1D for Mario, Luigi and Wario in all three games and for MP3's Waluigi,
 MP3's Daisy, whom MP3 itself plays with Peach's motions (her dir has 22 of her own, her win and lose poses among them;
 0x800A0748 lists the rest from Peach's). So:
 
-- Daisy plays every guest motion as Peach's own, minigames' included: her model, Peach's dir's motions. Her win and
-  lose poses are her own (below).
+- Daisy plays every guest motion as Peach's own, minigames' included: her model, Peach's dir's motions, made for her
+  figure (below). Her win and lose poses are her own (below).
 - Waluigi's model has the male skeleton; Luigi's motions should drive it (MP3's Luigi and Waluigi motions match
   track for track where they share one). His proportions are not Luigi's, and his size is in his root: below.
 - MP3's motion numbers are not the guests' (MP3 160, MP2 209, MP1 158, few in the same place), so MP3's own Waluigi
@@ -47,6 +47,29 @@ Waluigi's dir 8, 0x07-0x12 of Daisy's dir 9). Each takes the place of the one in
 Scenes count a pose's frames or wait for its end, so each is retimed to exactly the length of the one it replaces
 (`retimed`). They are made for MP3's models, so nothing below about the root or the joints is done to them. The log
 says how many went in: `[combined] MP2: Daisy: 12 of 12 win and lose poses their own`, and 7 of 7 in MP1.
+
+### Daisy's figure: her hands outside her skirt
+
+Peach's motions name Daisy's joints right, but Daisy is not built as Peach. Her shoulders (joints 8 and 10 of MP3's
+model) rest 14.6 units from the middle, Peach's 18.2, so Peach's arms hung her hands 3.6 units further in. And the
+skirt (joint 1) has its size in nearly every motion: Peach's idle has it 1.02 across and 1.12 deep in MP1 (0.98 and 1.10
+in MP2), Daisy's own in MP3 0.92 and 0.88. So in a guest's scenes her dress was wider than on the board, where MP3 plays
+her own motions, and her hands were in it: in MP1's idle 64% of their vertices, against 14% of Peach's in hers (#802: a
+board's opening, Coin Block Bash).
+
+`guest_dirs::fit_figure` puts both right in every one of Peach's motions she plays, her dirs' and MP1's two shared ones:
+each upper arm turned out by 6 degrees (tracks 0x4C47), which puts her hands about where Peach's are, and the skirt's
+scale times a constant (`Figure` in the guests' tables: 0.92 across in MP1 and 0.945 in MP2, 0.86 deep in both), which
+makes her idle's skirt as wide as her own idle's and most of the way to its depth (103 before, 90 now, her own 80). All
+the way, at 0.77, her hands were no clearer and her shoes' tips showed under the hem in a board's opening: Peach's idle
+stands with its feet further out than hers. Its height stays: the hem is on the ground so. The depth is only for a
+motion that stands as the idle does (`stands`: every leg joint within 3 degrees of the idle's, 6 of MP1's and 18 of
+MP2's). In the others a shoe kicked back came through a skirt less deep (MP1's 0x43), and MP3's own walk of hers has
+Peach's depth too. Worked out over all 357 whole-body motions, her hands went from 0.08 (MP1) and 0.09 (MP2) of their
+vertices in the skirt to 0.03, Peach's being 0.03 and 0.04, and her shoes show through it no more than before (0.08 and
+0.06). The run still has her hands in it more than Peach's (0.48 of them against 0.33 in MP1, from 0.65). Her own win
+and lose poses are made for her and are not touched. The log says `[combined] MP1: Daisy: N motions made for their
+figure, 6 of them standing`, and MP2's.
 
 ### Waluigi's root: his feet on the ground
 
