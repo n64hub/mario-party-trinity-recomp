@@ -13641,7 +13641,6 @@ void func_8004A72C_main(s32);
 void func_8004A950_main(void);
 s16 MB1Ev_StarCheck(s16 space);
 s32 func_800EDA58_shared_board(void);
-void func_800FF7C4_shared_board(s32, s32, s32);
 void func_800FF7F0_shared_board(s32);
 
 // The Star's Toad on an MP1 board (GuestStar), Eternal Star's keepers aside: MP1's own scene (0x44), played in MP1 as
