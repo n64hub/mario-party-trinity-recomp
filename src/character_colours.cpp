@@ -11,7 +11,7 @@
 // Models are known by their textures' names, pictures by their contents (character_files.h, for the US releases).
 //
 // A board outfit (src/costumes.cpp's combined_outfit) is made into the models themselves. The pictures of a character who
-// has one on are in its colours too (docs/decisions.md, 122), over their own colour.
+// has one on are in its colours too (docs/decisions.md, 123), over their own colour.
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -495,7 +495,8 @@ namespace {
     int cap_of(std::string_view name) {
         static constexpr struct { std::string_view name; int cap; } caps[] = { { "c000b_0", 12 }, { "c001b_0", 11 },
             { "c002b_0", 12 }, { "c004b_0", 15 }, { "c300b_0", 12 }, { "c301b_0", 12 }, { "c000b_1", CARD },
-            { "c001b_1", CARD }, { "c002b_1", CARD }, { "c004b_1", CARD }, { "c300b_1", CARD }, { "c301b_1", CARD }, { "w2ku_", CARD }, { "w3ku_", CARD }, { "w5ku_", CARD }, { "kuppa_", CARD }, { "111_", CARD },
+            { "c001b_1", CARD }, { "c002b_1", CARD }, { "c004b_1", CARD }, { "c300b_1", CARD }, { "c301b_1", CARD },
+            { "w2ku_", CARD }, { "w3ku_", CARD }, { "w5ku_", CARD }, { "kuppa_", CARD }, { "111_", CARD },
             { "ic_", CARD }, { "m227_K", CARD } };
         for (const auto& c : caps) {
             if (name.starts_with(c.name)) {

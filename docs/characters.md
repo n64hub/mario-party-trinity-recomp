@@ -577,15 +577,28 @@ cap's letter; a dress, its trim, brooch, crown and hair; a fur, a tie and its le
   clothes. The line of his lips is the fur's exact brown and is known by being thin: a patch with no thick part is no fur
   (`no_fur`, issue 854). The icons and flat drawings of him on models are too small for that and keep the wide span
   (`DK_PAINTED`).
-- **How a file is known.** A model by its textures' names, a picture by a hash of the file (`src/character_files.h`). The
-  models made for Waluigi and Daisy in MP2's and MP1's scenes are known by the names they are given, and so are the
-  dolls, cars, riders and the rest made from their source's.
+  A texel no mesh shows is still blended into those beside it, as the games smooth a texture: Luigi's forearm shows a
+  spot of two texels, which faded into the green of his overalls around them (issue 868). So such a texel is of the
+  piece its neighbours are, where they are all of one (`spread`, src/model_meshes.h). A limb with no texture is a plain
+  colour, which the games draw about squared and so purer than the textures beside it: its new one is made as much paler.
+- **How a file is known.** A model by its textures' names, a picture by a hash of the file (`src/character_files.h`). A
+  strip of heads the Party Extras put theirs into has all its frames drawn again with one palette for all, so no hash of
+  its texels holds: each frame has a fingerprint too, whether each of its 8 by 8 fields is lighter than the next
+  (`likeness`, src/recolour.h), and one with 3 bits or fewer off is the same head. The heads kept differ in 2 at most
+  and those replaced in 6 or more, and a replaced one stays as it is. The models made for Waluigi and Daisy in MP2's and
+  MP1's scenes are known by the names they are given, and so are the dolls, cars, riders and the rest made from their
+  source's.
 - **What stays.** What a minigame gives a character that is no clothes of theirs: vehicles, balls, the suits and boxes
-  they hide in, Chance Time's flat signs. A board outfit is a colour itself, so its model is left alone and the icons
-  and portraits keep the colour, as with Yoshi. Only the character select's portraits, two a character
-  (`combined_select_portrait`), are in the outfit's colours there (`combined_portrait_in_outfit`): the colours the model
-  gets (`combined_outfit_colours`, src/costumes.cpp) put on the picture's own pieces. Under one of MP2's five what shows of their own clothes is in the colour.
-  The Party Extras characters have looks of their own.
+  they hide in, Chance Time's flat signs. Of a drawing on a card, the ground a face has on a minigame's sign or in a
+  bubble (`grounds`) and the green shell of the Bowser Suit on it (`of_shell`).
+- **In a board outfit** (decision 123) the model is left alone, since the outfit is its colours already, and every
+  picture of the character follows it: portraits, small heads, icons, and the flat drawings and signs that are models of
+  one card (`drawing`). They get the colours the model gets (`combined_outfit_colours`, src/costumes.cpp), on the
+  picture's own pieces. Which outfit is on is asked of the scene that runs (`combined_outfit_on`, src/combined.cpp), so
+  in a minigame without costumes (Costumes in Minigames Off) the pictures are in the character's colour, as the model
+  there is. The character select's portraits, two a character (`combined_select_portrait`), show the one chosen before
+  anybody is dressed in it. MP2's drawings of its costumes stay as they are. Under one of MP2's five what shows of their
+  own clothes is in the colour. The Party Extras characters have looks of their own.
 - **Default** (decision 113), chosen for the party, puts none on in a party's scenes, the guests' too (`of_party` asks
   MP3 which scene it is in, also while MP1 or MP2 runs). Story Mode, Duel mode and the Mini-Game Room keep them.
 
