@@ -4140,6 +4140,12 @@ static void wl_pan_back(Vec* from, s32 frames) {
 
 // A model's jump to a place over some frames, an arc of some height, facing where it jumps (MBVecDirGet(a, b): from a
 // to b).
+static void wl_arc_at(Object* o, const Vec* from, const Vec* to, f32 t, f32 height) {
+    o->coords.x = from->x + (to->x - from->x) * t;
+    o->coords.y = from->y + (to->y - from->y) * t + 4.0f * t * (1.0f - t) * height;
+    o->coords.z = from->z + (to->z - from->z) * t;
+}
+
 static void wl_jump(Object* o, Vec* to, s32 frames, f32 height) {
     Vec from;
     s32 k;
@@ -4147,11 +4153,7 @@ static void wl_jump(Object* o, Vec* to, s32 frames, f32 height) {
     HuVecCopy3F(&from, &o->coords);
     MBVecDirGet(&from, to, &o->rot);
     for (k = 1; k <= frames; k++) {
-        f32 t = (f32)k / frames;
-
-        o->coords.x = from.x + (to->x - from.x) * t;
-        o->coords.y = from.y + (to->y - from.y) * t + 4.0f * t * (1.0f - t) * height;
-        o->coords.z = from.z + (to->z - from.z) * t;
+        wl_arc_at(o, &from, to, (f32)k / frames, height);
         HuPrcVSleep();
     }
 }
@@ -10091,10 +10093,13 @@ static void pl_burst_make(GuestSprite* it, s32 p) {
 static void sl_look_at(Vec* at); // the camera glide, defined with Space Land below
 
 // A cannon (c) fires at each of its spaces a player stands on, every player there knocked back to the start.
+#define PL_BALL_FRAMES 40
+
 static void pl_cannon(s32 c) {
     const s16* hits = pl_cannon_hits[c];
     Vec* gun = wl_space(pl_cannon_at[c]);
     Vec mid = { 0.0f, 0.0f, 0.0f };
+    Vec from;
     GuestSprite burst[4];
     u32 mask = 0;
     s32 n;
@@ -10135,7 +10140,14 @@ static void pl_cannon(s32 c) {
             HuVecCopy3F(&pl_ball->coords, gun);
             pl_ball->coords.y += 20.0f;
             MBModelDispOn(pl_ball);
-            wl_jump(pl_ball, wl_space(space), 40, 80.0f);
+            // A player an earlier ball hit flies on meanwhile (MP2's 8010FC54 gives each flight a process of its own).
+            HuVecCopy3F(&from, &pl_ball->coords);
+            MBVecDirGet(&from, wl_space(space), &pl_ball->rot);
+            for (k = 1; k <= PL_BALL_FRAMES; k++) {
+                wl_arc_at(pl_ball, &from, wl_space(space), (f32)k / PL_BALL_FRAMES, 80.0f);
+                wl_fly_step();
+                HuPrcVSleep();
+            }
             MBModelDispOff(pl_ball);
         }
         guest_sound(0x3AB);

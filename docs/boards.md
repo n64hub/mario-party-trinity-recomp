@@ -1199,8 +1199,9 @@ as on Western Land.
   toward the Happening Star.
 - **The cannons** (`pl_cannon`): on a ? space along one of the two shores below the pirates' cannons (9, 12, 15, 60 and
   63, or 25 and 47), that cannon fires at each of its shore's spaces a player stands on, and every player there is
-  knocked back to the start: MP2's burst (its sprite 0xA015F) shows over each one as it is hit, and they are dazed
-  (as the train's) until the start shows them again.
+  knocked back to the start: MP2's burst (its sprite 0xA015F) shows over each one as it is hit, each flies off
+  without a stop while the next ball is on its way, and they are dazed (as the train's) until the start shows them
+  again.
 
 ### Wario's Battle Canyon
 
