@@ -8,13 +8,15 @@
   "1's page, so the board is one of its, until Bonus is asked and answered; Start, twice in case the rows weren't up yet,",
   "leaves the Party Options rows, where A would only turn one on and off, and A says the settings are OK. The board's",
   "opening is the board's own game's, played in that game for about a minute while MP3 stays on its host board, then A",
-  "rolls the dice for player 1 and the computer plays the other three until the turn ends and the game leaves for its",
-  "minigame, which any of the three games' may be, and Start leaves its rules: twice for one of Mario Party 1's or 2's,",
-  "whose own memory is then where MP3's was, so its screen can't be told from there. Which screen is up is MP3's overlay,",
-  "omovl (0x800CE200): the file select 0x79, the mode select 0x77, the setup 0x78, the boards 0x48 to 0x4E, 0x47 between",
-  "two of them, a minigame's instructions 0x70 and the minigames 0x01 to 0x46; the setup's question is the low half of",
-  "the word at 0x8011A880, 7 while Bonus is asked and 0 once it is answered; the mode select's glove is at 0x8010F730,",
-  "0xAC on the middle star and 0x90 on the Battle Royale star (docs/boards.md). A need fails the run."
+  "rolls the dice for player 1 and the computer plays the other three until the turn ends at a minigame's rules, which",
+  "any of the three games' may be, and Start leaves them. A scene on the way (the Thwomp's, a Whomp's) is Mario Party 1's",
+  "own too, so having left MP3's board doesn't tell the minigame, and the rules are looked for in the game that runs: its",
+  "code's second word (0x80000404) says which that is, and its own overlay whether its rules are up, MP3's 0x70, MP2's",
+  "0x5F or 0x60 (at 0x800FA63C), MP1's 0x6F (at 0x800F09F4). Which screen is up is MP3's overlay, omovl (0x800CE200): the",
+  "file select 0x79, the mode select 0x77, the setup 0x78, the boards 0x48 to 0x4E, 0x47 between two of them, and a",
+  "minigame's rules 0x70; the setup's question is the low half of the word at 0x8011A880, 7 while Bonus is asked and 0",
+  "once it is answered; the mode select's glove is at 0x8010F730, 0xAC on the middle star and 0x90 on the Battle Royale",
+  "star (docs/boards.md). A need fails the run."
  ],
  "page": "MarioPartyTrinityRecompiled.html",
  "load": [
@@ -217,16 +219,20 @@
    32,
    150,
    1500,
-   "(o => o >= 0x48 && o <= 0x4E)(n64r(0x800CE200))",
+   "n64r(0x80000404) === 0x25088AF0 && (o => o >= 0x48 && o <= 0x4E)(n64r(0x800CE200))",
    240000
   ],
   [
    "need",
-   "(o => o >= 0x48 && o <= 0x4E)(n64r(0x800CE200))"
+   "n64r(0x80000404) === 0x25088AF0 && (o => o >= 0x48 && o <= 0x4E)(n64r(0x800CE200))"
   ],
   [
    "shot",
    "board.png"
+  ],
+  [
+   "eval",
+   "(globalThis.atRules = () => {\n  switch (n64r(0x80000404)) {\n    case 0x25088AF0: return n64r(0x800CE200) === 0x70;\n    case 0x25084BF0: return n64r(0x800FA63C) === 0x5F || n64r(0x800FA63C) === 0x60;\n    case 0x2508CE50: return n64r(0x800F09F4) === 0x6F;\n  }\n  return false;\n}, 'the rules')"
   ],
   [
    "pressUntil",
@@ -235,20 +241,16 @@
    32,
    150,
    2000,
-   "(o => o < 0x47 || o > 0x4E)(n64r(0x800CE200))",
-   240000
+   "atRules()",
+   300000
   ],
   [
    "need",
-   "(o => o < 0x47 || o > 0x4E)(n64r(0x800CE200))"
-  ],
-  [
-   "shot",
-   "board_end.png"
+   "atRules()"
   ],
   [
    "wait",
-   6000
+   3000
   ],
   [
    "shot",
@@ -261,8 +263,12 @@
    13,
    150,
    2000,
-   "(o => (o >= 0x01 && o <= 0x46) || (o !== 0x70 && (globalThis.rulesSeen = (globalThis.rulesSeen || 0) + 1) > 2))(n64r(0x800CE200))",
+   "!atRules()",
    30000
+  ],
+  [
+   "need",
+   "!atRules()"
   ],
   [
    "wait",
@@ -282,7 +288,7 @@
   ],
   [
    "eval",
-   "'overlay 0x' + n64r(0x800CE200).toString(16)"
+   "\"MP3's overlay, or a guest's word there: 0x\" + n64r(0x800CE200).toString(16)"
   ]
  ]
 }
