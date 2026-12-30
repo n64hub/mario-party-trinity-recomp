@@ -1,1 +1,0 @@
-- **Platform Peril fills a wide window (Mario Party 2).** The green starting platform, the wooden ones and the clouds disappeared at the sides of a wide window while they were still in view. They now stay until they are off the window's edge. Found by clintosfan ([#910](https://github.com/n64hub/mario-party-trinity-recomp/issues/910)).

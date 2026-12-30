@@ -49,7 +49,7 @@ guest() {
     ninja -C $dir/build/xwin-windows -t cleandead > /dev/null
 
     step "$name: its names renamed"
-    local b=$dir/build/xwin-windows/CMakeFiles out=build/$p-windows objs=() i map
+    local b=$dir/build/xwin-windows/CMakeFiles out=build/$p-windows objs=() maps=() i
     # The patches before the recompiled code: a patched function is weak in both, and the first one linked is the one
     # kept, as in the game's own link.
     # Not its engine's netplay (src/online.cpp): its calls of it, left unrenamed, link to MP3's, the program's one.
@@ -60,11 +60,10 @@ guest() {
     done
     rm -rf $out && mkdir -p $out/objs
     python3 tools/coff_names.py $p $out "${objs[@]}"
+    mapfile -t maps < $out/maps.txt
     # Each object renamed in parallel, numbered in link order.
     for i in "${!objs[@]}"; do
-        map=$out/names.txt
-        grep -qxF "${objs[$i]}" $out/own_objs.txt && map=$out/own.txt
-        printf '%s\0%s\0%s\0' "$map" "${objs[$i]}" "$(printf '%s/objs/%05d.obj' $out "$i")"
+        printf '%s\0%s\0%s\0' "${maps[$i]}" "${objs[$i]}" "$(printf '%s/objs/%05d.obj' $out "$i")"
     done | xargs -0 -n 3 -P "$jobs" "$objcopy" --redefine-syms
     "$nm" -u $out/objs/*.obj 2> /dev/null | grep " ${p}_goto_hook\$" > /dev/null ||
         { echo "$name's objects: no call of mp_survey_goto left to hook"; exit 1; }

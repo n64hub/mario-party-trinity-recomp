@@ -67,7 +67,7 @@ guest() {
     local dir=lib/$1 target=$2 p=$3 name=$4
     step "$name: recompile and build its objects"
     configure $dir $target "$root/cmake/guest_natives.cmake"
-    local out=build/$p-web objs=() found sub i map
+    local out=build/$p-web objs=() maps=() found sub i
     # In its link order, the patches before the recompiled code (tools/build_windows.sh says why).
     for sub in PatchesLib RecompiledFuncs $target; do
         mapfile -t found < <(ninja -C $dir/build/web -t targets all | sed -n "s|^\(CMakeFiles/$sub\.dir/.*\.o\): .*|\1|p" |
@@ -81,10 +81,9 @@ guest() {
     step "$name: its names renamed"
     rm -rf $out && mkdir -p $out/objs
     python3 tools/coff_names.py $p $out "${objs[@]}"
+    mapfile -t maps < $out/maps.txt
     for i in "${!objs[@]}"; do
-        map=$out/names.txt
-        grep -qxF "${objs[$i]}" $out/own_objs.txt && map=$out/own.txt
-        printf '%s\0%s\0%s\0' "$map" "${objs[$i]}" "$(printf '%s/objs/%05d.o' "$out" "$i")"
+        printf '%s\0%s\0%s\0' "${maps[$i]}" "${objs[$i]}" "$(printf '%s/objs/%05d.o' "$out" "$i")"
     done | xargs -0 -n 90 -P "$jobs" python3 tools/wasm_names.py
     grep -lq "${p}_goto_hook" $out/objs/*.o || { echo "$name's objects: no call of mp_survey_goto left to hook"; exit 1; }
     ls "$root"/$out/objs/*.o > $out/objs.txt

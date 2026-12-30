@@ -1,1 +1,0 @@
-- **The jungle behind Piranha's Pursuit fills a wide window again** ([#907](https://github.com/n64hub/mario-party-trinity-recomp/issues/907)): since v0.2.31 it was drawn at the original screen's width, so black strips showed at the window's left and right as it scrolled. Reported by clintosfan.
