@@ -9,11 +9,12 @@
   "leaves the Party Options rows, where A would only turn one on and off, and A says the settings are OK. The board's",
   "opening is the board's own game's, played in that game for about a minute while MP3 stays on its host board, then A",
   "rolls the dice for player 1 and the computer plays the other three until the turn ends and the game leaves for its",
-  "minigame, which any of the three games' may be, and Start leaves its rules. Which screen is up is MP3's overlay, omovl",
-  "(0x800CE200): the file select 0x79, the mode select 0x77, the setup 0x78, the boards 0x48 to 0x4E, a minigame's",
-  "instructions 0x70 and the minigames 0x01 to 0x46; the setup's question is the low half of the word at 0x8011A880, 7",
-  "while Bonus is asked and 0 once it is answered; the mode select's glove is at 0x8010F730, 0xAC on the middle star and",
-  "0x90 on the Battle Royale star (docs/boards.md). A need fails the run."
+  "minigame, which any of the three games' may be, and Start leaves its rules: twice for one of Mario Party 1's or 2's,",
+  "whose own memory is then where MP3's was, so its screen can't be told from there. Which screen is up is MP3's overlay,",
+  "omovl (0x800CE200): the file select 0x79, the mode select 0x77, the setup 0x78, the boards 0x48 to 0x4E, 0x47 between",
+  "two of them, a minigame's instructions 0x70 and the minigames 0x01 to 0x46; the setup's question is the low half of",
+  "the word at 0x8011A880, 7 while Bonus is asked and 0 once it is answered; the mode select's glove is at 0x8010F730,",
+  "0xAC on the middle star and 0x90 on the Battle Royale star (docs/boards.md). A need fails the run."
  ],
  "page": "MarioPartyTrinityRecompiled.html",
  "load": [
@@ -234,12 +235,12 @@
    32,
    150,
    2000,
-   "(o => o === 0x70 || (o >= 0x01 && o <= 0x46))(n64r(0x800CE200))",
+   "(o => o < 0x47 || o > 0x4E)(n64r(0x800CE200))",
    240000
   ],
   [
    "need",
-   "(o => o === 0x70 || (o >= 0x01 && o <= 0x46))(n64r(0x800CE200))"
+   "(o => o < 0x47 || o > 0x4E)(n64r(0x800CE200))"
   ],
   [
    "shot",
@@ -260,7 +261,7 @@
    13,
    150,
    2000,
-   "(o => o >= 0x01 && o <= 0x46)(n64r(0x800CE200))",
+   "(o => (o >= 0x01 && o <= 0x46) || (o !== 0x70 && (globalThis.rulesSeen = (globalThis.rulesSeen || 0) + 1) > 2))(n64r(0x800CE200))",
    30000
   ],
   [
