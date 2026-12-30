@@ -228,6 +228,7 @@ namespace {
         std::function<void()> chosen;
         std::function<void(bool)> looked; // the focus or the mouse came or went
         Element* edge = nullptr; // a button's, over its gradient
+        Spot* first = nullptr;   // a slot's row's first slot
 
         Spot(ResourceId rid, Element* parent, uint32_t more = 0) : Element(rid, parent,
                 Events(EventType::Click, EventType::Hover, EventType::Focus, EventType::Enable) | more) {
@@ -437,6 +438,10 @@ namespace {
         int lit = -1;
     };
 
+    void save() {
+        profiles::save_controls_config(recomp::get_config_path() / (config::controls::id + ".json"));
+    }
+
     class Page;
     Page* page = nullptr;
     // What the page opens on, kept while the program runs.
@@ -453,6 +458,7 @@ namespace {
             player = last_player;
             device = first_device(player);
 
+            own_tab = config::get_config_modal()->get_active_tab();
             Element* behind = config::get_config_modal()->set_full_window(true);
             village::behind(behind, 0);
             // Under the tabs at the top and the buttons at the bottom, whose words stand on the sky and the grass.
@@ -644,6 +650,7 @@ namespace {
             for (int i = 0; i < slot_count; i++) {
                 Slot& slot = row.slots[i];
                 slot.spot = spot(this);
+                slot.spot->first = row.slots[0].spot;
                 slot.spot->set_border_width(2.0f);
                 slot.spot->set_border_color(clear_colour);
                 slot.spot->set_background_color(cell_colour);
@@ -987,6 +994,7 @@ namespace {
             if (!note.empty()) {
                 say(note);
             }
+            save();
         }
 
         void clear_picked() {
@@ -1009,14 +1017,16 @@ namespace {
             config::get_config_modal()->render_menu_actions();
             say("Player " + std::to_string(player + 1) + "'s " +
                 (device == InputDevice::Keyboard ? "keyboard" : "controller") + " controls are the defaults again.");
+            save();
         }
 
         void tick() {
-            if (!clear_offered) {
+            // Not once another tab is chosen, which is a moment before this page goes.
+            if (!clear_offered && config::get_config_modal()->get_active_tab() == own_tab) {
                 clear_offered = true;
-                config::get_config_modal()->set_menu_action_callback(MenuAction::Apply, [this] {
-                    if (!waiting) {
-                        clear_picked();
+                config::get_config_modal()->set_menu_action_callback(MenuAction::Apply, [] {
+                    if (page != nullptr && !page->waiting) {
+                        page->clear_picked();
                     }
                 }, "Clear Button");
             }
@@ -1121,6 +1131,11 @@ namespace {
                 }
                 return;
             }
+            // Into the rows by their first slot, whatever was above or below it.
+            if (dy != 0 && from->first == nullptr && to->first != nullptr) {
+                to = to->first;
+                along = to->at.cx();
+            }
             if (dx != 0) {
                 along = to->at.cx();
             }
@@ -1133,6 +1148,7 @@ namespace {
         int picked = -1, picked_slot = 0; // the highlighted slot, which Clear Button and Backspace empty
         bool waiting = false;             // for its button
         bool clear_offered = false;
+        Element* own_tab = nullptr;
         std::string holders;
         unsigned frames = 0;
 
@@ -1169,6 +1185,6 @@ void combined_create_controls_tab() {
             if (page != nullptr) {
                 page->leave();
             }
-            profiles::save_controls_config(recomp::get_config_path() / (config::controls::id + ".json"));
+            save();
         });
 }
