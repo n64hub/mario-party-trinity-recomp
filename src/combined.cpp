@@ -1616,7 +1616,8 @@ namespace {
     }
 
     namespace guest_files {
-        std::vector<uint8_t> posed_motion(const std::vector<uint8_t>& motion, const std::vector<uint8_t>& model, bool size);
+        std::vector<uint8_t> posed_motion(const std::vector<uint8_t>& motion, const std::vector<uint8_t>& model, bool size,
+            bool legs = false);
     }
 
     // Daisy and Waluigi in MP2's minigames (docs/characters.md). MP2 reads all of a character's things (models,
@@ -2128,7 +2129,9 @@ namespace {
         // Some of Luigi's motions of the whole body (those that turn the root) leave a joint, or his height, to his model
         // at rest: MP2's 0x59 and 0xCF his knees, feet and height, six more his height, 0x20 and 0x5D his elbows; MP1's
         // six an elbow, 0x49 his height. MP3's Waluigi rests in a crouch, his elbows bent, so there his legs folded or
-        // his arm did. Each of the first `files` of the dir
+        // his arm did. And a third of them (57 in MP1, 45 in MP2) only turn the legs, where the others also place the
+        // hips, knees and feet as far apart as Luigi's: Waluigi's own legs are longer, so in those his feet were in the
+        // floor (#816), and they get the places too. Each of the first `files` of the dir
         // copied at `at` (its end the ROM's) that does gets it written in from `source`, the model it was made for
         // (decoded, without its size), and is appended, uncompressed. One that does not turn the root is played over
         // another (every character's 0x13, 0x19, 0x37, 0x6A, 0x97 in MP2) and stays. Only for a `model` (as root_scale's)
@@ -2158,7 +2161,7 @@ namespace {
                     const size_t track = be32(motion, 0x18 + 4 * t);
                     whole = whole || (track + 16 <= motion.size() && motion[track + 9] == 0 && motion[track] == 0x4C);
                 }
-                const std::vector<uint8_t> posed = whole ? guest_files::posed_motion(motion, source, false)
+                const std::vector<uint8_t> posed = whole ? guest_files::posed_motion(motion, source, false, true)
                     : std::vector<uint8_t>{};
                 if (posed.empty()) {
                     continue;
@@ -5528,11 +5531,13 @@ namespace {
         // A motion (an MTNX, decoded) with what it leaves to the model at rest written in from `model` (a FORM, decoded:
         // the character's it was made for): a track for each angle it does not turn of a joint that rests turned, and
         // for the root's (joint 0's) position and, for `size`, its scale where it has none. So a model of the same
-        // joints that rests otherwise takes the whole pose; its limbs stay their own length. A track's keys are Hermite,
+        // joints that rests otherwise takes the whole pose; its limbs stay their own length, but for `legs` its legs'
+        // (joints 2 to 7), which get the places they have in `model` too. A track's keys are Hermite,
         // at the first and the last frame, as the games' own are (every motion of more than a frame has two or more a
         // track); its byte in the table at +0xC is 13, as every track's in MP2. As a file of no compression; empty if
         // there is nothing to write in, or if either is not as expected.
-        std::vector<uint8_t> posed_motion(const std::vector<uint8_t>& motion, const std::vector<uint8_t>& model, bool size) {
+        std::vector<uint8_t> posed_motion(const std::vector<uint8_t>& motion, const std::vector<uint8_t>& model, bool size,
+            bool legs) {
             constexpr uint16_t POSITION = 0x1745, ROTATION = 0x4C45, SCALE = 0x1B45, HERMITE = 0x23CD; // X; then Y, Z
             Car form{ form_chunks(model) };
             const Chunk* obj = form.chunk("OBJ1");
@@ -5572,7 +5577,8 @@ namespace {
                 const bool turned = rom_u32(obj->data, o.transform + 12) << 1 != 0 // not 0 or -0
                     || rom_u32(obj->data, o.transform + 16) << 1 != 0 || rom_u32(obj->data, o.transform + 20) << 1 != 0;
                 for (const auto& [kind, at] : { std::pair(POSITION, 0), std::pair(ROTATION, 12), std::pair(SCALE, 24) }) {
-                    if (kind == ROTATION ? !turned : joint != 0 || (kind == SCALE && !size)) {
+                    const bool leg = legs && kind == POSITION && joint >= 2 && joint <= 7;
+                    if (kind == ROTATION ? !turned : (joint != 0 && !leg) || (kind == SCALE && !size)) {
                         continue;
                     }
                     for (int axis = 0; axis < 3; axis++) {

@@ -106,6 +106,16 @@ in MP2, 7 in MP1). Motions that leave the root alone (0x13, 0x19, 0x37, 0x6A, 0x
 and head, played over another, and stay so. Worked out from the files; which minigames play them was not looked up. Seen
 in play in Rakin' 'em In, whose own two motions have the same gap (#497).
 
+Most of Luigi's motions of the whole body also place every joint, so Waluigi has Luigi's bones in them, 1.2 times as
+long. The others (57 in MP1, 45 in MP2) only turn the joints and place the root. In those his legs were his own, and they
+are longer: thigh 32.3 and shin 42.2 against Luigi's 27.5 and 34.1, before the 1.2. The root was as high as Luigi's legs
+need, so his shoes were up to 24 under the floor. One is MP1's 0x0F, the pose the bowler of Bowl Over lands in when he
+wins, with both shoes in the lane (#816). `pose_motions` writes in the places of the legs' joints (2 to 7: hips, knees,
+feet) from Luigi's model too (`posed_motion`'s `legs`), so there his legs are as in the rest. His head and arms stay his
+own in them. Worked out joint by joint, 0x0F's lowest point goes from 14.2 to 1.7 lower than Luigi's times 1.2. What is
+left elsewhere, up to 12, is where Luigi is on his toes or lying: Waluigi's shoes are longer. A test: Bowl Over by the
+survey (below) with `COMBINED_CHARACTERS=6217`, the first player the computer's, and look at him after "FINISH".
+
 ### MP1's motions outside the characters' dirs
 
 MP1's dir 0x0A holds two motions of the whole body for each character, six files in the order Mario, Luigi, Peach,
