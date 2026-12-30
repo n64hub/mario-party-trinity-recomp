@@ -1973,7 +1973,8 @@ void combined_boards_map_roms() {
 }
 
 // The guest board MP3 plays now, 1-based, read as mp3-patches/boards.c's guest_board() does (GwSystem's
-// current_board_index, the host's, and boardData's GUEST_SAVE_BYTE, 0x80 with the guest's number (and NO_BOMB), else
+// current_board_index, the host's, and boardData's GUEST_SAVE_BYTE, 0x80 with the guest's number (and NO_BOMB and
+// NO_ITEMS), else
 // board select's pick); 0 none, MP3's own board.
 constexpr gpr CURRENT_BOARD = (gpr)(int32_t)0x800CD059; // s8, GwSystem's current_board_index
 constexpr gpr GUEST_SAVE = (gpr)(int32_t)0x800CD0A7;    // GwSystem's boardData.bytes[17]
@@ -1981,7 +1982,7 @@ constexpr uint8_t NO_BOMB = 0x40;                       // in it, on MP3's own p
 static int party_board(uint8_t* rdram) {
     if (MEM_B(0, CURRENT_BOARD) != 0) return 0;
     const uint8_t saved = (uint8_t)MEM_B(0, GUEST_SAVE);
-    const int id = (saved & 0x80) ? (saved & 0x3F) : (playable(chosen) ? chosen : 0);
+    const int id = (saved & 0x80) ? (saved & 0x1F) : (playable(chosen) ? chosen : 0);
     return id < 1 || id > board_count ? 0 : id;
 }
 
@@ -2490,8 +2491,19 @@ extern "C" void combined_board_pick(uint8_t* rdram, recomp_context* ctx) {
 // The party's options, as party setup's rows set them, are kept in src/party_options.cpp.
 using combined_party_options::BLOCK_BITS;
 using combined_party_options::MP1_BOARD_BITS;
-constexpr int BOMB_BIT = 0x100; // the Bowser Bomb's row, after them
+// The rows of the page (mp3-patches/party_options.c), a bit each: MP1's six blocks as their options' bits, then an MP1
+// board's items, its item shops and battle spaces (the options' bits 6 and 7, one up), and the Bowser Bomb.
+constexpr int ITEMS_ROW = 0x40;
+constexpr int BOMB_ROW = 0x200;
 constexpr int ROWS_SHIFT = 16; // the rows the board has, a bit each as the options', above them
+
+static int rows_of(int options) {
+    return (options & BLOCK_BITS) | (options & MP1_BOARD_BITS & ~BLOCK_BITS) << 1;
+}
+
+static int options_from(int rows) {
+    return (rows & BLOCK_BITS) | (rows >> 1 & MP1_BOARD_BITS & ~BLOCK_BITS);
+}
 
 static fresh_start::Keep keep(chosen); // for rewind and a start over to put back (rewind_state.h)
 
@@ -2517,39 +2529,42 @@ static int option_bits(int id) {
 }
 
 // combined_mp1_options(set): the options party setup shows for the board picked, set to set first where set is 0 or
-// more: MP1's as mp1_options has them, and the Bowser Bomb (BOMB_BIT). The rows the board has are with them, from
-// ROWS_SHIFT up: MP1's with its ROM, whose blocks they are, and the Bomb's with MP2's, whose minigames hand it out.
+// more, a bit for each of its rows (rows_of, ITEMS_ROW, BOMB_ROW). The rows the board has are with them, from ROWS_SHIFT
+// up: MP1's with its ROM, whose blocks they are, and the Bomb's with MP2's, whose minigames hand it out. The shops' row is
+// as it was chosen with the items off too: the page locks it.
 extern "C" void combined_mp1_options(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     const int set = (int)(int32_t)ctx->r4;
     const int bits = guests[G_MP1].rom.empty() ? 0 : option_bits(chosen);
-    const int bomb = guests[G_MP2].rom.empty() ? 0 : BOMB_BIT;
+    const int items = bits != 0 && mp1_board(chosen) ? ITEMS_ROW : 0;
+    const int bomb = guests[G_MP2].rom.empty() ? 0 : BOMB_ROW;
     if (set >= 0) {
         combined_party_options::Options options = combined_party_options::now();
         int& own = mp1_board(chosen) ? options.mp1 : options.others;
-        if (bits != 0) own = set & bits;
-        if (bomb != 0) options.bomb = (set & BOMB_BIT) != 0;
+        if (bits != 0) own = options_from(set) & bits;
+        if (items != 0) options.items = (set & ITEMS_ROW) != 0;
+        if (bomb != 0) options.bomb = (set & BOMB_ROW) != 0;
         if (options != combined_party_options::now()) {
             fprintf(stderr, "[combined] boards: party setup's options: 0x%X on MP1's boards, 0x%X on MP2's and MP3's, the"
-                " Bowser Bomb %s\n", options.mp1, options.others, options.bomb ? "on" : "off");
+                " Bowser Bomb %s, MP1's boards' items %s\n", options.mp1, options.others, options.bomb ? "on" : "off",
+                options.items ? "on" : "off");
             combined_party_options::set(options);
         }
     }
-    const int on = (options_of(chosen) & bits) | (combined_party_options::now().bomb ? bomb : 0);
-    ctx->r2 = (gpr)(on | (bits | bomb) << ROWS_SHIFT);
+    const combined_party_options::Options& now = combined_party_options::now();
+    const int on = rows_of(options_of(chosen) & bits) | (now.items ? items : 0) | (now.bomb ? bomb : 0);
+    ctx->r2 = (gpr)(on | (rows_of(bits) | items | bomb) << ROWS_SHIFT);
 }
 
-// The party's MP1 options, for guest board id or MP3's own (0), as mp3-patches/boards.c's MP1_OPTIONS: MP1's Event
-// Block (0x01), its Speed (0x02) and Slow (0x04) blocks, Warp (0x08), Plus (0x10) and Minus (0x20) blocks, and on an
-// MP1 board the item shops (0x40, mp1_shops) and battle spaces (0x80, mp1_battles), as party setup's rows have them
-// (options_of). A test's (COMBINED_MP1_OPTIONS, names among event, speed, slow, warp, plus, minus, shop and battle, each
-// with a - before it to turn it off) changes them, and COMBINED_EVENT_BLOCK (koopa, boo or bowser) has the Event Block
-// found at every landing, with that outcome (0x100, and the outcome's number, 1 to 3, at 0x200), and COMBINED_MP1_BLOCK (plus, minus, speed, slow or
-// warp) makes every roll that block, where the options have it (its number, 1 to 5, at 0x800).
-static int mp1_options(int id) {
-    static const char* const names[] = { "event", "speed", "slow", "warp", "plus", "minus", "shop", "battle" };
-    if (guests[G_MP1].rom.empty()) return 0;
-    int options = options_of(id);
+// What party setup asks for on guest board id or MP3's own (0), a bit each: the options as src/party_options.cpp has
+// them, and whether an MP1 board has its items (ASKED_ITEMS, always there on the others). A test's COMBINED_MP1_OPTIONS,
+// names among event, speed, slow, warp, plus, minus, shop, battle and items, each with a - before it to turn it off,
+// changes them.
+constexpr int SHOP_BIT = 0x40;
+constexpr int ASKED_ITEMS = 0x100;
+static int asked_options(int id) {
+    static const char* const names[] = { "event", "speed", "slow", "warp", "plus", "minus", "shop", "battle", "items" };
+    int options = options_of(id) | (combined_party_options::now().items ? ASKED_ITEMS : 0);
     if (const char* test = std::getenv("COMBINED_MP1_OPTIONS")) {
         std::string list(test);
         size_t at = 0;
@@ -2559,13 +2574,25 @@ static int mp1_options(int id) {
             std::string name = list.substr(at, end - at);
             const bool off = !name.empty() && name[0] == '-';
             if (off) name.erase(0, 1);
-            for (int i = 0; i < 8; i++) {
+            for (size_t i = 0; i < std::size(names); i++) {
                 if (name == names[i]) options = off ? options & ~(1 << i) : options | (1 << i);
             }
             at = end + 1;
         }
-        options &= option_bits(id);
     }
+    return mp1_board(id) ? options : (options & option_bits(id)) | ASKED_ITEMS;
+}
+
+// The party's MP1 options, for guest board id or MP3's own (0), as mp3-patches/boards.c's MP1_OPTIONS: MP1's Event
+// Block (0x01), its Speed (0x02) and Slow (0x04) blocks, Warp (0x08), Plus (0x10) and Minus (0x20) blocks, and on an
+// MP1 board the item shops (0x40, mp1_shops) and battle spaces (0x80, mp1_battles), as party setup's rows have them
+// (asked_options), and no shops while its items are off. A test's COMBINED_EVENT_BLOCK (koopa, boo or bowser) has the Event Block
+// found at every landing, with that outcome (0x100, and the outcome's number, 1 to 3, at 0x200), and COMBINED_MP1_BLOCK (plus, minus, speed, slow or
+// warp) makes every roll that block, where the options have it (its number, 1 to 5, at 0x800).
+static int mp1_options(int id) {
+    if (guests[G_MP1].rom.empty()) return 0;
+    int options = asked_options(id);
+    options &= options & ASKED_ITEMS ? MP1_BOARD_BITS : MP1_BOARD_BITS & ~SHOP_BIT;
     if (const char* test = std::getenv("COMBINED_EVENT_BLOCK")) {
         static const char* const outcomes[] = { "koopa", "boo", "bowser" };
         for (int i = 0; i < 3; i++) {
@@ -2588,7 +2615,7 @@ static int mp1_options(int id) {
 
 // combined_mp1_blocks(what): what MP1's blocks need on any board, MP3's own too (mp3-patches/boards.c): 0 the party's
 // options (mp1_options), a test's bits with them; 1 where MP1's own files are, 0 without its ROM; 2 whether party setup
-// has the Bowser Bomb off, for the party begun now.
+// has the Bowser Bomb off, for the party begun now; 3 whether it has an MP1 board's items off, for it too.
 extern "C" void combined_mp1_blocks(uint8_t* rdram, recomp_context* ctx) {
     const Guest& g = guests[G_MP1];
     if ((int32_t)ctx->r4 == 1) {
@@ -2597,6 +2624,10 @@ extern "C" void combined_mp1_blocks(uint8_t* rdram, recomp_context* ctx) {
     }
     if ((int32_t)ctx->r4 == 2) {
         ctx->r2 = combined_party_options::now().bomb ? 0 : 1;
+        return;
+    }
+    if ((int32_t)ctx->r4 == 3) {
+        ctx->r2 = asked_options(party_board(rdram)) & ASKED_ITEMS ? 0 : 1;
         return;
     }
     ctx->r2 = (gpr)mp1_options(party_board(rdram));
