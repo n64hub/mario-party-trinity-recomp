@@ -493,9 +493,16 @@ namespace {
             wide = std::max(wide, 2 * std::abs(p[0]));
         }
         const float hidden = std::min({ 1.0f, 75 / (0.7f * wide), 50 / (0.7f * (top - chin)) });
-        // A head higher than his is a bit deeper in it: a long chin is narrow, and the opening shows beneath it.
+        // A head higher than his is a bit deeper in it, and so is a chin that ends in a point, up to where it is wide: the
+        // opening shows beneath them.
         const auto [his_chin, his_top] = span_of(from[his.head], {});
-        const float sunk = std::max(0.0f, (top - chin) - (his_top - his_chin)) * 0.2f;
+        float point = top;
+        for (const std::array<float, 3>& p : to[theirs.head].points) {
+            if (std::abs(p[0]) >= 9) {
+                point = std::min(point, p[1]);
+            }
+        }
+        const float sunk = std::max(0.0f, (top - chin) - (his_top - his_chin)) * 0.2f + point - chin;
         follow(theirs.body, his.body, 1, 0);
         follow(theirs.head, his.head, hidden, sunk);
         follow(theirs.right_leg.back(), his.right_leg.back(), 1, 0);
@@ -751,7 +758,7 @@ namespace extra_guests {
         static constexpr Sits SITS[BODIES] = {
             { { -75, 15, 0 }, { 0, 35, 0 }, { 2, -8, 15 } },
             { { -65, 0, 0 }, { 0, 50, 0 }, { 0, -4, 12 } },
-            { { -80, 0, 0 }, { 0, 55, 0 }, { 0, -4, 6 } },
+            { { -80, 0, 0 }, { 0, 55, 0 }, { 0, -3, 5 } },
         };
         const Sits& sits = SITS[body_of(look)];
         std::vector<mp3::Joint> joints = l.joints;

@@ -433,7 +433,7 @@ In Sneak 'n' Snore a player ducks into a barrel made for Mario's body, with the 
 extra's body is another shape, so its movements there are made over once more (`in_barrel` in `src/extra_guests.cpp`):
 the barrel's hook goes to the middle of the body, the arms are small and still, and a head that is wider or taller
 than the barrel shrinks towards its chin as the body goes down, so none of it shows when the lid is shut. A high head
-sits a little deeper, so Belltop's chin stays behind the rim.
+sits a little deeper, and so does a pointed chin, so Belltop's stays behind the rim.
 
 A test: `COMBINED_EXTRAS`, a look a player (0 blue Toad, 1 Battle T, 2 to 4 Baby Bowser green, red and blue, 5 Belltop,
 6 yellow Toad, `-` none), with `COMBINED_CHARACTERS` saying whom each plays as (0, 1, 6 or 4, as a party gives them), and
