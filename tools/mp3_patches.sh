@@ -34,13 +34,15 @@ fi
 patched=" $(grep -ho 'RECOMP_PATCH [^(]*(' mp3-patches/*.c | sed 's/($//' | awk '{print $NF}' | sort -u | paste -sd' ') "
 # MP3's own patches of a function a combined patch replaces (MP3's patches/backdrops.c and mp3-patches/boards.c both
 # patch func_8000B108_main, which the link refuses as a duplicate): for the combined build MP3's is renamed mp3_<name>,
-# a plain function, which the combined patch calls for what it leaves to MP3. out puts MP3's files back.
+# a plain function, which the combined patch calls for what it leaves to MP3. The combined patch's is declared before it,
+# for the rest of MP3's file to use (its patches/dice_number.c gives func_800DAF1C_shared_board_000EEB3C to an object).
+# out puts MP3's files back.
 names=$(echo $patched | tr ' ' '|')
-if [ "$1" = in ]; then theirs="^RECOMP_PATCH [^(]* ($names)\("; else theirs="^[^(]* mp3_($names)\("; fi
+if [ "$1" = in ]; then theirs="^RECOMP_PATCH [^(]* ($names)\("; else theirs="^([^(]*|.*; [^(]*) mp3_($names)\("; fi
 for f in $(grep -lE "$theirs" $mp3/patches/*.c || true); do
     case $(basename "$f") in combined_*) continue ;; esac
     if [ "$1" = in ]; then
-        sed -i -E "s/^RECOMP_PATCH ([^(]*) ($names)\(/\1 mp3_\2(/" "$f"
+        sed -i -E "s/^RECOMP_PATCH ([^(]*) ($names)(\(.*\)) \{/\1 \2\3; \1 mp3_\2\3 {/; s/^RECOMP_PATCH ([^(]*) ($names)\(/\1 mp3_\2(/" "$f"
     else
         git -C $mp3 checkout -q -- "patches/$(basename "$f")"
     fi
