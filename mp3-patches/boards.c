@@ -8741,14 +8741,26 @@ static void luigi_doors_show(s32 why) {
 // as MP1's turn-start event turns them (its flag 0x4F skips the first). MBStart has cut the board's view to nothing
 // here, so only the status boxes and messages would show: the view is opened for the turnover and cut again after it,
 // for the turn's start to slide it open as it does.
+//
+// MBStart has also put every player on the middle of their space, and MP3 stands those sharing one round it only after
+// this event, which on its own boards shows nothing. A guest board's scene here shows them, so they are stood so first
+// (#812: two players inside each other while the doors turned over).
 static void bl_round_start(void); // Bowser Land's parade (below)
 
 void combined_round_start(void) {
-    if (guest_board() != NULL && guest_read == BOWSER_LAND) {
+    s32 i;
+
+    if (guest_board() == NULL) {
+        return;
+    }
+    for (i = 0; i < MB_MAX_PLAYERS; i++) {
+        MBPlayerPosFixSet(i, 1);
+    }
+    if (guest_read == BOWSER_LAND) {
         bl_round_start();
         return;
     }
-    if (guest_board() == NULL || guest_read != LUIGI_ENGINE || GwSystem.current_turn <= 1) {
+    if (guest_read != LUIGI_ENGINE || GwSystem.current_turn <= 1) {
         return;
     }
     while (WipeStatGet() != 0) {
