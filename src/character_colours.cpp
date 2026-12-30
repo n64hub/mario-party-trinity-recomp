@@ -10,14 +10,15 @@
 //
 // Models are known by their textures' names, pictures by their contents (character_files.h, for the US releases).
 //
-// A party's board outfit (src/costumes.cpp's combined_outfit) is no colour, and the icons keep theirs with one on. Only the
-// portraits of a party's character select are in its colours then, to show it before it is worn.
+// A board outfit (src/costumes.cpp's combined_outfit) is made into the models themselves. The pictures of a character who
+// has one on are in its colours too (docs/decisions.md, 123), over their own colour.
 #include <algorithm>
 #include <array>
 #include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -486,7 +487,29 @@ namespace {
         int nose = 0; // a whole picture of them, on a board: the row their cap ends at, and the one below which
         int feet = 0; // red is Mario's shoes, not his shirt
         int wears = 0; // whose clothes, of WEARS: `who`'s, or one of its two more
+        int cap = 0; // a drawing of them on a card: the row their cap ends at (CARD all of it, a head)
+        bool sign = false; // their face on a minigame's sign, whose ground of one colour isn't theirs
     };
+    constexpr int CARD = 1 << 16;
+    // The drawings of them that are all on one face of a model: the row their cap ends at in each.
+    int cap_of(std::string_view name) {
+        static constexpr struct { std::string_view name; int cap; } caps[] = { { "c000b_0", 12 }, { "c001b_0", 11 },
+            { "c002b_0", 12 }, { "c004b_0", 15 }, { "c300b_0", 12 }, { "c301b_0", 12 }, { "c000b_1", CARD },
+            { "c001b_1", CARD }, { "c002b_1", CARD }, { "c004b_1", CARD }, { "c300b_1", CARD }, { "c301b_1", CARD },
+            { "w2ku_", CARD }, { "w3ku_", CARD }, { "w5ku_", CARD }, { "kuppa_", CARD }, { "111_", CARD },
+            { "ic_", CARD }, { "m227_K", CARD } };
+        for (const auto& c : caps) {
+            if (name.starts_with(c.name)) {
+                return c.cap;
+            }
+        }
+        // MP2's in their own clothes and its costumes.
+        if (name.starts_with("n_") || (name.size() > 3 && name[0] == 'w' && name[1] >= '1' && name[1] <= '5' && name[2] == '_')) {
+            return name.find("wario") != name.npos ? 18 : name.find("luige") != name.npos ? 14 : 16;
+        }
+        return 0;
+    }
+
     Owner owner_of(std::string_view name) {
         if (name.ends_with("_DEF")) {
             name.remove_suffix(4);
@@ -517,6 +540,14 @@ namespace {
         for (const auto& k : known) {
             if (k.whole ? name == k.name : starts(k.name)) {
                 return { k.who, k.face, k.name.starts_with("111_") };
+            }
+        }
+        // A minigame's signs, one of each.
+        static constexpr struct { std::string_view name; int who; } signs[] = { { "m227_Km1", MARIO }, { "m227_Kl2", LUIGI },
+            { "m227_Kp3", PEACH }, { "m227_Kw5", WARIO }, { "m227_Kd6", DK }, { "m227_Kw7", WALUIGI }, { "m227_Kd8", DAISY } };
+        for (const auto& s : signs) {
+            if (name == s.name) {
+                return { .who = s.who, .sign = true };
             }
         }
         // Archer-ival's target boards: each running, on wood.
@@ -600,7 +631,10 @@ namespace {
     // A texture of theirs in a model.
     struct Worn : Texture { Owner owner; };
 
-    bool model(std::span<uint8_t> form, const int (&colours)[8]) {
+    // What each character's pieces become, null for one who is as they are.
+    using Looks = std::array<const Look*, 8>;
+
+    bool model(std::span<uint8_t> form, const Looks& looks) {
         std::vector<Chunk> chunks;
         for (size_t at = 12; at + 8 <= form.size();) {
             const size_t size = u32(form, at + 4), data = at + 8;
@@ -621,7 +655,7 @@ namespace {
         }
         const std::vector<std::string_view> names(named.begin(), named.end());
         std::vector<Worn> textures;
-        bool guests[2]{}, bodies[8]{}, body = false, others = false;
+        bool guests[2]{}, bodies[8]{}, body = false, others = false, painted = false;
         for (const Chunk& t : chunks) {
             const uint16_t id = u16(t.data, 0);
             if (t.tag != BMP1 || t.data.size() <= 17 || id >= names.size()) {
@@ -635,7 +669,12 @@ namespace {
             const size_t w = u16(t.data, 5), h = u16(t.data, 7), bytes = std::min<size_t>(u32(t.data, 13), t.data.size() - 17);
             Owner owner = owner_of(name);
             owner.wears = owner.who == DK && (name.starts_with("c005b") || name.starts_with("111_") || name.starts_with("ic_")
-                || name.starts_with("n_") || name.starts_with("donkey")) ? DK_PAINTED : owner.who;
+                || name.starts_with("n_") || name.starts_with("m227_") || name.starts_with("donkey")) ? DK_PAINTED : owner.who;
+            owner.cap = cap_of(name);
+            if ((name.starts_with("111_") || name.starts_with("ic_") || owner.sign)
+                    && (owner.who == MARIO || owner.who == LUIGI || owner.who == WARIO || owner.who == WALUIGI)) {
+                owner.nose = owner.feet = CARD; // their head, painted as the pictures are
+            }
             if (owner.who != NOBODY && made[id] != NOBODY && made[id] != owner.who) {
                 const bool of_his = owner.who == (made[id] == WALUIGI ? LUIGI : PEACH); // or it is no one's in this model
                 owner.wears = made[id] == WALUIGI ? WALUIGI_OF_LUIGI : DAISY_OF_PEACH;
@@ -648,6 +687,17 @@ namespace {
                 body = body || name[4] == 'l' || name[4] == 'm' || name[4] == 'n';
             }
             others = others || (name.size() > 5 && name[0] == 'c' && name[1] == '1' && name.ends_with("_DEF") && name[4] == 'n');
+            // Some of a set of icons have no palette, but each texel's own colour: their size at 9, the first at 13.
+            if (t.data[3] == 0x27 && owner.nose == CARD && looks[owner.who] != nullptr && 13 + 4 * w * h <= t.data.size()) {
+                for (size_t i = 0; i < w * h; i++) {
+                    uint8_t* at = &t.data[13 + 4 * i];
+                    const Rgb was = Rgba32::read(at), now = worn(was, DRAWN[owner.wears], *looks[owner.who], HEAD_PICTURE);
+                    if (at[3] != 0 && !(now == was)) {
+                        Rgba32::write(at, now);
+                        painted = true;
+                    }
+                }
+            }
             const int bits = w * h == 0 ? 0 : (int)(bytes * 8 / (w * h));
             if (owner.who == NOBODY || t.data[3] != 0x28 || (bits != 4 && bits != 8)) {
                 continue;
@@ -669,9 +719,9 @@ namespace {
                 return false;
             }
         }
-        std::erase_if(textures, [&](const Worn& t) { return t.owner.who == YOSHI || colours[t.owner.who] < 0; });
+        std::erase_if(textures, [&](const Worn& t) { return t.owner.who == YOSHI || looks[t.owner.who] == nullptr; });
         if (textures.empty()) {
-            return false;
+            return painted;
         }
         const int who = textures[0].owner.who;
         const bool one = std::all_of(textures.begin(), textures.end(), [&](const Worn& t) { return t.owner.who == who; });
@@ -694,13 +744,14 @@ namespace {
         const bool atama = std::ranges::any_of(meshes.meshes, [](const Meshes::Mesh& m) { return m.name.find("atama") != m.name.npos; });
         meshes.place([&](std::string_view name) { return mesh_place(name, who == PEACH || who == DAISY, atama); }, body_part);
         meshes.find_places(textures, plain);
-        if (const Look& look = LOOKS[who][colours[who]]; one && (who == MARIO || who == LUIGI || who == WARIO || who == WALUIGI)
+        if (const Look& look = *looks[who]; one && (who == MARIO || who == LUIGI || who == WARIO || who == WALUIGI)
                 && look[CAP] != look[SHIRT]) {
             for (const auto& [place, piece] : { std::pair{ BODY, SHIRT }, { HEAD, CAP } }) {
                 meshes.part(textures, (uint8_t)place, 2, [&](const Worn& t, size_t i) { return share(texel(t, i), WEARS[t.owner.wears][piece]); }, texel);
                 meshes.find_places(textures, plain);
             }
         }
+        meshes.spread(textures);
 
         // A lady's hat cut from her skirt's cloth, as her explorer's one is, turns with the skirt.
         for (const Meshes::Mesh& m : meshes.meshes) {
@@ -737,6 +788,13 @@ namespace {
                         const float x = (i % t.w + 0.5f) / t.w - 0.5f, y = (i / t.w + 0.5f) / t.h - 0.5f;
                         kept.back()[i] = kept.back()[i] || x * x + y * y > 0.39f * 0.39f;
                     }
+                    if (t.owner.sign || t.owner.ring) { // the ground at a corner in the sign's frame, at the bubble's left side
+                        const std::vector<bool> behind = grounds(t.w, t.h, t.owner.sign ? 2 * t.w + 2 : t.h / 2 * t.w + t.w / 10, shown);
+                        std::transform(behind.begin(), behind.end(), kept.back().begin(), kept.back().begin(), std::logical_or<>());
+                    }
+                    for (size_t i = 0; bowser_suit(names[t.id]) && i < t.w * t.h; i++) {
+                        kept.back()[i] = kept.back()[i] || of_shell(shown((int)i));
+                    }
                 }
             }
             if (pixels.empty()) {
@@ -749,9 +807,10 @@ namespace {
                 }
                 // A texel only the head shows is the head's; one nothing shows is no matter.
                 const uint16_t place = t.owner.face ? FACE
-                    : t.owner.nose != 0 ? (i / t.w < (size_t)t.owner.nose ? HEAD_PICTURE : BODY_PICTURE) : t.on[i] == HEAD ? HEAD
+                    : t.owner.nose != 0 ? (i / t.w < (size_t)t.owner.nose ? HEAD_PICTURE : BODY_PICTURE)
+                    : t.owner.cap != 0 ? (i / t.w < (size_t)t.owner.cap ? HEAD : BODY) : t.on[i] == HEAD ? HEAD
                     : t.on[i] == HANDS ? HANDS : t.on[i] == 0 ? HEAD | BODY : BODY;
-                Look look = LOOKS[t.owner.who][colours[t.owner.who]];
+                Look look = *looks[t.owner.who];
                 if (t.owner.wears == DAISY_OF_PEACH && look[TRIM] == OWN) {
                     look[TRIM] = 0xFAFAFA; // her own is white, and Peach's is turned as her dress is
                 }
@@ -773,8 +832,13 @@ namespace {
                     continue;
                 }
                 const Rgb was = Rgba32::read(&c.data[2 + 4 * i]);
-                const Rgb now = worn(was, wears, LOOKS[who][colours[who]], plain[i] == HEAD ? HEAD_PLAIN : BODY_PLAIN);
+                Rgb now = worn(was, wears, *looks[who], plain[i] == HEAD ? HEAD_PLAIN : BODY_PLAIN);
                 if (!(now == was)) {
+                    // The games draw it about squared, purer than the textures beside it: as pure as they are, as bright as it is.
+                    const float hi = std::max({ now.c[0], now.c[1], now.c[2] });
+                    for (float& channel : now.c) {
+                        channel = hi > 0 ? hi * std::sqrt(channel / hi) : 0;
+                    }
                     Rgba32::write(&c.data[2 + 4 * i], now);
                     changed = true;
                 }
@@ -787,7 +851,7 @@ namespace {
     // their face is in it, as character_files.h has it.
     struct Part { int who; size_t at; int w, h, left, top, right, bottom, nose, chin, face_left, face_right; character_files::Kind kind; };
 
-    std::vector<Part> parts_of(std::span<const uint8_t> f, const int (&colours)[8]) {
+    std::vector<Part> parts_of(std::span<const uint8_t> f, const Looks& looks) {
         std::vector<Part> parts;
         const int frames = u16(f, 0x10), bits = f[0x19];
         const size_t palette = u32(f, 0xC);
@@ -795,7 +859,7 @@ namespace {
         if (!of_size.empty()) {
             const uint32_t h = hash(f);
             for (const character_files::Picture& p : of_size) {
-                if (p.hash != h || colours[p.who] < 0) {
+                if (p.hash != h || looks[p.who] == nullptr) {
                     continue;
                 }
                 // One of several frames has the same character in each.
@@ -813,11 +877,12 @@ namespace {
         }
         for (const character_files::Strip& s : character_files::STRIPS) {
             const size_t entry = 0x20 + 12 * (size_t)s.frame, bytes = (size_t)s.width * s.height * bits / 8;
-            if (frames != s.frames || colours[s.who] < 0 || u16(f, entry + 4) != s.width || u16(f, entry + 6) != s.height) {
+            if (frames != s.frames || looks[s.who] == nullptr || u16(f, entry + 4) != s.width || u16(f, entry + 6) != s.height) {
                 continue;
             }
             const size_t at = u32(f, entry);
-            if (at + bytes > palette || palette >= f.size() || hash(f.subspan(at, bytes)) != s.hash) {
+            if (at + bytes > palette || palette >= f.size()
+                || (hash(f.subspan(at, bytes)) != s.hash && !alike(f, at, s.width, s.height, s.like))) {
                 continue;
             }
             parts.push_back({ s.who, at, s.width, s.height, 0, 0, s.width, s.height, s.nose, s.chin, s.face_left, s.face_right, s.kind });
@@ -1235,9 +1300,9 @@ namespace {
         return out;
     }
 
-    // The parts' characters in their looks, `look` of each.
-    template <typename Of>
-    bool picture(std::span<uint8_t> f, const std::vector<Part>& parts, Of&& look) {
+    // The parts' characters in their looks.
+    bool picture(std::span<uint8_t> f, const std::vector<Part>& parts, const Looks& looks) {
+        const auto look = [&](int who) -> const Look& { return *looks[who]; };
         const int bits = f[0x19], count = f[0x1A] == 0 ? 256 : f[0x1A];
         const size_t palette = u32(f, 0xC);
         if (bits != 4 && bits != 8 && bits != 16) {
@@ -1309,27 +1374,75 @@ namespace {
     }
 }
 
-bool combined_character_recolour(std::span<uint8_t> file, const int (&colours)[8]) {
+// Whether a model is a drawing of a character on a card, as a map view and some minigames have, by its texture's name. Not
+// those in one of MP2's costumes (w1_ to w5_), whose clothes are the costume's.
+static bool drawing(std::span<const uint8_t> form) {
+    for (size_t at = 12; at + 8 <= form.size();) {
+        const size_t size = u32(form, at + 4), data = at + 8;
+        if (size > form.size() - data) {
+            break;
+        }
+        const std::span<const uint8_t> strings = form.subspan(data, size);
+        const size_t count = u32(form, at) == STRG && size >= 2 ? u16(strings, 0) : 0;
+        for (size_t i = 0, p = 2 + count; i < count && 2 + i < size && p + strings[2 + i] <= size; i++) {
+            const std::string_view name((const char*)strings.data() + p, strings[2 + i]);
+            p += name.size();
+            if (!name.ends_with("_DEF")) {
+                continue;
+            }
+            const bool card = name.size() == 11 && name[0] == 'c' && name[4] == 'b'; // c<number>b_<texture>
+            if (card || std::ranges::any_of(std::to_array<std::string_view>({ "ic_", "n_", "kuppa_", "111_", "mato_", "m227_K" }), [&](std::string_view what) { return name.starts_with(what); })) {
+                return true;
+            }
+        }
+        at = data + size + (size & 1);
+    }
+    return false;
+}
+
+bool combined_character_recolour(std::span<uint8_t> file, const int (&colours)[8], const int (&outfits)[8]) {
+    static_assert(OWN == COMBINED_OUTFIT_OWN);
     if (file.size() < 0x20) {
         return false;
     }
-    int worn[8];
+    const bool form = memcmp(file.data(), "FORM", 4) == 0;
+    const bool dressed = std::ranges::any_of(outfits, [](int outfit) { return outfit >= 0; }) && (!form || drawing(file));
+    std::array<Look, 8> outfit;
+    Looks looks{};
     bool any = false;
     for (int c = 0; c < 8; c++) {
-        worn[c] = c != YOSHI && colours[c] >= 0 && colours[c] < COMBINED_CHARACTER_COLOURS ? colours[c] : -1;
-        any = any || worn[c] >= 0;
+        if (c == YOSHI) {
+            continue;
+        }
+        if (dressed && outfits[c] >= 0) {
+            const std::array<uint32_t, 3> wears = combined_outfit_colours(c, outfits[c]);
+            // Peach's third is her sleeves, of which a picture has none of their own.
+            outfit[c] = { wears[0], wears[1], c == PEACH || c == DAISY || c == DK ? OWN : wears[2], OWN, OWN };
+            looks[c] = &outfit[c];
+        }
+        else if (colours[c] >= 0 && colours[c] < COMBINED_CHARACTER_COLOURS) {
+            looks[c] = &LOOKS[c][colours[c]];
+        }
+        any = any || looks[c] != nullptr;
     }
-    if (memcmp(file.data(), "FORM", 4) == 0) {
-        const bool his = combined_yoshi_recolour(file, colours[YOSHI]);
-        return (any && model(file, worn)) || his;
+    const auto yoshi = [&] {
+        if (dressed && outfits[YOSHI] >= 0) {
+            const std::array<uint32_t, 3> wears = combined_outfit_colours(YOSHI, outfits[YOSHI]);
+            return combined_yoshi_repaint(file, wears[0], wears[1]);
+        }
+        return combined_yoshi_recolour(file, colours[YOSHI]);
+    };
+    if (form) {
+        const bool his = yoshi();
+        return (any && model(file, looks)) || his;
     }
     if (u32(file, 0) != 0x20) {
         return false;
     }
     // What is whose first: a picture of several is known by what it was.
-    const std::vector<Part> parts = any ? parts_of(file, worn) : std::vector<Part>{};
-    const bool his = combined_yoshi_recolour(file, colours[YOSHI]);
-    return (!parts.empty() && picture(file, parts, [&](int who) -> const Look& { return LOOKS[who][worn[who]]; })) || his;
+    const std::vector<Part> parts = any ? parts_of(file, looks) : std::vector<Part>{};
+    const bool his = yoshi();
+    return (!parts.empty() && picture(file, parts, looks)) || his;
 }
 
 int combined_select_portrait(std::span<const uint8_t> file) {
@@ -1351,21 +1464,6 @@ int combined_select_portrait(std::span<const uint8_t> file) {
     return -1;
 }
 
-void combined_portrait_in_outfit(std::span<uint8_t> file, int chr, int outfit) {
-    const std::array<uint32_t, 3> wears = combined_outfit_colours(chr, outfit);
-    static_assert(OWN == COMBINED_OUTFIT_OWN);
-    if (chr == YOSHI) {
-        combined_yoshi_repaint(file, wears[0], wears[1]);
-        return;
-    }
-    const Look look = chr == PEACH || chr == DAISY || chr == DK ? Look{ wears[0], wears[1], OWN, OWN, OWN }
-        : Look{ wears[0], wears[1], wears[2], OWN, OWN };
-    constexpr int ANY[8] = {};
-    if (const std::vector<Part> parts = parts_of(file, ANY); !parts.empty()) {
-        picture(file, parts, [&](int) -> const Look& { return look; });
-    }
-}
-
 // Whether the scene MP3 is in is a party's, not Duel or Story Mode's nor the Mini-Game Room's: by its play mode, or by what
 // the character select is for, which sets that only once it is done. And whether it is the select's. While MP1 or MP2 runs,
 // MP3's RDRAM is parked, and its scene is the one theirs is for.
@@ -1380,12 +1478,14 @@ static bool of_party(uint8_t* rdram, bool& select) {
 
 // combined_character_file(file, size): a file a game has just unpacked, in its RDRAM.
 extern "C" void combined_character_file(uint8_t* rdram, recomp_context* ctx) {
-    int colours[8];
+    int colours[8], outfits[8];
     bool any = false, select = false;
     const bool party = of_party(rdram, select);
+    select = select && party;
     for (int c = 0; c < 8; c++) {
         colours[c] = combined_bank::colour(c, party);
-        any = any || colours[c] >= 0 || (party && select && combined_bank::outfit(c) >= 0);
+        outfits[c] = party ? combined_outfit_on(c) : -1;
+        any = any || colours[c] >= 0 || outfits[c] >= 0 || (select && combined_bank::outfit(c) >= 0);
     }
     const uint32_t at = (uint32_t)ctx->r4 & 0x1FFFFFFF, size = (uint32_t)ctx->r5;
     constexpr uint32_t RDRAM = 0x800000;
@@ -1402,11 +1502,11 @@ extern "C" void combined_character_file(uint8_t* rdram, recomp_context* ctx) {
         file[i] = byte(i);
     }
     const std::vector<uint8_t> was = file;
-    const int who = party && select ? combined_select_portrait(file) : -1;
-    if (const int outfit = combined_bank::outfit(who); outfit >= 0) {
-        combined_portrait_in_outfit(file, who, outfit);
+    // The select's portraits show the outfit before anybody is dressed in it.
+    if (const int who = select ? combined_select_portrait(file) : -1; who >= 0) {
+        outfits[who] = combined_bank::outfit(who);
     }
-    else if (!combined_character_recolour(file, colours)) {
+    if (!combined_character_recolour(file, colours, outfits)) {
         return;
     }
     for (uint32_t i = 0; i < size; i++) {

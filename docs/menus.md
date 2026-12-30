@@ -118,7 +118,7 @@ has come up in a party.
   again, on all eight characters each time; it reads "On" while all eight wear it. A board outfit goes over what each has
   of its own, which is there again when it is taken off. The character select changes one character's, and the party's
   board outfit (below). `coin_bank.txt` keeps them ("costumes 5", a bit each in src/costumes.h's numbers, "wears3 2",
-  Yoshi in the wizard's, "party 6", all in Battle Canyon's, and "party -2", all in none, Default; "worn 2", an older file's, is read as everybody's). An outfit is for sale once a party was
+  Yoshi in the wizard's, "party 6", all in Battle Canyon's, and "party -2", all in none, Off; "worn 2", an older file's, is read as everybody's). An outfit is for sale once a party was
   finished on its board (`for_sale`: the guests' counts in `board_records.txt`, MP3's in its save) and reads "Not yet"
   until then; A on it says which board. One bought stays bought. `combined_bank_costumes()` (0x8F000FEC) is what is
   bought, not for sale yet and worn by all, and `combined_bank_costume(costume, price)` (0x8F000FF0) buys, puts on and
@@ -130,7 +130,7 @@ has come up in a party.
   bank (`combined_bank::offer_looks`, src/bank.cpp): those of MP2's five bought, and the colours bought for them. The
   board outfits are the party's, in the bar over the panel (`patches/select_bar.c` there; decision 116), for which the
   panel and its portraits are 6 pixels lower. Start opens the bar and closes it, and an outfit stays on as it closes. L
-  and R in it go through Off (nobody in one), Default, always there, which is nobody in anything bought (decision 113),
+  and R in it go through Custom (each in what they have of their own), Off, always there, which is nobody in anything bought (decision 113),
   and those bought. Z in it turns New Characters on and off: the third row, Toad's, Baby Bowser's and Belltop's, opens
   and closes under the bar, and can't be closed while one of them is picked. While the bar is open the buttons around
   the portraits are not shown. While an outfit is on, L, R and Z do nothing on a portrait and aren't shown (Z still does

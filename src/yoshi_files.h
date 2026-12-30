@@ -149,13 +149,15 @@ namespace yoshi_files {
         { 0x03308, 0x9B829A19, NO_REDS, false, 11, 51, 43, 83 }, // MP3 14/5D
     };
 
-    // A picture with a frame of each character: `count` frames of his from `first`, and the hash of the first one's pixels.
-    struct Strip { uint16_t frames, width, height; uint8_t first, count; uint32_t hash; bool reds; };
+    // A picture with a frame of each character: `count` frames of his from `first`, and the hash of the first one's pixels
+    // and its likeness (character_files.h's Strip).
+    struct Strip { uint16_t frames, width, height; uint8_t first, count; uint32_t hash; bool reds; uint64_t like = 0; };
     constexpr Strip STRIPS[] = {
         { 6, 48, 48, 3, 1, 0x1DEA23CE, false }, // MP1 08/0E
-        { 24, 32, 32, 9, 3, 0x3CA08565, false }, // MP3 18/08
-        { 8, 32, 32, 3, 1, 0x3CCC7E76, false }, // MP3 1C/02
-        { 9, 32, 32, 3, 1, 0xFC3478F0, false }, // MP3 4D/10
+        { 24, 32, 32, 9, 3, 0x3CA08565, false, 0xB0B8BCAC6C6CBC98 }, // MP3 18/08
+        { 8, 32, 32, 3, 1, 0x3CCC7E76, false, 0xE0D8A4989DC8F1E0 }, // MP3 1C/02
+        { 8, 18, 18, 3, 1, 0xA1988E4E, false, 0x88AC8C9C8CCCAC88 }, // MP3 1F/04
+        { 9, 32, 32, 3, 1, 0xFC3478F0, false, 0x0C0C3C1E1E4E361E }, // MP3 4D/10
         { 7, 32, 32, 3, 1, 0x1FBE7D0C, false }, // MP2 44/02
         { 7, 32, 32, 3, 1, 0x09559A39, false }, // MP1 13/04
         { 7, 32, 32, 6, 1, 0x3C7D0E27, false }, // MP1 08/00
