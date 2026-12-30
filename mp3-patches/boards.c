@@ -3220,11 +3220,11 @@ static s32 shop_enter_choice(void) {
     return func_8005E1D8_main(mbDlgWinId, 0, 1);
 }
 
-// The map from a guest board's shop (MP2's and MP1's both) is shown here, and the event never told of it. It takes a player whose path has
-// neither of Chilly's shop spaces for one who opened the shop with the Cellular Shopper, on whose map it opens a map
-// the item menu left live and pauses the board again for that menu to resume. Walked past, no item menu is there: the
-// map closed as it opened, and the board's processes, its camera's among them, stayed paused after the shop (issues
-// 420 and 421). The Shopper itself, on any board, still goes that way.
+// The map from a guest board's shop (MP2's and MP1's both) is shown here, and the event never told of it. It takes a
+// player whose path has neither of Chilly's shop spaces for one who opened the shop with the Cellular Shopper, on whose
+// map it opens a map the item menu left live and pauses the board again for that menu to resume. Walked past, no item
+// menu is there: the map closed as it opened, and the board's processes, its camera's among them, stayed paused after
+// the shop (issues 420 and 421). The Shopper itself, on any board, still goes that way.
 RECOMP_PATCH s32 MB1_ComShopEnterChoice(void) {
     s32 choice = shop_enter_choice();
 
