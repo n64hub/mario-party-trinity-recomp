@@ -1,0 +1,1 @@
+- **Boo's menu grays only what you can't choose.** On Mario Party 2's boards, when you couldn't pay for a Star, "Decline" and "View Map" went dark along with "Steal a Star", though both still worked. They are white now. Reported by Kevan33 ([#839](https://github.com/n64hub/mario-party-trinity-recomp/issues/839)).
