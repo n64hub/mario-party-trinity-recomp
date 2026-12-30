@@ -1,7 +1,6 @@
-// The launcher's button over the version, and the page it opens. The button says "What's New", and once src/updater.cpp
-// has found a newer version a larger one in the launcher's main colour takes its place, "Update to 0.2.13". The page is
-// the same one for both: what each release changed, newest first, and over it Update and Restart when there is a newer
-// one, with how far it is.
+// The page the launcher's bulletin board opens (src/village.cpp), What's New: what each release changed, newest first,
+// and over it Update and Restart when there is a newer one, with how far it is. Once src/updater.cpp has found a newer
+// version, the board says so too, "Update to 0.2.13".
 //
 // The launcher looks at every start, with Check for Updates (src/settings.cpp) on. With it off, or started by a
 // launcher that updates the program itself, only opening the page looks.
@@ -31,6 +30,7 @@
 
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/ui_ticker.h"
 #include "updater.h"
+#include "village.h"
 
 bool combined_check_for_updates(); // src/settings.cpp
 
@@ -101,10 +101,8 @@ namespace {
     };
 
     struct Page {
-        Button* open = nullptr;  // the launcher's, What's New
-        Button* offer = nullptr; // and the one in its place when there is a newer version
-        bool offers = false;     // looked for one, and changed them if there was
-        bool started = false;    // the launcher has drawn once, and looked if it was to
+        bool offers = false;  // looked for a newer version, and the board says so if there was one
+        bool started = false; // the launcher has drawn once, and looked if it was to
 
         ContextId ctx = ContextId::null();
         Label* title = nullptr;
@@ -323,7 +321,10 @@ namespace {
         p.ctx = create_context();
         p.ctx.open();
         Sheet* root = p.ctx.create_element<Sheet>(p.ctx.get_root_element());
+        village::behind(root, 205);
         Container* body = p.ctx.create_element<Container>(root, FlexDirection::Column, JustifyContent::FlexStart);
+        // Positioned, or the village would be over it.
+        body->set_position(Position::Relative);
         body->set_width(100.0f, Unit::Percent);
         body->set_max_width(1100.0f);
         body->set_height(100.0f, Unit::Percent);
@@ -351,50 +352,18 @@ namespace {
             prev.open();
         }
     }
-
-    void open_page() {
-        Page& p = page();
-        updater::look();
-        if (p.ctx == ContextId::null()) {
-            build_page();
-        }
-        p.shown.clear();
-        p.phase = Phase::Idle;
-        hide_context(get_launcher_context_id());
-        show_context(p.ctx, "");
-    }
 }
 
-namespace {
-    // One of the launcher's two, over the version (src/launcher.cpp). A button's own background is nearly clear, which
-    // is lost on the launcher's picture: these are solid, and the one with the focus or the mouse has a white edge.
-    Button* corner_button(Element* parent, ButtonStyle style, ButtonSize size, const Color& back, const Color& lit) {
-        Button* b = get_current_context().create_element<Button>(parent, "What's New", style, size);
-        b->set_position(Position::Absolute);
-        b->set_left(0.0f);
-        b->set_bottom(52.0f);
-        b->set_background_color(back);
-        for (Style* s : { b->get_hover_style(), b->get_focus_style() }) {
-            s->set_background_color(lit);
-            s->set_border_color(theme::color::Text);
-        }
-        b->add_pressed_callback(open_page);
-        return b;
-    }
-}
-
-void update_page::add(LauncherMenu* menu) {
+void update_page::open() {
     Page& p = page();
-    Element* parent = menu->get_menu_container();
-    // Beside the menu's options, which are a list of their own: Left or Right goes from any of them to the button and
-    // back, for a pad or the keys.
-    parent->set_as_navigation_container(NavigationType::Horizontal);
-    parent->set_nav_wrapping(true);
-    p.open = corner_button(parent, ButtonStyle::Secondary, ButtonSize::Medium, Color{ 0, 0, 0, 160 },
-        Color{ 0, 0, 0, 230 });
-    p.offer = corner_button(parent, ButtonStyle::Primary, ButtonSize::Large, Color{ 24, 78, 200, 255 },
-        Color{ 48, 110, 240, 255 });
-    p.offer->display_hide();
+    updater::look();
+    if (p.ctx == ContextId::null()) {
+        build_page();
+    }
+    p.shown.clear();
+    p.phase = Phase::Idle;
+    hide_context(get_launcher_context_id());
+    show_context(p.ctx, "");
 }
 
 void update_page::tick() {
@@ -405,17 +374,11 @@ void update_page::tick() {
             updater::look();
         }
     }
-    if (p.open && !p.offers && updater::view().phase == Phase::Looked) {
+    if (!p.offers && updater::view().phase == Phase::Looked) {
         const std::vector<updater::Release> releases = updater::releases();
         const updater::Release* next = newer(releases);
         if (next && updater::way() != Way::Launcher) {
-            const bool focused = get_current_context().get_focused_element() == p.open;
-            p.offer->set_text("Update to " + next->version);
-            p.offer->display_show();
-            p.open->display_hide();
-            if (focused) {
-                p.offer->focus();
-            }
+            village::offer("Update to " + next->version);
         }
         p.offers = true;
     }

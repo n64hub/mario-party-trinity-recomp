@@ -174,7 +174,7 @@ function(combined_add_guest)
     # src/minigame_toggles.cpp: the minigames a party draws from, as party setup has them set. src/yoshi.cpp: Yoshi's
     # colours from the coin bank, and src/character_colours.cpp: the other characters', put on them in every file of theirs
     # the three games unpack. src/updater.cpp: newer releases, and an update to one. src/update_page.cpp: the launcher's
-    # button and page for them. src/extra_guests.cpp:
+    # page for them. src/village.cpp: the launcher's picture and menu, a village (icons/village*). src/extra_guests.cpp:
     # Party Extras' characters' bodies, and the guests' movements made over for them.
     target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
         "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp"
@@ -186,7 +186,17 @@ function(combined_add_guest)
         "${COMBINED_SOURCE_DIR}/src/music_room.cpp" "${COMBINED_SOURCE_DIR}/src/yoshi.cpp"
         "${COMBINED_SOURCE_DIR}/src/character_colours.cpp"
         "${COMBINED_SOURCE_DIR}/src/updater.cpp" "${COMBINED_SOURCE_DIR}/src/update_page.cpp"
-        "${COMBINED_SOURCE_DIR}/src/extra_guests.cpp")
+        "${COMBINED_SOURCE_DIR}/src/extra_guests.cpp" "${COMBINED_SOURCE_DIR}/src/village.cpp")
+    foreach(picture village.jpg village_sky.jpg village_signs.png)
+        string(REGEX REPLACE "\\..*" "_bytes" name "${picture}")
+        add_custom_command(
+            OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${name}.c" "${CMAKE_CURRENT_BINARY_DIR}/${name}.h"
+            COMMAND file_to_c "${COMBINED_SOURCE_DIR}/icons/${picture}" ${name}
+                "${CMAKE_CURRENT_BINARY_DIR}/${name}.c" "${CMAKE_CURRENT_BINARY_DIR}/${name}.h"
+            DEPENDS "${COMBINED_SOURCE_DIR}/icons/${picture}" file_to_c)
+        target_sources(MarioParty3Recompiled PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/${name}.c"
+            "${CMAKE_CURRENT_BINARY_DIR}/${name}.h")
+    endforeach()
     # MP3's main.cpp calls src/launcher.cpp's options in place of its own (runtime-patches/launcher.patch).
     set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/main/main.cpp" APPEND PROPERTY COMPILE_DEFINITIONS COMBINED_LAUNCHER=1
         "COMBINED_VERSION=\"${COMBINED_VERSION}\"")
