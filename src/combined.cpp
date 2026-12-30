@@ -1683,7 +1683,7 @@ namespace {
             { "Waluigi", 6, 3, 8, "c001_000-atama_2", "c300", 0x2F, files(0xA0, 0xA1, 0xA2,
                 { 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA7, 0xA7, 0xA8, 0xA8, 0xA9, 0xA9, 0xAA, 0xAA, 0xAB }) },
             { "Daisy", 7, 7, 9, "C002_000b-bmerge10_1", "c301", 0x07, files(0x00, 0x01, 0x03,
-                { 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27 }), { 0.945f, 0.79f, 6 } },
+                { 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27 }), { 0.945f, 0.86f, 6 } },
         };
 
         uint32_t be32(std::span<const uint8_t> rom, size_t at) {
@@ -6709,7 +6709,7 @@ namespace {
             { "Waluigi", 6, 2, 8, 0xA0, 0xA2, "c001_000-atama_2", 0x10D, { 0, 12, 9, 10, 11, 6, 7, 8, 3, 4, 5, 1, 2 },
                 { 0, 1, 11, 12 } },
             { "Daisy", 7, 6, 9, 0x00, 0x03, "C002_000b-bmerge10_1", 0x10E,
-                { 0, 13, 14, 15, 10, 11, 12, 8, 9, 5, 6, 7, 2, 3, 4, 1 }, { 0, 1, 2, 7, 8 }, { 0.92f, 0.77f, 6 } },
+                { 0, 13, 14, 15, 10, 11, 12, 8, 9, 5, 6, 7, 2, 3, 4, 1 }, { 0, 1, 2, 7, 8 }, { 0.92f, 0.86f, 6 } },
         };
 
         // A motion (MTNX) names each track's joint by number: the joint is the model's Nth group object, in its OBJ1's
