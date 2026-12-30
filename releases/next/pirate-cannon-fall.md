@@ -1,1 +1,1 @@
-- **Pirate Land's cannons knock players away in one go.** When a cannon hit players on more than one space, a player hit first hung in the air until the next ball landed. Now each one flies off and falls at once, as in Mario Party 2 (#838).
+- **Pirate Land's cannons knock players away in one go.** When a cannon hit players on more than one space, the one hit first hung in the air until the next cannonball landed. Now each flies off and falls at once, as in Mario Party 2. Reported by Kevan33 ([#838](https://github.com/n64hub/mario-party-trinity-recomp/issues/838)).

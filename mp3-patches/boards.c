@@ -4138,14 +4138,15 @@ static void wl_pan_back(Vec* from, s32 frames) {
 // The camera's glide between an event's places, MP2's (about half a second in the reporter's N64 clips).
 #define WL_PAN 15
 
-// A model's jump to a place over some frames, an arc of some height, facing where it jumps (MBVecDirGet(a, b): from a
-// to b).
+// A model's place t (0 to 1) of the way along an arc of some height.
 static void wl_arc_at(Object* o, const Vec* from, const Vec* to, f32 t, f32 height) {
     o->coords.x = from->x + (to->x - from->x) * t;
     o->coords.y = from->y + (to->y - from->y) * t + 4.0f * t * (1.0f - t) * height;
     o->coords.z = from->z + (to->z - from->z) * t;
 }
 
+// A model's jump to a place over some frames, an arc of some height, facing where it jumps (MBVecDirGet(a, b): from a
+// to b).
 static void wl_jump(Object* o, Vec* to, s32 frames, f32 height) {
     Vec from;
     s32 k;
