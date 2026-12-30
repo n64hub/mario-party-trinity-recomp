@@ -2909,8 +2909,47 @@ static void mp1_shop_play(void) {
     *on_path = space;
 }
 
+// The others on a shop's space while it plays. As a player comes to them they step to 7 behind it (MBPlayerPosFixSet, 70
+// on an MP1 board), which is toward the shop, as each stands behind its space, 125 to 220 off: the keeper came out
+// inside whoever was there, and they stood in the shopper too (#806). They stand clear of both, 11 from the shopper: the
+// first two at their sides, a little away from the shop, the third across from it. Places are in the direction to the
+// shop and across it.
+#define SHOP_ASIDE 11.0f
+#define SHOP_ASIDE_FRAMES 8
+static const f32 shop_aside[3][2] = { { -0.26f, 0.97f }, { -0.26f, -0.97f }, { -1.0f, 0.0f } };
+extern Vec D_80105680_shared_board[]; // where MBPlayerPosFixSet's glide takes each player
+
+static void mp1_shop_aside(s16 space, s16 shop) {
+    Vec* at = &MBMasuGet(space)->coords;
+    f32 k = SHOP_ASIDE * combined_board_scale();
+    Vec dir;
+    s32 n = 0;
+    s32 p;
+
+    HuVecSubtract(&dir, &MBMasuGet(shop)->coords, at);
+    dir.y = 0.0f;
+    MBVecNormalize(&dir);
+    for (p = 0; p < MB_MAX_PLAYERS; p++) {
+        GW_PLAYER* player = MBPlayerGet(p);
+        Vec* to = &D_80105680_shared_board[p];
+        const f32* place;
+
+        if (p == GwSystem.current_player_index || MBMasuLinkMasuIdGet(player->clink, player->cidx) != space) {
+            continue;
+        }
+        place = shop_aside[n++];
+        HuVecCopyXYZ(to, at->x + (dir.x * place[0] - dir.z * place[1]) * k, at->y,
+                     at->z + (dir.z * place[0] + dir.x * place[1]) * k);
+        MBPlayerPosMoveCreate(&player->player_obj->coords, to, &player->player_obj->coords, SHOP_ASIDE_FRAMES);
+    }
+    if (n != 0) {
+        HuPrcSleep(SHOP_ASIDE_FRAMES + 1);
+    }
+}
+
 static void mp1_shop_visit(GuestBoard* g, s32 i) {
     Object* house = shop_house[i];
+    s16 space = MBMasuCurGet();
     BoardModelRow made[ARRAY_COUNT(shop_keeper_models)];
     s32 step;
     s32 k;
@@ -2922,18 +2961,27 @@ static void mp1_shop_visit(GuestBoard* g, s32 i) {
         row->scale *= SHOP_KEEPER_SIZE;
         row->shadowScale *= SHOP_KEEPER_SIZE;
     }
+    mp1_shop_aside(space, g->shopMasu[i]);
     shop_house_leaving = house;
     host_event(chilly_shops, i, g->shopMasu[i], mp1_shop_play);
     shop_house_leaving = NULL;
     for (k = 0; k < ARRAY_COUNT(shop_keeper_models); k++) {
         D_80100850_shared_board[shop_keeper_models[k]] = made[k];
     }
+    for (k = 0; k < MB_MAX_PLAYERS; k++) { // back beside the shopper, as the house grows
+        if (k != GwSystem.current_player_index &&
+            MBMasuLinkMasuIdGet(MBPlayerGet(k)->clink, MBPlayerGet(k)->cidx) == space) {
+            MBPlayerPosFixSet(k, SHOP_ASIDE_FRAMES);
+        }
+    }
     if (house != NULL) {
         MBModelDispOn(house);
-        for (step = 1; step <= 8; step++) {
+    }
+    for (step = 1; step <= SHOP_ASIDE_FRAMES + 1; step++) {
+        if (house != NULL && step <= 8) {
             house->scale.y = SHOP_HOUSE_SIZE * step / 8.0f;
-            HuPrcVSleep();
         }
+        HuPrcVSleep();
     }
     combined_board_trace(35, g->shopMasu[i], GwSystem.forceShopHost, GwPlayer[GwSystem.current_player_index].coin);
 }

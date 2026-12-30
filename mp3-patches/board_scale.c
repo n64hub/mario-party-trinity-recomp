@@ -187,7 +187,9 @@ RECOMP_PATCH void func_800EE688_shared_board(Object* arg0, f32 arg1, f32 arg2) {
 }
 
 // Players sharing a space stand round it, 5 to 10 apart (MP3's tables for 2, 3 and 4): on an MP1 board they stood in
-// each other.
+// each other. Who shares it is told by the space, not by MP3's path and place on it: where two paths have the same space
+// (Bowser's Magma Mountain's shop's, 43, and both on Wario's Battle Canyon), a player who came by the other path stood
+// inside the one there (#806).
 extern f32 D_80101B70_shared_board[][2];
 extern f32 D_80101B90_shared_board[][2];
 extern f32 D_80101BA8_shared_board[][2];
@@ -198,7 +200,7 @@ extern Vec D_80105680_shared_board[];
 
 RECOMP_PATCH void MBPlayerPosFixSet(s32 playerNo, s32 arg1) {
     GW_PLAYER* player;
-    GW_PLAYER* playerCur;
+    s16 at;
     SpaceData* space;
     f32 (*table)[2];
     f32 k;
@@ -209,24 +211,26 @@ RECOMP_PATCH void MBPlayerPosFixSet(s32 playerNo, s32 arg1) {
     GW_SYSTEM* system = &GwSystem;
 
     player = MBPlayerGet(playerNo);
-    space = MBMasuGet(MBMasuLinkMasuIdGet(player->clink, player->cidx));
+    at = MBMasuLinkMasuIdGet(player->clink, player->cidx);
+    space = MBMasuGet(at);
     if (system->current_player_index == playerNo) {
         HuVecCopy3F(&player->player_obj->coords, &space->coords);
         return;
     }
 
     shares = 0;
-    playerCur = MBPlayerGet(system->current_player_index);
-    before = 0;
-    if (player->clink == playerCur->clink) {
-        shares = player->cidx == playerCur->cidx;
+    if (system->current_player_index >= 0 && system->current_player_index <= MB_MAX_PLAYERS) { // 4 is the Bomb's Bowser
+        GW_PLAYER* playerCur = MBPlayerGet(system->current_player_index);
+
+        shares = at == MBMasuLinkMasuIdGet(playerCur->clink, playerCur->cidx);
     }
 
+    before = 0;
     others = 0;
     for (i = 0; i < MB_MAX_PLAYERS; i++) {
         if ((playerNo != i) && (i != system->current_player_index)) {
             GW_PLAYER* other = MBPlayerGet(i);
-            if ((player->clink == other->clink) && (player->cidx == other->cidx)) {
+            if (at == MBMasuLinkMasuIdGet(other->clink, other->cidx)) {
                 others += 1;
                 before += i < playerNo;
             }
