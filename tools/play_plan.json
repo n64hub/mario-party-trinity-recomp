@@ -198,28 +198,34 @@
    32,
    150,
    1500,
-   "(o => o >= 0x48 && o <= 0x4E)(n64r(0x800CE200))",
-   60000
-  ],
-  [
-   "need",
-   "(o => o >= 0x48 && o <= 0x4E)(n64r(0x800CE200))"
+   "(n64r(0x800CE200) !== 0x78)",
+   30000
   ],
   [
    "wait",
-   12000
+   25000
   ],
   [
    "shot",
    "board_opening.png"
   ],
   [
-   "wait",
-   15000
+   "pressUntil",
+   "Space",
+   " ",
+   32,
+   150,
+   1500,
+   "(o => o >= 0x48 && o <= 0x4E)(n64r(0x800CE200))",
+   240000
+  ],
+  [
+   "need",
+   "(o => o >= 0x48 && o <= 0x4E)(n64r(0x800CE200))"
   ],
   [
    "shot",
-   "board_opening2.png"
+   "board.png"
   ],
   [
    "pressUntil",
