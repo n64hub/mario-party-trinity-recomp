@@ -1,0 +1,1 @@
+- **Tipsy Tourney's boards and characters keep their shape in widescreen.** They were stretched sideways with the clouds behind them. Now only the clouds fill the window, and each board stands in the middle of its quarter in its own shape. Reported by clintosfan ([#829](https://github.com/n64hub/mario-party-trinity-recomp/issues/829)).
