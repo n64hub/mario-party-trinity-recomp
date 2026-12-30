@@ -1,7 +1,7 @@
 // The combined program's: the castle's Sound Room (Peach's Castle, MP3's option overlay, 0x7B), Toad's Music Box and
 // the Parrot Box, with pages for MP1's and MP2's songs and sounds, as the castle's computers have for their records
 // (records.c), MP1's shown first. MP3's twelve pages of songs and fifteen of sounds are as they were, what it hides
-// until it is won still hidden; L and R turn the games and the games' logo tabs name them, left and right turn the
+// until it is won still hidden; L or Z and R turn the games and the games' logo tabs name them, left and right turn the
 // shown game's pages, as MP3's own. A guest without its ROM has none. What is on a guest's pages is
 // src/music_room.cpp's.
 //
@@ -38,7 +38,7 @@ typedef struct GuestPage {
 s32 combined_music_room(s32 which, s32 page, GuestPage* out);
 __asm__(".globl combined_music_room\n combined_music_room = 0x8F000FC0\n");
 
-// mp3-patches/records.c's: the games with pages, their tabs, and the one L or R goes to.
+// mp3-patches/records.c's: the games with pages, their tabs, and the one L, Z or R goes to.
 extern s32 castle_games[4];
 extern s32 castle_game_count;
 void castle_tabs(s32 page, s32 y);
@@ -83,6 +83,7 @@ void func_801133A0_option(s32 sprite);
 #define BUTTON_DOWN 0x0400
 #define BUTTON_LEFT 0x0200
 #define BUTTON_RIGHT 0x0100
+#define BUTTON_Z 0x2000
 #define BUTTON_L 0x0020
 #define BUTTON_R 0x0010
 #define PRESSED (D_800D5558_main[0])
@@ -310,7 +311,7 @@ static void box_screen(const Box* box, s32 sounds) {
     while (1) {
         HuPrcVSleep();
         pad = ((D_800D1244_main[0] | func_80113204_option(0)) & 0x3FFF) | (PRESSED & (BUTTON_A | BUTTON_B));
-        pressed = castle_game_count > 1 ? PRESSED & (BUTTON_L | BUTTON_R) : 0;
+        pressed = castle_game_count > 1 ? PRESSED & (BUTTON_L | BUTTON_Z | BUTTON_R) : 0;
         if (pad & BUTTON_B) {
             func_80033910_main(box_model(box));
             break;
