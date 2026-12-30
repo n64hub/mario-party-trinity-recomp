@@ -16,6 +16,7 @@
 #include "village.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <iterator>
@@ -283,7 +284,6 @@ namespace {
         std::chrono::steady_clock::time_point since; // it was chosen
         bool all = true;       // every ROM is in
         bool covered = false;  // the launcher's panel is open
-        bool x_down = true;    // X as the last frame had it
         std::chrono::steady_clock::time_point last; // the last frame
 
         Scenery config; // behind the settings' menus
@@ -371,20 +371,25 @@ namespace {
             pad_button(profile, GameInput::BACK_MENU), x_is_taken(profile) ? std::string() : std::string(PF_GAMEPAD_X) };
     }
 
-    // X on the keys or any pad. Read as it is held, for RecompFrontend passes on only the buttons its menus use.
-    bool x_held() {
-        const Uint8* keys = SDL_GetKeyboardState(nullptr);
-        if (keys[SDL_SCANCODE_X]) {
-            return true;
+    // X since the last frame, on the keys or any pad. Taken from SDL as it is pressed, for RecompFrontend passes on only
+    // the buttons its menus use, and a tap between two slow frames is no longer held when the next one looks.
+    std::atomic<bool> x_key = false;
+    std::atomic<bool> x_pad = false;
+
+    int watch_x(void*, SDL_Event* event) {
+        if (event->type == SDL_KEYDOWN && event->key.keysym.scancode == SDL_SCANCODE_X && event->key.repeat == 0) {
+            x_key = true;
+        } else if (event->type == SDL_CONTROLLERBUTTONDOWN && event->cbutton.button == SDL_CONTROLLER_BUTTON_X) {
+            x_pad = true;
         }
-        bool held = false;
-        for (int i = 0; i < SDL_NumJoysticks(); i++) {
-            // Null for a pad the program has not opened.
-            SDL_GameController* pad = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(i));
-            held = held || (pad != nullptr && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_X));
-        }
-        const int profile = held ? pad_profile() : -1;
-        return held && (profile < 0 || !x_is_taken(profile));
+        return 1;
+    }
+
+    bool x_pressed() {
+        const bool key = x_key.exchange(false);
+        const bool pad = x_pad.exchange(false);
+        const int profile = pad ? pad_profile() : -1;
+        return key || (pad && (profile < 0 || !x_is_taken(profile)));
     }
 
     // One of the bar's prompts: the button, then what it does. A pad's face buttons are the round ones of the village's
@@ -577,6 +582,8 @@ void village::build(LauncherMenu* menu, GameOptionsMenu* options) {
     queue(sky_name, reinterpret_cast<const char*>(village_sky_bytes), sizeof(village_sky_bytes));
     queue(signs_name, reinterpret_cast<const char*>(village_signs_bytes), sizeof(village_signs_bytes));
 
+    SDL_AddEventWatch(watch_x, nullptr);
+
     menu->remove_default_title();
     g.scenery.make(g.context, menu->get_background_wrapper());
 
@@ -708,15 +715,14 @@ void village::tick() {
     }
     draw_signs();
 
-    const bool x = x_held();
-    if (x && !g.x_down && !fresh && !away && !g.covered && !is_prompt_open() && g.news) {
-        g.x_down = true;
+    // Asked every frame: a press from while another menu was open is dropped, not kept.
+    const bool x = x_pressed();
+    if (x && !fresh && !away && !g.covered && !is_prompt_open() && g.news) {
         choose(News);
         g.left = News;
         g.news();
         return;
     }
-    g.x_down = x;
     g.left = g.chosen;
 }
 
