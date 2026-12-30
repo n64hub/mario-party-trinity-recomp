@@ -4367,6 +4367,22 @@ namespace {
             }
             return at + 1 == fac.data.size() ? out : std::vector<Face>{};
         }
+        // The faces of a mesh (`count` from `first`) made to cover nothing: each one's corners all its first. MP2 draws
+        // a mesh without its own transform (each of its 5049 has one at rest), so a scale of 0 there hides nothing; on
+        // a group it hides all the group holds. False if they are not there.
+        bool hide_faces(Chunk& fac, size_t first, size_t count) {
+            const std::vector<Face> all = faces(fac);
+            if (first + count > all.size()) {
+                return false;
+            }
+            for (size_t f = first; f < first + count; f++) {
+                const auto corner = fac.data.begin() + all[f].corners;
+                for (int i = 1; i < all[f].count; i++) {
+                    std::copy(corner, corner + 12, corner + 12 * i);
+                }
+            }
+            return true;
+        }
         float corner_float(const Chunk& fac, size_t at) {
             const uint32_t bits = rom_u32(fac.data, at);
             float f;
@@ -4590,10 +4606,11 @@ namespace {
         }
 
         // A model (a file of no compression) as its head alone: each part its root holds but the one holding the
-        // object named `head` scaled to nothing, that one at rest, and the root at rest at (0, `y`, `z`), of scale
+        // object named `head` hidden (a group scaled to nothing, a mesh by hide_faces: Waluigi's and Daisy's torso, which
+        // showed inside the head and through its crown, #818), that one at rest, and the root at rest at (0, `y`, `z`), of scale
         // `scale` (0: its own). Empty if it is not one. OBJ1: a u16 count, 3 bytes, then each object: its size, its
         // kind, its body: a u16 name (of STRG's); a group's (0x3D) u16 count of children and their names, then
-        // position, rotation and scale; a mesh's (0x3A) 5 bytes, then the same.
+        // position, rotation and scale; a mesh's (0x3A) a byte, a u16 first face and count of faces, then the same.
         std::vector<uint8_t> head_alone(std::vector<uint8_t> file, const std::string& head, float y, float z, float scale) {
             const std::vector<std::string> names = guest_dirs::object_names(file);
             const auto named = std::find(names.begin(), names.end(), head);
@@ -4669,6 +4686,7 @@ namespace {
                     return {};
                 }
                 int kept = 0;
+                std::vector<std::pair<uint16_t, uint16_t>> hidden; // meshes' first face and count
                 for (uint16_t k : r->second.kids) {
                     const auto kid = parts.find(k);
                     if (kid == parts.end() || kid->second.transform == 0) {
@@ -4678,6 +4696,9 @@ namespace {
                     if (holds(holds, k, 0)) {
                         std::fill(file.begin() + t, file.begin() + t + 24, 0); // at rest: position, rotation 0
                         kept++;
+                    }
+                    else if (kid->second.kind == 0x3A) {
+                        hidden.push_back({ rom_u16(file, t - 4), rom_u16(file, t - 2) });
                     }
                     else {
                         std::fill(file.begin() + t + 24, file.begin() + t + 36, 0); // scale 0
@@ -4709,7 +4730,17 @@ namespace {
                 }
                 guest_dirs::put_be32(out, 0, (uint32_t)(out.size() - 8));
                 guest_dirs::put_be32(out, 12, (uint32_t)(out.size() - 16));
-                return out;
+                if (hidden.empty()) {
+                    return out;
+                }
+                std::vector<Chunk> chunks = form_chunks(std::vector<uint8_t>(out.begin() + 8, out.end()));
+                const auto fac = std::find_if(chunks.begin(), chunks.end(), [](const Chunk& c) { return c.tag == "FAC1"; });
+                for (const auto& [first, count] : hidden) {
+                    if (fac == chunks.end() || !hide_faces(*fac, first, count)) {
+                        return {};
+                    }
+                }
+                return form_file(chunks);
             }
             return {};
         }
@@ -5415,7 +5446,8 @@ namespace {
         // name, else the model's one of its part; the model's root takes the rider's root's position, rotation and
         // scale, a group the rider's rotation (its position the model's own: the guest's limbs are their own length);
         // the model's group of the rider root's part (the passenger's head) is at rest under the root; every other
-        // object is scaled to nothing. The model's motions (MTN1) are the rider's, each on the model's joint of its
+        // object is scaled to nothing, a mesh of the root's hidden by its faces (hide_faces: a passenger's torso). The
+        // model's motions (MTN1) are the rider's, each on the model's joint of its
         // name (a motion's first u16 is its joint, by its STRG name). Its textures are the model's own. Empty if a
         // model is not as expected.
         std::vector<uint8_t> posed_rider(const std::vector<uint8_t>& rider_form, const std::vector<uint8_t>& model_form) {
@@ -5487,7 +5519,14 @@ namespace {
             const std::vector<uint8_t>& from = rider_obj->data;
             for (size_t i = 0; i < parts.size(); i++) {
                 if (parts[i].transform != 0 && !kept[i]) {
-                    std::fill(out.begin() + parts[i].transform + 24, out.begin() + parts[i].transform + 36, 0);
+                    const size_t t = parts[i].transform;
+                    std::fill(out.begin() + t + 24, out.begin() + t + 36, 0);
+                    if (parts[i].kind == 0x3A && parent[i] == root) {
+                        Chunk* fac = model.chunk("FAC1");
+                        if (!fac || !hide_faces(*fac, rom_u16(out, t - 4), rom_u16(out, t - 2))) {
+                            return {};
+                        }
+                    }
                 }
             }
             for (size_t i = 0; i < riders.size(); i++) {
