@@ -1669,6 +1669,10 @@ static s32 guest_mp1_board(void) {
     return g != NULL && g->game == GAME_MP1;
 }
 
+s32 combined_board_mp1(void) { // for board_scale.c
+    return guest_mp1_board();
+}
+
 // The board's view closed and opened at a turn's change (1063F0.c: MBMain closes it before the camera cuts to the next
 // player and opens it after). Mario Party 3 wipes it sideways, the scissor's left edge 32 pixels a frame across the
 // console's border (16..304) to close it, then its right edge to open it. Mario Party 2 closes it from the top and

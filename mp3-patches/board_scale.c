@@ -21,6 +21,7 @@
 #include "overlays/ovl_80_shared_board/FA250.h"
 
 f32 combined_board_scale(void);
+s32 combined_board_mp1(void); // whether the party is on an MP1 board (boards.c)
 void combined_board_3d_to_2d(Vec* pos, f32 pos2d[2]); // MBCamera3Dto2D with a guest board's zoom (boards.c)
 
 extern u8 D_80105700_shared_board;
@@ -876,8 +877,9 @@ RECOMP_PATCH void func_800E0C94_shared_board_000F48B4(void) {
 
 // The minigame's category ("4-PLAYER GAME", "ITEM GAME", ...) over the book that lists them: its banner model and its
 // letters are placed 56 over the camera's point (D_8010125C), the letters where that point falls on the screen. On an
-// MP1 board 56 is a tenth of the way up, and the category came down onto the book, over its first row. The rest is
-// MP3's.
+// MP1 board 56 is a tenth of the way up, and the category came down onto the book, over its first row. MP1's Mini-Game
+// space is MP3's Item space (boards.c), so there the category said "ITEM GAME" too, where most of its games pay coins
+// (issue 850): on an MP1 board it says "MINI GAME", as many letters as MP3's and so in its place. The rest is MP3's.
 extern u8 D_80102D36_shared_board;
 extern Object* D_80102D54_shared_board;
 extern s16 D_80102D34_shared_board;
@@ -896,6 +898,7 @@ RECOMP_PATCH void MBTelopMgTypeCreate(s32 arg0, u32 arg1) {
     omObjData* temp_v0_2;
     s32 i;
     s32 var_s1;
+    char* words;
 
     if (!(D_80102D36_shared_board & 4) &&
         ((var_s1 = func_800F52C4_shared_board(), (((~var_s1 == 0) | (arg0 != 0)) == 0)) ||
@@ -909,7 +912,11 @@ RECOMP_PATCH void MBTelopMgTypeCreate(s32 arg0, u32 arg1) {
         HuVecCopy3F(&D_80102D54_shared_board->coords, &D_8010125C_shared_board);
         HuVecCopyXYZ(&D_80102D54_shared_board->scale, 0.0f, 1.0f, 1.0f);
         D_80102D54_shared_board->coords.y += 56.0f * combined_board_scale();
-        D_80102D34_shared_board = func_8003A308_main(D_80102CC0_shared_board, D_80101170_shared_board[var_s1], 0, 0, 0U);
+        words = D_80101170_shared_board[var_s1];
+        if (var_s1 == MINIGAME_ITEM && combined_board_mp1()) {
+            words = " MINI   GAME";
+        }
+        D_80102D34_shared_board = func_8003A308_main(D_80102CC0_shared_board, words, 0, 0, 0U);
         MBCamera3Dto2D(&D_80102D54_shared_board->coords, sp18);
         D_80102D58_shared_board = (sp18[1] - 14.0f);
         D_80102D58_shared_board = D_80102D58_shared_board + ((1.3f - MBCameraZoomGet()) * 50.0f);
