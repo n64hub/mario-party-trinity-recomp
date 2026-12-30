@@ -14,6 +14,7 @@
 //     plays, which gives the stamp to Luigi, and that character's files and voice are Waluigi's (Daisy's).
 //   - The rivals' scenes load their rival by number: that process, and only it, gets the stand-in's files.
 //   - The stamps' scenes ask "is the hero this one?" to put Luigi in: it is also yes for the two.
+// Their hero has motions of the scene's own too, by lists of eight that have Mario's for the two: hero_lists.
 
 #include "patches.h"
 #include "game/process.h"
@@ -189,6 +190,58 @@ static void rival_start(void) {
     }
 }
 
+// The stamps' scenes and the ending take the hero's motions made for the scene (running to the stamp, holding the card)
+// from lists by character in their overlays. MP3's last two places hold Mario's again, whose joints are not Daisy's or
+// Waluigi's: her skirt swung off her legs, his feet stretched. They get Peach's and Wario's, as their other motions are.
+// The ending's list of the hero's name in gold has Mario's there too, though MP3 has both names drawn, next to the six.
+#define STAMP_DIR 0x1D
+#define NAME_MARIO FILE_ID(STAMP_DIR, 0x1F) // the eight names, in the characters' order
+
+static void hero_lists(void) {
+    static const u32 mstory1[] = { 0x80114D10, 0x80114D30, 0x80114D50, 0x80114D70,   // event 3
+                                   0x80115120, 0x80115140, 0x80115160, 0x80115180,   // 5
+                                   0x80115530, 0x80115550, 0x80115570, 0x80115590 }; // 7
+    static const u32 mstory4[] = { 0x80111CAC, 0x80111CCC, 0x80111CEC, 0x80111D0C,   // 13
+                                   0x80111F34, 0x80111F54, 0x801120D4 };             // 14, the last the names
+    static const u32 mstory5[] = { 0x8011496C, 0x8011498C, 0x801149AC, 0x801149CC, 0x801149EC, // 9
+                                   0x80114D80, 0x80114DA0, 0x80114DC0, 0x80114DE0 };           // 11
+    const u32* lists;
+    s32 count;
+    s32 i;
+
+    switch (OMOVL) {
+        case OVL_MSTORY1:
+            lists = mstory1;
+            count = ARRAY_COUNT(mstory1);
+            break;
+        case OVL_MSTORY4:
+            lists = mstory4;
+            count = ARRAY_COUNT(mstory4);
+            break;
+        case OVL_MSTORY5:
+            lists = mstory5;
+            count = ARRAY_COUNT(mstory5);
+            break;
+        default:
+            return;
+    }
+    for (i = 0; i < count; i++) {
+        s32* files = (s32*)lists[i];
+
+        // As MP3 has them, or it is done already (or the scene is not in yet).
+        if ((files[MARIO] >> 16) != STAMP_DIR || files[WALUIGI] != files[MARIO] || files[DAISY] != files[MARIO]) {
+            continue;
+        }
+        if (files[MARIO] == NAME_MARIO) {
+            files[WALUIGI] = NAME_MARIO + WALUIGI;
+            files[DAISY] = NAME_MARIO + DAISY;
+        } else {
+            files[WALUIGI] = files[WARIO];
+            files[DAISY] = files[PEACH];
+        }
+    }
+}
+
 // object_slots.c's omAddPrcObj asks what to run for a process: the rival's loader is started by rival_start.
 process_func combined_story_process(process_func func, s32* stack_size) {
     const StorySwap* swap;
@@ -198,6 +251,7 @@ process_func combined_story_process(process_func func, s32* stack_size) {
         FIREWORK_HEADS[0] = FIREWORK_HEADS[CREDITS_HERO];
         return func;
     }
+    hero_lists();
     if (OMOVL < OVL_MSTORY1 || OMOVL > OVL_MSTORY5 || (swap = story_swap()) == NULL || swap->loader != func ||
         func == NULL) {
         return func;

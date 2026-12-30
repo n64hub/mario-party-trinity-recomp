@@ -1188,6 +1188,11 @@ the two parts away when one of them is the hero:
   The openings of Wario's and Peach's own chapters choose their cast by the hero's number, and are told that Wario
   (Peach) plays; in the rivals' scenes only the process of the rival gets the stand-in's files, since the hero is
   the character whose files it asks for.
+- **The stamps and the ending.** Here the hero also has motions made for the scene (directory 0x1D: running to the
+  stamp, holding the card), from 27 lists by character in mstory1, mstory4 and mstory5. Their last two places hold
+  Mario's again, so Daisy's skirt swung off her legs and Waluigi's feet stretched (#825). `hero_lists` gives them Peach's
+  and Wario's. The ending's list of the hero's name in gold (0x801120D4 in mstory4) said MARIO the same way: MP3 has both
+  names drawn (0x1D files 0x25 and 0x26). The stamp scenes are events 3, 5, 7, 9, 11 and 13, the ending 14.
 - **A chapter's players** (`func_80108F74_msetup`): on a Duel board you and the rival, on a party board
   three others, with the rival among them on Waluigi's Island.
 - **The results** (`mp3-patches/story_results.c`). A chapter's card takes the character's face and name from lists of
