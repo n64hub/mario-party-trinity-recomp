@@ -7,13 +7,14 @@
 //   Playing Waluigi  Luigi has Wario's chapter, and Wario is the Mischief Stamp's rival on Waluigi's Island.
 //
 // The scenes are MP3's own. A scene is an overlay (0x6B to 0x6F) and an event number, and each has a process for the
-// hero and one for the rival, which load a model, its motions and its faces. Daisy has Peach's skeleton and Waluigi
-// Wario's, so a part written for one is played by the other with only the files, the faces' part names, the voice and
-// the name in the text changed. Three ways, as the scenes are written:
+// hero and one for the rival, which load a model, its motions and its faces. So a part written for Daisy or Waluigi is
+// played by another with only the files, the faces' part names, the voice and the name in the text changed. Three ways,
+// as the scenes are written:
 //   - Wario's and Peach's own chapters' openings choose their cast by the hero's number: they are told Wario (Peach)
 //     plays, which gives the stamp to Luigi, and that character's files and voice are Waluigi's (Daisy's).
 //   - The rivals' scenes load their rival by number: that process, and only it, gets the stand-in's files.
 //   - The stamps' scenes ask "is the hero this one?" to put Luigi in: it is also yes for the two.
+// Their hero has motions of the scene's own too, by lists of eight that have Mario's for the two: hero_lists.
 
 #include "patches.h"
 #include "game/process.h"
@@ -189,6 +190,102 @@ static void rival_start(void) {
     }
 }
 
+// The stamps' scenes and the ending take the hero's motions made for the scene (running to the stamp, holding the card)
+// from lists by character in their overlays. MP3's last two places hold Mario's again, whose joints are not Daisy's or
+// Waluigi's: her skirt swung off her legs, his feet stretched. They get Peach's and Luigi's, whose joints theirs are
+// (Wario's skeleton is another: Waluigi came apart in his).
+// The ending's list of the hero's name in gold has Mario's there too, though MP3 has both names drawn, next to the six.
+#define STAMP_DIR 0x1D
+#define NAME_MARIO FILE_ID(STAMP_DIR, 0x1F) // the eight names, in the characters' order
+// The ending's line: where the name is (X) and where "is THE SUPERSTAR!" is after it, 3 past the name's last column.
+#define NAME_PLACES ((s16(*)[2])0x801120F4) // [character]
+
+static void hero_lists(void) {
+    static const u32 mstory1[] = { 0x80114D10, 0x80114D30, 0x80114D50, 0x80114D70,   // event 3
+                                   0x80115120, 0x80115140, 0x80115160, 0x80115180,   // 5
+                                   0x80115530, 0x80115550, 0x80115570, 0x80115590 }; // 7
+    static const u32 mstory4[] = { 0x80111CAC, 0x80111CCC, 0x80111CEC, 0x80111D0C,   // 13
+                                   0x80111F34, 0x80111F54, 0x801120D4 };             // 14, the last the names
+    static const u32 mstory5[] = { 0x8011496C, 0x8011498C, 0x801149AC, 0x801149CC, 0x801149EC, // 9
+                                   0x80114D80, 0x80114DA0, 0x80114DC0, 0x80114DE0 };           // 11
+    const u32* lists;
+    s32 count;
+    s32 i;
+
+    switch (OMOVL) {
+        case OVL_MSTORY1:
+            lists = mstory1;
+            count = ARRAY_COUNT(mstory1);
+            break;
+        case OVL_MSTORY4:
+            lists = mstory4;
+            count = ARRAY_COUNT(mstory4);
+            break;
+        case OVL_MSTORY5:
+            lists = mstory5;
+            count = ARRAY_COUNT(mstory5);
+            break;
+        default:
+            return;
+    }
+    for (i = 0; i < count; i++) {
+        s32* files = (s32*)lists[i];
+
+        // As MP3 has them, or it is done already (or the scene is not in yet).
+        if ((files[MARIO] >> 16) != STAMP_DIR || files[WALUIGI] != files[MARIO] || files[DAISY] != files[MARIO]) {
+            continue;
+        }
+        if (files[MARIO] == NAME_MARIO) {
+            files[WALUIGI] = NAME_MARIO + WALUIGI;
+            files[DAISY] = NAME_MARIO + DAISY;
+            NAME_PLACES[WALUIGI][1] = 105; // both had Mario's 98, over his last letter
+            NAME_PLACES[DAISY][1] = 96;
+        } else {
+            files[WALUIGI] = files[LUIGI];
+            files[DAISY] = files[PEACH];
+        }
+    }
+}
+
+// Waluigi's size is in his root's scale, which his own motions set again: Luigi's set 1, and the root as high as Luigi's
+// legs are long. So the root's place and scale in one of Luigi's of hero_lists are made his, in the file (an MTNX) as
+// read: a sixth smaller he shrank while it played. As src/combined.cpp's scale_root does for the guests' motions. No
+// other track of these six shares a value with the root's.
+#define WALUIGI_SCALE 1.201f // his model's root's (8 0x00's)
+
+static void waluigi_size(s32 file, u8* data) {
+    static const u8 luigis[] = { 0x48, 0x4B, 0x4C, 0x4D, 0x4E, 0x7E };
+    u32* track_at = (u32*)(data + 0x18);
+    f32* values;
+    s32 i;
+    s32 k;
+
+    if (OMOVL < OVL_MSTORY1 || OMOVL > OVL_MSTORY5 || STORY_HERO != WALUIGI || (file >> 16) != STAMP_DIR ||
+        data == NULL || *(u32*)data != 0x4D544E58) { // "MTNX"
+        return;
+    }
+    for (i = 0; i < ARRAY_COUNT(luigis) && luigis[i] != (file & 0xFFFF); i++) {}
+    if (i == ARRAY_COUNT(luigis)) {
+        return;
+    }
+    values = (f32*)(data + *(u32*)(data + 0x14));
+    for (i = 0; i < *(u16*)(data + 8); i++) {
+        u8* track = data + track_at[i];
+        u16 kind = *(u16*)track; // X, Y, Z of a place 0x1745-0x1747, of a scale 0x1B45-0x1B47
+        s32 count = *(u16*)(track + 14);
+
+        if (track[9] != 0 || !((kind >= 0x1745 && kind <= 0x1747) || (kind >= 0x1B45 && kind <= 0x1B47))) {
+            continue;
+        }
+        if (track[2] == 0x23 && count > 1) {
+            count *= 3; // a Hermite key: its value and two slopes
+        }
+        for (k = 0; k < count; k++) {
+            values[*(u16*)(track + 12) + k] *= WALUIGI_SCALE;
+        }
+    }
+}
+
 // object_slots.c's omAddPrcObj asks what to run for a process: the rival's loader is started by rival_start.
 process_func combined_story_process(process_func func, s32* stack_size) {
     const StorySwap* swap;
@@ -198,6 +295,7 @@ process_func combined_story_process(process_func func, s32* stack_size) {
         FIREWORK_HEADS[0] = FIREWORK_HEADS[CREDITS_HERO];
         return func;
     }
+    hero_lists();
     if (OMOVL < OVL_MSTORY1 || OMOVL > OVL_MSTORY5 || (swap = story_swap()) == NULL || swap->loader != func ||
         func == NULL) {
         return func;
@@ -223,7 +321,10 @@ RECOMP_PATCH s32 func_80017BB8_main(s16 character, s16 number) {
 }
 
 RECOMP_PATCH s16 func_8000B13C_main(s32 file) {
-    return Hu3DModelCreate(DataRead(combined_story_file(file)), 0x1D);
+    void* data = DataRead(combined_story_file(file));
+
+    waluigi_size(file, data);
+    return Hu3DModelCreate(data, 0x1D);
 }
 
 // A face's textures are kept by character and found by the part's name, so the stand-in's model's go by its number.
