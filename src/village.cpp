@@ -271,6 +271,7 @@ namespace {
         Image* badge = nullptr;
         GameOption* places[PlaceCount] = {};
         Label* offer = nullptr;
+        Label* experimental = nullptr; // under Online's sign
         std::function<void()> news;
 
         Element* bar = nullptr;
@@ -486,6 +487,14 @@ namespace {
         g.offer->set_left(std::round(f.x + (board.x + board.cut.w / 2.0f) * f.scale), Unit::Px);
         g.offer->set_top(std::round(f.y + (board.y - 6.0f) * f.scale), Unit::Px);
 
+        // Under Online's sign, lit or not, and as large as the signs are.
+        const Rect& online = spots[Online].lit.cut;
+        const float to_dp = f.scale / std::max(g.menu->get_dp_to_pixel_ratio(), 0.01f);
+        g.experimental->set_left(std::round(f.x + (spots[Online].lit.x + online.w / 2.0f) * f.scale), Unit::Px);
+        g.experimental->set_top(std::round(f.y + (spots[Online].lit.y + online.h - 4.0f) * f.scale), Unit::Px);
+        g.experimental->set_font_size(30.0f * to_dp);
+        g.experimental->set_padding(8.0f * to_dp);
+
         // The bar is in dp, which follow the window's height: in the middle where the ROMs' words leave room, else at
         // the right, and all of it smaller in a window narrower than 4:3.
         const float dp = g.menu->get_dp_to_pixel_ratio();
@@ -653,6 +662,19 @@ void village::finish(std::function<void()> news) {
     g.offer->set_background_color(Color{ 24, 78, 200, 255 });
     g.offer->set_color(Color{ 255, 255, 255, 255 });
     g.offer->display_hide();
+
+    // Online play says Experimental until it is well tested, as its own screen does.
+    g.experimental = context.create_element<Label>(g.hub, std::string("EXPERIMENTAL"), theme::Typography::LabelXS);
+    g.experimental->set_position(Position::Absolute);
+    g.experimental->set_translate_2D(-50.0f, 0.0f, Unit::Percent);
+    g.experimental->set_pointer_events(PointerEvents::None);
+    g.experimental->set_white_space(WhiteSpace::Nowrap);
+    g.experimental->set_border_radius(8.0f);
+    g.experimental->set_border_width(2.0f);
+    g.experimental->set_border_color(Color{ 255, 255, 255, 255 });
+    g.experimental->set_background_color(Color{ 208, 28, 40, 255 });
+    g.experimental->set_color(Color{ 255, 255, 255, 255 });
+    show(g.experimental, there(Online));
 
     g.bar = context.create_element<Element>(g.options, 0, "div", false);
     g.bar->set_position(Position::Absolute);
