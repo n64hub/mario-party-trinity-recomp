@@ -397,7 +397,7 @@ namespace {
             }
             show(none, mods.empty());
             show(list, !mods.empty());
-            show(hint, !mods.empty());
+            show(hint, !mods.empty() && !started);
             refresh_mods();
             if (mods.empty() && popup_open) {
                 close_popup();
@@ -437,6 +437,7 @@ namespace {
                 c.button->set_able(!started);
             }
             install->set_able(!started);
+            show(hint, !mods.empty() && !started);
             again->set_able(!started);
         }
 
