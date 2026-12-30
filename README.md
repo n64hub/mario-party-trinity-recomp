@@ -17,7 +17,11 @@ from one: you supply your own three.
 
 ## Getting it
 
-Releases are on the [Releases page](https://github.com/n64hub/mario-party-trinity-recomp/releases), each with what
+It plays in the browser at [n64hub.com/mario-party-trinity](https://n64hub.com/mario-party-trinity/), in Chrome or Firefox with
+WebGPU, with nothing to install: give it your three ROMs, which stay in your browser as your saves do. The page leaves out
+mods and added characters ([docs/web.md](docs/web.md)).
+
+To install it instead, releases are on the [Releases page](https://github.com/n64hub/mario-party-trinity-recomp/releases), each with what
 changed in it:
 
 - **Windows**: unzip the `.zip` and run `MarioPartyTrinityRecompiled.exe` from that folder. It needs a recent Visual

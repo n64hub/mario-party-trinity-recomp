@@ -26,7 +26,8 @@ program built from the three games' own recomps (README).
 
 ## Releasing
 
-Every release is a GitHub release, not a prerelease, and there is no web page to publish.
+Every release is a GitHub release, not a prerelease, and the page (`docs/web.md`) is published from the same commit once
+the release is out.
 
 - A change the program runs (its code, a patch, a pin) adds what the player gets as a file of its own,
   `releases/next/<short name of the change>.md`, holding its line of the notes (`- **What changed.** ...`), so two
@@ -44,3 +45,7 @@ Every release is a GitHub release, not a prerelease, and there is no web page to
   looked at, `tools/release.sh boot windows` (the zip booted as a player starts it, playing its play plan; the
   script's header), then `tools/release.sh publish`, which makes the release `v<version>` with both archives, and
   refuses a zip that hasn't booted. Its link goes in the hand-back.
+- The page has everything the release has: its publish builds it (`tools/build_web.sh`) and plays it with
+  `tools/play_plan.json` in Chrome and in Firefox first. A change to an `EMSCRIPTEN` branch, `tools/build_web.sh` or
+  `tools/wasm_names.py` is checked by a web build and a play of it before it lands, since the desktop builds never run
+  them.
