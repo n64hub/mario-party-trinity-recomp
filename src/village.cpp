@@ -279,10 +279,10 @@ namespace {
         Buttons buttons;
 
         Place chosen = Start;
+        Place left = Start; // the chosen one as the last frame had it, to come back to from another menu
         std::chrono::steady_clock::time_point since; // it was chosen
         bool all = true;       // every ROM is in
         bool covered = false;  // the launcher's panel is open
-        bool away = false;     // the options were hidden (the Mods' game modes)
         bool x_down = true;    // X as the last frame had it
         std::chrono::steady_clock::time_point last; // the last frame
 
@@ -693,28 +693,37 @@ void village::tick() {
     }
 
     const auto now = std::chrono::steady_clock::now();
-    const bool fresh = now - g.last > std::chrono::milliseconds(500); // back from another menu
+    const bool fresh = now - g.last > std::chrono::milliseconds(250); // back from another menu
     g.last = now;
+    // The launcher shows itself again on the place it started with, not on the one that was left.
+    if (fresh && !g.covered) {
+        choose(g.left);
+    }
     const bool away = g.options->get_display() == Display::None;
-    if (g.away && !away && !get_cursor_visible() && g.places[g.chosen] != nullptr) {
+    // The lit place has the focus, always: RecompFrontend drops it as the mouse moves, and a pad's next press would then
+    // only find one again, the first place in the list. This also gives it back after the Mods' game modes.
+    if (!away && !g.covered && !is_prompt_open() && there(g.chosen) &&
+        g.context.get_focused_element() != g.places[g.chosen]) {
         g.places[g.chosen]->focus();
     }
-    g.away = away;
     draw_signs();
 
     const bool x = x_held();
     if (x && !g.x_down && !fresh && !away && !g.covered && !is_prompt_open() && g.news) {
         g.x_down = true;
         choose(News);
+        g.left = News;
         g.news();
         return;
     }
     g.x_down = x;
+    g.left = g.chosen;
 }
 
 void village::go(Place place) {
     if (there(place)) {
         choose(place);
+        v().left = place;
         v().places[place]->focus();
     }
 }
@@ -722,7 +731,7 @@ void village::go(Place place) {
 void village::first(Place place) {
     Village& g = v();
     if (there(place)) {
-        g.chosen = place;
+        g.chosen = g.left = place;
         g.context.set_autofocus_element(g.places[place]);
     }
 }
