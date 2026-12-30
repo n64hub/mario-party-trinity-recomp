@@ -37,7 +37,7 @@ __asm__(".globl combined_board_name_picture\n combined_board_name_picture = 0x8F
 
 #define GUEST_SAVE_BYTE 17 // as mp3-patches/boards.c has them
 #define GUEST_SAVED 0x80
-#define GUEST_ID 0x3F
+#define GUEST_ID 0x1F
 
 // What file select keeps of a file, 0x84 bytes: the words the panel shows of its party and duel.
 #define FILES ((u8*)0x801142DC)

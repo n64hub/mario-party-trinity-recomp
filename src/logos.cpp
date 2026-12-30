@@ -1151,7 +1151,7 @@ extern "C" void combined_logo_tab(uint8_t* rdram, recomp_context* ctx) {
 // and its box, which is Tumble's caption box made any size.
 namespace {
     enum { TOGGLE_BUTTON = 4, TOGGLE_PILL = 5, TOGGLE_ARROW = 6, TOGGLE_STICK = 7, TOGGLE_BADGE = 8, TOGGLE_BOX = 10,
-           TOGGLE_PLAIN = 20, TOGGLE_TAB = 21 };
+           TOGGLE_PLAIN = 20, TOGGLE_TAB = 21, TOGGLE_SLASH = 22 };
 
     Image toggle_button(int game, bool on, int detail) {
         static const uint8_t lit[4] = { 255, 250, 232, 255 }, yellow[4] = { 255, 206, 40, 255 };
@@ -1181,6 +1181,21 @@ namespace {
         paint_strokes(image, text_strokes(text, (image.w - text_width(text, height, gap)) / 2 + 0.2f * d,
                                           (image.h - height) / 2, height, gap),
                       (selected ? 0.8f : 0.65f) * d, on ? white : pale);
+        return image;
+    }
+
+    // The slash over a pill that is locked, from its lower left to its upper right and a little past both.
+    Image toggle_slash(bool selected, int detail) {
+        static const uint8_t grey[4] = { 122, 122, 126, 255 };
+        const float d = (float)detail, across = selected ? 42.0f : 35.0f, up = selected ? 17.0f : 14.0f;
+        const float length = std::sqrt(across * across + up * up), cx = across / length, cy = -up / length;
+        const int w = selected ? 48 : 40, h = selected ? 20 : 16;
+        Image image{ w * detail, h * detail, std::vector<uint8_t>((size_t)w * detail * h * detail * 4) };
+        paint(image, [=](float x, float y) {
+            const float dx = x - w * d / 2, dy = y - h * d / 2;
+            return std::max(std::abs(dx * cx + dy * cy) - length * d / 2,
+                            std::abs(dy * cx - dx * cy) - (selected ? 1.0f : 0.8f) * d);
+        }, grey);
         return image;
     }
 
@@ -1299,7 +1314,7 @@ namespace {
 // off), 4 the list's, 5 a minigame's ON or OFF (look's bit 0 on, bit 1 the row chosen), 6 the list's arrows (look 0 left, 1
 // right), 7 MP1's Control Stick turning (look the step, of 8), 8 the page tabs' L or R badge (look 0 L, 1 R), 10 to 18 the
 // box's pieces (look the caption's file, read), 20 one plain colour (look, as RGBA), 21 a tab of Party Options (look's
-// bit 0 the one open, its width from bit 8 up). Its size in bytes, 0 if it can't be made; dst 0: the size alone.
+// bit 0 the one open, its width from bit 8 up), 22 the slash over a locked 5 (look 1 the row chosen). Its size in bytes, 0 if it can't be made; dst 0: the size alone.
 extern "C" void combined_minigames_picture(uint8_t* rdram, recomp_context* ctx) {
     const int kind = (int32_t)ctx->r4;
     const gpr dst = ctx->r5;
@@ -1323,6 +1338,8 @@ extern "C" void combined_minigames_picture(uint8_t* rdram, recomp_context* ctx) 
         for (size_t i = 0; i < image.rgba.size(); i++) {
             image.rgba[i] = (uint8_t)(look >> (24 - i % 4 * 8));
         }
+    } else if (kind == TOGGLE_SLASH) {
+        image = toggle_slash(look & 1, detail);
     } else if (kind == TOGGLE_TAB) { // in the caption's frame's colour, or a little darker than what is inside it
         static const uint8_t open[4] = { 255, 165, 107, 255 }, shut[4] = { 234, 220, 210, 255 };
         const uint8_t* fill = look & 1 ? open : shut;

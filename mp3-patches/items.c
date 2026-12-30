@@ -40,6 +40,7 @@ s32 combined_item_coins(s32 player);
 __asm__(".globl combined_item_coins\n combined_item_coins = 0x8F000FA4\n");
 
 #define BOMB_ID 20
+#define LAST_ITEM 2    // a hand's
 #define ITEM_GAME 0x11 // mbGameMode after an Item space's minigame: the board, made again, gives its prize
 
 extern s32 D_80101A20_shared_board[8];
@@ -244,6 +245,12 @@ void combined_items_setup(void) {
     s32 p = GwSystem.current_player_index;
     s16 prize;
 
+    // An MP1 1-player minigame has no item (-1), and MBMain puts it in the hand's empty place all the same. A hand can be
+    // full only on a board without items, whose Mini-Game spaces play for coins (boards.c's guest_mini_game): MP3 would
+    // write past it, so it puts the last item back in its own place (MBItemFindEmpty).
+    if (mbGameMode == ITEM_GAME && GwPlayer[p].bonusCoin == -1 && MBItemFind(p, -1) == -1) {
+        GwPlayer[p].bonusCoin = GwPlayer[p].itemNo[LAST_ITEM];
+    }
     shop_fix(mask); // with no item left out too, so the menus are whole again after a board that had some
     if (mask == 0) {
         return;
@@ -269,6 +276,7 @@ void combined_items_setup(void) {
 // CUR_PLAYER or come in other modes.
 RECOMP_PATCH s32 MBItemFindEmpty(s32 playerNo) {
     s32 coins;
+    s32 empty;
 
     if (playerNo == CUR_PLAYER) {
         playerNo = GwSystem.current_player_index;
@@ -281,6 +289,8 @@ RECOMP_PATCH s32 MBItemFindEmpty(s32 playerNo) {
             MBCoinChangeCreate(playerNo, coins);
             MBCoinTakeCreate(playerNo, coins);
         }
+        empty = MBItemFind(playerNo, -1);
+        return empty == -1 ? LAST_ITEM : empty;
     }
     return MBItemFind(playerNo, -1);
 }

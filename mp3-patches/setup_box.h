@@ -49,6 +49,7 @@ extern TextWindow* D_800CC69C_main;
 #define PICTURE_BOX 10   // the box's pieces
 #define PICTURE_PLAIN 20 // one colour, look as RGBA
 #define PICTURE_TAB 21   // a tab: look's bit 0 the one open, its width from bit 8 up
+#define PICTURE_SLASH 22 // over a locked PICTURE_PILL: look 1 the row chosen
 
 // The box open: BOX_FRAMES after it is as small as the caption.
 #define BOX_X 20
@@ -63,6 +64,7 @@ extern TextWindow* D_800CC69C_main;
 #define BOX_PRIORITY 0x140
 #define BAR_PRIORITY 0x130
 #define PILL_PRIORITY 0x120
+#define SLASH_PRIORITY 0x118
 #define LIST_TEXT_PRIORITY 0x110
 
 s16 picture_make(s32 kind, s32 look, s32 detail);

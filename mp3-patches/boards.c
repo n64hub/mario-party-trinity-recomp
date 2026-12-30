@@ -232,11 +232,13 @@ static s32 guest_read = -1; // the board guest holds (-1: none yet)
 // number, GUEST_SAVED alone for Chilly Waters itself. 0 is a party MB1_SaveInit has not reached yet, or one saved
 // before the guest was, which plays board select's pick. A guest board's own saved state takes the bytes below it.
 // NO_BOMB is in it too, on every party board, MP3's own others with it alone: the party's Bowser Bomb option off, so a
-// party saved before the option was there has the Bomb on, as it had it.
+// party saved before the option was there has the Bomb on, as it had it; and NO_ITEMS, an MP1 board's items off
+// (guest_items_off), the same way.
 #define GUEST_SAVE_BYTE 17
 #define GUEST_SAVED 0x80
-#define GUEST_ID 0x3F
+#define GUEST_ID 0x1F
 #define NO_BOMB 0x40
+#define NO_ITEMS 0x20
 
 // The guest board this party plays, while MP3 is on its host, or NULL.
 static GuestBoard* guest_board(void) {
@@ -853,15 +855,27 @@ RECOMP_PATCH void func_800FFF44_shared_board(void) {
 // Mushroom, Chance Time and Bowser spaces are ? spaces marked with their MP1 kind in guest_marks, which GuestHappening
 // answers: a Mushroom with MP3's Mushroom or Poison Mushroom item (guest_mushroom); a Chance Time or Bowser space with
 // MP1's own (guest_mp1_space), not MP3's, which an MP1 board doesn't have. While the party has battle spaces
-// (MP1_BATTLE_SPACES), a few of its Mini-Game and Mushroom spaces are MP3's battle spaces instead (guest_battle).
+// (MP1_BATTLE_SPACES), a few of its Mini-Game and Mushroom spaces are MP3's battle spaces instead (guest_battle). While
+// it plays without items (guest_items_off), a Mini-Game space is marked too, and plays a 1-player minigame of MP1's
+// always (guest_mini_game).
 static const s8 mp1_space_types[10] = { 0, 1, 2, 6, 4, 14, 4, 0, 4, 4 };
+#define MP1_MINI_GAME 3
 #define MP1_CHANCE 6
 #define MP1_MUSHROOM 8
 #define MP1_BOWSER 9
-static u8 guest_marks[512]; // a space's MP1 kind where it isn't what MP3's type says: a Mushroom, Chance or Bowser one
+static u8 guest_marks[512]; // a space's MP1 kind where it isn't what MP3's type says: a Mushroom, Chance or Bowser one,
+                            // or a Mini-Game one without items
 
 static s32 guest_mark(s32 masu) {
     return masu >= 0 && masu < 512 ? guest_marks[masu] : 0;
+}
+
+// Whether the party plays an MP1 board without items, by its setup's Enable Mario Party 1 items: no Item minigames, none
+// of MP3's item boxes, and no item shops (MP1_ITEM_SHOP is off with it). The board's Mushroom spaces, MP1's own, stay.
+s32 guest_items_off(void) {
+    GuestBoard* g = guest_board();
+
+    return g != NULL && g->game == GAME_MP1 && (GwSystem.boardData.bytes[GUEST_SAVE_BYTE] & NO_ITEMS) != 0;
 }
 
 static s32 guest_battle(GuestBoard* g, s32 masu) {
@@ -893,7 +907,9 @@ static void guest_space_types(GuestBoard* g, u16* data) {
                 combined_board_trace(122, i, 0, 0);
                 continue;
             }
-            if ((space[1] == MP1_MUSHROOM || space[1] == MP1_CHANCE || space[1] == MP1_BOWSER) && i < 512) {
+            if ((space[1] == MP1_MUSHROOM || space[1] == MP1_CHANCE || space[1] == MP1_BOWSER ||
+                 (space[1] == MP1_MINI_GAME && guest_items_off())) &&
+                i < 512) {
                 guest_marks[i] = space[1];
             }
             space[1] = space[1] < 10 ? mp1_space_types[space[1]] : 0;
@@ -2575,8 +2591,89 @@ static void guest_mp1_space(s32 kind) {
     combined_board_trace(27, MBMasuCurGet(), p, (kind << 12) | played);
 }
 
+// An MP1 Mini-Game space without items: MP3's Item space (10C230.c, MBMain) with its minigame alone, one of MP1's
+// 1-player ones (roulette.c), which pay coins. No Toad's or Baby Bowser's box, and it plays on the last turn and with a
+// full hand too, as there is no item to win. It is an Item space until its lander's panel is coloured, so MP3 counts it
+// as one and has a duel there first; then a ? space (MBPlayerMasuColorSet), which brings MBMain here, and an Item space
+// again. The board, back from the minigame, pays the coins and ends the turn (mbGameMode 0x11, items.c's
+// MBItemFindEmpty). A computer's, where the party skips theirs, is won by MP3's chances for its Item minigame (by its
+// level), for what most of MP1's pay. Traced (135: the space, the player, 0 played, 1 a computer's lost, 2 won).
+#define MINI_GAME_COINS 10
+extern u16 D_80101C24_shared_board[]; // the chances, of 100
+Process* func_800E0F84_shared_board(void); // the Item minigames' roulette
+extern s16 D_80105664_shared_board;
+extern s16 D_80105666_shared_board;
+extern s16 D_800D1380_main;
+static s32 duel_over; // MBMain asks for a duel after a ? space; a Mini-Game space had its own before
+
+static void guest_mini_game(void) {
+    s32 cur = GwSystem.current_player_index;
+    s32 won;
+    s32 i;
+
+    MBMasuGet(MBMasuCurGet())->space_type = SPACE_ITEM;
+    mbItemBtnF = 0;
+    HuPrcSleep(8);
+    if (MBPlayerComCheck(-1) != 0 && GwSystem.show_com_minigames != 0) {
+        WipeCreateOut(6, 0x10);
+        HuPrcSleep(0x16);
+        WipeCreateIn(6, 0x10);
+        HuPrcSleep(0x11);
+        won = MBRand(100.0f) < D_80101C24_shared_board[GwPlayer[cur].cpu_difficulty];
+        combined_board_trace(135, MBMasuCurGet(), cur, 1 + won);
+        if (won) {
+            MBCoinChangeCreate(cur, MINI_GAME_COINS);
+            MBCoinTakeCreate(cur, MINI_GAME_COINS);
+            HuPrcSleep(0x1E);
+        } else {
+            MBDlgResultWinExec(0x3C32);
+        }
+        duel_over = 1;
+        return;
+    }
+    combined_board_trace(135, MBMasuCurGet(), cur, 0);
+    func_800F7108_shared_board();
+    for (i = 0; i < 4; i++) {
+        GwPlayer[i].group = i != cur;
+    }
+    HuPrcChildLink(HuPrcCurrentGet(), func_800E0F84_shared_board());
+    HuPrcChildWait();
+    mbGameMode = 0x11;
+    D_80105664_shared_board = 2;
+    D_80105666_shared_board = 1;
+    D_800D1380_main = 6;
+    HuPrcSleep(-1); // the board goes
+}
+
+// The players on the space the one whose turn it is stands on, a bit each, for a duel in the last five turns: MP3's
+// (10C230.c), but for none after a Mini-Game space without items.
+RECOMP_PATCH s32 MBKettouPlayerBitGet(s32 vibrate) {
+    s32 cur = MBPlayerGet(CUR_PLAYER)->turn;
+    s32 at;
+    s32 bits = 0;
+    s32 i;
+
+    if (duel_over) {
+        duel_over = 0;
+        return 0;
+    }
+    if (GwSystem.total_turns - GwSystem.current_turn >= 5) {
+        return 0;
+    }
+    at = MBMasuLinkMasuIdGet(MBPlayerGet(CUR_PLAYER)->clink, MBPlayerGet(CUR_PLAYER)->cidx);
+    for (i = 0; i < 4; i++) {
+        if (i != cur && at == MBMasuLinkMasuIdGet(MBPlayerGet(i)->clink, MBPlayerGet(i)->cidx)) {
+            bits |= 1 << i;
+            if (vibrate != 0) {
+                MBPlayerVibrate(i, 3);
+            }
+        }
+    }
+    return bits;
+}
+
 // A ? space: the guest's own happening where it is ported (its setup sets it), else nothing. An MP1 Mushroom, Chance
-// Time or Bowser space is one too, for its own.
+// Time or Bowser space is one too, for its own, and a Mini-Game space without items as it is landed on.
 static void (*guest_happening)(void);
 static s32 happening_over; // an MP1 ? space's event is done, so its lander's panel takes its colour (MBPlayerMasuColorSet)
 
@@ -2618,6 +2715,10 @@ static void GuestHappening(void) {
         guest_mushroom();
         return;
     }
+    if (mark == MP1_MINI_GAME) {
+        guest_mini_game();
+        return;
+    }
     if (mark != 0) {
         guest_mp1_space(mark);
         return;
@@ -2633,7 +2734,8 @@ static void GuestHappening(void) {
 // The colour of a player's panel by the space landed on (1 blue, 2 red, 4 green), which picks the sides of the round's
 // minigame. MP3's (1006F0.c), and on an MP1 board MP1's (its SetPlayerLandedSpaceType, 4D770.c): a Bowser space is red
 // and a Mini-Game, Mushroom or Chance Time one blue, where MP3's is green for the ? and Item spaces they are here.
-// An MP1 board's own ? space gives none until its event is over (mp1_happening_end).
+// An MP1 board's own ? space gives none until its event is over (mp1_happening_end). MBMain asks for the colour just
+// before it goes by the space's type, so a Mini-Game space without items is made a ? space here (guest_mini_game).
 RECOMP_PATCH void MBPlayerMasuColorSet(s16 playerNo, s16 spaceType) {
     GW_PLAYER* player = MBPlayerGet(playerNo);
     GuestBoard* g = guest_board();
@@ -2644,6 +2746,9 @@ RECOMP_PATCH void MBPlayerMasuColorSet(s16 playerNo, s16 spaceType) {
         if (mark == MP1_BOWSER) {
             player->color = 2;
             return;
+        }
+        if (mark == MP1_MINI_GAME && spaceType == SPACE_ITEM && playerNo == CUR_PLAYER) {
+            MBMasuGet(MBMasuCurGet())->space_type = SPACE_HAPPENING;
         }
         if (mark != 0 || spaceType == SPACE_ITEM) {
             player->color = 1;
@@ -5476,7 +5581,7 @@ static s32 wl_direction_block(s32 p) {
 
 // The native (src/boards.cpp), at an address of its own past MP3's patches/syms.ld: 0 the party's MP1 options as set
 // at its setup, a test's bits (MP1_TEST_ANY and on) with them; 1 where MP1's own files are, 0 without its ROM; 2 whether
-// the setup has the Bowser Bomb off (NO_BOMB).
+// the setup has the Bowser Bomb off (NO_BOMB); 3 whether it has an MP1 board's items off (NO_ITEMS).
 s32 combined_mp1_blocks(s32 what);
 __asm__(".globl combined_mp1_blocks\n combined_mp1_blocks = 0x8F000FE8\n");
 #define MP1_FS ((u32)combined_mp1_blocks(1))
@@ -15794,6 +15899,9 @@ RECOMP_PATCH void MB1_SaveInit(void) {
         guest_board() != NULL ? combined_mp1_blocks(0) & 0xFF : 0; // a test's bits left out
     if (guest_board() != NULL && combined_mp1_blocks(2)) {
         GwSystem.boardData.bytes[GUEST_SAVE_BYTE] |= NO_BOMB; // MP3's own boards' at the first turn (mp1_turn_start)
+    }
+    if (guest_board() != NULL && combined_mp1_blocks(3)) {
+        GwSystem.boardData.bytes[GUEST_SAVE_BYTE] |= NO_ITEMS;
     }
     if (guest_read == HORROR_LAND && (guest_board()->options & TEST_NIGHT)) {
         GwSystem.boardData.bytes[12] = 2; // a test's night (HL_TIME), before the background is loaded

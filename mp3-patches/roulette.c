@@ -775,7 +775,10 @@ void minigame_choices_read(void);
 s32 minigame_allowed(s32 game, s32 id, s32 easy);
 s32 minigame_games(s32 easy); // the games it still draws any from, a bit each
 
+s32 guest_items_off(void); // mp3-patches/boards.c's: an MP1 board's party plays without items
+
 #define ALL_GAMES 7
+#define MP1_ALONE 1
 #define PICKS_MAX 96 // the kind with the most, 4-player, has about 60
 
 // The minigames a list of the kind draws from, as its entries (guest_pick): MP3's, MP2's and MP1's, those the party's
@@ -868,8 +871,15 @@ RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
 
     // The pool: those of the kind the player's choice at party setup lets a party draw. Where it lets none, every one the
     // option has in the games it still draws from, and where those have none (MP1 has no Battle or Duel ones), and outside
-    // a party (Story Mode, a duel), in all three.
-    if (!(GwSystem.playMode & (2 | 4))) {
+    // a party (Story Mode, a duel), in all three. An MP1 board without items has MP1's 1-player ones alone, which pay
+    // coins, in place of the Item ones: those the choice lets it, else every one.
+    if (category == MINIGAME_ITEM && guest_items_off()) {
+        minigame_choices_read();
+        pick_count = picks_make(category, TRUE, MP1_ALONE, picks);
+        if (pick_count == 0) {
+            pick_count = picks_make(category, FALSE, MP1_ALONE, picks);
+        }
+    } else if (!(GwSystem.playMode & (2 | 4))) {
         minigame_choices_read();
         pick_count = picks_make(category, TRUE, ALL_GAMES, picks);
         if (pick_count == 0) {
