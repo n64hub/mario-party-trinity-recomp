@@ -13,12 +13,15 @@
 #
 #   coff_names.py <prefix> <map dir> <object>...
 #
-# Writes <map dir>/names.txt, llvm-objcopy --redefine-syms' map for every object, and <map dir>/own.txt for the ones
-# <map dir>/own_objs.txt lists, which define a name the rest call by another: mp_survey_goto (the game's
-# src/game/survey.cpp) and the guest's switches tools/guest_settings.txt names. Seven names get the names
-# src/ calls them by, as on Linux: register_overlays, register_patches, recomp_entrypoint,
-# get_entrypoint_address and aspMain_run (src/combined.cpp's), init_netplay and set_play_aspect_source (src/online.cpp's),
-# each found as one defined function (a C name or a C++ one, MSVC's ?name@... or the page's _Z4namev).
+# Writes the maps, llvm-objcopy --redefine-syms', and <map dir>/maps.txt, the map of each object, in the order given:
+# <map dir>/names.txt, but for an object that defines a name the rest call by another, mp_survey_goto (the game's
+# src/game/survey.cpp) or one of the guest's switches tools/guest_settings.txt names. Each of those has a map of its
+# own, <map dir>/own_<n>.txt: it may define one switch and call another (MP1's src/game/config.cpp defines its
+# recomp_zoom_2d_backgrounds and calls mp_background_colors_on), which goes to MP3's as anyone's call. Seven names
+# get the names src/ calls them by, as on Linux: register_overlays, register_patches, recomp_entrypoint,
+# get_entrypoint_address and aspMain_run (src/combined.cpp's), init_netplay and set_play_aspect_source
+# (src/online.cpp's), each found as one defined function (a C name or a C++ one, MSVC's ?name@... or the page's
+# _Z4namev).
 # The game's hook mp_survey_goto is <prefix>_survey_goto where survey.cpp defines it, and <prefix>_goto_hook where the
 # recompiled code calls it (combined.cpp's). A switch of tools/guest_settings.txt is <prefix>_<name> where the guest
 # defines it, left unused, and MP3's switch where the guest calls it, as on Linux.
@@ -98,10 +101,6 @@ def guest_settings(prefix):
     return settings
 
 
-def names_called(obj):
-    return {name for name, is_def, comdat in symbols(obj) if not is_def}
-
-
 def main():
     p, out, objs = sys.argv[1] + "_", sys.argv[2], sys.argv[3:]
     settings = guest_settings(sys.argv[1])
@@ -132,27 +131,29 @@ def main():
             sys.exit(f"coff_names.py: '{want}' is not one function: {found}")
         renames[found[0]] = p + want
         print(f"  {found[0]} -> {p}{want}")
-    # An object that defines one of these names and calls another would need both maps: no game's does.
-    for name, obj in own.items():
-        mixed = [n for n, o in own.items() if o != obj and n in names_called(obj)]
-        if mixed:
-            sys.exit(f"coff_names.py: {obj} defines {name} and calls {mixed}, which own.txt would rename wrongly")
     os.makedirs(out, exist_ok=True)
-    with open(os.path.join(out, "own_objs.txt"), "w") as f:
-        f.writelines(f"{obj}\n" for obj in sorted(set(own.values())))
-    # The rest: the hook called by combined.cpp's name, and each switch called as MP3's.
+
+    def write_map(file, names):
+        path = f"{out}/{file}"
+        with open(path, "w") as f:
+            f.writelines(f"{a} {b}\n" for a, b in sorted(names.items()))
+        return path
+
+    # The hook called by combined.cpp's name, and each switch called as MP3's.
     rest = dict(renames, mp_survey_goto=p + "goto_hook")
     for name, mp3_name in settings.items():
         rest.pop(name, None)
         if name != mp3_name:
             rest[name] = mp3_name
         print(f"  {name} -> MP3's {mp3_name}")
-    with open(os.path.join(out, "names.txt"), "w") as f:
-        f.writelines(f"{a} {b}\n" for a, b in sorted(rest.items()))
-    # The objects defining them: survey.cpp's hook, and each switch <prefix>_<name>, left unused.
-    renames["mp_survey_goto"] = p + "survey_goto"
-    with open(os.path.join(out, "own.txt"), "w") as f:
-        f.writelines(f"{a} {b}\n" for a, b in sorted(renames.items()))
+    names_map = write_map("names.txt", rest)
+    # An object defining some of them: survey.cpp's hook, and each switch it defines <prefix>_<name>, left unused.
+    maps = {}
+    for n, obj in enumerate(sorted(set(own.values()))):
+        mine = {name: p + ("survey_goto" if name == "mp_survey_goto" else name) for name, o in own.items() if o == obj}
+        maps[obj] = write_map(f"own_{n}.txt", {**rest, **mine})
+    with open(os.path.join(out, "maps.txt"), "w") as f:
+        f.writelines(f"{maps.get(obj, names_map)}\n" for obj in objs)
     print(f"  {len(defined)} names renamed {p}*; defined apart: " +
           ", ".join(f"{n} ({o})" for n, o in sorted(own.items())))
 
