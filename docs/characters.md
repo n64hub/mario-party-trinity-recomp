@@ -440,6 +440,8 @@ Shocked's tanks, Filet Relay's penguins, Bowl Over's pins, Deep Sea Salvage's su
 Away. Torpedo Targets' subs have their own, by the glass. Where the minigame itself joins the head to a part of the thing
 (pins, Deep Sea Salvage, Slot Car Derby) that part is made smaller in the file (`resize_part`), which the head takes its
 size from. The Slot Car race writes the size of the mesh `head`, so there it is the group that holds it.
+A Bowl Over pin has a skeleton, and there the size is the bone's of that name (SKL1), the mesh's own not used. Look Away
+writes the head's own size as it turns, so there it is the model's root that is smaller.
 
 A test: `COMBINED_EXTRAS`, a look a player (0 blue Toad, 1 Battle T, 2 to 4 Baby Bowser purple, red and blue, 5 Belltop,
 6 yellow Toad, `-` none), with `COMBINED_CHARACTERS` saying whom each plays as (0, 1, 6 or 4, as a party gives them), and

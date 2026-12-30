@@ -6713,9 +6713,9 @@ namespace {
                                 { rom.begin() + from, rom.begin() + from + 8 + be32(rom, from) }, guest_dirs::MP2_HEADS[c],
                                 0, 0, 0);
                             if (!head.empty() && extra_guests::body_of(look) == 1) {
+                                // The root ("": the first there is), as the minigame gives the head itself a size.
                                 std::vector<uint8_t> form(head.begin() + 8, head.end());
-                                head = extra_pieces::resize_part(form, guest_dirs::MP2_HEADS[c],
-                                    extra_pieces::BABY_BOWSERS_HEAD) ? guest_dirs::plain_file(form) : std::vector<uint8_t>{};
+                                head = extra_pieces::resize_part(form, "", extra_pieces::BABY_BOWSERS_HEAD) ? guest_dirs::plain_file(form) : std::vector<uint8_t>{};
                             }
                             place = head.empty() ? 0 : guest_dirs::append_file(rom, head);
                         }
