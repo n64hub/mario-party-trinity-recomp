@@ -1,0 +1,1 @@
+- **Hot Rope Jump's players no longer stand at the window's side before they run in.** In a window wider than 4:3, the four were seen running in place, one inside the other, at the far left. Now nobody is seen until they run in from the window's edge. Reported by clintosfan ([#832](https://github.com/n64hub/mario-party-trinity-recomp/issues/832)).
