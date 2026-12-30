@@ -26,6 +26,7 @@
 #include "recompui/config.h"
 #include "base/ui_launcher.h"
 #include "elements/ui_label.h"
+#include "elements/ui_modal.h"
 #include "util/file.h"
 #include "librecomp/game.hpp"
 #include "librecomp/mods.hpp"
@@ -41,6 +42,7 @@
 #include "village.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/menu.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/room_overlay.h"
+#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/ui_ticker.h"
 
 void combined_online_init(); // src/online.cpp
 
@@ -414,6 +416,54 @@ namespace combined_roms {
     }
 }
 
+// Online Play in the settings' strip. Its screen is the engine's, over the whole window with a strip of its own that
+// looks the same (combined_launcher_options gives it the tabs), so this tab only opens it. Before a game runs only: in
+// a game the menu is over the game, whose own menus have Online.
+namespace {
+    const std::string online_tab = "online_play";
+    bool online_on = false;   // the launcher has Online Play
+    bool online_here = false; // the settings are on its tab
+
+    // Once online play's screen has taken the settings' place, they are closed and off its tab: the next time they open
+    // on another one. From the screen's own tick, as nothing of the settings' runs while they are hidden.
+    void leave_online_tab() {
+        if (online_here && !recompui::is_context_shown(recompui::config::get_config_context_id())) {
+            recompui::config::close();
+            recompui::config::set_tab(game_options::id);
+            online_here = false;
+        }
+    }
+}
+
+void combined_create_online_tab() {
+    recompui::config::create_tab(
+        "Online Play",
+        online_tab,
+        [](recompui::ContextId context, recompui::Element* parent) {
+            online_here = true;
+            recompui::config::get_config_modal()->set_full_window(true, false);
+            auto* ticker = context.create_element<mp_netplay_menu::Ticker>(parent);
+            // Again until it opens: it may still be closing from the last time.
+            ticker->tick = [] {
+                if (online_here && !mp_netplay_menu::room_showing()) {
+                    mp_netplay_menu::show_room();
+                }
+            };
+            ticker->queue_update();
+        },
+        nullptr,
+        [](recompui::TabCloseContext) { online_here = false; });
+}
+
+void combined_online_tab_shown(bool launcher_out) {
+    static int shown = -1;
+    const bool show = launcher_out && online_on;
+    if (shown != int(show)) {
+        shown = int(show);
+        recompui::config::set_tab_visible(online_tab, show);
+    }
+}
+
 void combined_launcher_options(recompui::LauncherMenu* menu, recompui::GameOptionsMenu* options,
     const recomp::GameEntry& game) {
     using namespace combined_roms;
@@ -431,10 +481,26 @@ void combined_launcher_options(recompui::LauncherMenu* menu, recompui::GameOptio
     // the village; with MPNET_ONLINE=0 it has no sign. src/online.cpp first gives the engine every game's hooks.
     combined_online_init();
     const size_t before = options->get_options().size();
-    mp_netplay_menu::set_room_backdrop([](recompui::Element* parent) { village::behind(parent, 110); });
+    mp_netplay_menu::set_room_backdrop([](recompui::Element* parent) {
+        village::behind(parent, 0);
+        auto* ticker = recompui::get_current_context().create_element<mp_netplay_menu::Ticker>(parent);
+        ticker->tick = leave_online_tab;
+        ticker->queue_update();
+    });
+    // The settings' strip, over online play's screen too (#889).
+    mp_netplay_menu::set_room_tabs({
+        { "Game Options", [] {
+            game_options::opening();
+            launcher.settings(game_options::id);
+        } },
+        { "Controls", [] { launcher.settings(recompui::config::controls::id); } },
+        { "Install Game / Mods", [] { launcher.tower(); } },
+        { "Online Play", nullptr },
+    });
     mp_netplay_menu::add_option(options, game.game_id, game.mod_game_id, true);
     if (options->get_options().size() > before) {
         village::add(village::Online, options->get_options().back());
+        online_on = true;
     }
     village::add(village::News, options->add_option("What's New", update_page::open));
     village::add(village::Start, options->add_option("Start Game", [] { launcher.pressed(); }));

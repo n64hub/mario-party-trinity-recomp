@@ -1,7 +1,7 @@
 diff --git a/src/game/config.cpp b/src/game/config.cpp
 --- a/src/game/config.cpp
 +++ b/src/game/config.cpp
-@@ -48,12 +48,29 @@ extern "C" void recomp_bg_zoom_2d(uint8_
+@@ -48,12 +48,31 @@ extern "C" void recomp_bg_zoom_2d(uint8_
      ctx->r2 = (static_cast<Bg2DMode>(value) == Bg2DMode::ZoomToFill) ? 1 : 0;
  }
  
@@ -17,6 +17,8 @@ diff --git a/src/game/config.cpp b/src/game/config.cpp
 +void combined_hide_option_tabs();
 +// The games' ROMs and the mods, in place of the Mods tab (its src/install_page.cpp).
 +void combined_create_install_tab();
++// Online Play, last (its src/launcher.cpp).
++void combined_create_online_tab();
 +#endif
 +
  void marioparty::init_config() {
@@ -31,7 +33,7 @@ diff --git a/src/game/config.cpp b/src/game/config.cpp
      recompui::config::GeneralTabOptions general_options{};
      general_options.has_rumble_strength = true;
      general_options.has_gyro_sensitivity = true;
-@@ -66,13 +83,23 @@ void marioparty::init_config() {
+@@ -66,13 +85,23 @@ void marioparty::init_config() {
      mp_rewind::add(general);
      mp3_skips::add(general);
      mp3_party_extras::add(general);
@@ -55,12 +57,13 @@ diff --git a/src/game/config.cpp b/src/game/config.cpp
      graphics.add_enum_option(
          bg_2d_option,
          "2D Backgrounds",
-@@ -83,6 +110,11 @@ void marioparty::init_config() {
+@@ -83,6 +112,12 @@ void marioparty::init_config() {
          Bg2DMode::ZoomToFill
      );
      recompui::config::create_sound_tab();
 +#ifdef COMBINED_SETTINGS
 +    combined_create_install_tab();
++    combined_create_online_tab();
 +    combined_hide_option_tabs();
 +#else
      recompui::config::create_mods_tab();
