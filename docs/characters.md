@@ -435,7 +435,11 @@ the barrel's hook goes to the middle of the body, the arms are small and still, 
 than the barrel shrinks towards its chin as the body goes down, so none of it shows when the lid is shut. A high head
 sits a little deeper, and so does a pointed chin, so Belltop's stays behind the rim.
 Baby Bowser's head is most of him, so over the barrel it is 0.58 of its size (`HEAD_IN_BARREL`), a little less than Mario's
-beside it (#885).
+beside it (#885). Wherever else his head is on what isn't his body it is 0.7 of its size (`BABY_BOWSERS_HEAD`): on Shell
+Shocked's tanks, Filet Relay's penguins, Bowl Over's pins, Deep Sea Salvage's subs, the cars and sleds, and alone in Look
+Away. Torpedo Targets' subs have their own, by the glass. Where the minigame itself joins the head to a part of the thing
+(pins, Deep Sea Salvage, Slot Car Derby) that part is made smaller in the file (`resize_part`), which the head takes its
+size from. The Slot Car race writes the size of the mesh `head`, so there it is the group that holds it.
 
 A test: `COMBINED_EXTRAS`, a look a player (0 blue Toad, 1 Battle T, 2 to 4 Baby Bowser purple, red and blue, 5 Belltop,
 6 yellow Toad, `-` none), with `COMBINED_CHARACTERS` saying whom each plays as (0, 1, 6 or 4, as a party gives them), and
