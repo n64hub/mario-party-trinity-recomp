@@ -1,21 +1,22 @@
 diff --git a/src/hle/rt64_workload_queue.cpp b/src/hle/rt64_workload_queue.cpp
-index 7389add..6bb0ea5 100644
+index 7389add..722fb28 100644
 --- a/src/hle/rt64_workload_queue.cpp
 +++ b/src/hle/rt64_workload_queue.cpp
-@@ -354,7 +354,11 @@ namespace RT64 {
+@@ -354,6 +354,13 @@ namespace RT64 {
      }
  
      void WorkloadQueue::waitForIdle() {
--        std::unique_lock<std::mutex> threadLock(threadMutex);
-+        idleWaiters++;
-+        {
-+            std::unique_lock<std::mutex> threadLock(threadMutex);
-+        }
-+        idleWaiters--;
++        // Counted until the lock is let go of again.
++        struct IdleWaiter {
++            std::atomic<uint32_t> &count;
++            IdleWaiter(std::atomic<uint32_t> &count) : count(count) { count++; }
++            ~IdleWaiter() { count--; }
++        } idleWaiter(idleWaiters);
++
+         std::unique_lock<std::mutex> threadLock(threadMutex);
      }
  
-     void WorkloadQueue::waitForWorkloadId(uint64_t waitId) {
-@@ -1812,12 +1816,14 @@ namespace RT64 {
+@@ -1812,12 +1819,14 @@ namespace RT64 {
                              if (targetIndex >= targetSlots) {
                                  // Wait until this workload's own frame drawn into the target has been presented, unless a newer
                                  // workload is waiting: then the rest of this one's frames are skipped, as they are after a frame.
@@ -32,18 +33,18 @@ index 7389add..6bb0ea5 100644
                                      }
                                  }
 diff --git a/src/hle/rt64_workload_queue.h b/src/hle/rt64_workload_queue.h
-index 80829ee..3118d9d 100644
+index 80829ee..5dee5d4 100644
 --- a/src/hle/rt64_workload_queue.h
 +++ b/src/hle/rt64_workload_queue.h
-@@ -199,6 +199,11 @@ namespace RT64 {
+@@ -197,6 +197,11 @@ namespace RT64 {
+         bool idleActive = false;
+         std::mutex idleMutex;
          std::condition_variable idleCondition;
-         std::mutex workerMutex;
-         std::mutex threadMutex;
 +
 +        // How many threads are in waitForIdle(). One may be the only thread that queues workloads and presents, so nothing
 +        // in the workload it waits for may itself wait for another to be queued or presented (renderThreadLoop()).
 +        std::atomic<uint32_t> idleWaiters = 0;
 +
+         std::mutex workerMutex;
+         std::mutex threadMutex;
          std::atomic<bool> threadsRunning = false;
-         std::atomic<bool> rtEnabled = false;
-         std::atomic<bool> ubershadersOnly = false;
