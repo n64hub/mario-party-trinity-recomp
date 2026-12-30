@@ -1169,12 +1169,13 @@ namespace {
         return image;
     }
 
-    // `greyed`, one that can't be changed: grey and pale whether it is ON or OFF. In the picture, since MP3 draws a 32-bit
-    // sprite whole whatever its own alpha.
+    // `greyed`, one that can't be changed: grey whether it is ON or OFF, and half the page's own colour, since MP3 draws a
+    // 32-bit sprite whole whatever its alpha.
     Image toggle_pill(bool on, bool selected, bool greyed, int detail) {
         static const uint8_t green[4] = { 74, 190, 74, 255 }, dark[4] = { 24, 112, 40, 255 };
         static const uint8_t grey[4] = { 140, 140, 146, 255 }, dim[4] = { 92, 92, 98, 255 };
         static const uint8_t white[4] = { 255, 255, 255, 255 }, pale[4] = { 222, 222, 226, 255 };
+        static const uint8_t page[3] = { 255, 239, 231 };
         const float d = (float)detail, h = selected ? 16.0f : 12.0f;
         Image image = tab_box(selected ? 36.0f : 28.0f, h, h / 3, selected ? 2.0f : 1.0f, on && !greyed ? green : grey,
                               (on || selected) && !greyed ? dark : dim, detail);
@@ -1183,8 +1184,8 @@ namespace {
         paint_strokes(image, text_strokes(text, (image.w - text_width(text, height, gap)) / 2 + 0.2f * d,
                                           (image.h - height) / 2, height, gap),
                       (selected ? 0.8f : 0.65f) * d, on ? white : pale);
-        for (size_t i = 3; greyed && i < image.rgba.size(); i += 4) {
-            image.rgba[i] = (uint8_t)(image.rgba[i] / 2);
+        for (size_t i = 0; greyed && i < image.rgba.size(); i++) {
+            image.rgba[i] = i % 4 == 3 ? image.rgba[i] : (uint8_t)((image.rgba[i] + page[i % 4]) / 2);
         }
         return image;
     }
