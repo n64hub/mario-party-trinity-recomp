@@ -62,13 +62,14 @@ each upper arm turned out by 6 degrees (tracks 0x4C47), which puts her hands abo
 scale times a constant (`Figure` in the guests' tables: 0.92 across in MP1 and 0.945 in MP2, 0.86 deep in both), which
 makes her idle's skirt as wide as her own idle's and most of the way to its depth (103 before, 90 now, her own 80). All
 the way, at 0.77, her hands were no clearer and her shoes' tips showed under the hem in a board's opening: Peach's idle
-stands with its feet further out than hers. Its height stays: the hem is on the ground so. The depth is only for a motion that stands as the idle does (`stands`: every leg joint within 3 degrees of the idle's, 6 of MP1's
-and 18 of MP2's). In the others a shoe kicked back came through a skirt less deep (MP1's 0x43), and MP3's own walk of
-hers has Peach's depth too. Worked out over all 357 whole-body motions, her hands went from 0.08 (MP1) and 0.09 (MP2) of
-their vertices in the skirt to 0.03, Peach's being 0.03 and 0.04, and her shoes show through it no more than before
-(0.08 and 0.06). The run still has her hands in it more than Peach's (0.48 of them against 0.33 in MP1, from 0.65). Her
-own win and lose poses are made for her and are not touched. The log says
-`[combined] MP1: Daisy: N motions made for their figure, 6 of them standing`, and MP2's.
+stands with its feet further out than hers. Its height stays: the hem is on the ground so. The depth is only for a
+motion that stands as the idle does (`stands`: every leg joint within 3 degrees of the idle's, 6 of MP1's and 18 of
+MP2's). In the others a shoe kicked back came through a skirt less deep (MP1's 0x43), and MP3's own walk of hers has
+Peach's depth too. Worked out over all 357 whole-body motions, her hands went from 0.08 (MP1) and 0.09 (MP2) of their
+vertices in the skirt to 0.03, Peach's being 0.03 and 0.04, and her shoes show through it no more than before (0.08 and
+0.06). The run still has her hands in it more than Peach's (0.48 of them against 0.33 in MP1, from 0.65). Her own win
+and lose poses are made for her and are not touched. The log says `[combined] MP1: Daisy: N motions made for their
+figure, 6 of them standing`, and MP2's.
 
 ### Waluigi's root: his feet on the ground
 
