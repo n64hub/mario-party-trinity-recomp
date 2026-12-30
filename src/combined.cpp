@@ -9778,8 +9778,8 @@ namespace {
     // MP1 sent on from its boot's trip, parked there (mp1_goto_hook), where it set its sound set for where it went, and
     // its boot then set the title's over it (mp1::SOUND_SET), loaded it, and called it loaded, all in the frame its
     // overlay changes in, which so has nothing to reload. So the trip marks the loaded size stale (mp1::SOUND_SIZE_LOADED)
-    // for that change to reload them, and MP1's next frame, before that reload's call, puts the set back. Else a scene
-    // plays with the title's songs, none of the scene's (MP1's party opening, a minigame's explanation silent), and
+    // for that change to reload them, and MP1's next frame, before that reload's call, puts the set back
+    // (combined_guest_sound_set). Else a scene plays with the title's songs, none of the scene's (MP1's party opening, a minigame's explanation silent), and
     // the title's FX table, its sounds past its end not played: Bowser's visit on Luigi's Engine Room (0x54) keeps the
     // handle of its sound 0xD7, -1 then, and fades it at its end, which writes before MP1's sound slots, over its
     // heap's next block, and MP1 crashed in its fade-out.
@@ -10774,12 +10774,6 @@ namespace {
         const int slot = ultramodern::slots::active();
         frames[slot]++;
         if (slot == 1) {
-            if (mp2_boot_sound_set && mp2_state == Guest::Playing && MEM_H(0, mp2::SOUND_SET) == 1) {
-                // Nowhere MP2 goes for MP3 has the title's set.
-                mp2_boot_sound_set = false;
-                MEM_H(0, mp2::SOUND_SET) = 0;
-                fprintf(stderr, "[combined] %.3f s: MP2's sounds the main set's, not the title's its boot set\n", seconds());
-            }
             guest_voices::apply(rdram);
             const int32_t overlay = (int32_t)MEM_W(0, mp2::OMOVL);
             if (mp2_state == Guest::Playing) {
@@ -10792,13 +10786,6 @@ namespace {
         }
 #if COMBINED_WITH_MP1
         if (slot == mp1::SLOT) {
-            if (mp1_boot_sound_set && mp1_state == Guest::Playing && MEM_H(0, mp1::SOUND_SET) == 1) {
-                // Where MP1 went from its boot's trip is the main set's: a scene or an explanation (the Superstar's
-                // scene, the title's set's, clears mp1_boot_sound_set).
-                mp1_boot_sound_set = false;
-                MEM_H(0, mp1::SOUND_SET) = 0;
-                fprintf(stderr, "[combined] %.3f s: MP1's sounds the main set's, not the title's its boot set\n", seconds());
-            }
             mp1_voices::apply(rdram);
             const int32_t overlay = (int32_t)MEM_W(0, mp1::OMOVL);
             if (mp1_state == Guest::Playing) {
@@ -12469,6 +12456,28 @@ void combined_boot_guests(uint8_t* rdram) {
 #if COMBINED_WITH_MP1
     if (env_or("COMBINED_MP1", 1) != 0) {
         boot_mp1(rdram);
+    }
+#endif
+}
+
+// The main sound set put back in a guest's first frames after its boot's trip (mp1_boot_sound_set), at its pad flushes
+// (src/online.cpp's __wrap_mp_netplay_flush): on the guest's main thread, on the same match frame on every PC. Done as
+// a picture was shown, which is each PC's own time, it came a frame apart on two PCs (the checker saw them differ), and
+// one whose picture came after the reload's call would have kept the title's sounds.
+void combined_guest_sound_set(uint8_t* rdram, int slot) {
+    if (slot == 1 && mp2_boot_sound_set && mp2_state == Guest::Playing && MEM_H(0, mp2::SOUND_SET) == 1) {
+        // Nowhere MP2 goes for MP3 has the title's set.
+        mp2_boot_sound_set = false;
+        MEM_H(0, mp2::SOUND_SET) = 0;
+        fprintf(stderr, "[combined] %.3f s: MP2's sounds the main set's, not the title's its boot set\n", seconds());
+    }
+#if COMBINED_WITH_MP1
+    if (slot == mp1::SLOT && mp1_boot_sound_set && mp1_state == Guest::Playing && MEM_H(0, mp1::SOUND_SET) == 1) {
+        // Where MP1 went from its boot's trip is the main set's: a scene or an explanation (the Superstar's
+        // scene, the title's set's, clears mp1_boot_sound_set).
+        mp1_boot_sound_set = false;
+        MEM_H(0, mp1::SOUND_SET) = 0;
+        fprintf(stderr, "[combined] %.3f s: MP1's sounds the main set's, not the title's its boot set\n", seconds());
     }
 #endif
 }

@@ -71,6 +71,8 @@ void combined_use_own_files(const std::vector<uint8_t>& bytes);
 void combined_boot_guests(uint8_t* rdram);
 // src/combined.cpp: MP3's party setup, the characters in the outfits chosen there.
 void combined_dress_setup(uint8_t* rdram);
+// src/combined.cpp: a guest's main sound set, after its boot's trip.
+void combined_guest_sound_set(uint8_t* rdram, int slot);
 
 namespace {
     constexpr int GAMES = 3; // the runtime's slots: MP3, MP2, MP1
@@ -183,6 +185,7 @@ extern "C" void __wrap_mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
     start_watch::running(); // before the match's wait for the other players
     __real_mp_netplay_flush(rdram, ctx);
     hand_facts(rdram, io, slot, uint32_t(ctx->r2) != 0);
+    combined_guest_sound_set(rdram, slot);
     if (slot == 0) {
         combined_boot_guests(rdram); // their own pad flushes come here in turn, on the match's next frames
         combined_dress_setup(rdram);
