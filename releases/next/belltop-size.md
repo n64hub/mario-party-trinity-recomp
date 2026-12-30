@@ -1,1 +1,0 @@
-- **Belltop is the right size.** Belltop was as big as Luigi, with a helmet twice as wide as Mario's head. Now Belltop is near Toad's height and a little shorter than Mario, on the boards, in the minigames and in the scenes of all three games. The model and its colours are the same. Reported by clintosfan ([#881](https://github.com/n64hub/mario-party-trinity-recomp/issues/881)).
