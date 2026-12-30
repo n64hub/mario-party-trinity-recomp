@@ -1,7 +1,7 @@
 // MP1's Boo on a board (overlay 0x65, the scene of his house, a Boo Bell and an Event Block's), with MP3's Boo Repellant
 // (docs/decisions.md 60): a player he is sent to who holds one uses it without being asked, as in MP3. The little Boo
 // brings the can and sprays him, he goes back with nothing, and the item is gone. The 50 coins a Star costs stay paid,
-// as MP3 has it.
+// as MP3 has it. It sounds as MP3's does too: MP3's effects, played by its own sound driver (combined_mp3_sound).
 #include "patches.h"
 
 // src/combined.cpp's (mp1-patches/panels.c names the first two's addresses).
@@ -9,6 +9,8 @@ s32 combined_panel_file(s32 file);
 s32 combined_panel_item(s32 character, s32 n);
 void combined_item_used(s32 character, s32 item);
 __asm__(".globl combined_item_used\n combined_item_used = 0x8F000F0C\n");
+void combined_mp3_sound(s32 fx, s32 stop);
+__asm__(".globl combined_mp3_sound\n combined_mp3_sound = 0x8F000F20\n");
 
 void func_800F7B54_UnknownBooStealScene(s32 kind, s32 target);
 s32 func_800F7648_UnknownBooStealScene(s32 window, u8* choices);
@@ -43,10 +45,20 @@ void func_8004DBD4(s32 window, s32 player);
 #define SOUND_PICTURE 0x94
 #define HIDDEN 0x8000
 
+// MP3's effects: his howl as he comes for coins, and for a Star, his pulling, and the can's spray.
+#define MP3_SOUND_COINS 0x133
+#define MP3_SOUND_STAR 0x134
+#define MP3_SOUND_PULL 0x257
+#define MP3_SOUND_SPRAY 0x14C
+#define PULL_FRAMES 120
+
 // MP3's files: the little Boo, the can, its cloud.
 #define FILE_CARRIER 0x21002C
 #define FILE_CAN 0x1301BA
 #define FILE_CLOUD 0x1301B9
+
+// What the first window asks for, the kind of a theft.
+enum { COINS, STARS, NO_THANKS, MAP };
 
 NETPLAY_STATE static s16 cloud_anim = 0;
 NETPLAY_STATE static s16 sprayed = 0; // the player who sprays
@@ -159,6 +171,7 @@ static void boo_spray(void) {
 
     HuPrcSleep(0xA);
     func_80067480(group, 1, HIDDEN);
+    combined_mp3_sound(MP3_SOUND_SPRAY, 0);
     for (round = 0; round < 4; round++) {
         for (puff = 0; puff < 6; puff++) {
             omAddPrcObj(spray_puff, 0x4002, 0, 0)->user_data = (void*)puff;
@@ -168,6 +181,7 @@ static void boo_spray(void) {
     }
     // The last puff's end, 26 frames from its start.
     HuPrcSleep(22);
+    combined_mp3_sound(MP3_SOUND_SPRAY, 1);
 
     func_8006752C(group, 1, 0);
     for (alpha = 0xFF; alpha >= 0; alpha -= 30) {
@@ -189,14 +203,16 @@ static void boo_picture_at(s16 group, s32 target, f32 step, s32 shake) {
 
 // func_800F7B54_UnknownBooStealScene(kind, target), Boo's going to a player and back, where that player holds a Boo
 // Repellant: sprayed, he takes nothing.
-static void boo_blocked(s32 target) {
+static void boo_blocked(s32 kind, s32 target) {
+    // The frames between his pulls at coins: 30 to 44 at random in MP3, after 1 to 10.
+    static const u8 pulls[4] = { 38, 33, 43, 36 };
     // The theft's own shake: 2 * sin(50 degrees a frame), whole pixels.
     static const s8 shakes[7] = { 0, 1, 1, 1, -1, -2, -2 };
     f32* place = (f32*)((u8*)BOO + 0xC);
     f32* speed = (f32*)((u8*)BOO + 0x18);
     s16 group, picture;
     void* data;
-    s32 i, k;
+    s32 i, k, pull, next_pull;
 
     boo_fade_start();
     for (i = 0; i < 0x100; i += 0xA) {
@@ -219,6 +235,7 @@ static void boo_blocked(s32 target) {
     boo_picture_at(group, target, 0.0f, 0);
     func_8006752C(group, 0, 0);
     play_sound(SOUND_PICTURE);
+    combined_mp3_sound(kind == COINS ? MP3_SOUND_COINS : MP3_SOUND_STAR, 0);
     for (i = 0; i <= 16; i++) {
         boo_picture_at(group, target, i, 0);
         func_8006752C(group, 0, i << 4);
@@ -229,7 +246,19 @@ static void boo_blocked(s32 target) {
     sprayed = target;
     spraying = 1;
     omAddPrcObj(boo_spray, 0x4002, 0, 0);
+    // MP3's sounds as he pulls: once at a Star, over and over at coins, after a second howl.
+    if (kind == COINS) {
+        combined_mp3_sound(MP3_SOUND_COINS, 0);
+    }
+    pull = 0;
+    next_pull = kind == COINS ? 5 : 0;
     for (i = 0; spraying; i++) {
+        if (i == next_pull && i < PULL_FRAMES) {
+            combined_mp3_sound(MP3_SOUND_PULL, 0);
+            if (kind == COINS) {
+                next_pull += pulls[pull++ & 3];
+            }
+        }
         boo_picture_at(group, target, 16.0f, shakes[i % 7]);
         HuPrcVSleep();
     }
@@ -283,7 +312,6 @@ static void window_open(s16 window, s32 text) {
 
 // The scene's process, MP1's but for the last call: coins or Stars, from whom, and Boo on his way.
 RECOMP_PATCH void func_800F884C_UnknownBooStealScene(void) {
-    enum { COINS, STARS, NO_THANKS, MAP };
     enum { LEAVE = -2, DECLINED = -1 };
     u8 choices[8];
     s32 state = SCENE_STATE;
@@ -366,7 +394,7 @@ RECOMP_PATCH void func_800F884C_UnknownBooStealScene(void) {
         boo_says(1, (void*)0x26A);
         target = OTHERS[BOO_PLAYER][whom];
         if (holds_repellant(target)) {
-            boo_blocked(target);
+            boo_blocked(kind, target);
         } else {
             func_800F7B54_UnknownBooStealScene(kind, target);
         }
