@@ -1,18 +1,22 @@
 // What the launcher's village (src/village.cpp) does. The program runs three games, so it needs three ROMs: the lookout
-// tower opens Install Games, which has a row for each with whether it is in and one "Load ROMs" that takes any of them,
-// one or several at a time and in any order, and the well starts the game only once all three are in. With them all in,
-// the tower is the Mods menu. Each ROM is told by its hash (a byteswapped .v64/.n64 is turned big-endian first, as
+// tower opens the Install Game / Mods screen (src/install_page.cpp), which has a card for each and takes any of them on
+// any card, one or several at a time and in any order, and the well starts the game only once all three are in. A ROM
+// dropped on the window is taken too. Each is told by its hash (a byteswapped .v64/.n64 is turned big-endian first, as
 // MP3's own check does) and kept in the config folder as <game id>.z64, where MP3 keeps its own; a later start asks for
-// nothing. What is refused, and why, is said in the launcher itself: no message box, which on Windows opens behind the
-// game's window and stops its drawing until it is found.
+// nothing. What is refused, and why, is said on that screen: no message box, which on Windows opens behind the game's
+// window and stops its drawing until it is found.
 //
 // runtime-patches/launcher.patch calls combined_launcher_options from MP3's on_launcher_init, in place of MP3's own.
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <functional>
 #include <iterator>
 #include <list>
+#include <mutex>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -21,7 +25,6 @@
 #include "recompui/recompui.h"
 #include "recompui/config.h"
 #include "base/ui_launcher.h"
-#include "elements/ui_button.h"
 #include "elements/ui_label.h"
 #include "util/file.h"
 #include "librecomp/game.hpp"
@@ -32,6 +35,7 @@
 #include "xxHash/xxhash.h"
 
 #include "game_options.h"
+#include "install_page.h"
 #include "roms.h"
 #include "update_page.h"
 #include "village.h"
@@ -210,40 +214,14 @@ namespace combined_roms {
         // The order a person reads the games in; Game's own has MP3, the program's base, first.
         constexpr Game reading_order[GameCount] = { MP1, MP2, MP3 };
 
-        void close_install();
-
-        // Install Games, over the darkened village: a pad's B and Escape close it, as Back does.
-        class Install : public recompui::Element {
-        public:
-            Install(recompui::ResourceId rid, recompui::Element* parent)
-                : Element(rid, parent, recompui::Events(recompui::EventType::MenuAction)) {
-                set_position(recompui::Position::Absolute);
-                set_inset(0.0f);
-                set_display(recompui::Display::Flex);
-                set_flex_direction(recompui::FlexDirection::Column);
-                set_align_items(recompui::AlignItems::Center);
-                set_justify_content(recompui::JustifyContent::Center);
-                set_background_color(recompui::Color{ 6, 12, 34, 150 });
-            }
-
-        protected:
-            void process_event(const recompui::Event& e) override {
-                if (e.type == recompui::EventType::MenuAction) {
-                    const recompui::MenuAction action = std::get<recompui::EventMenuAction>(e.variant).action;
-                    if (action == recompui::MenuAction::Back || action == recompui::MenuAction::Toggle) {
-                        close_install();
-                    }
-                }
-            }
-            std::string_view get_type_name() override { return "InstallGames"; }
-        };
-
         struct Launcher {
-            Install* install = nullptr;
-            recompui::Button* load = nullptr;
-            recompui::Label* rows[GameCount] = {};
-            recompui::Label* message = nullptr;
             bool in[GameCount] = {};
+            std::string said;         // what became of the last files
+            bool refused = false;     // one of them was
+            unsigned revision = 0;    // of `in` and `said`
+            unsigned shown = 0;       // the village's
+            std::mutex waiting_mutex; // files are dropped on SDL's thread
+            std::list<std::filesystem::path> waiting;
             std::u8string game_id;
             std::string mod_game_id;
             std::string display_name;
@@ -260,37 +238,31 @@ namespace combined_roms {
                 in[MP1] = !read_guest(MP1).empty();
             }
 
-            void show() {
-                int ready = 0;
-                for (int g = 0; g < GameCount; g++) {
-                    rows[g]->set_text(std::string(infos[g].display_name) + (in[g] ? ": found" : ": missing"));
-                    rows[g]->set_color(in[g] ? recompui::theme::color::Success : recompui::theme::color::Danger);
-                    ready += in[g] ? 1 : 0;
+            int count() const {
+                return int(std::count(std::begin(in), std::end(in), true));
+            }
+
+            std::string missing() const {
+                std::string names;
+                int left = GameCount - count();
+                for (Game g : reading_order) {
+                    if (!in[g]) {
+                        left--;
+                        names += std::string(names.empty() ? "" : left > 0 ? ", " : " and ") + infos[g].display_name;
+                    }
                 }
-                village::ready(ready, GameCount);
-            }
-
-            void open_install() {
-                show();
-                say(all_in() ? "" : "Load the US ROM of each game (.z64, .v64 or .n64).");
-                village::covered(true);
-                install->display_show();
-                load->focus();
-            }
-
-            void say(const std::string& text) {
-                message->set_text(text);
-                message->set_display(text.empty() ? recompui::Display::None : recompui::Display::Block);
+                return names;
             }
 
             void take(const std::list<std::filesystem::path>& paths) {
-                std::string said;
+                std::string wrong;
+                std::set<Game> loaded;
                 for (const std::filesystem::path& path : paths) {
                     std::vector<uint8_t> rom = read_file(path);
                     Game game;
                     const Read read = identify(rom, game);
                     if (read != Read::Good) {
-                        said += (said.empty() ? "" : " ") + refusal(read, game, file_name(path));
+                        wrong += (wrong.empty() ? "" : " ") + refusal(read, game, file_name(path));
                         continue;
                     }
                     std::error_code ec;
@@ -304,28 +276,19 @@ namespace combined_roms {
                         out.write(reinterpret_cast<const char*>(rom.data()), std::streamsize(rom.size()));
                         stored = out.good();
                     }
-                    if (!stored) {
-                        said += (said.empty() ? "" : " ") + std::string(infos[game].display_name) +
+                    if (stored) {
+                        loaded.insert(game);
+                    } else {
+                        wrong += (wrong.empty() ? "" : " ") + std::string(infos[game].display_name) +
                             "'s ROM could not be saved in " + file_name(recomp::get_config_path()) + ".";
                     }
                 }
                 check();
-                if (said.empty() && !all_in()) {
-                    std::string missing;
-                    for (Game g : reading_order) {
-                        if (!in[g]) {
-                            missing += (missing.empty() ? "" : " and ") + std::string(infos[g].display_name);
-                        }
-                    }
-                    said = "Still needed: " + missing + ".";
-                }
-                say(said);
-                show();
-                if (all_in() && said.empty()) {
-                    // Nothing left to do here: on to the well, lit now.
-                    close_install();
-                    village::go(village::Start);
-                }
+                refused = !wrong.empty();
+                said = refused ? wrong : loaded.empty() ? ""
+                    : loaded.size() == 1 ? std::string(infos[*loaded.begin()].display_name) + "'s ROM is in."
+                    : std::to_string(loaded.size()) + " ROMs are in.";
+                revision++;
             }
 
             void start() {
@@ -346,18 +309,31 @@ namespace combined_roms {
                     return;
                 }
                 village::go(village::Tower);
-                open_install();
+                tower();
             }
 
             // The tower.
             void tower() {
                 check();
-                if (all_in()) {
-                    settings(recompui::config::mods::id);
-                    return;
-                }
-                open_install();
+                revision++;
+                install_page::opening();
+                settings(recompui::config::mods::id);
             }
+
+            // Every frame of the village: what the screen changed, back from it. With the last ROM in there is nothing
+            // left to do at the tower, so it is on to the well, lit now.
+            void tick() {
+                if (shown != revision) {
+                    shown = revision;
+                    const bool completed = all_in() && !ready;
+                    ready = all_in();
+                    village::ready(count(), GameCount);
+                    if (completed) {
+                        village::go(village::Start);
+                    }
+                }
+            }
+            bool ready = false;
 
             // One of the settings' menus, as RecompFrontend's own options open them.
             void settings(const std::string& tab) {
@@ -367,28 +343,73 @@ namespace combined_roms {
                 recompui::config::open();
             }
 
-            void ask() {
-                recompui::file::open_file_dialog_multiple(
-                    [this](bool success, const std::list<std::filesystem::path>& paths) {
-                        recompui::ContextId context = recompui::get_launcher_context_id();
-                        const bool opened = context.open_if_not_already();
-                        if (success) {
-                            take(paths);
-                        }
-                        if (opened) {
-                            context.close();
-                        }
-                    });
+            void wait_for(std::list<std::filesystem::path> paths) {
+                std::lock_guard lock(waiting_mutex);
+                waiting.splice(waiting.end(), paths);
             }
         };
 
         Launcher launcher;
 
-        void close_install() {
-            launcher.install->display_hide();
-            village::covered(false);
-            village::go(village::Tower);
+        // Files dropped on the window: the ROMs among them are the launcher's, and the rest are mods to install.
+        void take_dropped(std::list<std::filesystem::path>& files) {
+            std::list<std::filesystem::path> roms;
+            for (auto at = files.begin(); at != files.end();) {
+                const auto next = std::next(at);
+                std::string kind = at->extension().string();
+                std::transform(kind.begin(), kind.end(), kind.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+                if (kind == ".z64" || kind == ".v64" || kind == ".n64") {
+                    roms.splice(roms.end(), files, at);
+                }
+                at = next;
+            }
+            install_page::opening();
+            launcher.wait_for(std::move(roms));
         }
+    }
+
+    bool is_in(Game game) {
+        return launcher.in[game];
+    }
+
+    std::string status(Tone& tone) {
+        const Launcher& l = launcher;
+        tone = l.refused ? Tone::Refused : l.all_in() ? Tone::Good : Tone::Missing;
+        const std::string rest = l.all_in() ? "All three games are ready." : "Still needed: " + l.missing() + ".";
+        if (!l.said.empty()) {
+            return l.refused ? l.said : l.said + " " + rest;
+        }
+        return l.all_in() ? rest : rest + " Any US ROM of them will do (.z64, .v64 or .n64).";
+    }
+
+    unsigned revision() {
+        return launcher.revision;
+    }
+
+    void ask() {
+        recompui::file::open_file_dialog_multiple([](bool success, const std::list<std::filesystem::path>& paths) {
+            if (success) {
+                launcher.wait_for(paths);
+            }
+        });
+    }
+
+    void take_waiting() {
+        std::list<std::filesystem::path> paths;
+        {
+            std::lock_guard lock(launcher.waiting_mutex);
+            paths.swap(launcher.waiting);
+        }
+        // A game that runs has read its own already.
+        if (!paths.empty() && !ultramodern::is_game_started()) {
+            launcher.take(paths);
+        }
+    }
+
+    void forget_last() {
+        launcher.said.clear();
+        launcher.refused = false;
+        launcher.revision++;
     }
 }
 
@@ -424,46 +445,11 @@ void combined_launcher_options(recompui::LauncherMenu* menu, recompui::GameOptio
     }));
     village::finish(update_page::open);
 
-    recompui::ContextId context = recompui::get_current_context();
-    l.install = context.create_element<Install>(village::panel_parent());
-    recompui::Element* panel = context.create_element<recompui::Element>(l.install, 0, "div", false);
-    panel->set_display(recompui::Display::Flex);
-    panel->set_flex_direction(recompui::FlexDirection::Column);
-    panel->set_align_items(recompui::AlignItems::Center);
-    panel->set_gap(16.0f);
-    panel->set_width(760.0f);
-    panel->set_max_width(90.0f, recompui::Unit::Percent);
-    panel->set_padding(32.0f);
-    panel->set_border_radius(16.0f);
-    panel->set_border_width(2.0f);
-    panel->set_border_color(recompui::Color{ 70, 130, 235, 255 });
-    panel->set_background_color(recompui::Color{ 8, 16, 44, 240 });
-    context.create_element<recompui::Label>(panel, std::string("Install Games"), recompui::theme::Typography::Header3);
-    for (Game g : reading_order) {
-        l.rows[g] = context.create_element<recompui::Label>(panel, std::string(), recompui::theme::Typography::LabelSM);
-    }
-    l.message = context.create_element<recompui::Label>(panel, std::string(), recompui::theme::Typography::Body);
-    l.message->set_text_align(recompui::TextAlign::Center);
-    l.message->set_color(recompui::theme::color::Warning);
-    recompui::Element* row = context.create_element<recompui::Element>(panel, 0, "div", false);
-    row->set_display(recompui::Display::Flex);
-    row->set_flex_direction(recompui::FlexDirection::Row);
-    row->set_gap(16.0f);
-    row->set_margin_top(8.0f);
-    row->set_as_navigation_container(recompui::NavigationType::Horizontal);
-    row->set_nav_wrapping(true);
-    auto button = [&](const char* text, recompui::ButtonStyle style, std::function<void()> pressed) {
-        auto* b = context.create_element<recompui::Button>(row, std::string(text), style, recompui::ButtonSize::Medium);
-        b->add_pressed_callback(std::move(pressed));
-        return b;
-    };
-    l.load = button("Load ROMs", recompui::ButtonStyle::Primary, [] { launcher.ask(); });
-    button("Mods", recompui::ButtonStyle::Secondary, [] { launcher.settings(recompui::config::mods::id); });
-    button("Back", recompui::ButtonStyle::Tertiary, close_install);
-    l.install->display_hide();
+    recompui::set_drop_handler(take_dropped);
 
     l.check();
-    l.show();
+    l.ready = l.all_in();
+    village::ready(l.count(), GameCount);
     // Without the ROMs there is nothing to start: the tower first.
     village::first(l.all_in() ? village::Start : village::Tower);
 }
@@ -485,6 +471,7 @@ void combined_launcher_version(recompui::LauncherMenu* menu) {
 
 void combined_launcher_update() {
     update_page::tick();
+    combined_roms::launcher.tick();
     village::tick();
 }
 
