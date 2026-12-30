@@ -1,7 +1,7 @@
 // The combined program's: the two computers in MP3's Peach's Castle (its option overlay, 0x7B) with pages for MP1's and
 // MP2's minigames and boards. The red one's sheet is MP3's ten minigame records, the green one's its Battle Royal
 // boards, each with its games played and won by character; both have a page for each game now, MP1's shown first and
-// MP3's as it was, L and R turning them and the games' logo tabs naming them on the sheet's lower edge, as in board
+// MP3's as it was, L or Z and R turning them and the games' logo tabs naming them on the sheet's lower edge, as in board
 // select (mp3-patches/board_select.c). On the green one the stick turns the shown game's boards, as MP3's own. A guest
 // without its ROM has no page. The green one's Duel Map sheet (func_8010D5B0_option) stays MP3's, Duel's boards being
 // its own, but has Backtrack's page from the start, as Duel has the board (decision 38).
@@ -177,7 +177,7 @@ void castle_tabs_end(void) {
     }
 }
 
-// The page L or R goes to.
+// The page L or Z, or R, goes to.
 s32 castle_turned(s32 page, s32 pressed) {
     return (page + (pressed & BUTTON_R ? 1 : castle_game_count - 1)) % castle_game_count;
 }
@@ -476,7 +476,7 @@ static void minigame_records(s32 file, s16 x, s16 y, const RecordTables* tables)
         func_8005F364_main(flash);
         do {
             HuPrcVSleep();
-            pressed = PRESSED & (BUTTON_A | BUTTON_B | (castle_game_count > 1 ? BUTTON_L | BUTTON_R : 0));
+            pressed = PRESSED & (BUTTON_A | BUTTON_B | (castle_game_count > 1 ? BUTTON_L | BUTTON_Z | BUTTON_R : 0));
         } while (pressed == 0);
         if (pressed & (BUTTON_A | BUTTON_B)) {
             break;
@@ -1094,15 +1094,15 @@ RECOMP_PATCH void func_8010C3E4_option(s32 file, s16 x, s16 y) {
         }
         do {
             HuPrcVSleep();
-            pressed = (PRESSED & (BUTTON_B | (castle_game_count > 1 ? BUTTON_L | BUTTON_R : 0))) |
+            pressed = (PRESSED & (BUTTON_B | (castle_game_count > 1 ? BUTTON_L | BUTTON_Z | BUTTON_R : 0))) |
                       (game == PAGE_BANK ? PRESSED & bank_buttons()
                                          : (PRESSED | func_801130E8_option(0)) & (BUTTON_LEFT | BUTTON_RIGHT));
         } while (pressed == 0);
         if (!(pressed & BUTTON_B)) {
-            if (pressed & (BUTTON_A | BUTTON_Z | BUTTON_START)) {
+            if (game == PAGE_BANK) {
                 HuAudFXPlay(SOUND_YES);
                 castle_tabs_end();
-            } else if (pressed & (BUTTON_L | BUTTON_R)) {
+            } else if (pressed & (BUTTON_L | BUTTON_Z | BUTTON_R)) {
                 HuAudFXPlay(SOUND_PAGE);
                 page = castle_turned(page, pressed);
                 castle_tabs(page, y + TABS_Y);
@@ -1124,7 +1124,7 @@ RECOMP_PATCH void func_8010C3E4_option(s32 file, s16 x, s16 y) {
         if (pressed & BUTTON_B) {
             break;
         }
-        if (pressed & (BUTTON_A | BUTTON_Z | BUTTON_START)) {
+        if (game == PAGE_BANK) {
             if (pressed & BUTTON_START) {
                 shop_page(SHOP_BANKS, x, y);
             } else {
