@@ -30,10 +30,6 @@ namespace village {
     // A newer version's offer, over the bulletin board.
     void offer(const std::string& text);
 
-    // Something the launcher opens over the village (src/launcher.cpp's Install Games): the places wait under it.
-    recompui::Element* panel_parent();
-    void covered(bool covered);
-
     // The village without its signs behind another of the program's menus, darkened by `dim` (0 to 255). It fills
     // `parent`, which must be positioned, and is there from the next frame.
     void behind(recompui::Element* parent, int dim);

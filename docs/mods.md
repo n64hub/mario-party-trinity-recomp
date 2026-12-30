@@ -2,14 +2,16 @@
 
 Trinity loads mods made for Trinity: N64Recomp mods (`.nrm` files) whose `game_id` is `mariopartytrinity`. A mod made
 for Mario Party: Recompiled, Mario Party 2: Recompiled or Mario Party 3: Recompiled doesn't load here. Installing one
-shows a message that names it and copies nothing. One put in the `mods` folder by hand isn't in the Mods list, and only
+shows a message that names it and copies nothing. One put in the `mods` folder by hand isn't in the list of mods, and only
 the program's output says why ("Mod is for a different game"). Its maker can port it (below). Why is decision 64
 (`docs/decisions.md`).
 
 ## Installing a mod
 
-In the launcher, before Start Game, open Mods and press Install Mods, or drop the `.nrm` onto the window. Or put the
-file in the `mods` folder (Open Mods Folder there opens it), in the folder Trinity keeps its settings and saves in:
+In the launcher, before Start Game, go to the lookout tower, Install Game / Mods, and press Install Mods, or drop the
+`.nrm` onto the window. A `.zip` with mods in it goes the same two ways. Or put the `.nrm` in the `mods` folder yourself
+(Open Mods Folder there opens it; a `.zip` in it isn't read) and press the round arrow, which looks in it again. The
+folder is in the one Trinity keeps its settings and saves in:
 
 | Windows                                            | Linux                                          |
 |----------------------------------------------------|------------------------------------------------|
@@ -17,9 +19,10 @@ file in the `mods` folder (Open Mods Folder there opens it), in the folder Trini
 
 Started by RecompLauncher, it is the folder the Open Mods Folder button on the game's page opens.
 
-Turn a mod on in the Mods list: the mods turned on load when the game starts. RT64 texture packs (`.rtz`) are
-installed the same way; one with a `mod.json` in it needs `mariopartytrinity` as its `game_id` too, one without goes in
-as it is.
+Turn a mod on with its switch in the list there: the mods turned on load when the game starts. Details has what the mod
+says of itself, its own options (Configure), and the list, to drag the mods into another order. RT64 texture packs
+(`.rtz`) are installed the same way; one with a `mod.json` in it needs `mariopartytrinity` as its `game_id` too, one
+without goes in as it is.
 
 ## What a mod can change
 

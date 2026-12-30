@@ -1,0 +1,129 @@
+diff --git a/recompui/include/recompui/recompui.h b/recompui/include/recompui/recompui.h
+index 734dfa9..487fb31 100644
+--- a/recompui/include/recompui/recompui.h
++++ b/recompui/include/recompui/recompui.h
+@@ -3,6 +3,7 @@
+ #include <string>
+ #include <string_view>
+ #include <list>
++#include <functional>
+ 
+ #include "SDL.h"
+ #include "RmlUi/Core.h"
+@@ -117,6 +118,9 @@ namespace recompui {
+     void release_image(const std::string &src);
+ 
+     void drop_files(const std::list<std::filesystem::path> &file_list);
++    // Given the files dropped on the window before they are taken for mods, on the thread that polls SDL: it takes those
++    // that are the program's own out of the list. The menu opens on the mods' tab either way.
++    void set_drop_handler(std::function<void(std::list<std::filesystem::path> &)> handler);
+     // The size a game's window opens at under its graphics settings, when nothing gave one (util/window_size.cpp).
+     void opening_window_size(int& width, int& height);
+ 
+diff --git a/recompui/src/base/ui_state.cpp b/recompui/src/base/ui_state.cpp
+index a3d2df4..8ef6bca 100644
+--- a/recompui/src/base/ui_state.cpp
++++ b/recompui/src/base/ui_state.cpp
+@@ -1077,7 +1077,13 @@ void recompui::release_image(const std::string &src) {
+     Rml::ReleaseTexture(src);
+ }
+ 
+-void recompui::drop_files(const std::list<std::filesystem::path> &file_list) {
++static std::function<void(std::list<std::filesystem::path> &)> drop_handler;
++
++void recompui::set_drop_handler(std::function<void(std::list<std::filesystem::path> &)> handler) {
++    drop_handler = std::move(handler);
++}
++
++void recompui::drop_files(const std::list<std::filesystem::path> &dropped_files) {
+     // Prevent mod installation after the game has started, and on a page, where mods are off.
+ #ifdef __EMSCRIPTEN__
+     return;
+@@ -1086,10 +1092,19 @@ void recompui::drop_files(const std::list<std::filesystem::path> &file_list) {
+         return;
+     }
+ 
++    std::list<std::filesystem::path> file_list = dropped_files;
++    if (drop_handler) {
++        drop_handler(file_list);
++    }
++
+     recompui::config::set_tab(recompui::config::mods::id);
+     recompui::hide_all_contexts();
+     recompui::config::open();
+ 
++    if (file_list.empty()) {
++        return;
++    }
++
+     recompui::open_notification("Installing Mods", "Please Wait");
+     // TODO: Needs a progress callback and a prompt for every mod that needs to be confirmed to be overwritten.
+     // TODO: Run this on a background thread and use the callbacks to advance the state instead of blocking.
+diff --git a/recompui/src/composites/ui_mod_menu.cpp b/recompui/src/composites/ui_mod_menu.cpp
+index 4683572..faa22b4 100644
+--- a/recompui/src/composites/ui_mod_menu.cpp
++++ b/recompui/src/composites/ui_mod_menu.cpp
+@@ -284,7 +284,26 @@ void ModMenu::refresh_mods(bool scan_mods) {
+         recomp::mods::scan_mods();
+     }
+     mod_details = recomp::mods::get_all_mod_details(game_mod_id);
++    active_mod_index = -1; // the one it was may be gone
+     create_mod_list();
++    revision++;
++}
++
++Element* ModMenu::select_mod(const std::string &mod_id) {
++    Element* chosen = nullptr;
++    for (size_t i = 0; i < mod_details.size(); i++) {
++        mod_entry_buttons[i]->set_mod_enabled(is_mod_enabled_or_auto(mod_details[i].mod_id));
++        if (mod_details[i].mod_id == mod_id) {
++            mod_selected(uint32_t(i));
++            mod_entry_buttons[i]->scroll_into_view(false);
++            chosen = mod_entry_buttons[i];
++        }
++    }
++    return chosen;
++}
++
++std::string ModMenu::get_thumbnail_src(const std::string &mod_id) {
++    return generate_thumbnail_src_for_mod(mod_id);
+ }
+ 
+ void ModMenu::open_mods_folder() {
+@@ -445,6 +464,7 @@ void ModMenu::mod_dragged(uint32_t mod_index, EventDrag drag) {
+         // Re-order the mods and update all the details on the menu.
+         recomp::mods::set_mod_index(game_mod_id, mod_details[mod_index].mod_id, mod_drag_target_index);
+         mod_details = recomp::mods::get_all_mod_details(game_mod_id);
++        revision++;
+         for (size_t i = 0; i < mod_entry_buttons.size(); i++) {
+             mod_entry_buttons[i]->set_mod_details(mod_details[i]);
+             mod_entry_buttons[i]->set_mod_thumbnail(generate_thumbnail_src_for_mod(mod_details[i].mod_id));
+diff --git a/recompui/src/composites/ui_mod_menu.h b/recompui/src/composites/ui_mod_menu.h
+index 294c371..886cc12 100644
+--- a/recompui/src/composites/ui_mod_menu.h
++++ b/recompui/src/composites/ui_mod_menu.h
+@@ -78,6 +78,16 @@ public:
+     void set_mods_dirty(bool scan_mods) { mods_dirty = true; mod_scan_queued = scan_mods; }
+     void set_game_mod_id(const std::string &mod_game_id) { game_mod_id = mod_game_id; set_mods_dirty(true); }
+     Element* get_first_mod_entry() { return !mod_entry_buttons.empty() ? mod_entry_buttons[0] : nullptr; }
++    // For a program with a list and buttons of its own, which has this menu only for a mod's details and the mods' order.
++    void hide_footer() { footer_container->set_display(Display::None); }
++    void install() { open_install_dialog(); }
++    void open_folder() { open_mods_folder(); }
++    const std::vector<recomp::mods::ModDetails> &get_mods() const { return mod_details; }
++    // Goes up each time the mods may be others or in another order.
++    uint32_t get_revision() const { return revision; }
++    // Chooses a mod and shows it as it is now. Its entry in the list, or nullptr.
++    Element* select_mod(const std::string &mod_id);
++    static std::string get_thumbnail_src(const std::string &mod_id);
+     Element* get_mod_configure_button() { return mod_details_panel != nullptr ? mod_details_panel->get_configure_button() : nullptr; }
+ protected:
+     std::string_view get_type_name() override { return "ModMenu"; }
+@@ -117,6 +127,7 @@ private:
+     std::vector<recomp::mods::ModDetails> mod_details{};
+     std::unordered_set<std::string> loaded_thumbnails;
+     std::string game_mod_id;
++    uint32_t revision = 0;
+     bool mods_dirty = false;
+     bool mod_scan_queued = false;
+ };

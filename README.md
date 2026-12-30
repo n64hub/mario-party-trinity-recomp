@@ -36,8 +36,9 @@ All three games are needed, each the USA release as a 32 MiB ROM. Other regions 
 | Mario Party 2 | `166eda1c05670d337e2c3f15a5db528ae1e5d6e3` |
 | Mario Party 3 | `6beb80ff822b96bcf85dcdb512e8b2b7969d8259` |
 
-The launcher is a village whose places are its menu. At the first start, go to the lookout tower, Install Game / Mods:
-Load ROMs there takes the three in any order, one or several at a time (a byteswapped `.v64` or `.n64` too), and says
+The launcher is a village whose places are its menu. At the first start, go to the lookout tower, Install Game / Mods,
+which has a card for each game. Select ROM on any of them, or files dropped on the window, takes the three in any order,
+one or several at a time (a byteswapped `.v64` or `.n64` too), and the line under the cards says what is still needed or
 what is wrong with a file it refuses. The well in the middle, Start Game, lights up once all three are in, and a later
 start asks for nothing. The version you run is in the bottom left corner, and beside it how many of the ROMs are in.
 

@@ -34,6 +34,20 @@ namespace combined_roms {
     // read_guest, or a message box naming the game and an exit: what a guest's boot calls.
     std::vector<uint8_t> read_guest_or_quit(Game game);
 
+    // For the Install Game / Mods screen (src/install_page.cpp), all on the menus' thread.
+    enum class Tone { Good, Missing, Refused };
+    bool is_in(Game game);
+    // What is still needed, or what became of the last files, for a person to read.
+    std::string status(Tone& tone);
+    // Goes up as either changes.
+    unsigned revision();
+    // The system's file dialog, for one ROM or several, whichever they are.
+    void ask();
+    // Takes what was chosen there or dropped on the window since. To be called every frame.
+    void take_waiting();
+    // The screen is left: the last files are not talked of the next time.
+    void forget_last();
+
     // An error box in front of the game's window, on whichever thread.
     void error_box(const std::string& title, const std::string& text);
 }

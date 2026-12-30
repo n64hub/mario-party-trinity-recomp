@@ -284,7 +284,6 @@ namespace {
         Place left = Start; // the chosen one as the last frame had it, to come back to from another menu
         std::chrono::steady_clock::time_point since; // it was chosen
         bool all = true;       // every ROM is in
-        bool covered = false;  // the launcher's panel is open
         std::chrono::steady_clock::time_point last; // the last frame
 
         Scenery config; // behind the settings' menus
@@ -512,9 +511,9 @@ namespace {
         using seconds = std::chrono::duration<float>;
         const float t = seconds(std::chrono::steady_clock::now() - g.since).count();
         for (int p = 0; p < PlaceCount; p++) {
-            const bool on = there(Place(p)) && !g.covered && p == g.chosen;
+            const bool on = there(Place(p)) && p == g.chosen;
             // Start waits in the dark for the ROMs.
-            const bool dark = p == Start && !g.all && !g.covered;
+            const bool dark = p == Start && !g.all;
             show(g.lit[p], on || dark);
             if (dark) {
                 g.lit[p]->set_image_color(on ? Color{ 200, 200, 210, 255 } : Color{ 118, 118, 132, 255 });
@@ -704,13 +703,13 @@ void village::tick() {
     const bool fresh = now - g.last > std::chrono::milliseconds(250); // back from another menu
     g.last = now;
     // The launcher shows itself again on the place it started with, not on the one that was left.
-    if (fresh && !g.covered) {
+    if (fresh) {
         choose(g.left);
     }
     const bool away = g.options->get_display() == Display::None;
     // The lit place has the focus, always: RecompFrontend drops it as the mouse moves, and a pad's next press would then
     // only find one again, the first place in the list. This also gives it back after the Mods' game modes.
-    if (!away && !g.covered && !is_prompt_open() && there(g.chosen) &&
+    if (!away && !is_prompt_open() && there(g.chosen) &&
         g.context.get_focused_element() != g.places[g.chosen]) {
         g.places[g.chosen]->focus();
     }
@@ -718,7 +717,7 @@ void village::tick() {
 
     // Asked every frame: a press from while another menu was open is dropped, not kept.
     const bool x = x_pressed();
-    if (x && !fresh && !away && !g.covered && !is_prompt_open() && g.news) {
+    if (x && !fresh && !away && !is_prompt_open() && g.news) {
         choose(News);
         g.left = News;
         g.news();
@@ -756,20 +755,6 @@ void village::ready(int games, int of) {
 void village::offer(const std::string& text) {
     v().offer->set_text(text);
     v().offer->display_show();
-}
-
-Element* village::panel_parent() {
-    return v().options;
-}
-
-void village::covered(bool covered) {
-    Village& g = v();
-    g.covered = covered;
-    for (GameOption* option : g.places) {
-        if (option != nullptr) {
-            show(option, !covered);
-        }
-    }
 }
 
 void village::behind(Element* parent, int dim) {
