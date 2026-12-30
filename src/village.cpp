@@ -20,6 +20,7 @@
 #include <chrono>
 #include <cmath>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -773,7 +774,7 @@ void village::covered(bool covered) {
 
 void village::behind(Element* parent, int dim) {
     ContextId context = get_current_context();
-    Scenery* scenery = new Scenery; // as long as the menu, which is never taken down
+    auto scenery = std::make_shared<Scenery>(); // as long as the ticker below, which goes with the parent
     scenery->make(context, parent);
     Element* shade = context.create_element<Element>(scenery->holder, 0, "div", false);
     shade->set_position(Position::Absolute);

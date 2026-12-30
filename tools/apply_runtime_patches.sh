@@ -9,6 +9,9 @@
 # is read before each display list, so src/room_books.cpp can have a few frames copied to RDRAM. And a switch of games
 # drops the last game's framebuffers and takes what RDRAM then holds as known (rdram_replaced), as RecompFrontend itself
 # does for a save state or rewind (rdram_put_back).
+# runtime-patches/controls.patch goes into the same RecompFrontend, for the Controls tab (src/controls_page.cpp): bindings,
+# rumble strength and stick deadzone by player also in a game for one, where profiles::set_per_player asks for it, a
+# cleared binding told of, and a tab that fills the window.
 # runtime-patches/engine.patch goes into each game's lib/mario-party-engine, until their pins have it: a process whose game
 # thread is ended while it runs ends too, which a start over in the same window needs of a guest parked in one.
 # MP2's and MP1's own lib/ are built only for their game code and headers; the slot patch adds declarations, no
@@ -38,6 +41,7 @@ apply() { # <checkout> <patch> [<files the patch alone changes>...]
 }
 apply lib/mario-party-3-recomp/lib/N64ModernRuntime slots.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend renderer.patch
+apply lib/mario-party-3-recomp/lib/RecompFrontend controls.patch
 for game in lib/mario-party-3-recomp lib/mario-party-2-recomp lib/mario-party-recomp; do
     # a pin that has the change already takes no patch
     git -C $game/lib/mario-party-engine grep -q reason_terminated HEAD -- src/process_threads.cpp ||
