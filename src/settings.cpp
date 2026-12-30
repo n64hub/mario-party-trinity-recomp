@@ -1,5 +1,5 @@
-// The program's own options on MP3's Graphics tab, for what a guest draws or the program adds that MP3 has no setting
-// of: runtime-patches/config.patch calls combined_graphics_options from MP3's init_config, after Input Lag, where
+// The program's own graphics options, for what a guest draws or the program adds that MP3 has no setting of, shown with
+// all others on the Game Options screen (src/game_options.cpp, which lists them): runtime-patches/config.patch calls combined_graphics_options from MP3's init_config, after Input Lag, where
 // cmake/inject.cmake defines COMBINED_SETTINGS. A guest's own init_config, which adds its options, never runs here, so
 // its switch is answered from here instead (tools/guest_settings.txt names it).
 //
@@ -21,9 +21,9 @@
 // own_board_costume in src/boards.cpp). Off, nobody has one there, in the minigames neither. In the same places as
 // Costumes in Minigames.
 //
-// Check for Updates, on the General tab (combined_general_options, called there as the Graphics tab's are): whether the
+// Check for Updates, a general option (combined_general_options, called there as the graphics ones are): whether the
 // launcher looks for a newer version as the program starts (src/update_page.cpp). Not there when another launcher
-// started the program, which updates it itself. The tab's rumble strength and stick deadzone are hidden: each player has
+// started the program, which updates it itself. The general rumble strength and stick deadzone are hidden: each player has
 // their own on the Controls tab (src/controls_page.cpp), and until one is set there it is what the hidden one holds.
 #include <atomic>
 #include <cstdlib>
@@ -167,7 +167,7 @@ void combined_graphics_options(recomp::config::Config& graphics) {
         see_through_models_options,
         see_through_models_default
     );
-    // Called on load too. The Graphics tab also calls it for a change it only previews, which is left out: the setting
+    // Called on load too. The settings also call it for a change they only preview, which is left out: the setting
     // acts on load and on Apply, as the stock options do.
     graphics.add_option_change_callback(see_through_models_option,
         [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant,

@@ -18,7 +18,7 @@ string(REGEX REPLACE "[^A-Za-z0-9]" "" COMBINED_PROGRAM_ID "${COMBINED_PROGRAM_N
 # RecompLauncher and Quiver Launcher read to set the program up, show its settings and start it. It is MP3's with the
 # program's name, repo and folders, and what the guests add, each from its own game's file: its ROM, asked for beside
 # MP3's and passed in the variable src/launcher.cpp reads it from (MP3's goes as --rom=, as in MP3's), and
-# See-Through Models, MP2's option on the program's Graphics tab, with the program's own default (src/settings.cpp).
+# See-Through Models, MP2's option in the program's Game Options, with the program's own default (src/settings.cpp).
 # Its files are in the folder the launcher keeps for the program, {data}, as MP3's are.
 file(WRITE "${CMAKE_BINARY_DIR}/program_id.txt" "${COMBINED_PROGRAM_ID}\n")
 set(launcher_mp3 "${CMAKE_SOURCE_DIR}/recomplauncher.json")
@@ -166,7 +166,7 @@ function(combined_add_guest)
     target_compile_definitions(MarioParty3Recompiled PRIVATE
         "MP_PROGRAM_NAME=\"${COMBINED_PROGRAM_NAME}\"" "MP_PROGRAM_ID=\"${COMBINED_PROGRAM_ID}\"")
     # src/logos.cpp: the games' logos, read from their ROMs as the program runs (the roulette's marks). src/settings.cpp:
-    # the program's own options on MP3's Graphics tab, which MP3's config.cpp calls (runtime-patches/config.patch).
+    # the program's own options among MP3's, which MP3's config.cpp calls (runtime-patches/config.patch).
     # src/online.cpp: online play, every game on MP3's one netplay. src/start_watch.cpp: a report of a start that got
     # stuck. src/room_books.cpp: the Mini-Game Room's guest books' pictures and rules. src/costumes.cpp: Waluigi's and
     # Daisy's costumes on MP2's costume boards. src/board_records.cpp: the guest boards' finished games and winners.
@@ -176,7 +176,8 @@ function(combined_add_guest)
     # the three games unpack. src/updater.cpp: newer releases, and an update to one. src/update_page.cpp: the launcher's
     # page for them. src/village.cpp: the launcher's picture and menu, a village (icons/village*). src/extra_guests.cpp:
     # Party Extras' characters' bodies, and the guests' movements made over for them. src/controls_page.cpp: the Controls
-    # tab, a Controller Settings screen (icons/controller_settings*).
+    # tab, a Controller Settings screen (icons/controller_settings*). src/game_options.cpp: every other option on one
+    # screen, in place of the General, Graphics and Sound tabs (icons/game_options*).
     target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
         "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp"
         "${COMBINED_SOURCE_DIR}/src/logos.cpp" "${COMBINED_SOURCE_DIR}/src/settings.cpp"
@@ -188,8 +189,8 @@ function(combined_add_guest)
         "${COMBINED_SOURCE_DIR}/src/character_colours.cpp"
         "${COMBINED_SOURCE_DIR}/src/updater.cpp" "${COMBINED_SOURCE_DIR}/src/update_page.cpp"
         "${COMBINED_SOURCE_DIR}/src/extra_guests.cpp" "${COMBINED_SOURCE_DIR}/src/village.cpp"
-        "${COMBINED_SOURCE_DIR}/src/controls_page.cpp")
-    foreach(picture village.jpg village_sky.jpg village_signs.png controller_settings.png)
+        "${COMBINED_SOURCE_DIR}/src/controls_page.cpp" "${COMBINED_SOURCE_DIR}/src/game_options.cpp")
+    foreach(picture village.jpg village_sky.jpg village_signs.png controller_settings.png game_options.png)
         string(REGEX REPLACE "\\..*" "_bytes" name "${picture}")
         add_custom_command(
             OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${name}.c" "${CMAKE_CURRENT_BINARY_DIR}/${name}.h"

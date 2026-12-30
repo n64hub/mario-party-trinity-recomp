@@ -196,7 +196,7 @@ has come up in a party.
   played before the program took them, or Driver's Ed never played) shows its name and rules across the whole window. In an online match no guest
   book shows a picture: the room is part of the match, the same on every PC, and the pictures are each player's own.
   None is taken in one either: the copied frames are each PC's own, in memory the match compares between the PCs.
-  Mini-Game Room Pictures on the Graphics tab (src/settings.cpp) is On unless set. At Show Only no frame is copied and
+  Mini-Game Room Pictures in Game Options (src/settings.cpp) is On unless set. At Show Only no frame is copied and
   no file written, so the files already there stay as they are, and the books and "Want to play again?" show them; a
   minigame with none has only its words. Off does the same and shows none either: "Want to play again?" has the game's
   logo then.

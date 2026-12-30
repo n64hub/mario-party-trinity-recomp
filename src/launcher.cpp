@@ -31,6 +31,7 @@
 #define XXH_INLINE_ALL
 #include "xxHash/xxhash.h"
 
+#include "game_options.h"
 #include "roms.h"
 #include "update_page.h"
 #include "village.h"
@@ -418,7 +419,8 @@ void combined_launcher_options(recompui::LauncherMenu* menu, recompui::GameOptio
     village::add(village::Exit, options->add_option("Exit", [] { ultramodern::quit(); }));
     village::add(village::Tower, options->add_option("Install Game / Mods", [] { launcher.tower(); }));
     village::add(village::Options, options->add_option("Game Options", [] {
-        launcher.settings(recompui::config::general::id);
+        game_options::opening();
+        launcher.settings(game_options::id);
     }));
     village::finish(update_page::open);
 

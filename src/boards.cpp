@@ -87,7 +87,7 @@ extern "C" void mp1_func_8007F54C(uint8_t* rdram, recomp_context* ctx);
 std::array<uint32_t, 2> combined_mp1_board_signs(std::vector<uint8_t>& rom, uint32_t fs);
 // Its other: every costume's models of the eight characters, those not in MP2's ROM made there, MP2's file system at fs.
 CombinedCostumeFiles combined_mp2_board_costumes(std::vector<uint8_t>& rom, uint32_t fs);
-bool combined_board_costumes_on(); // src/settings.cpp: Costumes on Boards on the Graphics tab
+bool combined_board_costumes_on(); // src/settings.cpp: Costumes on Boards in Game Options
 void combined_mp3_party_costumes(std::vector<uint8_t>& rom, uint32_t fs, const CombinedCostumeFiles& files); // the same's
 
 namespace {
