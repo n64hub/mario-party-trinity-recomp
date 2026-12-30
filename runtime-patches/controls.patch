@@ -35,10 +35,10 @@ index 0dc0354..a0ae31c 100644
      void remove_controller_state(SDL_JoystickID joystick_id);
      void add_rotation_deltas(SDL_JoystickID joystick_id, float rot_x, float rot_y);
 diff --git a/recompinput/include/recompinput/profiles.h b/recompinput/include/recompinput/profiles.h
-index 77582c3..e5ee8ea 100644
+index 77582c3..1bfeaeb 100644
 --- a/recompinput/include/recompinput/profiles.h
 +++ b/recompinput/include/recompinput/profiles.h
-@@ -69,6 +69,27 @@ namespace recompinput {
+@@ -69,6 +69,28 @@ namespace recompinput {
          std::string get_string_from_controller_guid(ControllerGUID guid);
          bool get_n64_input(int player_index, uint16_t* buttons_out, float* x_out, float* y_out);
  
@@ -56,12 +56,13 @@ index 77582c3..e5ee8ea 100644
 +        // Per-player controls, as players are assigned: brings in the bindings the player's controller (nullptr for the
 +        // keyboard) had before the program kept them by player, if the player has made none of their own.
 +        void prepare_assigned_player(int player_index, SDL_GameController* controller);
-+        // In percent, the General tab's for a player who has set none. unset_player_strengths goes back to those.
++        // In percent, the General tab's for a player who has set none. reset_player_strengths sets that tab's defaults,
++        // not what somebody chose on it.
 +        int get_player_rumble_strength(int player_index);
 +        void set_player_rumble_strength(int player_index, int percent);
 +        int get_player_joystick_deadzone(int player_index);
 +        void set_player_joystick_deadzone(int player_index, int percent);
-+        void unset_player_strengths(int player_index);
++        void reset_player_strengths(int player_index);
 +
          bool load_controls_config(const std::filesystem::path& path);
          bool save_controls_config(const std::filesystem::path& path);
@@ -226,7 +227,7 @@ index c577d0d..387111c 100644
              int cont_profile_index = profiles::get_controller_profile_index_from_sdl_controller(player.controller);
              if (cont_profile_index >= 0) {
 diff --git a/recompinput/src/profiles.cpp b/recompinput/src/profiles.cpp
-index 1de8a44..87df066 100644
+index 1de8a44..8409c49 100644
 --- a/recompinput/src/profiles.cpp
 +++ b/recompinput/src/profiles.cpp
 @@ -1,8 +1,10 @@
@@ -320,7 +321,7 @@ index 1de8a44..87df066 100644
          return recompinput::save_json_with_backups(path, config_json);
      }
  
-@@ -654,10 +684,147 @@ namespace recompinput {
+@@ -654,10 +684,151 @@ namespace recompinput {
          return true;
      }
  
@@ -412,9 +413,13 @@ index 1de8a44..87df066 100644
 +        player_controls.at(player_index).joystick_deadzone = std::clamp(percent, 0, 99);
 +    }
 +
-+    void profiles::unset_player_strengths(int player_index) {
-+        player_controls.at(player_index).rumble_strength = -1;
-+        player_controls.at(player_index).joystick_deadzone = -1;
++    void profiles::reset_player_strengths(int player_index) {
++        auto default_of = [](const std::string& option_id) {
++            const recomp::config::ConfigOption& option = recompui::config::get_general_config().get_option(option_id);
++            return (int)std::get<recomp::config::ConfigOptionNumber>(option.variant).default_value;
++        };
++        set_player_rumble_strength(player_index, default_of(recompui::config::general::options::rumble_strength));
++        set_player_joystick_deadzone(player_index, default_of(recompui::config::general::options::joystick_deadzone));
 +    }
 +
 +    // Per-player controls, once the file is read (config_json, empty without one): the profiles it has none of yet.

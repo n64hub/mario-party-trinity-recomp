@@ -1004,7 +1004,7 @@ namespace {
             if (device == InputDevice::Controller) {
                 profiles::set_player_bindings_edited(player);
             }
-            profiles::unset_player_strengths(player);
+            profiles::reset_player_strengths(player);
             refresh();
             config::get_config_modal()->render_menu_actions();
             say("Player " + std::to_string(player + 1) + "'s " +
