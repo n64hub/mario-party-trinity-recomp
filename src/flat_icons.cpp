@@ -34,14 +34,15 @@ namespace {
         float least;          // a patch smaller than this, of all of the head, is as what is around it: an emblem
         bool lines;           // whether MP1's has the lines between its parts, or its marks alone as its Mario and Peach
         Rule rules[5];        // the first that fits; else BARE
+        float marks = 0;      // the marks with their middle higher than this, of its height, are none: brows and eyes
     };
     constexpr Rule none{ BARE };
 #define TOAD(from, to) { { INK, 0, 360, 0, 1, 0, 0.25f }, { COLOUR2, from, to, 0.3f }, { COLOUR, 0, 360, 0, 0.3f }, none, none }
 #define BABY_BOWSER(from, to) { { INK, 0, 360, 0, 1, 0, 0.15f }, { INK, -20, 20, 0.6f, 1, 0, 0.4f }, \
         { COLOUR, from, to, 0.3f, 1, 0.35f }, { COLOUR, -20, 32, 0.6f }, none }
     constexpr Look LOOKS[] = {
-        { 48, 26, 0x9530D8, 0x8E28D8, 0.9f, 0.08f, false, { { INK, 0, 360, 0, 1, 0, 0.17f }, { COLOUR, 230, 290, 0.4f },
-            { BARE2, 310, 355, 0.5f }, none, none } }, // Waluigi
+        { 60, 5, 0x9530D8, 0x8E28D8, 1.3f, 0.08f, false, { { INK, 0, 360, 0, 1, 0, 0.17f }, { COLOUR, 230, 290, 0.4f },
+            { BARE2, 310, 355, 0.5f }, none, none }, 0.55f }, // Waluigi
         { 40, 0, 0xCF5208, 0xF07010, 0.5f, 0.05f, false, { { INK, 215, 250, 0.4f }, { COLOUR, 5, 40, 0.75f }, { COLOUR2, 0, 360, 0, 0.15f },
             { COLOUR2, -20, 4, 0.7f }, { COLOUR2, 140, 200, 0.4f } } }, // Daisy
         { 25, 0, 0x2860F0, 0x2860F0, 0.35f, 0.04f, true, TOAD(200, 250) },         // Toad, blue
@@ -75,8 +76,9 @@ namespace {
         return BARE;
     }
 
-    // The patches smaller than `least` pixels made what most of their edge is on; of marks, those smaller than `mark`.
-    void tidy(Head& head, size_t least, size_t mark) {
+    // The patches smaller than `least` pixels made what most of their edge is on; of marks, those smaller than `mark` and
+    // those with their middle above the row `top`.
+    void tidy(Head& head, size_t least, size_t mark, float top) {
         for (const bool marks : { true, false }) {
             std::vector<bool> seen(head.parts.size());
             for (size_t first = 0; first < head.parts.size(); first++) {
@@ -85,10 +87,11 @@ namespace {
                     continue;
                 }
                 std::vector<size_t> patch{ first };
-                size_t edge[INK + 1]{};
+                size_t edge[INK + 1]{}, rows = 0;
                 seen[first] = true;
                 for (size_t i = 0; i < patch.size(); i++) {
                     const int x = (int)(patch[i] % head.w), y = (int)(patch[i] / head.w);
+                    rows += y;
                     for (const auto& [u, v] : { std::pair{ x - 1, y }, { x + 1, y }, { x, y - 1 }, { x, y + 1 } }) {
                         if (u < 0 || v < 0 || u >= head.w || v >= head.h) {
                             continue;
@@ -103,7 +106,8 @@ namespace {
                         }
                     }
                 }
-                if (patch.size() < (marks ? mark : part == COLOUR || part == BARE ? least : least / 2) && edge[COLOUR] + edge[COLOUR2] + edge[BARE] + edge[BARE2] > 0) {
+                const bool small = patch.size() < (marks ? mark : part == COLOUR || part == BARE ? least : least / 2);
+                if ((small || (marks && rows < top * patch.size())) && edge[COLOUR] + edge[COLOUR2] + edge[BARE] + edge[BARE2] > 0) {
                     const uint8_t to = part == COLOUR2 && edge[COLOUR] > 0 ? (uint8_t)COLOUR : (uint8_t)(std::max_element(edge + COLOUR, edge + INK) - edge);
                     for (size_t k : patch) {
                         head.parts[k] = to;
@@ -146,7 +150,7 @@ void flat_icons::take(std::span<const uint8_t> rom, int icon, std::span<const ui
         out.parts.push_back(part_of(c, look));
     }
     const size_t all = out.parts.size() - std::count(out.parts.begin(), out.parts.end(), NOTHING);
-    tidy(out, (size_t)(look.least * all), all / 800);
+    tidy(out, (size_t)(look.least * all), all / 800, look.marks * out.h);
     heads[icon] = std::move(out);
 }
 

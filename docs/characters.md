@@ -503,8 +503,9 @@ MP1's Chance Time (overlay 0x01) shows each player's character on its side block
 file: dir 0x13 file 4, seven 32x32 frames at 8 bits a pixel in one palette of 229 colours, Mario's to DK's, then
 Bowser's (file 3 is the middle block's eleven, file 1 the block). So the stand-in's frame showed: Yoshi's lime for
 Daisy, Luigi's green for Waluigi. Theirs are made as MP2's are but in MP1's way (`flat_icons::Style::MP1`): one flat
-colour in a thick dark outline, nothing bare, and few lines inside, none but the eye and the moustache for Waluigi and
-Daisy, whose features run together at this size. mp1_guest_dirs (`append_icons`) adds them with MP2's `chance_icons::make` and writes dir 0x13 again after MP1's ROM with the file as
+colour in a thick dark outline, nothing bare, and few lines inside: none but the moustache for Waluigi and the eye for
+Daisy, whose features run together at this size. His brows and eyes are left out in both games (`Look::marks`), as
+Mario's and Luigi's icons have none: with them his moustache read as a mouth. mp1_guest_dirs (`append_icons`) adds them with MP2's `chance_icons::make` and writes dir 0x13 again after MP1's ROM with the file as
 one of its own (none compressed). The palette has room for 26 more colours (255 in all) and the nine icons take 17 of
 them. While a scene plays the stand-in's frame in it is its guest's
 and DataDirTbl's entry of dir 0x13 names the copy; both are put back as it ends.
