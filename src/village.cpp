@@ -61,6 +61,8 @@
 #include "village_signs_bytes.h"
 #include "village_sky_bytes.h"
 
+void combined_online_tab_shown(bool launcher_out); // src/launcher.cpp
+
 namespace {
     using namespace recompui;
     using namespace village;
@@ -621,6 +623,7 @@ namespace {
             // In a game the menu stands over the game.
             const bool out = !ultramodern::is_game_started();
             show(root, out);
+            combined_online_tab_shown(out);
             if (out) {
                 v().config.fit();
             }
