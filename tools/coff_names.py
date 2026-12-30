@@ -8,6 +8,9 @@
 # templates and the static data some hold, and the compiler's constants (each in a COMDAT of copies the linker picks
 # one of), so they merge with MP3's, one copy and one state.
 #
+# The page's build (tools/build_web.sh) does the same with WebAssembly objects, which have no partial link that makes
+# names local either: tools/wasm_names.py reads and renames those, and the names kept there are the weak C++ ones.
+#
 #   coff_names.py <prefix> <map dir> <object>...
 #
 # Writes <map dir>/names.txt, llvm-objcopy --redefine-syms' map for every object, and <map dir>/own.txt for the ones
@@ -15,7 +18,7 @@
 # src/game/survey.cpp) and the guest's switches tools/guest_settings.txt names. Seven names get the names
 # src/ calls them by, as on Linux: register_overlays, register_patches, recomp_entrypoint,
 # get_entrypoint_address and aspMain_run (src/combined.cpp's), init_netplay and set_play_aspect_source (src/online.cpp's),
-# each found as one defined function (a C name or an MSVC C++ one, ?name@...).
+# each found as one defined function (a C name or a C++ one, MSVC's ?name@... or the page's _Z4namev).
 # The game's hook mp_survey_goto is <prefix>_survey_goto where survey.cpp defines it, and <prefix>_goto_hook where the
 # recompiled code calls it (combined.cpp's). A switch of tools/guest_settings.txt is <prefix>_<name> where the guest
 # defines it, left unused, and MP3's switch where the guest calls it, as on Linux.
@@ -24,6 +27,8 @@ import re
 import struct
 import sys
 
+import wasm_names
+
 COMDAT = 0x1000
 STATIC, EXTERNAL, WEAK_EXTERNAL = 3, 2, 105
 BIGOBJ_CLASS = bytes.fromhex("c7a1bad1eebaa94baf20faf66aa4dcb8")
@@ -31,8 +36,12 @@ BIGOBJ_CLASS = bytes.fromhex("c7a1bad1eebaa94baf20faf66aa4dcb8")
 
 def symbols(path):
     """(name, defined, merged) of each external symbol of a COFF object, regular or /bigobj: merged, a COMDAT
-    the linker keeps one of (an inline function, a template, the static data they hold)."""
+    the linker keeps one of (an inline function, a template, the static data they hold). Of a WebAssembly object, a
+    weak one."""
     data = open(path, "rb").read()
+    if data.startswith(wasm_names.MAGIC):
+        yield from wasm_names.symbols(path)
+        return
     sig1, sig2 = struct.unpack_from("<HH", data, 0)
     if sig1 == 0 and sig2 == 0xFFFF and data[12:28] == BIGOBJ_CLASS:
         nsect, symptr, nsym = struct.unpack_from("<III", data, 44)
@@ -73,8 +82,9 @@ def kept(name, comdat):
     """A name left as it is, to merge with MP3's: a C++ name (?...) or the compiler's constant (__real@..., ??_C@...
     strings) in a COMDAT of copies, C++ inline code and the static data it holds. A C name is the guest's own even there:
     clang-cl makes every recompiled function a COMDAT of copies too (N64Recomp's RECOMP_FUNC is extern inline and
-    weak), the game's __os..._recomp among them."""
-    return comdat and (name.startswith("?") or "@" in name)
+    weak), the game's __os..._recomp among them. On the page a C++ name is _Z..., and the compiler's constants are each
+    object's own."""
+    return comdat and (name.startswith(("?", "_Z")) or "@" in name)
 
 
 def guest_settings(prefix):
@@ -115,7 +125,9 @@ def main():
     renames = {name: p + name for name in defined}
     for want in ("register_overlays", "register_patches", "recomp_entrypoint", "get_entrypoint_address",
                  "aspMain_run", "init_netplay", "set_play_aspect_source"):
-        found = sorted(n for n in defined if n == want or re.match(r"\?" + want + "@", n))
+        # On the page: _Z, the name's length and the name, in a namespace or not, then its parameters.
+        cxx = re.compile(rf"\?{want}@|_Z(N.*?)?{len(want)}{want}(E|v|P|R|K|[a-z])")
+        found = sorted(n for n in defined if n == want or cxx.match(n))
         if len(found) != 1:
             sys.exit(f"coff_names.py: '{want}' is not one function: {found}")
         renames[found[0]] = p + want
