@@ -73,7 +73,7 @@
 //                           numbers (67: Waluigi and Daisy), for a test of MP3's own two in one (MP3's party picks at
 //                           random)
 //   COMBINED_EXTRAS         for a test, the first players' looks of Party Extras' characters in a guest's game, a digit
-//                           each (mp3_extra::Extra: 0 blue Toad, 1 Battle T, 2 to 4 Baby Bowser green, red and blue,
+//                           each (mp3_extra::Extra: 0 blue Toad, 1 Battle T, 2 to 4 Baby Bowser purple, red and blue,
 //                           5 Belltop, 6 yellow Toad; - none), with COMBINED_CHARACTERS saying whom each plays as
 //                           (0 Mario, 1 Luigi, 6 Waluigi or 4 Wario, as in a party)
 //   COMBINED_GUEST_DIRS     for a test, what of Daisy's and Waluigi's MP3 files an MP2 minigame plays them with
@@ -5955,13 +5955,13 @@ namespace {
 
         // The colours each is known by, MP3's: what a thing of theirs has most of, what goes with that, their hands, and
         // what they wear, with what is under it. A thing of one colour has the first, which nobody else in a party has:
-        // Toad's is the white of his cap (only one of the two can play), Baby Bowser's his shell, darker than Luigi's green.
+        // Toad's is the white of his cap (only one of the two can play), Baby Bowser's his shell, the purple one darker than Waluigi's.
         enum Colour : uint8_t { MAIN, SECOND, SKIN, BODY, SHIRT, COLOURS };
         struct Shade { float hue, saturation, value; };
         constexpr Shade SHADES[extra_guests::LOOKS][COLOURS] = {
             { { 220, 0.04f, 1.0f }, { 220, 0.95f, 0.9f }, { 24, 0.42f, 0.95f }, { 228, 0.95f, 0.9f }, { 220, 0.04f, 0.95f } },
             { { 166, 0.85f, 0.95f }, { 18, 0.9f, 0.97f }, { 24, 0.42f, 0.95f }, { 18, 0.9f, 0.95f }, { 22, 0.6f, 1.0f } },
-            { { 128, 0.9f, 0.5f }, { 40, 0.85f, 0.95f }, { 40, 0.8f, 0.95f }, { 128, 0.9f, 0.5f }, { 40, 0.85f, 0.95f } },
+            { { 280, 0.9f, 0.55f }, { 40, 0.85f, 0.95f }, { 40, 0.8f, 0.95f }, { 280, 0.9f, 0.55f }, { 40, 0.85f, 0.95f } },
             { { 354, 0.9f, 0.55f }, { 40, 0.85f, 0.95f }, { 40, 0.8f, 0.95f }, { 354, 0.9f, 0.55f }, { 40, 0.85f, 0.95f } },
             { { 222, 0.85f, 0.7f }, { 40, 0.85f, 0.95f }, { 40, 0.8f, 0.95f }, { 222, 0.85f, 0.7f }, { 40, 0.85f, 0.95f } },
             { { 52, 0.88f, 0.95f }, { 343, 0.9f, 0.8f }, { 30, 0.35f, 0.95f }, { 343, 0.9f, 0.8f }, { 30, 0.35f, 0.95f } },
@@ -6240,15 +6240,83 @@ namespace {
         // of the size it has on them, and how far from where Luigi's is.
         struct Fit { float size, x, y, z; };
 
+        // Baby Bowser's where it is on what isn't his body (a tank, a pin, a car's seat), which is made for Mario's: his is
+        // most of him, half as big again as Mario's, so it hid what it sat on (#885). A little less than Mario's.
+        constexpr float BABY_BOWSERS_HEAD = 0.7f;
+
+        // Slot Car Derby's race gives the head on a car its size and its move (x, y) from its own tables, by the slot's
+        // character (MP1's overlay 0x25, 0x80100CE8 and 0x80100D04; MP2's 0x30, 0x8010F4A8 and 0x8010F4C4). Baby Bowser's
+        // is BABY_BOWSERS_HEAD of Mario's size, not moved, in whichever slot. MP1's rules do the same
+        // (mp1-patches/slot_car.c).
+        struct SlotCarHeads {
+            uint32_t sizes, moves; // in the ROM, by character, Koopa the 7th: a float each, and two
+            float mario, koopa;
+        };
+        constexpr SlotCarHeads MP1_SLOT_CAR_HEADS{ 0x1CC5B8, 0x1CC5D4, 1.2f, 0.9f };
+        constexpr SlotCarHeads MP2_SLOT_CAR_HEADS{ 0x245388, 0x2453A4, 1.32f, 0.99f };
+
+        // `put(address, word)` writes a word of the ROM for as long as the minigame plays.
+        template <typename Put>
+        void slot_car_heads(std::span<const uint8_t> rom, const SlotCarHeads& heads, int slot, int look, Put put) {
+            if (look < 0 || extra_guests::body_of(look) != 1) {
+                return;
+            }
+            // Koopa's, as nobody plays in his place: it is never one written here.
+            if (heads.moves + 8 * 7 > rom.size()
+                || guest_dirs::be32(rom, heads.sizes + 4 * 6) != std::bit_cast<uint32_t>(heads.koopa)) {
+                fprintf(stderr, "[combined] Slot Car Derby's head sizes are not at ROM 0x%X: left as they are\n", heads.sizes);
+                return;
+            }
+            put(heads.sizes + 4 * (uint32_t)slot, std::bit_cast<uint32_t>(heads.mario * BABY_BOWSERS_HEAD));
+            put(heads.moves + 8 * (uint32_t)slot, 0u);
+            put(heads.moves + 8 * (uint32_t)slot + 4, 0u);
+            fprintf(stderr, "[combined] Slot Car Derby: character %d's head on the car is %s's\n", slot,
+                extra_guests::name(look));
+        }
+
+        // The part of `form` (decoded) whose name ends so, `size` times as big about its own place: false if it has none.
+        bool resize_part(std::vector<uint8_t>& form, const char* name, float size) {
+            Car model{ form_chunks(form) };
+            Chunk *obj = model.chunk("OBJ1"), *strg = model.chunk("STRG");
+            if (!obj || !strg) {
+                return false;
+            }
+            const std::vector<std::string> names = strg_names(strg->data);
+            for (const Object& o : objects(obj->data)) {
+                if (o.transform == 0 || o.name >= names.size() || !names[o.name].ends_with(name)) {
+                    continue;
+                }
+                // Where it has a skeleton the part is where its bone is, whatever its own place: of 56 bytes from 3, the
+                // name (u16) at 1, and as an object's the position, rotation and size (nine floats) from 3.
+                Chunk* skl = model.chunk("SKL1");
+                std::vector<uint8_t>& data = skl ? skl->data : obj->data;
+                size_t place = skl ? 0 : o.transform;
+                for (size_t bone = 3; skl && bone + 56 <= data.size() && place == 0; bone += 56) {
+                    place = (data[bone + 1] << 8 | data[bone + 2]) == o.name ? bone + 3 : 0;
+                }
+                if (place == 0) {
+                    return false;
+                }
+                for (size_t at = place + 24; at < place + 36; at += 4) {
+                    put_u32(&data[at], std::bit_cast<uint32_t>(std::bit_cast<float>(rom_u32(data, at)) * size));
+                }
+                const std::vector<uint8_t> file = form_file(model.chunks);
+                form.assign(file.begin() + 8, file.end());
+                return true;
+            }
+            return false;
+        }
+
         // How a file is made of the one the minigame has (Luigi's, or each slot's own).
         struct Recipe {
             std::span<const Paint> paints{};
             const Head* head = nullptr;     // their head for the mesh (with_head)
             const Driver* driver = nullptr; // their head for the driver of the textures (with_driver)
-            Fit fit[extra_guests::BODIES]{ { 1, 0, 0, 0 }, { 1, 0, 0, 0 }, { 1, 0, 0, 0 } };
+            Fit fit[extra_guests::BODIES]{ { 1, 0, 0, 0 }, { BABY_BOWSERS_HEAD, 0, 0, 0 }, { 1, 0, 0, 0 } };
             // Named their own: MP1 and MP2 draw one texture of a name. Not where a minigame looks for a slot's names.
             bool own_name = true;
             bool (*draw)(std::vector<uint8_t>& form, int look) = nullptr; // what else is on it, before its colours
+            const char* place = nullptr; // the part the minigame joins their head to (resize_part), sized as `fit` says
         };
 
         // The recipe's file of `form` (decoded) for a look, decoded; empty if it is not as expected.
@@ -6265,6 +6333,9 @@ namespace {
                 driver.group = GROUPS[extra_guests::body_of(look)];
                 driver.size *= fit.size, driver.x += fit.x, driver.y += fit.y, driver.z += fit.z;
                 form = with_driver(form, extra_guests::model(look, "", "", ""), driver);
+            }
+            if (recipe.place && fit.size != 1 && !resize_part(form, recipe.place, fit.size)) {
+                return {};
             }
             if (form.empty() || (recipe.draw && !recipe.draw(form, look)) || !paint_model(form, recipe.paints, look)
                 || (recipe.own_name && !own_names(form, (char)('0' + look)))) {
@@ -6307,10 +6378,14 @@ namespace {
             { { 0.68f, 0, -10, 6 }, { 0.66f, 0, -3, -12 }, { 0.73f, 0, 1, 12 } } };
         constexpr Recipe CAR{ CAR_PAINTS, nullptr, &IN_CAR }, ED_CAR{ CAR_PAINTS, nullptr, &IN_ED_CAR };
         constexpr Recipe SHELL{ .paints = SHELL_PAINTS, .own_name = false };
-        constexpr Recipe SLOT_CAR{ SLOT_CAR_PAINTS }, MP1_SLOT_CAR{ MP1_SLOT_CAR_PAINTS }, BALLOON{ BALLOON_PAINTS };
-        constexpr Recipe SALVAGE{ SALVAGE_PAINTS }, PIN{ PIN_PAINTS }, MP1_PIN{ MP1_PIN_PAINTS };
+        // The race sizes the head on a car itself, by a table (slot_car_heads).
+        constexpr Recipe SLOT_CAR{ .paints = SLOT_CAR_PAINTS };
+        constexpr Recipe MP1_SLOT_CAR{ .paints = MP1_SLOT_CAR_PAINTS };
+        constexpr Recipe SALVAGE{ .paints = SALVAGE_PAINTS, .place = "kubi_group" };
+        constexpr Recipe BALLOON{ BALLOON_PAINTS }, PIN{ PIN_PAINTS };
+        constexpr Recipe MP1_PIN{ .paints = MP1_PIN_PAINTS, .place = "kaodamy_group" };
         constexpr Recipe BARREL{ .paints = BARREL_PAINTS, .draw = stencil_on_barrel };
-        constexpr Recipe PLAYER_PIN{ .paints = PLAYER_PIN_PAINTS, .own_name = false };
+        constexpr Recipe PLAYER_PIN{ .paints = PLAYER_PIN_PAINTS, .own_name = false, .place = "kaodamy_2" };
         constexpr Recipe FAR_HEAD{ .paints = FAR_HEAD_PAINTS, .own_name = false };
         constexpr std::array<float, 3> RIDER_LIFT[extra_guests::BODIES] = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } };
         constexpr std::array<float, 3> PILOT_LIFT[extra_guests::BODIES] = { { 0, 18, 0 }, { 0, 20, -10 }, { 0, 6, 0 } };
@@ -6664,9 +6739,14 @@ namespace {
                         }
                         else if (s.how == How::HeadOnly) {
                             const uint32_t from = own_file(rom, look, c, 0xD1);
-                            const std::vector<uint8_t> head = guest_files::head_alone(
+                            std::vector<uint8_t> head = guest_files::head_alone(
                                 { rom.begin() + from, rom.begin() + from + 8 + be32(rom, from) }, guest_dirs::MP2_HEADS[c],
                                 0, 0, 0);
+                            if (!head.empty() && extra_guests::body_of(look) == 1) {
+                                // The root ("": the first there is), as the minigame gives the head itself a size.
+                                std::vector<uint8_t> form(head.begin() + 8, head.end());
+                                head = extra_pieces::resize_part(form, "", extra_pieces::BABY_BOWSERS_HEAD) ? guest_dirs::plain_file(form) : std::vector<uint8_t>{};
+                            }
                             place = head.empty() ? 0 : guest_dirs::append_file(rom, head);
                         }
                         s.entry[look][c] = place == 0 ? 0 : (uint32_t)(place - dir);
@@ -8379,6 +8459,21 @@ namespace {
                 put_entry(rdram, dir, file, theirs - (uint32_t)(MP1_FS + dir));
                 fprintf(stderr, "[combined] MP1's character %d's %s is %s's\n", stand_in, what, g.name);
             }
+        }
+
+        // In Slot Car Derby, the size of a Party Extras' character's head on the car.
+        void dress_slot_car_head(int slot, int look) {
+            if (slot < 0 || slot >= SLOTS || mp1_rom == nullptr) {
+                return;
+            }
+            extra_pieces::slot_car_heads({ mp1_rom, mp1_rom_size }, extra_pieces::MP1_SLOT_CAR_HEADS, slot, look,
+                [](uint32_t at, uint32_t word) {
+                    for (uint32_t i = 0; i < 4; i++) {
+                        rom_kept.push_back({ at + i, mp1_rom[at + i] });
+                    }
+                    mp1_rom_kept.writes(at, 4);
+                    put_u32(&mp1_rom[at], word);
+                });
         }
 
         // In Crane Game, their doll in the machine.
@@ -10459,6 +10554,7 @@ namespace {
     // Waluigi with Mario's arms in the Fly Guy (#223). The row's seventh, 0x55 for Peach and Yoshi and 0x56 for the
     // rest, is another the stand-in's too. While it plays, the stand-in's row is the source's but for the second, whose
     // file is made the source's (guest_files' "Mecha-Marathon (winding up)").
+    constexpr int SLOT_CAR_DERBY = 0x35;
     constexpr int MECHA_MARATHON = 0x29;
     constexpr uint32_t MECHA_MARATHON_MOTIONS = 0x1F6DA8;
 
@@ -10735,6 +10831,14 @@ namespace {
         if (theirs && minigame.kind == Kind::FourPlayer && minigame.id == SHY_GUY_SAYS) {
             shy_guy_says_hands(write);
             shy_guy_says_rules(write);
+        }
+        for (int c = 0; theirs && is_minigame(minigame.kind) && minigame.id == SLOT_CAR_DERBY && c < mp2::CHARACTERS; c++) {
+            extra_pieces::slot_car_heads({ mp2_rom, mp2_rom_size }, extra_pieces::MP2_SLOT_CAR_HEADS, c, extra_in[c],
+                [&](uint32_t at, uint32_t word) {
+                    for (uint32_t i = 0; i < 4; i++) {
+                        write(at + i, (uint8_t)(word >> (24 - 8 * i)));
+                    }
+                });
         }
         if (theirs && minigame.kind == Kind::FourPlayer && minigame.id == MECHA_MARATHON) {
             mecha_marathon_motions(write);
@@ -11890,6 +11994,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             mp1_names::dress(rdram, characters[i], EXTRA + extras[p.character]);
         }
         mp1_guest_dirs::dress_extra(rdram, characters[i], extras[p.character], scene);
+        if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::SLOT_CAR_DERBY) {
+            mp1_guest_dirs::dress_slot_car_head(characters[i], extras[p.character]);
+        }
         mp1_voices::dress(characters[i], p.character, extras[p.character]);
         mp1_guest_dirs::dress_costume(rdram, characters[i], p.character, p.costume);
         MEM_B(mp1::CHARACTER, player) = characters[i];
@@ -13008,12 +13115,15 @@ extern "C" void combined_panel_face(uint8_t* rdram, recomp_context* ctx) {
         guest_dirs::PANEL_FACE + (uint32_t)(p != nullptr ? p->character : (int32_t)ctx->r4));
 }
 
-// combined_stand_in(character): which of MP3's own two that player is, 6 Waluigi or 7 Daisy, 0 neither
-// (mp1-patches/slot_car.c, mp2-patches/lights_out.c).
+// combined_stand_in(character): who that player is, 6 Waluigi or 7 Daisy, or one of Party Extras' characters by the
+// body (extra_guests::body_of), 8 Toad's, 9 Baby Bowser's, 10 Belltop's, whoever's place they were picked in; 0 none of
+// them (mp1-patches/slot_car.c, mp2-patches/lights_out.c).
 extern "C" void combined_stand_in(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     const Player* p = guest_player_of((int32_t)ctx->r4);
-    ctx->r2 = (gpr)(int32_t)(p != nullptr && p->character >= 6 ? p->character : 0);
+    const int look = p != nullptr ? player_extras()[p->character] : -1;
+    ctx->r2 = (gpr)(int32_t)(look >= 0 ? 8 + extra_guests::body_of(look)
+        : p != nullptr && p->character >= 6 ? p->character : 0);
 }
 
 // combined_panel_item(character, n): the n-th (0 to 2) item that player holds, MP3's ID; -1 none, and everywhere but in

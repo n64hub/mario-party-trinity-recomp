@@ -1,11 +1,13 @@
-// Slot Car Derby's players on MP1's rules screen (overlay 0x6F), where each drives in on his car, for Daisy and Waluigi
-// (#433). A car's model has its own character's head in it. The race puts the player's own there, but the rules leave
-// the car's: Daisy's and Waluigi's cars are made from Peach's and Luigi's (src/combined.cpp's append_slot_car), so
-// Peach and Luigi came up in them. The rules join a head to a car only for Koopa, so the start of a car's run does the
-// same here for those two, sized as the race has it. The game's own six keep the heads their cars come with.
+// Slot Car Derby's players on MP1's rules screen (overlay 0x6F), where each drives in on his car, for Daisy, Waluigi
+// (#433) and Party Extras' characters (#885). A car's model has its own character's head in it. The race puts the
+// player's own there, but the rules leave the car's: Daisy's and Waluigi's cars are made from Peach's and Luigi's
+// (src/combined.cpp's append_slot_car), so Peach and Luigi came up in them, and Party Extras' are Luigi's too. The rules
+// join a head to a car only for Koopa, so the start of a car's run does the same here for those, sized as the race has
+// it. The game's own six keep the heads their cars come with.
 #include "patches.h"
 
-// src/combined.cpp's: which of MP3's Waluigi (6) and Daisy (7) plays as this character of MP1's, 0 neither.
+// src/combined.cpp's: who plays as this character of MP1's, Waluigi (6), Daisy (7) or one of Party Extras' (8 and up, by
+// the body), 0 none of them.
 s32 combined_stand_in(s32 character);
 __asm__(".globl combined_stand_in\n combined_stand_in = 0x8F000F10\n");
 
@@ -54,6 +56,7 @@ void func_800FA3AC_MinigameInstructions(s16 kind, RulesPlayer* p);
 #define KOOPA_FLAG 0x2D
 #define SOUND_RUN 0x2D8
 #define SOUND_STOP 0x2D6
+#define BABY_BOWSER 9
 
 // The race's own (overlay 0x25, 0x80100CBC, 0x80100CE8 and 0x80100D04), by character: the head's name in his model, its
 // size on a car, and DK's moved.
@@ -62,12 +65,15 @@ static const char* const HEADS[6] = { "atama_2", "Luigi1-atama_2", "C002_000b-bm
 static const f32 HEAD_SIZES[6] = { 1.2f, 1.45f, 1.3f, 1.2f, 1.0f, 1.1f };
 static const f32 HEAD_MOVES[6][2] = { { 0.0f, 0.0f }, { 0.0f, 0.0f }, { 0.0f, 0.0f }, { 0.0f, 0.0f }, { 0.0f, 0.0f },
     { 10.0f, -20.0f } };
+// Baby Bowser's, not moved, in whichever slot: src/combined.cpp's slot_car_heads.
+#define BABY_BOWSERS_SIZE 0.84f
 
 static void own_head(RulesPlayer* p) {
     s32 character = GwPlayer[p->player].character;
+    s32 stand_in = character < 6 ? combined_stand_in(character) : 0;
     f32* place;
 
-    if ((_CheckFlag(KOOPA_FLAG) && p->player == 3) || character >= 6 || !combined_stand_in(character)) {
+    if ((_CheckFlag(KOOPA_FLAG) && p->player == 3) || !stand_in) {
         return;
     }
     p->second_model = LoadFormFile((CHARACTER_DIRS[character] << 16) | FILE_LOW_MODEL, HIDDEN_MODEL);
@@ -76,9 +82,13 @@ static void own_head(RulesPlayer* p) {
     if (place != NO_PLACE) {
         // The race writes the place's current move and size (0x3C, 0x50), which only a model with an animation is drawn
         // by. The cars here have none, so it's the ones it was loaded with, and the matrices made of them again.
-        place[0x0C / 4] += HEAD_MOVES[character][0];
-        place[0x10 / 4] += HEAD_MOVES[character][1];
-        place[0x20 / 4] = place[0x24 / 4] = place[0x28 / 4] = HEAD_SIZES[character];
+        if (stand_in == BABY_BOWSER) {
+            place[0x20 / 4] = place[0x24 / 4] = place[0x28 / 4] = BABY_BOWSERS_SIZE;
+        } else {
+            place[0x0C / 4] += HEAD_MOVES[character][0];
+            place[0x10 / 4] += HEAD_MOVES[character][1];
+            place[0x20 / 4] = place[0x24 / 4] = place[0x28 / 4] = HEAD_SIZES[character];
+        }
         func_8003394C(MODEL_DATA(p->model));
     }
     func_80020EA0(p->second_model, HEADS[character], p->model, "head");
