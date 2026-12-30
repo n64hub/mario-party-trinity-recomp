@@ -4,14 +4,16 @@
 # runtime-patches/launcher.patch into MP3's main.cpp: its launcher calls src/launcher.cpp's, which asks for all three
 # ROMs, and the launcher shows the program's own version (COMBINED_VERSION), where cmake/inject.cmake defines
 # COMBINED_LAUNCHER (a plain MP3 build of the same checkout keeps its own), and runtime-patches/config.patch into MP3's
-# config.cpp: its Graphics tab gets src/settings.cpp's options too, where inject.cmake defines COMBINED_SETTINGS.
+# config.cpp: src/settings.cpp's options are added to its own, and the Controls and Game Options screens take the place
+# of its tabs, where inject.cmake defines COMBINED_SETTINGS.
 # runtime-patches/renderer.patch goes into MP3's RecompFrontend: its set_render_to_ram, read once as the renderer starts,
 # is read before each display list, so src/room_books.cpp can have a few frames copied to RDRAM. And a switch of games
 # drops the last game's framebuffers and takes what RDRAM then holds as known (rdram_replaced), as RecompFrontend itself
 # does for a save state or rewind (rdram_put_back).
 # runtime-patches/controls.patch goes into the same RecompFrontend, for the Controls tab (src/controls_page.cpp): bindings,
 # rumble strength and stick deadzone by player also in a game for one, where profiles::set_per_player asks for it, a
-# cleared binding told of, and a tab that fills the window.
+# cleared binding told of, and a tab that fills the window. And for Game Options (src/game_options.cpp): such a tab may
+# say itself what the buttons do, and a scrolling part of it has a slim bar.
 # runtime-patches/engine.patch goes into each game's lib/mario-party-engine, until their pins have it: a process whose game
 # thread is ended while it runs ends too, which a start over in the same window needs of a guest parked in one.
 # MP2's and MP1's own lib/ are built only for their game code and headers; the slot patch adds declarations, no

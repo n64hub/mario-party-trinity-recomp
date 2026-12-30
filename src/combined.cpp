@@ -197,7 +197,7 @@ int combined_boards_end_song(int game, int song);
 void combined_online_starts_over(); // src/online.cpp: its count of a match's frames from 0
 int combined_boards_costume(uint8_t* rdram, int chr); // src/boards.cpp: MP3's character's on the party's board, -1 none
 bool combined_boards_costume_bought(uint8_t* rdram, int chr); // and whether it is one bought from the coin bank
-bool combined_minigame_costumes_on(); // src/settings.cpp: Costumes in Minigames on the Graphics tab
+bool combined_minigame_costumes_on(); // src/settings.cpp: Costumes in Minigames in Game Options
 
 namespace {
     const std::u8string mp2_game_id = u8"marioparty2.n64.us.1.0";
@@ -3034,7 +3034,7 @@ namespace {
         }
         bool forced() { return tested() >= 10 && tested() < 10 + COSTUMES; }
 
-        // Costumes in Minigames on the Graphics tab (src/settings.cpp).
+        // Costumes in Minigames in Game Options (src/settings.cpp).
         bool on() {
             return tested() < 0 ? combined_minigame_costumes_on() : tested() != 0;
         }
