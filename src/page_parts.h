@@ -278,6 +278,11 @@ public:
         ring->set_inset(-5.0f);
         ring->set_border_color(white);
         ring->display_hide();
+        // Dark round the white, which a light picture behind it would hide.
+        around = edge_on(this, 2.0f, 20.0f);
+        around->set_inset(-7.0f);
+        around->set_border_color(Color{ 12, 20, 60, 210 });
+        around->display_hide();
         if (!text.empty()) {
             label = words(this, text, size, ink);
         }
@@ -300,12 +305,13 @@ public:
 protected:
     void notice() override {
         show(ring, noticed());
+        show(around, has_focus);
         ring->set_border_color(has_focus ? white : Color{ 255, 255, 255, 130 });
     }
     std::string_view get_type_name() override { return "PageButton"; }
 
 private:
-    Element* ring = nullptr;
+    Element *ring = nullptr, *around = nullptr;
     bool able = true;
 };
 

@@ -174,7 +174,7 @@ namespace {
         struct ModRow {
             Element* line = nullptr;
             Element* names = nullptr;
-            Label* under = nullptr;
+            Label *name = nullptr, *under = nullptr;
             Switch* toggle = nullptr;
             Button* details = nullptr;
         };
@@ -378,11 +378,11 @@ namespace {
                     place(thumbnail, picture);
                 }
                 r.names = box(r.line);
-                r.names->set_overflow(Overflow::Hidden);
-                Label* name = words(r.names, mod.display_name, 20.0f);
-                place(name, { 0.0f, 7.0f, 1200.0f, 24.0f });
+                r.name = words(r.names, mod.display_name, 20.0f);
                 r.under = words(r.names, "", 15.0f, soft);
-                place(r.under, { 0.0f, 33.0f, 1200.0f, 20.0f });
+                // Each cuts its own: what is placed by hand is no overflow of the box round it.
+                r.name->set_overflow(Overflow::Hidden);
+                r.under->set_overflow(Overflow::Hidden);
                 r.details = context.create_element<Button>(r.line, blue, "Details", 16.0f, white);
                 r.details->chosen = [this, id = mod.mod_id] { open_popup(id); };
                 r.toggle = context.create_element<Switch>(r.line, mod);
@@ -488,7 +488,10 @@ namespace {
                 const float inner = lw - 14.0f; // beside the scroll bar
                 place(r.toggle, { inner - Switch::width - 10.0f, (row_height - Switch::height) / 2.0f, Switch::width, Switch::height });
                 place(r.details, { inner - Switch::width - 24.0f - 104.0f, (row_height - 40.0f) / 2.0f, 104.0f, 40.0f });
-                place(r.names, { row_height + 6.0f, 0.0f, inner - Switch::width - 24.0f - 104.0f - row_height - 18.0f, row_height });
+                const float nw = inner - Switch::width - 24.0f - 104.0f - row_height - 18.0f;
+                place(r.names, { row_height + 6.0f, 0.0f, nw, row_height });
+                place(r.name, { 0.0f, 7.0f, nw, 24.0f });
+                place(r.under, { 0.0f, 33.0f, nw, 20.0f });
             }
             place(back_button, { mid - 95.0f, back_top - top, 190.0f, 58.0f });
 
@@ -579,8 +582,7 @@ namespace {
                 take_focus = false;
                 next_focus = first();
             } else if (next_focus != nullptr && !popup_open) {
-                next_focus->focus();
-                next_focus->scroll_into_view(false);
+                go_to(next_focus);
                 next_focus = nullptr;
             }
             // Its list is laid out the frame after it is shown.
@@ -654,7 +656,13 @@ namespace {
 
         void go_to(Spot* s) {
             s->focus();
-            s->scroll_into_view(false);
+            Element* seen = s;
+            for (const ModRow& r : mods) {
+                if (s == r.details || s == r.toggle) {
+                    seen = r.line; // all of its row
+                }
+            }
+            seen->scroll_into_view(false);
         }
 
         static constexpr float button_width = 340.0f, button_height = 56.0f;
