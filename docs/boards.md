@@ -305,7 +305,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   MP1's ROM (`mp1_fork`, `mp1_fork_pick`, trace 116), which looks at where the Star is, the steps left, the coins, the
   rank and the turns left. The spaces to the Star (`distance`) are counted through the boards' own forks too, by the ways open now,
   and by a shut door's or gate's only where nothing else leads there: it had stopped at those forks, so both ways were
-  as far and the computers mostly went left, on DK's board past the Star to Bowser (#848).
+  as far and the computers mostly took the same one: on DK's board Bowser's, and at Mario's castle never the way up (#848).
   They go on where a space sends a player (`sent_next`: Wario's cannons, Luigi's pipes, the way down from the top of
   Mario's castle), and along the paths a walk goes along only (`walk_from`): DK's boulder's holds most of another's
   spaces but not 127, a Star's place on it, which had looked out of reach. A place only a ? space's event reaches
