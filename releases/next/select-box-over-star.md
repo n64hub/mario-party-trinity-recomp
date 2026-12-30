@@ -1,1 +1,0 @@
-- **The character select's box is in front of the cyan star.** With New Characters on, the box grows down for their row, and the tip of the star the guide stands on covered its lower border. Now the whole border shows, with the star's tip behind it, seen through the box. Reported by clintosfan ([#874](https://github.com/n64hub/mario-party-trinity-recomp/issues/874)).
