@@ -439,7 +439,8 @@ beside it (#885). Wherever else his head is on what isn't his body it is 0.7 of 
 Shocked's tanks, Filet Relay's penguins, Bowl Over's pins, Deep Sea Salvage's subs, the cars and sleds, and alone in Look
 Away. Torpedo Targets' subs have their own, by the glass. Where the minigame itself joins the head to a part of the thing
 (pins, Deep Sea Salvage, Slot Car Derby) that part is made smaller in the file (`resize_part`), which the head takes its
-size from. The Slot Car race writes the size of the mesh `head`, so there it is the group that holds it.
+size from. The Slot Car race writes the size of the mesh `head`, so there it is the group that holds it, in
+a file for each slot (`by_slot`): that size, 1 to 1.45, and DK's move are the slot's character's, and his are without them.
 A Bowl Over pin has a skeleton, and there the size is the bone's of that name (SKL1), the mesh's own not used. Look Away
 writes the head's own size as it turns, so there it is the model's root that is smaller.
 

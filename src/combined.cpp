@@ -6244,8 +6244,9 @@ namespace {
         // most of him, half as big again as Mario's, so it hid what it sat on (#885). A little less than Mario's.
         constexpr float BABY_BOWSERS_HEAD = 0.7f;
 
-        // The part of `form` (decoded) whose name ends so, `size` times as big about its own place: false if it has none.
-        bool resize_part(std::vector<uint8_t>& form, const char* name, float size) {
+        // The part of `form` (decoded) whose name ends so, `size` times as big about its own place, and moved by `x` and
+        // `y`: false if it has none.
+        bool resize_part(std::vector<uint8_t>& form, const char* name, float size, float x = 0, float y = 0) {
             Car model{ form_chunks(form) };
             Chunk *obj = model.chunk("OBJ1"), *strg = model.chunk("STRG");
             if (!obj || !strg) {
@@ -6267,8 +6268,12 @@ namespace {
                 if (place == 0) {
                     return false;
                 }
+                auto put = [&](size_t at, float value) { put_u32(&data[at], std::bit_cast<uint32_t>(value)); };
+                auto now = [&](size_t at) { return std::bit_cast<float>(rom_u32(data, at)); };
+                put(place, now(place) + x);
+                put(place + 4, now(place + 4) + y);
                 for (size_t at = place + 24; at < place + 36; at += 4) {
-                    put_u32(&data[at], std::bit_cast<uint32_t>(std::bit_cast<float>(rom_u32(data, at)) * size));
+                    put(at, now(at) * size);
                 }
                 const std::vector<uint8_t> file = form_file(model.chunks);
                 form.assign(file.begin() + 8, file.end());
@@ -6287,10 +6292,20 @@ namespace {
             bool own_name = true;
             bool (*draw)(std::vector<uint8_t>& form, int look) = nullptr; // what else is on it, before its colours
             const char* place = nullptr; // the part the minigame joins their head to (resize_part), sized as `fit` says
+            // What the minigame gives the head of each slot's character, on that part: his is without it, else his
+            // size and place are by whose slot he plays in.
+            const Fit* by_slot = nullptr;
         };
 
+        constexpr int LUIGI = 1;
+
+        // Whether the recipe makes a look a file of its own for each slot.
+        bool each_slot(const Recipe& recipe, int look) {
+            return recipe.by_slot && recipe.fit[extra_guests::body_of(look)].size != 1;
+        }
+
         // The recipe's file of `form` (decoded) for a look, decoded; empty if it is not as expected.
-        std::vector<uint8_t> made(std::vector<uint8_t> form, const Recipe& recipe, int look) {
+        std::vector<uint8_t> made(std::vector<uint8_t> form, const Recipe& recipe, int look, int slot = LUIGI) {
             const Fit& fit = recipe.fit[extra_guests::body_of(look)];
             if (recipe.head) {
                 Head head = *recipe.head;
@@ -6304,8 +6319,12 @@ namespace {
                 driver.size *= fit.size, driver.x += fit.x, driver.y += fit.y, driver.z += fit.z;
                 form = with_driver(form, extra_guests::model(look, "", "", ""), driver);
             }
-            if (recipe.place && fit.size != 1 && !resize_part(form, recipe.place, fit.size)) {
-                return {};
+            if (recipe.place && fit.size != 1) {
+                const Fit given = recipe.by_slot ? recipe.by_slot[slot] : Fit{ 1, 0, 0, 0 };
+                const float size = fit.size / given.size;
+                if (!resize_part(form, recipe.place, size, -given.x * size, -given.y * size)) {
+                    return {};
+                }
             }
             if (form.empty() || (recipe.draw && !recipe.draw(form, look)) || !paint_model(form, recipe.paints, look)
                 || (recipe.own_name && !own_names(form, (char)('0' + look)))) {
@@ -6348,9 +6367,13 @@ namespace {
             { { 0.68f, 0, -10, 6 }, { 0.66f, 0, -3, -12 }, { 0.73f, 0, 1, 12 } } };
         constexpr Recipe CAR{ CAR_PAINTS, nullptr, &IN_CAR }, ED_CAR{ CAR_PAINTS, nullptr, &IN_ED_CAR };
         constexpr Recipe SHELL{ .paints = SHELL_PAINTS, .own_name = false };
-        // The cars' groups, not the mesh in each: the race gives that a size of its own.
-        constexpr Recipe SLOT_CAR{ .paints = SLOT_CAR_PAINTS, .place = "head_group" };
-        constexpr Recipe MP1_SLOT_CAR{ .paints = MP1_SLOT_CAR_PAINTS, .place = "head_group" };
+        // The cars' groups, not the mesh in each: the race gives that a size of its own, and DK's a move, by the slot's
+        // character (MP1's overlay 0x25, 0x80100CE8 and 0x80100D04; MP2's 0x30, 0x8010F4A8 and 0x8010F4C4, each size
+        // 1.1 times MP1's, Mario's too).
+        constexpr Fit SLOT_CAR_HEADS[] = { { 1.2f, 0, 0, 0 }, { 1.45f, 0, 0, 0 }, { 1.3f, 0, 0, 0 }, { 1.2f, 0, 0, 0 },
+            { 1.0f, 0, 0, 0 }, { 1.1f, 10, -20, 0 } };
+        constexpr Recipe SLOT_CAR{ .paints = SLOT_CAR_PAINTS, .place = "head_group", .by_slot = SLOT_CAR_HEADS };
+        constexpr Recipe MP1_SLOT_CAR{ .paints = MP1_SLOT_CAR_PAINTS, .place = "head_group", .by_slot = SLOT_CAR_HEADS };
         constexpr Recipe SALVAGE{ .paints = SALVAGE_PAINTS, .place = "kubi_group" };
         constexpr Recipe BALLOON{ BALLOON_PAINTS }, PIN{ PIN_PAINTS };
         constexpr Recipe MP1_PIN{ .paints = MP1_PIN_PAINTS, .place = "kaodamy_group" };
@@ -6702,9 +6725,10 @@ namespace {
                         else if (s.how == How::Luigis) {
                             place = (uint32_t)dir + be32(rom, dir + 4 + 4 * s.files[1]);
                         }
-                        else if (s.how == How::SlotPiece) {
-                            const std::vector<uint8_t> data = extra_pieces::made(mp2_file(rom, s.dir, s.files[c]), *s.recipe,
-                                look);
+                        else if (s.how == How::SlotPiece || (s.how == How::Piece && extra_pieces::each_slot(*s.recipe, look))) {
+                            const int whose = s.how == How::SlotPiece ? c : extra_pieces::LUIGI;
+                            const std::vector<uint8_t> data = extra_pieces::made(mp2_file(rom, s.dir, s.files[whose]),
+                                *s.recipe, look, c);
                             place = data.empty() ? 0 : guest_dirs::append_file(rom, guest_dirs::plain_file(data));
                         }
                         else if (s.how == How::HeadOnly) {
@@ -8135,8 +8159,11 @@ namespace {
             const std::vector<uint8_t> doll = file_of(DOLL_DIR, DOLL), car = file_of(SLOT_CAR_DIR, 1);
             for (int look = 0; look < extra_guests::LOOKS; look++) {
                 const uint32_t their_doll = put_model(extra_guests::doll(doll, look));
-                const uint32_t their_car = put(extra_pieces::made(car, extra_pieces::MP1_SLOT_CAR, look));
+                uint32_t their_car = 0;
                 for (int slot = 0; slot < SLOTS; slot++) {
+                    if (slot == 0 || extra_pieces::each_slot(extra_pieces::MP1_SLOT_CAR, look)) {
+                        their_car = put(extra_pieces::made(car, extra_pieces::MP1_SLOT_CAR, look, slot));
+                    }
                     add(look, slot, DOLL_DIR, (uint32_t)(DOLL + slot), their_doll);
                     add(look, slot, SLOT_CAR_DIR, (uint32_t)slot, their_car);
                     add(look, slot, PIN_DIR, (uint32_t)(PIN + slot),
