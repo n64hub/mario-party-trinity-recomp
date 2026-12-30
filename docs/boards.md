@@ -214,7 +214,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   (`MBCameraPos3DSet`), the coins number over a player (`MBCoinChangeCreate`) and the height of the Toad who pops up
   over the player as an Item space's minigame is called and of Tumble over the camera's point as the round's is (the
   ITEM GAME book's process `func_800E0C94` and `MBMgCallExec`), and the minigame's category over that book
-  (`MBTelopMgTypeCreate`: 56 over the camera's point; on an MP1 board it says MINI GAME for an Item space's, which
+  (`MBTelopMgTypeCreate`: 56 over the camera's point; on an MP1 board it says 1-PLAYER GAME for an Item space's, which
   is MP1's Mini-Game space there), the item space's Toad or Baby Bowser, his light and the item's
   ball (`func_800F7FE8`, `func_800F76A4`: 50 and 25 over the player) and the duel's Goomba (`MBKettouExec`,
   `MBBattleKuriboStart`: 30 over the player), whose calls the battle space's routine

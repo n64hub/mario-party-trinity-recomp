@@ -879,7 +879,8 @@ RECOMP_PATCH void func_800E0C94_shared_board_000F48B4(void) {
 // letters are placed 56 over the camera's point (D_8010125C), the letters where that point falls on the screen. On an
 // MP1 board 56 is a tenth of the way up, and the category came down onto the book, over its first row. MP1's Mini-Game
 // space is MP3's Item space (boards.c), so there the category said "ITEM GAME" too, though MP1's games pay coins
-// (issue 850): on an MP1 board it says "MINI GAME", as many letters as MP3's and so in its place. The rest is MP3's.
+// (issue 850): on an MP1 board it says "1-PLAYER GAME", MP1's own name for them ('=' is the letters' hyphen), as long
+// as "4-PLAYER GAME" and so with that one's place and count of letters. The rest is MP3's.
 extern u8 D_80102D36_shared_board;
 extern Object* D_80102D54_shared_board;
 extern s16 D_80102D34_shared_board;
@@ -898,6 +899,7 @@ RECOMP_PATCH void MBTelopMgTypeCreate(s32 arg0, u32 arg1) {
     omObjData* temp_v0_2;
     s32 i;
     s32 var_s1;
+    s32 letters; // the category whose place and count of letters the words take
     char* words;
 
     if (!(D_80102D36_shared_board & 4) &&
@@ -913,16 +915,18 @@ RECOMP_PATCH void MBTelopMgTypeCreate(s32 arg0, u32 arg1) {
         HuVecCopyXYZ(&D_80102D54_shared_board->scale, 0.0f, 1.0f, 1.0f);
         D_80102D54_shared_board->coords.y += 56.0f * combined_board_scale();
         words = D_80101170_shared_board[var_s1];
+        letters = var_s1;
         if (var_s1 == MINIGAME_ITEM && combined_board_mp1()) {
-            words = " MINI   GAME";
+            words = "1=PLAYER GAME";
+            letters = MINIGAME_4P;
         }
         D_80102D34_shared_board = func_8003A308_main(D_80102CC0_shared_board, words, 0, 0, 0U);
         MBCamera3Dto2D(&D_80102D54_shared_board->coords, sp18);
         D_80102D58_shared_board = (sp18[1] - 14.0f);
         D_80102D58_shared_board = D_80102D58_shared_board + ((1.3f - MBCameraZoomGet()) * 50.0f);
-        func_80054904_main(D_80102CE0_shared_board[D_80102D34_shared_board], 0, (D_80101194_shared_board[var_s1] + 0x50),
+        func_80054904_main(D_80102CE0_shared_board[D_80102D34_shared_board], 0, (D_80101194_shared_board[letters] + 0x50),
                            D_80102D58_shared_board);
-        for (i = 1; D_8010118C_shared_board[var_s1] >= i; i++) {
+        for (i = 1; D_8010118C_shared_board[letters] >= i; i++) {
             func_80055458_main(D_80102CE0_shared_board[D_80102D34_shared_board], i, 0);
         }
         temp_v0_2 = omAddObj(-0x8000, 0, 0, -1, MBTelopMgTypeMain_000F8D20);
@@ -930,10 +934,10 @@ RECOMP_PATCH void MBTelopMgTypeCreate(s32 arg0, u32 arg1) {
         temp_v0_2->scale.x = 0.0f;
         temp_v0_2->trans.x = 400.0f;
         temp_v0_2->trans.z = 0.0f;
-        temp_v0_2->rot.x = D_80101194_shared_board[var_s1];
+        temp_v0_2->rot.x = D_80101194_shared_board[letters];
         temp_v0_2->rot.y = 0.0f;
         temp_v0_2->rot.z = 0.0f;
-        temp_v0_2->work[0] = var_s1;
+        temp_v0_2->work[0] = letters; // MBTelopMgTypeMain only counts the letters by it
         temp_v0_2->work[1] = D_80102D34_shared_board;
         temp_v0_2->work[2] = arg1 + 8;
         temp_v0_2->work[3] = arg1;
