@@ -40,6 +40,7 @@
 #include "recompinput/profiles.h"
 #include "recompinput/recompinput.h"
 
+#include "game_options.h"
 #include "village.h"
 
 #include "controller_settings_bytes.h"
@@ -446,6 +447,23 @@ namespace {
     Page* page = nullptr;
     // What the page opens on, kept while the program runs.
     int last_player = 0;
+    // Map Inputs in Game Options opened it, until it is left.
+    bool came_from_options = false;
+
+    // The menu's own line of what the buttons do, which Modal has no getter of.
+    struct Hints : Modal {
+        static Element* of(Modal* menu) { return menu->*&Hints::menu_actions_wrapper; }
+    };
+
+    // Back to the screen this one was opened from.
+    void go_back() {
+        if (came_from_options) {
+            game_options::opening(true);
+            config::set_tab(game_options::id);
+        } else {
+            config::close();
+        }
+    }
 
     class Page : public Element {
     public:
@@ -459,19 +477,25 @@ namespace {
             device = first_device(player);
 
             own_tab = config::get_config_modal()->get_active_tab();
-            Element* behind = config::get_config_modal()->set_full_window(true);
+            TabbedModal* menu = config::get_config_modal();
+            Element* behind = menu->set_full_window(true);
             village::behind(behind, 0);
-            // Under the tabs at the top and the buttons at the bottom, whose words stand on the sky and the grass.
-            for (size_t i = 0; i < strips.size(); i++) {
-                Element*& strip = strips[i];
-                strip = box(behind);
-                strip->set_left(0.0f);
-                strip->set_width(100.0f, Unit::Percent);
-                strip->set_height(i == 0 ? 76.0f : 64.0f);
-                strip->set_background_color(Color{ 8, 16, 44, 214 });
-            }
-            strips[0]->set_top(0.0f);
-            strips[1]->set_bottom(0.0f);
+            // Under the tabs at the top, whose words stand on the sky.
+            Element* strip = box(behind);
+            strip->set_left(0.0f);
+            strip->set_top(0.0f);
+            strip->set_width(100.0f, Unit::Percent);
+            strip->set_height(76.0f);
+            strip->set_background_color(Color{ 8, 16, 44, 214 });
+            // Those at the bottom stand on the grass itself.
+            village::outlined(Hints::of(menu));
+
+            // While a button is waited for, B may be the one that is meant, on another pad than the one that sets it.
+            menu->set_menu_action_callback(MenuAction::Back, [] {
+                if (page != nullptr && !page->waiting) {
+                    go_back();
+                }
+            }, "Back");
 
             make();
             layout();
@@ -496,6 +520,7 @@ namespace {
                 config::get_config_modal()->remove_menu_action_callback(MenuAction::Apply);
                 clear_offered = false;
             }
+            came_from_options = false;
         }
 
     protected:
@@ -632,7 +657,7 @@ namespace {
             back->edge = edge_on(back, 4.0f);
             paint(back, back->edge, back_colours);
             words(back, "Back", 29.0f);
-            back->chosen = [] { config::close(); };
+            back->chosen = [] { go_back(); };
         }
 
         Row& add_row(GameInput input, const char* name) {
@@ -1030,6 +1055,18 @@ namespace {
                     }
                 }, "Clear Button");
             }
+            // Escape is the keys' only way back, so it goes where Back does. A pad has a button for each, and its other one
+            // closes the menu.
+            if (const int now = came_from_options && !get_cont_active(); now != escape_goes_back) {
+                escape_goes_back = now;
+                config::get_config_modal()->set_menu_action_callback(MenuAction::Toggle, [] {
+                    if (page != nullptr && page->escape_goes_back == 1) {
+                        go_back();
+                    } else {
+                        config::close();
+                    }
+                }, now ? "Back" : "Close");
+            }
             const float dp = get_dp_to_pixel_ratio();
             if (std::abs(get_client_width() / dp - width) > 0.5f || std::abs(get_absolute_top() / dp - top) > 0.5f) {
                 layout();
@@ -1148,6 +1185,7 @@ namespace {
         int picked = -1, picked_slot = 0; // the highlighted slot, which Clear Button and Backspace empty
         bool waiting = false;             // for its button
         bool clear_offered = false;
+        int escape_goes_back = -1;        // or closes the menu; -1 before either was said
         Element* own_tab = nullptr;
         std::string holders;
         unsigned frames = 0;
@@ -1156,7 +1194,6 @@ namespace {
         Spot* came_to = nullptr;
         std::vector<Spot*> spots;
 
-        std::array<Element*, 2> strips{};
         Element* title = nullptr;
         std::array<Element*, 3> frame{};
         std::array<float, 3> inset{};
@@ -1172,6 +1209,10 @@ namespace {
         Meter *rumble = nullptr, *deadzone = nullptr;
         Label* help = nullptr;
     };
+}
+
+void controls_page::from_options() {
+    came_from_options = true;
 }
 
 void combined_create_controls_tab() {

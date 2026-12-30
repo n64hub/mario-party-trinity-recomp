@@ -7,9 +7,10 @@
 //                            village without a seam, and lit
 //   icons/village_new.png    the badge on Online Play's sign, while it is new: twelve pictures, a light sweeping over it
 //
-// The 16:9 middle is always whole and never stretched. In a window wider than that it is as high as the window and the
-// forest fills the sides (past 32:9 mirrored); in a narrower one it is as wide as the window, at its foot, with the sky
-// above. The places are laid out from the middle's own pixels, so they stay on their buildings in any window.
+// The 16:9 middle is never stretched, and all of it is seen but its last rows, which fade into a haze and hang below the
+// window. In a window wider than that it is as high as the window and the forest fills the sides (past 32:9 mirrored);
+// in a narrower one it is as wide as the window, at its foot, with the sky above. The places are laid out from the
+// middle's own pixels, so they stay on their buildings in any window.
 //
 // The places are the launcher's own options (recompui's GameOption), without their text and put over the buildings, so
 // a pad, the keys and the mouse work as in every other menu. Only the way between them is this file's: Left and Right
@@ -72,6 +73,7 @@ namespace {
 
     constexpr float core_w = 2688.0f; // the village's 16:9 middle
     constexpr float core_h = 1512.0f;
+    constexpr float seen_h = 1428.0f; // of it: the rows below are the haze
     constexpr float land_w = 5376.0f; // with the forest
     constexpr float sky_h = 504.0f;
     constexpr Color sky_top{ 16, 100, 230, 255 }; // above the sky's picture, in a window narrower than 4:3
@@ -176,8 +178,8 @@ namespace {
     };
 
     Frame frame_of(float width, float height) {
-        const float scale = std::min(width / core_w, height / core_h);
-        return { (width - core_w * scale) / 2.0f, height - core_h * scale, scale };
+        const float scale = std::min(width / core_w, height / seen_h);
+        return { (width - core_w * scale) / 2.0f, height - seen_h * scale, scale };
     }
 
     // The village without its signs, over the whole of an element.
@@ -300,6 +302,7 @@ namespace {
         std::chrono::steady_clock::time_point since; // it was chosen
         bool all = true;       // every ROM is in
         std::chrono::steady_clock::time_point last; // the last frame
+        std::chrono::steady_clock::time_point shown; // it came up, at the start or back from another menu
 
         Scenery config; // behind the settings' menus
     };
@@ -409,6 +412,23 @@ namespace {
 
     // One of the bar's prompts: the button, then what it does. A pad's face buttons are the round ones of the village's
     // signs, in their colours; any other is its glyph, and a key is a key's cap.
+    // RecompFrontend's Style has no setter for RmlUi's font effects, which the words in an element inherit.
+    struct Edge : Style {
+        explicit Edge(const char* effect) {
+            Rml::PropertyDictionary properties;
+            Rml::StyleSheetSpecification::ParsePropertyDeclaration(properties, "font-effect", effect);
+            for (const auto& [id, property] : properties.GetProperties()) {
+                set_property(id, property);
+            }
+        }
+    };
+
+    void edge(Element* words, Edge& style) {
+        constexpr std::string_view name = "trinity_edge";
+        words->add_style(&style, name);
+        words->set_style_enabled(name, true);
+    }
+
     void prompt(const std::string& button, const Color& color, const char* does) {
         Village& g = v();
         if (button.empty()) {
@@ -446,6 +466,8 @@ namespace {
                 face->set_width(32.0f);
                 face->set_border_radius(16.0f);
                 face->set_background_color(color);
+                static Edge none("none"); // the letter has the disc behind it
+                edge(face, none);
             } else {
                 face->set_padding_left(10.0f);
                 face->set_padding_right(10.0f);
@@ -717,9 +739,7 @@ void village::finish(std::function<void()> news) {
     g.bar->set_bottom(0.0f);
     g.bar->set_width(100.0f, Unit::Percent);
     g.bar->set_height(bar_height);
-    g.bar->set_background_color(Color{ 8, 16, 44, 226 });
-    g.bar->set_border_top_width(2.0f);
-    g.bar->set_border_top_color(Color{ 70, 130, 235, 255 });
+    outlined(g.bar);
 
     Element* left = context.create_element<Element>(g.bar, 0, "div", false);
     g.prompts = context.create_element<Element>(g.bar, 0, "div", false);
@@ -761,6 +781,7 @@ void village::tick() {
     g.last = now;
     // The launcher shows itself again on the place it started with, not on the one that was left.
     if (fresh) {
+        g.shown = now;
         choose(g.left);
     }
     const bool away = g.options->get_display() == Display::None;
@@ -782,6 +803,12 @@ void village::tick() {
         return;
     }
     g.left = g.chosen;
+}
+
+bool village::settled() {
+    // As long as a double-click. A click can also come before the first frame back.
+    const auto now = std::chrono::steady_clock::now();
+    return now - v().last < std::chrono::milliseconds(250) && now - v().shown > std::chrono::milliseconds(500);
 }
 
 void village::go(Place place) {
@@ -813,6 +840,11 @@ void village::ready(int games, int of) {
 void village::offer(const std::string& text) {
     v().offer->set_text(text);
     v().offer->display_show();
+}
+
+void village::outlined(Element* words) {
+    static Edge outline("outline(2dp #081024d8)");
+    edge(words, outline);
 }
 
 void village::behind(Element* parent, int dim) {

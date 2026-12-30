@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <functional>
@@ -34,6 +35,7 @@
 #include "recompinput/promptfont.h"
 #include "recompinput/recompinput.h"
 
+#include "controls_page.h"
 #include "page_parts.h"
 #include "village.h"
 
@@ -719,6 +721,38 @@ namespace {
     // the focus stays on the tabs, for the next one.
     bool take_focus = true;
     unsigned open_frames = 0; // since then: the menu puts the focus on its tab first
+    bool focus_map_inputs = false; // and not the first option: the screen comes back from Controls
+
+    // A pad's triggers, which go from column to column as L and R do. RecompFrontend's menus take only buttons and the
+    // left stick, so they are read from SDL, like the village's X (src/village.cpp).
+    struct Triggers {
+        std::atomic<int> pressed = 0; // since the last frame: -1 the left one, 1 the right one
+        std::atomic<int> held = 0;
+        SDL_JoystickID pad = -1;      // whose trigger that is; only the watch reads and sets it
+    } triggers;
+
+    int watch_triggers(void*, SDL_Event* event) {
+        if (event->type == SDL_CONTROLLERDEVICEREMOVED && event->cdevice.which == triggers.pad) {
+            triggers.held = 0;
+        }
+        if (event->type != SDL_CONTROLLERAXISMOTION) {
+            return 1;
+        }
+        const SDL_ControllerAxisEvent& axis = event->caxis;
+        const int side = axis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT ? -1 : axis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT ? 1 : 0;
+        if (side == 0) {
+            return 1;
+        }
+        // Pressed at half way and let go well under it, so that a trigger held at the edge is one press.
+        if (triggers.held == 0 && axis.value > 16384) {
+            triggers.pad = axis.which;
+            triggers.held = side;
+            triggers.pressed = side;
+        } else if (triggers.held == side && triggers.pad == axis.which && axis.value < 8192) {
+            triggers.held = 0;
+        }
+        return 1;
+    }
 
     class Page : public Element {
     public:
@@ -746,6 +780,9 @@ namespace {
             menu->set_menu_action_callback(MenuAction::Apply, [] { if (page) page->apply(); });
             menu->set_menu_action_callback(MenuAction::TabLeft, [] { if (page) page->side(-1, true); });
             menu->set_menu_action_callback(MenuAction::TabRight, [] { if (page) page->side(1, true); });
+
+            static const bool watching = [] { SDL_AddEventWatch(watch_triggers, nullptr); return true; }();
+            (void)watching;
 
             make();
             layout();
@@ -861,6 +898,7 @@ namespace {
             spot<MapInputs>(columns[3].scroll, columns[3].spots)->chosen = [] {
                 config::set_tab(config::controls::id);
                 config::get_config_modal()->get_active_tab()->focus();
+                controls_page::from_options();
             };
 
             const auto picture = [&](Button* button, Rect art, float height) {
@@ -1126,6 +1164,29 @@ namespace {
             focus_column();
         }
 
+        // One step for a press and more while it is held, at the pace RecompFrontend repeats a pad's buttons.
+        void take_triggers(Clock::time_point now) {
+            const bool away = now - last_frame > std::chrono::milliseconds(250); // pressed on another screen, or in the game
+            last_frame = now;
+            int by = triggers.pressed.exchange(0);
+            if (away || frames < 3 || is_prompt_open() || !config::get_config_modal()->is_open_now()) {
+                trigger_again = {};
+                return;
+            }
+            if (by != 0) {
+                trigger_again = now + std::chrono::milliseconds(500);
+            } else if (triggers.held == 0) {
+                trigger_again = {};
+            } else if (trigger_again != Clock::time_point{} && now >= trigger_again) {
+                trigger_again += std::chrono::milliseconds(50);
+                by = triggers.held;
+            }
+            if (by != 0) {
+                set_cont_active(true);
+                side(by, true);
+            }
+        }
+
         void focus_column() {
             Column& c = columns[size_t(column)];
             if (c.at >= c.spots.size() || c.spots[c.at]->gone) {
@@ -1234,12 +1295,15 @@ namespace {
             }
             frames++;
             const Clock::time_point now = Clock::now();
+            take_triggers(now);
             if (take_focus && config::get_config_modal()->is_open_now() && ++open_frames > 3) {
                 take_focus = false;
-                column = 0;
-                columns[0].at = 0;
+                column = focus_map_inputs ? 3 : 0;
+                Column& c = columns[size_t(column)];
+                c.at = focus_map_inputs ? c.spots.size() - 1 : 0;
+                focus_map_inputs = false;
                 layout();
-                unasked = columns[0].spots[0];
+                unasked = c.spots[c.at];
                 focus_column();
             }
             if (reset_done) {
@@ -1372,6 +1436,7 @@ namespace {
 
         float width = 0.0f, top = 0.0f;
         unsigned frames = 0;
+        Clock::time_point last_frame{}, trigger_again{};
         int device = -1; // the pad's profile, or -1 for the keys
 
         Cut* title = nullptr;
@@ -1409,9 +1474,10 @@ namespace {
     };
 }
 
-void game_options::opening() {
+void game_options::opening(bool at_map_inputs) {
     take_focus = true;
     open_frames = 0;
+    focus_map_inputs = at_map_inputs;
 }
 
 std::string game_options::reworded(std::string text) {
@@ -1444,6 +1510,7 @@ void combined_create_options_tab() {
             if (to == TabCloseContext::ModalClose) {
                 take_focus = true;
                 open_frames = 0;
+                focus_map_inputs = false;
             } else if (open_frames > 0 || !config::get_config_modal()->is_open_now()) {
                 take_focus = false;
             } // else the menu opens: it leaves the tab it is on for that same tab
