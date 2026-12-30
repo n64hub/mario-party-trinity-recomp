@@ -136,6 +136,7 @@
 #include "bank.h"
 #include "board_records.h"
 #include "minigame_toggles.h"
+#include "party_options.h"
 #include "room_books.h"
 #include "rewind_state.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/crash_report.h"
@@ -12502,8 +12503,8 @@ void combined_dress_setup(uint8_t* rdram) {
 // The program's own files a game reads, for an online match's save (src/online.cpp: the engine sends them after the
 // host's save): the guests' minigame records ("R MP2 1 4950" a line) and the room's played list ("P MP2 0x25", MP3's
 // found online too, which its save may not have yet), and the guest boards' records ("B mp2-horror-land 3 1 0 0 2 0 0 0 0",
-// src/board_records.cpp), and the choice of minigames where it was changed ("T games 5", src/minigame_toggles.cpp), and the
-// costumes each character wears of those bought ("C 3 2", src/bank.cpp).
+// src/board_records.cpp), and the choice of minigames where it was changed ("T games 5", src/minigame_toggles.cpp), the
+// party options that were ("O bomb 0", src/party_options.cpp), and the costumes each character wears of those bought ("C 3 2", src/bank.cpp).
 // This player's own, after a match by another host's as well.
 std::vector<uint8_t> combined_own_files() {
     std::string text;
@@ -12518,11 +12519,12 @@ std::vector<uint8_t> combined_own_files() {
     }
     text += combined_board_records::own_lines();
     text += combined_minigame_toggles::own_lines();
+    text += combined_party_options::own_lines();
     text += combined_bank::own_lines();
     return std::vector<uint8_t>(text.begin(), text.end());
 }
 
-void combined_boards_match_starts(); // src/boards.cpp: the board picked and MP1's party options, the same on every PC
+void combined_boards_match_starts(); // src/boards.cpp: the board picked, the same on every PC
 
 // Every player, the host too, as the match starts: the host's (empty for a new save), in place of this PC's own for the
 // rest of the run, which are never written over from then on. The bytes are the host's, so only lines that read as one
@@ -12537,6 +12539,7 @@ void combined_use_own_files(const std::vector<uint8_t>& bytes) {
     combined_board_records::use_hosts();
     combined_boards_match_starts();
     combined_minigame_toggles::use_hosts();
+    combined_party_options::use_hosts();
     combined_bank::use_hosts();
     std::istringstream in(std::string(bytes.begin(), bytes.end()));
     std::string line;
@@ -12548,6 +12551,10 @@ void combined_use_own_files(const std::vector<uint8_t>& bytes) {
         }
         if (combined_minigame_toggles::use_line(line)) {
             fprintf(stderr, "[combined] the host's choice of minigames: %s\n", line.substr(2, 9).c_str());
+            continue;
+        }
+        if (combined_party_options::use_line(line)) {
+            fprintf(stderr, "[combined] the host's party options: %s\n", line.substr(2, 12).c_str());
             continue;
         }
         if (combined_bank::use_line(line)) {
