@@ -1,8 +1,9 @@
 // The combined program's: MP3's board select (its msetup overlay's, 506F20.c's func_80113ED4_msetup) with a page for
-// each game's boards, L and R flipping between them: MP1's eight, MP2's six and MP3's own, each board with its own game's
-// picture and text (read from that game's ROM by src/boards.cpp) and a window naming the page's game. A guest board is
-// played on MP3's host board (mp3-patches/boards.c), so picking one picks the host and tells the program the guest. A
-// guest board not made yet says so and can't be picked. Party mode only: Duel's boards stay MP3's.
+// each game's boards, L or Z (a pad's left trigger) and R flipping between them: MP1's eight, MP2's six and MP3's own,
+// each board with its own game's picture and text (read from that game's ROM by src/boards.cpp) and a window naming the
+// page's game. A guest board is played on MP3's host board (mp3-patches/boards.c), so picking one picks the host and
+// tells the program the guest. A guest board not made yet says so and can't be picked. Party mode only: Duel's boards
+// stay MP3's.
 
 #include "patches.h"
 
@@ -354,7 +355,7 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
             curBoardIndex = -1;
             break;
         }
-        if (page_count > 1 && (pad & (L_TRIG | R_TRIG))) {
+        if (page_count > 1 && (pad & (L_TRIG | Z_TRIG | R_TRIG))) {
             // The next or last game's page, at its board last shown.
             page_board[game] = curBoardIndex;
             page = (page + ((pad & R_TRIG) ? 1 : page_count - 1)) % page_count;

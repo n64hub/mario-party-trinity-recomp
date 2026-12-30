@@ -1,7 +1,7 @@
 // The combined program's: MP3's Mini-Game Room (its mgmode overlay, 0x69) with MP2's and MP1's minigames on its
 // shelves. A shelf's books are pages: the shelf's kind's MP1 minigames, then MP2's, as many to a page as the shelf has
-// books, then MP3's own, as MP3 fills it, L and R turning them and a window over the shelf naming the page's game. A
-// guest's book is filled once that minigame has come up in a party (src/combined.cpp keeps which have), as MP3's own
+// books, then MP3's own, as MP3 fills it, L or Z and R turning them and a window over the shelf naming the page's game.
+// A guest's book is filled once that minigame has come up in a party (src/combined.cpp keeps which have), as MP3's own
 // open (MP2's Driver's Ed, which no party has, from the start), and played as MP3 plays its own from the room: the same
 // teams screen and question, MP3's first minigame of the kind standing in for it as the minigame_index, and
 // src/combined.cpp playing the guest's when MP3 leaves for the stand-in, then back to the room. Its window shows its
@@ -122,6 +122,7 @@ extern u8 D_800D20AC_main[];              // + 4: the shelf a minigame was picke
 
 #define BUTTON_A 0x8000
 #define BUTTON_B 0x4000
+#define BUTTON_Z 0x2000
 #define BUTTON_L 0x0020
 #define BUTTON_R 0x0010
 #define KIND_ITEM 5
@@ -831,7 +832,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
             continue;
         }
 
-        if ((pressed & (BUTTON_L | BUTTON_R)) && page_count > 1) {
+        if ((pressed & (BUTTON_L | BUTTON_Z | BUTTON_R)) && page_count > 1) {
             page = (page + ((pressed & BUTTON_R) ? 1 : page_count - 1)) % page_count;
             shelf_page[(s16)shelf] = page;
             HuAudFXPlay(1);
