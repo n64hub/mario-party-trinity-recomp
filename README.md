@@ -134,8 +134,8 @@ Spaces there, off at first too, makes three or four of its spaces MP2's and MP3'
 
 - Widescreen, high resolutions and high frame rates, in all three games' parts.
 - One set of settings for the three, in the menu (Esc), Character Models and 2D Backgrounds among them.
-- A gamepad for each player, up to four, or the keyboard for player 1. To choose who plays which, press Assign players
-  on the menu's Controls tab.
+- A gamepad for each player, up to four, or the keyboard for player 1. To choose who plays which, press Assign Players
+  on the menu's Controls tab. The same tab has each player's own buttons, rumble strength and stick deadzone.
 - Fast-Forward: hold the right bumper, or Tab, to play the game three times as fast, for the computer players' turns or
   an event seen before. The music and sounds keep their normal speed. The General tab sets its speed (2x to 5x),
   whether it is held or pressed on and off, and how loud the game is meanwhile, down to silent.

@@ -175,7 +175,8 @@ function(combined_add_guest)
     # colours from the coin bank, and src/character_colours.cpp: the other characters', put on them in every file of theirs
     # the three games unpack. src/updater.cpp: newer releases, and an update to one. src/update_page.cpp: the launcher's
     # page for them. src/village.cpp: the launcher's picture and menu, a village (icons/village*). src/extra_guests.cpp:
-    # Party Extras' characters' bodies, and the guests' movements made over for them.
+    # Party Extras' characters' bodies, and the guests' movements made over for them. src/controls_page.cpp: the Controls
+    # tab, a Controller Settings screen (icons/controller_settings*).
     target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
         "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp"
         "${COMBINED_SOURCE_DIR}/src/logos.cpp" "${COMBINED_SOURCE_DIR}/src/settings.cpp"
@@ -186,8 +187,9 @@ function(combined_add_guest)
         "${COMBINED_SOURCE_DIR}/src/music_room.cpp" "${COMBINED_SOURCE_DIR}/src/yoshi.cpp"
         "${COMBINED_SOURCE_DIR}/src/character_colours.cpp"
         "${COMBINED_SOURCE_DIR}/src/updater.cpp" "${COMBINED_SOURCE_DIR}/src/update_page.cpp"
-        "${COMBINED_SOURCE_DIR}/src/extra_guests.cpp" "${COMBINED_SOURCE_DIR}/src/village.cpp")
-    foreach(picture village.jpg village_sky.jpg village_signs.png)
+        "${COMBINED_SOURCE_DIR}/src/extra_guests.cpp" "${COMBINED_SOURCE_DIR}/src/village.cpp"
+        "${COMBINED_SOURCE_DIR}/src/controls_page.cpp")
+    foreach(picture village.jpg village_sky.jpg village_signs.png controller_settings.png)
         string(REGEX REPLACE "\\..*" "_bytes" name "${picture}")
         add_custom_command(
             OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${name}.c" "${CMAKE_CURRENT_BINARY_DIR}/${name}.h"

@@ -23,7 +23,8 @@
 //
 // Check for Updates, on the General tab (combined_general_options, called there as the Graphics tab's are): whether the
 // launcher looks for a newer version as the program starts (src/update_page.cpp). Not there when another launcher
-// started the program, which updates it itself.
+// started the program, which updates it itself. The tab's rumble strength and stick deadzone are hidden: each player has
+// their own on the Controls tab (src/controls_page.cpp), and until one is set there it is what the hidden one holds.
 #include <atomic>
 #include <cstdlib>
 #include <string>
@@ -127,6 +128,8 @@ bool combined_check_for_updates() {
 }
 
 void combined_general_options(recomp::config::Config& general) {
+    general.update_option_hidden(recompui::config::general::options::rumble_strength, true);
+    general.update_option_hidden(recompui::config::general::options::joystick_deadzone, true);
     const char* launcher = std::getenv("RECOMPLAUNCHER_DATA");
     general.add_enum_option(
         check_for_updates_option,

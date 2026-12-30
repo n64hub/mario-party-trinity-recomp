@@ -1,0 +1,587 @@
+diff --git a/recompinput/include/recompinput/input_binding.h b/recompinput/include/recompinput/input_binding.h
+index f39ad89..5e9e162 100644
+--- a/recompinput/include/recompinput/input_binding.h
++++ b/recompinput/include/recompinput/input_binding.h
+@@ -13,5 +13,9 @@ namespace recompinput {
+         bool should_skip_events();
+         void stop_skipping_events();
+         recompinput::GameInput get_scanning_game_input();
++        // With per-player controls (profiles.h) Backspace clears a binding, and so can't be one: while a binding is
++        // scanned for it leaves that one empty, and otherwise it is noted for the controls page, which asks here.
++        void note_clear_pressed();
++        bool take_clear_pressed();
+     }
+ }
+diff --git a/recompinput/include/recompinput/input_state.h b/recompinput/include/recompinput/input_state.h
+index 0dc0354..a0ae31c 100644
+--- a/recompinput/include/recompinput/input_state.h
++++ b/recompinput/include/recompinput/input_state.h
+@@ -47,11 +47,17 @@ namespace recompinput {
+     void get_mouse_deltas(float* x, float* y);
+     void get_right_analog(int controller_num, float* x, float* y);
+     void apply_joystick_deadzone(float x_in, float y_in, float* x_out, float* y_out);
++    // With a player's own deadzone (profiles::get_player_joystick_deadzone).
++    void apply_joystick_deadzone(int player_index, float x_in, float y_in, float* x_out, float* y_out);
+     void set_right_analog_suppressed(bool suppressed);
+     bool game_input_disabled();
+     bool all_input_disabled();
+     ControllerState &get_controller_state(SDL_JoystickID joystick_id);
+     SDL_GameController *get_controller_from_joystick_id(SDL_JoystickID joystick_id);
++    // The port a connected controller plays until players are assigned (0 without RECOMPINPUT_PADS_IN_ORDER), and the
++    // name of the controller of a port, empty for none.
++    int get_controller_port(SDL_JoystickID joystick_id);
++    std::string get_port_controller_name(int port);
+     void add_controller_state(SDL_JoystickID joystick_id, SDL_GameController* controller);
+     void remove_controller_state(SDL_JoystickID joystick_id);
+     void add_rotation_deltas(SDL_JoystickID joystick_id, float rot_x, float rot_y);
+diff --git a/recompinput/include/recompinput/profiles.h b/recompinput/include/recompinput/profiles.h
+index 77582c3..1bfeaeb 100644
+--- a/recompinput/include/recompinput/profiles.h
++++ b/recompinput/include/recompinput/profiles.h
+@@ -69,6 +69,28 @@ namespace recompinput {
+         std::string get_string_from_controller_guid(ControllerGUID guid);
+         bool get_n64_input(int player_index, uint16_t* buttons_out, float* x_out, float* y_out);
+ 
++        // Per-player controls, off unless a program asks for them before the controls are loaded: each player keeps
++        // bindings of their own for a controller and for the keyboard, whether or not players have been assigned and
++        // whichever controller they hold, and their own rumble strength and stick deadzone. Player 1's bindings are
++        // single-player mode's; the others' controller bindings start as a copy of those.
++        void set_per_player(bool per_player);
++        bool is_per_player();
++        // The profile a player's device goes by now: with per-player controls their own, else single-player mode's while
++        // it is on, or the one the player has picked.
++        int get_active_profile_for_player(int player_index, InputDevice device);
++        // Marks a player's controller bindings as their own choice, so that assigning players doesn't copy older ones in.
++        void set_player_bindings_edited(int player_index);
++        // Per-player controls, as players are assigned: brings in the bindings the player's controller (nullptr for the
++        // keyboard) had before the program kept them by player, if the player has made none of their own.
++        void prepare_assigned_player(int player_index, SDL_GameController* controller);
++        // In percent, the General tab's for a player who has set none. reset_player_strengths sets that tab's defaults,
++        // not what somebody chose on it.
++        int get_player_rumble_strength(int player_index);
++        void set_player_rumble_strength(int player_index, int percent);
++        int get_player_joystick_deadzone(int player_index);
++        void set_player_joystick_deadzone(int player_index, int percent);
++        void reset_player_strengths(int player_index);
++
+         bool load_controls_config(const std::filesystem::path& path);
+         bool save_controls_config(const std::filesystem::path& path);
+     }
+diff --git a/recompinput/src/input_binding.cpp b/recompinput/src/input_binding.cpp
+index 45d55a7..cfe5e74 100644
+--- a/recompinput/src/input_binding.cpp
++++ b/recompinput/src/input_binding.cpp
+@@ -1,3 +1,4 @@
++#include <atomic>
+ #include "recompinput.h"
+ #include "input_binding.h"
+ #include "input_state.h"
+@@ -36,6 +37,16 @@ namespace recompinput {
+         BindingState.device = device;
+     }
+ 
++    static std::atomic_bool clear_pressed = false;
++
++    void binding::note_clear_pressed() {
++        clear_pressed.store(true);
++    }
++
++    bool binding::take_clear_pressed() {
++        return clear_pressed.exchange(false);
++    }
++
+     void binding::stop_scanning() {
+         BindingState.reset();
+         BindingState.skip_events = true;
+@@ -50,7 +61,9 @@ namespace recompinput {
+             return false;
+         }
+ 
+-        if (players::is_single_player_mode()) {
++        // With per-player controls any controller can make a player's bindings, which are kept by player and mean the
++        // same on every controller: a player's can be set up before they have one, by whoever holds one.
++        if (players::is_single_player_mode() || profiles::is_per_player()) {
+             return true;
+         }
+ 
+diff --git a/recompinput/src/input_events.cpp b/recompinput/src/input_events.cpp
+index bdebb14..4abba97 100644
+--- a/recompinput/src/input_events.cpp
++++ b/recompinput/src/input_events.cpp
+@@ -137,11 +137,17 @@ bool sdl_event_filter(void* userdata, SDL_Event* event) {
+             if (keyevent->keysym.scancode == SDL_Scancode::SDL_SCANCODE_ESCAPE) {
+                 binding::stop_scanning();
+             }
++            else if (profiles::is_per_player() && keyevent->keysym.scancode == SDL_Scancode::SDL_SCANCODE_BACKSPACE) {
++                binding::set_scanned_input({});
++            }
+             else if (binding::get_scanning_device() == InputDevice::Keyboard) {
+                 binding::set_scanned_input({ InputType::Keyboard, keyevent->keysym.scancode });
+             }
+         }
+         else {
++            if (keyevent->keysym.scancode == SDL_Scancode::SDL_SCANCODE_BACKSPACE && !event->key.repeat) {
++                binding::note_clear_pressed();
++            }
+             if (!should_override_keystate(keyevent->keysym.scancode, static_cast<SDL_Keymod>(keyevent->keysym.mod))) {
+                 queue_if_enabled(event);
+             }
+diff --git a/recompinput/src/input_state.cpp b/recompinput/src/input_state.cpp
+index 6e48f81..f361590 100644
+--- a/recompinput/src/input_state.cpp
++++ b/recompinput/src/input_state.cpp
+@@ -7,6 +7,7 @@
+ #include "recompinput/input_state.h"
+ #include "recompinput/input_binding.h"
+ #include "recompinput/players.h"
++#include "recompinput/profiles.h"
+ #include "recompui/config.h"
+ 
+ using namespace recompinput;
+@@ -283,7 +284,7 @@ void recompinput::update_rumble() {
+         }
+         float smooth_rumble = smoothstep(0, 1, InputState.cur_rumble[i]);
+ 
+-        uint16_t rumble_strength = smooth_rumble * (recompui::config::general::get_rumble_strength() * 0xFFFF / 100);
++        uint16_t rumble_strength = smooth_rumble * (recompinput::profiles::get_player_rumble_strength((int)i) * 0xFFFF / 100);
+         uint32_t duration = 1000000; // Dummy duration value that lasts long enough to matter as the game will reset rumble on its own.
+         {
+             std::lock_guard lock{ InputState.controllers_mutex };
+@@ -506,7 +507,11 @@ void recompinput::get_mouse_deltas(float* x, float* y) {
+ }
+ 
+ void recompinput::apply_joystick_deadzone(float x_in, float y_in, float* x_out, float* y_out) {
+-    float joystick_deadzone = (float)recompui::config::general::get_joystick_deadzone() / 100.0f;
++    apply_joystick_deadzone(0, x_in, y_in, x_out, y_out);
++}
++
++void recompinput::apply_joystick_deadzone(int player_index, float x_in, float y_in, float* x_out, float* y_out) {
++    float joystick_deadzone = (float)recompinput::profiles::get_player_joystick_deadzone(player_index) / 100.0f;
+ 
+     if (fabsf(x_in) < joystick_deadzone) {
+         x_in = 0.0f;
+@@ -547,7 +552,7 @@ void recompinput::get_right_analog(int controller_num, float* x, float* y) {
+     float y_val =
+         controller_axis_state(controller_num, (SDL_GameControllerAxis::SDL_CONTROLLER_AXIS_RIGHTY + 1), false) -
+         controller_axis_state(controller_num, -(SDL_GameControllerAxis::SDL_CONTROLLER_AXIS_RIGHTY + 1), false);
+-    apply_joystick_deadzone(x_val, y_val, x, y);
++    apply_joystick_deadzone(controller_num, x_val, y_val, x, y);
+ }
+ 
+ void recompinput::set_right_analog_suppressed(bool suppressed) {
+@@ -580,6 +585,41 @@ SDL_GameController *recompinput::get_controller_from_joystick_id(SDL_JoystickID
+     return nullptr;
+ }
+ 
++int recompinput::get_controller_port(SDL_JoystickID joystick_id) {
++#ifdef RECOMPINPUT_PADS_IN_ORDER
++    std::lock_guard lock{ InputState.controllers_mutex };
++    auto it = InputState.controller_states.find(joystick_id);
++    if (it != InputState.controller_states.end() && it->second.port >= 0) {
++        return it->second.port;
++    }
++#else
++    (void)joystick_id;
++#endif
++    return 0;
++}
++
++std::string recompinput::get_port_controller_name(int port) {
++    std::lock_guard lock{ InputState.controllers_mutex };
++    for (const auto& [id, state] : InputState.controller_states) {
++        (void)id;
++        if (state.controller == nullptr) {
++            continue;
++        }
++#ifdef RECOMPINPUT_PADS_IN_ORDER
++        if (state.port != port) {
++            continue;
++        }
++#else
++        if (port != 0) {
++            continue;
++        }
++#endif
++        const char* name = SDL_GameControllerName(state.controller);
++        return name != nullptr ? name : "Controller";
++    }
++    return {};
++}
++
+ void recompinput::add_controller_state(SDL_JoystickID joystick_id, SDL_GameController* controller) {
+     std::lock_guard lock{ InputState.controllers_mutex };
+     ControllerState& state = InputState.controller_states[SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller))];
+diff --git a/recompinput/src/players.cpp b/recompinput/src/players.cpp
+index c577d0d..387111c 100644
+--- a/recompinput/src/players.cpp
++++ b/recompinput/src/players.cpp
+@@ -194,6 +194,10 @@ void playerassignment::commit_player_assignment() {
+     PlayerState.players = PlayerState.temp_players;
+     for (int i = 0; i < players::get_number_of_assigned_players(); i++) {
+         Player &player = PlayerState.players[i];
++        if (profiles::is_per_player()) {
++            profiles::prepare_assigned_player(i, player.controller);
++            continue;
++        }
+         if (player.controller != nullptr) {
+             int cont_profile_index = profiles::get_controller_profile_index_from_sdl_controller(player.controller);
+             if (cont_profile_index >= 0) {
+diff --git a/recompinput/src/profiles.cpp b/recompinput/src/profiles.cpp
+index 1de8a44..8409c49 100644
+--- a/recompinput/src/profiles.cpp
++++ b/recompinput/src/profiles.cpp
+@@ -1,8 +1,10 @@
+ #include <filesystem>
+ #include <fstream>
+ #include <iomanip>
++#include <atomic>
+ #include <string>
+ #include "recompinput/profiles.h"
++#include "recompui/config.h"
+ #include "./json.h"
+ #include "xxHash/xxh3.h"
+ 
+@@ -43,6 +45,18 @@ static const std::string controller_sp_profile_name = "Controller (SP)";
+ static const std::string keyboard_mp_profile_key = "keyboard_mp_player_"; // + player index
+ static const std::string keyboard_mp_profile_name = "Keyboard "; // + "(player number)"
+ 
++static const std::string controller_player_profile_key = "controller_player_"; // + player index
++static const std::string controller_player_profile_name = "Controller "; // + "(Player number)"
++
++// Per-player controls (profiles.h). The strengths are read by the thread that polls the input, -1 for the General tab's.
++static bool per_player_controls = false;
++struct PlayerControls {
++    std::atomic_int rumble_strength = -1;
++    std::atomic_int joystick_deadzone = -1;
++    bool bindings_edited = false;
++};
++static std::array<PlayerControls, recompinput::max_num_players_supported> player_controls{};
++
+ // Make the button value array, which maps a button index to its bit field.
+ #define DEFINE_INPUT(name, value, readable) uint16_t(value##u),
+ static const std::array n64_button_values = {
+@@ -112,6 +126,10 @@ namespace recompinput {
+         bool is_multiplayer_kb = false;
+         if (device == InputDevice::Keyboard) {
+             for (size_t i = 0; i < recompinput::players::get_number_of_assigned_players(); i++) {
++                // With per-player controls a player's keys can be set up before the keyboard is theirs.
++                if (per_player_controls && players::get_player_input_device((int)i) != InputDevice::Keyboard) {
++                    continue;
++                }
+                 if (get_mp_keyboard_profile_index(i) == profile_index) {
+ #ifdef RECOMPINPUT_SINGLE_PLAYER_UNTIL_ASSIGNED
+                     // But the first keyboard player's gets the default keys, which no other player's overlap: cleared,
+@@ -460,10 +478,9 @@ namespace recompinput {
+ #endif
+             return recompinput::get_input_digital(player_index, input_profiles[profile_index].mappings[(size_t)input]);
+         };
+-        const bool single_player = players::is_single_player_mode();
+         for (int player_index = 0; player_index < (int)players::get_max_number_of_players(); player_index++) {
+-            if (held(player_index, single_player ? get_sp_controller_profile_index() : players_input_profile_indices[player_index].first)
+-                || held(player_index, single_player ? get_sp_keyboard_profile_index() : players_input_profile_indices[player_index].second)) {
++            if (held(player_index, get_active_profile_for_player(player_index, InputDevice::Controller))
++                || held(player_index, get_active_profile_for_player(player_index, InputDevice::Keyboard))) {
+                 return true;
+             }
+         }
+@@ -518,13 +535,13 @@ namespace recompinput {
+                 cur_y += recompinput::get_input_analog(player_index, mappings[(size_t)GameInput::Y_AXIS_POS]) - recompinput::get_input_analog(player_index, mappings[(size_t)GameInput::Y_AXIS_NEG]);
+             };
+             
+-            int profile_index_cont = players::is_single_player_mode() ? profiles::get_sp_controller_profile_index() : players_input_profile_indices[player_index].first;
+-            int profile_index_kb = players::is_single_player_mode() ? profiles::get_sp_keyboard_profile_index() : players_input_profile_indices[player_index].second;
++            int profile_index_cont = profiles::get_active_profile_for_player(player_index, InputDevice::Controller);
++            int profile_index_kb = profiles::get_active_profile_for_player(player_index, InputDevice::Keyboard);
+             check_buttons(profile_index_cont);
+             check_buttons(profile_index_kb);
+ 
+             check_joystick(profile_index_cont);
+-            recompinput::apply_joystick_deadzone(cur_x, cur_y, &cur_x, &cur_y);
++            recompinput::apply_joystick_deadzone(player_index, cur_x, cur_y, &cur_x, &cur_y);
+             check_joystick(profile_index_kb);
+         }
+ 
+@@ -591,6 +608,19 @@ namespace recompinput {
+             controller["profile"] = profiles::get_input_profile_key(profiles::get_controller_profile_index(i));
+         }
+ 
++        if (per_player_controls) {
++            json &players_json = config_json["players"];
++            players_json = json::array();
++            for (size_t i = 0; i < players::get_max_number_of_players(); i++) {
++                const PlayerControls &player = player_controls[i];
++                players_json.push_back({
++                    { "rumble_strength", player.rumble_strength.load() },
++                    { "joystick_deadzone", player.joystick_deadzone.load() },
++                    { "bindings_edited", player.bindings_edited },
++                });
++            }
++        }
++
+         return recompinput::save_json_with_backups(path, config_json);
+     }
+ 
+@@ -654,10 +684,151 @@ namespace recompinput {
+         return true;
+     }
+ 
++    static bool same_bindings(int profile_index, int other_profile_index) {
++        return input_profiles[profile_index].mappings == input_profiles[other_profile_index].mappings;
++    }
++
++    static bool has_default_bindings(int profile_index) {
++        for (size_t i = 0; i < recompinput::num_game_inputs; i++) {
++            GameInput input = static_cast<GameInput>(i);
++            const auto &defaults = recompinput::get_default_mapping_for_input(input_profiles[profile_index].device, input);
++            for (size_t binding_index = 0; binding_index < recompinput::num_bindings_per_input; binding_index++) {
++                if (profiles::get_input_binding(profile_index, input, binding_index) !=
++                    (binding_index < defaults.size() ? defaults[binding_index] : InputField{})) {
++                    return false;
++                }
++            }
++        }
++        return true;
++    }
++
++    static bool has_no_bindings(int profile_index) {
++        for (const input_mapping &mapping : input_profiles[profile_index].mappings) {
++            for (const InputField &field : mapping) {
++                if (field != InputField{}) {
++                    return false;
++                }
++            }
++        }
++        return true;
++    }
++
++    void profiles::set_per_player(bool per_player) {
++        per_player_controls = per_player;
++    }
++
++    bool profiles::is_per_player() {
++        return per_player_controls;
++    }
++
++    int profiles::get_active_profile_for_player(int player_index, InputDevice device) {
++        if (!per_player_controls && players::is_single_player_mode()) {
++            return device == InputDevice::Keyboard ? get_sp_keyboard_profile_index() : get_sp_controller_profile_index();
++        }
++        return get_input_profile_for_player(player_index, device);
++    }
++
++    void profiles::set_player_bindings_edited(int player_index) {
++        player_controls.at(player_index).bindings_edited = true;
++    }
++
++    void profiles::prepare_assigned_player(int player_index, SDL_GameController* controller) {
++        if (controller == nullptr) {
++            // Gives the first keyboard player single-player mode's keys if they have none.
++            set_input_profile_for_player(player_index, get_input_profile_for_player(player_index, InputDevice::Keyboard), InputDevice::Keyboard);
++            return;
++        }
++        PlayerControls &player = player_controls.at(player_index);
++        int profile_index = get_input_profile_for_player(player_index, InputDevice::Controller);
++        int old_profile_index = get_controller_profile_index_from_sdl_controller(controller);
++        if (player.bindings_edited || old_profile_index < 0 || old_profile_index == profile_index ||
++            has_default_bindings(old_profile_index)) {
++            return;
++        }
++        // Bindings unlike the defaults, or player 1's that the others' were copied from, were made by somebody.
++        if (!has_default_bindings(profile_index) && (player_index == 0 || !same_bindings(profile_index, get_sp_controller_profile_index()))) {
++            return;
++        }
++        input_profiles[profile_index].mappings = input_profiles[old_profile_index].mappings;
++        player.bindings_edited = true;
++    }
++
++    int profiles::get_player_rumble_strength(int player_index) {
++        int percent = per_player_controls ? player_controls.at(player_index).rumble_strength.load() : -1;
++        return percent >= 0 ? percent : (int)recompui::config::general::get_rumble_strength();
++    }
++
++    void profiles::set_player_rumble_strength(int player_index, int percent) {
++        player_controls.at(player_index).rumble_strength = std::clamp(percent, 0, 100);
++    }
++
++    // Below 100, which would divide the stick's travel by nothing (apply_joystick_deadzone).
++    int profiles::get_player_joystick_deadzone(int player_index) {
++        int percent = per_player_controls ? player_controls.at(player_index).joystick_deadzone.load() : -1;
++        return percent >= 0 ? percent : (int)recompui::config::general::get_joystick_deadzone();
++    }
++
++    void profiles::set_player_joystick_deadzone(int player_index, int percent) {
++        player_controls.at(player_index).joystick_deadzone = std::clamp(percent, 0, 99);
++    }
++
++    void profiles::reset_player_strengths(int player_index) {
++        auto default_of = [](const std::string& option_id) {
++            const recomp::config::ConfigOption& option = recompui::config::get_general_config().get_option(option_id);
++            return (int)std::get<recomp::config::ConfigOptionNumber>(option.variant).default_value;
++        };
++        set_player_rumble_strength(player_index, default_of(recompui::config::general::options::rumble_strength));
++        set_player_joystick_deadzone(player_index, default_of(recompui::config::general::options::joystick_deadzone));
++    }
++
++    // Per-player controls, once the file is read (config_json, empty without one): the profiles it has none of yet.
++    static void make_player_profiles(const json& config_json) {
++        auto players_json = config_json.find("players");
++        const bool seen_before = players_json != config_json.end() && players_json->is_array();
++        for (size_t i = 0; seen_before && i < std::min(players_json->size(), player_controls.size()); i++) {
++            const json &player = (*players_json)[i];
++            if (!player.is_object()) {
++                continue;
++            }
++            player_controls[i].rumble_strength = std::clamp(player.value("rumble_strength", -1), -1, 100);
++            player_controls[i].joystick_deadzone = std::clamp(player.value("joystick_deadzone", -1), -1, 99);
++            player_controls[i].bindings_edited = player.value("bindings_edited", false);
++        }
++
++        // The keys a player 1 given the keyboard had made, before their own were single-player mode's.
++        const int keyboard_index = profiles::get_sp_keyboard_profile_index();
++        const int old_keyboard_index = get_mp_keyboard_profile_index(0);
++        if (!seen_before && old_keyboard_index >= 0 && !has_no_bindings(old_keyboard_index) && has_default_bindings(keyboard_index)) {
++            input_profiles[keyboard_index].mappings = input_profiles[old_keyboard_index].mappings;
++        }
++
++        const int controller_index = profiles::get_sp_controller_profile_index();
++        for (int player_index = 1; player_index < (int)players::get_max_number_of_players(); player_index++) {
++            const std::string key = controller_player_profile_key + std::to_string(player_index);
++            int profile_index = profiles::get_input_profile_by_key(key);
++            if (profile_index < 0) {
++                profile_index = profiles::add_input_profile(key,
++                    controller_player_profile_name + "(Player " + std::to_string(player_index + 1) + ")", InputDevice::Controller, false);
++                input_profiles[profile_index].mappings = input_profiles[controller_index].mappings;
++            }
++            players_input_profile_indices[player_index] = { profile_index, profiles::get_or_create_mp_keyboard_profile_index(player_index) };
++        }
++    }
++
++    static bool load_controls_file(const std::filesystem::path& path, json& config_json);
++
+     bool profiles::load_controls_config(const std::filesystem::path& path) {
++        json config_json{};
++        const bool loaded = load_controls_file(path, config_json);
++        if (per_player_controls) {
++            make_player_profiles(config_json);
++        }
++        return loaded;
++    }
++
++    static bool load_controls_file(const std::filesystem::path& path, json& config_json) {
+         profiles::initialize_input_bindings();
+ 
+-        json config_json{};
+         if (!recompinput::read_json_with_backups(path, config_json)) {
+             assign_all_mappings(profiles::get_sp_keyboard_profile_index(), InputDevice::Keyboard);
+             assign_all_mappings(profiles::get_sp_controller_profile_index(), InputDevice::Controller);
+diff --git a/recompui/src/base/ui_state.cpp b/recompui/src/base/ui_state.cpp
+index b113762..a3d2df4 100644
+--- a/recompui/src/base/ui_state.cpp
++++ b/recompui/src/base/ui_state.cpp
+@@ -598,6 +598,16 @@ static int get_player_index_from_joystick_id(SDL_JoystickID joystick_id) {
+ // player has picked and edits on the controls page. A controller nobody holds goes by its own, or by player 1's if it
+ // has none.
+ static int get_menu_profile_index(SDL_JoystickID joystick_id) {
++    if (recompinput::profiles::is_per_player()) {
++        // The player whose port the controller plays, or who holds it, on their own bindings.
++        int player = recompinput::players::is_single_player_mode()
++            ? recompinput::get_controller_port(joystick_id)
++            : get_player_index_from_joystick_id(joystick_id);
++        if (player < 0 || player >= (int)recompinput::players::get_max_number_of_players()) {
++            player = 0;
++        }
++        return recompinput::profiles::get_active_profile_for_player(player, recompinput::InputDevice::Controller);
++    }
+     if (recompinput::players::is_single_player_mode()) {
+         return recompinput::profiles::get_sp_controller_profile_index();
+     }
+@@ -857,7 +867,10 @@ void draw_hook(plume::RenderCommandList* command_list, plume::RenderFramebuffer*
+                 SDL_ControllerButtonEvent* button_event = &cur_event.cbutton;
+                 SDL_JoystickID joystick_id = button_event->which;
+                 int profile_index;
+-                if (recompinput::players::is_single_player_mode()) {
++                if (recompinput::profiles::is_per_player()) {
++                    profile_index = get_menu_profile_index(joystick_id);
++                }
++                else if (recompinput::players::is_single_player_mode()) {
+                     profile_index = recompinput::profiles::get_sp_controller_profile_index();
+                 }
+                 else if (int player_index = get_player_index_from_joystick_id(joystick_id); player_index >= 0) {
+diff --git a/recompui/src/elements/ui_modal.cpp b/recompui/src/elements/ui_modal.cpp
+index b057f46..228d66c 100644
+--- a/recompui/src/elements/ui_modal.cpp
++++ b/recompui/src/elements/ui_modal.cpp
+@@ -60,7 +60,16 @@ Modal::Modal(
+ 
+     modal_overlay = context.create_element<ModalOverlay>(this);
+ 
+-    Element* modal_whole_page_wrapper = context.create_element<Element>(modal_overlay);
++    backdrop = context.create_element<Element>(modal_overlay);
++    backdrop->set_display(Display::None);
++    backdrop->set_position(Position::Absolute);
++    backdrop->set_top(0);
++    backdrop->set_right(0);
++    backdrop->set_bottom(0);
++    backdrop->set_left(0);
++    backdrop->set_overflow(Overflow::Hidden);
++
++    modal_whole_page_wrapper = context.create_element<Element>(modal_overlay);
+     modal_whole_page_wrapper->set_display(Display::Flex);
+     modal_whole_page_wrapper->set_position(Position::Absolute);
+     modal_whole_page_wrapper->set_top(0);
+@@ -113,6 +122,22 @@ Modal::Modal(
+ Modal::~Modal() {
+ }
+ 
++Element *Modal::set_full_window(bool full_window) {
++    backdrop->clear_children();
++    backdrop->set_display(full_window ? Display::Block : Display::None);
++    modal_whole_page_wrapper->set_padding(full_window ? 0.0f : modal_page_padding);
++    modal_whole_page_wrapper->set_padding_bottom(modal_page_padding);
++    if (full_window) {
++        modal_element->set_max_width(100.0f, Unit::Percent);
++    } else {
++        modal_element->set_max_width(modal_width);
++    }
++    modal_element->set_border_width(full_window ? 0.0f : theme::border::width);
++    modal_element->set_border_radius(full_window ? 0.0f : theme::border::radius_lg);
++    modal_element->set_background_color(full_window ? theme::color::Transparent : theme::color::ModalOverlay);
++    return backdrop;
++}
++
+ void Modal::open() {
+     if (!recompui::is_context_shown(modal_root_context)) {
+         recompui::show_context(modal_root_context, "");
+@@ -336,6 +361,7 @@ void TabbedModal::process_event(const Event &e) {
+         case EventType::Update: {
+             if (previous_tab_index != current_tab_index) {
+                 body->clear_children();
++                set_full_window(false);
+                 if (current_tab_index >= 0 && current_tab_index < tab_contexts.size()) {
+                     tab_contexts[current_tab_index].create_contents(modal_root_context, body);
+                 }
+diff --git a/recompui/src/elements/ui_modal.h b/recompui/src/elements/ui_modal.h
+index d065a14..081d7b2 100644
+--- a/recompui/src/elements/ui_modal.h
++++ b/recompui/src/elements/ui_modal.h
+@@ -65,6 +65,8 @@ namespace recompui {
+         Element *modal_element = nullptr;
+         ConfigHeaderFooter *header = nullptr;
+         Element *modal_overlay = nullptr;
++        Element *backdrop = nullptr;
++        Element *modal_whole_page_wrapper = nullptr;
+         Element *body = nullptr;
+         Element *menu_actions_wrapper = nullptr;
+         ModalType modal_type;
+@@ -89,6 +91,11 @@ namespace recompui {
+         ConfigHeaderFooter *get_header() { return header; }
+         Element *get_body() { return body; }
+ 
++        // For a tab that draws its own screen: the modal without its panel, over the whole window but for the hints'
++        // strip at the bottom, and an element behind it all for the tab's own background. TabbedModal goes back to the
++        // panel, and empties that element, before it makes another tab's contents.
++        Element *set_full_window(bool full_window);
++
+         void set_on_close_callback(std::function<void()> callback);
+         // Adds a callback for MenuAction events. Description is shown under the modal if provided.
+         void set_menu_action_callback(MenuAction action, std::function<void()> callback, std::string description = "");
