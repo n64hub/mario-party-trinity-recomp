@@ -1,0 +1,1 @@
+- **A Mushroom's numbers stay over the player at a board's edges.** In a wide window the two or three numbers it rolls waited in the middle of the window while the player stood at its side. They now go along with the player, as a single roll and the steps left already did.

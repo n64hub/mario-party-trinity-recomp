@@ -390,7 +390,8 @@ RECOMP_PATCH u16 MBCameraPos3DSet(Vec* arg0) {
 // stops and the player walks on away from the middle, further the wider the window is (the camera then stops sooner, so
 // as not to show past the map), and the number stayed behind: on the far right of Luigi's Engine Room, on the way up to
 // the start. It now moves off the middle by as much as the edge holds the camera back from the player, which is nothing
-// wherever the camera reaches them.
+// wherever the camera reaches them. MP3's patches/dice_number.c does the same for its own boards, its 10 over the player
+// not scaled for MP1's; these replace it.
 void func_800DB318_shared_board_000EEF38(omObjData* arg0); // the number of a big or plain block, put over the player
 void func_800DE9B8_shared_board_000F25D8(s32 player, s32 roll, s32 x, s32 y); // places a number, one digit or two
 
@@ -398,7 +399,7 @@ static s32 nearest(f32 value) {
     return value < 0.0f ? (s32)(value - 0.5f) : (s32)(value + 0.5f);
 }
 
-static void number_place(s32 player, s32* x, s32* y) {
+static void number_shift(s32 player, s32* x, s32* y) {
     Vec2f target;
     Vec2f held;
     f32 scale = D_8010341C_shared_board * D_80101250_shared_board;
@@ -406,8 +407,36 @@ static void number_place(s32 player, s32* x, s32* y) {
     camera_target(&GwPlayer[player].player_obj->coords, &target);
     held = target;
     MBBackPosClamp_000FA6E4(&held, D_8010341C_shared_board);
-    *x = 160 + nearest((target.x - held.x) * scale);
-    *y = 120 - (s32)(MBCameraZoomGet() * 24.0f) + nearest((target.y - held.y) * scale);
+    *x = nearest((target.x - held.x) * scale);
+    *y = nearest((target.y - held.y) * scale);
+}
+
+static void number_place(s32 player, s32* x, s32* y) {
+    number_shift(player, x, y);
+    *x += 160;
+    *y += 120 - (s32)(MBCameraZoomGet() * 24.0f);
+}
+
+// The row a Mushroom's two or three numbers wait in, which MP3's patches/dice_number.c (dice_row_place) moves the same
+// way as a number goes to it: again here, for MP1's scale.
+#define DICE_NOBODY 4 // rolls with no window under it and no pad: Bowser, for his Bomb
+extern s16 D_80100D94_shared_board[3][2];
+void mp3_func_800DBE6C_shared_board(s32 arg0); // MP3's patch (tools/mp3_patches.sh)
+
+RECOMP_PATCH void func_800DBE6C_shared_board(s32 arg0) {
+    static const s16 row[3][2] = { { 110, 64 }, { 210, 64 }, { 160, 64 } }; // the game's D_80100D94
+    s32 x;
+    s32 y;
+    s32 i;
+
+    mp3_func_800DBE6C_shared_board(arg0);
+    if (arg0 != DICE_NOBODY && D_8010570E_shared_board > 1) {
+        number_shift(arg0, &x, &y);
+        for (i = 0; i < 3; i++) {
+            D_80100D94_shared_board[i][0] = row[i][0] + x;
+            D_80100D94_shared_board[i][1] = row[i][1] + y;
+        }
+    }
 }
 
 static s32 on_screen(f32 pos2d[2]) {

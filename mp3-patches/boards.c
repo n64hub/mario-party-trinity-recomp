@@ -2679,12 +2679,14 @@ static s32 star_lines_on;
 static s32 bank_lines_on;
 static s32 shop_lines_on;
 
-// The options Quick Bank, Quick Shop and Quick Boo (MP3's patches/skips.c): whether the bank passed is paid with no
-// event, whether the shop reached is walked past, and whether a message's box is left out. MP3 hooks its own boards'
-// events and the three functions that open a box; the ones replaced here ask themselves.
+// The options Quick Bank, Quick Shop, Quick Boo, Quick Game Guy and Quick Doors (MP3's patches/skips.c): whether the
+// bank passed is paid with no event, whether the shop reached is walked past, whether a message's box is left out, and
+// the shorter words a message gets (itself where it has none). MP3 hooks its own boards' events and the three functions
+// that open a box; the ones replaced here ask themselves.
 s32 quick_bank(void);
 s32 quick_shop(void);
 s32 quick_message(s32 message);
+s32 quick_words(s32 message);
 
 // Chilly's bank event's own (MB1Ev_BankMasu's) helpers and data.
 extern DecisionTreeNonLeafNode D_8011E058_ChillyWaters; // the Koopa Kard's yes/no
@@ -3525,7 +3527,7 @@ RECOMP_PATCH void MBDlgWinExecY(s16 arg0, s32 arg1, s32 arg2) {
     if (quick_message(arg1)) {
         return;
     }
-    arg1 = portrait_room(line_speaker(arg0), guest_line(arg1));
+    arg1 = portrait_room(line_speaker(arg0), guest_line(quick_words(arg1)));
     func_80060394_main(1, sp10, arg1);
     guest_portrait = line_portrait(arg0);
     temp_v0 = MBWinCreate(line_speaker(arg0), sp10, arg2);
@@ -3545,7 +3547,7 @@ RECOMP_PATCH void MBDlgWinCreate(s32 arg0, s32 arg1) {
     if (quick_message(arg1)) {
         return;
     }
-    arg1 = portrait_room(line_speaker(arg0), guest_line(arg1));
+    arg1 = portrait_room(line_speaker(arg0), guest_line(quick_words(arg1)));
     func_80060394_main(1, sp10, arg1);
     guest_portrait = line_portrait(arg0);
     temp_v0 = MBWinCreate(line_speaker(arg0), sp10, -1);
@@ -3563,7 +3565,7 @@ RECOMP_PATCH void MBDlgWinInsertCreateY(s16 arg0, s32 arg1, u32 arg2, u32 arg3, 
     if (quick_message(arg1)) {
         return;
     }
-    arg1 = portrait_room(line_speaker(arg0), guest_line(arg1));
+    arg1 = portrait_room(line_speaker(arg0), guest_line(quick_words(arg1)));
     if (arg2 != 0) {
         func_8006022C_main(arg2, 0);
     }
