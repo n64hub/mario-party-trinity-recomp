@@ -1376,7 +1376,9 @@ Bowser spaces, its Boo, its Koopa at the start (passing space 94) and Bowser's v
   `combined_round_start` (bowser_bomb.c). A new round's `MBStart` has cut the board's view to nothing by then (the
   scissor's sides together, 1063F0.c's `func_800F2834_shared_board`) for the first turn's start to slide it open, so
   only the status boxes and messages would show: the turnover opens it (`func_800F27D0_shared_board`) and cuts it again
-  after. To see it in a test, force an MP3 minigame with all eight roulette slots,
+  after. `MBStart` has also put every player on the middle of their space, and MP3 stands those sharing one round it only
+  after that event, so `combined_round_start` stands them so first (`MBPlayerPosFixSet`), for the doors and for Bowser
+  Land's parade alike (#812). To see it in a test, force an MP3 minigame with all eight roulette slots,
   `COMBINED_ROULETTE=3:0x12/3:0x12/...` (eight times), and play it out.
 - **Door ways** (`LuigiDoorWay`): five forks (107, 104, 106, 111 and 103) whose way is the door's: open, the player
   goes through it, shut, the other way. At 103 with its door open, the player picks a path.
