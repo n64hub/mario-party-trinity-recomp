@@ -60,7 +60,7 @@ RecompLauncher and Quiver Launcher do, has everything the program writes kept th
 
 ### Boards
 
-Board select has a page for each game, flipped with L and R: MP3's own six, MP2's six and MP1's eight.
+Board select has a page for each game, flipped with L (or Z, a controller's left trigger) and R: MP3's own six, MP2's six and MP1's eight.
 Every one is open from the start, MP1's and MP2's each with its own picture, name, difficulty and story.
 
 A guest board has its own game's map, spaces, look, music and events, and computer players decide at those events as
