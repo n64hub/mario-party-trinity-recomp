@@ -2131,7 +2131,8 @@ namespace {
         // six an elbow, 0x49 his height. MP3's Waluigi rests in a crouch, his elbows bent, so there his legs folded or
         // his arm did. And a third of them (57 in MP1, 45 in MP2) only turn the legs, where the others also place the
         // hips, knees and feet as far apart as Luigi's: Waluigi's own legs are longer, so in those his feet were in the
-        // floor (#816), and they get the places too; the legs' six joints are from `legs` on in the game's Luigi. Each of the first `files` of the dir
+        // floor (#816), and they get the places too; the legs' six joints are from `legs` on in the game's Luigi.
+        // Each of the first `files` of the dir
         // copied at `at` (its end the ROM's) that does gets it written in from `source`, the model it was made for
         // (decoded, without its size), and is appended, uncompressed. One that does not turn the root is played over
         // another (every character's 0x13, 0x19, 0x37, 0x6A, 0x97 in MP2) and stays. Only for a `model` (as root_scale's)
