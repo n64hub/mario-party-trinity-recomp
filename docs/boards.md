@@ -558,7 +558,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   space gets the shop, then the space's own effect, and so does a player MP1's Warp Block puts there, whose turn ends on
   it (`mp1_warp_shop`, #770); the one they swapped with gets neither, as it isn't their turn. Traced 35, as an MP2
   board's.
-- **An MP1 board without items** (decision 125), while the party's Enable Mario Party 1 items is off. The party keeps
+- **An MP1 board without items** (decision 127), while the party's Enable Mario Party 1 items is off. The party keeps
   it as `NO_ITEMS` (0x20) in byte 17 (State a board keeps, below), so a party saved before it was there has its items.
   `guest_space_types` marks the board's Mini-Game spaces (`MP1_MINI_GAME`), and they stay MP3's Item spaces to look at
   and to count for the Item bonus. A landing there goes to `guest_mini_game` in place of MP3's Item space event

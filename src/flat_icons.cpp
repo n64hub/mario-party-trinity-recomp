@@ -47,7 +47,7 @@ namespace {
             { COLOUR2, -20, 4, 0.7f }, { COLOUR2, 140, 200, 0.4f } } }, // Daisy
         { 25, 0, 0x2860F0, 0x2860F0, 0.35f, 0.04f, true, TOAD(200, 250) },         // Toad, blue
         { 25, 0, 0x20D8B0, 0x10C8A0, 0.35f, 0.04f, true, TOAD(140, 190) },         // Battle T
-        { 52, 0, 0x108020, 0x108020, 0.3f, 0.03f, true, BABY_BOWSER(70, 170) },    // Baby Bowser
+        { 52, 0, 0x6010A0, 0x6010A0, 0.3f, 0.03f, true, BABY_BOWSER(250, 300) },   // Baby Bowser, with a purple shell
         { 52, 0, 0xA01020, 0xA01020, 0.3f, 0.03f, true, BABY_BOWSER(-30, 0) },     // with a red shell
         { 52, 0, 0x2040B0, 0x2040B0, 0.3f, 0.03f, true, BABY_BOWSER(200, 250) },   // with a blue one
         { 40, 0, 0xF8E028, 0xF8B000, 0.3f, 0.03f, true, { { INK, 0, 360, 0, 1, 0, 0.2f }, { BARE2, 180, 205, 0.6f },

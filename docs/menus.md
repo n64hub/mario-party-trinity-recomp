@@ -295,7 +295,7 @@ board select have MP3's, so B out of it turns it back, and so does the setup's f
 A party has MP1's options (decisions 37 and 78): the Event Block and the Speed and Slow blocks, the Warp, Plus and
 Minus blocks (MP1's No Koopa and No Boo are left out), all on by default on an MP1 board and all off on MP2's and
 MP3's. An MP1 board has three more. Enable Mario Party 1 items, on by default, is whether the board hands out MP3's
-items at all (decision 125; docs/boards.md's "An MP1 board without items"). The other two are off by default: Item Shop, which puts MP3's item shops on it (decision 25;
+items at all (decision 127; docs/boards.md's "An MP1 board without items"). The other two are off by default: Item Shop, which puts MP3's item shops on it (decision 25;
 docs/boards.md's "An MP1 board's item shops"), and Battle Spaces, which makes a few of its spaces MP2's and MP3's
 Battle spaces (docs/boards.md's "An MP1 board's battle spaces"); the others have their own. MP1 switches its extras in its
 village's item room; here they are part of MP3's setup. They are kept in the

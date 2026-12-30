@@ -389,7 +389,7 @@ own. `src/extra_guests.cpp` makes what the two games need from MP3's ROM as the 
 - A body: MP3's own model of theirs, its head's and body's meshes and its face's texture renamed to what MP2 or MP1
   looks a part up by, and its textures' names marked with the look, as a game keeps one texture of each name and Baby
   Bowser's three colours share theirs. Toad's three looks share a body, as Baby Bowser's three do: `BODIES`. The names
-  of a look MP3 dyes (the blue and the yellow Toad, the red and the blue Baby Bowser) have another first letter there.
+  of a look MP3 dyes (the blue and the yellow Toad, every Baby Bowser) have another first letter there.
   A model has a movement of its own, to stand in where a scene asks for none (MP2's ending); Belltop's has none in MP3,
   so his is Mario's, made over.
 - Movements: MP3 has only its own for them, so each of Mario's in MP2 and in MP1 is made over for the body
@@ -423,7 +423,7 @@ What is only in a character's colours or shape is the extra's own too, by one re
   MP1's pins and MP2's shells are made from each slot's own file, where the minigame looks its parts up by the slot's
   names. MP2's Bowl Over pin is Luigi's in every slot, so its table takes Luigi's dummy's name there (below; #757).
 - The colours (`SHADES`): Toad white with blue or with yellow, Battle T turquoise with orange, the Baby Bowsers their
-  shell's green, red or blue with orange, Belltop yellow with crimson. A thing of one colour is white for both the blue
+  shell's purple, red or blue with orange, Belltop yellow with crimson. A thing of one colour is white for both the blue
   and the yellow Toad: they have one square on the character select, so only one of them is in a party. Sneak 'n' Snore's barrels have a stencil of each body
   (`STENCILS`: a mushroom, a horned head, a hat with a 7), as MP2's have its characters' marks.
 
@@ -434,8 +434,18 @@ extra's body is another shape, so its movements there are made over once more (`
 the barrel's hook goes to the middle of the body, the arms are small and still, and a head that is wider or taller
 than the barrel shrinks towards its chin as the body goes down, so none of it shows when the lid is shut. A high head
 sits a little deeper, and so does a pointed chin, so Belltop's stays behind the rim.
+Baby Bowser's head is most of him, so over the barrel it is 0.58 of its size (`HEAD_IN_BARREL`), a little less than Mario's
+beside it (#885). Wherever else his head is on what isn't his body it is 0.7 of its size (`BABY_BOWSERS_HEAD`): on Shell
+Shocked's tanks, Filet Relay's penguins, Bowl Over's pins, Deep Sea Salvage's subs, the cars and sleds, and alone in Look
+Away. Torpedo Targets' subs have their own, by the glass. Where the minigame itself joins the head to a part of the thing
+(pins, Deep Sea Salvage) that part is made smaller in the file (`resize_part`), which the head takes its
+size from. The Slot Car race writes the head's size, and DK's move, from its own table by the slot's
+character, so there his slot's entry in the ROM's table is changed while it plays (`slot_car_heads`), and MP1's rules, which
+show the cars too, do the same (`mp1-patches/slot_car.c`).
+A Bowl Over pin has a skeleton, and there the size is the bone's of that name (SKL1), the mesh's own not used. Look Away
+writes the head's own size as it turns, so there it is the model's root that is smaller.
 
-A test: `COMBINED_EXTRAS`, a look a player (0 blue Toad, 1 Battle T, 2 to 4 Baby Bowser green, red and blue, 5 Belltop,
+A test: `COMBINED_EXTRAS`, a look a player (0 blue Toad, 1 Battle T, 2 to 4 Baby Bowser purple, red and blue, 5 Belltop,
 6 yellow Toad, `-` none), with `COMBINED_CHARACTERS` saying whom each plays as (0, 1, 6 or 4, as a party gives them), and
 the survey's event for the minigame. Look at each in Mario's or Wario's slot as well as in Luigi's: what is made from
 Luigi's file is right in his. `COMBINED_CHARACTERS=4170,COMBINED_EXTRAS=-5-2` has Belltop as Luigi and Baby Bowser as
