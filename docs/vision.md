@@ -72,7 +72,7 @@ see differently, is at the end (To be settled).
   3's #565](https://github.com/n64hub/mario-party-3-recomp/pull/565)). Story Mode keeps its own characters.
 - At one PC each character can wear an outfit of their own, among those already bought, changed with L and R on the
   character select in the same way. The coin bank still sells them, and putting one on there dresses everybody (103). An
-  outfit themed on a board is the whole party's or nobody's, changed with Start and seen on the portraits, and so is Default, which leaves
+  outfit themed on a board is the whole party's or nobody's, changed with Start and seen on the portraits, and so is Off, which leaves
   everybody as they came (105, 113). Every picture of a character shows the colour or board outfit they have on (123).
 - A new character is off until it is well tested. After that it is earned, through the coin bank.
 - A player never looks like somebody who has a job on the board. The red Toad runs the shop and stands by the Star, so

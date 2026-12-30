@@ -596,10 +596,11 @@ cap's letter; a dress, its trim, brooch, crown and hair; a fur, a tie and its le
   one card (`drawing`). They get the colours the model gets (`combined_outfit_colours`, src/costumes.cpp), on the
   picture's own pieces. Which outfit is on is asked of the scene that runs (`combined_outfit_on`, src/combined.cpp), so
   in a minigame without costumes (Costumes in Minigames Off) the pictures are in the character's colour, as the model
-  there is. The character select's portraits, two a character (`combined_select_portrait`), show the one chosen before
+  there is. With the setting On they are in the outfit also where the minigame draws the character from files of its own,
+  which take none (Rockin' Raceway's riders; `docs/boards.md`, The costumes in the party's minigames). The character select's portraits, two a character (`combined_select_portrait`), show the one chosen before
   anybody is dressed in it. MP2's drawings of its costumes stay as they are. Under one of MP2's five what shows of their
   own clothes is in the colour. The Party Extras characters have looks of their own.
-- **Default** (decision 113), chosen for the party, puts none on in a party's scenes, the guests' too (`of_party` asks
+- **Board Outfits: Off** (decision 113), chosen for the party, puts none on in a party's scenes, the guests' too (`of_party` asks
   MP3 which scene it is in, also while MP1 or MP2 runs). Story Mode, Duel mode and the Mini-Game Room keep them.
 
 `COMBINED_COLOURS=<a digit a character>` puts them on without buying them: 0 to 4 in the shop's order, MP3's character
