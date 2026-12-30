@@ -1,1 +1,0 @@
-- **Players sharing a space stand side by side while Luigi's Engine Room's doors move.** At the start of a round they stood inside each other until the doors were done. The same goes for Bowser's Parade on Bowser Land ([#812](https://github.com/n64hub/mario-party-trinity-recomp/issues/812)).

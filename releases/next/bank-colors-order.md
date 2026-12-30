@@ -1,1 +1,0 @@
-- **Donkey Kong comes after Wario in the bank's Character Colors.** On the list's second page he stood last, under Waluigi and Daisy. He is now first there, in the order the costumes are shown in ([#784](https://github.com/n64hub/mario-party-trinity-recomp/issues/784)).

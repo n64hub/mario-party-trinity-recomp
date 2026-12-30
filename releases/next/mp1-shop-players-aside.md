@@ -1,1 +1,0 @@
-- **Nobody stands inside the shopper at a Mario Party 1 board's item shop.** With Item Shop on, a player already on the shop's space stood in the one shopping, or in the shopkeeper. They now step to the side while the shop is open, and back when it closes ([#806](https://github.com/n64hub/mario-party-trinity-recomp/issues/806)). Reported by EmotionalDaisy.

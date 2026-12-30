@@ -1,1 +1,0 @@
-- **Yoshi's and Donkey Kong's heads change colour in the bank's preview.** Beside Character Colors, the body took the colour the glove was on, but Yoshi's crest stayed green and Donkey Kong's head brown. The whole of them is in that colour now, as in play ([#781](https://github.com/n64hub/mario-party-trinity-recomp/issues/781)).
