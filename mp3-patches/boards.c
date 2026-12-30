@@ -4636,14 +4636,19 @@ again:
     }
     for (i = 0; i < 4 && (i == cur || GwPlayer[i].coin == 0); i++) {
     }
-    inserts[0][0] = i == 4 ? 1 : 8; // greyed or not
+    // Greyed or not: a choice's color, then a code that shows nothing (0x16, an outline's end). MP3's text writer
+    // (func_8005C190) lets a color that ends its insert hold past the next two color codes, and MP2's line has two ends
+    // of a color (0x19) around "Decline" after it: that and the map stayed gray, though both can always be chosen.
+    inserts[0][0] = i == 4 ? 1 : 8;
     choices[0] = i != 4;
-    inserts[0][1] = 0;
+    inserts[0][1] = 0x16;
+    inserts[0][2] = 0;
     for (i = 0; i < 4 && (i == cur || GwPlayer[i].star == 0); i++) {
     }
     choices[1] = i != 4 && GwPlayer[cur].coin >= 50 && GwPlayer[cur].star < 99;
     inserts[1][0] = choices[1] ? 8 : 1;
-    inserts[1][1] = 0;
+    inserts[1][1] = 0x16;
+    inserts[1][2] = 0;
     choices[2] = 1;
     choices[3] = 1;
     MBDlgWinInsertCreate(BOO_SPEAKER, 0x6200, (s32)inserts[0], (s32)inserts[1], 0, 0, 0);
