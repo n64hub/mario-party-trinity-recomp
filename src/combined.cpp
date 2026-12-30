@@ -123,7 +123,7 @@
 #include <vector>
 
 #include "recomp.h"
-#include "chance_art.h"
+#include "flat_icons.h"
 #include "costumes.h"
 #include "extra_guests.h"
 #include "ultramodern/ultra64.h"
@@ -5783,25 +5783,24 @@ namespace {
     }
 
     // Chance Time's blocks (MP2's, dir 0x44 file 2): one picture of seven frames, 32x32 each at 8 bits a pixel in one
-    // palette, a flat icon of each character (Mario's to DK's, by the player's character) and Bowser's. Waluigi's and
-    // Daisy's are drawn for them (chance_art.h), their colours added to the palette. The file goes after MP2's ROM
-    // uncompressed, and while a stand-in plays its frame there is its guest's and the dir's entry points at it; both
-    // are put back after (stand_in_rom).
+    // palette, a flat icon of each character (Mario's to DK's, by the player's character) and Bowser's. Those of Waluigi,
+    // Daisy and Party Extras' characters are made from their heads in MP3 (flat_icons.h), their colours added to the
+    // palette. The file goes after MP2's ROM uncompressed, and while a stand-in plays its frame there is its guest's and
+    // the dir's entry points at it; both are put back after (stand_in_rom).
     namespace chance_icons {
         constexpr uint32_t DIR = 0x44, FILE = 2;
-        constexpr int FRAMES = 7, SIZE = chance_art::SIZE;
+        constexpr int FRAMES = 7, SIZE = flat_icons::SIZE;
         uint32_t entry = 0;                 // the copy, its offset from the dir's start; 0 none
         size_t frame_at[FRAMES]{};          // each frame's pixels in the ROM
-        constexpr int EXTRA = 2;            // where Party Extras' characters' start in `icon`
+        constexpr int EXTRA = flat_icons::GUESTS; // where Party Extras' characters' start in `icon`
         constexpr int ICONS = EXTRA + extra_guests::LOOKS;
         std::vector<uint8_t> icon[ICONS];   // Waluigi's, Daisy's, then Party Extras' characters' pixels
 
-        // `f` (decoded: seven frames, 32x32 at 8 bits a pixel, in one palette) with the colours of Waluigi's and Daisy's
-        // icons (`art`) added to its palette, their pixels in `icon`; each frame's pixels' offset in `at`. False if it is
-        // not so, or its palette (its count is a byte) has no room for them. Party Extras' characters' icons are their
-        // heads (extra_guests::icon) on the block's own colour: they add the colours there is still room for, and have
-        // the nearest one there is for the rest.
-        bool make(std::vector<uint8_t>& f, const chance_art::Icon (&art)[2], uint32_t (&at)[FRAMES],
+        // `f` (decoded: seven frames, 32x32 at 8 bits a pixel, in one palette) with the colours of the icons it has not
+        // added to its palette, their pixels in `icon` (none of one whose head MP3's ROM did not give); each frame's
+        // pixels' offset in `at`. False if it is not so. The block's colour and the lines' are Mario's frame's. The palette's
+        // count is a byte: the colours most of their pixels have come first, and one there is no room for is the nearest.
+        bool make(std::vector<uint8_t>& f, flat_icons::Style style, uint32_t (&at)[FRAMES],
             std::vector<uint8_t> (&icon)[ICONS]) {
             bool ok = f.size() >= 0x20 + 12 * FRAMES && rom_u16(f, 0x10) == FRAMES && rom_u16(f, 0x18) == 8;
             const uint32_t palette = ok ? rom_u32(f, 0xC) : 0;
@@ -5819,57 +5818,71 @@ namespace {
             for (int i = 0; i < colours; i++) {
                 all.push_back(rom_u16(f, palette + 2 * i));
             }
-            for (int g = 0; g < 2; g++) {
-                uint8_t place[chance_art::COLOURS]{}; // each of its colours' in the palette
-                for (int i = 0; i < chance_art::COLOURS && art[g].colours[i] != 0; i++) {
-                    auto c = std::find(all.begin(), all.end(), art[g].colours[i]);
-                    if (c == all.end()) {
-                        c = all.insert(all.end(), art[g].colours[i]);
-                    }
-                    place[i] = (uint8_t)(c - all.begin());
-                }
-                icon[g].clear();
-                for (const char* row : art[g].rows) {
-                    for (int x = 0; x < SIZE; x++) {
-                        icon[g].push_back(place[chance_art::INKS.find(row[x])]);
-                    }
+            // The block's is in the frame's corner, and the lines' is what most of its dark pixels have.
+            int seen[256]{};
+            int block = f[at[0]], line = -1;
+            for (int i = 0; i < SIZE * SIZE; i++) {
+                const int p = f[at[0] + i];
+                seen[p]++;
+                if (p < colours && std::max({ all[p] >> 11, all[p] >> 6 & 31, all[p] >> 1 & 31 }) < 20
+                    && (line < 0 || seen[p] > seen[line])) {
+                    line = p;
                 }
             }
-            if (all.size() > 255) {
+            if (block >= colours || line < 0) {
                 return false;
             }
-            for (int look = 0; look < extra_guests::LOOKS; look++) {
-                icon[EXTRA + look].clear();
-                if (!extra_guests::taken()) {
-                    continue;
+            const auto rgb = [&](int p) {
+                uint32_t c = 0;
+                for (int shift : { 11, 6, 1 }) {
+                    c = c << 8 | (uint32_t)((all[p] >> shift & 31) * 255 / 31);
                 }
-                const extra_guests::Icon& theirs = extra_guests::icon(look);
-                std::vector<uint8_t> place;
-                for (size_t i = 0; i < theirs.colours.size(); i++) {
-                    const uint16_t c = i == 0 ? art[0].colours[0] : theirs.colours[i];
-                    auto apart = [&](uint16_t d) {
-                        int sum = (d & 1) != 0 ? 0 : 1 << 16;
-                        for (int shift : { 11, 6, 1 }) {
-                            const int by = (c >> shift & 31) - (d >> shift & 31);
-                            sum += by * by;
-                        }
-                        return sum;
-                    };
-                    size_t nearest = 0;
-                    for (size_t k = 1; k < all.size(); k++) {
-                        if (apart(all[k]) < apart(all[nearest])) {
-                            nearest = k;
-                        }
+                return c;
+            };
+            std::vector<uint16_t> drawn[ICONS];
+            std::map<uint16_t, int> used;
+            for (int i = 0; i < ICONS; i++) {
+                icon[i].clear();
+                for (uint32_t c : flat_icons::draw(i, style, rgb(block), rgb(line))) {
+                    uint16_t five = 1;
+                    for (int shift : { 16, 8, 0 }) {
+                        five |= (uint16_t)(((c >> shift & 0xFF) * 31 + 127) / 255 << (shift / 8 * 5 + 1));
                     }
-                    constexpr int SAME = 6; // no further apart than this (squared, of 5 bits each) looks the same
-                    if (apart(all[nearest]) > SAME && all.size() < 255) {
-                        nearest = all.size();
-                        all.push_back(c);
-                    }
-                    place.push_back((uint8_t)nearest);
+                    drawn[i].push_back(five);
+                    used[five]++;
                 }
-                for (uint8_t pixel : theirs.pixels) {
-                    icon[EXTRA + look].push_back(place[pixel]);
+            }
+            std::vector<std::pair<int, uint16_t>> most;
+            for (const auto& [c, count] : used) {
+                most.push_back({ -count, c });
+            }
+            std::sort(most.begin(), most.end());
+            std::map<uint16_t, uint8_t> place;
+            for (const auto& [count, c] : most) {
+                auto apart = [c = c](uint16_t d) {
+                    int sum = (d & 1) != 0 ? 0 : 1 << 16;
+                    for (int shift : { 11, 6, 1 }) {
+                        const int by = (c >> shift & 31) - (d >> shift & 31);
+                        sum += by * by;
+                    }
+                    return sum;
+                };
+                size_t nearest = 0;
+                for (size_t k = 1; k < all.size(); k++) {
+                    if (apart(all[k]) < apart(all[nearest])) {
+                        nearest = k;
+                    }
+                }
+                constexpr int SAME = 6; // no further apart than this (squared, of 5 bits each) looks the same
+                if (apart(all[nearest]) > SAME && all.size() < 255) {
+                    nearest = all.size();
+                    all.push_back(c);
+                }
+                place[c] = (uint8_t)nearest;
+            }
+            for (int i = 0; i < ICONS; i++) {
+                for (uint16_t c : drawn[i]) {
+                    icon[i].push_back(place[c]);
                 }
             }
             for (size_t i = colours; i < all.size(); i++) {
@@ -5886,7 +5899,7 @@ namespace {
             const size_t dir = guest_dirs::dir_range(rom, mp2::FS, DIR).first;
             std::vector<uint8_t> f = mp2_file(rom, DIR, FILE);
             uint32_t at[FRAMES]{};
-            if (dir == 0 || !make(f, chance_art::MP2, at, icon)) {
+            if (dir == 0 || !make(f, flat_icons::Style::MP2, at, icon)) {
                 fprintf(stderr, "[combined] MP2: Chance Time's block icons are not as expected: a stand-in's shows\n");
                 for (std::vector<uint8_t>& pixels : icon) {
                     pixels.clear();
@@ -7721,8 +7734,8 @@ namespace {
         }
 
         // MP1's Chance Time's blocks (overlay 0x01, and Bowser's) show each player's character as a flat icon: dir 0x13
-        // file 4, seven frames in the layout of MP2's (chance_icons), Mario's to DK's and Bowser's. Theirs are MP1's
-        // own kind of drawing (chance_art.h). MP1's ROM as it is loaded: dir 0x13 again after it with that file made so
+        // file 4, seven frames in the layout of MP2's (chance_icons), Mario's to DK's and Bowser's. Theirs are in
+        // MP1's way (flat_icons.h). MP1's ROM as it is loaded: dir 0x13 again after it with that file made so
         // (none compressed), and while a scene plays a stand-in's frame in it is its guest's and DataDirTbl's entry of
         // dir 0x13 the copy (dress); undress puts both back.
         constexpr int ICON_DIR = 0x13, ICON_FILE = 4;
@@ -7737,7 +7750,7 @@ namespace {
             const auto [start, end] = guest_dirs::dir_range(rom, MP1_FS, ICON_DIR);
             std::vector<uint8_t> f = decoded(guest_dirs::file_bytes(rom, MP1_FS, ICON_DIR, ICON_FILE));
             uint32_t at[FRAMES]{};
-            if (end == 0 || be32(rom, start) <= ICON_FILE || !chance_icons::make(f, chance_art::MP1, at, icons)) {
+            if (end == 0 || be32(rom, start) <= ICON_FILE || !chance_icons::make(f, flat_icons::Style::MP1, at, icons)) {
                 fprintf(stderr, "[combined] MP1: Chance Time's block icons are not as expected: a stand-in's shows\n");
                 return;
             }

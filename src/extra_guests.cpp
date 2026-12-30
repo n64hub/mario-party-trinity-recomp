@@ -10,6 +10,7 @@
 #include <map>
 #include <thread>
 
+#include "flat_icons.h"
 #include "../lib/mario-party-3-recomp/src/game/extra_parts.h"
 #include "../lib/mario-party-3-recomp/src/game/model_file.h"
 #include "../lib/mario-party-3-recomp/src/game/models.h"
@@ -555,6 +556,10 @@ namespace extra_guests {
                 looks.clear();
                 return;
             }
+            flat_icons::take(mp3_rom, flat_icons::GUESTS + i, look.body.model, look.body.build.head);
+        }
+        for (int i = 0; i < flat_icons::GUESTS; i++) {
+            flat_icons::take(mp3_rom, i);
         }
     }
 
