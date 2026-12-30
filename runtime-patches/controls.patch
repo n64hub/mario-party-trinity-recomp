@@ -226,7 +226,7 @@ index c577d0d..387111c 100644
              int cont_profile_index = profiles::get_controller_profile_index_from_sdl_controller(player.controller);
              if (cont_profile_index >= 0) {
 diff --git a/recompinput/src/profiles.cpp b/recompinput/src/profiles.cpp
-index 1de8a44..62422d9 100644
+index 1de8a44..87df066 100644
 --- a/recompinput/src/profiles.cpp
 +++ b/recompinput/src/profiles.cpp
 @@ -1,8 +1,10 @@
@@ -300,14 +300,15 @@ index 1de8a44..62422d9 100644
              check_joystick(profile_index_kb);
          }
  
-@@ -591,6 +608,18 @@ namespace recompinput {
+@@ -591,6 +608,19 @@ namespace recompinput {
              controller["profile"] = profiles::get_input_profile_key(profiles::get_controller_profile_index(i));
          }
  
 +        if (per_player_controls) {
 +            json &players_json = config_json["players"];
 +            players_json = json::array();
-+            for (const PlayerControls &player : player_controls) {
++            for (size_t i = 0; i < players::get_max_number_of_players(); i++) {
++                const PlayerControls &player = player_controls[i];
 +                players_json.push_back({
 +                    { "rumble_strength", player.rumble_strength.load() },
 +                    { "joystick_deadzone", player.joystick_deadzone.load() },
@@ -319,7 +320,7 @@ index 1de8a44..62422d9 100644
          return recompinput::save_json_with_backups(path, config_json);
      }
  
-@@ -654,10 +683,147 @@ namespace recompinput {
+@@ -654,10 +684,147 @@ namespace recompinput {
          return true;
      }
  
@@ -438,7 +439,7 @@ index 1de8a44..62422d9 100644
 +        }
 +
 +        const int controller_index = profiles::get_sp_controller_profile_index();
-+        for (int player_index = 1; player_index < (int)recompinput::max_num_players_supported; player_index++) {
++        for (int player_index = 1; player_index < (int)players::get_max_number_of_players(); player_index++) {
 +            const std::string key = controller_player_profile_key + std::to_string(player_index);
 +            int profile_index = profiles::get_input_profile_by_key(key);
 +            if (profile_index < 0) {

@@ -134,8 +134,8 @@ namespace {
         { GameInput::ACCEPT_MENU, "Menu: Choose" },
         { GameInput::BACK_MENU, "Menu: Back" },
         { GameInput::APPLY_MENU, "Menu: Apply" },
-        { GameInput::TAB_LEFT_MENU, "Menu: Tab Left" },
-        { GameInput::TAB_RIGHT_MENU, "Menu: Tab Right" },
+        { GameInput::TAB_LEFT_MENU, "Tab Left" },
+        { GameInput::TAB_RIGHT_MENU, "Tab Right" },
         { GameInput::FAST_FORWARD, "Fast-Forward" },
         { GameInput::REWIND, "Rewind" },
         { GameInput::SAVE_STATE, "Save State" },
@@ -208,9 +208,17 @@ namespace {
         return label;
     }
 
-    void paint(Element* e, const Two& colours, float by = 1.0f) {
+    // A gradient covers its own element's border, so the edge round one is an element on top of it.
+    Element* edge_on(Element* parent, float width) {
+        Element* e = box(parent);
+        e->set_inset(0.0f);
+        e->set_border_width(width);
+        return e;
+    }
+
+    void paint(Element* e, Element* edge, const Two& colours, float by = 1.0f) {
         e->set_decorator_vertical_gradient(dimmed(colours.top, by), dimmed(colours.bottom, by));
-        e->set_border_color(dimmed(colours.edge, by));
+        edge->set_border_color(dimmed(colours.edge, by));
     }
 
     // Something that can be chosen: by a click, or by A or Enter while it has the focus.
@@ -219,6 +227,7 @@ namespace {
         Rect at; // in dp, from the page's corner, for the way between them
         std::function<void()> chosen;
         std::function<void(bool)> looked; // the focus or the mouse came or went
+        Element* edge = nullptr; // a button's, over its gradient
 
         Spot(ResourceId rid, Element* parent, uint32_t more = 0) : Element(rid, parent,
                 Events(EventType::Click, EventType::Hover, EventType::Focus, EventType::Enable) | more) {
@@ -240,6 +249,9 @@ namespace {
             place(this, r);
             set_border_radius(radius);
             ring->set_border_radius(radius + 5.0f);
+            if (edge != nullptr) {
+                edge->set_border_radius(radius);
+            }
         }
 
         bool focused() const { return has_focus; }
@@ -416,6 +428,7 @@ namespace {
         float part_x = 0.0f, part_y = 0.0f;
         bool on_left = false;
         Element* back = nullptr;
+        Element* edge = nullptr;
         Label* label = nullptr;
         std::array<Slot, slot_count> slots;
         // Its line to the drawing: level from the row, then straight to the part.
@@ -443,11 +456,12 @@ namespace {
             Element* behind = config::get_config_modal()->set_full_window(true);
             village::behind(behind, 0);
             // Under the tabs at the top and the buttons at the bottom, whose words stand on the sky and the grass.
-            for (Element*& strip : strips) {
+            for (size_t i = 0; i < strips.size(); i++) {
+                Element*& strip = strips[i];
                 strip = box(behind);
                 strip->set_left(0.0f);
                 strip->set_width(100.0f, Unit::Percent);
-                strip->set_height(strip_height);
+                strip->set_height(i == 0 ? 76.0f : 64.0f);
                 strip->set_background_color(Color{ 8, 16, 44, 214 });
             }
             strips[0]->set_top(0.0f);
@@ -488,8 +502,6 @@ namespace {
         std::string_view get_type_name() override { return "ControlsPage"; }
 
     private:
-        static constexpr float strip_height = 64.0f;
-
         // ---- what it is made of
 
         Spot* spot(Element* parent) {
@@ -500,8 +512,8 @@ namespace {
 
         Spot* button(const std::string& text, std::function<void()> chosen) {
             Spot* s = spot(this);
-            s->set_border_width(3.0f);
-            paint(s, button_colours);
+            s->edge = edge_on(s, 3.0f);
+            paint(s, s->edge, button_colours);
             words(s, text, 23.0f);
             s->chosen = std::move(chosen);
             return s;
@@ -526,7 +538,7 @@ namespace {
             for (int i = 0; i < player_count; i++) {
                 Spot* tab = spot(this);
                 tab->set_flex_direction(FlexDirection::Column);
-                tab->set_border_width(4.0f);
+                tab->edge = edge_on(tab, 4.0f);
                 tab->set_overflow(Overflow::Visible);
                 words(tab, "Player " + std::to_string(i + 1), 26.0f);
                 held[i] = words(tab, "", 15.0f);
@@ -611,8 +623,8 @@ namespace {
             help->set_overflow(Overflow::Hidden);
 
             back = spot(this);
-            back->set_border_width(4.0f);
-            paint(back, back_colours);
+            back->edge = edge_on(back, 4.0f);
+            paint(back, back->edge, back_colours);
             words(back, "Back", 29.0f);
             back->chosen = [] { config::close(); };
         }
@@ -623,9 +635,10 @@ namespace {
             row.input = input;
             row.name = name;
             row.back = box(this);
-            row.back->set_border_width(2.5f);
             row.back->set_border_radius(12.0f);
-            paint(row.back, button_colours);
+            row.edge = edge_on(row.back, 2.5f);
+            row.edge->set_border_radius(12.0f);
+            paint(row.back, row.edge, button_colours);
             row.label = words(row.back, name, 23.0f);
             row.label->set_position(Position::Absolute);
             for (int i = 0; i < slot_count; i++) {
@@ -654,8 +667,8 @@ namespace {
         void put(Row& row, Rect r, float size, float slot_width) {
             place(row.back, r);
             row.label->set_font_size(size);
-            row.label->set_line_height(r.h - 5.0f);
-            row.label->set_left(16.0f);
+            row.label->set_line_height(r.h);
+            row.label->set_left(18.0f);
             row.label->set_top(0.0f);
             const float gap = 6.0f, margin = 5.0f;
             for (int i = 0; i < slot_count; i++) {
@@ -681,9 +694,8 @@ namespace {
             place(title, { mid - 461.0f, y(68), 922, 96 });
             const Rect panel{ left, y(184), w, 804 };
             for (size_t i = 0; i < frame.size(); i++) {
-                // The border is outside the width given.
-                const float in = inset[i], edge = i == 0 ? 3.0f : i == 1 ? 8.0f : 3.0f;
-                place(frame[i], { panel.x + in, panel.y + in, panel.w - 2.0f * (in + edge), panel.h - 2.0f * (in + edge) });
+                const float in = inset[i];
+                place(frame[i], { panel.x + in, panel.y + in, panel.w - 2.0f * in, panel.h - 2.0f * in });
             }
 
             tab_width = std::min(290.0f, (w - 120.0f) / 4.0f - 12.0f);
@@ -766,14 +778,14 @@ namespace {
         }
 
         void draw_line(Row& row, float x0, float y0, float x1, float y1) {
-            const float level = row.on_left ? 26.0f : -26.0f, thick = 3.0f, edge = 1.0f;
+            const float level = row.on_left ? 26.0f : -26.0f, thick = 5.0f; // with its dark edges
             const float xm = x0 + level;
-            place(row.line[0], { std::min(x0, xm), y0 - thick / 2.0f - edge, std::abs(level), thick });
+            place(row.line[0], { std::min(x0, xm), y0 - thick / 2.0f, std::abs(level), thick });
             const float dx = x1 - xm, dy = y1 - y0, length = std::hypot(dx, dy);
-            place(row.line[1], { (xm + x1) / 2.0f - length / 2.0f - edge, (y0 + y1) / 2.0f - thick / 2.0f - edge, length, thick });
+            place(row.line[1], { (xm + x1) / 2.0f - length / 2.0f, (y0 + y1) / 2.0f - thick / 2.0f, length, thick });
             row.line[1]->set_rotation(std::atan2(dy, dx) * 180.0f / 3.14159265f);
-            const float size = 8.0f;
-            place(row.dot, { x1 - size / 2.0f - 2.0f, y1 - size / 2.0f - 2.0f, size, size });
+            const float size = 12.0f;
+            place(row.dot, { x1 - size / 2.0f, y1 - size / 2.0f, size, size });
             row.dot->set_border_radius(size);
             row.lit = -1;
             light(row);
@@ -791,7 +803,7 @@ namespace {
                 return;
             }
             row.lit = on;
-            row.back->set_border_color(on ? gold : row_edge);
+            row.edge->set_border_color(on ? gold : row_edge);
             if (row.dot != nullptr) {
                 const Color colour = on ? gold : line_colour;
                 for (Element* piece : row.line) {
@@ -813,16 +825,16 @@ namespace {
         void refresh() {
             for (int i = 0; i < player_count; i++) {
                 const bool on = i == player;
-                paint(tabs[i], player_colours[i], on ? 1.0f : 0.62f);
+                paint(tabs[i], tabs[i]->edge, player_colours[i], on ? 1.0f : 0.62f);
                 if (on) {
-                    tabs[i]->set_border_color(white);
+                    tabs[i]->edge->set_border_color(white);
                 }
                 put_tab(i);
                 held[i]->set_text(holder(i));
                 held[i]->set_color(on ? white : Color{ 255, 255, 255, 190 });
             }
             for (int i = 0; i < 2; i++) {
-                paint(devices[i], (device == InputDevice::Keyboard) == (i == 1) ? lit_colours : button_colours);
+                paint(devices[i], devices[i]->edge, (device == InputDevice::Keyboard) == (i == 1) ? lit_colours : button_colours);
             }
             const int from = profile();
             for (Row& row : rows) {
