@@ -833,6 +833,11 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   which MP3's window shows with Goomba's. So the dialog window patches (`portrait_room`) give a guest board's line
   that room in a window with a portrait, at each line's and each page's start, where it hasn't it already. Without it
   the portrait hid each line's first letters (issue 179: the duel's Goomba over "OK! H").
+- **A guest's random numbers.** A guest is parked between its scenes and minigames and draws none there, so left alone
+  each would meet the same few numbers in every party (MP1's first Boo always made the same choice of whom to rob, until
+  v0.2.29). Each trip from MP3 therefore draws the guest's next `rand8` state from MP3's (`draw_guest_seed`,
+  `guest_random`, `src/combined.cpp`), whose draws go on all through the board and which the two PCs of an online match
+  share. The log has each trip's: "the guest's random numbers go on from".
 - **A board's own scenes.** Landing on a ! or Bowser space, MP3 sets its scene's overlay going
   (`func_800FF794_shared_board`, Chance Time's 0x6A, Bowser's 0x50) and sleeps while the board is left. On a guest
   board that call is patched: `guest_scene` plays the guest game's own scene in its own code, in place, as MP2's
