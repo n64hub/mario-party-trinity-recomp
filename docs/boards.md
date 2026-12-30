@@ -496,14 +496,14 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   (decision 37): Koopa and Boo are always there. They are rows on the party's setup's Party Options
   page (`docs/menus.md`); `COMBINED_MP1_OPTIONS` sets them for a test. Story Mode and the Duel maps have none, and
   so has every party without MP1's ROM.
-  The rows keep the last party's until the program closes, MP1 boards' apart from the others'; an online match starts
-  from the first ones on every PC (`combined_boards_match_starts`), so the players' boards are the same.
+  The rows keep the last party's, over a restart too (`party_options.txt`, `src/party_options.cpp`; decision 122), MP1
+  boards' apart from the others'; an online match has the host's on every PC, so the players' boards are the same.
 - **The Bowser Bomb off.** The Party Options page's Items tab, on every board of the three games, turns the Bomb off for the party
   (decision 87), on until the player turns it off. Off, nothing hands one out: `combined_boards_item_mask` has it among
   the items MP2's Item minigames leave out, on MP3's own boards too, and Bowser Land's Item Shop rolls again. The party
   keeps it as `NO_BOMB` in byte 17 (State a board keeps, below). The Appearing Act's Bowser is that space's own, not a
   Bomb, and walks either way. Story Mode and the Duel maps have no such row, and a party without MP2's ROM,
-  whose minigames hand the Bomb out, has it grey. The rows keep it, and an online match starts with it on, as MP1's options.
+  whose minigames hand the Bomb out, has it grey. The rows keep it, and an online match has the host's, as MP1's options.
   They are kept in the party's `boardData`: on a guest board in byte 8, from `MB1_SaveInit`, with the Event Block's
   space in half word 3; on MP3's own boards, which use those for things of their own, in byte 14, from the party's
   first turn (`mp1_turn_start`), with the Event Block's space in half word 6. Byte 14's 0x80 says they were kept, so a

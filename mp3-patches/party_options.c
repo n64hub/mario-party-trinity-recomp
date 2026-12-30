@@ -7,9 +7,9 @@
 //
 // MP3 asks its rules one at a time (the number of turns, the Mini-Game option, Bonus), each a step of
 // func_80107FB4_msetup's table; Bonus's step (501C00.c's func_80107E48_msetup, its mode 7) is patched here to open the
-// page after it. OK goes on to MP3's "Are these settings OK?" and B to Bonus. src/boards.cpp keeps the options
-// (combined_mp1_options), MP1's boards' and the others' apart and the Bomb's one for all, and the party keeps them in its
-// boardData (mp3-patches/boards.c's MP1_OPTIONS and NO_BOMB).
+// page after it. OK goes on to MP3's "Are these settings OK?" and B to Bonus. src/party_options.cpp keeps the options,
+// in a file (combined_mp1_options), MP1's boards' and the others' apart and the Bomb's one for all, and the party keeps
+// them in its boardData (mp3-patches/boards.c's MP1_OPTIONS and NO_BOMB).
 
 #include "patches.h"
 #include "game/sprite.h"
@@ -90,6 +90,7 @@ static const struct {
 #define DOES_Y 206
 #define DOES_W 248
 #define DOES_SCALE 0.9f
+#define TEXT_BLUE 1       // its place among a text's colours
 #define GREYED 0x60     // alpha
 #define DETAIL 3        // a picture's pixels to one of the game's
 #define REPEAT_AFTER 18
@@ -278,6 +279,9 @@ static void texts_make(void) {
     text_set(row_texts[ROW_OK], (s32)(u32)GREEN("OK"));
     does_text = text_make(PAGE_X - DOES_W * (1.0f - DOES_SCALE) / 2, DOES_Y, DOES_W, TEXT_H, DOES_SCALE,
                           LIST_TEXT_PRIORITY);
+    if (does_text != -1) { // MP3's blue is too dark to read here: a lighter one, in this window's own palette alone
+        func_8005C060_main(does_text, TEXT_BLUE, 0x60, 0xC0, 0xFF);
+    }
 }
 
 static void texts_close(void) {

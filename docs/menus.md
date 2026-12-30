@@ -321,9 +321,14 @@ Every row is on the page whichever board and ROMs there are, so that the page is
 had is grey, can be gone to as the others can, and then the bottom line says why ("Needs Mario Party 1.", "This
 board has its own."). With neither MP1's ROM nor MP2's all of them would be, and Bonus goes straight to "Are these
 settings OK?". What draws the page is shared with the minigame list below (`mp3-patches/setup_box.c`). Duel's setup, whose
-steps are others, and Story Mode have none. The rows keep their choice for the next party in `src/boards.cpp`
-(`combined_mp1_options`, 0x8F000F78), an MP1 board's apart from MP2's and MP3's and the Bomb's one for all, and `mp1_options` starts from it. An online
-match starts with them as they start out, for every player. A test's `COMBINED_MP1_OPTIONS` still applies over it (docs/boards.md's Testing a board).
+steps are others, and Story Mode have none. The bottom line is a lighter blue than MP3's own, which was hard to read on
+the box (#870): `texts_make` sets it in that one text window's palette (`func_8005C060_main`), so nothing else's blue
+changes.
+
+The rows keep their choice, an MP1 board's apart from MP2's and MP3's and the Bomb's one for all, over a restart too
+(decision 122): `src/party_options.cpp` keeps them in `party_options.txt`, which has only what differs from how they
+start out, and `src/boards.cpp`'s `combined_mp1_options` (0x8F000F78) and `mp1_options` read and set them there. An online
+match has the host's for every player, sent as the match starts, and writes nobody's file. A test's `COMBINED_MP1_OPTIONS` still applies over it (docs/boards.md's Testing a board).
 
 ## Party setup: which minigames a party draws from
 
