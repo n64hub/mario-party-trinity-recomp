@@ -2273,49 +2273,90 @@ static s16 queue[0x200];
 #define MAGMA_MOUNTAIN 11 // its boards[] number (src/boards.cpp)
 #define ETERNAL_STAR 13   // its boards[] number (src/boards.cpp)
 #define BOWSER_LAND 14    // its boards[] number (src/boards.cpp)
-static s32 magma_next(s16 space, s16* out);
 static s32 es_next(s16 space, s16* out);
+static s32 sent_next(s16 space, s16* out);
 static s32 es_star_distance(s16 from);
 
+typedef struct {
+    s8 link;
+    s8 idx;
+} GuestPlace;
+
+#define FORK_WAYS 4 // the most ways a board's own fork sends a player (Space Land's hub)
+static s32 guest_fork_ways(s16 space, GuestPlace* out);
+static s32 guest_barred_way(s32 link);
+
+// Where a player goes on from a space, up to NEXT_WAYS: at a board's own fork (guest_fork_ways) the ways its event may
+// set but those barred now (guest_barred_way), else where its event sends them (sent_next), else on along each path it
+// is on that a walk goes along there, or by the event at that path's end. With barred_too, the barred ways as well, and
+// a gate's. A path no walk comes to counts only where no other holds the space (walk_from; a party's start; DK's
+// boulder's is most of another's spaces, but not the Star's place on it, 127).
+#define NEXT_WAYS (FORK_WAYS + 4)
+#define MAX_PATHS 64
+static s32 barred_too;
+static s16 walk_from[MAX_PATHS]; // where a walk first comes onto each path (guest_paths_entered), as the board is made
+
+static s32 next_add(s16* out, s32 n, s16 space) {
+    s32 i;
+
+    for (i = 0; i < n && out[i] != space; i++) {
+    }
+    if (i == n && n < NEXT_WAYS) {
+        out[n++] = space;
+    }
+    return n;
+}
+
 static s32 next_spaces(s16 space, s16* out) {
+    GuestPlace way[FORK_WAYS];
     LinkData* link;
     GuestEvent* e;
+    s32 ways = guest_fork_ways(space, way);
+    s32 n = 0;
     s32 c;
     s32 i;
 
-    for (c = 0; c < D_80105212_shared_board; c++) {
-        link = &D_80105218_shared_board[c];
-        for (i = 0; i < link->chainIndicies; i++) {
-            if (link->spaces[i] != space) {
-                continue;
-            }
-            if (i + 1 < link->chainIndicies) {
-                out[0] = link->spaces[i + 1];
-                return 1;
-            }
-            if ((e = guest_event(space, MERGE)) != NULL) {
-                out[0] = MBMasuLinkMasuIdGet(e->a, e->b);
-                return 1;
-            }
-            if ((e = guest_event(space, GATE)) != NULL) {
-                out[0] = MBMasuLinkMasuIdGet(e->a, 0);
-                return 1;
-            }
-            if ((e = guest_event(space, SPLIT)) != NULL) {
-                out[0] = MBMasuLinkMasuIdGet(e->a, 0);
-                out[1] = MBMasuLinkMasuIdGet(e->b, 0);
-                return 2;
-            }
-            return guest_read == MAGMA_MOUNTAIN ? magma_next(space, out)
-                 : guest_read == ETERNAL_STAR   ? es_next(space, out)
-                                                : 0;
+    for (i = 0; i < ways; i++) {
+        if (barred_too || !guest_barred_way(way[i].link)) {
+            n = next_add(out, n, MBMasuLinkMasuIdGet(way[i].link, way[i].idx));
         }
     }
-    return 0;
+    if (n != 0 && !barred_too) {
+        return n;
+    }
+    if (n == 0 && (i = sent_next(space, out)) != 0) {
+        return i;
+    }
+    for (c = 0; c < D_80105212_shared_board * 2 && (c < D_80105212_shared_board || n == 0); c++) {
+        link = &D_80105218_shared_board[c % D_80105212_shared_board];
+        i = c < D_80105212_shared_board && c < MAX_PATHS ? walk_from[c] : 0;
+        while (i < link->chainIndicies && link->spaces[i] != space) {
+            i++;
+        }
+        if (i >= link->chainIndicies) {
+            continue;
+        }
+        if (i + 1 < link->chainIndicies) {
+            n = next_add(out, n, link->spaces[i + 1]);
+        } else if ((e = guest_event(space, MERGE)) != NULL) {
+            n = next_add(out, n, MBMasuLinkMasuIdGet(e->a, e->b));
+        } else if ((e = guest_event(space, GATE)) != NULL) {
+            n = next_add(out, n, MBMasuLinkMasuIdGet(e->a, 0));
+            if (barred_too) {
+                n = next_add(out, n, MBMasuLinkMasuIdGet(e->b, 0));
+            }
+        } else if ((e = guest_event(space, SPLIT)) != NULL) {
+            n = next_add(out, n, MBMasuLinkMasuIdGet(e->a, 0));
+            n = next_add(out, n, MBMasuLinkMasuIdGet(e->b, 0));
+        } else if (n == 0 && guest_read == ETERNAL_STAR) { // its warps and Bowser: its forks are above
+            n = es_next(space, out);
+        }
+    }
+    return n;
 }
 
-static s32 distance(s16 from, s16 to) {
-    s16 next[2];
+static s32 distance_open(s16 from, s16 to) {
+    s16 next[NEXT_WAYS];
     s32 head = 0;
     s32 tail = 0;
     s32 n;
@@ -2346,7 +2387,25 @@ static s32 distance(s16 from, s16 to) {
     return FAR;
 }
 
-// The computer's choice at a fork: the one its event gives (fork_pick, guest_choose_cpu), else the right path when it
+// The same by the ways open now; where none of them leads there, through those barred too (a toll's, a shut door's),
+// longer than any open one (BARRED_FAR more).
+#define BARRED_FAR 0x1000
+static s32 distance(s16 from, s16 to) {
+    s32 d = distance_open(from, to);
+
+    if (d == FAR) {
+        barred_too = 1;
+        d = distance_open(from, to);
+        barred_too = 0;
+        if (d != FAR) {
+            d += BARRED_FAR;
+        }
+    }
+    return d;
+}
+
+// The computer's choice at a fork: the one its event gives (fork_pick, guest_choose_cpu) or MP1's own rule for the fork
+// (mp1_fork_pick), else the right path when it
 // is the shorter way to the star (on Eternal Star, to the nearest of its Stars not won yet).
 static s32 fork_pick = -1;
 static s16 fork_left;
@@ -2381,13 +2440,20 @@ static DecisionTreeNonLeafNode* fork_trees[4];
 static s16 fork_masu[4][3];
 static BranchLink fork_links[4][2];
 
+static s32 mp1_fork_pick(s16 left, s16 right);
+
 // The current player's choice of two paths (each from a space of it: its index), as MP3's forks ask it, walking on
 // backward after it when rev is 1 (a reversed walk's, guest_reverse_walk); returns the path taken, which is the
 // player's next too.
 static s32 guest_choose_way(s16 left, s16 left_at, s16 right, s16 right_at, s32 rev) {
+    s32 given = fork_pick;
+    s32 chances;
     s32 row;
-    s32 chances = fork_pick >= 0 ? CERTAIN : CHANCES;
 
+    if (given < 0 && !rev) {
+        fork_pick = mp1_fork_pick(left, right);
+    }
+    chances = fork_pick >= 0 ? CERTAIN : CHANCES;
     fork_left = left;
     fork_right = right;
     fork_left_at = left_at;
@@ -2412,6 +2478,7 @@ static s32 guest_choose_way(s16 left, s16 left_at, s16 right, s16 right_at, s32 
         fork_trees[row] = fork_tree;
     }
     MB1Ev_BranchMain(fork_masu, fork_links, fork_trees);
+    fork_pick = given;
     return GwPlayer[GwSystem.current_player_index].nlink;
 }
 
@@ -9551,24 +9618,6 @@ static s32 magma_fork_of(s16 space) {
     return -1;
 }
 
-// Where its own forks go, for next_spaces (the computer's way to the star): both ways of a roulette fork and of the
-// road roulette.
-static s32 magma_next(s16 space, s16* out) {
-    s32 f = magma_fork_of(space);
-
-    if (f >= 0) {
-        out[0] = MBMasuLinkMasuIdGet(magma_fork[f][1], magma_fork[f][2]);
-        out[1] = MBMasuLinkMasuIdGet(magma_fork[f][3], magma_fork[f][4]);
-        return 2;
-    }
-    if (space == MAGMA_COURSE) {
-        out[0] = MBMasuLinkMasuIdGet(6, 0);
-        out[1] = MBMasuLinkMasuIdGet(7, 0);
-        return 2;
-    }
-    return 0;
-}
-
 // The eruption's spaces: those of its path of one type made another (MP1's BoardSetSpaceTypeInChain), drawn again
 // unless the board's setup is drawing them next.
 static void magma_spaces(s32 from, s32 to, s32 draw) {
@@ -15786,15 +15835,8 @@ RECOMP_PATCH void MB1_SaveInit(void) {
 // A space's forward way events (a join's, a fork's, a gate's, a board's own fork's: guest_fork_event) stand aside
 // while a player walks backward (guest_reverse_skip). Traced as 107: the space, the event (1 arriving, 8 going on)
 // times 16 plus the spaces found before it (0 none: the way forward), the next space.
-typedef struct {
-    s8 link;
-    s8 idx;
-} GuestPlace;
-
 #define REV_WAYS 6
-#define FORK_WAYS 4 // the most ways a board's own fork sends a player (Space Land's hub)
 #define ON_WAYS (FORK_WAYS + 2)
-#define MAX_PATHS 64
 static s32 rev_first;            // a reversed walk's first step is next (MBMasuEventCall's 9, just before the walk)
 static GuestPlace rev_choice[FORK_WAYS]; // the ways asked at a fork walked backward (GuestReverseFork)
 static s32 rev_choices;                  // how many
@@ -15962,6 +16004,217 @@ static s32 guest_barred_way(s32 link) {
             return 0;
     }
     return 0;
+}
+
+// ---- A computer player's way at MP1's own forks, by MP1's own rule: its boards' overlays hold a tree for each (its
+// RunDecisionTree, 0x8003E9B0), read here from its ROM. A tree is nodes of three words: a test (the first's top byte),
+// the test's number, and what to do when it passes: a leaf (its answer in bit 16, 0 the fork's first path, 1 its second,
+// and the chance of it, mp1_cpu's, the others' in bits 8 to 15 and an easy computer's in 0 to 7), or, with bit 31, the
+// tree to go on in. A test that fails goes on to the next node.
+#define MP1_BOARD_VRAM 0x800F65E0 // where MP1's boards' overlays are loaded
+#define MP1_LUIGI_RED_OPEN 0x800F7D60 // Luigi's Engine Room's test: whether the red doors are open
+
+typedef struct {
+    s16 board;    // its boards[] number
+    s16 space;
+    s16 path[2];  // the ways of answers 0 and 1
+    u32 overlay;  // its board's overlay in MP1's ROM
+    u32 tree;
+} Mp1Fork;
+
+static const Mp1Fork mp1_fork[] = {
+    { DK_JUNGLE, 0x7A, { 0xA, 0xB }, 0x2418A0, 0x800F9E30 },
+    { DK_JUNGLE, 0x7B, { 8, 0x10 }, 0x2418A0, 0x800F9F38 },
+    { LUIGI_ENGINE, LUIGI_FORK_AT, { 9, 0xA }, 0x24C390, 0x800F97AC },
+    { LUIGI_ENGINE, 0x67, { 0xD, 0xB }, 0x24C390, 0x800F995C },
+    { MAGMA_MOUNTAIN, 0x49, { 1, 3 }, 0x2518D0, 0x800F8A40 },
+    { MAGMA_MOUNTAIN, 0x4B, { 5, 2 }, 0x2518D0, 0x800F8BE4 },
+    { MAGMA_MOUNTAIN, 0x4D, { 4, 8 }, 0x2518D0, 0x800F8D34 },
+    { MARIO_CASTLE, 0x3D, { 1, 2 }, 0x24FA80, 0x800F8060 },
+    { MARIO_CASTLE, 0x3E, { 4, 5 }, 0x24FA80, 0x800F8210 },
+};
+
+// MP1's test 4, on its board's own words: these trees read the first alone, Mario's Rainbow Castle's top (0 Toad's, 1
+// Bowser's), by op (0 ==, 1 !=, 2 <, 3 <=, 4 >, 5 >=).
+static s32 mp1_tree_var(u32 data) {
+    s32 v = guest_read == MARIO_CASTLE && data >> 20 == 0 ? MRC_BOWSER : 0;
+    s32 to = (s16)data;
+
+    switch (data >> 16 & 0xF) {
+        case 0:
+            return v == to;
+        case 1:
+            return v != to;
+        case 2:
+            return v < to;
+        case 3:
+            return v <= to;
+        case 4:
+            return v > to;
+        default:
+            return v >= to;
+    }
+}
+
+static s32 mp1_tree(u32 rom, u32 tree) {
+    GW_PLAYER* me = &GwPlayer[GwSystem.current_player_index];
+    u32 data;
+    u32 n;
+    s32 pass;
+
+    for (;; tree += 12) {
+        data = rom_word(rom + (tree + 4 - MP1_BOARD_VRAM));
+        n = rom_word(rom + (tree + 8 - MP1_BOARD_VRAM));
+        switch (rom_word(rom + (tree - MP1_BOARD_VRAM)) >> 24) {
+            case 1:
+                pass = me->coin >= (s32)data;
+                break;
+            case 2:
+                pass = star_at(data);
+                break;
+            case 3:
+                pass = steps_in(data);
+                break;
+            case 4:
+                pass = mp1_tree_var(data);
+                break;
+            case 5:
+                pass = data >> mp1_rank(GwSystem.current_player_index) & 1;
+                break;
+            case 6:
+                pass = data == MP1_LUIGI_RED_OPEN && LUIGI_DOORS;
+                break;
+            case 7: // the turns left, this one among them
+                pass = GwSystem.total_turns - GwSystem.current_turn + 1 >= (s32)data;
+                break;
+            default: // 0, always
+                pass = 1;
+                break;
+        }
+        if (!pass) {
+            continue;
+        }
+        if (!(n >> 31)) {
+            return mp1_cpu(n >> 16 & 1, n >> 8 & 0xFF, n & 0xFF);
+        }
+        tree = n - 12;
+    }
+}
+
+// The current player's way at such a fork, 0 the left path or 1 the right; -1 no computer's, or no such fork. Traced as
+// 116: the space, the player, the path.
+static s32 mp1_fork_pick(s16 left, s16 right) {
+    s32 cur = GwSystem.current_player_index;
+    s16 space = MBMasuCurGet();
+    s16 path;
+    u32 i;
+
+    if (cur >= 4 || !(GwPlayer[cur].stat & 1)) {
+        return -1;
+    }
+    for (i = 0; i < sizeof(mp1_fork) / sizeof(mp1_fork[0]); i++) {
+        const Mp1Fork* f = &mp1_fork[i];
+
+        if (f->board == guest_read && f->space == space) {
+            path = f->path[mp1_tree(guest.rom + f->overlay, f->tree)];
+            combined_board_trace(116, space, cur, path);
+            return path == right ? 1 : path == left ? 0 : -1;
+        }
+    }
+    return -1;
+}
+
+// ---- A computer player's items on a guest board. MP3's board code decides them (MB1_ComItemDecide) by Chilly Waters'
+// trees, which know how near a player is to the Star by the numbers of that board's own spaces. Here the same rules and
+// chances by the spaces left to the Star on the guest's board: MP3's "near" is the last 6 before it, its Poison
+// Mushroom's the last 4 to 6, its Golden Mushroom's 7 to 25, the same at each of Chilly Waters' Star places. Each
+// tree's address, for bowser_bomb.c's MBComTreeExec, which takes the leaf given; answer 0 is to use the item.
+#define ITEM_LEAF(easy, normal, hard, super) (((easy) << 0) | ((normal) << 7) | ((hard) << 14) | ((super) << 21))
+#define ITEM_NEVER ITEM_LEAF(0, 0, 0, 0)
+
+// The spaces from a player's to the Star, or back from it.
+static s32 player_star(s32 p, s32 behind) {
+    s16 at = MBMasuLinkMasuIdGet(GwPlayer[p].clink, GwPlayer[p].cidx);
+    s32 best = FAR;
+    s32 d;
+    s32 k;
+
+    if (guest_read != ETERNAL_STAR) {
+        s16 star = mb1ev_StarMasu[GwSystem.star_spawn_indices[GwSystem.current_star_spawn]];
+
+        return behind ? distance(star, at) : distance(at, star);
+    }
+    if (!behind) {
+        return es_star_distance(at);
+    }
+    for (k = 0; k < ES_STARS; k++) {
+        if (!(ES_WON >> k & 1) && (d = distance(es_star[k], at)) < best) {
+            best = d;
+        }
+    }
+    return best;
+}
+
+static s32 star_within(s32 p, s32 behind, s32 from, s32 to) {
+    s32 d = player_star(p, behind);
+
+    return d >= from && d <= to;
+}
+
+static s32 rival_within(s32 from, s32 to) {
+    s32 i;
+
+    for (i = 0; i < 4; i++) {
+        if (i != GwSystem.current_player_index && star_within(i, 0, from, to)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static s32 item_leaf(u32 tree, s32 target) {
+    s32 cur = GwSystem.current_player_index;
+    s32 coins = GwPlayer[cur].coin;
+
+    switch (tree) {
+        case 0x8011EB98: // the Golden Mushroom
+            return coins < 20                    ? ITEM_LEAF(30, 0, 0, 0)
+                 : star_within(cur, 0, 7, 25)    ? ITEM_LEAF(70, 80, 90, 100)
+                                                 : ITEM_NEVER;
+        case 0x8011EE38: // the Warp Block
+            return star_within(cur, 0, 1, 6) ? ITEM_LEAF(10, 5, 0, 0)
+                 : rival_within(1, 6)        ? ITEM_LEAF(60, 70, 80, 90)
+                                             : ITEM_LEAF(30, 30, 30, 20);
+        case 0x8011F18C: // the Poison Mushroom, and whom to
+            return rival_within(4, 6) ? ITEM_LEAF(60, 70, 80, 90) : ITEM_NEVER;
+        case 0x8011F0E4:
+            return star_within(target, 0, 4, 6) ? ITEM_LEAF(60, 70, 80, 90) : ITEM_NEVER;
+        case 0x8011F4EC: // the Reverse Mushroom, on themselves, and on another
+        case 0x8011F2F4:
+            return coins < 5                  ? ITEM_LEAF(30, 20, 0, 0)
+                 : coins < 20                 ? ITEM_LEAF(30, 20, 10, 0)
+                 : star_within(cur, 1, 1, 6)  ? ITEM_LEAF(60, 70, 80, 90)
+                                              : ITEM_NEVER;
+        case 0x8011F600:
+            return star_within(target, 0, 1, 6) ? ITEM_LEAF(60, 70, 80, 90) : ITEM_LEAF(30, 20, 0, 0);
+        case 0x8011EFA0: // the Magic Lamp
+            return star_within(cur, 0, 1, 6) ? ITEM_LEAF(10, 5, 0, 0) : ITEM_LEAF(60, 80, 90, 95);
+        case 0x8011F66C: // the Lucky Lamp
+            return rival_within(1, 6) ? ITEM_LEAF(60, 70, 80, 90) : ITEM_LEAF(30, 20, 0, 0);
+    }
+    return -1;
+}
+
+// The leaf of one of those trees on a guest board, target the player asked of; -1 any other tree, or no guest board.
+// Traced as 117: the tree's low half, the player, the spaces to the Star.
+s32 combined_item_leaf(u32 tree, s32 target) {
+    s32 leaf = guest_board() != NULL ? item_leaf(tree, target) : -1;
+
+    if (leaf >= 0) {
+        combined_board_trace(117, tree & 0xFFFF, GwSystem.current_player_index,
+                             player_star(GwSystem.current_player_index, 0));
+    }
+    return leaf;
 }
 
 // ---- The Bowser Bomb's Bowser (mp3-patches/bowser_bomb.c) on MP1's and MP3's boards, which have no Baby Bowser: he comes
@@ -16139,6 +16392,47 @@ static s32 bowser_send_mp1(s16 space, s32* link, s32* idx) {
                 return 1;
             }
             break;
+    }
+    return 0;
+}
+
+// Where such an event of Luigi's Engine Room, Wario's Battle Canyon or Mario's Rainbow Castle may put a player, for
+// next_spaces, up to NEXT_WAYS: a cannon's plateau on any of its landings, Bowser's cannon on any plateau. How many, 0
+// no such event.
+static s32 sent_next(s16 space, s16* out) {
+    s32 from = 0;
+    s32 to = 0;
+    s32 most = NEXT_WAYS; // of one plateau's
+    s32 n = 0;
+    s32 link;
+    s32 idx;
+    s32 i;
+
+    if (guest_read == WARIO_CANYON) {
+        for (i = 0; i < 4; i++) {
+            if (wbc_cannon_at[i] == space) {
+                from = wbc_targets[WBC_SET][i];
+                to = from + 1;
+            }
+        }
+        if (space == WBC_BOWSER_AT) {
+            to = 4;
+            most = NEXT_WAYS / 4;
+        }
+        for (; from < to; from++) {
+            link = wbc_plateau_path[from];
+            for (i = 0, idx = 0; i < D_80105218_shared_board[link].chainIndicies && idx < most; i++) {
+                if (wbc_landing(from, i)) {
+                    out[n++] = MBMasuLinkMasuIdGet(link, i);
+                    idx++;
+                }
+            }
+        }
+        return n;
+    }
+    if (guest_read != ETERNAL_STAR && bowser_send_mp1(space, &link, &idx)) { // es_next's there
+        out[0] = MBMasuLinkMasuIdGet(link, idx);
+        return 1;
     }
     return 0;
 }
@@ -16997,6 +17291,7 @@ static void guest_object_setup(GuestBoard* g) {
     func_800EBDAC_shared_board();
     guest_path_joins(g);
     guest_events_add(g);
+    guest_paths_entered(walk_from);
     combined_board_trace(3, D_80105212_shared_board, D_80105218_shared_board[0].chainIndicies,
         MBMasuLinkMasuIdGet(0, 0));
     combined_board_trace(4, MBMasuLinkMasuIdGet(0, D_80105218_shared_board[0].chainIndicies - 1),
