@@ -1,1 +1,0 @@
-- **Online Play opens again after leaving it.** With a controller or the keyboard, opening Online Play, going back and opening it a second time could close the game with an access violation. It opens every time now. Reported by clintosfan ([#903](https://github.com/n64hub/mario-party-trinity-recomp/issues/903)).
