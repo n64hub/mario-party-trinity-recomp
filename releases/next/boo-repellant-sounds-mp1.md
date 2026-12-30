@@ -1,1 +1,0 @@
-- **Boo is heard as the Boo Repellant drives him off on Mario Party 1's boards.** He howls as he comes, moans as he pulls and the can hisses, as in Mario Party 3, where the scene was all but silent. Asked for by clintosfan ([#842](https://github.com/n64hub/mario-party-trinity-recomp/issues/842)).

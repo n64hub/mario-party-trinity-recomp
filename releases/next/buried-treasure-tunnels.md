@@ -1,1 +1,0 @@
-- **Buried Treasure's side tunnels reach the window's edges.** In a window wider than 4:3, the tunnels the left and right players come in by began in the middle of the dirt. They now go on out to the window's sides, and every tunnel has the colours of the layer it is dug through. Reported by clintosfan ([#830](https://github.com/n64hub/mario-party-trinity-recomp/issues/830)).
