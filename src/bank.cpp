@@ -5,7 +5,7 @@
 // castle's green computer (mp3-patches/records.c). The costumes bought are there as bits ("costumes 5": 0 and 2), in
 // src/costumes.h's numbers: MP2's five, for sale from the start, and five outfits themed on a board, each once a party was
 // finished on it. Each of MP3's eight characters wears one of MP2's five ("wears3 2": Yoshi, the wizard's), and the whole
-// party can wear a board's instead ("party 6"), or their standard clothes and colours ("party -2", Default, always there to
+// party can wear a board's instead ("party 6"), or their standard clothes and colours ("party -2", Off, always there to
 // choose), which leaves what each has on under it. Both are for every board of a party until they are changed: on the
 // character select (offer_looks), or on the green computer, which dresses all eight at once.
 // Before each had their own it was one for everybody ("worn 2"), and such a file is still read. The characters' colours
@@ -62,7 +62,7 @@ namespace {
     constexpr int COSTUMES = COMBINED_COSTUMES;
     constexpr int CHARACTERS = 8, YOSHI = 3; // MP3's
     constexpr int32_t OWN = (1 << COMBINED_MP2_COSTUMES) - 1; // the costumes a character has of its own, a bit each
-    constexpr int32_t STANDARD = -2; // the party's Default: nobody has anything bought on
+    constexpr int32_t STANDARD = -2; // the party's Off: nobody has anything bought on
     using Wears = std::array<int32_t, CHARACTERS>; // each one's costume, -1 none
     constexpr Wears everybody(int32_t costume) {
         Wears all{};
@@ -301,7 +301,7 @@ namespace {
         const int costume = bit_of(costumes_to_wear(chr), outfit);
         return costume < 0 ? "Default" : names[costume];
     }
-    // The party's first is Default, bought or not, then the bought ones.
+    // The party's 0 is Custom, each in what they have of their own, 1 is Off, bought or not, and then come the bought ones.
     int looks_party_outfits() { return combined_room_online() ? 0 : 1 + std::popcount((uint32_t)party_to_wear()); }
     int looks_party_outfit() {
         const int bought = choice_of(party_to_wear(), bank().party);
@@ -316,8 +316,11 @@ namespace {
         save(bank());
     }
     const char* looks_party_outfit_name(int outfit) {
+        if (outfit <= 1) {
+            return outfit == 1 ? "Off" : "Custom";
+        }
         const int costume = bit_of(party_to_wear(), outfit - 1);
-        return outfit == 1 ? "Default" : costume < 0 ? "" : names[costume];
+        return costume < 0 ? "" : names[costume];
     }
     int looks_colours(int chr) { return std::popcount((uint32_t)colours_to_have(chr)); }
     int looks_colour(int chr) {

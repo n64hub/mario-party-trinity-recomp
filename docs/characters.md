@@ -586,7 +586,7 @@ cap's letter; a dress, its trim, brooch, crown and hair; a fur, a tie and its le
   (`combined_select_portrait`), are in the outfit's colours there (`combined_portrait_in_outfit`): the colours the model
   gets (`combined_outfit_colours`, src/costumes.cpp) put on the picture's own pieces. Under one of MP2's five what shows of their own clothes is in the colour.
   The Party Extras characters have looks of their own.
-- **Default** (decision 113), chosen for the party, puts none on in a party's scenes, the guests' too (`of_party` asks
+- **Board Outfits: Off** (decision 113), chosen for the party, puts none on in a party's scenes, the guests' too (`of_party` asks
   MP3 which scene it is in, also while MP1 or MP2 runs). Story Mode, Duel mode and the Mini-Game Room keep them.
 
 `COMBINED_COLOURS=<a digit a character>` puts them on without buying them: 0 to 4 in the shop's order, MP3's character

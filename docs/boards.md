@@ -789,7 +789,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
 - **The board outfits** (issue 556, `docs/decisions.md`, 88). Five more of the bank's costumes, numbered 5 to 9 after
   MP2's: Peach's Birthday Cake, Wario's Battle Canyon, Bowser Land, Chilly Waters and Creepy Cavern, each for sale once
   a party was finished on its board. Only a costume from the bank is ever one: no board puts its own on. The whole
-  party wears it or nobody does (decision 105). Default, the character select's first of them, is no costume at all: with
+  party wears it or nobody does (decision 105). Off, there on the character select from the start, is no costume at all: with
   it `combined_bank::worn` has none and `combined_bank::colour` no colour in a party, so a board dresses everybody as if
   nothing was bought (decision 113). An outfit is
   the character's own model with other colours, no new shape or picture: `combined_outfit` in src/costumes.cpp turns the
