@@ -171,6 +171,11 @@ extern "C" void mp1_recomp_prc_reset(uint8_t* rdram, recomp_context* ctx); // as
 // DMA buffers (lib/marioparty3's __clearAudioDMA), n_audio's frame (n_alAudioFrame) and its audio microcode.
 extern "C" void func_80008BAC_main(uint8_t* rdram, recomp_context* ctx);
 extern "C" void func_8006BA3C_main(uint8_t* rdram, recomp_context* ctx);
+// One of MP3's sound effects started, which returns its voice, and a message to its sound driver.
+extern "C" void func_80007080_main(uint8_t* rdram, recomp_context* ctx);
+extern "C" void func_80006CD4_main(uint8_t* rdram, recomp_context* ctx);
+// And its sound effects' part of its audio manager's frame, which reads those messages and plays the effects on.
+extern "C" void func_80006E30_main(uint8_t* rdram, recomp_context* ctx);
 extern RspUcodeFunc n_aspMain_run;
 // MP3's song started (HuAudSeqPlay), and its music's part of its audio manager's frame, which end_music runs there too.
 extern "C" void HuAudSeqPlay(uint8_t* rdram, recomp_context* ctx);
@@ -9108,6 +9113,18 @@ namespace {
         int song = -1; // MP1's song as feed last saw it, for COMBINED_AUDIO_TRACE
         std::mutex mutex;
         std::vector<int16_t> made;   // MP3's samples made and not yet mixed, two channels as RDRAM holds them
+        // MP3's sound effects an MP1 scene asked for (combined_mp3_sound), waiting for MP3's next frame, and the
+        // voice of each one played since the scene's start, to stop it by. MP3's own voices, not the stand-ins its
+        // HuAudFXPlay gives (its patches/frame_facts.c): those are the same on every PC online, and this thread runs at
+        // each one's own pace.
+        struct Effect { int fx; bool stop; };
+        std::vector<Effect> effects;
+        std::map<int, int32_t> effect_voices;
+        bool effects_run = false; // one was asked for in the scene: MP3's effects are played on from there
+        // Its sound driver's data, its voices in it, and a voice's state: at least 2 while it plays, 1 once stopped.
+        constexpr gpr EFFECT_DRIVER = addr(0x800A97BC);
+        constexpr int DRIVER_VOICES = 0x08, VOICE_SIZE = 0xFC, VOICE_STATE = 0x04;
+        constexpr int STOP_VOICE = 0x0B; // the message's
         double read_at = 0;          // in made, in sample pairs, between two of them
         // MP1's music volume over its full one (0x7F). MP1 plays a volume as its square, as every N64 game's audio
         // library does: its scenes' 0x60 is 4.9 dB down.
@@ -9125,8 +9142,20 @@ namespace {
             std::lock_guard lock{ mutex };
             held = false;
             song = -1;
+            effects.clear();
+            effect_voices.clear();
+            effects_run = false;
             in_scene = true;
             on = true;
+        }
+
+        // On MP1's thread: one of MP3's effects to play, or to stop, with MP3's next frame. It is heard as its music is,
+        // at the scene's level; none once a song of MP1's holds MP3's sound.
+        void effect(int fx, bool stop) {
+            std::lock_guard lock{ mutex };
+            if (on && in_scene && !held) {
+                effects.push_back({ fx, stop });
+            }
         }
 
         // MP1's scene is over: MP3's sound still goes on, at the level the scene left it, till the switch (leave).
@@ -9139,11 +9168,12 @@ namespace {
         }
 
         // One of MP3's functions called on its parked RDRAM, with the thread's slot MP3's: what it returns.
-        int32_t call(uint8_t* mp3, void (*fn)(uint8_t*, recomp_context*), int32_t a0 = 0) {
+        int32_t call(uint8_t* mp3, void (*fn)(uint8_t*, recomp_context*), int32_t a0 = 0, int32_t a1 = 0) {
             recomp_context ctx{};
             ctx.f_odd = &ctx.f0.u32h;
             ctx.r29 = addr(STACK);
             ctx.r4 = (gpr)a0;
+            ctx.r5 = (gpr)a1;
             fn(mp3, &ctx);
             return (int32_t)ctx.r2;
         }
@@ -9191,8 +9221,10 @@ namespace {
         // Frames of MP3's sound (count of them, samples pairs each) made on its parked RDRAM, with no RSP task running
         // but the caller's own: that one's task in librecomp's RSP memory and the data ultramodern copied of it kept.
         // With its music's own part of a frame before each (songs: a song asked for loaded and started, func_800023B4)
-        // where a song starts there (end_music).
-        void make_frames(uint8_t* mp3, int count, size_t samples, std::vector<int16_t>& out, bool songs = false) {
+        // where a song starts there (end_music), and its effects' (func_80006E30) once a scene asked for one: an effect
+        // is only given a voice as it's asked for, and is silent until this has read its message.
+        void make_frames(uint8_t* mp3, int count, size_t samples, std::vector<int16_t>& out, bool songs = false,
+                bool with_effects = false) {
             static uint8_t was_dmem[0x1000];
             memcpy(was_dmem, dmem, sizeof(was_dmem));
             const ultramodern::rsp::SubmittedData was_data = ultramodern::rsp::submitted_data;
@@ -9202,6 +9234,9 @@ namespace {
                 if (songs) {
                     call(mp3, func_800023B4_main);
                 }
+                if (with_effects) {
+                    call(mp3, func_80006E30_main);
+                }
                 if (!make_frame(mp3, UCODE, samples, out)) {
                     out.resize(out.size() + samples * 2, 0);
                 }
@@ -9209,6 +9244,41 @@ namespace {
             recomp::slots::set_thread_slot(-1);
             ultramodern::rsp::submitted_data = was_data;
             memcpy(dmem, was_dmem, sizeof(was_dmem));
+        }
+
+        // The effects asked for, given to MP3's sound driver on its parked RDRAM, for the frame about to be made.
+        void play_effects(uint8_t* mp3) {
+            std::lock_guard lock{ mutex };
+            if (effects.empty()) {
+                return;
+            }
+            effects_run = true;
+            recomp::slots::set_thread_slot(0);
+            uint8_t* rdram = mp3;
+            for (const Effect& effect : effects) {
+                int32_t voice = -1;
+                if (!effect.stop) {
+                    voice = effect_voices[effect.fx] = call(mp3, func_80007080_main, effect.fx);
+                } else if (const auto played = effect_voices.find(effect.fx); played != effect_voices.end()) {
+                    voice = played->second;
+                    effect_voices.erase(played);
+                    const uint32_t driver = MEM_W(0, EFFECT_DRIVER);
+                    const uint32_t voices = driver != 0 ? MEM_W(DRIVER_VOICES, addr(driver)) : 0;
+                    if (voice >= 0 && voices != 0) {
+                        const gpr state = addr(voices + voice * VOICE_SIZE + VOICE_STATE);
+                        if (MEM_W(0, state) >= 2) {
+                            call(mp3, func_80006CD4_main, voice, STOP_VOICE);
+                            MEM_W(0, state) = 1;
+                        }
+                    }
+                }
+                if (sound_join::tracing) {
+                    fprintf(stderr, "[combined] sound %.4f s: MP3's effect 0x%X %s under MP1's scene, voice %d\n",
+                        sound_join::queued_seconds, effect.fx, effect.stop ? "stopped" : "played", voice);
+                }
+            }
+            recomp::slots::set_thread_slot(-1);
+            effects.clear();
         }
 
         // Before each of MP1's audio tasks (rdram MP1's), on the RSP's thread: MP3's frames made, enough to stay ahead.
@@ -9245,9 +9315,11 @@ namespace {
             if (samples == 0 || samples > MAX_SAMPLES || have >= samples * ahead) {
                 return;
             }
+            play_effects(mp3);
             thread_local std::vector<int16_t> out;
             out.clear();
-            make_frames(mp3, std::min(FRAMES_AT_ONCE, (int)((samples * ahead - have + samples - 1) / samples)), samples, out);
+            make_frames(mp3, std::min(FRAMES_AT_ONCE, (int)((samples * ahead - have + samples - 1) / samples)), samples, out,
+                false, effects_run);
 
             std::lock_guard lock{ mutex };
             if (on) {
@@ -12952,6 +13024,13 @@ extern "C" void combined_item_used(uint8_t* rdram, recomp_context* ctx) {
         }
     }
 }
+
+// combined_mp3_sound(fx, stop): one of MP3's sound effects played in an MP1 board's scene, or the one of it playing
+// stopped (mp3_music).
+extern "C" void combined_mp3_sound(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    mp3_music::effect((int32_t)ctx->r4, (int32_t)ctx->r5 != 0);
+}
 #endif
 
 // mp3-patches/chance_time.c's native: one of an MP1 board's own scenes, played in MP1 (play_guest_scene, mp1_goto_hook).
@@ -13179,7 +13258,8 @@ namespace {
         mp1_guest_dirs::riders, mp1_guest_dirs::rom_kept, mp1_guest_dirs::icon_entry, mp1_names::ram_kept,
         mp1_names::words_kept, mp1_names::rom_kept, mp1_voices::pointed);
     fresh_start::Keep music_keep(mp3_music::wanted, mp3_music::on, mp3_music::in_scene, mp3_music::held,
-        mp3_music::goes_on, mp3_music::song_over, mp3_music::song, mp3_music::made, mp3_music::read_at,
+        mp3_music::goes_on, mp3_music::song_over, mp3_music::song, mp3_music::made, mp3_music::effects,
+        mp3_music::effect_voices, mp3_music::effects_run, mp3_music::read_at,
         mp3_music::level, mp3_music::level_was, mp3_music::fade, mp3_music::end_music::playing,
         mp3_music::end_music::ready, mp3_music::end_music::guest, mp3_music::end_music::copy,
         mp3_music::end_music::frames);
