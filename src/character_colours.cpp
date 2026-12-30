@@ -635,7 +635,7 @@ namespace {
             const size_t w = u16(t.data, 5), h = u16(t.data, 7), bytes = std::min<size_t>(u32(t.data, 13), t.data.size() - 17);
             Owner owner = owner_of(name);
             owner.wears = owner.who == DK && (name.starts_with("c005b") || name.starts_with("111_") || name.starts_with("ic_")
-                || name.starts_with("donkey")) ? DK_PAINTED : owner.who;
+                || name.starts_with("n_") || name.starts_with("donkey")) ? DK_PAINTED : owner.who;
             if (owner.who != NOBODY && made[id] != NOBODY && made[id] != owner.who) {
                 const bool of_his = owner.who == (made[id] == WALUIGI ? LUIGI : PEACH); // or it is no one's in this model
                 owner.wears = made[id] == WALUIGI ? WALUIGI_OF_LUIGI : DAISY_OF_PEACH;

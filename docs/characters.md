@@ -572,6 +572,11 @@ cap's letter; a dress, its trim, brooch, crown and hair; a fur, a tie and its le
   known by what they are next to (`wario_edges`, issue 745), and a blend turns by how much of each piece is in it.
   The shine on Peach's dress is near white, without a hue, and a brooch at a picture's bottom edge is a sliver of gold:
   both are known by the dress all round them (`dress_spots`, issue 836).
+  Donkey Kong's skin is shaded in browns near his fur's: the soles, the lines of his hands, toes, ears and chest are
+  paler and his eye sockets and nostrils darker, so the fur's span leaves both out, as it does the orange of his board
+  clothes. The line of his lips is the fur's exact brown and is known by being thin: a patch with no thick part is no fur
+  (`no_fur`, issue 854). The icons and flat drawings of him on models are too small for that and keep the wide span
+  (`DK_PAINTED`).
 - **How a file is known.** A model by its textures' names, a picture by a hash of the file (`src/character_files.h`). The
   models made for Waluigi and Daisy in MP2's and MP1's scenes are known by the names they are given, and so are the
   dolls, cars, riders and the rest made from their source's.
