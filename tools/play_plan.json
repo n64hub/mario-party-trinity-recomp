@@ -1,0 +1,232 @@
+{
+ "header": [
+  "The page's plan for N64Recomp-browser's tools/play_page.mjs, its regular play of 3-4 minutes, given a folder with the",
+  "three games' ROMs in it: the launcher, Install Game / Mods and its picker, which takes the three files at once, on a new",
+  "profile, Back, Start Game, then Start (Enter) through the logos and the title to the file select, A (Space) on a new",
+  "file into the mode select and through the Millennium Star's greeting, the stick left (A) onto the Battle Royale star,",
+  "and A into the party's setup. There A takes what each question stands on: the board select opens on Mario Party 1's",
+  "page, so the board is one of its, until Bonus is asked and answered, and Start leaves the Party Options rows, where A",
+  "would only turn one on and off. The board's opening is the board's own game's, played in that game for about a minute",
+  "while MP3 stays on its host board, then A rolls the dice for player 1 and the computer plays the other three until the",
+  "turn ends and the game leaves for its minigame, which any of the three games' may be. Which screen is up is MP3's",
+  "overlay, omovl (0x800CE200): the file select 0x79, the mode select 0x77, the setup 0x78, the boards 0x48 to 0x4E, a",
+  "minigame's instructions 0x70 and the minigames 0x01 to 0x46; the setup's question is the low half of the word at",
+  "0x8011A880, 7 while Bonus is asked and 0 once it is answered; the mode select's glove is at 0x8010F730, 0xAC on the",
+  "middle star and 0x90 on the Battle Royale star (docs/boards.md). A need fails the run."
+ ],
+ "page": "MarioPartyTrinityRecompiled.html",
+ "load": [
+  [
+   "wait",
+   9000
+  ]
+ ],
+ "setup": [
+  [
+   "click",
+   627,
+   322
+  ],
+  [
+   "wait",
+   3000
+  ],
+  [
+   "rom",
+   226,
+   402
+  ],
+  [
+   "wait",
+   4000
+  ],
+  [
+   "click",
+   627,
+   600
+  ],
+  [
+   "wait",
+   3000
+  ]
+ ],
+ "start": [
+  [
+   "click",
+   627,
+   290
+  ],
+  [
+   "wait",
+   15000
+  ],
+  [
+   "shot",
+   "opening.png"
+  ],
+  [
+   "pressUntil",
+   "Enter",
+   "Enter",
+   13,
+   150,
+   2000,
+   "n64r(0x800CE200) === 0x79",
+   90000
+  ],
+  [
+   "wait",
+   3000
+  ],
+  [
+   "shot",
+   "filesel.png"
+  ],
+  [
+   "pressUntil",
+   "Space",
+   " ",
+   32,
+   150,
+   1500,
+   "n64r(0x800CE200) === 0x77",
+   60000
+  ],
+  [
+   "pressUntil",
+   "Space",
+   " ",
+   32,
+   150,
+   2500,
+   "n64r(0x8010F730) === 0xAC",
+   30000
+  ],
+  [
+   "shot",
+   "modesel.png"
+  ],
+  [
+   "pressUntil",
+   "KeyA",
+   "a",
+   65,
+   400,
+   1500,
+   "n64r(0x8010F730) === 0x90",
+   10000
+  ],
+  [
+   "shot",
+   "battle_royale.png"
+  ],
+  [
+   "pressUntil",
+   "Space",
+   " ",
+   32,
+   150,
+   2500,
+   "n64r(0x800CE200) === 0x78",
+   30000
+  ],
+  [
+   "need",
+   "n64r(0x800CE200) === 0x78"
+  ]
+ ],
+ "play": [
+  [
+   "pressUntil",
+   "Space",
+   " ",
+   32,
+   150,
+   1000,
+   "(n64r(0x8011A880) & 0xFFFF) === 7",
+   90000
+  ],
+  [
+   "need",
+   "(n64r(0x8011A880) & 0xFFFF) === 7"
+  ],
+  [
+   "pressUntil",
+   "Space",
+   " ",
+   32,
+   150,
+   1000,
+   "(n64r(0x8011A880) & 0xFFFF) !== 7",
+   20000
+  ],
+  [
+   "wait",
+   1500
+  ],
+  [
+   "shot",
+   "setup.png"
+  ],
+  [
+   "pressUntil",
+   "Enter",
+   "Enter",
+   13,
+   150,
+   1500,
+   "(o => o >= 0x48 && o <= 0x4E)(n64r(0x800CE200))",
+   60000
+  ],
+  [
+   "need",
+   "(o => o >= 0x48 && o <= 0x4E)(n64r(0x800CE200))"
+  ],
+  [
+   "wait",
+   12000
+  ],
+  [
+   "shot",
+   "board_opening.png"
+  ],
+  [
+   "wait",
+   15000
+  ],
+  [
+   "shot",
+   "board_opening2.png"
+  ],
+  [
+   "pressUntil",
+   "Space",
+   " ",
+   32,
+   150,
+   2000,
+   "(o => o === 0x70 || (o >= 0x01 && o <= 0x46))(n64r(0x800CE200))",
+   240000
+  ],
+  [
+   "need",
+   "(o => o === 0x70 || (o >= 0x01 && o <= 0x46))(n64r(0x800CE200))"
+  ],
+  [
+   "shot",
+   "board_end.png"
+  ],
+  [
+   "wait",
+   8000
+  ],
+  [
+   "shot",
+   "minigame.png"
+  ],
+  [
+   "eval",
+   "'overlay 0x' + n64r(0x800CE200).toString(16)"
+  ]
+ ]
+}

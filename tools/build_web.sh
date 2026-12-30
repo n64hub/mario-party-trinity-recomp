@@ -8,7 +8,8 @@
 #   3. MP1 the same way, mp1_*;
 #   4. MP3 with cmake/inject.cmake, adding both guests' objects and src/, in lib/mario-party-3-recomp/build/web, then
 #      staged in build/web.
-# Run it in MP3's web image (lib/mario-party-3-recomp/tools/docker/Dockerfile.web), from the copy's root:
+# On Linux with Docker, or in MP3's web image already (lib/mario-party-3-recomp/tools/docker/Dockerfile.web), which it
+# otherwise builds and starts itself, ccache in build/ccache-web:
 #   tools/build_web.sh [<jobs>] [<cmake arguments>, e.g. -DN64RECOMP_BROWSER_FAST_LINK=ON for a quick try]
 # The ROMs are where tools/build_windows.sh reads them. The page holds none: a player picks theirs in the launcher.
 set -euo pipefail
@@ -16,7 +17,22 @@ cd "$(dirname "$0")/.."
 root="$PWD"
 jobs="${1:-$(nproc)}"
 shift || true
-command -v emcmake > /dev/null || { echo "build_web.sh: run it in the web image (emcmake)"; exit 1; }
+if ! command -v emcmake > /dev/null; then
+    [ -z "${BUILD_WEB_IN_IMAGE:-}" ] || { echo "build_web.sh: no emcmake in the web image"; exit 1; }
+    git submodule update --init lib/mario-party-recomp lib/mario-party-2-recomp lib/mario-party-3-recomp
+    for g in mario-party-recomp:marioparty mario-party-2-recomp:marioparty2 mario-party-3-recomp:marioparty3; do
+        # The decomps only for their headers, which the patches include.
+        git -C lib/${g%%:*} submodule update --init --recursive lib/N64ModernRuntime lib/rt64 lib/RecompFrontend \
+            lib/N64Recomp-browser lib/mario-party-engine
+        git -C lib/${g%%:*} submodule update --init lib/${g#*:}
+    done
+    docker_dir=lib/mario-party-3-recomp/tools/docker
+    image=mp3-web:$(sha256sum $docker_dir/Dockerfile.web | cut -c1-12)
+    docker image inspect "$image" > /dev/null 2>&1 || docker build -t "$image" -f $docker_dir/Dockerfile.web $docker_dir
+    mkdir -p build/home build/ccache-web
+    exec docker run --rm -u "$(id -u):$(id -g)" -v "$root:/src" -w /src -e CCACHE_DIR=/src/build/ccache-web \
+        -e HOME=/src/build/home -e BUILD_WEB_IN_IMAGE=1 "$image" bash tools/build_web.sh "$jobs" "$@"
+fi
 git config --global --add safe.directory '*'
 mkdir -p build
 bash tools/apply_runtime_patches.sh
