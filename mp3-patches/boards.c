@@ -2267,6 +2267,7 @@ static s16 queue[0x200];
 #define ETERNAL_STAR 13   // its boards[] number (src/boards.cpp)
 #define BOWSER_LAND 14    // its boards[] number (src/boards.cpp)
 static s32 es_next(s16 space, s16* out);
+static s32 sent_next(s16 space, s16* out);
 static s32 es_star_distance(s16 from);
 
 typedef struct {
@@ -2279,9 +2280,9 @@ static s32 guest_fork_ways(s16 space, GuestPlace* out);
 static s32 guest_barred_way(s32 link);
 
 // Where a player goes on from a space, up to NEXT_WAYS: at a board's own fork (guest_fork_ways) the ways its event may
-// set but those barred now (guest_barred_way), else on along its path or by the event at the path's end. With
-// barred_too, the barred ways as well, and a gate's.
-#define NEXT_WAYS (FORK_WAYS + 2)
+// set but those barred now (guest_barred_way), else where its event sends them (sent_next), else on along its path or by
+// the event at the path's end. With barred_too, the barred ways as well, and a gate's.
+#define NEXT_WAYS (FORK_WAYS + 4)
 static s32 barred_too;
 
 static s32 next_spaces(s16 space, s16* out) {
@@ -2300,6 +2301,9 @@ static s32 next_spaces(s16 space, s16* out) {
     }
     if (n != 0 && !barred_too) {
         return n;
+    }
+    if (n == 0 && (i = sent_next(space, out)) != 0) {
+        return i;
     }
     out += n;
     for (c = 0; c < D_80105212_shared_board; c++) {
@@ -16215,6 +16219,47 @@ static s32 bowser_send_mp1(s16 space, s32* link, s32* idx) {
                 return 1;
             }
             break;
+    }
+    return 0;
+}
+
+// Where such an event of Luigi's Engine Room, Wario's Battle Canyon or Mario's Rainbow Castle may put a player, for
+// next_spaces, up to NEXT_WAYS: a cannon's plateau on any of its landings, Bowser's cannon on any plateau. How many, 0
+// no such event.
+static s32 sent_next(s16 space, s16* out) {
+    s32 from = 0;
+    s32 to = 0;
+    s32 most = NEXT_WAYS; // of one plateau's
+    s32 n = 0;
+    s32 link;
+    s32 idx;
+    s32 i;
+
+    if (guest_read == WARIO_CANYON) {
+        for (i = 0; i < 4; i++) {
+            if (wbc_cannon_at[i] == space) {
+                from = wbc_targets[WBC_SET][i];
+                to = from + 1;
+            }
+        }
+        if (space == WBC_BOWSER_AT) {
+            to = 4;
+            most = NEXT_WAYS / 4;
+        }
+        for (; from < to; from++) {
+            link = wbc_plateau_path[from];
+            for (i = 0, idx = 0; i < D_80105218_shared_board[link].chainIndicies && idx < most; i++) {
+                if (wbc_landing(from, i)) {
+                    out[n++] = MBMasuLinkMasuIdGet(link, i);
+                    idx++;
+                }
+            }
+        }
+        return n;
+    }
+    if (guest_read != ETERNAL_STAR && bowser_send_mp1(space, &link, &idx)) { // es_next's there
+        out[0] = MBMasuLinkMasuIdGet(link, idx);
+        return 1;
     }
     return 0;
 }
