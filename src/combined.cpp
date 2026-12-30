@@ -140,6 +140,7 @@
 #include "room_books.h"
 #include "rewind_state.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/crash_report.h"
+#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/same_math.h"
 #include "../lib/mario-party-3-recomp/src/game/character_mods.h"
 
 extern "C" void mp2_register_overlays();
@@ -4975,7 +4976,7 @@ namespace {
             }
             // The vertices, turned and moved, in the model's scale; their normals turned.
             const float scale = corner_float(*vtx, 4), their_scale = corner_float(*their_vtx, 4);
-            const float up = head.pitch * std::numbers::pi_v<float> / 180, cos = std::cos(up), sin = std::sin(up);
+            const float up = head.pitch * std::numbers::pi_v<float> / 180, cos = mp::same_math::cos(up), sin = mp::same_math::sin(up);
             if (!(scale > 0)) {
                 return {};
             }
@@ -5241,8 +5242,8 @@ namespace {
                     t[i] = corner_float(*their_obj, at + 4 * i);
                 }
                 const float d = std::numbers::pi_v<float> / 180;
-                const float cx = std::cos(t[3] * d), sx = std::sin(t[3] * d), cy = std::cos(t[4] * d);
-                const float sy = std::sin(t[4] * d), cz = std::cos(t[5] * d), sz = std::sin(t[5] * d);
+                const float cx = mp::same_math::cos(t[3] * d), sx = mp::same_math::sin(t[3] * d), cy = mp::same_math::cos(t[4] * d);
+                const float sy = mp::same_math::sin(t[4] * d), cz = mp::same_math::cos(t[5] * d), sz = mp::same_math::sin(t[5] * d);
                 return Place{ { { cz * cy * t[6], (cz * sy * sx - sz * cx) * t[7], (cz * sy * cx + sz * sx) * t[8] },
                                   { sz * cy * t[6], (sz * sy * sx + cz * cx) * t[7], (sz * sy * cx - cz * sx) * t[8] },
                                   { -sy * t[6], cy * sx * t[7], cy * cx * t[8] } },
@@ -5320,7 +5321,7 @@ namespace {
                 return o.kind == 0x3D && o.name < their_names.size() && their_names[o.name] == driver.group;
             });
             const float up = driver.pitch * std::numbers::pi_v<float> / 180, k = driver.size;
-            const Place place{ { { k, 0, 0 }, { 0, k * std::cos(up), k * std::sin(up) }, { 0, -k * std::sin(up), k * std::cos(up) } },
+            const Place place{ { { k, 0, 0 }, { 0, k * mp::same_math::cos(up), k * mp::same_math::sin(up) }, { 0, -k * mp::same_math::sin(up), k * mp::same_math::cos(up) } },
                 { driver.x, driver.y, driver.z } };
             if (head == parts.end() || !add(add, *head, place, 0) || came == 0 || vertices.size() / 9 > 0xFFFF
                 || attribute.size() < driver.attributes.size()) {
@@ -9796,8 +9797,8 @@ namespace {
     // MP1 sent on from its boot's trip, parked there (mp1_goto_hook), where it set its sound set for where it went, and
     // its boot then set the title's over it (mp1::SOUND_SET), loaded it, and called it loaded, all in the frame its
     // overlay changes in, which so has nothing to reload. So the trip marks the loaded size stale (mp1::SOUND_SIZE_LOADED)
-    // for that change to reload them, and MP1's next frame, before that reload's call, puts the set back. Else a scene
-    // plays with the title's songs, none of the scene's (MP1's party opening, a minigame's explanation silent), and
+    // for that change to reload them, and MP1's next frame, before that reload's call, puts the set back
+    // (combined_guest_sound_set). Else a scene plays with the title's songs, none of the scene's (MP1's party opening, a minigame's explanation silent), and
     // the title's FX table, its sounds past its end not played: Bowser's visit on Luigi's Engine Room (0x54) keeps the
     // handle of its sound 0xD7, -1 then, and fades it at its end, which writes before MP1's sound slots, over its
     // heap's next block, and MP1 crashed in its fade-out.
@@ -10792,12 +10793,6 @@ namespace {
         const int slot = ultramodern::slots::active();
         frames[slot]++;
         if (slot == 1) {
-            if (mp2_boot_sound_set && mp2_state == Guest::Playing && MEM_H(0, mp2::SOUND_SET) == 1) {
-                // Nowhere MP2 goes for MP3 has the title's set.
-                mp2_boot_sound_set = false;
-                MEM_H(0, mp2::SOUND_SET) = 0;
-                fprintf(stderr, "[combined] %.3f s: MP2's sounds the main set's, not the title's its boot set\n", seconds());
-            }
             guest_voices::apply(rdram);
             const int32_t overlay = (int32_t)MEM_W(0, mp2::OMOVL);
             if (mp2_state == Guest::Playing) {
@@ -10810,13 +10805,6 @@ namespace {
         }
 #if COMBINED_WITH_MP1
         if (slot == mp1::SLOT) {
-            if (mp1_boot_sound_set && mp1_state == Guest::Playing && MEM_H(0, mp1::SOUND_SET) == 1) {
-                // Where MP1 went from its boot's trip is the main set's: a scene or an explanation (the Superstar's
-                // scene, the title's set's, clears mp1_boot_sound_set).
-                mp1_boot_sound_set = false;
-                MEM_H(0, mp1::SOUND_SET) = 0;
-                fprintf(stderr, "[combined] %.3f s: MP1's sounds the main set's, not the title's its boot set\n", seconds());
-            }
             mp1_voices::apply(rdram);
             const int32_t overlay = (int32_t)MEM_W(0, mp1::OMOVL);
             if (mp1_state == Guest::Playing) {
@@ -12500,6 +12488,28 @@ void combined_boot_guests(uint8_t* rdram) {
 #if COMBINED_WITH_MP1
     if (env_or("COMBINED_MP1", 1) != 0) {
         boot_mp1(rdram);
+    }
+#endif
+}
+
+// The main sound set put back in a guest's first frames after its boot's trip (mp1_boot_sound_set), at its pad flushes
+// (src/online.cpp's __wrap_mp_netplay_flush): on the guest's main thread, on the same match frame on every PC. Done as
+// a picture was shown, which is each PC's own time, it came a frame apart on two PCs (the checker saw them differ), and
+// one whose picture came after the reload's call would have kept the title's sounds.
+void combined_guest_sound_set(uint8_t* rdram, int slot) {
+    if (slot == 1 && mp2_boot_sound_set && mp2_state == Guest::Playing && MEM_H(0, mp2::SOUND_SET) == 1) {
+        // Nowhere MP2 goes for MP3 has the title's set.
+        mp2_boot_sound_set = false;
+        MEM_H(0, mp2::SOUND_SET) = 0;
+        fprintf(stderr, "[combined] %.3f s: MP2's sounds the main set's, not the title's its boot set\n", seconds());
+    }
+#if COMBINED_WITH_MP1
+    if (slot == mp1::SLOT && mp1_boot_sound_set && mp1_state == Guest::Playing && MEM_H(0, mp1::SOUND_SET) == 1) {
+        // Where MP1 went from its boot's trip is the main set's: a scene or an explanation (the Superstar's
+        // scene, the title's set's, clears mp1_boot_sound_set).
+        mp1_boot_sound_set = false;
+        MEM_H(0, mp1::SOUND_SET) = 0;
+        fprintf(stderr, "[combined] %.3f s: MP1's sounds the main set's, not the title's its boot set\n", seconds());
     }
 #endif
 }

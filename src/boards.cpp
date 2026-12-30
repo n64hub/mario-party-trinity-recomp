@@ -69,6 +69,7 @@
 #include "party_options.h"
 #include "room_books.h"
 #include "roms.h"
+#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/same_math.h"
 #include "rewind_state.h"
 #include "../lib/mario-party-3-recomp/src/game/character_mods.h"
 
@@ -700,8 +701,8 @@ namespace {
         const int32_t decay = (int32_t)get32(v, at + 4);
         const uint8_t attack_volume = v[at + 12], decay_volume = v[at + 13];
         if (decay <= 0 || decay_volume >= attack_volume) return;
-        const double r = std::pow(std::max<int>(decay_volume, 1) / (double)attack_volume, 2);
-        const double energy = (1 - r * r) / (2 * std::log(1 / r));
+        const double r = mp::same_math::pow(std::max<int>(decay_volume, 1) / (double)attack_volume, 2);
+        const double energy = (1 - r * r) / (2 * mp::same_math::log(1 / r));
         const double scale = (energy - r * r) / ((1 + r + r * r) / 3 - r * r);
         put32(v, at + 4, (uint32_t)std::max<int64_t>(1, std::llround(decay * scale)));
     }

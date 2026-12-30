@@ -17,7 +17,7 @@
 // The checker's area past the 8 MB covers the patches' state of the game that keeps the most (MP3's 0x7000); for a game
 // that keeps less, the rest is noise while it plays.
 //
-// The settings two players must share are MP3's (the guests' switches are MP3's here: tools/guest_settings.txt), and
+// The settings a match plays the host's of are MP3's (the guests' switches are MP3's here: tools/guest_settings.txt), and
 // 2D Backgrounds, as Zoom to Fill moves a guest's sprites in its memory, and Costumes on Boards and in
 // Minigames, as the players' models are there too. The play options, the held screen and the
 // message box are MP3's.
@@ -41,15 +41,12 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
-#include <type_traits>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "recomp.h"
 #include "start_watch.h"
 #include "ultramodern/ultramodern.hpp"
-#include "recompui/config.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/engine_native.h"
 
 // Each guest's own (tools/build.sh and tools/coff_names.py name them so): its game's init_netplay, which fills
@@ -71,6 +68,8 @@ void combined_use_own_files(const std::vector<uint8_t>& bytes);
 void combined_boot_guests(uint8_t* rdram);
 // src/combined.cpp: MP3's party setup, the characters in the outfits chosen there.
 void combined_dress_setup(uint8_t* rdram);
+// src/combined.cpp: a guest's main sound set, after its boot's trip.
+void combined_guest_sound_set(uint8_t* rdram, int slot);
 
 namespace {
     constexpr int GAMES = 3; // the runtime's slots: MP3, MP2, MP1
@@ -110,21 +109,6 @@ namespace {
         if (g.patch_state < patch_state) {
             dynamic.push_back({ PATCHES + g.patch_state, netplay::RDRAM_8MB + netplay::BUCKET_SIZE });
         }
-    }
-
-    std::string value_text(const recomp::config::ConfigValueVariant& value) {
-        return std::visit([](const auto& v) -> std::string {
-            using T = std::decay_t<decltype(v)>;
-            if constexpr (std::is_same_v<T, std::string>) {
-                return v;
-            }
-            else if constexpr (std::is_arithmetic_v<T>) {
-                return std::to_string(v);
-            }
-            else {
-                return "?";
-            }
-        }, value);
     }
 
     // The facts across a switch (the top of this file): the match's frames so far, the game that played each of the
@@ -183,6 +167,7 @@ extern "C" void __wrap_mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
     start_watch::running(); // before the match's wait for the other players
     __real_mp_netplay_flush(rdram, ctx);
     hand_facts(rdram, io, slot, uint32_t(ctx->r2) != 0);
+    combined_guest_sound_set(rdram, slot);
     if (slot == 0) {
         combined_boot_guests(rdram); // their own pad flushes come here in turn, on the match's next frames
         combined_dress_setup(rdram);
@@ -224,13 +209,13 @@ void combined_online_init() {
     }
     h.patch_state = patch_state;
     h.dynamic_noise = live_noise;
-    h.settings = [mp3_settings = mp3.settings]() {
-        std::vector<std::pair<std::string, std::string>> out;
-        if (mp3_settings) {
-            out = mp3_settings();
+    h.options = [mp3_options = mp3.options]() {
+        std::vector<mp_netplay::Option> out;
+        if (mp3_options) {
+            out = mp3_options();
         }
         for (const char* key : {"bg_2d_mode", "board_costumes", "minigame_costumes"}) {
-            out.emplace_back(key, value_text(recompui::config::get_graphics_config().get_option_value(key)));
+            out.push_back(mp_netplay::setting_option(key));
         }
         return out;
     };

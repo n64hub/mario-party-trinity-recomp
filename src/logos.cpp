@@ -40,6 +40,7 @@
 #include "librecomp/game.hpp"
 #include "mainfs.h"
 #include "roms.h"
+#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/same_math.h"
 
 extern "C" void mp2_func_80096C10_97810(uint8_t* rdram, recomp_context* ctx);
 extern "C" void mp2_func_80096708_97308(uint8_t* rdram, recomp_context* ctx);
@@ -542,7 +543,7 @@ namespace {
     float distance(const Segment& s, float x, float y) {
         const float dx = s.x1 - s.x0, dy = s.y1 - s.y0, len = dx * dx + dy * dy;
         const float t = len > 0 ? std::clamp(((x - s.x0) * dx + (y - s.y0) * dy) / len, 0.0f, 1.0f) : 0.0f;
-        return std::hypot(x - (s.x0 + t * dx), y - (s.y0 + t * dy));
+        return mp::same_math::hypot(x - (s.x0 + t * dx), y - (s.y0 + t * dy));
     }
 
     // Paints colour over `image` where `outside(x, y)` (its distance past the shape's edge, in pixels: 0 or less is
@@ -570,7 +571,7 @@ namespace {
     std::vector<Segment> text_strokes(const char* text, float x, float y, float height, float gap, float turn = 0,
                                       float cx = 0, float cy = 0) {
         std::vector<Segment> out;
-        const float c = std::cos(turn), s = std::sin(turn);
+        const float c = mp::same_math::cos(turn), s = mp::same_math::sin(turn);
         auto at = [&](float px, float py) {
             return std::pair<float, float>{ cx + (px - cx) * c - (py - cy) * s, cy + (px - cx) * s + (py - cy) * c };
         };
@@ -628,7 +629,7 @@ namespace {
     // A rounded box's distance outside its edge, centred on (cx, cy), half w by half h, its corners of radius r.
     float box_outside(float x, float y, float cx, float cy, float hw, float hh, float r) {
         const float qx = std::abs(x - cx) - hw + r, qy = std::abs(y - cy) - hh + r;
-        return std::hypot(std::max(qx, 0.0f), std::max(qy, 0.0f)) + std::min(std::max(qx, qy), 0.0f) - r;
+        return mp::same_math::hypot(std::max(qx, 0.0f), std::max(qy, 0.0f)) + std::min(std::max(qx, qy), 0.0f) - r;
     }
 
     // MP3's logo without its 3, the MARIO PARTY lettering and its TM whole. The letters' white outlines touch the 3's,
@@ -1104,7 +1105,7 @@ namespace {
             over(image, mark, (image.w - mark.w) / 2, top);
             for (int i = 0; dots && i < count; i++) { // the game's pages, the one shown filled
                 const float cx = image.w / 2.0f + (i - (count - 1) / 2.0f) * 6 * d, cy = image.h - 4.5f * d;
-                paint(image, [&](float x, float y) { return std::hypot(x - cx, y - cy) - 1.6f * d; },
+                paint(image, [&](float x, float y) { return mp::same_math::hypot(x - cx, y - cy) - 1.6f * d; },
                       i == current ? on : off);
             }
             return image;
@@ -1244,7 +1245,7 @@ namespace {
             return sum;
         };
         const float turn = step * 2 * 3.14159265f / STICK_TURN;
-        const float dx = WIDE * std::cos(turn), dy = HIGH * std::sin(turn);
+        const float dx = WIDE * mp::same_math::cos(turn), dy = HIGH * mp::same_math::sin(turn);
         const int w = (W + 2 * EDGE_X) * detail, h = (H + 2 * EDGE_Y) * detail;
         Image image{ w, h, std::vector<uint8_t>((size_t)w * h * 4) };
         for (int y = 0; y < h; y++) {

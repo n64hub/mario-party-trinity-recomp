@@ -40,6 +40,7 @@
 #include "update_page.h"
 #include "village.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/menu.h"
+#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/room_overlay.h"
 
 void combined_online_init(); // src/online.cpp
 
@@ -426,12 +427,12 @@ void combined_launcher_options(recompui::LauncherMenu* menu, recompui::GameOptio
     village::add(village::Controls, options->add_option("Controls", [] {
         launcher.settings(recompui::config::controls::id);
     }));
-    // Online, as in MP3's own launcher (lib/mario-party-engine's docs/netplay.md, The Online menu): there only with
-    // MPNET_ONLINE=1 for now, as in each game, and without it the observatory has no sign. src/online.cpp first gives
-    // the engine every game's hooks.
+    // The observatory is online play's (lib/mario-party-engine's docs/netplay.md, Online play's screen), which opens over
+    // the village; with MPNET_ONLINE=0 it has no sign. src/online.cpp first gives the engine every game's hooks.
     combined_online_init();
     const size_t before = options->get_options().size();
-    mp_netplay_menu::add_option(options, game.game_id, game.mod_game_id);
+    mp_netplay_menu::set_room_backdrop([](recompui::Element* parent) { village::behind(parent, 110); });
+    mp_netplay_menu::add_option(options, game.game_id, game.mod_game_id, true);
     if (options->get_options().size() > before) {
         village::add(village::Online, options->get_options().back());
     }
