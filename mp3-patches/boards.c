@@ -2930,11 +2930,11 @@ static void GuestBank(void) {
 static const s16 chilly_shops[2][2] = { { 0x77, 0x73 }, { 0x7C, 0x6E } };
 
 // An MP1 board has no shop of its own, so its item shops are MP3's, without the mushroom house, which hid the board
-// behind it (#845): a small blue pad lies at each through the party, and as a player passes it grows and turns its
-// keeper's colour (Toad's orange, Baby Bowser's purple), and he spins in on it in a flash of light, as a player comes out
-// of a warp. MB1Ev_ShopMasu would make its house and keeper where it finds one of Chilly's shop spaces on the player's
-// path, so it is not to find one, as on MP2's boards: it sells, with MP3's lines, and the turn, the pad, the keeper and
-// his greeting are here.
+// behind it (#845): as a player passes one, a blue pad grows out of nothing there and turns its keeper's colour (Toad's
+// orange, Baby Bowser's purple), and he spins in on it in a flash of light, as a player comes out of a warp. It is hidden
+// while nobody is at the shop (#879), whose space has a chest on it. MB1Ev_ShopMasu would make its house and keeper where
+// it finds one of Chilly's shop spaces on the player's path, so it is not to find one, as on MP2's boards: it sells, with
+// MP3's lines, and the turn, the pad, the keeper and his greeting are here.
 //
 // The pad is the floor of MP3's own house (data 0x130157), the octagon its two halves shut over and open from: the file
 // is read with the halves left off its root, whose children it names, so nothing is drawn but the floor. Its colour is
@@ -2945,7 +2945,6 @@ static const s16 chilly_shops[2][2] = { { 0x77, 0x73 }, { 0x7C, 0x6E } };
 // Baby Bowser as tall and twice as wide (#571), so he is made at two thirds, which makes both about Mario's height.
 #define SHOP_HOUSE_DATA 0x130157
 #define SHOP_FLOOR_NAME 2           // the floor's joint, by its name in the file (item-obj4_group)
-#define SHOP_PAD_SMALL 0.45f
 #define SHOP_PAD_FRAMES 12          // growing and shrinking, as MP3's house takes
 #define SHOP_IN_FRAMES 10           // the keeper's spin in and out: a whole turn, as a warp's (ES_SPIN_FRAMES)
 #define SHOP_IN_AT 9                // he starts in as the pad has all but grown
@@ -3010,19 +3009,23 @@ static u16 shop_pad_model(s32 arg1) {
     return Hu3DModelCreate(form, arg1);
 }
 
-// The pad at t from its small blue self (0) to its keeper's full one (1), by way of a lighter colour, as blue and orange
-// make a brown between them; grown is its size's own t, which goes past 1.
+// The pad at t from blue (0) to its keeper's colour (1), by way of a lighter one, as blue and orange make a brown between
+// them; grown is its size, from none, when it is hidden, to its full one (1), and a little past it.
 static void shop_pad_set(Object* pad, const f32* colour, f32 t, f32 grown) {
     HmfData* hmf;
     ModelMaterial* material;
-    f32 size = SHOP_PAD_SMALL + (1.0f - SHOP_PAD_SMALL) * grown;
     s32 i;
     s32 k;
 
     if (pad == NULL) {
         return;
     }
-    HuVecCopyXYZ(&pad->scale, size, size, size);
+    if (grown <= 0.0f) {
+        MBModelDispOff(pad);
+        return;
+    }
+    MBModelDispOn(pad);
+    HuVecCopyXYZ(&pad->scale, grown, grown, grown);
     hmf = HmfModelData[pad->omObj1->model[0]].hmf;
     material = *(ModelMaterial**)hmf->unk88;
     for (i = 0; i < *(s16*)((u8*)hmf + 0x1E); i++) {
@@ -3057,7 +3060,6 @@ static void mp1_shop_pads(GuestBoard* g) {
         func_8001FA68_main(pad->omObj1->model[0]);
         func_8001F9E4_main(pad->omObj1->model[0], 255);
         shop_pad_set(pad, shop_pad_blue, 0.0f, 0.0f);
-        func_800D9A40_shared_board(pad);
         shop_pad[i] = pad;
         func_800D771C_shared_board(MAP_MARK_TOAD, pad, 0, 0); // on the Board view, whose picture has no shop
     }
