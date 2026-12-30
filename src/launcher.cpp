@@ -1,32 +1,41 @@
-// The launcher's first screen, in place of MP3's own options (runtime-patches/launcher.patch calls
-// combined_launcher_options from MP3's on_launcher_init). The program runs three games, so it asks for three ROMs:
-// a row for each with whether it is in, one "Load ROMs" that takes any of them, one or several at a time and in any
-// order, and "Start Game" only once all three are in. Each ROM is told by its hash (a byteswapped .v64/.n64 is turned
-// big-endian first, as MP3's own check does) and kept in the config folder as <game id>.z64, where MP3 keeps its
-// own; a later start asks for nothing. What is refused, and why, is said in the launcher itself: no message box,
-// which on Windows opens behind the game's window and stops its drawing until it is found.
+// What the launcher's village (src/village.cpp) does. The program runs three games, so it needs three ROMs: the lookout
+// tower opens Install Games, which has a row for each with whether it is in and one "Load ROMs" that takes any of them,
+// one or several at a time and in any order, and the well starts the game only once all three are in. With them all in,
+// the tower is the Mods menu. Each ROM is told by its hash (a byteswapped .v64/.n64 is turned big-endian first, as
+// MP3's own check does) and kept in the config folder as <game id>.z64, where MP3 keeps its own; a later start asks for
+// nothing. What is refused, and why, is said in the launcher itself: no message box, which on Windows opens behind the
+// game's window and stops its drawing until it is found.
+//
+// runtime-patches/launcher.patch calls combined_launcher_options from MP3's on_launcher_init, in place of MP3's own.
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <list>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "recompui/recompui.h"
+#include "recompui/config.h"
 #include "base/ui_launcher.h"
+#include "elements/ui_button.h"
 #include "elements/ui_label.h"
 #include "util/file.h"
 #include "librecomp/game.hpp"
 #include "librecomp/mods.hpp"
+#include "ultramodern/ultramodern.hpp"
 
 #define XXH_INLINE_ALL
 #include "xxHash/xxhash.h"
 
 #include "roms.h"
 #include "update_page.h"
+#include "village.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/menu.h"
+#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/room_overlay.h"
 
 void combined_online_init(); // src/online.cpp
 
@@ -201,9 +210,37 @@ namespace combined_roms {
         // The order a person reads the games in; Game's own has MP3, the program's base, first.
         constexpr Game reading_order[GameCount] = { MP1, MP2, MP3 };
 
+        void close_install();
+
+        // Install Games, over the darkened village: a pad's B and Escape close it, as Back does.
+        class Install : public recompui::Element {
+        public:
+            Install(recompui::ResourceId rid, recompui::Element* parent)
+                : Element(rid, parent, recompui::Events(recompui::EventType::MenuAction)) {
+                set_position(recompui::Position::Absolute);
+                set_inset(0.0f);
+                set_display(recompui::Display::Flex);
+                set_flex_direction(recompui::FlexDirection::Column);
+                set_align_items(recompui::AlignItems::Center);
+                set_justify_content(recompui::JustifyContent::Center);
+                set_background_color(recompui::Color{ 6, 12, 34, 150 });
+            }
+
+        protected:
+            void process_event(const recompui::Event& e) override {
+                if (e.type == recompui::EventType::MenuAction) {
+                    const recompui::MenuAction action = std::get<recompui::EventMenuAction>(e.variant).action;
+                    if (action == recompui::MenuAction::Back || action == recompui::MenuAction::Toggle) {
+                        close_install();
+                    }
+                }
+            }
+            std::string_view get_type_name() override { return "InstallGames"; }
+        };
+
         struct Launcher {
-            recompui::GameOptionsMenu* menu = nullptr;
-            recompui::GameOption* primary = nullptr;
+            Install* install = nullptr;
+            recompui::Button* load = nullptr;
             recompui::Label* rows[GameCount] = {};
             recompui::Label* message = nullptr;
             bool in[GameCount] = {};
@@ -224,11 +261,21 @@ namespace combined_roms {
             }
 
             void show() {
+                int ready = 0;
                 for (int g = 0; g < GameCount; g++) {
                     rows[g]->set_text(std::string(infos[g].display_name) + (in[g] ? ": found" : ": missing"));
                     rows[g]->set_color(in[g] ? recompui::theme::color::Success : recompui::theme::color::Danger);
+                    ready += in[g] ? 1 : 0;
                 }
-                primary->set_title(all_in() ? "Start Game" : "Load ROMs");
+                village::ready(ready, GameCount);
+            }
+
+            void open_install() {
+                show();
+                say(all_in() ? "" : "Load the US ROM of each game (.z64, .v64 or .n64).");
+                village::covered(true);
+                install->display_show();
+                load->focus();
             }
 
             void say(const std::string& text) {
@@ -274,6 +321,11 @@ namespace combined_roms {
                 }
                 say(said);
                 show();
+                if (all_in() && said.empty()) {
+                    // Nothing left to do here: on to the well, lit now.
+                    close_install();
+                    village::go(village::Start);
+                }
             }
 
             void start() {
@@ -286,14 +338,36 @@ namespace combined_roms {
                 }
             }
 
+            // The well. Checked again: a ROM can have gone from the folder since the launcher opened.
             void pressed() {
-                // Checked again: a ROM can have gone from the folder since the launcher opened.
                 check();
                 if (all_in()) {
                     start();
                     return;
                 }
-                show();
+                village::go(village::Tower);
+                open_install();
+            }
+
+            // The tower.
+            void tower() {
+                check();
+                if (all_in()) {
+                    settings(recompui::config::mods::id);
+                    return;
+                }
+                open_install();
+            }
+
+            // One of the settings' menus, as RecompFrontend's own options open them.
+            void settings(const std::string& tab) {
+                recompui::update_game_mod_id(mod_game_id);
+                recompui::config::set_tab(tab);
+                recompui::hide_all_contexts();
+                recompui::config::open();
+            }
+
+            void ask() {
                 recompui::file::open_file_dialog_multiple(
                     [this](bool success, const std::list<std::filesystem::path>& paths) {
                         recompui::ContextId context = recompui::get_launcher_context_id();
@@ -309,55 +383,88 @@ namespace combined_roms {
         };
 
         Launcher launcher;
+
+        void close_install() {
+            launcher.install->display_hide();
+            village::covered(false);
+            village::go(village::Tower);
+        }
     }
 }
 
-void combined_launcher_options(recompui::GameOptionsMenu* menu, const recomp::GameEntry& game) {
+void combined_launcher_options(recompui::LauncherMenu* menu, recompui::GameOptionsMenu* options,
+    const recomp::GameEntry& game) {
     using namespace combined_roms;
     Launcher& l = launcher;
-    l.menu = menu;
     l.game_id = game.game_id;
     l.mod_game_id = game.mod_game_id;
     l.display_name = game.display_name;
     l.thumbnail = game.thumbnail_bytes;
 
-    recompui::ContextId context = recompui::get_current_context();
-    // The ROMs' rows and the message under them stand below the picture's red circle, clear of its shadow. The menu ends
-    // a quarter up from the window's bottom, inside the circle, which ends at 81% of the window's height in any window:
-    // the picture is as high as the window, and so are the 1080 dp the margin is measured in. Part of the menu, so they
-    // go when it does, but out of its flow, so the options stay where they are.
-    recompui::Element* roms = context.create_element<recompui::Element>(menu, 0, "div", false);
-    roms->set_position(recompui::Position::Absolute);
-    roms->set_top(100.0f, recompui::Unit::Percent);
-    roms->set_left(0.0f);
-    roms->set_width(100.0f, recompui::Unit::Percent);
-    roms->set_margin_top(104.0f);
-    roms->set_display(recompui::Display::Flex);
-    roms->set_flex_direction(recompui::FlexDirection::Column);
-    roms->set_align_items(recompui::AlignItems::Center);
-    roms->set_gap(8.0f);
-    for (Game g : reading_order) {
-        l.rows[g] = context.create_element<recompui::Label>(roms, std::string(), recompui::theme::Typography::LabelSM);
+    village::build(menu, options);
+    village::add(village::Controls, options->add_option("Controls", [] {
+        launcher.settings(recompui::config::controls::id);
+    }));
+    // The observatory is online play's (lib/mario-party-engine's docs/netplay.md, Online play's screen), which opens over
+    // the village; with MPNET_ONLINE=0 it has no sign. src/online.cpp first gives the engine every game's hooks.
+    combined_online_init();
+    const size_t before = options->get_options().size();
+    mp_netplay_menu::set_room_backdrop([](recompui::Element* parent) { village::behind(parent, 110); });
+    mp_netplay_menu::add_option(options, game.game_id, game.mod_game_id, true);
+    if (options->get_options().size() > before) {
+        village::add(village::Online, options->get_options().back());
     }
-    l.message = context.create_element<recompui::Label>(roms, std::string(), recompui::LabelStyle::Small);
+    village::add(village::News, options->add_option("What's New", update_page::open));
+    village::add(village::Start, options->add_option("Start Game", [] { launcher.pressed(); }));
+    village::add(village::Exit, options->add_option("Exit", [] { ultramodern::quit(); }));
+    village::add(village::Tower, options->add_option("Install Game / Mods", [] { launcher.tower(); }));
+    village::add(village::Options, options->add_option("Game Options", [] {
+        launcher.settings(recompui::config::general::id);
+    }));
+    village::finish(update_page::open);
+
+    recompui::ContextId context = recompui::get_current_context();
+    l.install = context.create_element<Install>(village::panel_parent());
+    recompui::Element* panel = context.create_element<recompui::Element>(l.install, 0, "div", false);
+    panel->set_display(recompui::Display::Flex);
+    panel->set_flex_direction(recompui::FlexDirection::Column);
+    panel->set_align_items(recompui::AlignItems::Center);
+    panel->set_gap(16.0f);
+    panel->set_width(760.0f);
+    panel->set_max_width(90.0f, recompui::Unit::Percent);
+    panel->set_padding(32.0f);
+    panel->set_border_radius(16.0f);
+    panel->set_border_width(2.0f);
+    panel->set_border_color(recompui::Color{ 70, 130, 235, 255 });
+    panel->set_background_color(recompui::Color{ 8, 16, 44, 240 });
+    context.create_element<recompui::Label>(panel, std::string("Install Games"), recompui::theme::Typography::Header3);
+    for (Game g : reading_order) {
+        l.rows[g] = context.create_element<recompui::Label>(panel, std::string(), recompui::theme::Typography::LabelSM);
+    }
+    l.message = context.create_element<recompui::Label>(panel, std::string(), recompui::theme::Typography::Body);
     l.message->set_text_align(recompui::TextAlign::Center);
     l.message->set_color(recompui::theme::color::Warning);
-
-    l.primary = menu->add_option("Load ROMs", [] { launcher.pressed(); });
-    l.primary->set_as_primary_focus(true);
-    context.set_autofocus_element(l.primary);
-    // Online, as in MP3's own launcher (lib/mario-party-engine's docs/netplay.md, The Online menu). src/online.cpp
-    // first gives the engine every game's hooks.
-    combined_online_init();
-    mp_netplay_menu::add_option(menu, game.game_id, game.mod_game_id);
-    menu->add_setup_controls_option();
-    menu->add_settings_option();
-    menu->add_mods_option();
-    menu->add_exit_option();
+    recompui::Element* row = context.create_element<recompui::Element>(panel, 0, "div", false);
+    row->set_display(recompui::Display::Flex);
+    row->set_flex_direction(recompui::FlexDirection::Row);
+    row->set_gap(16.0f);
+    row->set_margin_top(8.0f);
+    row->set_as_navigation_container(recompui::NavigationType::Horizontal);
+    row->set_nav_wrapping(true);
+    auto button = [&](const char* text, recompui::ButtonStyle style, std::function<void()> pressed) {
+        auto* b = context.create_element<recompui::Button>(row, std::string(text), style, recompui::ButtonSize::Medium);
+        b->add_pressed_callback(std::move(pressed));
+        return b;
+    };
+    l.load = button("Load ROMs", recompui::ButtonStyle::Primary, [] { launcher.ask(); });
+    button("Mods", recompui::ButtonStyle::Secondary, [] { launcher.settings(recompui::config::mods::id); });
+    button("Back", recompui::ButtonStyle::Tertiary, close_install);
+    l.install->display_hide();
 
     l.check();
-    l.say(l.all_in() ? "" : "Load the US ROM of each game (.z64, .v64 or .n64).");
     l.show();
+    // Without the ROMs there is nothing to start: the tower first.
+    village::first(l.all_in() ? village::Start : village::Tower);
 }
 
 namespace {
@@ -370,22 +477,14 @@ namespace {
 }
 
 // The stock launcher has "v0.2.12" in the bottom left corner, small and straight on the picture, where it is easily
-// missed: here it is in the size of the ROMs' rows, in words, on a dark plate.
+// missed: here it is in the village's bar.
 void combined_launcher_version(recompui::LauncherMenu* menu) {
-    recompui::Label* label = VersionLabel::of(menu);
-    label->set_text("Version " + recomp::get_project_version().to_string());
-    label->set_typography(recompui::theme::Typography::LabelSM);
-    label->set_color(recompui::theme::color::Text);
-    label->set_background_color(recompui::Color{ 0, 0, 0, 160 });
-    label->set_border_radius(8.0f);
-    label->set_padding(8.0f);
-    label->set_left(24.0f);
-    label->set_bottom(24.0f);
-    update_page::add(menu);
+    VersionLabel::of(menu)->display_hide();
 }
 
 void combined_launcher_update() {
     update_page::tick();
+    village::tick();
 }
 
 // Last, as its macros would reach the UI's headers.

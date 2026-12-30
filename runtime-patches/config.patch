@@ -1,7 +1,7 @@
 diff --git a/src/game/config.cpp b/src/game/config.cpp
 --- a/src/game/config.cpp
 +++ b/src/game/config.cpp
-@@ -48,6 +48,13 @@ extern "C" void recomp_bg_zoom_2d(uint8_t* rdram, recomp_context* ctx) {
+@@ -48,6 +48,15 @@ extern "C" void recomp_bg_zoom_2d(uint8_t* rdram, recomp_context* ctx) {
      ctx->r2 = (static_cast<Bg2DMode>(std::get<uint32_t>(value)) == Bg2DMode::ZoomToFill) ? 1 : 0;
  }
  
@@ -10,12 +10,14 @@ diff --git a/src/game/config.cpp b/src/game/config.cpp
 +void combined_graphics_options(recomp::config::Config& graphics);
 +// And on the General tab: Check for Updates.
 +void combined_general_options(recomp::config::Config& general);
++// Its own Controls tab (its src/controls_page.cpp).
++void combined_create_controls_tab();
 +#endif
 +
  void marioparty::init_config() {
      std::filesystem::path app_dir = recompui::file::get_app_folder_path();
      if (!app_dir.empty()) {
-@@ -66,6 +73,9 @@ void marioparty::init_config() {
+@@ -66,13 +75,23 @@ void marioparty::init_config() {
      mp_rewind::add(general);
      mp3_skips::add(general);
      mp3_party_extras::add(general);
@@ -23,9 +25,13 @@ diff --git a/src/game/config.cpp b/src/game/config.cpp
 +    combined_general_options(general);
 +#endif
      mp_default_controls::set();
++#ifdef COMBINED_SETTINGS
++    combined_create_controls_tab();
++#else
      recompui::config::create_controls_tab();
++#endif
      recomp::config::Config& graphics = recompui::config::create_graphics_tab();
-@@ -73,6 +83,9 @@ void marioparty::init_config() {
+     mp_texture_filter::default_nearest(graphics);
      mp_input_lag::add(graphics);
      mp_console_grain::add(graphics);
      mp_background_colors::add(graphics);

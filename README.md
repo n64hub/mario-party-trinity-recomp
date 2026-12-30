@@ -36,13 +36,15 @@ All three games are needed, each the USA release as a 32 MiB ROM. Other regions 
 | Mario Party 2 | `166eda1c05670d337e2c3f15a5db528ae1e5d6e3` |
 | Mario Party 3 | `6beb80ff822b96bcf85dcdb512e8b2b7969d8259` |
 
-The launcher has a row for each game. Load ROMs takes them in any order, one or several at a time (a byteswapped `.v64`
-or `.n64` too), and says what is wrong with a file it refuses. Start Game shows once all three are in, and a later start
-asks for nothing. The version you run is in the bottom left corner.
+The launcher is a village whose places are its menu. At the first start, go to the lookout tower, Install Game / Mods:
+Load ROMs there takes the three in any order, one or several at a time (a byteswapped `.v64` or `.n64` too), and says
+what is wrong with a file it refuses. The well in the middle, Start Game, lights up once all three are in, and a later
+start asks for nothing. The version you run is in the bottom left corner, and beside it how many of the ROMs are in.
 
-What's New, over it, has the notes of every recent release. When there is a newer one the button says so, and Update and
-Restart on its page downloads it, puts it in the program's place and starts it: your saves, settings and ROMs stay. The
-launcher looks at each start; Check for Updates on the General tab turns that off.
+The bulletin board, What's New (X from anywhere in the village), has the notes of every recent release. When there is a
+newer one the board says so, and Update and Restart on its page downloads it, puts it in the program's place and starts
+it: your saves, settings and ROMs stay. The launcher looks at each start; Check for Updates on the General tab turns that
+off.
 
 Quiver Launcher and RecompLauncher can find the three among your files and hand them to the
 program, which then starts with all three in: each release has the `recomplauncher.json` they read, made from the three
@@ -132,8 +134,8 @@ Spaces there, off at first too, makes three or four of its spaces MP2's and MP3'
 
 - Widescreen, high resolutions and high frame rates, in all three games' parts.
 - One set of settings for the three, in the menu (Esc), Character Models and 2D Backgrounds among them.
-- A gamepad for each player, up to four, or the keyboard for player 1. To choose who plays which, press Assign players
-  on the menu's Controls tab.
+- A gamepad for each player, up to four, or the keyboard for player 1. To choose who plays which, press Assign Players
+  on the menu's Controls tab. The same tab has each player's own buttons, rumble strength and stick deadzone.
 - Fast-Forward: hold the right bumper, or Tab, to play the game three times as fast, for the computer players' turns or
   an event seen before. The music and sounds keep their normal speed. The General tab sets its speed (2x to 5x),
   whether it is held or pressed on and off, and how loud the game is meanwhile, down to silent.
@@ -154,9 +156,10 @@ Two to four people play a whole party together over the internet, each on their 
 played by few people so far: when something goes wrong in it, please open an
 [issue](https://github.com/n64hub/mario-party-trinity-recomp/issues).
 
-- Choose **Online** in the start menu. One player hosts with a room code and sends it to the others, who join with it.
-  The match starts from the room when everyone is ready. Most home routers need no setup. Two strict ones may not
-  reach each other: the game then says so, and the host can forward a port on theirs and be joined by address.
+- Choose **Online** at the observatory, or, in the game, in Party Mode, at the purple Star Lift. One player hosts with a
+  room code and sends it to the others, who join with it. The match starts from the room when everyone is ready. Most
+  home routers need no setup. Two strict ones may not reach each other: the game then says so, and the host can forward
+  a port on theirs and be joined by address.
 - Everyone needs the same version of the game, the same mods, and the same setting for what changes the game. The room
   says what differs. Window, graphics, frame rate and sound are each player's own.
 - A press takes effect once it has reached everyone, so the delay grows with the distance between you. The game keeps
