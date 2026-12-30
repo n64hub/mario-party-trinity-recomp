@@ -5,7 +5,8 @@
 // (docs/characters.md, "Lights Out's light on Waluigi").
 #include "patches.h"
 
-// src/combined.cpp's: which of MP3's own two plays as this character of MP2's, 6 Waluigi or 7 Daisy; 0 neither.
+// src/combined.cpp's: which of MP3's own two plays as this character of MP2's, 6 Waluigi or 7 Daisy; 8 and up one of
+// Party Extras', 0 none of them.
 s32 combined_stand_in(s32 character);
 __asm__(".globl combined_stand_in\n combined_stand_in = 0x8F000F14\n");
 
