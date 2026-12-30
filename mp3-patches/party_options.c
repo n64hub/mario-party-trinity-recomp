@@ -190,6 +190,9 @@ static void rows_marks(s32 row) {
         alpha = option_here(option) && !option_locked(option) ? 0xFF : GREYED;
         text_alpha(row_texts[i], alpha);
         if (page_anims[ANIM_PILLS] != -1) {
+            // A picture set makes the sprite opaque again, so its alpha comes after.
+            picture_set(AT_PILLS + i, ANIM_PILLS + (option_here(option) ? state >> option & 1 : options[option].has_own) +
+                                          (i == row ? 2 : 0));
             func_80055458_main(page_group, AT_PILLS + i, alpha);
         }
         if (option_locked(option) && page_anims[ANIM_SLASHES] != -1) {
@@ -197,15 +200,6 @@ static void rows_marks(s32 row) {
             func_80054904_main(page_group, AT_SLASH, PILL_X, row_y(i));
             sprite_show(page_group, AT_SLASH, TRUE);
         }
-    }
-
-    for (i = 0; i < ROWS; i++) {
-        option = tabs[tab].first + i;
-        if (page_anims[ANIM_PILLS] == -1 || i >= tabs[tab].count) {
-            continue;
-        }
-        picture_set(AT_PILLS + i, ANIM_PILLS + (option_here(option) ? state >> option & 1 : options[option].has_own) +
-                                      (i == row ? 2 : 0));
     }
     if (page_anims[ANIM_BAR] != -1) {
         func_80054904_main(page_group, AT_BAR, (TEXT_LEFT + BAR_RIGHT) / 2, row_y(row));
