@@ -161,13 +161,17 @@ set(RT64_TILE_COPY_TMEM_FALLBACK ON)
 # and RT64_HASH_FILLED_FRAMEBUFFERS takes the hash again as such a list ends.
 set(RT64_HASH_FILLED_FRAMEBUFFERS ON)
 
-# The shaders the page is built with (each game's src/rt64_shaders.txt says how it was recorded): MP3's list as it is,
-# its first part built before the first frame, then each guest's, every section named after its game (two have a
+# The shaders the page is built with (each game's src/rt64_shaders.txt says how it was recorded): this program's own
+# (src/web_shaders.txt), then MP3's list as it is, its first part built before the first frame, then each guest's, every section named after its game (two have a
 # RulesBoard), and what the guest's own page builds before its first frame a section too, since here it comes later.
 if (EMSCRIPTEN)
     set(COMBINED_SHADER_LIST "${CMAKE_BINARY_DIR}/combined_shaders.txt")
-    set(shader_lists "${CMAKE_SOURCE_DIR}/src/rt64_shaders.txt")
-    file(READ "${shader_lists}" shaders)
+    set(shader_lists "${COMBINED_SOURCE_DIR}/src/web_shaders.txt" "${CMAKE_SOURCE_DIR}/src/rt64_shaders.txt")
+    set(shaders "")
+    foreach(list ${shader_lists})
+        file(READ "${list}" own_shaders)
+        string(APPEND shaders "${own_shaders}")
+    endforeach()
     foreach(guest mp2:mario-party-2-recomp mp1:mario-party-recomp)
         string(REPLACE ":" ";" guest "${guest}")
         list(GET guest 0 name)

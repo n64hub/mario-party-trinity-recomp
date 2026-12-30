@@ -39,10 +39,11 @@ Saves, records and settings are kept in the browser, in IndexedDB, with the ROMs
 
 ## The shader list
 
-A shader the page wasn't built with is compiled as the game first draws with it, so the page is built with a list. It has
-none of its own to keep: `cmake/inject.cmake` puts the three games' `src/rt64_shaders.txt` in one, Mario Party 3's first
-as it is, then each guest's with its sections named after its game (`mp2_`, `mp1_`). Only Mario Party 3's first part is
-built before the first frame. The rest is built a section at a time, as the game first draws from it.
+A shader the page wasn't built with is compiled as the game first draws with it, so the page is built with a list.
+`cmake/inject.cmake` puts four in one: `src/web_shaders.txt`, with what only Trinity draws, then the three games'
+`src/rt64_shaders.txt`, Mario Party 3's as it is, then each guest's with its sections named after its game (`mp2_`,
+`mp1_`). Trinity's and Mario Party 3's first part are built before the first frame. The rest is built a section at a time,
+as the game first draws from it. A shader a play still misses is in its log, and goes in `src/web_shaders.txt`.
 
 ## The plan
 

@@ -1,0 +1,6 @@
+# The RT64 shaders the web page builds before its first frame for what is this program's own and in none of the three
+# games' lists (their src/rt64_shaders.txt, which say what a line is; cmake/inject.cmake puts this one ahead of them).
+# A play of tools/play_plan.json on a fresh profile names each one it missed: "shader missed: <the line>".
+# The Party Options page of a party's setup (mp3-patches/party_options.c).
+0c084001 00000cff fcff97ff ff2cfe7f 04cb540b
+0c084001 00000cff fcff97ff ff2cfe7f 0ccb540b

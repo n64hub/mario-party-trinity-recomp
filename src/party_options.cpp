@@ -1,6 +1,7 @@
 // The options of party setup's Party Options page (mp3-patches/party_options.c, src/boards.cpp's combined_mp1_options),
 // kept from one party to the next in a file beside the launcher's ROMs, a line for each that is not as it starts out:
-// "mp1 47" (an MP1 board's, a bit each), "others 1" (MP2's and MP3's boards') and "bomb 0" (no Bowser Bomb).
+// "mp1 47" (an MP1 board's, a bit each), "others 1" (MP2's and MP3's boards'), "bomb 0" (no Bowser Bomb) and "items 0"
+// (no items on MP1's boards).
 //
 // In an online match they are the host's, as the choice of minigames is (src/minigame_toggles.cpp): each player's
 // program starts the match with the host's, and changes them by the match's own presses, so the players' boards are the
@@ -40,6 +41,8 @@ namespace {
             to.others = value;
         } else if (name == "bomb" && value <= 1) {
             to.bomb = value != 0;
+        } else if (name == "items" && value <= 1) {
+            to.items = value != 0;
         } else {
             return false;
         }
@@ -57,6 +60,9 @@ namespace {
         }
         if (options.bomb != first.bomb) {
             lines += before + "bomb " + (options.bomb ? "1" : "0") + '\n';
+        }
+        if (options.items != first.items) {
+            lines += before + "items " + (options.items ? "1" : "0") + '\n';
         }
         return lines;
     }

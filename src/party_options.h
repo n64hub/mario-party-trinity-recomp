@@ -10,11 +10,13 @@ namespace combined_party_options {
 
     // As they start out: on an MP1 board its six blocks on and the item shops and battle spaces, which MP1 hadn't, off;
     // on MP2's and MP3's, whose games haven't the blocks and whose boards have shops and battle spaces of their own, the
-    // blocks alone, all off; MP2's Bowser Bomb on, one choice for every board.
+    // blocks alone, all off; MP2's Bowser Bomb on, one choice for every board; and an MP1 board's items on, whose item
+    // shops are there only with them (the shops' own choice is kept while they are off).
     struct Options {
         int mp1 = BLOCK_BITS;
         int others = 0;
         bool bomb = true;
+        bool items = true;
 
         bool operator==(const Options&) const = default;
     };

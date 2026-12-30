@@ -294,7 +294,8 @@ board select have MP3's, so B out of it turns it back, and so does the setup's f
 
 A party has MP1's options (decisions 37 and 78): the Event Block and the Speed and Slow blocks, the Warp, Plus and
 Minus blocks (MP1's No Koopa and No Boo are left out), all on by default on an MP1 board and all off on MP2's and
-MP3's. An MP1 board has two more, off by default: Item Shop, which puts MP3's item shops on it (decision 25;
+MP3's. An MP1 board has three more. Enable Mario Party 1 items, on by default, is whether the board hands out MP3's
+items at all (decision 127; docs/boards.md's "An MP1 board without items"). The other two are off by default: Item Shop, which puts MP3's item shops on it (decision 25;
 docs/boards.md's "An MP1 board's item shops"), and Battle Spaces, which makes a few of its spaces MP2's and MP3's
 Battle spaces (docs/boards.md's "An MP1 board's battle spaces"); the others have their own. MP1 switches its extras in its
 village's item room; here they are part of MP3's setup. They are kept in the
@@ -311,15 +312,18 @@ They are asked on the party's setup, after Bonus, whichever game's board was pic
 at a time (msetup, overlay 0x78: the number of turns, the Mini-Game option, Bonus, each a step of
 `func_80107FB4_msetup`'s table), so `mp3-patches/party_options.c` patches Bonus's step (`func_80107E48_msetup`) to show
 the Party Options page after it (decision 116). It has three tabs, changed with L or Z and R: Blocks (the Event, Speed,
-Slow, Warp, Plus and Minus blocks), Spaces (Item Shop and Battle Spaces, which say Experimental until they are well
-tested, decision 108) and Items (the Bowser Bomb). A new option gets a row of its own in the tab it belongs to
+Slow, Warp, Plus and Minus blocks), Spaces (Enable Mario Party 1 items, then Item Shop and Battle Spaces, which say
+Experimental until they are well tested, decision 108) and Items (the Bowser Bomb). A new option gets a row of its own in the tab it belongs to
 (`options`), and a new kind of them a tab (`tabs`). A on a row turns it on or off, and the line at the bottom says what
 the row does. OK, the last row of every tab, and Start go on to MP3's "Are these settings OK?", and B goes back to
 Bonus.
 
 Every row is on the page whichever board and ROMs there are, so that the page is always the same: one that can't be
 had is grey, can be gone to as the others can, and then the bottom line says why ("Needs Mario Party 1.", "This
-board has its own."). With neither MP1's ROM nor MP2's all of them would be, and Bonus goes straight to "Are these
+board has its own."). A row can also need another one of the page (`needs`): Item Shop is locked while the items are
+off, grey with a slash over its switch (`toggle_slash` in `src/logos.cpp`), A on it only makes MP3's sound for no, and
+the line says "Turn on Mario Party 1 items to enable", as it does on the items' own row while that is off. The switch
+goes on showing what Item Shop was set to, which holds again once the items are on. With neither MP1's ROM nor MP2's all of them would be, and Bonus goes straight to "Are these
 settings OK?". What draws the page is shared with the minigame list below (`mp3-patches/setup_box.c`). Duel's setup, whose
 steps are others, and Story Mode have none. The bottom line is a lighter blue than MP3's own, which was hard to read on
 the box (#870): `texts_make` sets it in that one text window's palette (`func_8005C060_main`), so nothing else's blue
