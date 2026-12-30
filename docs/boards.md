@@ -210,7 +210,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   camera other than the board's needs the same. Sizes and distances MP3 wrote as numbers for 0.1 are ten times too
   small on MP1's boards too: `combined_board_scale()` (10 on MP1's, 1 on MP3's own, 1 over 1.2 on MP2's) multiplies them, in
   `mp3-patches/board_scale.c`: the dice block's size and height over the player, the hop that hits it, players sharing
-  a space standing apart (`MBPlayerPosFixSet`), a fork's arrows, the point the board camera looks at
+  a space standing apart (`MBPlayerPosFixSet`, which tells who shares one by the space, as two paths can have the same), a fork's arrows, the point the board camera looks at
   (`MBCameraPos3DSet`), the coins number over a player (`MBCoinChangeCreate`) and the height of the Toad who pops up
   over the player as an Item space's minigame is called and of Tumble over the camera's point as the round's is (the
   ITEM GAME book's process `func_800E0C94` and `MBMgCallExec`), and the minigame's category over that book
@@ -238,6 +238,10 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   at: the pause menu's, but Fast under the Board Movement option's Fast (`combined_board_fast`), which walks MBMain in
   5 frames whatever the pause menu says; read from the pause menu alone, at its Normal those 5 matched no MP1 step and
   every step took MP3's 5 frames, DK's plank as fast as any other (#226).
+- **Pinned to the screen's middle.** MP3 puts the roll and the steps left over the player at (160, 120 - 24 times the
+  zoom), as its camera stands on the player. Near a map's edge `MBBackPosClamp` holds the camera back (sooner in a wider
+  window, which would show past the map) and the player walks off the middle, so in `mp3-patches/board_scale.c` the
+  number moves by as much as the camera is held back (`number_place`), which is nothing anywhere else (#807).
 - **The party's opening.** MP3's (overlay `opboard`: the Millennium Star's welcome and the dice for the turn order,
   over the host's background and badge, which it loads by the board's number) gives way to the guest game's own,
   played in that game while MP3's screen stays black, as its scenes are (A board's own scenes, below): MP1's overlay
@@ -528,7 +532,9 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   Koopa's, or Baby Bowser's Joint a third of the time) and shows the map as on MP3's boards. The standing house goes as
   the routine's own grows, and grows back after. The keeper is two thirds of MP3's size, about Mario's height
   (`SHOP_KEEPER_SIZE`, his row of the board models' table for as long as the shop plays): at MP3's he towered over the
-  players there (issue 571). A walk that ends on the shop's space gets the shop, then the space's
+  players there (issue 571). The others on the space step aside for as long as the shop plays (`mp1_shop_aside`), to the
+  shopper's sides and across from the shop: behind the space, where `MBPlayerPosFixSet` puts them, is where the keeper
+  comes out (#806). A walk that ends on the shop's space gets the shop, then the space's
   own effect, and so does a player MP1's Warp Block puts there, whose turn ends on it (`mp1_warp_shop`, #770); the one
   they swapped with gets neither, as it isn't their turn. Traced 35, as an MP2 board's.
 - **An MP1 board's battle spaces** (decision 37), while the party's Battle Spaces option is on (`MP1_BATTLE_SPACES`,
