@@ -1,18 +1,19 @@
 {
  "header": [
   "The page's plan for N64Recomp-browser's tools/play_page.mjs, its regular play of 3-4 minutes, given a folder with the",
-  "three games' ROMs in it: the launcher, Install Game / Mods and its picker, which takes the three files at once, on a new",
-  "profile, Back, Start Game, then Start (Enter) through the logos and the title to the file select, A (Space) on a new",
-  "file into the mode select and through the Millennium Star's greeting, the stick left (A) onto the Battle Royale star,",
-  "and A into the party's setup. There A takes what each question stands on: the board select opens on Mario Party 1's",
-  "page, so the board is one of its, until Bonus is asked and answered, and Start leaves the Party Options rows, where A",
-  "would only turn one on and off. The board's opening is the board's own game's, played in that game for about a minute",
-  "while MP3 stays on its host board, then A rolls the dice for player 1 and the computer plays the other three until the",
-  "turn ends and the game leaves for its minigame, which any of the three games' may be. Which screen is up is MP3's",
-  "overlay, omovl (0x800CE200): the file select 0x79, the mode select 0x77, the setup 0x78, the boards 0x48 to 0x4E, a",
-  "minigame's instructions 0x70 and the minigames 0x01 to 0x46; the setup's question is the low half of the word at",
-  "0x8011A880, 7 while Bonus is asked and 0 once it is answered; the mode select's glove is at 0x8010F730, 0xAC on the",
-  "middle star and 0x90 on the Battle Royale star (docs/boards.md). A need fails the run."
+  "three games' ROMs in it: the launcher, Install Game / Mods and its picker, which takes the three files at once, on a",
+  "new profile, Back, Start Game, then Start (Enter) through the logos and the title to the file select, A (Space) on a",
+  "new file into the mode select and through the Millennium Star's greeting, the stick left (A) onto the Battle Royale",
+  "star, and A into the party's setup. There A takes what each question stands on: the board select opens on Mario Party",
+  "1's page, so the board is one of its, until Bonus is asked and answered; Start, twice in case the rows weren't up yet,",
+  "leaves the Party Options rows, where A would only turn one on and off, and A says the settings are OK. The board's",
+  "opening is the board's own game's, played in that game for about a minute while MP3 stays on its host board, then A",
+  "rolls the dice for player 1 and the computer plays the other three until the turn ends and the game leaves for its",
+  "minigame, which any of the three games' may be, and Start leaves its rules. Which screen is up is MP3's overlay, omovl",
+  "(0x800CE200): the file select 0x79, the mode select 0x77, the setup 0x78, the boards 0x48 to 0x4E, a minigame's",
+  "instructions 0x70 and the minigames 0x01 to 0x46; the setup's question is the low half of the word at 0x8011A880, 7",
+  "while Bonus is asked and 0 once it is answered; the mode select's glove is at 0x8010F730, 0xAC on the middle star and",
+  "0x90 on the Battle Royale star (docs/boards.md). A need fails the run."
  ],
  "page": "MarioPartyTrinityRecompiled.html",
  "load": [
@@ -169,10 +170,32 @@
    "setup.png"
   ],
   [
-   "pressUntil",
+   "hold",
    "Enter",
    "Enter",
    13,
+   150
+  ],
+  [
+   "wait",
+   3000
+  ],
+  [
+   "hold",
+   "Enter",
+   "Enter",
+   13,
+   150
+  ],
+  [
+   "wait",
+   3000
+  ],
+  [
+   "pressUntil",
+   "Space",
+   " ",
+   32,
    150,
    1500,
    "(o => o >= 0x48 && o <= 0x4E)(n64r(0x800CE200))",
@@ -218,11 +241,37 @@
   ],
   [
    "wait",
-   8000
+   6000
+  ],
+  [
+   "shot",
+   "rules.png"
+  ],
+  [
+   "pressUntil",
+   "Enter",
+   "Enter",
+   13,
+   150,
+   2000,
+   "(o => o >= 0x01 && o <= 0x46)(n64r(0x800CE200))",
+   30000
+  ],
+  [
+   "wait",
+   12000
   ],
   [
    "shot",
    "minigame.png"
+  ],
+  [
+   "wait",
+   20000
+  ],
+  [
+   "shot",
+   "minigame2.png"
   ],
   [
    "eval",
