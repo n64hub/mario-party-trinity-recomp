@@ -2626,7 +2626,9 @@ static void guest_mini_game(void) {
             MBCoinTakeCreate(cur, MINI_GAME_COINS);
             HuPrcSleep(0x1E);
         } else {
-            MBDlgResultWinExec(0x3C32);
+            // MP3's own (0x3C32), which names an Item Mini-Game, with coins instead.
+            MBDlgResultWinExec((s32)"\x0BLook\x10" "who\x10" "didn\\t\x10" "get\x10" "any\x10" "coins\n"
+                                    "in\x10" "a\x10" "Mini=Game\xC2\x19\xFF");
         }
         duel_over = 1;
         return;
