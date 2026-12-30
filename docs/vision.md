@@ -101,10 +101,9 @@ see differently, is at the end (To be settled).
 ## Online
 
 - Online play is to be a complete experience, not a party with parts missing.
-- It is built, but people have not tested it yet. Until they have, it is not called finished, and what they find comes
-  before anything new for it.
-- The launcher shows it once people have played one full party between two homes, over the internet. Until then it is
-  there only when the game is started with a special setting.
+- It is built and on, and called experimental until people have played full parties between their homes. What they find
+  comes before anything new for it.
+- It has one screen, the same in all the Mario Party recomps, reached from the village or from inside the game.
 - An extra can be on in a match when it is sure to be the same for everybody, by the party's setup or the host's setting
   ([#520](https://github.com/n64hub/mario-party-trinity-recomp/issues/520)). One that can't be yet stays out of online
   until it can.
