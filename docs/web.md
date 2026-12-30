@@ -50,3 +50,6 @@ built before the first frame. The rest is built a section at a time, as the game
 one pick (the ROM given is a folder with the three in it), Start Game, Mario Party 3's title and file select, a Battle
 Royale party on a board of Mario Party 1's, whose opening is Mario Party 1's own, a turn on it, and the minigame the
 roulette lands on, which can be any game's. Its header says each step and which word of memory each waits on.
+
+`tools/shader_plan.json` is the same way in as far as a party's setup, without pictures: the short play that checks a
+published page boots.
