@@ -63,6 +63,7 @@ void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
 s32 guest_appearing_act_take(void);
 // boards.c's: the way a board's own fork picks for a computer (0 or 1), -1 at any other junction.
 s32 combined_fork_pick(void);
+s32 combined_item_leaf(u32 tree, s32 target); // boards.c's: a guest board's leaf for an item's tree, -1 the tree's own
 
 // mp3-patches/boards.c's: a guest board's own at a turn's start, before MP3's (Mystery Land's Slow Curse).
 void guest_turn_start(void);
@@ -998,7 +999,8 @@ RECOMP_PATCH void MBStatusItemSprCreate_00109BB8(s32 playerNo, s32 arg1) {
     }
 }
 
-// EDDB0.c's computer decisions, Bowser's his fork's or at random.
+// EDDB0.c's computer decisions, Bowser's his fork's or at random, an item's on a guest board by that board's own spaces
+// (combined_item_leaf).
 RECOMP_PATCH s16 MBComTreeExec(DecisionTreeNonLeafNode *arg0) {
     char pad[38];
     DecisionTreeNonLeafNode *node = arg0;
@@ -1012,10 +1014,17 @@ RECOMP_PATCH s16 MBComTreeExec(DecisionTreeNonLeafNode *arg0) {
     u32 limit;
     s32 pct;
     s32 i;
+    DecisionTreeNonLeafNode leaf;
 
     // Bowser's walk: the way a board's own fork picks for him, else a junction at random, as MP2's.
     if (GwSystem.current_player_index == 4) {
         return combined_fork_pick() >= 0 ? combined_fork_pick() : rand8() & 1;
+    }
+    i = combined_item_leaf((u32)arg0, D_80102BC2_shared_board);
+    if (i >= 0) {
+        leaf.type = 0;
+        leaf.node_data2.data = i;
+        node = &leaf;
     }
 
     for (;; node++) {

@@ -301,7 +301,21 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   it the mode select's cannon still led back into the party that had ended. `COMBINED_MP3_ENDING=1` plays
   MP3's own end on every board, for a comparison.
 - **Paths.** `MERGE` and `SPLIT` become MP3 events (`GuestMerge`, `GuestFork`). A computer player's fork choice takes
-  the shorter way to the star.
+  the shorter way to the star, except where the guest has a rule of its own: at MP1's own forks (DK's gates, Luigi's
+  Engine Room's two, Magma Mountain's roulettes, Mario's castle's two) it is MP1's decision tree for that fork, read from
+  MP1's ROM (`mp1_fork`, `mp1_fork_pick`, trace 116), which looks at where the Star is, the steps left, the coins, the
+  rank and the turns left. The spaces to the Star (`distance`) are counted through the boards' own forks too, by the ways open now,
+  and by a shut door's or gate's only where nothing else leads there: it had stopped at those forks, so both ways were
+  as far and the computers mostly took the same one: on DK's board Bowser's, and at Mario's castle never the way up (#848).
+  They go on where a space sends a player (`sent_next`: Wario's cannons, Luigi's pipes, the way down from the top of
+  Mario's castle), and along the paths a walk goes along only (`walk_from`): DK's boulder's holds most of another's
+  spaces but not 127, a Star's place on it, which had looked out of reach. A place only a ? space's event reaches
+  (Luigi's steam's path, Mystery Land's other zones) counts as out of reach.
+- **A computer player's items.** MP3 decides them by Chilly Waters' trees, which tell how near a player is to the Star by that
+  board's space numbers, so on a guest board they meant nothing. `combined_item_leaf` (trace 117) gives the same rules
+  and chances by the spaces left on the guest's board: near is the last 6 before the Star, a Golden Mushroom is
+  for 7 to 25 with 20 coins in hand. It has the Golden, Poison and Reverse Mushrooms, the Warp Block, the Magic
+  Lamp and the Lucky Lamp; the other items' trees don't ask where anybody is, and stay MP3's.
   A path that ends with no way on (no event at its last space), on a space partway along another path, goes on along
   that path (`guest_path_joins`, a join added before the events are made, trace 108): the game walks such a path past
   its end, into whatever is read there (MP2's leftover memory, here space 0), and put a player across the board.
@@ -519,25 +533,30 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
 - **An MP1 board's item shops** (decision 25), while the party's Item Shop option is on (`MP1_ITEM_SHOP`, 0x40): MP3's
   shops, two on DK's Jungle Adventure, Wario's Battle Canyon and Luigi's Engine Room and one on the others, at
   `mp1_shops`' places (`src/boards.cpp`): each a space of the board's with no event of its own, where a player passes
-  the shop, and the place behind it where the shop stands (beside or before it the open house covers its keeper), over 64 of the
-  board's units from each star's Toad, as the open house reaches about that far to each side (#759). The board's file has no space there, so `MBMasuCreate` makes
+  the shop, and the place behind it where the shop's pad lies, over 64 of the board's units from each star's Toad, as
+  the grown pad reaches about that far to each side (#759). The board's file has no space there, so `MBMasuCreate` makes
   one past the board's own (`guest_shops_set`), and the board has shops (`shops`, `shopMasu`) only with the option on:
-  its SHOP events are left out without it, and the Cellular Shopper out of its prizes. A Koopa's house, shut, stands at
-  each at half its size (`mp1_shop_houses`, trace 121: the shops, whether each house was made), and the Board view marks it
-  with Toad's head, a mark MP3 has (9 of `D_801007A0`) but never puts up, as its boards' pictures show their shops. The
-  space it is passed at has the white chest of MP2's Item space over its own picture (`guest_shop_marks_draw`), at three
-  quarters of its size, so it still shows the blue space it is, and in the map view too. The chest is cut out of its green
-  as the picture is read from MP2's ROM (`green_mark_cut`), so without that ROM there is none. A player passing gets the whole of
-  MP3's shop, not MP2's way of it below (`mp1_shop_visit`): the path has the number of Chilly's shop space for as long
-  as `MB1Ev_ShopMasu` plays (`mp1_shop_play`), so it turns the camera, grows the house and keeper of its roll (the
-  Koopa's, or Baby Bowser's Joint a third of the time) and shows the map as on MP3's boards. The standing house goes as
-  the routine's own grows, and grows back after. The keeper is two thirds of MP3's size, about Mario's height
-  (`SHOP_KEEPER_SIZE`, his row of the board models' table for as long as the shop plays): at MP3's he towered over the
-  players there (issue 571). The others on the space step aside for as long as the shop plays (`mp1_shop_aside`), to the
-  shopper's sides and across from the shop: behind the space, where `MBPlayerPosFixSet` puts them, is where the keeper
-  comes out (#806). A walk that ends on the shop's space gets the shop, then the space's
-  own effect, and so does a player MP1's Warp Block puts there, whose turn ends on it (`mp1_warp_shop`, #770); the one
-  they swapped with gets neither, as it isn't their turn. Traced 35, as an MP2 board's.
+  its SHOP events are left out without it, and the Cellular Shopper out of its prizes. A small blue octagonal pad lies
+  at each (`mp1_shop_pads`, trace 121: the shops, whether each pad was made), not MP3's mushroom house, which hid the
+  board behind it (#845). It is that house's own floor: the house's file is read with its two halves left off, its
+  colour is its material's, set as it is drawn (`shop_pad_set`), and the file's own light colours are made white, as
+  they left no blue in it. The Board view marks it with Toad's head, a mark MP3 has (9 of `D_801007A0`) but never puts
+  up, as its boards' pictures show their shops. The space it is passed at has the white chest of MP2's Item space over
+  its own picture (`guest_shop_marks_draw`), at three quarters of its size, so it still shows the blue space it is, and
+  in the map view too. The chest is cut out of its green as the picture is read from MP2's ROM (`green_mark_cut`), so
+  without that ROM there is none. A player passing gets the
+  whole of MP3's shop, not MP2's way of it below (`mp1_shop_visit`), kept by Toad, or Baby Bowser a third of
+  the time, rolled as MP3 rolls it. The pad grows to its full size and turns the keeper's colour, orange for Toad and
+  purple for Baby Bowser; as it is all but grown the keeper spins in on it in a flash of light, with the sound of a warp,
+  and greets as MP3's does. `MB1Ev_ShopMasu` then sells, with MP3's lines and map: as on an MP2 board it finds none of
+  Chilly's shop spaces on the path, so it makes no house or keeper of its own. After it the keeper spins out, the pad
+  shrinks to its small blue self, and the steps left are shown again. The keeper is two thirds of MP3's size, about
+  Mario's height (`SHOP_KEEPER_SIZE`): at MP3's he towered over the players there (issue 571). The others on the space
+  step aside for as long as the shop plays (`mp1_shop_aside`), to the shopper's sides and across from the shop: behind
+  the space, where `MBPlayerPosFixSet` puts them, is where the keeper comes out (#806). A walk that ends on the shop's
+  space gets the shop, then the space's own effect, and so does a player MP1's Warp Block puts there, whose turn ends on
+  it (`mp1_warp_shop`, #770); the one they swapped with gets neither, as it isn't their turn. Traced 35, as an MP2
+  board's.
 - **An MP1 board's battle spaces** (decision 37), while the party's Battle Spaces option is on (`MP1_BATTLE_SPACES`,
   0x80): three or four of the board's own Mini-Game and Mushroom spaces, `mp1_battles` in `src/boards.cpp`, picked by
   hand to be spread around the board and to leave it more than half of each kind. `guest_space_types` makes them MP3's
@@ -1431,7 +1450,7 @@ scene 0x5B, his Roulette of Fate) are MP1's own, played in MP1 (above).
   `guest_turn_start`), with MP1's line; a ? space while one is on says MP1's "Nothing happened". A party resumed with
   one on draws them red again at its setup.
 - **The roulette forks** (`MagmaRoulette`): passing space 73, 75 or 77, the player picks a way (MP3's fork, the
-  computer's the shorter to the Star). One of each fork's ways is MP1's shortcut, and taking it plays MP1's own
+  computer's by MP1's tree, Paths above). One of each fork's ways is MP1's shortcut, and taking it plays MP1's own
   roulette (its scene 0x5A, the fork's index as its `boardWork[0]`): 10 coins for a spin, won the shortcut, lost or
   turned down the other way. With fewer than 10 coins MP1's line says so, and the player goes the other way.
   `combined_mp1_scene` reads MP1's result (its `boardWork[1]`) and returns it as 0x800.
@@ -1637,7 +1656,7 @@ the signs' byte plus 256 on the last turn plus 4096 times the line-up (a round's
 the turn); 96 a runner: as the lead reaches them, the player, their space, -1; once set down, the player, the coins
 paid, the space); on every MP1 board 97 its setup's figures: Koopa made, Bowser made, the
 Boos made; on Luigi's Engine Room 98 its warp pipes made; on an MP2 board 100 a portrait made 8-bit (Portraits, above): its
-pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all; 106 the parade's title (`bl_title`): its sprite group and sprite (-1, none: its picture not found), and 0; 107 a reversed walk's next space (A reversed walk, above): the space, the event (1 arriving, 8 going on) times 16 plus the spaces found before it (0 none: the way forward), the next space.; 108 a path's end joined to the path it is partway along (Paths, above): its last space, the path joined, the place on it.; on an MP1 board 109 a step that is a jump: its space, the next, MP3's frames times 1000 plus the frames it takes.; on Horror Land 110 the time's medallion as the time changes: the time (byte 12), the sprite's group (-1: its picture not found), 1 if shown (the panels not hidden).; on an MP2 board 112 its background's next bank (Background animations, above): the bank (0 the picture's own), the holds (0), 1 if shown again after the Board view, else 0; 113 an event holding the banks (1) or letting them go (0): that, the holds now, and 0; 114 a landmark arrow turned (The landmark arrows, above): its space, the space's type (13), the way to its landmark in degrees; on an MP1 board 120 its Star's show (MP1's Star show, above): the first page's message, the Star's place, 1 if the guide's hop was read; on every board the Bomb's Bowser: 123 his walk's start: his space, his steps, MP3's board; 124 his own way on (`combined_bowser_way`): his space, how (1 on, 2 back along the path, 3 as he was, 4 put down there), the path times 256 plus the place on it; 125 his walk's end: his space, the steps left, the spaces left of the most he may pass; 126, with `COMBINED_BOMB_WALK`, a space passed: it, its path times 256 plus its place, the steps left; on an MP1 board 127 a ? space's event over (`mp1_happening_end`): the space landed on, the space the lander is on now, its type. |
+pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all; 106 the parade's title (`bl_title`): its sprite group and sprite (-1, none: its picture not found), and 0; 107 a reversed walk's next space (A reversed walk, above): the space, the event (1 arriving, 8 going on) times 16 plus the spaces found before it (0 none: the way forward), the next space.; 108 a path's end joined to the path it is partway along (Paths, above): its last space, the path joined, the place on it.; on an MP1 board 109 a step that is a jump: its space, the next, MP3's frames times 1000 plus the frames it takes.; on Horror Land 110 the time's medallion as the time changes: the time (byte 12), the sprite's group (-1: its picture not found), 1 if shown (the panels not hidden).; on an MP2 board 112 its background's next bank (Background animations, above): the bank (0 the picture's own), the holds (0), 1 if shown again after the Board view, else 0; 113 an event holding the banks (1) or letting them go (0): that, the holds now, and 0; 114 a landmark arrow turned (The landmark arrows, above): its space, the space's type (13), the way to its landmark in degrees; 116 a computer's way at one of MP1's own forks (Paths, above): the space, the player, the path; 117 a computer asked about an item by where the Star is (A computer player's items, above): the tree's low half, the player, the spaces to the Star; on an MP1 board 120 its Star's show (MP1's Star show, above): the first page's message, the Star's place, 1 if the guide's hop was read; on every board the Bomb's Bowser: 123 his walk's start: his space, his steps, MP3's board; 124 his own way on (`combined_bowser_way`): his space, how (1 on, 2 back along the path, 3 as he was, 4 put down there), the path times 256 plus the place on it; 125 his walk's end: his space, the steps left, the spaces left of the most he may pass; 126, with `COMBINED_BOMB_WALK`, a space passed: it, its path times 256 plus its place, the steps left; on an MP1 board 127 a ? space's event over (`mp1_happening_end`): the space landed on, the space the lander is on now, its type. |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the
