@@ -66,6 +66,7 @@
 #include "costumes.h"
 #include "board_records.h"
 #include "music_room.h"
+#include "party_options.h"
 #include "room_books.h"
 #include "roms.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/same_math.h"
@@ -2486,36 +2487,19 @@ extern "C" void combined_board_pick(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// The player's MP1 party options, as party setup's rows set them (mp3-patches/party_options.c), kept for the next party:
-// on an MP1 board MP1's six blocks on and the item shops and battle spaces, which MP1 hadn't, off (0x40, 0x80) until
-// they are changed; on MP2's and MP3's, whose games haven't the blocks and whose boards have shops and battle spaces of
-// their own, the blocks alone, all off.
-constexpr int MP1_OPTIONS_FIRST = 0x3F;
-constexpr int OTHER_OPTIONS_FIRST = 0;
-static int mp1_chosen = MP1_OPTIONS_FIRST;
-static int other_chosen = OTHER_OPTIONS_FIRST;
-static bool bomb_off = false; // MP2's Bowser Bomb, a row with them on every board: one choice for all, on until turned off
-constexpr int MP1_BLOCK_BITS = 0x3F;
-constexpr int MP1_BOARD_BITS = 0xFF; // an MP1 board's: the item shops and battle spaces too
+// The party's options, as party setup's rows set them, are kept in src/party_options.cpp.
+using combined_party_options::BLOCK_BITS;
+using combined_party_options::MP1_BOARD_BITS;
 constexpr int BOMB_BIT = 0x100; // the Bowser Bomb's row, after them
 constexpr int ROWS_SHIFT = 16; // the rows the board has, a bit each as the options', above them
 
-static fresh_start::Keep keep(chosen, mp1_chosen, other_chosen, bomb_off); // for rewind and a start over to put back (rewind_state.h)
+static fresh_start::Keep keep(chosen); // for rewind and a start over to put back (rewind_state.h)
 
-// An online match starts (src/combined.cpp's combined_use_own_files, on every PC before its first frame): the board and
-// the options are as in a program just started. A match can start in one that has played a party already, and what that
-// party left differs from PC to PC: the rows would show, and a press on one turn, another option on each, and the
-// players' boards would not be the same. Within the match everyone's presses set them alike.
+// An online match starts (src/combined.cpp's combined_use_own_files, on every PC before its first frame): the board is as
+// in a program just started. A match can start in one that has played a party already, and what that party left differs
+// from PC to PC. Within the match everyone's presses set it alike.
 void combined_boards_match_starts() {
     if (!forced) chosen = 0;
-    if (mp1_chosen != MP1_OPTIONS_FIRST || other_chosen != OTHER_OPTIONS_FIRST || bomb_off) {
-        fprintf(stderr, "[combined] boards: a match starts: MP1's options 0x%X back to 0x%X, the other boards' 0x%X"
-            " to 0x%X, the Bowser Bomb %s to on\n", mp1_chosen, MP1_OPTIONS_FIRST, other_chosen, OTHER_OPTIONS_FIRST,
-            bomb_off ? "off" : "on");
-    }
-    mp1_chosen = MP1_OPTIONS_FIRST;
-    other_chosen = OTHER_OPTIONS_FIRST;
-    bomb_off = false;
 }
 
 static bool mp1_board(int id) {
@@ -2523,12 +2507,13 @@ static bool mp1_board(int id) {
 }
 
 // Those of a board's kind: guest board id's (1-based), or MP3's own (0); and the options such a board can have.
-static int& options_of(int id) {
-    return mp1_board(id) ? mp1_chosen : other_chosen;
+static int options_of(int id) {
+    const combined_party_options::Options& options = combined_party_options::now();
+    return mp1_board(id) ? options.mp1 : options.others;
 }
 
 static int option_bits(int id) {
-    return mp1_board(id) ? MP1_BOARD_BITS : MP1_BLOCK_BITS;
+    return mp1_board(id) ? MP1_BOARD_BITS : BLOCK_BITS;
 }
 
 // combined_mp1_options(set): the options party setup shows for the board picked, set to set first where set is 0 or
@@ -2537,19 +2522,21 @@ static int option_bits(int id) {
 extern "C" void combined_mp1_options(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     const int set = (int)(int32_t)ctx->r4;
-    int& options = options_of(chosen);
     const int bits = guests[G_MP1].rom.empty() ? 0 : option_bits(chosen);
     const int bomb = guests[G_MP2].rom.empty() ? 0 : BOMB_BIT;
-    if (set >= 0 && bomb != 0 && ((set & BOMB_BIT) == 0) != bomb_off) {
-        bomb_off = !bomb_off;
-        fprintf(stderr, "[combined] boards: the Bowser Bomb set %s at party setup\n", bomb_off ? "off" : "on");
+    if (set >= 0) {
+        combined_party_options::Options options = combined_party_options::now();
+        int& own = mp1_board(chosen) ? options.mp1 : options.others;
+        if (bits != 0) own = set & bits;
+        if (bomb != 0) options.bomb = (set & BOMB_BIT) != 0;
+        if (options != combined_party_options::now()) {
+            fprintf(stderr, "[combined] boards: party setup's options: 0x%X on MP1's boards, 0x%X on MP2's and MP3's, the"
+                " Bowser Bomb %s\n", options.mp1, options.others, options.bomb ? "on" : "off");
+            combined_party_options::set(options);
+        }
     }
-    if (set >= 0 && bits != 0 && (set & bits) != options) {
-        options = set & bits;
-        fprintf(stderr, "[combined] boards: MP1's options set to 0x%X at party setup, on %s board\n", options,
-            &options == &mp1_chosen ? "an MP1" : "an MP2 or MP3");
-    }
-    ctx->r2 = (gpr)((options & bits) | (bomb_off ? 0 : bomb) | (bits | bomb) << ROWS_SHIFT);
+    const int on = (options_of(chosen) & bits) | (combined_party_options::now().bomb ? bomb : 0);
+    ctx->r2 = (gpr)(on | (bits | bomb) << ROWS_SHIFT);
 }
 
 // The party's MP1 options, for guest board id or MP3's own (0), as mp3-patches/boards.c's MP1_OPTIONS: MP1's Event
@@ -2609,7 +2596,7 @@ extern "C" void combined_mp1_blocks(uint8_t* rdram, recomp_context* ctx) {
         return;
     }
     if ((int32_t)ctx->r4 == 2) {
-        ctx->r2 = bomb_off ? 1 : 0;
+        ctx->r2 = combined_party_options::now().bomb ? 0 : 1;
         return;
     }
     ctx->r2 = (gpr)mp1_options(party_board(rdram));

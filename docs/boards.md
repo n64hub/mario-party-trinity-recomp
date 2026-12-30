@@ -496,14 +496,14 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   (decision 37): Koopa and Boo are always there. They are rows on the party's setup's Party Options
   page (`docs/menus.md`); `COMBINED_MP1_OPTIONS` sets them for a test. Story Mode and the Duel maps have none, and
   so has every party without MP1's ROM.
-  The rows keep the last party's until the program closes, MP1 boards' apart from the others'; an online match starts
-  from the first ones on every PC (`combined_boards_match_starts`), so the players' boards are the same.
+  The rows keep the last party's, over a restart too (`party_options.txt`, `src/party_options.cpp`; decision 122), MP1
+  boards' apart from the others'; an online match has the host's on every PC, so the players' boards are the same.
 - **The Bowser Bomb off.** The Party Options page's Items tab, on every board of the three games, turns the Bomb off for the party
   (decision 87), on until the player turns it off. Off, nothing hands one out: `combined_boards_item_mask` has it among
   the items MP2's Item minigames leave out, on MP3's own boards too, and Bowser Land's Item Shop rolls again. The party
   keeps it as `NO_BOMB` in byte 17 (State a board keeps, below). The Appearing Act's Bowser is that space's own, not a
   Bomb, and walks either way. Story Mode and the Duel maps have no such row, and a party without MP2's ROM,
-  whose minigames hand the Bomb out, has it grey. The rows keep it, and an online match starts with it on, as MP1's options.
+  whose minigames hand the Bomb out, has it grey. The rows keep it, and an online match has the host's, as MP1's options.
   They are kept in the party's `boardData`: on a guest board in byte 8, from `MB1_SaveInit`, with the Event Block's
   space in half word 3; on MP3's own boards, which use those for things of their own, in byte 14, from the party's
   first turn (`mp1_turn_start`), with the Event Block's space in half word 6. Byte 14's 0x80 says they were kept, so a
@@ -536,8 +536,8 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   the shop, and the place behind it where the shop's pad lies, over 64 of the board's units from each star's Toad, as
   the grown pad reaches about that far to each side (#759). The board's file has no space there, so `MBMasuCreate` makes
   one past the board's own (`guest_shops_set`), and the board has shops (`shops`, `shopMasu`) only with the option on:
-  its SHOP events are left out without it, and the Cellular Shopper out of its prizes. A small blue octagonal pad lies
-  at each (`mp1_shop_pads`, trace 121: the shops, whether each pad was made), not MP3's mushroom house, which hid the
+  its SHOP events are left out without it, and the Cellular Shopper out of its prizes. A blue octagonal pad comes up
+  at each as a player reaches it, and is hidden the rest of the time (#879; `mp1_shop_pads`, trace 121: the shops, whether each pad was made), not MP3's mushroom house, which hid the
   board behind it (#845). It is that house's own floor: the house's file is read with its two halves left off, its
   colour is its material's, set as it is drawn (`shop_pad_set`), and the file's own light colours are made white, as
   they left no blue in it. The Board view marks it with Toad's head, a mark MP3 has (9 of `D_801007A0`) but never puts
@@ -546,11 +546,11 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   in the map view too. The chest is cut out of its green as the picture is read from MP2's ROM (`green_mark_cut`), so
   without that ROM there is none. A player passing gets the
   whole of MP3's shop, not MP2's way of it below (`mp1_shop_visit`), kept by Toad, or Baby Bowser a third of
-  the time, rolled as MP3 rolls it. The pad grows to its full size and turns the keeper's colour, orange for Toad and
+  the time, rolled as MP3 rolls it. The pad grows from nothing to its full size and turns the keeper's colour, orange for Toad and
   purple for Baby Bowser; as it is all but grown the keeper spins in on it in a flash of light, with the sound of a warp,
   and greets as MP3's does. `MB1Ev_ShopMasu` then sells, with MP3's lines and map: as on an MP2 board it finds none of
   Chilly's shop spaces on the path, so it makes no house or keeper of its own. After it the keeper spins out, the pad
-  shrinks to its small blue self, and the steps left are shown again. The keeper is two thirds of MP3's size, about
+  turns blue and shrinks away, and the steps left are shown again. The keeper is two thirds of MP3's size, about
   Mario's height (`SHOP_KEEPER_SIZE`): at MP3's he towered over the players there (issue 571). The others on the space
   step aside for as long as the shop plays (`mp1_shop_aside`), to the shopper's sides and across from the shop: behind
   the space, where `MBPlayerPosFixSet` puts them, is where the keeper comes out (#806). A walk that ends on the shop's
@@ -789,7 +789,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
 - **The board outfits** (issue 556, `docs/decisions.md`, 88). Five more of the bank's costumes, numbered 5 to 9 after
   MP2's: Peach's Birthday Cake, Wario's Battle Canyon, Bowser Land, Chilly Waters and Creepy Cavern, each for sale once
   a party was finished on its board. Only a costume from the bank is ever one: no board puts its own on. The whole
-  party wears it or nobody does (decision 105). Default, the character select's first of them, is no costume at all: with
+  party wears it or nobody does (decision 105). Off, there on the character select from the start, is no costume at all: with
   it `combined_bank::worn` has none and `combined_bank::colour` no colour in a party, so a board dresses everybody as if
   nothing was bought (decision 113). An outfit is
   the character's own model with other colours, no new shape or picture: `combined_outfit` in src/costumes.cpp turns the
@@ -815,8 +815,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
 - **A character's colour** (`docs/characters.md`) goes with these. In one of MP2's five Yoshi has the costume on over his
   skin in that colour, and the others over what shows of their own clothes. A board outfit is colours itself, so its model
   is left as it is (src/yoshi.cpp and src/character_colours.cpp know it by the names `combined_outfit` gave its
-  textures), while the icons and portraits keep the character's colour, but for the character select's, which show the
-  outfit (`docs/characters.md`).
+  textures), and the icons and portraits are in the outfit's colours as well (`docs/characters.md`).
 - **Portraits.** A board window shows MP2's speaker's portrait: the event passes the speaker number MP2's code passes
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,

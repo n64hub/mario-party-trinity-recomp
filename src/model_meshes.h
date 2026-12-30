@@ -157,6 +157,26 @@ namespace recolour {
                 }
             }
         }
+        // A texel no mesh shows is still blended into those it is beside, as the game smooths a texture: a forearm on a spot of
+        // two texels fades into the ones around it. So it is of its neighbours' place, where they are all of one.
+        template <typename T>
+        static void spread(std::vector<T>& textures) {
+            for (T& t : textures) {
+                const std::vector<uint8_t> shown = t.on;
+                for (size_t i = 0; i < shown.size(); i++) {
+                    uint8_t beside = 0;
+                    const size_t x = i % t.w, y = i / t.w;
+                    for (size_t v = y - (y > 0); shown[i] == 0 && v <= std::min(y + 1, t.h - 1); v++) {
+                        for (size_t u = x - (x > 0); u <= std::min(x + 1, t.w - 1); u++) {
+                            beside |= shown[v * t.w + u];
+                        }
+                    }
+                    if (std::has_single_bit(beside)) {
+                        t.on[i] = beside;
+                    }
+                }
+            }
+        }
         // How much each texel of the textures is seen, next to nothing where no face shows it: the root of the surface it
         // covers, so that a few texels on a large face count, and so do a large face's many.
         template <typename T>

@@ -12,7 +12,7 @@ namespace combined_bank {
     // Which board's outfit that is (combined_outfit's number), -1 none of them.
     int outfit(int chr);
     // The bought colour MP3's character `chr` (0 to 7) has, the host's in an online match; -1 their own, as all have
-    // in a `party` whose outfit is Default. Yoshi's are src/yoshi.h's, the others' src/character_colours.h's.
+    // in a `party` whose outfit is Off. Yoshi's are src/yoshi.h's, the others' src/character_colours.h's.
     int colour(int chr, bool party);
     // To choose on MP3's character select, by its L, R and Z, and Start for the whole party's outfit (lib/mario-party-3-recomp's character_mods.h).
     void offer_looks();

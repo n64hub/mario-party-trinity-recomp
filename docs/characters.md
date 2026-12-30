@@ -278,9 +278,14 @@ the first five free.
 
 Its blocks show each player's character as a flat icon: dir 0x44 file 2, one picture of seven 32x32 frames at 8 bits a
 pixel in one palette (Mario's to DK's, by the player's character, then Bowser's). MP3's blocks show its round faces,
-nothing of this kind, so Waluigi's and Daisy's are drawn for Trinity in MP2's way (`src/chance_art.h`; until v0.2.6 they
-were Luigi's and Peach's in other colours, #479), and src/combined.cpp (`chance_icons`) adds their colours to the
-palette. The file goes after MP2's ROM uncompressed. As the scene starts, the stand-in's frame in it becomes its guest's
+nothing of this kind, so every added character's (Waluigi, Daisy and Party Extras' looks) is made from the head of their
+own MP3 model as the program starts (`src/flat_icons.cpp`, #869): the head is drawn turned to the side the originals
+look to, each of its pixels is put down as the character's colour, bare (the block's own colour shows, as in MP2's
+faces) or line by the rules in `LOOKS`, patches too small to read go to what is round them, and the shape is filled flat
+and outlined in the originals' own dark. No picture of an icon is in the program. (Until v0.2.6 Waluigi's and Daisy's
+were Luigi's and Peach's in other colours, #479, then drawn by hand, and the looks' were their shaded portraits.)
+src/combined.cpp (`chance_icons`) adds their colours to the palette, those used most first and the nearest there is once
+it is full: 192 colours become 207. The file goes after MP2's ROM uncompressed. As the scene starts, the stand-in's frame in it becomes its guest's
 and dir 0x44's entry points at it; both are put back as it ends. Its status boxes are MP3's, with MP3's faces
 (`mp2-patches/panels.c`, docs/boards.md).
 
@@ -497,10 +502,12 @@ plays the stand-in's row names it (`dress`, put back by `undress`).
 MP1's Chance Time (overlay 0x01) shows each player's character on its side blocks as MP2's does, from the same kind of
 file: dir 0x13 file 4, seven 32x32 frames at 8 bits a pixel in one palette of 229 colours, Mario's to DK's, then
 Bowser's (file 3 is the middle block's eleven, file 1 the block). So the stand-in's frame showed: Yoshi's lime for
-Daisy, Luigi's green for Waluigi. Theirs are drawn in MP1's way (`src/chance_art.h`), and mp1_guest_dirs
-(`append_icons`) adds them with MP2's `chance_icons::make` and writes dir 0x13 again after MP1's ROM with the file as
-one of its own (none compressed). The palette has room for 26 more colours (255 in all), so MP1's two icons have at most
-13 each; were there more, the stand-in's own would show. While a scene plays the stand-in's frame in it is its guest's
+Daisy, Luigi's green for Waluigi. Theirs are made as MP2's are but in MP1's way (`flat_icons::Style::MP1`): one flat
+colour in a thick dark outline, nothing bare, and few lines inside: none but the moustache for Waluigi and the eye for
+Daisy, whose features run together at this size. His brows and eyes are left out in both games (`Look::marks`), as
+Mario's and Luigi's icons have none: with them his moustache read as a mouth. mp1_guest_dirs (`append_icons`) adds them with MP2's `chance_icons::make` and writes dir 0x13 again after MP1's ROM with the file as
+one of its own (none compressed). The palette has room for 26 more colours (255 in all) and the nine icons take 17 of
+them. While a scene plays the stand-in's frame in it is its guest's
 and DataDirTbl's entry of dir 0x13 names the copy; both are put back as it ends.
 
 A minigame with character files or tables of its own keeps the stand-in's there, as MP2's do, but for a head put on
@@ -577,16 +584,30 @@ cap's letter; a dress, its trim, brooch, crown and hair; a fur, a tie and its le
   clothes. The line of his lips is the fur's exact brown and is known by being thin: a patch with no thick part is no fur
   (`no_fur`, issue 854). The icons and flat drawings of him on models are too small for that and keep the wide span
   (`DK_PAINTED`).
-- **How a file is known.** A model by its textures' names, a picture by a hash of the file (`src/character_files.h`). The
-  models made for Waluigi and Daisy in MP2's and MP1's scenes are known by the names they are given, and so are the
-  dolls, cars, riders and the rest made from their source's.
+  A texel no mesh shows is still blended into those beside it, as the games smooth a texture: Luigi's forearm shows a
+  spot of two texels, which faded into the green of his overalls around them (issue 868). So such a texel is of the
+  piece its neighbours are, where they are all of one (`spread`, src/model_meshes.h). A limb with no texture is a plain
+  colour, which the games draw about squared and so purer than the textures beside it: its new one is made as much paler.
+- **How a file is known.** A model by its textures' names, a picture by a hash of the file (`src/character_files.h`). A
+  strip of heads the Party Extras put theirs into has all its frames drawn again with one palette for all, so no hash of
+  its texels holds: each frame has a fingerprint too, whether each of its 8 by 8 fields is lighter than the next
+  (`likeness`, src/recolour.h), and one with 3 bits or fewer off is the same head. The heads kept differ in 2 at most
+  and those replaced in 6 or more, and a replaced one stays as it is. The models made for Waluigi and Daisy in MP2's and
+  MP1's scenes are known by the names they are given, and so are the dolls, cars, riders and the rest made from their
+  source's.
 - **What stays.** What a minigame gives a character that is no clothes of theirs: vehicles, balls, the suits and boxes
-  they hide in, Chance Time's flat signs. A board outfit is a colour itself, so its model is left alone and the icons
-  and portraits keep the colour, as with Yoshi. Only the character select's portraits, two a character
-  (`combined_select_portrait`), are in the outfit's colours there (`combined_portrait_in_outfit`): the colours the model
-  gets (`combined_outfit_colours`, src/costumes.cpp) put on the picture's own pieces. Under one of MP2's five what shows of their own clothes is in the colour.
-  The Party Extras characters have looks of their own.
-- **Default** (decision 113), chosen for the party, puts none on in a party's scenes, the guests' too (`of_party` asks
+  they hide in, Chance Time's flat signs. Of a drawing on a card, the ground a face has on a minigame's sign or in a
+  bubble (`grounds`) and the green shell of the Bowser Suit on it (`of_shell`).
+- **In a board outfit** (decision 123) the model is left alone, since the outfit is its colours already, and every
+  picture of the character follows it: portraits, small heads, icons, and the flat drawings and signs that are models of
+  one card (`drawing`). They get the colours the model gets (`combined_outfit_colours`, src/costumes.cpp), on the
+  picture's own pieces. Which outfit is on is asked of the scene that runs (`combined_outfit_on`, src/combined.cpp), so
+  in a minigame without costumes (Costumes in Minigames Off) the pictures are in the character's colour, as the model
+  there is. With the setting On they are in the outfit also where the minigame draws the character from files of its own,
+  which take none (Rockin' Raceway's riders; `docs/boards.md`, The costumes in the party's minigames). The character select's portraits, two a character (`combined_select_portrait`), show the one chosen before
+  anybody is dressed in it. MP2's drawings of its costumes stay as they are. Under one of MP2's five what shows of their
+  own clothes is in the colour. The Party Extras characters have looks of their own.
+- **Board Outfits: Off** (decision 113), chosen for the party, puts none on in a party's scenes, the guests' too (`of_party` asks
   MP3 which scene it is in, also while MP1 or MP2 runs). Story Mode, Duel mode and the Mini-Game Room keep them.
 
 `COMBINED_COLOURS=<a digit a character>` puts them on without buying them: 0 to 4 in the shop's order, MP3's character

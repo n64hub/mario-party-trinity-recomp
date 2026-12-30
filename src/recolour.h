@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -183,11 +184,58 @@ namespace recolour {
         return true;
     }
 
+    // The green of Bowser's shell, bluer than Luigi's cap and Yoshi's skin: one in a Bowser suit has it behind them.
+    inline bool of_shell(const Rgb& c) { return c.c[2] - c.c[0] > 0.2f * c.c[1] && c.c[1] > c.c[2]; }
+    inline bool bowser_suit(std::string_view name) {
+        return (name.starts_with("c0") && name.substr(4).starts_with("b_1")) || name.starts_with("kuppa_")
+            || (name.starts_with("w") && name.substr(2).starts_with("ku_"));
+    }
+
+    // Of a face drawn on a ground of one colour (texel `ground`'s): that ground, and the texels it blends into the face's
+    // outline by.
+    template <typename Colour>
+    std::vector<bool> grounds(size_t w, size_t h, size_t ground, Colour&& colour) {
+        std::vector<bool> is(w * h);
+        for (size_t i = 0; i < w * h; i++) {
+            for (size_t n = 0; n < 9; n++) {
+                const size_t x = i % w + n % 3, y = i / w + n / 3; // one more than the neighbour's
+                is[i] = is[i] || (x >= 1 && y >= 1 && x <= w && y <= h && colour((y - 1) * w + x - 1) == colour(ground));
+            }
+        }
+        return is;
+    }
+
     inline uint32_t hash(std::span<const uint8_t> d) { // FNV-1a
         uint32_t h = 0x811C9DC5;
         for (uint8_t b : d) {
             h = (h ^ b) * 0x01000193;
         }
         return h;
+    }
+
+    // What a frame of a picture (its pixels at `at`, of 4 or 8 bits) looks like, whatever numbers its colours have: of 8 by 8
+    // fields, whether each is brighter than the one right of it.
+    inline uint64_t likeness(std::span<const uint8_t> f, size_t at, int w, int h) {
+        const int bits = f[0x19];
+        const size_t palette = u32(f, 0xC);
+        uint32_t light[64] = {};
+        for (size_t i = 0; i < (size_t)w * h; i++) {
+            const uint8_t two = f[at + i * bits / 8];
+            const int v = u16(f, palette + 2 * (bits == 8 ? two : two >> (i % 2 ? 0 : 4) & 15));
+            if (v & 1) {
+                light[i / w * 8 / h * 8 + i % w * 8 / w] += 2 * (v >> 11) + 4 * (v >> 6 & 31) + (v >> 1 & 31);
+            }
+        }
+        uint64_t is = 0;
+        for (int i = 0; i < 64; i++) {
+            is = is << 1 | (light[i] > light[(i & ~7) | ((i + 1) & 7)]);
+        }
+        return is;
+    }
+
+    // Whether that is `like` (0 nothing's). The same face with its colours a little off is 2 bits away at most, and another's
+    // in its place 6 at least.
+    inline bool alike(std::span<const uint8_t> f, size_t at, int w, int h, uint64_t like) {
+        return like != 0 && std::popcount(likeness(f, at, w, h) ^ like) <= 3;
     }
 }

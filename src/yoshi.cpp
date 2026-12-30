@@ -2,7 +2,8 @@
 // ROMs is unpacked by one function of theirs, and their patches (mp1-patches/character_colours.c and its fellows) hand
 // each to combined_character_file once it is: what is Yoshi's in it is recoloured where it lies, before the game has seen it. So a
 // colour is on his models, his icons and portraits, in every scene and with any costume of MP2's, and no scene has to
-// know. A board outfit (src/costumes.cpp's combined_outfit) has a colour of its own for him and is left as it is.
+// know. A board outfit (src/costumes.cpp's combined_outfit) has a colour of its own for him: its model is left as it is, and
+// his pictures are in it (combined_yoshi_repaint).
 //
 // Only colours change, in palettes, in a model's own colours and in pixels, never a size, a name or an attribute (MP3
 // looks up every texture a model's attributes name, and hangs on one that isn't there); where his shoes show the very
@@ -76,7 +77,7 @@ namespace {
             || name.starts_with("c003t007") || name.starts_with("c003_sita") || name.starts_with("kao_")) {
             return false; // MP1's blue and pink Yoshis and the one of its tongue minigame, who are others, a face of stone
         }
-        for (std::string_view his : { "c003", "yo05", "yo_pin", "yosi_", "Y_me", "143y2_shell", "c321n_0", "m235_boat004" }) {
+        for (std::string_view his : { "c003", "yo05", "yo_pin", "yosi_", "Y_me", "143y2_shell", "c321n_0", "m235_boat004", "m227_Ky4" }) {
             if (name.starts_with(his)) {
                 return true;
             }
@@ -339,16 +340,22 @@ namespace {
             }
             std::vector<Pixels> pixels;
             std::vector<const Texture*> its; // two textures can share a palette
+            bool suit = false;
+            std::vector<bool> behind; // his face on a minigame's sign, whose ground isn't his
             for (const Texture& t : textures) {
                 if (t.palette == u16(p.data, 0)) {
                     pixels.push_back({ t.pixels, t.bits });
                     its.push_back(&t);
+                    suit = bowser_suit(names[t.id]);
+                    if (names[t.id].starts_with("m227_")) {
+                        behind = grounds(t.w, t.h, 2 * t.w + 2, [&](size_t i) { return texel(t, i); });
+                    }
                 }
             }
             changed = (!pixels.empty() && recolour_pixels<Rgba32>(pixels, p.data.subspan(4), u16(p.data, 2),
                 [&](const Rgb& c, size_t part, size_t i) {
                     const Texture& t = *its[part];
-                    return turned(c, to, greens, !known && (drawn_texture(names[t.id]) ? i / t.w >= DRAWN_SHOES * t.h
+                    return (i < behind.size() && behind[i]) || (suit && of_shell(c)) ? c : turned(c, to, greens, !known && (drawn_texture(names[t.id]) ? i / t.w >= DRAWN_SHOES * t.h
                         : i < t.on.size() && t.on[i] == SHOES));
                 }, [&](size_t part, size_t i) {
                     const size_t t = its[part] - textures.data();
@@ -418,7 +425,7 @@ namespace {
                 continue;
             }
             const size_t at = u32(f, entry);
-            if (at + size > palette || hash(f.subspan(at, size)) != s.hash) {
+            if (at + size > palette || (hash(f.subspan(at, size)) != s.hash && !alike(f, at, s.width, s.height, s.like))) {
                 continue;
             }
             // All the frames' pixels, from the first's to the palette.
@@ -442,19 +449,10 @@ namespace {
     }
 }
 
-bool combined_yoshi_repaint(std::span<uint8_t> file, uint32_t skin, uint32_t shoes) {
-    const auto part = [](uint32_t colour, int i) { return (uint8_t)(colour >> (16 - 8 * i)); };
-    const int bright = (part(skin, 0) + part(skin, 1) + part(skin, 2)) / 3;
-    const Colour to = { { part(skin, 0), part(skin, 1), part(skin, 2) }, { part(shoes, 0), part(shoes, 1), part(shoes, 2) },
-        bright > 220 ? 0.6f : bright > 150 ? 0.8f : 1.0f }; // as COLOURS has it
-    return file.size() >= 0x20 && u32(file, 0) == 0x20 && picture(file, to);
-}
-
-bool combined_yoshi_recolour(std::span<uint8_t> file, int colour) {
-    if (colour < 0 || colour >= COMBINED_YOSHIS || file.size() < 0x20) {
+static bool in_colour(std::span<uint8_t> file, const Colour& to) {
+    if (file.size() < 0x20) {
         return false;
     }
-    const Colour& to = COLOURS[colour];
     if (memcmp(file.data(), "FORM", 4) == 0) {
         const yoshi_files::Model* known = nullptr;
         for (const yoshi_files::Model& m : yoshi_files::MODELS) {
@@ -465,4 +463,16 @@ bool combined_yoshi_recolour(std::span<uint8_t> file, int colour) {
         return model(file, to, known);
     }
     return u32(file, 0) == 0x20 && picture(file, to);
+}
+
+bool combined_yoshi_repaint(std::span<uint8_t> file, uint32_t skin, uint32_t shoes) {
+    const auto part = [](uint32_t colour, int i) { return (uint8_t)(colour >> (16 - 8 * i)); };
+    const int bright = (part(skin, 0) + part(skin, 1) + part(skin, 2)) / 3;
+    const Colour to = { { part(skin, 0), part(skin, 1), part(skin, 2) }, { part(shoes, 0), part(shoes, 1), part(shoes, 2) },
+        bright > 220 ? 0.6f : bright > 150 ? 0.8f : 1.0f }; // as COLOURS has it
+    return in_colour(file, to);
+}
+
+bool combined_yoshi_recolour(std::span<uint8_t> file, int colour) {
+    return colour >= 0 && colour < COMBINED_YOSHIS && in_colour(file, COLOURS[colour]);
 }
