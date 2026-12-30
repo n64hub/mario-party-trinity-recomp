@@ -878,7 +878,7 @@ RECOMP_PATCH void func_800E0C94_shared_board_000F48B4(void) {
 // The minigame's category ("4-PLAYER GAME", "ITEM GAME", ...) over the book that lists them: its banner model and its
 // letters are placed 56 over the camera's point (D_8010125C), the letters where that point falls on the screen. On an
 // MP1 board 56 is a tenth of the way up, and the category came down onto the book, over its first row. MP1's Mini-Game
-// space is MP3's Item space (boards.c), so there the category said "ITEM GAME" too, where most of its games pay coins
+// space is MP3's Item space (boards.c), so there the category said "ITEM GAME" too, though MP1's games pay coins
 // (issue 850): on an MP1 board it says "MINI GAME", as many letters as MP3's and so in its place. The rest is MP3's.
 extern u8 D_80102D36_shared_board;
 extern Object* D_80102D54_shared_board;
