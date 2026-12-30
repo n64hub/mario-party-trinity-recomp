@@ -2004,15 +2004,53 @@ namespace {
         // nearer each other's middle, so Peach's arms put her hands in her skirt, and the skirt's size is a track of
         // nearly every motion, Peach's wider and deeper than her own idle has it (docs/characters.md, Daisy's figure).
         struct Figure {
-            float wide = 1, deep = 1; // the skirt's scale over the motion's, across and from front to back
+            float wide = 1, deep = 1; // the skirt's scale over the motion's, across, and from front to back as she stands
             float arms = 0;           // degrees each upper arm is turned out from the body; 0 for a guest not so made
         };
-        constexpr uint8_t SKIRT = 1, LEFT_ARM = 8, RIGHT_ARM = 10; // MP3's joints of Daisy's model, and MP2's of Peach's
+        // MP3's joints of Daisy's model, and MP2's of Peach's: the skirt, the legs' six, the upper arms.
+        constexpr uint8_t SKIRT = 1, FIRST_LEG = 2, LAST_LEG = 7, LEFT_ARM = 8, RIGHT_ARM = 10;
+
+        // The least and the most each of the legs' turns (kind << 8 | joint) is at a motion's keys; empty if it is not one.
+        using LegTurns = std::map<uint32_t, std::pair<float, float>>;
+        LegTurns leg_turns(std::span<const uint8_t> d) {
+            LegTurns out;
+            if (d.size() < 0x18 || be32(d, 0) != 0x4D544E58) { // "MTNX"
+                return out;
+            }
+            const uint32_t tracks = rom_u16(d, 8), values = be32(d, 0x14);
+            for (uint32_t t = 0; t < tracks && 0x1C + 4 * (size_t)t <= d.size(); t++) {
+                const size_t track = be32(d, 0x18 + 4 * (size_t)t);
+                if (track + 16 > d.size() || d[track] != 0x4C || d[track + 9] < FIRST_LEG || d[track + 9] > LAST_LEG) {
+                    continue;
+                }
+                const uint16_t first = rom_u16(d, track + 12), keys = rom_u16(d, track + 14);
+                const size_t step = d[track + 2] == 0x23 && keys > 1 ? 3 : 1; // a value and its two slopes a key
+                for (size_t k = 0; k < keys && values + 4 * (first + k * step) + 4 <= d.size(); k++) {
+                    const uint32_t bits = be32(d, values + 4 * (first + k * step));
+                    float turn;
+                    memcpy(&turn, &bits, 4);
+                    const auto [at, added] = out.try_emplace((uint32_t)rom_u16(d, track) << 8 | d[track + 9], turn, turn);
+                    at->second = { std::min(at->second.first, turn), std::max(at->second.second, turn) };
+                }
+            }
+            return out;
+        }
+        // Whether legs that turn so stand as the idle's do throughout, within 3 degrees.
+        bool stands(const LegTurns& legs, const LegTurns& idle) {
+            constexpr float WITHIN = 3;
+            return !idle.empty() && legs.size() == idle.size()
+                && std::equal(legs.begin(), legs.end(), idle.begin(), [](const auto& a, const auto& b) {
+                       return a.first == b.first && a.second.first >= b.second.first - WITHIN
+                           && a.second.second <= b.second.second + WITHIN;
+                   });
+        }
 
         // A motion's data made for `figure`, on those joints: its skirt's scale tracks' keys (0x1B45 x, 0x1B47 z), slopes
         // and all, multiplied, and its upper arms' turn about z (0x4C47) moved by a constant, which a slope does not feel.
+        // The depth only of one that `standing` says stands as the idle does: a leg stretched back in another would come
+        // through a skirt less deep, and her own walk has Peach's depth.
         // No track of the two games' motions shares a value with another. False (and left) if it is not one or has neither.
-        bool fit_figure(uint8_t* data, size_t size, const Figure& figure) {
+        bool fit_figure(uint8_t* data, size_t size, const Figure& figure, bool standing) {
             const std::span<const uint8_t> d(data, size);
             if (size < 0x18 || be32(d, 0) != 0x4D544E58) { // "MTNX"
                 return false;
@@ -2030,7 +2068,7 @@ namespace {
                 }
                 const uint16_t kind = rom_u16(d, track), keys = rom_u16(d, track + 14);
                 const uint8_t joint = data[track + 9];
-                const bool wide = joint == SKIRT && kind == 0x1B45, deep = joint == SKIRT && kind == 0x1B47;
+                const bool wide = joint == SKIRT && kind == 0x1B45, deep = standing && joint == SKIRT && kind == 0x1B47;
                 const bool arm = (joint == LEFT_ARM || joint == RIGHT_ARM) && kind == 0x4C47;
                 if (!wide && !deep && !arm) {
                     continue;
@@ -2063,9 +2101,20 @@ namespace {
             if (figure.arms == 0) {
                 return 0;
             }
-            const int done = edit_motions(rom, at, files,
-                [&](uint8_t* data, size_t size) { return fit_figure(data, size, figure); });
-            fprintf(stderr, "[combined] %s: %s: %d motions made for their figure\n", game, name, done);
+            // Motion 0 is the idle. Its end is not needed to decode it: its size is.
+            const size_t start = at + be32(rom, at + 4);
+            const size_t stop = std::min(rom.size(), start + 8 + 2 * (size_t)be32(rom, start) + 16);
+            const std::vector<uint8_t> first = start + 8 > stop ? std::vector<uint8_t>{}
+                : uncompressed(std::vector<uint8_t>(rom.begin() + start, rom.begin() + stop));
+            const LegTurns idle = first.size() < 8 ? LegTurns{} : leg_turns(std::span(first).subspan(8));
+            int standing = 0;
+            const int done = edit_motions(rom, at, files, [&](uint8_t* data, size_t size) {
+                const bool still = stands(leg_turns({ data, size }), idle);
+                standing += still;
+                return fit_figure(data, size, figure, still);
+            });
+            fprintf(stderr, "[combined] %s: %s: %d motions made for their figure, %d of them standing\n", game, name,
+                done, standing);
             return done;
         }
 
@@ -7564,7 +7613,7 @@ namespace {
                         continue;
                     }
                     if (g.figure.arms != 0) {
-                        guest_dirs::fit_figure(&file[8], file.size() - 8, g.figure);
+                        guest_dirs::fit_figure(&file[8], file.size() - 8, g.figure, false);
                     }
                     rom.resize((rom.size() + 15) & ~(size_t)15);
                     g.shared[i] = (uint32_t)rom.size();
