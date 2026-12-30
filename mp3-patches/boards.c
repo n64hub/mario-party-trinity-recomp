@@ -521,12 +521,19 @@ u16 mp3_func_8000B108_main(s32 arg0, s32 arg1);
 // mp3-patches/story.c's: the file a Story Mode scene loads for the character playing a part there, and the model made.
 s32 combined_story_file(s32 file);
 void combined_story_model(s32 asked, s32 loaded, s32 model);
+// The pad an MP1 board's item shop is (shop_pad_model, below): no file of any game's has this number.
+#define SHOP_PAD_DATA 0x138157
+
+static u16 shop_pad_model(s32 arg1);
 
 RECOMP_PATCH u16 func_8000B108_main(s32 arg0, s32 arg1) {
     GuestBoard* g;
     u8* data;
     u16 model;
 
+    if (arg0 == SHOP_PAD_DATA) {
+        return shop_pad_model(arg1);
+    }
     if ((arg0 & GUEST_DATA) && (g = guest_board()) != NULL) {
         return Hu3DModelCreate(guest_file((arg0 & COSTUME_DATA) ? g->mp2Fs : g->fs, (arg0 >> 16) & 0x1FFF,
                                           arg0 & 0xFFFF), arg1);
@@ -2918,64 +2925,139 @@ static void GuestBank(void) {
 // so he who greets is he who speaks. Chilly's shops: space 0x77 with its keeper at 0x73, 0x7C with 0x6E.
 static const s16 chilly_shops[2][2] = { { 0x77, 0x73 }, { 0x7C, 0x6E } };
 
-// An MP1 board has no shop of its own, so its item shops are MP3's whole: a Koopa's house stands at each through the
-// party, and as a player passes, MB1Ev_ShopMasu plays all of it there, its turn of the camera, the house and keeper of
-// its roll, his greeting, lines and portrait, and the map with the way back to him. For that it is to find one of
-// Chilly's shop spaces on the player's path, so the path has that number for as long as it plays (host_event has put
-// the shop's own space and place behind it). The standing house is half the routine's, whose full size hides the spaces
-// behind it: it gives way to that one as it grows (HuAudFXPlay, its sound), and grows back once the routine has shrunk
-// its own away.
+// An MP1 board has no shop of its own, so its item shops are MP3's, without the mushroom house, which hid the board
+// behind it (#845): a small blue pad lies at each through the party, and as a player passes it grows and turns its
+// keeper's colour (Toad's orange, Baby Bowser's purple), and he spins in on it in a flash of light, as a player comes out
+// of a warp. MB1Ev_ShopMasu would make its house and keeper where it finds one of Chilly's shop spaces on the player's
+// path, so it is not to find one, as on MP2's boards: it sells, with MP3's lines, and the turn, the pad, the keeper and
+// his greeting are here.
 //
-// The keeper it makes stands at 1.2, which beside the players on an MP1 board is a third taller than Luigi (Toad), and
-// Baby Bowser as tall and twice as wide (issue 571). His row of the board models' table is at two thirds while the shop
-// plays, which makes both about Mario's height.
-#define SHOP_HOUSE_MODEL 0x30
-#define SHOP_HOUSE_SHUT 1       // the house's motions: 0 opens it, 4 shuts it
-#define SHOP_HOUSE_SIZE 0.5f
+// The pad is the floor of MP3's own house (data 0x130157), the octagon its two halves shut over and open from: the file
+// is read with the halves left off its root, whose children it names, so nothing is drawn but the floor. Its colour is
+// its material's, which is read each time a model that takes an alpha is drawn (func_8001FA68), so it can turn in place.
+// The file's own colours light it too, and its orange has no blue in it, so they are all made white.
+//
+// The keeper stands at MP3's 1.2, which beside the players on an MP1 board is a third taller than Luigi (Toad), and
+// Baby Bowser as tall and twice as wide (#571), so he is made at two thirds, which makes both about Mario's height.
+#define SHOP_HOUSE_DATA 0x130157
+#define SHOP_FLOOR_NAME 2           // the floor's joint, by its name in the file (item-obj4_group)
+#define SHOP_PAD_SMALL 0.45f
+#define SHOP_PAD_FRAMES 12          // growing and shrinking, as MP3's house takes
+#define SHOP_IN_FRAMES 10           // the keeper's spin in and out: a whole turn, as a warp's (ES_SPIN_FRAMES)
+#define SHOP_IN_AT 9                // he starts in as the pad has all but grown
 #define SHOP_GROW_SOUND 0x114
-#define SHOP_KEEPER_SIZE (2.0f / 3.0f)
-static const u8 shop_keeper_models[2] = { 0x1B, 0x39 }; // Toad, Baby Bowser
+#define SHOP_SHRINK_SOUND 0x115
+#define SHOP_KEEPER_SIZE (1.2f * 2.0f / 3.0f)
 #define MAP_MARK_TOAD 9 // one of the Board view's marks (D_801007A0) MP3 has and never puts up: its shops are in its pictures
-static Object* shop_house[2];
-static Object* shop_house_leaving; // the one to give way at the next SHOP_GROW_SOUND
 
-static void mp1_shop_houses(GuestBoard* g) {
+typedef struct {
+    u8 model;         // the board models' table's
+    u32 motions[2];   // the greeting he is made with, as MB1Ev_ShopMasu has it: how many, and its file
+    f32 colour[3];    // his pad's
+} ShopKeeper;
+
+static ShopKeeper shop_keepers[2] = {
+    { 0x1B, { 1, 0xA0017 }, { 254.0f, 127.0f, 0.0f } },   // Toad
+    { 0x39, { 1, 0xA00F0 }, { 176.0f, 0.0f, 200.0f } },   // Baby Bowser
+};
+static const f32 shop_pad_blue[3] = { 40.0f, 110.0f, 254.0f };
+static Object* shop_pad[2];
+static s32 shop_pad_on; // MB1Ev_ShopMasu sells for one of these (MB1_ComShopEnterChoice)
+static void mp1_sound_or(s32 fx, s32 mp3);
+
+// A model's materials, as Hmfload keeps them (HmfData's 0x88, 0x1E of them): the drawing takes the second colour.
+typedef struct {
+    u8 id;
+    u8 ambient[4];
+    u8 diffuse[4];
+    u8 flags;
+    u8 alpha;
+} ModelMaterial;
+
+// The next of a model file's parts of this name from at.
+static u8* model_part(u8* at, u32 name) {
+    while (SPR_RD32(at) != name) {
+        s32 size = SPR_RD32(at + 4);
+
+        at += 8 + size + (size & 1);
+    }
+    return at;
+}
+
+static u16 shop_pad_model(s32 arg1) {
+    u8* form = DataRead(SHOP_HOUSE_DATA);
+    u8* objects = model_part(form + 12, 0x4F424A31); // OBJ1
+    u8* colours = model_part(objects, 0x434F4C31);   // COL1: their count (2), then red, green, blue and alpha of each
+    u8* root = objects + 12; // its length (2), its kind, its name (2), its children's count (2) and names (2 each), the rest
+    s32 names = ((root[5] << 8) | root[6]) * 2;
+    s32 rest = 2 + ((root[0] << 8) | root[1]) - 7 - names;
     s32 i;
 
-    shop_house[0] = shop_house[1] = shop_house_leaving = NULL;
+    root[5] = 0;
+    root[6] = 1;
+    root[7] = 0;
+    root[8] = SHOP_FLOOR_NAME;
+    for (i = 0; i < rest; i++) {
+        root[9 + i] = root[7 + names + i];
+    }
+    for (i = 0; i < ((colours[8] << 8) | colours[9]) * 4; i++) {
+        colours[10 + i] = 0xFF;
+    }
+    return Hu3DModelCreate(form, arg1);
+}
+
+// The pad at t from its small blue self (0) to its keeper's full one (1), by way of a lighter colour, as blue and orange
+// make a brown between them; grown is its size's own t, which goes past 1.
+static void shop_pad_set(Object* pad, const f32* colour, f32 t, f32 grown) {
+    HmfData* hmf;
+    ModelMaterial* material;
+    f32 size = SHOP_PAD_SMALL + (1.0f - SHOP_PAD_SMALL) * grown;
+    s32 i;
+    s32 k;
+
+    if (pad == NULL) {
+        return;
+    }
+    HuVecCopyXYZ(&pad->scale, size, size, size);
+    hmf = HmfModelData[pad->omObj1->model[0]].hmf;
+    material = *(ModelMaterial**)hmf->unk88;
+    for (i = 0; i < *(s16*)((u8*)hmf + 0x1E); i++) {
+        for (k = 0; k < 3; k++) {
+            f32 c = shop_pad_blue[k] + (colour[k] - shop_pad_blue[k]) * t;
+
+            material[i].diffuse[k] = c + (255.0f - c) * 2.4f * t * (1.0f - t);
+        }
+    }
+}
+
+static void mp1_shop_pads(GuestBoard* g) {
+    s32 i;
+
+    shop_pad[0] = shop_pad[1] = NULL;
+    shop_pad_on = 0;
     if (g->game != GAME_MP1) {
         return;
     }
     for (i = 0; i < g->shops; i++) {
-        Object* house = MBModelCreate(SHOP_HOUSE_MODEL, NULL);
+        Object* pad = MBModelFileCreate(SHOP_PAD_DATA, -1, 1.0f, 0.0f, NULL);
         Vec* at = &MBMasuGet(g->shopMasu[i])->coords;
         Vec dir;
 
-        if (house == NULL) {
+        if (pad == NULL) {
             continue;
         }
-        MBModelTempAllocFree(house);
         HuVecSubtract(&dir, &MBMasuGet(g->addedShopSpace[i])->coords, at);
         MBVecNormalize(&dir);
-        HuVecCopy3F(&house->rot, &dir);
-        HuVecCopy3F(&house->coords, at);
-        house->scale.x = house->scale.y = house->scale.z = SHOP_HOUSE_SIZE;
-        MBMotionSet(house, -1, SHOP_HOUSE_SHUT);
-        func_800D9A40_shared_board(house);
-        shop_house[i] = house;
-        func_800D771C_shared_board(MAP_MARK_TOAD, house, 0, 0); // on the Board view, whose picture has no shop
+        HuVecCopy3F(&pad->rot, &dir);
+        HuVecCopy3F(&pad->coords, at);
+        func_8001FA68_main(pad->omObj1->model[0]);
+        func_8001F9E4_main(pad->omObj1->model[0], 255);
+        shop_pad_set(pad, shop_pad_blue, 0.0f, 0.0f);
+        func_800D9A40_shared_board(pad);
+        shop_pad[i] = pad;
+        func_800D771C_shared_board(MAP_MARK_TOAD, pad, 0, 0); // on the Board view, whose picture has no shop
     }
-    combined_board_trace(121, g->shops, shop_house[0] != NULL, shop_house[1] != NULL);
-}
-
-static void mp1_shop_play(void) {
-    GW_PLAYER* player = MBPlayerGet(-1);
-    s16* on_path = &D_80105218_shared_board[player->clink].spaces[player->cidx];
-    s16 space = *on_path;
-
-    *on_path = MBMasuCurGet();
-    MB1Ev_ShopMasu();
-    *on_path = space;
+    combined_board_trace(121, g->shops, shop_pad[0] != NULL, shop_pad[1] != NULL);
 }
 
 // The others on a shop's space while it plays. As a player comes to them they step to 7 behind it (MBPlayerPosFixSet, 70
@@ -3016,43 +3098,128 @@ static void mp1_shop_aside(s16 space, s16 shop) {
     }
 }
 
-static void mp1_shop_visit(GuestBoard* g, s32 i) {
-    Object* house = shop_house[i];
-    s16 space = MBMasuCurGet();
-    BoardModelRow made[ARRAY_COUNT(shop_keeper_models)];
-    s32 step;
+// The keeper at frame k (1 to SHOP_IN_FRAMES) of his spin in, or out: a whole turn as he grows to his size, or shrinks
+// away, in a light that swells to the middle of it and is gone at its end, as the next Star's Toad has.
+static void shop_keeper_spin(Object* keeper, s16 light, s32 k, s32 in) {
+    f32 t = (f32)k / SHOP_IN_FRAMES;
+    f32 size = SHOP_KEEPER_SIZE * (in ? t : 1.0f - t);
+
+    MBVecRotateY(&keeper->rot, 360.0f / SHOP_IN_FRAMES);
+    HuVecCopyXYZ(&keeper->scale, size, size, size);
+    func_8000D018_main(light, 4.0f * t * (1.0f - t) * 24.0f * combined_board_scale());
+}
+
+static s16 shop_keeper_light(Object* keeper) {
+    s16 light = func_8000CED8_main(0xB0004, 0xAA9);
+
+    func_8000CD00_main(light, 2.0f, 20.0f, 1.0f);
+    func_8001C8A8_main(light, 1);
+    func_8000CFA4_main(light, keeper->coords.x, keeper->coords.y + 14.0f * combined_board_scale(), keeper->coords.z);
+    func_8000D018_main(light, 0.0f);
+    return light;
+}
+
+// The pad grows, past its size and back as MP3's house does, and its keeper spins in on it.
+static Object* shop_keeper_in(Object* pad, const ShopKeeper* who, Vec* at, Vec* dir) {
+    Object* keeper = MBModelCreate(who->model, (u32*)who->motions);
+    f32 full = sindf(50.0f);
+    s16 light;
     s32 k;
 
-    for (k = 0; k < ARRAY_COUNT(shop_keeper_models); k++) {
-        BoardModelRow* row = &D_80100850_shared_board[shop_keeper_models[k]];
+    MBModelTempAllocFree(keeper);
+    HuVecCopy3F(&keeper->rot, dir);
+    HuVecCopy3F(&keeper->coords, at);
+    HuVecCopyXYZ(&keeper->scale, 0.0f, 0.0f, 0.0f);
+    MBModelDispOff(keeper);
+    light = shop_keeper_light(keeper);
+    HuAudFXPlay(SHOP_GROW_SOUND);
+    for (k = 1; k <= SHOP_IN_AT + SHOP_IN_FRAMES; k++) {
+        if (k <= SHOP_PAD_FRAMES) {
+            f32 turn = k <= 8 ? k * 11.25f : 90.0f - (k - 8) * 10.0f; // to 90 and back to 50, where it is whole
 
-        made[k] = *row;
-        row->scale *= SHOP_KEEPER_SIZE;
-        row->shadowScale *= SHOP_KEEPER_SIZE;
-    }
-    mp1_shop_aside(space, g->shopMasu[i]);
-    shop_house_leaving = house;
-    host_event(chilly_shops, i, g->shopMasu[i], mp1_shop_play);
-    shop_house_leaving = NULL;
-    for (k = 0; k < ARRAY_COUNT(shop_keeper_models); k++) {
-        D_80100850_shared_board[shop_keeper_models[k]] = made[k];
-    }
-    for (k = 0; k < MB_MAX_PLAYERS; k++) { // back beside the shopper, as the house grows
-        if (k != GwSystem.current_player_index &&
-            MBMasuLinkMasuIdGet(MBPlayerGet(k)->clink, MBPlayerGet(k)->cidx) == space) {
-            MBPlayerPosFixSet(k, SHOP_ASIDE_FRAMES);
+            shop_pad_set(pad, who->colour, (f32)k / SHOP_PAD_FRAMES, sindf(turn) / full);
         }
-    }
-    if (house != NULL) {
-        MBModelDispOn(house);
-    }
-    for (step = 1; step <= SHOP_ASIDE_FRAMES + 1; step++) {
-        if (house != NULL && step <= 8) {
-            house->scale.y = SHOP_HOUSE_SIZE * step / 8.0f;
+        if (k > SHOP_IN_AT) {
+            if (k == SHOP_IN_AT + 1) {
+                func_800D9A40_shared_board(keeper);
+                mp1_sound_or(0x47, 0xB2);
+            }
+            shop_keeper_spin(keeper, light, k - SHOP_IN_AT, 1);
         }
         HuPrcVSleep();
     }
-    combined_board_trace(35, g->shopMasu[i], GwSystem.forceShopHost, GwPlayer[GwSystem.current_player_index].coin);
+    func_8000D044_main(light);
+    HuVecCopy3F(&keeper->rot, dir);
+    return keeper;
+}
+
+static void shop_keeper_out(Object* pad, const ShopKeeper* who, Object* keeper) {
+    s16 light = shop_keeper_light(keeper);
+    s32 k;
+
+    mp1_sound_or(0x47, 0xB2);
+    for (k = 1; k <= SHOP_IN_FRAMES; k++) {
+        shop_keeper_spin(keeper, light, k, 0);
+        HuPrcVSleep();
+    }
+    func_8000D044_main(light);
+    MBModelKill(keeper);
+    HuAudFXPlay(SHOP_SHRINK_SOUND);
+    for (k = SHOP_PAD_FRAMES - 1; k >= 0; k--) {
+        f32 t = (f32)k / SHOP_PAD_FRAMES;
+
+        shop_pad_set(pad, who->colour, t, t * t * (3.0f - 2.0f * t));
+        HuPrcVSleep();
+    }
+}
+
+static void mp1_shop_visit(GuestBoard* g, s32 i) {
+    s32 cur = GwSystem.current_player_index;
+    UnkDiceRelated* steps = &D_800CDBD0_main[cur];
+    s8* left = &steps->rollValue[steps->rollValueIdx];
+    s8 left_was;
+    const ShopKeeper* who = &shop_keepers[GwSystem.forceShopHost == SHOP_BABY_BOWSER];
+    Object* keeper;
+    s16 space = MBMasuCurGet();
+    Vec* at = &MBMasuGet(g->shopMasu[i])->coords;
+    Vec dir;
+    s32 k;
+
+    mp1_shop_aside(space, g->shopMasu[i]);
+    MBPlayerMotionSet(-1, -1, 2);
+    func_800ED20C_shared_board(-1, 8, g->shopMasu[i]);
+    HuPrcSleep(8);
+    func_800DBEC0_shared_board(cur);
+    HuVecSubtract(&dir, &MBMasuGet(space)->coords, at);
+    MBVecNormalize(&dir);
+    keeper = shop_keeper_in(shop_pad[i], who, at, &dir);
+    MBMotionSet(keeper, 0, 0);
+    if (GwSystem.forceShopHost == SHOP_BABY_BOWSER) {
+        HuAudFXPlay(0x2A0);
+    } else { // as MB1Ev_ShopMasu greets: gladly where he can sell
+        HuAudFXPlay(GwPlayer[cur].coin >= 5 && MBItemFindEmpty(cur) != -1 &&
+                            GwSystem.current_turn != GwSystem.total_turns ? 0x298 : 0x29A);
+    }
+    while (!MBMotionCheck(keeper)) {
+        HuPrcVSleep();
+    }
+    MBMotionSet(keeper, -1, 2);
+    // MB1Ev_ShopMasu ends by putting the steps left back over the player, which is for once the keeper has gone.
+    left_was = *left;
+    *left = 0;
+    shop_pad_on = 1;
+    host_event(chilly_shops, i, g->shopMasu[i], MB1Ev_ShopMasu);
+    shop_pad_on = 0;
+    shop_keeper_out(shop_pad[i], who, keeper);
+    *left = left_was;
+    func_800DB884_shared_board(cur);
+    for (k = 0; k < MB_MAX_PLAYERS; k++) { // back beside the shopper
+        if (k != cur && MBMasuLinkMasuIdGet(MBPlayerGet(k)->clink, MBPlayerGet(k)->cidx) == space) {
+            MBPlayerPosFixSet(k, SHOP_ASIDE_FRAMES);
+        }
+    }
+    HuPrcSleep(SHOP_ASIDE_FRAMES + 1);
+    combined_board_trace(35, g->shopMasu[i], GwSystem.forceShopHost, GwPlayer[cur].coin);
 }
 
 static void GuestShop(void) {
@@ -3120,15 +3287,15 @@ static s32 shop_enter_choice(void) {
     return func_8005E1D8_main(mbDlgWinId, 0, 1);
 }
 
-// The map from a guest board's shop is shown here, and the event never told of it. It takes a player whose path has
-// neither of Chilly's shop spaces for one who opened the shop with the Cellular Shopper, on whose map it opens a map
-// the item menu left live and pauses the board again for that menu to resume. Walked past, no item menu is there: the
-// map closed as it opened, and the board's processes, its camera's among them, stayed paused after the shop (issues
-// 420 and 421). The Shopper itself, on any board, still goes that way.
+// The map from a guest board's shop (MP2's and MP1's both) is shown here, and the event never told of it. It takes a
+// player whose path has neither of Chilly's shop spaces for one who opened the shop with the Cellular Shopper, on whose
+// map it opens a map the item menu left live and pauses the board again for that menu to resume. Walked past, no item
+// menu is there: the map closed as it opened, and the board's processes, its camera's among them, stayed paused after
+// the shop (issues 420 and 421). The Shopper itself, on any board, still goes that way.
 RECOMP_PATCH s32 MB1_ComShopEnterChoice(void) {
     s32 choice = shop_enter_choice();
 
-    while (shop_lines_on && choice == 2) {
+    while ((shop_lines_on || shop_pad_on) && choice == 2) {
         MBDlgWinClose();
         MBDlgWinKill();
         MB1_MapScroll();
@@ -4949,10 +5116,6 @@ RECOMP_PATCH s16 HuAudFXPlay(s16 seId) {
     }
     if (seId == 0) {
         return 0;
-    }
-    if (seId == SHOP_GROW_SOUND && shop_house_leaving != NULL) { // an MP1 board's shop (mp1_shop_visit)
-        MBModelDispOff(shop_house_leaving);
-        shop_house_leaving = NULL;
     }
     if (star_lines_on && seId == 0x159 && guest_mp1_board()) {
         seId = MP3_TOAD_VOICE;
@@ -17122,7 +17285,7 @@ static void guest_object_setup(GuestBoard* g) {
     guest_paths_trace();
     guest_gates_make();
     mp1_figures(g);
-    mp1_shop_houses(g);
+    mp1_shop_pads(g);
     test_happen(g);
     test_start(g);
     func_800EBDAC_shared_board();

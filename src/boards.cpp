@@ -251,10 +251,10 @@ namespace {
 
     // The item shops an MP1 board has where its party asks for them (party setup's Item Shop, off at first), MP3's,
     // as no MP1 board has one: two on the three boards with the most spaces, one on the others. Each is passed at a
-    // space with no event of its own, on a way most laps take, and stands at a flat place of the board's picture
-    // behind it (a smaller z), as beside or before it the open house would cover its keeper: x, y and z in the units of
-    // the board's file, as its spaces' are. The open house reaches about 64 to each side, so it stands further than that
-    // from each place a star's Toad can stand: DK's first was 15 from one, who stood inside it (#759).
+    // space with no event of its own, on a way most laps take, and its pad lies at a flat place of the board's picture
+    // behind it (a smaller z), so its keeper faces the player and the camera: x, y and z in the units of the board's
+    // file, as its spaces' are. The grown pad reaches about 64 to each side, so it lies further than that from each
+    // place a star's Toad can stand: DK's first was 15 from one, who stood in the shop (#759).
     struct Mp1Shop {
         int16_t space; // -1 none
         float x, y, z;
