@@ -1101,7 +1101,6 @@ namespace {
             sign(switch_sign, wood, 9.0f, 12.0f);
             for (int i = 0; i < 2; i++) {
                 sides[i] = context.create_element<Button>(this, grey, "", 24.0f, dark);
-                sides[i]->set_focusable(false);
                 sides[i]->chosen = [this, i] { side(i == 0 ? -1 : 1, false); };
             }
 
@@ -1173,7 +1172,6 @@ namespace {
             painted(popup_plate, wood, 3.0f, 14.0f);
             popup_heading = context.create_element<Cut>(popup_plate, quick_art);
             cross = context.create_element<Button>(popup, looks[1].plate, "X", 24.0f, white);
-            cross->set_focusable(false);
             cross->chosen = [this] { close_popup(); };
             popup_rows = context.create_element<Element>(popup, 0, "div", false);
             for (const Item& item : quick) {
@@ -1485,17 +1483,23 @@ namespace {
                 const float from = (looked_at->get_absolute_left() - get_absolute_left()) / dp;
                 const float to = from + looked_at->get_client_width() / dp;
                 const float after = width - to - 24.0f, before = from - 24.0f;
-                const float w = std::min(std::max(after, before) - 20.0f, 430.0f);
-                note->set_width(std::max(w, 180.0f));
-                note->set_left(after >= before || after >= 450.0f ? std::min(to + 22.0f, width - std::max(w, 180.0f) - 10.0f)
-                    : std::max(from - 22.0f - w, 10.0f));
+                note_beside = std::max(after, before) >= 260.0f;
+                const float w = std::min((note_beside ? std::max(after, before) : to - from) - 20.0f, 430.0f);
+                note->set_width(w);
+                note->set_left(!note_beside ? from + 10.0f : after >= before || after >= 450.0f ? to + 22.0f : from - 22.0f - w);
                 note_placed = false;
             } else if (!note_placed) {
                 // Its height is known a frame after it has its words.
                 note_placed = true;
                 const float h = note->get_client_height() / dp;
-                const float at = (looked_at->get_absolute_top() - get_absolute_top()) / dp;
-                note->set_top(std::clamp(at, 100.0f - top, std::max(panels_bottom - top - h, 100.0f - top)));
+                const float least = 100.0f - top, most = std::max(panels_bottom - top - h, least);
+                float at = (looked_at->get_absolute_top() - get_absolute_top()) / dp;
+                if (!note_beside) {
+                    // No room at its sides, in a narrow window: under it, or over it.
+                    const float under = at + looked_at->get_client_height() / dp + 10.0f;
+                    at = under <= most ? under : at - 10.0f - h;
+                }
+                note->set_top(std::clamp(at, least, most));
                 note->set_opacity(1.0f);
             }
         }
@@ -1678,7 +1682,7 @@ namespace {
         Spot* looked_at = nullptr;
         Spot* unasked = nullptr; // it has the focus because the screen opened: no note until something is done
         Clock::time_point looked_since{};
-        bool noted = false, note_placed = false;
+        bool noted = false, note_placed = false, note_beside = true;
     };
 }
 
@@ -1714,8 +1718,12 @@ void combined_create_options_tab() {
             if (page != nullptr) {
                 page->leave();
             }
-            take_focus = to == TabCloseContext::ModalClose;
-            open_frames = 0;
+            if (to == TabCloseContext::ModalClose) {
+                take_focus = true;
+                open_frames = 0;
+            } else if (open_frames > 0 || !config::get_config_modal()->is_open_now()) {
+                take_focus = false;
+            } // else the menu opens: it leaves the tab it is on for that same tab
         });
 }
 
