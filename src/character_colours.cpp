@@ -106,6 +106,7 @@ namespace {
         FACE_PICTURE = 256, TIE_PICTURE = 512,
         CAP_PICTURE = 1024, SHIRT_PICTURE = 2048, LETTER_PICTURE = 4096, // surely the cap, the shirt, a letter's
         SEAM_PICTURE = 8192,                                               // edge on the cap, the shirt's on the overalls
+        DRESS_PICTURE = 16384,                                             // surely the dress
         HEADS = HEAD | HEAD_PLAIN, BODIES = BODY | HANDS | BODY_PLAIN, PICTURES = HEAD_PICTURE | BODY_PICTURE | FACE_PICTURE,
     };
     // A piece of a character by its colours: the hues `from` to `to` (below 0 for a span over red) of at least this
@@ -854,6 +855,61 @@ namespace {
         }
     }
 
+    // A small spot in Peach's dress that is none of its pink is the dress all the same if there is nothing but dress round
+    // it: a shine, too near white to have a hue, and the gold rim of a brooch the picture's edge cuts off. Round a shine the
+    // pink is pale too, which it is not round a fingertip, and an arm under a sleeve is lighter than the gold.
+    void dress_spots(const Part& p, const std::vector<uint16_t>& places, std::vector<uint16_t>& out, auto&& colour) {
+        const int left = p.left, right = std::min(p.right, p.w), top = p.top, bottom = std::min(p.bottom, p.h);
+        const auto of = [&](int i, int piece) {
+            float most = 0;
+            for (const Band& b : DRAWN[p.who]) {
+                most = b.piece == piece ? std::max(most, share(colour(i), b)) : most;
+            }
+            return most > 0.5f;
+        };
+        std::vector<bool> seen(p.w * p.h);
+        for (int start = 0; start < p.w * p.h; start++) {
+            if (seen[start] || places[start] != BODY_PICTURE || of(start, DRESS)) {
+                continue;
+            }
+            std::vector<int> spot = { start };
+            seen[start] = true;
+            bool within = true, shine = true, rim = true, cut = false;
+            float pink = 0;
+            int round = 0;
+            for (size_t n = 0; n < spot.size(); n++) {
+                const int x = spot[n] % p.w, y = spot[n] / p.w;
+                const Rgb c = colour(spot[n]);
+                const float hi = std::max({ c.c[0], c.c[1], c.c[2] }), lo = std::min({ c.c[0], c.c[1], c.c[2] });
+                shine = shine && hi > 200 && lo > 0.7f * hi;
+                rim = rim && hi < 235 && !of(spot[n], BROOCH);
+                cut = cut || y == bottom - 1;
+                for (const auto& [dx, dy] : { std::pair{ 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
+                    const int at = (y + dy) * p.w + x + dx;
+                    if (x + dx < left || x + dx >= right || y + dy < top || y + dy >= bottom) {
+                        continue;
+                    }
+                    if (of(at, DRESS)) {
+                        const Rgb by = colour(at);
+                        pink += 1 - std::min({ by.c[0], by.c[1], by.c[2] }) / std::max({ by.c[0], by.c[1], by.c[2] });
+                        round++;
+                        continue;
+                    }
+                    within = within && places[at] == BODY_PICTURE;
+                    if (!seen[at]) {
+                        seen[at] = true;
+                        spot.push_back(at);
+                    }
+                }
+            }
+            if (within && ((shine && pink < 0.4f * round) || (rim && cut)) && 150 * (int)spot.size() <= p.w * p.h) {
+                for (int i : spot) {
+                    out[i] = DRESS_PICTURE;
+                }
+            }
+        }
+    }
+
     // The place each pixel of a part has, 0 for one that is nobody's clothes. The cap's and the shirt's are told apart by
     // the patches they are in: one that is mostly above the nose is a cap, however low a bowed head has it.
     std::vector<uint16_t> places_of(const Part& p, auto&& colour) {
@@ -994,6 +1050,9 @@ namespace {
         }
         if (p.who == WARIO) {
             wario_edges(p, places, out, colour);
+        }
+        if (p.who == PEACH) {
+            dress_spots(p, places, out, colour);
         }
         // Mario's M and Luigi's L keep their colour: what the outline of a white disc in the cap goes round.
         const auto white = [&](int i) {
@@ -1152,6 +1211,9 @@ namespace {
             }
             if (m.place == SEAM_PICTURE) {
                 return seamed(c, DRAWN[m.who], look(m.who));
+            }
+            if (m.place == DRESS_PICTURE) {
+                return surely(c, DRAWN[m.who], look(m.who), DRESS);
             }
             if (m.place == CAP_PICTURE || m.place == SHIRT_PICTURE) {
                 return surely(c, DRAWN[m.who], look(m.who), m.place == CAP_PICTURE ? CAP : SHIRT);
