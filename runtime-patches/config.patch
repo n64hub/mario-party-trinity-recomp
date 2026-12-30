@@ -2,7 +2,7 @@ diff --git a/src/game/config.cpp b/src/game/config.cpp
 --- a/src/game/config.cpp
 +++ b/src/game/config.cpp
 @@ -48,12 +48,29 @@ extern "C" void recomp_bg_zoom_2d(uint8_
-     ctx->r2 = (static_cast<Bg2DMode>(std::get<uint32_t>(value)) == Bg2DMode::ZoomToFill) ? 1 : 0;
+     ctx->r2 = (static_cast<Bg2DMode>(value) == Bg2DMode::ZoomToFill) ? 1 : 0;
  }
  
 +#ifdef COMBINED_SETTINGS

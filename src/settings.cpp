@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "recompui/config.h"
+#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/match_settings.h"
 
 namespace {
     enum class SeeThroughModels : uint32_t {
@@ -115,12 +116,13 @@ bool combined_room_pictures_shown() {
     return room_pictures.load(std::memory_order_relaxed) != RoomPictures::Off;
 }
 
+// Both the host's in an online match (src/online.cpp).
 bool combined_minigame_costumes_on() {
-    return minigame_costumes.load(std::memory_order_relaxed);
+    return mp_match_setting(minigame_costumes_option, minigame_costumes.load(std::memory_order_relaxed)) != 0;
 }
 
 bool combined_board_costumes_on() {
-    return board_costumes.load(std::memory_order_relaxed);
+    return mp_match_setting(board_costumes_option, board_costumes.load(std::memory_order_relaxed)) != 0;
 }
 
 bool combined_check_for_updates() {

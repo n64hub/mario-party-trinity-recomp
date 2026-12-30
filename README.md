@@ -157,12 +157,13 @@ Two to four people play a whole party together over the internet, each on their 
 played by few people so far: when something goes wrong in it, please open an
 [issue](https://github.com/n64hub/mario-party-trinity-recomp/issues).
 
-- Choose **Online Play** at the observatory, or, in the game, in Party Mode, at the purple Star Lift. One player hosts
-  with a room code and sends it to the others, who join with it. The match starts from the room when everyone is ready.
+- Choose **Online Play** at the observatory, or, in the game, in Party Mode, at the red grid in the ground. One player
+  hosts with a room code and sends it to the others, who join with it. The match starts from the room when everyone is ready.
   Most home routers need no setup. Two strict ones may not reach each other: the game then says so, and the host can forward
   a port on theirs and be joined by address.
-- Everyone needs the same version of the game, the same mods, and the same setting for what changes the game. The room
-  says what differs. Window, graphics, frame rate and sound are each player's own.
+- Everyone needs the same version of the game and the same mods; the room says what differs. Settings may differ. The
+  few that change the game itself, such as Board Movement and Character Models, are the host's for everyone while the
+  match lasts, and your own again after it. Window, graphics, frame rate and sound are each player's own.
 - A press takes effect once it has reached everyone, so the delay grows with the distance between you. The game keeps
   it as short as the connection allows. A wired connection helps.
 - Everyone plays on a copy of the host's save. No one's own save changes.
