@@ -112,7 +112,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   (8005485C) at five times and its board's scale, MP1's (`LoadBoardSpaces`) at five times on a board drawn at 1.0. So a guest
   board's events use their game's distances and speeds as they are. MP1's board file has a longer
   header, made MP3's, and space types of its own: its Mini-Game spaces are MP3's Item spaces (where MP1's 1-player
-  minigames play), and its Mushroom spaces ? spaces that give MP3's Mushroom or Poison Mushroom item
+  minigames play; without items, below, nothing else does), and its Mushroom spaces ? spaces that give MP3's Mushroom or Poison Mushroom item
   (`guest_mushroom`), not counted for the ? space star; MP3's message for an item handed over calls it a very rare item,
   so there it says only which mushroom you got (`mushroom_line`). Its Chance Time and Bowser spaces are ? spaces too,
   marked with their MP1 kind (`guest_marks`): landing on one plays MP1's own Chance Time or Bowser space
@@ -492,7 +492,8 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
 - **MP1's party options.** A party has MP1's options (`MP1_OPTIONS`): the Event Block and the Speed, Slow, Warp, Plus
   and Minus blocks. On an MP1 board they are all on until the player turns one off; on MP2's and MP3's boards, whose
   own games haven't them, all off until the player turns one on (decision 80). An
-  MP1 board has the item shops and battle spaces as two more, off until the player turns them on (below). MP1's No Koopa and No Boo are left out
+  MP1 board has the item shops and battle spaces as two more, off until the player turns them on, and its items, on
+  until the player turns them off (below). MP1's No Koopa and No Boo are left out
   (decision 37): Koopa and Boo are always there. They are rows on the party's setup's Party Options
   page (`docs/menus.md`); `COMBINED_MP1_OPTIONS` sets them for a test. Story Mode and the Duel maps have none, and
   so has every party without MP1's ROM.
@@ -557,6 +558,17 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   space gets the shop, then the space's own effect, and so does a player MP1's Warp Block puts there, whose turn ends on
   it (`mp1_warp_shop`, #770); the one they swapped with gets neither, as it isn't their turn. Traced 35, as an MP2
   board's.
+- **An MP1 board without items** (decision 125), while the party's Enable Mario Party 1 items is off. The party keeps
+  it as `NO_ITEMS` (0x20) in byte 17 (State a board keeps, below), so a party saved before it was there has its items.
+  `guest_space_types` marks the board's Mini-Game spaces (`MP1_MINI_GAME`), and they stay MP3's Item spaces to look at
+  and to count for the Item bonus. A landing there goes to `guest_mini_game` in place of MP3's Item space event
+  (`MBPlayerMasuColorSet`, which MP3 calls just before it picks the event, hands it to the ? space's): no Toad or Baby
+  Bowser with boxes, no "your hands are full" and no last turn without a minigame, straight to the roulette, which draws
+  from MP1's 1-player minigames alone (`MBMgCallListCreate`'s patch), of those the party has chosen, or all of them
+  where it has chosen none. With the computer players' minigames skipped, one of theirs is decided by a roll at their
+  level, for 10 coins. The shops are left out in `mp1_options`, whatever the row says, so the Cellular Shopper is too.
+  Mushroom spaces are as they were. Traced 135: the space, the player,
+  0 played, or skipped with 1 lost and 2 won.
 - **An MP1 board's battle spaces** (decision 37), while the party's Battle Spaces option is on (`MP1_BATTLE_SPACES`,
   0x80): three or four of the board's own Mini-Game and Mushroom spaces, `mp1_battles` in `src/boards.cpp`, picked by
   hand to be spread around the board and to leave it more than half of each kind. `guest_space_types` makes them MP3's
@@ -1081,7 +1093,8 @@ own board whatever board select or `COMBINED_BOARD` says. The program's side rea
 continued party hasn't (issue 210: every line of its board's events was empty). A 0 there (a party saved before it was kept) plays board
 select's pick. Its 0x40 (`NO_BOMB`) is the party's Bowser Bomb turned off, on MP3's own party boards too, which leave
 the byte's other bits 0 (`mp1_turn_start` sets it there, at the party's first turn); a party saved before that was kept
-has it 0, the Bomb on. The array is 18 bytes long, so there is no byte 18.
+has it 0, the Bomb on. Its 0x20 (`NO_ITEMS`) is an MP1 board without items, in the same way, which leaves the low five
+bits for the board. The array is 18 bytes long, so there is no byte 18.
 
 ### Western Land
 
@@ -1630,7 +1643,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_NIGHT=1` | On Horror Land, the party starts at night, its day's two rounds past. |
 | `COMBINED_BOARD_PARADE=1` | On Bowser Land, Bowser's Parade comes at the first round's start, not the fifth's. |
 | `COMBINED_BOARD_TRAP=1` | On Space Land, the Snifit Patrol's speed trap set on both roads, so a ? space's police chase has both cruisers on the board. |
-| `COMBINED_MP1_OPTIONS=<names>` | The party's MP1 options, on any board, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus` and, on an MP1 board, `shop` and `battle`, separated by spaces (`-event` turns the Event Block off, `shop` the item shops on, `battle` the battle spaces). |
+| `COMBINED_MP1_OPTIONS=<names>` | The party's MP1 options, on any board, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus` and, on an MP1 board, `items`, `shop` and `battle`, separated by spaces (`-event` turns the Event Block off, `-items` the items, `shop` the item shops on, `battle` the battle spaces). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing, where the options have it, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_BACKDROPS=<n>,<n>` | The Event Block's scenes on an MP2 or MP3 board with those of that game's backgrounds behind them, one after another. |
 | `COMBINED_MP3_LAST5=1` | MP3's own Last 5 Turns (the Millennium Star's or Bowser's scene) on an MP2 board, not MP2's (Last 5 Turns, above). |
