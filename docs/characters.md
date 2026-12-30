@@ -388,7 +388,9 @@ own. `src/extra_guests.cpp` makes what the two games need from MP3's ROM as the 
   A model has a movement of its own, to stand in where a scene asks for none (MP2's ending); Belltop's has none in MP3,
   so his is Mario's, made over.
 - Movements: MP3 has only its own for them, so each of Mario's in MP2 and in MP1 is made over for the body
-  (`mp3_extra`'s retarget, lib/mario-party-3-recomp's src/game/retarget.cpp), the way MP3's Party Extras makes MP3's.
+  (`mp3_extra`'s retarget, lib/mario-party-3-recomp's src/game/retarget.cpp), the way MP3's Party Extras makes MP3's. A
+  game goes from one movement to the next by the angles, so each is made to end on the ones nearest those the body
+  stands at: a movement that ended a full turn from them swung the arms once round on the way back (#835).
 - A dir for each look in each slot it can have (`extra_dirs`, `mp1_guest_dirs::extra_dirs`), as Waluigi's and Daisy's.
   Where MP1 gives a movement a length by the slot (above all Chance Time, below), theirs is retimed to it first.
 - The pictures: heads, status boxes, Chance Time's icons and the signs with a player's face are MP3's of them, in each game's sizes
