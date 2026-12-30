@@ -938,8 +938,11 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
 - **The Boo Repellant in MP1's Boo** (`mp1-patches/boo.c`). The player MP1's Boo is sent to, who holds one, uses it
   without being asked, as in MP3: the little Boo with the can sprays him, he says MP3's line, and goes back with
   nothing. A Star's 50 coins stay paid, as in MP3. The item is gone from the box, and `combined_item_used` tells
-  `src/combined.cpp`, which takes it from the player in MP3 as the scene comes back. The spray is silent: its sound is
-  not among MP1's.
+  `src/combined.cpp`, which takes it from the player in MP3 as the scene comes back. His howl, his pulling and the
+  spray are MP3's own effects (`combined_mp3_sound`, #842): MP1 has none of them, but MP3's sound driver goes on under
+  MP1's scenes for the board's music (`mp3_music`), so it is given them before its next frame, and they are heard at the
+  level the music has there. From the first one on, the driver's own part of each frame (`func_80006E30_main`) runs too:
+  without it an effect gets a voice and is never heard.
 - **MP3's status boxes in MP2's own scenes** (`mp2-patches/panels.c`, decision 61): the same for an MP2 board's Chance
   Time, Bowser space and Last 5 Turns, whose boxes MP2's main code makes (`func_8005FAB4`, `func_8005FCE8` and those that
   number, colour and end them). MP3's pictures are behind MP2's files of dir 0x0A in its cartridge space
@@ -963,7 +966,8 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
 - `tools/guest_patches.sh` adds `mp1-patches/*.c` and `mp2-patches/*.c` to MP1's and MP2's patches for the combined
   program only. Their natives, whose addresses are the guest's own and apart from MP3's of the same number: 0x8F000F00
   `combined_panel_file`, 0x8F000F04 `combined_panel_face`, 0x8F000F08 `combined_panel_item`, 0x8F000F0C
-  `combined_item_used` (MP1's only), and `combined_stand_in`, 0x8F000F10 in MP1 and 0x8F000F14 in MP2.
+  `combined_item_used` (MP1's only), `combined_mp3_sound`, 0x8F000F20 (MP1's only), and `combined_stand_in`, 0x8F000F10
+  in MP1 and 0x8F000F14 in MP2.
 - **Where a party starts.** Every player on the first space of the path the board's own game starts them on
   (`MB1_SaveInit`'s `guest_start_path`): MP1's board setups put them on path 1 on Peach's Birthday Cake, 6 on Yoshi's
   Tropical Island, 2 on Wario's Battle Canyon, 8 on Luigi's Engine Room and 18 on Eternal Star, and on path 0 on the

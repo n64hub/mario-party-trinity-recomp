@@ -1,0 +1,1 @@
+- **The head icons in Vine With Me move smoothly with the band they sit on.** As the camera zooms in on the winner, the heads on the band between the two halves often stood still for a step and then jumped. They now go along with it. Reported by clintosfan ([#834](https://github.com/n64hub/mario-party-trinity-recomp/issues/834)).
