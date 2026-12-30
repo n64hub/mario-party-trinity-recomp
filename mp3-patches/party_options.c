@@ -117,8 +117,8 @@ enum { // their pictures, the box's first
     ANIM_LINE,
     ANIM_BADGES,
     ANIM_TABS = ANIM_BADGES + 2, // and the open one's
-    ANIM_PILLS = ANIM_TABS + 2,  // OFF, ON, and those two on the row chosen
-    ANIM_SLASHES = ANIM_PILLS + 4, // and on the row chosen
+    ANIM_PILLS = ANIM_TABS + 2,  // OFF, ON, those two on the row chosen, and the four greyed out
+    ANIM_SLASHES = ANIM_PILLS + 8, // and on the row chosen
     ANIM_END = ANIM_SLASHES + 2
 };
 
@@ -180,21 +180,18 @@ static s32 option_locked(s32 option) {
 static void rows_marks(s32 row) {
     s32 i;
     s32 option;
-    s32 alpha;
+    s32 greyed;
+    s32 pill;
 
     if (page_anims[ANIM_SLASHES] != -1) {
         sprite_show(page_group, AT_SLASH, FALSE);
     }
     for (i = 0; i < tabs[tab].count; i++) {
         option = tabs[tab].first + i;
-        alpha = option_here(option) && !option_locked(option) ? 0xFF : GREYED;
-        text_alpha(row_texts[i], alpha);
-        if (page_anims[ANIM_PILLS] != -1) {
-            // A picture set makes the sprite opaque again, so its alpha comes after.
-            picture_set(AT_PILLS + i, ANIM_PILLS + (option_here(option) ? state >> option & 1 : options[option].has_own) +
-                                          (i == row ? 2 : 0));
-            func_80055458_main(page_group, AT_PILLS + i, alpha);
-        }
+        greyed = !option_here(option) || option_locked(option);
+        text_alpha(row_texts[i], greyed ? GREYED : 0xFF);
+        pill = ANIM_PILLS + (option_here(option) ? state >> option & 1 : options[option].has_own) + (i == row ? 2 : 0);
+        picture_set(AT_PILLS + i, greyed && page_anims[pill + 4] != -1 ? pill + 4 : pill);
         if (option_locked(option) && page_anims[ANIM_SLASHES] != -1) {
             picture_set(AT_SLASH, ANIM_SLASHES + (i == row));
             func_80054904_main(page_group, AT_SLASH, PILL_X, row_y(i));
@@ -251,7 +248,7 @@ static void page_make(void) {
         page_anims[ANIM_BADGES + i] = picture_make(PICTURE_BADGE, i, DETAIL);
         page_anims[ANIM_TABS + i] = picture_make(PICTURE_TAB, TAB_W << 8 | i, DETAIL);
     }
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 8; i++) {
         page_anims[ANIM_PILLS + i] = picture_make(PICTURE_PILL, i, DETAIL);
     }
     for (i = 0; i < 2; i++) {

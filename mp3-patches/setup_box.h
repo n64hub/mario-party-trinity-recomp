@@ -44,7 +44,7 @@ extern TextWindow* D_800CC69C_main;
 #define WINDOW_TEXT 1 // the sprite the text is
 
 // combined_minigames_picture's kinds that more pages than one have.
-#define PICTURE_PILL 5   // ON or OFF: look's bit 0 on, bit 1 the row chosen
+#define PICTURE_PILL 5   // ON or OFF: look's bit 0 on, bit 1 the row chosen, bit 2 greyed out
 #define PICTURE_BADGE 8  // the L (look 0) or R button's
 #define PICTURE_BOX 10   // the box's pieces
 #define PICTURE_PLAIN 20 // one colour, look as RGBA

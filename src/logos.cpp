@@ -1169,18 +1169,23 @@ namespace {
         return image;
     }
 
-    Image toggle_pill(bool on, bool selected, int detail) {
+    // `greyed`, one that can't be changed: grey and pale whether it is ON or OFF. In the picture, since MP3 draws a 32-bit
+    // sprite whole whatever its own alpha.
+    Image toggle_pill(bool on, bool selected, bool greyed, int detail) {
         static const uint8_t green[4] = { 74, 190, 74, 255 }, dark[4] = { 24, 112, 40, 255 };
         static const uint8_t grey[4] = { 140, 140, 146, 255 }, dim[4] = { 92, 92, 98, 255 };
         static const uint8_t white[4] = { 255, 255, 255, 255 }, pale[4] = { 222, 222, 226, 255 };
         const float d = (float)detail, h = selected ? 16.0f : 12.0f;
-        Image image = tab_box(selected ? 36.0f : 28.0f, h, h / 3, selected ? 2.0f : 1.0f, on ? green : grey,
-                              on || selected ? dark : dim, detail);
+        Image image = tab_box(selected ? 36.0f : 28.0f, h, h / 3, selected ? 2.0f : 1.0f, on && !greyed ? green : grey,
+                              (on || selected) && !greyed ? dark : dim, detail);
         const char* text = on ? "ON" : "OFF";
         const float height = (selected ? 7.5f : 6.0f) * d, gap = 1.2f * d;
         paint_strokes(image, text_strokes(text, (image.w - text_width(text, height, gap)) / 2 + 0.2f * d,
                                           (image.h - height) / 2, height, gap),
                       (selected ? 0.8f : 0.65f) * d, on ? white : pale);
+        for (size_t i = 3; greyed && i < image.rgba.size(); i += 4) {
+            image.rgba[i] = (uint8_t)(image.rgba[i] / 2);
+        }
         return image;
     }
 
@@ -1311,10 +1316,11 @@ namespace {
 
 // combined_minigames_picture(kind, dst, look, detail), a native at 0x8F000FDC (mp3-patches/setup_box.c declares
 // it): one of its pictures as an MP3 sprite file, as combined_logo_tab's. kind 1 to 3 a game's button (look 1 on, 0
-// off), 4 the list's, 5 a minigame's ON or OFF (look's bit 0 on, bit 1 the row chosen), 6 the list's arrows (look 0 left, 1
+// off), 4 the list's, 5 a minigame's ON or OFF (look's bit 0 on, bit 1 the row chosen, bit 2 greyed out), 6 the list's arrows (look 0 left, 1
 // right), 7 MP1's Control Stick turning (look the step, of 8), 8 the page tabs' L or R badge (look 0 L, 1 R), 10 to 18 the
 // box's pieces (look the caption's file, read), 20 one plain colour (look, as RGBA), 21 a tab of Party Options (look's
-// bit 0 the one open, its width from bit 8 up), 22 the slash over a locked 5 (look 1 the row chosen). Its size in bytes, 0 if it can't be made; dst 0: the size alone.
+// bit 0 the one open, its width from bit 8 up), 22 the slash over a locked 5 (look 1 the row chosen). Its size in
+// bytes, 0 if it can't be made; dst 0: the size alone.
 extern "C" void combined_minigames_picture(uint8_t* rdram, recomp_context* ctx) {
     const int kind = (int32_t)ctx->r4;
     const gpr dst = ctx->r5;
@@ -1324,7 +1330,7 @@ extern "C" void combined_minigames_picture(uint8_t* rdram, recomp_context* ctx) 
     if (kind >= 1 && kind <= TOGGLE_BUTTON) {
         image = toggle_button(kind, look & 1, detail);
     } else if (kind == TOGGLE_PILL) {
-        image = toggle_pill(look & 1, look & 2, detail);
+        image = toggle_pill(look & 1, look & 2, look & 4, detail);
     } else if (kind == TOGGLE_ARROW) {
         image = toggle_arrow(look & 1, detail);
     } else if (kind == TOGGLE_STICK) {
