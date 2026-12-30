@@ -2868,6 +2868,7 @@ static const s16 chilly_shops[2][2] = { { 0x77, 0x73 }, { 0x7C, 0x6E } };
 // The pad is the floor of MP3's own house (data 0x130157), the octagon its two halves shut over and open from: the file
 // is read with the halves left off its root, whose children it names, so nothing is drawn but the floor. Its colour is
 // its material's, which is read each time a model that takes an alpha is drawn (func_8001FA68), so it can turn in place.
+// The file's own colours light it too, and its orange has no blue in it, so they are all made white.
 //
 // The keeper stands at MP3's 1.2, which beside the players on an MP1 board is a third taller than Luigi (Toad), and
 // Baby Bowser as tall and twice as wide (#571), so he is made at two thirds, which makes both about Mario's height.
@@ -2906,32 +2907,40 @@ typedef struct {
     u8 alpha;
 } ModelMaterial;
 
-static u16 shop_pad_model(s32 arg1) {
-    u8* form = DataRead(SHOP_HOUSE_DATA);
-    u8* at = form + 12;
-    u8* rest;
-    s32 kids;
-    s32 i;
-
-    while (!(at[0] == 'O' && at[1] == 'B' && at[2] == 'J' && at[3] == '1')) {
+// The next of a model file's parts of this name from at.
+static u8* model_part(u8* at, u32 name) {
+    while (SPR_RD32(at) != name) {
         s32 size = SPR_RD32(at + 4);
 
         at += 8 + size + (size & 1);
     }
-    at += 12; // the root: its length (2), its kind, its name (2), its children's count (2) and names (2 each), the rest
-    kids = (at[5] << 8) | at[6];
-    rest = at + 7 + kids * 2;
-    at[5] = 0;
-    at[6] = 1;
-    at[7] = 0;
-    at[8] = SHOP_FLOOR_NAME;
-    for (i = 0; i < 2 + ((at[0] << 8) | at[1]) - 7 - kids * 2; i++) {
-        at[9 + i] = rest[i];
+    return at;
+}
+
+static u16 shop_pad_model(s32 arg1) {
+    u8* form = DataRead(SHOP_HOUSE_DATA);
+    u8* objects = model_part(form + 12, 0x4F424A31); // OBJ1
+    u8* colours = model_part(objects, 0x434F4C31);   // COL1: their count (2), then red, green, blue and alpha of each
+    u8* root = objects + 12; // its length (2), its kind, its name (2), its children's count (2) and names (2 each), the rest
+    s32 names = ((root[5] << 8) | root[6]) * 2;
+    s32 rest = 2 + ((root[0] << 8) | root[1]) - 7 - names;
+    s32 i;
+
+    root[5] = 0;
+    root[6] = 1;
+    root[7] = 0;
+    root[8] = SHOP_FLOOR_NAME;
+    for (i = 0; i < rest; i++) {
+        root[9 + i] = root[7 + names + i];
+    }
+    for (i = 0; i < ((colours[8] << 8) | colours[9]) * 4; i++) {
+        colours[10 + i] = 0xFF;
     }
     return Hu3DModelCreate(form, arg1);
 }
 
-// The pad at t from its small blue self (0) to its keeper's full one (1); grown is its size's own t, which goes past 1.
+// The pad at t from its small blue self (0) to its keeper's full one (1), by way of a lighter colour, as blue and orange
+// make a brown between them; grown is its size's own t, which goes past 1.
 static void shop_pad_set(Object* pad, const f32* colour, f32 t, f32 grown) {
     HmfData* hmf;
     ModelMaterial* material;
@@ -2947,7 +2956,9 @@ static void shop_pad_set(Object* pad, const f32* colour, f32 t, f32 grown) {
     material = *(ModelMaterial**)hmf->unk88;
     for (i = 0; i < *(s16*)((u8*)hmf + 0x1E); i++) {
         for (k = 0; k < 3; k++) {
-            material[i].diffuse[k] = shop_pad_blue[k] + (colour[k] - shop_pad_blue[k]) * t;
+            f32 c = shop_pad_blue[k] + (colour[k] - shop_pad_blue[k]) * t;
+
+            material[i].diffuse[k] = c + (255.0f - c) * 2.4f * t * (1.0f - t);
         }
     }
 }
