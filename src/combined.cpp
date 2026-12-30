@@ -1638,6 +1638,14 @@ namespace {
         constexpr uint32_t ONE = 0x3F800000;              // 1.0f: MP3's Daisy's and Waluigi's scale
         constexpr uint32_t DIR_FILES = 236;               // a character's dir in MP2
 
+        // What Peach's motions need on Daisy, whose skeleton is hers but whose figure is not: her shoulders are 3.6 units
+        // nearer each other's middle, so Peach's arms put her hands in her skirt, and the skirt's size is a track of
+        // nearly every motion, Peach's wider and deeper than her own idle has it (docs/characters.md, Daisy's figure).
+        struct Figure {
+            float wide = 1, deep = 1; // the skirt's scale over the motion's, across, and from front to back as she stands
+            float arms = 0;           // degrees each upper arm is turned out from the body; 0 for a guest not so made
+        };
+
         // MP2's file in the made-up dir, MP3's in the character's MP3 dir. MP2's models: 0xD1 high, 0xD2 medium, 0xD3
         // low, and ten more in pairs, low then high, with the same skeleton; its pictures 0xDE-0xEB (the faces table,
         // 0x800C9A70, is 0xDF-0xE8 of the dir). Daisy's MP3 dir has her fourteen in MP2's order; Waluigi's has nine, as
@@ -2000,13 +2008,6 @@ namespace {
             return done;
         }
 
-        // What Peach's motions need on Daisy, whose skeleton is hers but whose figure is not: her shoulders are 3.6 units
-        // nearer each other's middle, so Peach's arms put her hands in her skirt, and the skirt's size is a track of
-        // nearly every motion, Peach's wider and deeper than her own idle has it (docs/characters.md, Daisy's figure).
-        struct Figure {
-            float wide = 1, deep = 1; // the skirt's scale over the motion's, across, and from front to back as she stands
-            float arms = 0;           // degrees each upper arm is turned out from the body; 0 for a guest not so made
-        };
         // MP3's joints of Daisy's model, and MP2's of Peach's: the skirt, the legs' six, the upper arms.
         constexpr uint8_t SKIRT = 1, FIRST_LEG = 2, LAST_LEG = 7, LEFT_ARM = 8, RIGHT_ARM = 10;
 
