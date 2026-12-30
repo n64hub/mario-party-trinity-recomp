@@ -174,6 +174,8 @@ extern "C" void func_8006BA3C_main(uint8_t* rdram, recomp_context* ctx);
 // One of MP3's sound effects started, which returns its voice, and a message to its sound driver.
 extern "C" void func_80007080_main(uint8_t* rdram, recomp_context* ctx);
 extern "C" void func_80006CD4_main(uint8_t* rdram, recomp_context* ctx);
+// And its sound effects' part of its audio manager's frame, which reads those messages and plays the effects on.
+extern "C" void func_80006E30_main(uint8_t* rdram, recomp_context* ctx);
 extern RspUcodeFunc n_aspMain_run;
 // MP3's song started (HuAudSeqPlay), and its music's part of its audio manager's frame, which end_music runs there too.
 extern "C" void HuAudSeqPlay(uint8_t* rdram, recomp_context* ctx);
@@ -9118,6 +9120,7 @@ namespace {
         struct Effect { int fx; bool stop; };
         std::vector<Effect> effects;
         std::map<int, int32_t> effect_voices;
+        bool effects_run = false; // one was asked for in the scene: MP3's effects are played on from there
         // Its sound driver's data, its voices in it, and a voice's state: at least 2 while it plays, 1 once stopped.
         constexpr gpr EFFECT_DRIVER = addr(0x800A97BC);
         constexpr int DRIVER_VOICES = 0x08, VOICE_SIZE = 0xFC, VOICE_STATE = 0x04;
@@ -9141,6 +9144,7 @@ namespace {
             song = -1;
             effects.clear();
             effect_voices.clear();
+            effects_run = false;
             in_scene = true;
             on = true;
         }
@@ -9217,8 +9221,10 @@ namespace {
         // Frames of MP3's sound (count of them, samples pairs each) made on its parked RDRAM, with no RSP task running
         // but the caller's own: that one's task in librecomp's RSP memory and the data ultramodern copied of it kept.
         // With its music's own part of a frame before each (songs: a song asked for loaded and started, func_800023B4)
-        // where a song starts there (end_music).
-        void make_frames(uint8_t* mp3, int count, size_t samples, std::vector<int16_t>& out, bool songs = false) {
+        // where a song starts there (end_music), and its effects' (func_80006E30) once a scene asked for one: an effect
+        // is only given a voice as it's asked for, and is silent until this has read its message.
+        void make_frames(uint8_t* mp3, int count, size_t samples, std::vector<int16_t>& out, bool songs = false,
+                bool with_effects = false) {
             static uint8_t was_dmem[0x1000];
             memcpy(was_dmem, dmem, sizeof(was_dmem));
             const ultramodern::rsp::SubmittedData was_data = ultramodern::rsp::submitted_data;
@@ -9227,6 +9233,9 @@ namespace {
             for (int i = 0; i < count; i++) {
                 if (songs) {
                     call(mp3, func_800023B4_main);
+                }
+                if (with_effects) {
+                    call(mp3, func_80006E30_main);
                 }
                 if (!make_frame(mp3, UCODE, samples, out)) {
                     out.resize(out.size() + samples * 2, 0);
@@ -9243,6 +9252,7 @@ namespace {
             if (effects.empty()) {
                 return;
             }
+            effects_run = true;
             recomp::slots::set_thread_slot(0);
             uint8_t* rdram = mp3;
             for (const Effect& effect : effects) {
@@ -9308,7 +9318,8 @@ namespace {
             play_effects(mp3);
             thread_local std::vector<int16_t> out;
             out.clear();
-            make_frames(mp3, std::min(FRAMES_AT_ONCE, (int)((samples * ahead - have + samples - 1) / samples)), samples, out);
+            make_frames(mp3, std::min(FRAMES_AT_ONCE, (int)((samples * ahead - have + samples - 1) / samples)), samples, out,
+                false, effects_run);
 
             std::lock_guard lock{ mutex };
             if (on) {
@@ -13248,7 +13259,7 @@ namespace {
         mp1_names::words_kept, mp1_names::rom_kept, mp1_voices::pointed);
     fresh_start::Keep music_keep(mp3_music::wanted, mp3_music::on, mp3_music::in_scene, mp3_music::held,
         mp3_music::goes_on, mp3_music::song_over, mp3_music::song, mp3_music::made, mp3_music::effects,
-        mp3_music::effect_voices, mp3_music::read_at,
+        mp3_music::effect_voices, mp3_music::effects_run, mp3_music::read_at,
         mp3_music::level, mp3_music::level_was, mp3_music::fade, mp3_music::end_music::playing,
         mp3_music::end_music::ready, mp3_music::end_music::guest, mp3_music::end_music::copy,
         mp3_music::end_music::frames);
