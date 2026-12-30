@@ -1676,6 +1676,10 @@ static s32 guest_mp1_board(void) {
     return g != NULL && g->game == GAME_MP1;
 }
 
+s32 combined_board_mp1(void) { // for board_scale.c
+    return guest_mp1_board();
+}
+
 // The board's view closed and opened at a turn's change (1063F0.c: MBMain closes it before the camera cuts to the next
 // player and opens it after). Mario Party 3 wipes it sideways, the scissor's left edge 32 pixels a frame across the
 // console's border (16..304) to close it, then its right edge to open it. Mario Party 2 closes it from the top and
@@ -15528,7 +15532,7 @@ s16 combined_baby_bowser_space(void) {
 }
 
 // A test's ? spaces (COMBINED_BOARD_HAPPEN): the blue spaces ? ones, and of the start space's MP1 kind where it is a
-// Mushroom, Chance Time or Bowser one, or Mini-Game (MP3's Item) or battle spaces where it is one of those. On an MP2 board, where the start space is a !, Battle or Bowser space, they become
+// Mushroom, Chance Time or Bowser one, or Mini-Game (MP3's Item) or battle spaces where it is one of those. On an MP2 board, where the start space is an Item, !, Battle or Bowser space, they become
 // that instead. At every setup, as each reads the board's spaces again. Every k-th blue space stays blue, one in eight at
 // most and at least 13 of them: MP3's three hidden blocks each go on a blue space other than the others' and its own
 // last ten (MBBlockMasuUpdate), and with fewer it never finds one (Yoshi's Tropical Island, with one in eight by space
@@ -15546,6 +15550,7 @@ static void test_happen(GuestBoard* g) {
     }
     mark = guest_mark(g->testStart & 0xFFF);
     if (g->game == GAME_MP2 && (MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_CHANCE_TIME ||
+                                MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_ITEM ||
                                 MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_BATTLE ||
                                 MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_BOWSER)) {
         type = MBMasuGet(g->testStart & 0xFFF)->space_type;

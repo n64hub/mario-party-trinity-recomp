@@ -119,9 +119,10 @@ namespace {
     using Bands = std::array<Band, BANDS>;
     [[maybe_unused]] constexpr Band NO_BAND = { -1, 0, 0, 0, 0, 0, 0, 0 };
     // Two more after the eight: Waluigi's and Daisy's on the models src/combined.cpp makes of Luigi's and Peach's, whose
-    // clothes are those turned to nearly theirs, or cut from their own.
-    constexpr int WALUIGI_OF_LUIGI = NOBODY, DAISY_OF_PEACH = NOBODY + 1;
-    constexpr Bands WEARS[DAISY_OF_PEACH + 1] = {
+    // clothes are those turned to nearly theirs, or cut from their own. And Donkey Kong's in a painted picture on a model,
+    // whose fur is of more shades than his model's.
+    constexpr int WALUIGI_OF_LUIGI = NOBODY, DAISY_OF_PEACH = NOBODY + 1, DK_PAINTED = NOBODY + 2;
+    constexpr Bands WEARS[DK_PAINTED + 1] = {
         { { // Mario
             { CAP, -20, 14, 0.5f, 0, 1, 0xFF0000, HEADS },
             { SHIRT, -34, 14, 0.5f, 0, 1, 0xFF0000, BODIES },
@@ -147,8 +148,8 @@ namespace {
             { OVERALLS, 262, 300, 0.5f, 0, 1, 0x7C00BC, BODIES },
             { EMBLEM, 198, 226, 0.8f, 0, 1, 0x0080FD, HEAD },
             NO_BAND, NO_BAND } },
-        { { // Donkey Kong
-            { FUR, 8, 25, 0.72f, 0, 1, 0x902F00, HEADS | BODIES | FACE },
+        { { // Donkey Kong. His skin's shades, on his soles, hands and ears, are of the fur's hue and paler, his eyes' sockets darker.
+            { FUR, 8, 25, 0.9f, 0.4f, 0.72f, 0x902F00, HEADS | BODIES | FACE },
             { TIE, -10, 6, 0.8f, 0, 1, 0xE60000, BODIES },
             { LETTERS, 46, 66, 0.8f, 0.7f, 1, 0xFDFF00, BODY },
             NO_BAND, NO_BAND, NO_BAND } },
@@ -178,6 +179,11 @@ namespace {
             { BROOCH, 162, 188, 0.5f, 0, 1, 0x1ABFAF, BODY | BODY_PLAIN },
             { HAIR, 12, 38, 0.68f, 0, 1, 0xE37B25, HEAD_PLAIN },
             NO_BAND } },
+        { { // Donkey Kong, painted
+            { FUR, 8, 25, 0.72f, 0, 1, 0x902F00, HEADS | BODIES },
+            { TIE, -10, 6, 0.8f, 0, 1, 0xE60000, BODIES },
+            { LETTERS, 46, 66, 0.8f, 0.7f, 1, 0xFDFF00, BODY },
+            NO_BAND, NO_BAND, NO_BAND } },
     };
     // The same for the pictures, drawn from finer models under coloured lights: a shade of yellow is orange there, one of
     // pink nearly red. `flat` is what a middling light makes of the piece.
@@ -410,6 +416,67 @@ namespace {
         return letter;
     }
 
+    // The pixels of Donkey Kong's that are of his fur's very brown and are none of it: his lips' line, his eyes in a small
+    // picture and the like. A patch of that brown is fur if some of it has nothing else round it, as no line has, or if it
+    // is at the outline of a picture of him, beside its clear pixels: a tuft that comes out from under a hat.
+    std::vector<bool> no_fur(int w, int h, int wears, auto&& colour, auto&& clear) {
+        const Band& band = WEARS[wears][FUR];
+        std::vector<bool> brown(w * h), deep(w * h), seen(w * h), out(w * h);
+        const auto near = [&](int i, int step, auto&& each) { // the pixels round it, or for a step of 2 its four neighbours
+            for (int d = step - 1; d < 9; d += step) {
+                const int x = i % w + d % 3 - 1, y = i / w + d / 3 - 1;
+                if (x >= 0 && x < w && y >= 0 && y < h) {
+                    each(y * w + x);
+                }
+            }
+        };
+        const auto patch = [&](int start, const std::vector<bool>& of) {
+            std::vector<int> group{ start };
+            seen[start] = true;
+            for (size_t n = 0; n < group.size(); n++) {
+                near(group[n], 2, [&](int at) {
+                    if (of[at] && !seen[at]) {
+                        seen[at] = true;
+                        group.push_back(at);
+                    }
+                });
+            }
+            return group;
+        };
+        for (int i = 0; i < w * h; i++) {
+            brown[i] = !clear(i) && share(colour(i), band) > 0;
+        }
+        for (int i = 0; i < w * h; i++) {
+            deep[i] = true;
+            near(i, 1, [&](int at) { deep[i] = deep[i] && brown[at]; });
+        }
+        std::vector<bool> fur(w * h);
+        for (int i = 0; i < w * h; i++) {
+            if (deep[i] && !seen[i]) {
+                const std::vector<int> group = patch(i, deep);
+                for (int at : group) {
+                    fur[at] = group.size() >= 6; // a line has a pixel or two so where it bends
+                }
+            }
+        }
+        seen.assign(w * h, false);
+        for (int i = 0; i < w * h; i++) {
+            if (!brown[i] || seen[i]) {
+                continue;
+            }
+            const std::vector<int> group = patch(i, brown);
+            const bool his = std::ranges::any_of(group, [&](int at) {
+                bool outline = false;
+                near(at, 2, [&](int by) { outline = outline || clear(by); });
+                return fur[at] || outline;
+            });
+            for (int at : group) {
+                out[at] = !his;
+            }
+        }
+        return out;
+    }
+
     // Whose a model's texture is, by its name, and whether it is their face. The things they ride and throw stay as they
     // are: each one's is of the colour that one is known by.
     struct Owner {
@@ -568,7 +635,8 @@ namespace {
             }
             const size_t w = u16(t.data, 5), h = u16(t.data, 7), bytes = std::min<size_t>(u32(t.data, 13), t.data.size() - 17);
             Owner owner = owner_of(name);
-            owner.wears = owner.who;
+            owner.wears = owner.who == DK && (name.starts_with("c005b") || name.starts_with("111_") || name.starts_with("ic_")
+                || name.starts_with("n_") || name.starts_with("donkey")) ? DK_PAINTED : owner.who;
             if (owner.who != NOBODY && made[id] != NOBODY && made[id] != owner.who) {
                 const bool of_his = owner.who == (made[id] == WALUIGI ? LUIGI : PEACH); // or it is no one's in this model
                 owner.wears = made[id] == WALUIGI ? WALUIGI_OF_LUIGI : DAISY_OF_PEACH;
@@ -659,10 +727,13 @@ namespace {
                     pixels.push_back({ t.pixels, t.bits });
                     theirs.push_back(&t);
                     const auto entry = [&](size_t i) { return 4 * (size_t)pixels.back().get(i); };
-                    kept.push_back(t.owner.face ? std::vector<bool>(t.w * t.h) : letters((int)t.w, (int)t.h, t.owner.wears, [&](int i) {
+                    const auto shown = [&](int i) {
                         const size_t at = entry(i); // a clear one is no white
                         return at + 4 <= palette.size() && palette[at + 3] != 0 ? Rgba32::read(&palette[at]) : Rgb{};
-                    }));
+                    };
+                    const auto clear = [&](int i) { return entry(i) + 4 <= palette.size() && palette[entry(i) + 3] == 0; };
+                    kept.push_back(t.owner.who == DK && t.owner.nose == 0 ? no_fur((int)t.w, (int)t.h, t.owner.wears, shown, clear)
+                        : t.owner.face ? std::vector<bool>(t.w * t.h) : letters((int)t.w, (int)t.h, t.owner.wears, shown));
                     for (size_t i = 0; t.owner.ring && i < t.w * t.h; i++) {
                         const float x = (i % t.w + 0.5f) / t.w - 0.5f, y = (i / t.w + 0.5f) / t.h - 0.5f;
                         kept.back()[i] = kept.back()[i] || x * x + y * y > 0.39f * 0.39f;
@@ -921,6 +992,12 @@ namespace {
                 places[y * p.w + x] = p.kind == character_files::FACE_ONLY ? FACE : p.kind == character_files::TIE_ONLY ? TIE_PICTURE
                     : y < p.nose ? HEAD_PICTURE : p.kind != character_files::HEAD_ONLY && (y >= p.chin || x < p.face_left
                     || x >= p.face_right) ? BODY_PICTURE : FACE_PICTURE;
+            }
+        }
+        if (p.kind == character_files::FACE_ONLY && p.who == DK) {
+            const std::vector<bool> lines = no_fur(p.w, p.h, DK, colour, [](int) { return false; });
+            for (int i = 0; i < p.w * p.h; i++) {
+                places[i] = lines[i] ? 0 : places[i];
             }
         }
         if (p.kind == character_files::FACE_ONLY || p.kind == character_files::TIE_ONLY) {

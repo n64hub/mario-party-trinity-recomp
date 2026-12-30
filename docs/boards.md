@@ -214,7 +214,8 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   (`MBCameraPos3DSet`), the coins number over a player (`MBCoinChangeCreate`) and the height of the Toad who pops up
   over the player as an Item space's minigame is called and of Tumble over the camera's point as the round's is (the
   ITEM GAME book's process `func_800E0C94` and `MBMgCallExec`), and the minigame's category over that book
-  (`MBTelopMgTypeCreate`: 56 over the camera's point), the item space's Toad or Baby Bowser, his light and the item's
+  (`MBTelopMgTypeCreate`: 56 over the camera's point; on an MP1 board it says 1-PLAYER GAME for an Item space's, which
+  is MP1's Mini-Game space there), the item space's Toad or Baby Bowser, his light and the item's
   ball (`func_800F7FE8`, `func_800F76A4`: 50 and 25 over the player) and the duel's Goomba (`MBKettouExec`,
   `MBBattleKuriboStart`: 30 over the player), whose calls the battle space's routine
   (`func_800FB624`) is patched to make too, in place of its own copies. The Magic Lamp and the Lucky Lamp
@@ -833,6 +834,11 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   which MP3's window shows with Goomba's. So the dialog window patches (`portrait_room`) give a guest board's line
   that room in a window with a portrait, at each line's and each page's start, where it hasn't it already. Without it
   the portrait hid each line's first letters (issue 179: the duel's Goomba over "OK! H").
+- **A guest's random numbers.** A guest is parked between its scenes and minigames and draws none there, so left alone
+  each would meet the same few numbers in every party (MP1's first Boo always made the same choice of whom to rob, until
+  v0.2.29). Each trip from MP3 therefore draws the guest's next `rand8` state from MP3's (`draw_guest_seed`,
+  `guest_random`, `src/combined.cpp`), whose draws go on all through the board and which the two PCs of an online match
+  share. The log has each trip's: "the guest's random numbers go on from".
 - **A board's own scenes.** Landing on a ! or Bowser space, MP3 sets its scene's overlay going
   (`func_800FF794_shared_board`, Chance Time's 0x6A, Bowser's 0x50) and sleeps while the board is left. On a guest
   board that call is patched: `guest_scene` plays the guest game's own scene in its own code, in place, as MP2's
@@ -1614,7 +1620,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_START=<space>` | Every player starts one space before that space. |
 | `COMBINED_BOARD_KEY=1` | Everyone starts holding a Skeleton Key. |
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |
-| `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces, all but one in eight, or more where that would leave fewer than 13 blue (MP3's three hidden blocks each need a blue space other than the others' and its own last ten), and look it (on an MP1 board, its marked kind's picture). On an MP1 board, when the start space is a Mushroom, Chance Time or Bowser space, they become that kind, and when it is a Mini-Game space or, with the `battle` option, a Battle space, they become that: `COMBINED_BOARD_START=45` on DK's Jungle Adventure makes them Mushroom spaces, `COMBINED_BOARD_START=39` on Mario's Rainbow Castle Mini-Game spaces. On an MP2 board, when it is a !, Battle or Bowser space, they become that: `COMBINED_BOARD_START=44` on Western Land makes them ! spaces, `COMBINED_BOARD_START=42` Battle spaces, `COMBINED_BOARD_START=39` Bowser spaces. |
+| `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces, all but one in eight, or more where that would leave fewer than 13 blue (MP3's three hidden blocks each need a blue space other than the others' and its own last ten), and look it (on an MP1 board, its marked kind's picture). On an MP1 board, when the start space is a Mushroom, Chance Time or Bowser space, they become that kind, and when it is a Mini-Game space or, with the `battle` option, a Battle space, they become that: `COMBINED_BOARD_START=45` on DK's Jungle Adventure makes them Mushroom spaces, `COMBINED_BOARD_START=39` on Mario's Rainbow Castle Mini-Game spaces. On an MP2 board, when it is an Item, !, Battle or Bowser space, they become that: `COMBINED_BOARD_START=41` on Western Land makes them Item spaces, `COMBINED_BOARD_START=44` on Western Land makes them ! spaces, `COMBINED_BOARD_START=42` Battle spaces, `COMBINED_BOARD_START=39` Bowser spaces. |
 | `COMBINED_BOARD_BOMB=1` | The first player starts holding a Bowser Bomb, which goes off at the first round's end. |
 | `COMBINED_BOMB_WALK=<steps>` | The Bomb's Bowser comes at every round's end, on any board, MP3's own too, with no Bomb held, and walks that many steps (up to 1000), to see him pass every space of a board. |
 | `COMBINED_MP2_ITEM=<item>` | MP2's Item minigames pay that item of MP2's (0 to 9; 3 the Bowser Bomb), whatever is won, on any board. Read in `src/combined.cpp`. |
