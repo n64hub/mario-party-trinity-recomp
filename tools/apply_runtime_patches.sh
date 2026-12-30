@@ -18,6 +18,8 @@
 # are offered to the program first, which takes the ROMs among them, and the mods' menu can be used by a screen of ours.
 # runtime-patches/engine.patch goes into each game's lib/mario-party-engine, until their pins have it: a process whose game
 # thread is ended while it runs ends too, which a start over in the same window needs of a guest parked in one.
+# runtime-patches/rt64.patch goes into MP3's RT64, until its N64Recomp-browser has it: on a page, a switch of games waits
+# for the renderer, which waited for an earlier picture of its frame to be shown; nothing showed it, and both stood still.
 # MP2's and MP1's own lib/ are built only for their game code and headers; the slot patch adds declarations, no
 # layouts, so their objects built without it link against MP3's patched runtime. Safe to run again: apply.cmake puts a runtime it finds changed back first, so the patch goes on a clean one.
 set -euo pipefail
@@ -47,6 +49,8 @@ apply lib/mario-party-3-recomp/lib/N64ModernRuntime slots.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend renderer.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend controls.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend mods.patch
+grep -q idleWaiters lib/mario-party-3-recomp/lib/N64Recomp-browser/patches/rt64.patch ||
+    apply lib/mario-party-3-recomp/lib/rt64 rt64.patch
 for game in lib/mario-party-3-recomp lib/mario-party-2-recomp lib/mario-party-recomp; do
     # a pin that has the change already takes no patch
     git -C $game/lib/mario-party-engine grep -q reason_terminated HEAD -- src/process_threads.cpp ||

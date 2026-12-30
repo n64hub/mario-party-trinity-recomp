@@ -1,0 +1,12 @@
+# The RT64 shaders the web page builds before its first frame for what is this program's own and in none of the three
+# games' lists (their src/rt64_shaders.txt, which say what a line is; cmake/inject.cmake puts this one ahead of them).
+# A play of tools/play_plan.json on a fresh profile names each one it missed: "shader missed: <the line>".
+# The Party Options page of a party's setup (mp3-patches/party_options.c).
+0c084001 00000cff fcff97ff ff2cfe7f 04cb540b
+0c084001 00000cff fcff97ff ff2cfe7f 0ccb540b
+# MP1's and MP2's boards and rules as a party reaches them: MP2's Western Land's opening, and MP2's rules screen after a
+# turn on MP1's Peach's Birthday Cake.
+005041c9 00800cff fcffb3ff ff65feff 0ccb540b
+0f5a41f9 00880cbf fc121624 ff2fffff 0ccb540e
+0c087009 00800cff fcffffff fffcf279 0ccb5408
+00504241 00000cff fcffffff fffcf279 0ccb5408

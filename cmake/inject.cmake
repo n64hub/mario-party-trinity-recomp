@@ -1,6 +1,6 @@
-# Included by MP3's project() (CMAKE_PROJECT_MarioParty3Recompiled_INCLUDE, tools/build.sh and tools/build_windows.sh):
-# adds the guest games, their names kept apart from MP3's (on Linux each one object linked privately, mp2_all.o and
-# mp1_all.o; on Windows each guest's objects with every name renamed mp2_* or mp1_*, listed in its game's order in
+# Included by MP3's project() (CMAKE_PROJECT_MarioParty3Recompiled_INCLUDE, tools/build.sh, tools/build_windows.sh and
+# tools/build_web.sh): adds the guest games, their names kept apart from MP3's (on Linux each one object linked privately, mp2_all.o and
+# mp1_all.o; on Windows and for the page each guest's objects with every name renamed mp2_* or mp1_*, listed in its game's order in
 # COMBINED_MP2_OBJECTS and COMBINED_MP1_OBJECTS), src/combined.cpp, which switches between them, and src/boards.cpp, other games' boards in MP3, to MP3's program once MP3's CMakeLists.txt has made it.
 # It also gives the program its own name and version (COMBINED_PROGRAM_NAME and COMBINED_VERSION, below).
 set(COMBINED_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/..")
@@ -161,6 +161,32 @@ set(RT64_TILE_COPY_TMEM_FALLBACK ON)
 # and RT64_HASH_FILLED_FRAMEBUFFERS takes the hash again as such a list ends.
 set(RT64_HASH_FILLED_FRAMEBUFFERS ON)
 
+# The shaders the page is built with (each game's src/rt64_shaders.txt says how it was recorded): this program's own
+# (src/web_shaders.txt), then MP3's list as it is, its first part built before the first frame, then each guest's, every section named after its game (two have a
+# RulesBoard), and what the guest's own page builds before its first frame a section too, since here it comes later.
+if (EMSCRIPTEN)
+    set(COMBINED_SHADER_LIST "${CMAKE_BINARY_DIR}/combined_shaders.txt")
+    set(shader_lists "${COMBINED_SOURCE_DIR}/src/web_shaders.txt" "${CMAKE_SOURCE_DIR}/src/rt64_shaders.txt")
+    set(shaders "")
+    foreach(list ${shader_lists})
+        file(READ "${list}" own_shaders)
+        string(APPEND shaders "${own_shaders}")
+    endforeach()
+    foreach(guest mp2:mario-party-2-recomp mp1:mario-party-recomp)
+        string(REPLACE ":" ";" guest "${guest}")
+        list(GET guest 0 name)
+        list(GET guest 1 dir)
+        set(list "${COMBINED_SOURCE_DIR}/lib/${dir}/src/rt64_shaders.txt")
+        list(APPEND shader_lists "${list}")
+        file(READ "${list}" guest_shaders)
+        string(REGEX REPLACE "\nsection +" "\nsection ${name}_" guest_shaders "${guest_shaders}")
+        string(APPEND shaders "\nsection ${name}_start\n${guest_shaders}")
+    endforeach()
+    file(CONFIGURE OUTPUT "${COMBINED_SHADER_LIST}" CONTENT "${shaders}" @ONLY)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${shader_lists})
+    set(CMAKE_PROJECT_rt64_INCLUDE "${CMAKE_CURRENT_LIST_DIR}/web_shader_list.cmake")
+endif()
+
 function(combined_add_guest)
     set_target_properties(MarioParty3Recompiled PROPERTIES OUTPUT_NAME "${COMBINED_PROGRAM_ID}")
     target_compile_definitions(MarioParty3Recompiled PRIVATE
@@ -216,15 +242,19 @@ function(combined_add_guest)
     # which calls MP3's own as __real_mp_survey_goto: where a board's minigame goes to MP2 or MP1 instead. And every
     # game's pad flush's call of the engine's mp_netplay_flush reaches src/online.cpp's __wrap_mp_netplay_flush first:
     # the facts a game would take from frames another game played, across a switch.
-    if (MSVC)
+    if (MSVC OR EMSCRIPTEN)
         # Objects, each on the link line in its game's own link order, and not one library linked whole: of two copies
         # of a function in a COMDAT of copies (a patched function, in PatchesLib and in RecompiledFuncs; clang-cl's
-        # RECOMP_FUNC is one), lld-link keeps the first object's, and a /WHOLEARCHIVE library's last member's.
+        # RECOMP_FUNC is one), lld-link keeps the first object's, and a /WHOLEARCHIVE library's last member's. wasm-ld keeps the first too.
         file(STRINGS "${COMBINED_MP2_OBJECTS}" mp2_objects)
         file(STRINGS "${COMBINED_MP1_OBJECTS}" mp1_objects)
         set_source_files_properties(${mp2_objects} ${mp1_objects} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
         target_sources(MarioParty3Recompiled PRIVATE ${mp2_objects} ${mp1_objects})
-        target_link_options(MarioParty3Recompiled PRIVATE "-wrap:mp_survey_goto" "-wrap:mp_netplay_flush")
+        if (MSVC)
+            target_link_options(MarioParty3Recompiled PRIVATE "-wrap:mp_survey_goto" "-wrap:mp_netplay_flush")
+        else()
+            target_link_options(MarioParty3Recompiled PRIVATE "-Wl,--wrap=mp_survey_goto" "-Wl,--wrap=mp_netplay_flush")
+        endif()
     else()
         set_source_files_properties("${COMBINED_MP2_OBJECT}" "${COMBINED_MP1_OBJECT}"
             PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)

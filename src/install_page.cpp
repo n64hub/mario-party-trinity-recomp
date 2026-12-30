@@ -7,6 +7,9 @@
 //   icons/install_mods.svg  the pictures, drawn for this program: the title, the cards, the spheres, the buttons' face
 //   icons/install_mods.png  the same, rendered at twice the size: what the program has in it
 //
+// A page in a browser has no mods folder and no recompiler to run a mod's code with: there the mods' half is left out, and
+// the games have the screen.
+//
 // Everything is placed here, in dp (the window's height is 1080 of them, whatever its size). A narrower window has smaller
 // cards, and the mods get the height that leaves.
 #include "install_page.h"
@@ -40,8 +43,14 @@ namespace {
     using combined_roms::Game;
     using combined_roms::GameCount;
 
-    // Where the pictures are in icons/install_mods.svg.
-    constexpr Rect title_art{ 0, 0, 1152, 120 };
+#ifdef __EMSCRIPTEN__
+    constexpr bool has_mods = false;
+#else
+    constexpr bool has_mods = true;
+#endif
+
+    // Where the pictures are in icons/install_mods.svg. Without the mods, the title is its first two words.
+    constexpr Rect title_art = has_mods ? Rect{ 0, 0, 1152, 120 } : Rect{ 138, 0, 560, 120 };
     constexpr float card_width = 540.0f, card_height = 370.0f;
     constexpr std::array<Rect, GameCount> card_art{ { { 0, 130, card_width, card_height },
         { 550, 130, card_width, card_height }, { 1100, 130, card_width, card_height } } };
@@ -154,7 +163,7 @@ namespace {
     // ---- the screen
 
     constexpr float strip_height = 76.0f; // the menu's tabs, on every one of its screens
-    constexpr float cards_top = 176.0f, cards_most = 350.0f;
+    constexpr float cards_top = has_mods ? 176.0f : 300.0f, cards_most = has_mods ? 350.0f : 440.0f;
     constexpr float panel_bottom = 962.0f, back_top = 976.0f;
     constexpr float row_height = 62.0f, row_gap = 6.0f;
 
@@ -340,6 +349,7 @@ namespace {
             popup_close = context.create_element<Button>(popup, gold, "Close", 21.0f, dark);
             popup_close->chosen = [this] { close_popup(); };
             popup->display_hide();
+            show(panel, has_mods);
         }
 
         void make_mods() {
@@ -423,7 +433,9 @@ namespace {
             started = ultramodern::is_game_started();
             combined_roms::Tone tone;
             const std::string text = combined_roms::status(tone);
-            status->set_text(started ? "ROMs and new mods are installed from the village, before the game starts." : text);
+            status->set_text(!started ? text : has_mods
+                ? "ROMs and new mods are installed from the village, before the game starts."
+                : "ROMs are picked in the village, before the game starts.");
             status->set_font_size(text.size() > 100 ? 17.0f : 21.0f);
             status->set_line_height(text.size() > 100 ? 20.0f : 24.0f);
             status->set_color(started || tone == combined_roms::Tone::Good ? white
@@ -450,7 +462,7 @@ namespace {
                 top = strip_height;
             }
             const float mid = width / 2.0f;
-            const float wide = std::min(width - 40.0f, 860.0f), high = wide * title_art.h / title_art.w;
+            const float wide = std::min(width - 40.0f, has_mods ? 860.0f : 540.0f), high = wide * title_art.h / title_art.w;
             place(title, { mid - wide / 2.0f, 80.0f - top + (92.0f - high) / 2.0f, wide, high });
 
             const float gap = width >= 1700.0f ? 32.0f : 16.0f, margin = width >= 1700.0f ? 48.0f : 20.0f;
@@ -544,7 +556,7 @@ namespace {
                     return c.button;
                 }
             }
-            return install;
+            return has_mods ? install : back_button;
         }
 
         void tick() {
@@ -618,7 +630,10 @@ namespace {
         }
 
         void goes(int dx, int dy) {
-            std::vector<std::vector<Spot*>> lines{ { cards[0].button, cards[1].button, cards[2].button }, { install, folder, again } };
+            std::vector<std::vector<Spot*>> lines{ { cards[0].button, cards[1].button, cards[2].button } };
+            if (has_mods) {
+                lines.push_back({ install, folder, again });
+            }
             const size_t first_mod = lines.size();
             for (const ModRow& r : mods) {
                 lines.push_back({ r.details, r.toggle });
@@ -705,7 +720,7 @@ void install_page::opening() {
 
 void combined_create_install_tab() {
     config::create_tab(
-        "Install Game / Mods",
+        has_mods ? "Install Game / Mods" : "Install Game",
         config::mods::id,
         [](ContextId context, Element* parent) { context.create_element<Page>(parent); },
         nullptr,

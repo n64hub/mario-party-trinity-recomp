@@ -241,10 +241,11 @@ namespace {
         switch (v.phase) {
             case Phase::Idle:
             case Phase::Looking:
-                status = "Looking for a newer version...";
+                status = updater::way() == Way::Page ? "Asking GitHub for the changes..." : "Looking for a newer version...";
                 break;
             case Phase::NoAnswer:
-                status = "Could not look for a newer version: " + v.why + ". You have version " + mine + ".";
+                status = (updater::way() == Way::Page ? "Could not read the changes: " : "Could not look for a newer version: ") +
+                    v.why + ". You have version " + mine + ".";
                 break;
             case Phase::Downloading:
                 status = "Downloading: " + megabytes(v.got) + " of " + megabytes(v.size) + " MB";
@@ -259,7 +260,9 @@ namespace {
                 status = v.why + " You still have version " + mine + ", as it was.";
                 break;
             case Phase::Looked:
-                if (!next) {
+                if (updater::way() == Way::Page) {
+                    status = "This is version " + mine + ". A new one is here by itself the next time you open the page.";
+                } else if (!next) {
                     status = "You have the newest version, " + mine + ".";
                 } else if (can) {
                     status = "You have version " + mine + ". Update downloads the new one (" + megabytes(next->size) +
@@ -370,7 +373,7 @@ void update_page::tick() {
     Page& p = page();
     if (!p.started) {
         p.started = true;
-        if (combined_check_for_updates() && updater::way() != Way::Launcher) {
+        if (combined_check_for_updates() && updater::way() != Way::Launcher && updater::way() != Way::Page) {
             updater::look();
         }
     }

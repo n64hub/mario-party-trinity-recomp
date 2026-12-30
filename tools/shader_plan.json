@@ -1,0 +1,114 @@
+{
+ "header": [
+  "The page's way to a party's setup, which N64Recomp-browser's tools/play_page.mjs takes when it only checks that a build",
+  "or the published page boots, given a folder with the three games' ROMs in it: tools/play_plan.json's load, setup and",
+  "start, without its pictures. It has no sections: the shaders the page builds ahead are the three games' own lists,",
+  "recorded in their repos and put together by cmake/inject.cmake (docs/web.md)."
+ ],
+ "page": "MarioPartyTrinityRecompiled.html",
+ "load": [
+  [
+   "wait",
+   9000
+  ]
+ ],
+ "setup": [
+  [
+   "click",
+   627,
+   322
+  ],
+  [
+   "wait",
+   3000
+  ],
+  [
+   "rom",
+   226,
+   402
+  ],
+  [
+   "wait",
+   4000
+  ],
+  [
+   "click",
+   627,
+   600
+  ],
+  [
+   "wait",
+   3000
+  ]
+ ],
+ "start": [
+  [
+   "click",
+   627,
+   290
+  ],
+  [
+   "wait",
+   15000
+  ],
+  [
+   "pressUntil",
+   "Enter",
+   "Enter",
+   13,
+   150,
+   2000,
+   "n64r(0x800CE200) === 0x79",
+   90000
+  ],
+  [
+   "wait",
+   3000
+  ],
+  [
+   "pressUntil",
+   "Space",
+   " ",
+   32,
+   150,
+   1500,
+   "n64r(0x800CE200) === 0x77",
+   60000
+  ],
+  [
+   "pressUntil",
+   "Space",
+   " ",
+   32,
+   150,
+   2500,
+   "n64r(0x8010F730) === 0xAC",
+   30000
+  ],
+  [
+   "pressUntil",
+   "KeyA",
+   "a",
+   65,
+   400,
+   1500,
+   "n64r(0x8010F730) === 0x90",
+   10000
+  ],
+  [
+   "pressUntil",
+   "Space",
+   " ",
+   32,
+   150,
+   2500,
+   "n64r(0x800CE200) === 0x78",
+   30000
+  ],
+  [
+   "need",
+   "n64r(0x800CE200) === 0x78"
+  ]
+ ],
+ "sections": []
+}

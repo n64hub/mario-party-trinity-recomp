@@ -23,7 +23,7 @@
 //
 // Check for Updates, a general option (combined_general_options, called there as the graphics ones are): whether the
 // launcher looks for a newer version as the program starts (src/update_page.cpp). Not there when another launcher
-// started the program, which updates it itself. The general rumble strength and stick deadzone are hidden: each player has
+// started the program, which updates it itself, nor on a page. The general rumble strength and stick deadzone are hidden: each player has
 // their own on the Controls tab (src/controls_page.cpp), and until one is set there it is what the hidden one holds.
 #include <atomic>
 #include <cstdlib>
@@ -132,7 +132,12 @@ bool combined_check_for_updates() {
 void combined_general_options(recomp::config::Config& general) {
     general.update_option_hidden(recompui::config::general::options::rumble_strength, true);
     general.update_option_hidden(recompui::config::general::options::joystick_deadzone, true);
+#ifdef __EMSCRIPTEN__
+    const bool updated = true; // a page is the site's newest
+#else
     const char* launcher = std::getenv("RECOMPLAUNCHER_DATA");
+    const bool updated = launcher && *launcher;
+#endif
     general.add_enum_option(
         check_for_updates_option,
         "Check for Updates",
@@ -143,7 +148,7 @@ void combined_general_options(recomp::config::Config& general) {
         "<b>Off:</b> it only looks when you open What's New in the launcher.",
         check_for_updates_options,
         check_for_updates_default,
-        launcher && *launcher
+        updated
     );
     general.add_option_change_callback(check_for_updates_option,
         [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant,

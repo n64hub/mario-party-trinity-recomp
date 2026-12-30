@@ -1,0 +1,294 @@
+{
+ "header": [
+  "The page's plan for N64Recomp-browser's tools/play_page.mjs, its regular play of 3-4 minutes, given a folder with the",
+  "three games' ROMs in it: the launcher, Install Game / Mods and its picker, which takes the three files at once, on a",
+  "new profile, Back, Start Game, then Start (Enter) through the logos and the title to the file select, A (Space) on a",
+  "new file into the mode select and through the Millennium Star's greeting, the stick left (A) onto the Battle Royale",
+  "star, and A into the party's setup. There A takes what each question stands on: the board select opens on Mario Party",
+  "1's page, so the board is one of its, until Bonus is asked and answered; Start, twice in case the rows weren't up yet,",
+  "leaves the Party Options rows, where A would only turn one on and off, and A says the settings are OK. The board's",
+  "opening is the board's own game's, played in that game for about a minute while MP3 stays on its host board, then A",
+  "rolls the dice for player 1 and the computer plays the other three until the turn ends at a minigame's rules, which",
+  "any of the three games' may be, and Start leaves them. A scene on the way (the Thwomp's, a Whomp's) is Mario Party 1's",
+  "own too, so having left MP3's board doesn't tell the minigame, and the rules are looked for in the game that runs: its",
+  "code's second word (0x80000404) says which that is, and its own overlay whether its rules are up, MP3's 0x70, MP2's",
+  "0x5F or 0x60 (at 0x800FA63C), MP1's 0x6F (at 0x800F09F4). Which screen is up is MP3's overlay, omovl (0x800CE200): the",
+  "file select 0x79, the mode select 0x77, the setup 0x78, the boards 0x48 to 0x4E, 0x47 between two of them, and a",
+  "minigame's rules 0x70; the setup's question is the low half of the word at 0x8011A880, 7 while Bonus is asked and 0",
+  "once it is answered; the mode select's glove is at 0x8010F730, 0xAC on the middle star and 0x90 on the Battle Royale",
+  "star (docs/boards.md). A need fails the run."
+ ],
+ "page": "MarioPartyTrinityRecompiled.html",
+ "load": [
+  [
+   "wait",
+   9000
+  ]
+ ],
+ "setup": [
+  [
+   "click",
+   627,
+   322
+  ],
+  [
+   "wait",
+   3000
+  ],
+  [
+   "rom",
+   226,
+   402
+  ],
+  [
+   "wait",
+   4000
+  ],
+  [
+   "click",
+   627,
+   600
+  ],
+  [
+   "wait",
+   3000
+  ]
+ ],
+ "start": [
+  [
+   "click",
+   627,
+   290
+  ],
+  [
+   "wait",
+   15000
+  ],
+  [
+   "shot",
+   "opening.png"
+  ],
+  [
+   "pressUntil",
+   "Enter",
+   "Enter",
+   13,
+   150,
+   2000,
+   "n64r(0x800CE200) === 0x79",
+   90000
+  ],
+  [
+   "wait",
+   3000
+  ],
+  [
+   "shot",
+   "filesel.png"
+  ],
+  [
+   "pressUntil",
+   "Space",
+   " ",
+   32,
+   150,
+   1500,
+   "n64r(0x800CE200) === 0x77",
+   60000
+  ],
+  [
+   "pressUntil",
+   "Space",
+   " ",
+   32,
+   150,
+   2500,
+   "n64r(0x8010F730) === 0xAC",
+   30000
+  ],
+  [
+   "shot",
+   "modesel.png"
+  ],
+  [
+   "pressUntil",
+   "KeyA",
+   "a",
+   65,
+   400,
+   1500,
+   "n64r(0x8010F730) === 0x90",
+   10000
+  ],
+  [
+   "shot",
+   "battle_royale.png"
+  ],
+  [
+   "pressUntil",
+   "Space",
+   " ",
+   32,
+   150,
+   2500,
+   "n64r(0x800CE200) === 0x78",
+   30000
+  ],
+  [
+   "need",
+   "n64r(0x800CE200) === 0x78"
+  ]
+ ],
+ "play": [
+  [
+   "pressUntil",
+   "Space",
+   " ",
+   32,
+   150,
+   1000,
+   "(n64r(0x8011A880) & 0xFFFF) === 7",
+   90000
+  ],
+  [
+   "need",
+   "(n64r(0x8011A880) & 0xFFFF) === 7"
+  ],
+  [
+   "pressUntil",
+   "Space",
+   " ",
+   32,
+   150,
+   1000,
+   "(n64r(0x8011A880) & 0xFFFF) !== 7",
+   20000
+  ],
+  [
+   "wait",
+   1500
+  ],
+  [
+   "shot",
+   "setup.png"
+  ],
+  [
+   "hold",
+   "Enter",
+   "Enter",
+   13,
+   150
+  ],
+  [
+   "wait",
+   3000
+  ],
+  [
+   "hold",
+   "Enter",
+   "Enter",
+   13,
+   150
+  ],
+  [
+   "wait",
+   3000
+  ],
+  [
+   "pressUntil",
+   "Space",
+   " ",
+   32,
+   150,
+   1500,
+   "(n64r(0x800CE200) !== 0x78)",
+   30000
+  ],
+  [
+   "wait",
+   25000
+  ],
+  [
+   "shot",
+   "board_opening.png"
+  ],
+  [
+   "pressUntil",
+   "Space",
+   " ",
+   32,
+   150,
+   1500,
+   "n64r(0x80000404) === 0x25088AF0 && (o => o >= 0x48 && o <= 0x4E)(n64r(0x800CE200))",
+   240000
+  ],
+  [
+   "need",
+   "n64r(0x80000404) === 0x25088AF0 && (o => o >= 0x48 && o <= 0x4E)(n64r(0x800CE200))"
+  ],
+  [
+   "shot",
+   "board.png"
+  ],
+  [
+   "eval",
+   "(globalThis.atRules = () => {\n  switch (n64r(0x80000404)) {\n    case 0x25088AF0: return n64r(0x800CE200) === 0x70;\n    case 0x25084BF0: return n64r(0x800FA63C) === 0x5F || n64r(0x800FA63C) === 0x60;\n    case 0x2508CE50: return n64r(0x800F09F4) === 0x6F;\n  }\n  return false;\n}, 'the rules')"
+  ],
+  [
+   "pressUntil",
+   "Space",
+   " ",
+   32,
+   150,
+   2000,
+   "atRules()",
+   300000
+  ],
+  [
+   "need",
+   "atRules()"
+  ],
+  [
+   "wait",
+   3000
+  ],
+  [
+   "shot",
+   "rules.png"
+  ],
+  [
+   "pressUntil",
+   "Enter",
+   "Enter",
+   13,
+   150,
+   2000,
+   "!atRules()",
+   30000
+  ],
+  [
+   "need",
+   "!atRules()"
+  ],
+  [
+   "wait",
+   12000
+  ],
+  [
+   "shot",
+   "minigame.png"
+  ],
+  [
+   "wait",
+   20000
+  ],
+  [
+   "shot",
+   "minigame2.png"
+  ],
+  [
+   "eval",
+   "\"MP3's overlay, or a guest's word there: 0x\" + n64r(0x800CE200).toString(16)"
+  ]
+ ]
+}

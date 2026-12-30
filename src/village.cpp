@@ -111,7 +111,12 @@ namespace {
         { { { 1551, 664, 311, 105 }, 801, 978 }, { { 2, 664, 354, 148 }, 779, 956 }, { 800, 905, 340, 311 } },
         { { { 346, 496, 694, 162 }, 996, 506 }, { { 1008, 295, 697, 165 }, 994, 504 }, { 990, 500, 700, 543 } },
         { { { 928, 664, 299, 123 }, 1218, 1200 }, { { 2, 496, 340, 164 }, 1197, 1179 }, { 1140, 1096, 650, 335 } },
+#ifdef __EMSCRIPTEN__
+        // A page has no mods: the sign without its second row, in the middle of where the two were.
+        { { { 2, 816, 316, 117 }, 1714, 551 }, { { 322, 816, 359, 160 }, 1692, 529 }, { 1710, 412, 325, 440 } },
+#else
         { { { 1231, 664, 316, 117 }, 1714, 533 }, { { 1044, 496, 359, 160 }, 1692, 511 }, { 1710, 412, 325, 440 } },
+#endif
         { { { 1407, 496, 305, 154 }, 2086, 848 }, { { 2, 295, 348, 197 }, 2064, 826 }, { 2040, 663, 517, 600 } },
     };
 
@@ -498,7 +503,9 @@ namespace {
         g.prompts->clear_children();
         prompt(now.way, Color{ 255, 205, 40, 255 }, "Select Location");
         prompt(now.accept, Color{ 46, 160, 67, 255 }, "Enter");
-        prompt(now.back, Color{ 205, 48, 48, 255 }, "Back");
+        if (there(Exit)) { // where it goes, and a page has none
+            prompt(now.back, Color{ 205, 48, 48, 255 }, "Back");
+        }
         prompt(now.news, Color{ 40, 100, 220, 255 }, "What's New");
         g.drawn = true;
     }

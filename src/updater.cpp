@@ -52,6 +52,8 @@
 #endif
 #include <windows.h>
 #include <winhttp.h>
+#elif defined(__EMSCRIPTEN__)
+#include <emscripten.h>
 #elif defined(__linux__)
 #include <csignal>
 #include <dirent.h>
@@ -313,6 +315,36 @@ namespace {
         }
         return result == 0;
     }
+#elif defined(__EMSCRIPTEN__)
+    // The browser's, on this thread, a worker, which may wait for it. GitHub lets any site read its list of releases.
+    bool get(const std::string& url, const Sink& sink, std::string& why) {
+        const int code = EM_ASM_INT({
+            try {
+                const request = new XMLHttpRequest();
+                request.open("GET", UTF8ToString($0), false);
+                request.responseType = "arraybuffer";
+                request.send();
+                globalThis.trinityAnswer = new Uint8Array(request.response || 0);
+                return request.status;
+            } catch (e) {
+                return 0;
+            }
+        }, url.c_str());
+        if (code != 200) {
+            why = code == 0 ? "GitHub didn't answer" : "GitHub answered HTTP " + std::to_string(code);
+            return false;
+        }
+        std::vector<char> answer(size_t(EM_ASM_INT({ return globalThis.trinityAnswer.length; })));
+        EM_ASM({
+            HEAPU8.set(globalThis.trinityAnswer, $0);
+            delete globalThis.trinityAnswer;
+        }, answer.data());
+        if (!sink(answer.data(), answer.size())) {
+            why = "it was stopped";
+            return false;
+        }
+        return true;
+    }
 #else
     bool get(const std::string&, const Sink&, std::string& why) {
         why = "this system's build can't look for one";
@@ -351,6 +383,9 @@ namespace {
             r.version = tag.substr(1);
             r.notes = text(entry, "body");
             r.newer = mine && *version > *mine;
+            if (state().way == updater::Way::Page && r.newer) {
+                continue;  // released, and the site has its page in a moment
+            }
             const auto assets = entry.find("assets");
             if (ARCHIVE_END && assets != entry.end() && assets->is_array()) {
                 const std::string name = std::string(MP_PROGRAM_ID "-") + tag + ARCHIVE_END;
@@ -920,6 +955,10 @@ bool updater::begin(int argc, char** argv) {
     const bool release = ARCHIVE_END != nullptr && !s.program.empty() && s.program.has_parent_path() &&
         fs::is_directory(s.program.parent_path() / "assets", ec) &&
         fs::equivalent(s.program.parent_path(), fs::current_path(ec), ec);
+#ifdef __EMSCRIPTEN__
+    s.way = Way::Page;
+    return true;
+#endif
     if (launcher && *launcher) {
         s.way = Way::Launcher;
     } else if (release) {
