@@ -302,6 +302,7 @@ namespace {
         std::chrono::steady_clock::time_point since; // it was chosen
         bool all = true;       // every ROM is in
         std::chrono::steady_clock::time_point last; // the last frame
+        std::chrono::steady_clock::time_point shown; // it came up, at the start or back from another menu
 
         Scenery config; // behind the settings' menus
     };
@@ -780,6 +781,7 @@ void village::tick() {
     g.last = now;
     // The launcher shows itself again on the place it started with, not on the one that was left.
     if (fresh) {
+        g.shown = now;
         choose(g.left);
     }
     const bool away = g.options->get_display() == Display::None;
@@ -801,6 +803,12 @@ void village::tick() {
         return;
     }
     g.left = g.chosen;
+}
+
+bool village::settled() {
+    // As long as a double-click. A click can also come before the first frame back.
+    const auto now = std::chrono::steady_clock::now();
+    return now - v().last < std::chrono::milliseconds(250) && now - v().shown > std::chrono::milliseconds(500);
 }
 
 void village::go(Place place) {

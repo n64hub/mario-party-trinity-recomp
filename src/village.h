@@ -21,6 +21,9 @@ namespace village {
     // From the launcher's frame callback.
     void tick();
 
+    // Whether it has been up for a moment. The other menus' Back is over the bridge, so a double-click on it would exit.
+    bool settled();
+
     // Goes to a place, as Left and Right do.
     void go(Place place);
     // What a pad or the keys start on.
