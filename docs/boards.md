@@ -776,7 +776,8 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   as the ROMs load: their own MP3 model of the level (joints, motion at rest, head) in the clothes of the MP2
   character of the same build, Waluigi in Luigi's and Daisy in Peach's, whose models have the same meshes by name. Each
   part is fitted by a size of its own (Waluigi's longer arms and legs), the hat moved onto their head in place of
-  their cap or crown (on Space Land, where MP2's have only their own, they keep theirs), and the colours turned:
+  their cap or crown, Waluigi's with the brim on his brows and his ears folded under it (#972; on Space Land, where
+  MP2's have only their own, they keep theirs), and the colours turned:
   Luigi's green to violet, his blue overalls to near black, his L to a Γ (its picture flipped along whichever of its
   sides runs up the hat), Peach's pinks to yellow and orange. The
   wizard's robe and hat are violet on Wario, so Waluigi's robe is near black, his hat a deeper violet than Wario's (its
