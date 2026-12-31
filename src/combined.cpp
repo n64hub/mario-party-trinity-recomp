@@ -507,6 +507,9 @@ namespace {
         constexpr int32_t KOOPA_START = 0x5F, BOWSER_DK = 0x48, BOWSER_PEACH = 0x49, BOWSER_YOSHI = 0x4F,
             BOWSER_WARIO = 0x53, BOWSER_LUIGI = 0x54, BOWSER_MAGMA = 0x5B, BOWSER_MARIO = 0x57;
         constexpr gpr CASTLE_TOP = addr(0x800ED154);     // s16, GwCommon's boardWork[0]: Mario's castle's, 1 Bowser
+        // The Last 5 Turns, which its board goes to at the end of the round five turns before the last: Koopa reads the
+        // standings and says who he thinks will win. It gives no coins and no Star.
+        constexpr int32_t LAST5 = 0x3F;
         // Mario's castle's ? spaces' happening (ovl_56_BowserToadSwapPlacesMarioBoard): close up on the castle's top,
         // which turns round to bring whoever is behind (Toad or Bowser, by CASTLE_TOP, which it flips) to the front.
         constexpr int32_t HAPPENING_MARIO = 0x56;
@@ -6370,7 +6373,11 @@ namespace {
         constexpr Paint HAND_PAINTS[] = { { 0, 90, 185, SKIN }, { 0, -1, 361, SKIN, 0 } }; // the sleeve; the glove
         constexpr Paint BACK_PAINTS[] = { { 0, 90, 185, SHIRT }, { 0, 200, 260, BODY }, { 0, 40, 70, BODY } }; // and the buttons
 
-        constexpr Recipe RIDER{ {}, &RIDER_HEAD }, CARTA{ {}, &CARTA_HEAD }, PASSENGER{ {}, &PASSENGER_HEAD };
+        constexpr Recipe RIDER{ {}, &RIDER_HEAD }, CARTA{ {}, &CARTA_HEAD };
+        // The camera is behind the plane, and the passenger's head is right before the pilot's back: as big as they have
+        // them, a Toad's cap and Belltop's were near twice as wide as the others' heads and hid the pilot (#906).
+        constexpr Recipe PASSENGER{ {}, &PASSENGER_HEAD, nullptr,
+            { { 0.68f, 0, -6, 4 }, { BABY_BOWSERS_HEAD, 0, 0, 0 }, { 0.73f, 0, -4, 0 } } };
         constexpr Recipe TANK{ TANK_PAINTS, &TANK_HEAD }, PENGUIN{ PENGUIN_PAINTS, &PENGUIN_HEAD };
         // Under the sub's glass, which their heads as they are come out of.
         constexpr Recipe SUB{ {}, &SUB_HEAD, nullptr, { { 0.68f, 0, -3, 0 }, { 0.66f, 0, -1, -6 }, { 0.73f, 0, 7, 6 } } };
@@ -6389,6 +6396,7 @@ namespace {
         constexpr Recipe FAR_HEAD{ .paints = FAR_HEAD_PAINTS, .own_name = false };
         constexpr std::array<float, 3> RIDER_LIFT[extra_guests::BODIES] = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } };
         constexpr std::array<float, 3> PILOT_LIFT[extra_guests::BODIES] = { { 0, 18, 0 }, { 0, 20, -10 }, { 0, 6, 0 } };
+        constexpr float PILOT_HEAD[extra_guests::BODIES] = { 0.78f, 0.8f, 0.8f }; // as near the others' as the passengers'
         constexpr Recipe HAND{ HAND_PAINTS }, BACK{ BACK_PAINTS };
         constexpr Recipe TARGET{ .draw = picture_on_board };
     }
@@ -6686,7 +6694,8 @@ namespace {
                 case How::Picture:
                     return extra_pieces::painted_picture(mp2_file(rom, s.dir, s.files[1]), s.recipe->paints, look);
                 case How::Doll: return extra_guests::doll(his, look);
-                case How::Pilot: return extra_guests::piece(his, {}, look, true, extra_pieces::PILOT_LIFT[extra_guests::body_of(look)]).model;
+                case How::Pilot: return extra_guests::piece(his, {}, look, true, extra_pieces::PILOT_LIFT[extra_guests::body_of(look)],
+                    extra_pieces::PILOT_HEAD[extra_guests::body_of(look)]).model;
                 case How::Driver: {
                     std::vector<extra_guests::Bytes> motions;
                     for (const uint16_t f : HOCKEY_MOTIONS) {
@@ -13224,7 +13233,8 @@ extern "C" void combined_mp3_sound(uint8_t* rdram, recomp_context* ctx) {
 // BOWSER, KOOPA_START, BOWSER_DK, BOWSER_PEACH, BOWSER_YOSHI, BOWSER_WARIO, BOWSER_LUIGI, BOWSER_MAGMA, BOWSER_MARIO,
 // ROULETTE_COURSE, ROULETTE_FORK, HAPPENING_ES, BOWSER_ES, STAR_ES, BOARD_INTRO, PEACH_PLANT, PEACH_STEAL,
 // HAPPENING_MARIO, STAR, WHOMP_DK, DOORS_LUIGI, THWOMP_YOSHI, HAPPENING_YOSHI, LOTTERY_PEACH, CANNON_WARIO, SWAP_WARIO,
-// FLY_GUY_WARIO), player the one on the space, turns the turn << 8 | the party's turns, with the
+// FLY_GUY_WARIO, LAST5), player the one on the space (for LAST5, 1 where it was drawn and 0 where MP3's own was, which
+// then plays: COMBINED_MP1_LAST5 is 1 or 0 for either), turns the turn << 8 | the party's turns, with the
 // start's passes << 16 (KOOPA_START's count; for a roulette, its fork, ROULETTE_AT; for Peach's plants, the pot | its
 // owner + 1 << 4; for Mario's castle's top and its happening, CASTLE_TOP before it; for STAR, the player's chain |
 // Toad's island << 8; for WHOMP_DK, the Whomp | its place << 4; for DOORS_LUIGI, the switch | the doors' count << 1 |
@@ -13273,14 +13283,23 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
         overlay == mp1::DOORS_LUIGI ? "MP1's door switch" : overlay == mp1::THWOMP_YOSHI ? "MP1's Thwomp" :
         overlay == mp1::HAPPENING_YOSHI || overlay == mp1::SWAP_WARIO ? "MP1's happening" :
         overlay == mp1::LOTTERY_PEACH ? "MP1's Flower Lottery" : overlay == mp1::CANNON_WARIO ? "MP1's cannon" :
-        overlay == mp1::FLY_GUY_WARIO ? "MP1's Fly Guy" : nullptr;
+        overlay == mp1::FLY_GUY_WARIO ? "MP1's Fly Guy" : overlay == mp1::LAST5 ? "MP1's Last 5 Turns" : nullptr;
     if (board < 0 || name == nullptr) {
         fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X: not on an MP1 board (%d)\n", seconds(), overlay, board);
         return;
     }
+    int32_t player = (int32_t)ctx->r5;
+    if (overlay == mp1::LAST5) {
+        const bool drawn = env_or("COMBINED_MP1_LAST5", player) != 0;
+        fprintf(stderr, "[combined] %.3f s: Last 5 Turns on an MP1 board: %s\n", seconds(), drawn ? "MP1's" : "MP3's");
+        if (!drawn) {
+            return;
+        }
+        player = 0;
+    }
     // Its board's number, the turns and the start's passes ride in pot, stake and opponent, which a scene has no other
     // use for.
-    const Minigame scene{ .kind = Kind::Scene, .game = 1, .id = overlay, .pot = board, .player = (int32_t)ctx->r5,
+    const Minigame scene{ .kind = Kind::Scene, .game = 1, .id = overlay, .pot = board, .player = player,
         .opponent = (int32_t)(ctx->r7 >> 16) & 0x7FFF, .stake = (int32_t)ctx->r7 & 0xFFFF, .outcome = 0 };
     if (play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r6, name)) {
         ctx->r2 = (gpr)(0x100 | minigame.outcome);

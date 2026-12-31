@@ -539,6 +539,126 @@ namespace {
     }
 }
 
+namespace {
+    // Baby Bowser's model with his head closed at the neck. His shell covers the neck, so the model has it open: a head
+    // on its own, on a minigame's seat or car, showed its empty inside from behind. The neck is the largest of the open
+    // edges of the head's mesh; a fan of triangles over it, facing out, takes his skin from the mesh's first face, which
+    // is nothing but skin. The model as it is if it is not as expected.
+    Bytes with_closed_neck(const Bytes& model, const std::string& head) {
+        using Point = std::array<int16_t, 3>;
+        const std::span<const uint8_t> objects = mp3::chunk(model, "OBJ1"), faces = mp3::chunk(model, "FAC1");
+        const std::span<const uint8_t> points = mp3::chunk(model, "VTX1");
+        const std::vector<std::string> names = names_of(model);
+        const std::vector<uint32_t> starts = mp3::faces_of(faces);
+        uint32_t first = 0, count = 0;
+        for (uint32_t i = 0, at = 4; i < mp3::get16(objects, 0) && at + 10 <= objects.size(); i++) {
+            const uint32_t name = mp3::get16(objects, at + 3);
+            if (mp3::get8(objects, at + 2) == mp3::MESH && name < names.size() && names[name] == head) {
+                first = mp3::get16(objects, at + 6), count = mp3::get16(objects, at + 8);
+                break;
+            }
+            at += 2 + mp3::get16(objects, at);
+        }
+        if (count == 0 || first + count > starts.size() || mp3::get8(faces, starts[first]) != mp3::TRIANGLE) {
+            return model;
+        }
+        auto point = [&](size_t corner) {
+            Point p;
+            for (int a = 0; a < 3; a++) {
+                p[a] = (int16_t)mp3::get16(points, 8 + 9 * mp3::get16(faces, corner) + 2 * a);
+            }
+            return p;
+        };
+        // Each edge as its face goes round it, by where its ends are, and the corner it starts at. One no other face has
+        // the other way is open.
+        std::map<std::pair<Point, Point>, size_t> edges;
+        for (uint32_t i = first; i < first + count; i++) {
+            const uint32_t corners = mp3::corners_of(mp3::get8(faces, starts[i]));
+            for (uint32_t c = 0; c < corners; c++) {
+                const size_t a = starts[i] + 1 + mp3::CORNER * c, b = starts[i] + 1 + mp3::CORNER * ((c + 1) % corners);
+                edges[{ point(a), point(b) }] = a;
+            }
+        }
+        std::map<Point, std::pair<Point, size_t>> open;
+        for (const auto& [edge, corner] : edges) {
+            if (edge.first != edge.second && !edges.count({ edge.second, edge.first })) {
+                open[edge.first] = { edge.second, corner };
+            }
+        }
+        std::vector<size_t> neck; // the corners round it
+        double largest = 0;
+        while (!open.empty()) {
+            const Point start = open.begin()->first;
+            std::vector<size_t> loop;
+            std::array<double, 3> area{};
+            Point p = start;
+            for (auto next = open.find(p); next != open.end(); next = open.find(p)) {
+                const Point q = next->second.first;
+                loop.push_back(next->second.second);
+                for (int a = 0; a < 3; a++) {
+                    area[a] += (double)p[(a + 1) % 3] * q[(a + 2) % 3] - (double)p[(a + 2) % 3] * q[(a + 1) % 3];
+                }
+                open.erase(next);
+                p = q;
+            }
+            const double size = area[0] * area[0] + area[1] * area[1] + area[2] * area[2];
+            if (p == start && loop.size() >= 3 && size > largest) {
+                largest = size, neck = loop;
+            }
+        }
+        if (neck.empty()) {
+            return model;
+        }
+        const size_t skin = starts[first], after = first + 1 < starts.size() ? starts[first + 1] : faces.size();
+        std::array<float, 2> spot{};
+        for (int c = 0; c < 3; c++) {
+            for (int a = 0; a < 2; a++) {
+                spot[a] += float_at(faces, skin + 1 + mp3::CORNER * c + 4 + 4 * a) / 3;
+            }
+        }
+        Bytes lid;
+        const uint32_t added = (uint32_t)neck.size() - 2;
+        for (uint32_t i = 0; i < added; i++) {
+            lid.push_back(mp3::TRIANGLE);
+            for (const size_t corner : { neck[0], neck[i + 2], neck[i + 1] }) { // against the edges of the faces it meets
+                lid.insert(lid.end(), faces.begin() + corner, faces.begin() + corner + 4);
+                put_float(lid, spot[0]);
+                put_float(lid, spot[1]);
+            }
+            lid.insert(lid.end(), faces.begin() + skin + 1 + 3 * mp3::CORNER, faces.begin() + after); // its material and texture
+        }
+        Bytes new_faces(faces.begin(), faces.end()), new_objects(objects.begin(), objects.end());
+        new_faces.insert(new_faces.begin() + after, lid.begin(), lid.end());
+        auto add = [&](Bytes& b, size_t at) {
+            const uint32_t v = mp3::get16(b, at) + added;
+            b[at] = (uint8_t)(v >> 8), b[at + 1] = (uint8_t)v;
+        };
+        add(new_faces, 0);
+        for (uint32_t i = 0, at = 4; i < mp3::get16(objects, 0) && at + 10 <= objects.size(); i++) {
+            if (mp3::get8(objects, at + 2) == mp3::MESH && mp3::get16(objects, at + 8) > 0) {
+                if (mp3::get16(objects, at + 6) == first) {
+                    add(new_objects, at + 8);
+                } else if (mp3::get16(objects, at + 6) > first) {
+                    add(new_objects, at + 6);
+                }
+            }
+            at += 2 + mp3::get16(objects, at);
+        }
+        Bytes out(model.begin(), model.begin() + mp3::MODEL_HEADER);
+        for (const mp3::Chunk& c : mp3::chunks(model, "")) {
+            const bool is_faces = model.data() + c.at == faces.data(), is_objects = model.data() + c.at == objects.data();
+            const std::span<const uint8_t> bytes = is_faces ? std::span<const uint8_t>(new_faces)
+                : is_objects ? std::span<const uint8_t>(new_objects) : std::span(model).subspan(c.at, c.size);
+            out.insert(out.end(), model.begin() + c.at - 8, model.begin() + c.at - 4);
+            put32(out, (uint32_t)bytes.size());
+            out.insert(out.end(), bytes.begin(), bytes.end());
+            out.resize(out.size() + (bytes.size() & 1));
+        }
+        set32(out, 4, (uint32_t)(out.size() - 8));
+        return out;
+    }
+}
+
 namespace extra_guests {
     void take(std::span<const uint8_t> mp3_rom) {
         if (!looks.empty()) {
@@ -548,6 +668,9 @@ namespace extra_guests {
         for (int i = 0; i < LOOKS; i++) {
             Look& look = looks[i];
             look.body = mp3_extra::body(mp3_rom, i);
+            if (body_of(i) == 1) {
+                look.body.model = with_closed_neck(look.body.model, mp3::mesh_name(look.body.model, look.body.build.head));
+            }
             look.joints = mp3::read_joints(look.body.model);
             look.blinks = mp3_extra::face(mp3_rom, i, false);
             look.speaks = mp3_extra::face(mp3_rom, i, true);
@@ -681,7 +804,8 @@ namespace extra_guests {
         return made.empty() ? theirs : with_movement(theirs, movement_of(made));
     }
 
-    Piece piece(const Bytes& his, const std::vector<Bytes>& motions, int look, bool seated, const std::array<float, 3>& lift) {
+    Piece piece(const Bytes& his, const std::vector<Bytes>& motions, int look, bool seated, const std::array<float, 3>& lift,
+        float head) {
         std::vector<mp3::Joint> from = mp3::read_joints(his);
         if (looks.empty() || from.empty()) {
             return {};
@@ -730,6 +854,9 @@ namespace extra_guests {
             }
         };
         hide(build.hook);
+        for (float& scale : joints[build.head].scale) {
+            scale *= head;
+        }
         if (seated) {
             for (const auto& [theirs, had] : { std::pair{ &build.right_leg, &his_build.right_leg },
                     { &build.left_leg, &his_build.left_leg }, { &build.right_arm, &his_build.right_arm },

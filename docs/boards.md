@@ -265,8 +265,15 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   id `mp2::LAST5`) with the players, coins and Stars, the board and the turns. It reads nothing else (no flags, not
   whose turn), gives the coins in `gPlayers` itself and leaves by `omOvlReturnEx(1)`, where the trip ends; the coins
   come back as the changes (s16[8]) and the patch gives them by `MBPlayerCoinAdd`, then returns to the board as
-  MP3's own does. MP1 has no such scene, so an MP1 board keeps MP3's, as does an MP2 board where MP2 is not there
-  or with `COMBINED_MP3_LAST5=1` (for a before-and-after).
+  MP3's own does. Where MP2 is not there, or with `COMBINED_MP3_LAST5=1` (for a before-and-after), MP3's own plays.
+  MP1's board has its own at the same point too: overlay 0x3F, where Koopa Troopa comes out on the board's stage, reads
+  the standings, says who he thinks will win and what the last turns are worth, and nobody gets anything. (Eternal Star
+  has no Koopa at a start, so his last words there leave out its bonus.) On an MP1 board that one or MP3's plays, one as
+  likely as the other (`docs/decisions.md`, 129; #906). The patch rolls for it with the party's own dice (`rand8`), on
+  an MP1 board only, so every player online sees the same one, and plays MP1's as a trip like its other scenes
+  (`combined_mp1_scene`, `mp1::LAST5`). Its song stands in the board song's place, so the patch stops the held one after
+  it, as MP3's own does, and the board starts its song over. `COMBINED_MP1_LAST5=1` always plays MP1's and `=0` always
+  MP3's; the log says which it was ("Last 5 Turns on an MP1 board").
 - **The party's end.** After the last turn MP3 goes to `boardresult` (overlay 0x4F: its Bonus Stars and "YOU ARE
   THE WINNER") and from it to the Results board (0x55). On a guest board the guest game's own end plays in its place,
   in that game, up to the fade after its Superstar, and MP3's Results follow it. The patched setup
@@ -744,7 +751,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   party's end) are dressed for the trip whatever the setting (`play_guest_scene`), in the models made
   for MP1's minigames (below). Bowser's minigame runs in the same trip as his scene: with Costumes in Minigames Off,
   `mp1_goto_hook` takes the costumes off as the scene leaves for its explanation and puts them back on as it returns to
-  him. MP3's Last 5 Turns, which MP1's boards keep, shows its host and never the players. Costumes on Boards in
+  him. MP3's Last 5 Turns, which an MP1 board has half the time, shows its host and never the players. Costumes on Boards in
   Game Options (On from the start; an online match's players share the host's) Off, `board_costume` has none for
   MP1's boards, so the players keep their usual clothes there, in the scenes and the minigames too.
 - **MP2's costumes on MP3's own boards** (`docs/decisions.md`, 84). MP3 has no costumes either, so four of its boards
@@ -1658,6 +1665,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing, where the options have it, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_BACKDROPS=<n>,<n>` | The Event Block's scenes on an MP2 or MP3 board with those of that game's backgrounds behind them, one after another. |
 | `COMBINED_MP3_LAST5=1` | MP3's own Last 5 Turns (the Millennium Star's or Bowser's scene) on an MP2 board, not MP2's (Last 5 Turns, above). |
+| `COMBINED_MP1_LAST5=1` | On an MP1 board, always MP1's own Last 5 Turns (Koopa Troopa's); `0` always MP3's (Last 5 Turns, above). |
 | `COMBINED_NO_BANK_SCENE=1` | A party's coins told of in a window over the Results, not seen going into the coin bank (The coin bank's scene, above). |
 | `COMBINED_SPECIAL_BANK=<n>` | That special bank in use, bought or not: 0 the Lucky Box, 1 the Casino Box, 2 the Player Bank, 3 the Winner Bank. |
 | `COMBINED_MP3_ENDING=1` | MP3's own party end (its Bonus Stars and "YOU ARE THE WINNER") on every board, not the guest game's (The party's end, above). |
