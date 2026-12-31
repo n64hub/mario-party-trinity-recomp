@@ -1,1 +1,0 @@
-- **View Map in a shop shows you where you are.** On the board map opened from an Item Shop, your character could stand somewhere else on the board, such as on the cloud in Mario's Rainbow Castle. It now stays at the shop.

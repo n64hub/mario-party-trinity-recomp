@@ -1,1 +1,0 @@
-- **An online match on a Mario Party 1 board no longer stays black.** It could when one player's game had played more of Mario Party 1's songs than another's before the match.

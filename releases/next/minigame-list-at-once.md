@@ -1,1 +1,0 @@
-- **Enable/Disable Mini-Games opens with one press.** On party setup's Mini-Game option, Up or Down on Easy Play now opens the list at once, with no extra A. On Normal Play, Up and Down still go to the three games' buttons. Asked for by clintosfan ([#931](https://github.com/n64hub/mario-party-trinity-recomp/issues/931)).
