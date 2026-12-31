@@ -1,5 +1,7 @@
 # Mario Party Trinity: Recompiled
 
+**[Join us on Discord](https://discord.com/invite/cqWFz8DvQj)**
+
 > **Made with AI.** Almost all of the code, documentation and tests in this repo were written by AI agents
 > (Claude), directed and play-tested by people. None of it is offered to the upstream projects it builds on, which
 > don't take AI-written code.
@@ -46,7 +48,7 @@ one or several at a time (a byteswapped `.v64` or `.n64` too), and the line unde
 what is wrong with a file it refuses. The well in the middle, Start Game, lights up once all three are in, and a later
 start asks for nothing. The version you run is in the bottom left corner, and beside it how many of the ROMs are in.
 
-The bulletin board, What's New (X from anywhere in the village), has the notes of every recent release. When there is a
+The bulletin board, What's New (Y from anywhere in the village), has the notes of every recent release. When there is a
 newer one the board says so, and Update and Restart on its page downloads it, puts it in the program's place and starts
 it: your saves, settings and ROMs stay. The launcher looks at each start; Check for Updates in Game Options turns that
 off.
@@ -165,9 +167,10 @@ played by few people so far: when something goes wrong in it, please open an
   hosts with a room code and sends it to the others, who join with it. The match starts from the room when everyone is ready.
   Most home routers need no setup. Two strict ones may not reach each other: the game then says so, and the host can forward
   a port on theirs and be joined by address.
-- Everyone needs the same version of the game and the same mods; the room says what differs. Settings may differ. The
-  few that change the game itself, such as Board Movement and Character Models, are the host's for everyone while the
-  match lasts, and your own again after it. Window, graphics, frame rate and sound are each player's own.
+- Everyone needs the same version of the game and the same mods; the room says what differs. Windows and Linux players
+  can play together. Settings may differ. The few that change the game itself, such as Board Movement and Character
+  Models, are the host's for everyone while the match lasts, and your own again after it. Window, graphics, frame rate
+  and sound are each player's own.
 - A press takes effect once it has reached everyone, so the delay grows with the distance between you. The game keeps
   it as short as the connection allows. A wired connection helps.
 - Everyone plays on a copy of the host's save. No one's own save changes.

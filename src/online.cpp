@@ -61,8 +61,9 @@ extern "C" void mp1_set_play_aspect_source(float (*source)());
 extern "C" void __real_mp_netplay_flush(uint8_t* rdram, recomp_context* ctx);
 
 // src/combined.cpp: the program's own files a game reads (the guests' minigame records, the Mini-Game Room's played
-// list), as bytes, and taking the host's for the match.
+// list), as bytes, the match's as they are now, and taking the host's for the match.
 std::vector<uint8_t> combined_own_files();
+std::vector<uint8_t> combined_match_files();
 void combined_use_own_files(const std::vector<uint8_t>& bytes);
 // src/combined.cpp: MP2's and MP1's boots, once, at MP3's first pad flush.
 void combined_boot_guests(uint8_t* rdram);
@@ -221,7 +222,7 @@ void combined_online_init() {
     };
     mp2_set_play_aspect_source(match_aspect);
     mp1_set_play_aspect_source(match_aspect);
-    mp_netplay::set_extra_save(combined_own_files, combined_use_own_files);
+    mp_netplay::set_extra_save(combined_own_files, combined_use_own_files, combined_match_files);
     for (int i = 0; i < GAMES; i++) {
         fprintf(stderr, "[combined] online: %s's noise list %zu ranges, %s, patches' state 0x%X\n", NAMES[i],
             games[i].noise.size(), games[i].dynamic_noise ? "its own noise each frame" : "no noise of its own",

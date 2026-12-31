@@ -5,6 +5,14 @@
 # It also gives the program its own name and version (COMBINED_PROGRAM_NAME and COMBINED_VERSION, below).
 set(COMBINED_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/..")
 
+# What the program is made from beside MP3's checkout, for online play's game check (the engine's src/netplay/
+# game_code.cmake), which lets two copies play only if they are made from the same: this repo's own sources, and each
+# guest's code, which its own build made and the build scripts name (COMBINED_GUEST_CODES).
+if(NOT COMBINED_GUEST_CODES)
+    message(FATAL_ERROR "inject.cmake: no COMBINED_GUEST_CODES, the guests' game_code.txt files")
+endif()
+set(MP_GAME_CODE_MORE "${COMBINED_SOURCE_DIR}/src;${COMBINED_SOURCE_DIR}/cmake;${COMBINED_GUEST_CODES}")
+
 # The program's name, said only here: its window title and the launcher's. Its id, the name's letters and digits, names
 # the executable and the folder of its config and saves (%LOCALAPPDATA%\<id>, ~/.config/<id>), which are its own, apart
 # from MP3's. Both reach MP3's main.cpp through its include/marioparty3.h (MP_PROGRAM_NAME, MP_PROGRAM_ID).
@@ -206,7 +214,7 @@ function(combined_add_guest)
     # tab, a Controller Settings screen (icons/controller_settings*). src/game_options.cpp: every other option on one
     # screen, in place of the General, Graphics and Sound tabs (icons/game_options*). src/install_page.cpp: the games' ROMs
     # and the mods on one, in place of the Mods tab (icons/install_mods*). src/flat_icons.cpp: the guests' and Party Extras'
-    # characters' icons on Chance Time's blocks.
+    # characters' icons on Chance Time's blocks, and src/drawn_icons.cpp: Waluigi's and Daisy's on MP1's.
     target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
         "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp"
         "${COMBINED_SOURCE_DIR}/src/logos.cpp" "${COMBINED_SOURCE_DIR}/src/settings.cpp"
@@ -219,7 +227,8 @@ function(combined_add_guest)
         "${COMBINED_SOURCE_DIR}/src/updater.cpp" "${COMBINED_SOURCE_DIR}/src/update_page.cpp"
         "${COMBINED_SOURCE_DIR}/src/extra_guests.cpp" "${COMBINED_SOURCE_DIR}/src/village.cpp"
         "${COMBINED_SOURCE_DIR}/src/controls_page.cpp" "${COMBINED_SOURCE_DIR}/src/game_options.cpp"
-        "${COMBINED_SOURCE_DIR}/src/install_page.cpp" "${COMBINED_SOURCE_DIR}/src/flat_icons.cpp")
+        "${COMBINED_SOURCE_DIR}/src/install_page.cpp" "${COMBINED_SOURCE_DIR}/src/flat_icons.cpp"
+        "${COMBINED_SOURCE_DIR}/src/drawn_icons.cpp")
     foreach(picture village.jpg village_sky.jpg village_signs.png village_new.png controller_settings.png
             game_options.png install_mods.png)
         string(REGEX REPLACE "\\..*" "_bytes" name "${picture}")

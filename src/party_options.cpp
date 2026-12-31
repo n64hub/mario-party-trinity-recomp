@@ -114,8 +114,8 @@ void combined_party_options::set(const Options& options) {
     }
 }
 
-std::string combined_party_options::own_lines() {
-    return lines_of(online ? own() : kept(), "O ");
+std::string combined_party_options::own_lines(bool in_match) {
+    return lines_of(online && !in_match ? own() : kept(), "O ");
 }
 
 void combined_party_options::use_hosts() {

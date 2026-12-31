@@ -92,7 +92,7 @@ namespace {
     };
 
     constexpr Sign title{ { 2, 2, 1726, 289 }, 491, 83 };
-    constexpr Sign x_badge{ { 1866, 664, 71, 69 }, 1082, 995 };
+    constexpr Sign news_badge{ { 1866, 664, 71, 69 }, 1082, 995 };
 
     // The badge on Online Play: its pictures, four in a row, and where its middle goes, over the observatory's dome.
     constexpr Rect new_cut{ 0, 0, 320, 200 };
@@ -372,13 +372,14 @@ namespace {
             : profiles::get_input_profile_for_player(0, InputDevice::Controller);
     }
 
-    // RecompFrontend's menus leave a pad's X alone, but a player can give it one of their buttons.
-    bool x_is_taken(int profile) {
+    // What's New is a pad's Y: no default of the menus' buttons has it, while X is Back in the controls a player saved
+    // before Back was B (default_controls.cpp). A player can still give Y one of their buttons.
+    bool y_is_taken(int profile) {
         using recompinput::GameInput;
-        const recompinput::InputField x = recompinput::InputField::controller_digital(SDL_CONTROLLER_BUTTON_X);
+        const recompinput::InputField y = recompinput::InputField::controller_digital(SDL_CONTROLLER_BUTTON_Y);
         for (GameInput input : { GameInput::ACCEPT_MENU, GameInput::BACK_MENU, GameInput::TOGGLE_MENU }) {
             for (size_t i = 0; i < recompinput::num_bindings_per_input; i++) {
-                if (recompinput::profiles::get_input_binding(profile, input, i) == x) {
+                if (recompinput::profiles::get_input_binding(profile, input, i) == y) {
                     return true;
                 }
             }
@@ -390,31 +391,31 @@ namespace {
         using recompinput::GameInput;
         const int profile = get_cont_active() ? pad_profile() : -1;
         if (profile < 0) {
-            return { false, "\u2190 \u2192", "Enter", "Esc", "X" };
+            return { false, "\u2190 \u2192", "Enter", "Esc", "Y" };
         }
         return { true, PF_DPAD_LEFT_RIGHT, pad_button(profile, GameInput::ACCEPT_MENU),
-            pad_button(profile, GameInput::BACK_MENU), x_is_taken(profile) ? std::string() : std::string(PF_GAMEPAD_X) };
+            pad_button(profile, GameInput::BACK_MENU), y_is_taken(profile) ? std::string() : std::string(PF_GAMEPAD_Y) };
     }
 
-    // X since the last frame, on the keys or any pad. Taken from SDL as it is pressed, for RecompFrontend passes on only
-    // the buttons its menus use, and a tap between two slow frames is no longer held when the next one looks.
-    std::atomic<bool> x_key = false;
-    std::atomic<bool> x_pad = false;
+    // Y since the last frame, on the keys or any pad. Taken from SDL as it is pressed, for RecompFrontend passes on only
+    // the buttons its menus use, and a tap between two slow frames is no longer held when the next one looks. The key is the one marked Y, wherever the keyboard's layout has it.
+    std::atomic<bool> y_key = false;
+    std::atomic<bool> y_pad = false;
 
-    int watch_x(void*, SDL_Event* event) {
-        if (event->type == SDL_KEYDOWN && event->key.keysym.scancode == SDL_SCANCODE_X && event->key.repeat == 0) {
-            x_key = true;
-        } else if (event->type == SDL_CONTROLLERBUTTONDOWN && event->cbutton.button == SDL_CONTROLLER_BUTTON_X) {
-            x_pad = true;
+    int watch_y(void*, SDL_Event* event) {
+        if (event->type == SDL_KEYDOWN && event->key.keysym.sym == SDLK_y && event->key.repeat == 0) {
+            y_key = true;
+        } else if (event->type == SDL_CONTROLLERBUTTONDOWN && event->cbutton.button == SDL_CONTROLLER_BUTTON_Y) {
+            y_pad = true;
         }
         return 1;
     }
 
-    bool x_pressed() {
-        const bool key = x_key.exchange(false);
-        const bool pad = x_pad.exchange(false);
+    bool y_pressed() {
+        const bool key = y_key.exchange(false);
+        const bool pad = y_pad.exchange(false);
         const int profile = pad ? pad_profile() : -1;
-        return key || (pad && (profile < 0 || !x_is_taken(profile)));
+        return key || (pad && (profile < 0 || !y_is_taken(profile)));
     }
 
     // One of the bar's prompts: the button, then what it does. A pad's face buttons are the round ones of the village's
@@ -506,7 +507,8 @@ namespace {
         if (there(Exit)) { // where it goes, and a page has none
             prompt(now.back, Color{ 205, 48, 48, 255 }, "Back");
         }
-        prompt(now.news, Color{ 40, 100, 220, 255 }, "What's New");
+        prompt(now.news, Color{ 226, 146, 8, 255 }, "What's New");
+        show(g.badge, !now.news.empty()); // beside the board's sign, only while the button opens it
         g.drawn = true;
     }
 
@@ -518,7 +520,7 @@ namespace {
         Village& g = v();
         const Frame f = frame_of(g.scenery.width, g.scenery.height);
         put(g.title, title, f);
-        put(g.badge, x_badge, f);
+        put(g.badge, news_badge, f);
         for (int p = 0; p < PlaceCount; p++) {
             put(g.rest[p], spots[p].rest, f);
             put(g.lit[p], spots[p].lit, f);
@@ -655,7 +657,7 @@ void village::build(LauncherMenu* menu, GameOptionsMenu* options) {
     queue(signs_name, reinterpret_cast<const char*>(village_signs_bytes), sizeof(village_signs_bytes));
     queue(new_name, reinterpret_cast<const char*>(village_new_bytes), sizeof(village_new_bytes));
 
-    SDL_AddEventWatch(watch_x, nullptr);
+    SDL_AddEventWatch(watch_y, nullptr);
 
     menu->remove_default_title();
     g.scenery.make(g.context, menu->get_background_wrapper());
@@ -712,7 +714,7 @@ void village::finish(std::function<void()> news) {
         g.lit[p] = context.create_element<Cut>(g.hub, signs_name, spots[p].lit.cut);
         g.lit[p]->display_hide();
     }
-    g.badge = context.create_element<Cut>(g.hub, signs_name, x_badge.cut);
+    g.badge = context.create_element<Cut>(g.hub, signs_name, news_badge.cut);
 
     g.offer = context.create_element<Label>(g.hub, std::string(), theme::Typography::LabelXS);
     g.offer->set_position(Position::Absolute);
@@ -805,8 +807,8 @@ void village::tick() {
     draw_fresh();
 
     // Asked every frame: a press from while another menu was open is dropped, not kept.
-    const bool x = x_pressed();
-    if (x && !fresh && !away && !is_prompt_open() && g.news) {
+    const bool y = y_pressed();
+    if (y && !fresh && !away && !is_prompt_open() && g.news) {
         choose(News);
         g.left = News;
         g.news();

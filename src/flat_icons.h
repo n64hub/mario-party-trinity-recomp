@@ -7,8 +7,8 @@
 #include <vector>
 
 // The icons Chance Time's blocks show of the characters MP1 and MP2 have not (combined.cpp's chance_icons): Waluigi's,
-// Daisy's and Party Extras' characters'. Each is made as MP3's ROM is read, from the head of the model the character has
-// there, seen from the side and made flat in the way of the game's own six: one colour in a dark line.
+// Daisy's and Party Extras' characters', but the first two's on MP1's (drawn_icons.h). Each is made as MP3's ROM
+// is read, from the head of the model the character has there, seen from the side and made flat in the way of the game's own six: one colour in a dark line.
 namespace flat_icons {
     constexpr int SIZE = 32;
     constexpr int GUESTS = 2; // Waluigi and Daisy; then Party Extras' characters, by their look

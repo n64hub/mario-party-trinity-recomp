@@ -4,10 +4,10 @@
 #include <string>
 
 namespace combined_board_records {
-    // For an online match's files (src/combined.cpp's combined_own_files and combined_use_own_files): this player's own,
-    // a line each; the host's to come in place of them, for the rest of the run; and one of the host's lines (false: not
-    // one of these).
-    std::string own_lines();
+    // For an online match's files (src/combined.cpp's combined_own_files and combined_use_own_files): this player's own
+    // (or the match's, as they are now), a line each; the host's to come in place of them, for the rest of the run; and
+    // one of the host's lines (false: not one of these).
+    std::string own_lines(bool in_match);
     void use_hosts();
     bool use_line(const std::string& line);
     // The parties finished on the guest board of that name in the program's files.

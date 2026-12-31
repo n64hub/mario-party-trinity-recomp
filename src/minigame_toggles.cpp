@@ -130,8 +130,8 @@ namespace {
     KeptRecords choice_kept(kept, save); // for rewind: the choice is what the setup's screen taken back shows
 }
 
-std::string combined_minigame_toggles::own_lines() {
-    return lines_of(online ? own() : kept(), "T ");
+std::string combined_minigame_toggles::own_lines(bool in_match) {
+    return lines_of(online && !in_match ? own() : kept(), "T ");
 }
 
 void combined_minigame_toggles::use_hosts() {

@@ -648,11 +648,11 @@ RECOMP_PATCH void MBGuideCameraCreate_000F9960(void) {
 // MP2's board models whose own motion MP2 plays from the moment it makes them: its boards' and their events' overlays
 // call func_80043DAC (MP3's MBModelTempAllocFree, the same routine) right after func_80043510 on these, and on no
 // other. Toad (0x17) idles, as MP2's does at a Star's place; Baby Bowser (0x1D) and his puff (0x6); the Thwomps (0xB),
-// the coins' piles (0x6C), the train (0x74, 0x75), the parade's floats (0x7B, 0x91 to 0x9B), the Snifits (0x84), the
+// the coins' piles (0x6C), the train (0x74, 0x75), the parade's floats (0x91 to 0x9B; its 0x7B, whose motions are files of their own: bl_koopa_make), the Snifits (0x84), the
 // police car (0x85), the beam (0x88), the signs (0x90), and 0x18 and 0xA4. MP2's Boo (0x8) is not one of them. And the
 // Skeleton Key gates (0x73, 0x7C, 0x80 to 0x83, a board's own each), whose number MP2's shared gate code reads from a
 // table by the board (guest_gates), its motion paused shut until the gate opens.
-static const u8 mp2_moving[] = { 0x06, 0x0B, 0x17, 0x18, 0x1D, 0x6C, 0x73, 0x74, 0x75, 0x7B, 0x7C, 0x80, 0x81, 0x82,
+static const u8 mp2_moving[] = { 0x06, 0x0B, 0x17, 0x18, 0x1D, 0x6C, 0x73, 0x74, 0x75, 0x7C, 0x80, 0x81, 0x82,
                                  0x83, 0x84, 0x85, 0x88, 0x90, 0xA4 };
 
 // MP1's board models whose own motion MP1 plays from the moment it makes them, here so far Yoshi's Tropical Island's
@@ -818,11 +818,16 @@ RECOMP_PATCH void MBPlayerModelCreate(s16 playerNo, u32* arg1, s32 arg2) {
 // D_80101F10 in the Bowser Suit), in their usual clothes, so a costume came off there (issue #570). With one on the
 // board, the four stand there as their pieces' own models instead, at the scale the pictures were taken at; a player in
 // the Bowser Suit, which hides the costume, keeps its picture.
+//
+// Each stands at its player's space, looked up by number (MBPlayerPosFixSet). From a shop, bank or Boo of a guest's
+// (host_event, below) that number holds one of the host's spaces, often a blank one at the board's middle, and the
+// player stood there on the map (issue #962), so then each stands where its player's own piece does.
 extern Object* D_801056D8_shared_board[];
 extern s32 D_80101EF0_shared_board[];
 extern s32 D_80101F10_shared_board[];
 extern f32 D_80101E90_shared_board[];
 extern Object* D_801011FC_shared_board;
+static s32 borrowed_count;
 
 RECOMP_PATCH void func_800FFF44_shared_board(void) {
     GW_PLAYER* player;
@@ -863,7 +868,11 @@ RECOMP_PATCH void func_800FFF44_shared_board(void) {
     }
 
     for (i = 0; i < MB_MAX_PLAYERS; i++) {
-        MBPlayerPosFixSet(i, 1);
+        if (borrowed_count != 0) {
+            HuVecCopy3F(&MBPlayerGet(i)->player_obj->coords, &D_801056D8_shared_board[i]->coords);
+        } else {
+            MBPlayerPosFixSet(i, 1);
+        }
     }
 
     HuPrcVSleep();
@@ -1083,7 +1092,6 @@ static s32 guest_black_star(GuestBoard* g) {
 // The spaces a host event has borrowed (host_event, below), in the order it swapped them: two of the host's numbers,
 // each with the guest space whose whole entry it holds until the event is over.
 static s16 borrowed[2][2];
-static s32 borrowed_count;
 
 // The guest's own space `masu`, wherever its entry is now, for the drawing. The arrows' turns are kept in their spaces'
 // order and a pad is drawn at its place's number, so read by number alone during an event an arrow took another's turn
@@ -14131,7 +14139,7 @@ static const s16 bl_route_end[] = { 137, 138, 139, 141, 142, 143 };
 #define BL_OFFICE 130
 // Each float behind the lead is where the lead was some frames before (MP2's 8010F754 keeps the lead's last 128 places
 // and ways, a frame each): the five floats and the Koopa Kid at the rear, 15 frames apart (801139DC), or for line-up 2's
-// Koopa Kid and three Chain Chomps, closer (801139F8).
+// Wiggler, its head and three pieces of its body, closer (801139F8).
 #define BL_TRAIL 128
 static const u8 bl_trail_back[2][6] = { { 15, 30, 45, 60, 75, 90 }, { 15, 30, 42, 54, 66, 81 } };
 #define BL_SPEED 2.0f // the lead's and the runners' speed a frame (8010FC3C, 8010F9A0), slower across the screen
@@ -14923,8 +14931,8 @@ static void bl_title(void) {
 // The floats behind the lead, by the parades so far (MP2's 8010F918: its count, 800F8CEC, starts at 3 and goes on by
 // one, wrapping at 4, before each parade, so the first is line-up 0): five of its floats, then the lead's clone, the
 // Koopa Kid at the rear. 0x91 to 0x96 are picked in an order shuffled each parade (8004B224, 801139CC): line-up 0 is
-// Bowser's head and shell (0x9A, 0x9B) and three of them, 1 five of them, 2 one and a Koopa Kid and three Chain Chomps
-// (0x97, 0x98), and 3 five 0x99s.
+// Bowser's head and shell (0x9A, 0x9B) and three of them, 1 five of them, 2 one and a Wiggler, its head and three pieces
+// of its body (0x97, 0x98), and 3 five Shy Guys (0x99).
 static void bl_lineup_make(s32 lineup, u8* out) {
     u8 pick[6];
     s32 i;
@@ -14956,6 +14964,39 @@ static void bl_lineup_make(s32 lineup, u8* out) {
         }
     }
     out[5] = BL_FLOAT;
+}
+
+// The Koopa Kid at the front and the rear (0x7B, 0x800B0), a character's model with no motion of its own: MP2 makes it
+// with a list of three of them (80113A14: 0x800B1 to 0x800B3) and loops the list's second, its dance, on both (80044494
+// with 1 and 2). That one alone here. Made without it they stood frozen on their floats (#961).
+static u32 bl_koopa_dance[] = { 1, GUEST_DATA | 0x000800B2 };
+
+static Object* bl_koopa_make(void) {
+    u32 e[4] __attribute__((aligned(8)));
+    Object* o;
+
+    dmaRead(guest.models + BL_FLOAT * 16, (u8*)e, 16);
+    o = MBModelFileCreate(GUEST_DATA | e[0], -1, *(f32*)&e[2], 0.0f, bl_koopa_dance);
+    if (o != NULL) {
+        MBMotionSet(o, 0, 2);
+        MBModelTempAllocFree(o);
+        ml_size(o, o->scale.x * 1.2f);
+    }
+    return o;
+}
+
+// A float of the line-up at its own place in its motion, so those of a kind don't move as one (MP2's 80029C74): the middle
+// piece of line-up 2's Wiggler starts 15 frames in, and line-up 3's five 75, 60, 45, 30 and 15 frames in, to the motion's
+// end at most. i is its place behind the lead, from 1.
+static void bl_float_phase(Object* o, s32 lineup, s32 i) {
+    s32 at = lineup == 2 && i == 4 ? 15 : lineup == 3 ? (6 - i) * 15 : 0;
+    HmfModel* m = &HmfModelData[o->omObj1->model[0]];
+
+    if (at != 0 && m->unk02 != 0xFF) {
+        s32 end = D_800CCF58_main[m->unk02].unk02;
+
+        m->unk40 = at < end ? at : end;
+    }
 }
 
 // The speed along a way (MP2's 8010FC3C and 8010F9A0): BL_SPEED, or a 1.3th of it heading across the screen (the way's
@@ -15108,12 +15149,12 @@ static void bl_parade(void) {
     bl_lineup_make(lineup, floats);
     lead_yaw = atan2df(wl_space(bl_route[1])->x - wl_space(BL_DOOR)->x, wl_space(bl_route[1])->z - wl_space(BL_DOOR)->z);
     for (i = 0; i < 7; i++) {
-        model[i] = guest_model(i == 0 ? BL_FLOAT : floats[i - 1]);
+        model[i] = i == 0 || i == 6 ? bl_koopa_make() : guest_model(floats[i - 1]);
         if (model[i] != NULL) {
             HuVecCopy3F(&model[i]->coords, wl_space(BL_DOOR));
             guest_face(model[i], lead_yaw);
-            if (i == 0 || i == 6) {
-                ml_size(model[i], model[i]->scale.x * 1.2f);
+            if (i != 0 && i != 6) {
+                bl_float_phase(model[i], lineup, i);
             }
             if (i != 0) {
                 MBModelDispOff(model[i]);
