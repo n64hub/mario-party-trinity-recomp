@@ -18,6 +18,8 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
+#include <filesystem>
 #include <functional>
 #include <string>
 #include <vector>
@@ -27,6 +29,7 @@
 #include "composites/ui_mod_menu.h"
 #include "elements/ui_label.h"
 #include "elements/ui_modal.h"
+#include "librecomp/game.hpp"
 #include "librecomp/mods.hpp"
 #include "ultramodern/ultramodern.hpp"
 
@@ -61,7 +64,7 @@ namespace {
     constexpr Rect ready_art{ 684, 510, 140, 48 }, no_rom_art{ 690, 568, 124, 38 };
     constexpr Rect mods_art{ 866, 508, 308, 72 };
     constexpr Rect rainbow_art{ 1210, 512, 380, 62 };
-    constexpr Rect pad_art{ 700, 620, 48, 48 }, download_art{ 756, 620, 48, 48 }, folder_art{ 812, 620, 48, 48 },
+    constexpr Rect pad_art{ 700, 620, 48, 48 }, save_art{ 756, 620, 48, 48 }, folder_art{ 812, 620, 48, 48 },
         again_art{ 868, 620, 48, 48 };
     constexpr Rect star_art{ 868, 520, 42, 42 };
     constexpr Rect drop_art{ 0, 684, 720, 60 };
@@ -86,6 +89,18 @@ namespace {
 
     // From left to right, as a person reads them.
     constexpr std::array<Game, GameCount> games{ combined_roms::MP1, combined_roms::MP2, combined_roms::MP3 };
+
+    // The folder the save files are in, in the system's file manager. It is made at the first save: here, if that is still
+    // to come.
+    void open_saves() {
+        const std::filesystem::path folder = recomp::get_config_path() / "saves";
+        std::error_code ec;
+        std::filesystem::create_directories(folder, ec);
+        const std::u8string path = folder.u8string();
+        if (SDL_OpenURL(reinterpret_cast<const char*>(path.c_str())) != 0) {
+            fprintf(stderr, "The save folder could not be opened: %s\n", SDL_GetError());
+        }
+    }
 
     // ---- a mod's switch
 
@@ -288,7 +303,7 @@ namespace {
             panel = context.create_element<Element>(this, 0, "div", false);
             painted(panel, navy, 3.0f, 18.0f);
             heading = context.create_element<Cut>(panel, mods_art);
-            install = rainbow(download_art, "Install Mods", [this] { mod_menu->install(); });
+            saves = rainbow(save_art, "Open Save Folder", open_saves);
             folder = rainbow(folder_art, "Open Mods Folder", [this] { mod_menu->open_folder(); });
             again = context.create_element<Button>(panel, blue, "", 20.0f, white);
             Cut* arrow = context.create_element<Cut>(again, again_art);
@@ -307,9 +322,9 @@ namespace {
             none->set_justify_content(JustifyContent::Center);
             none->set_gap(10.0f);
             words(none, "No Mods Installed", 28.0f, gold_ink);
-            // The folder is read for .nrm and .rtz files only; a .zip is unpacked as it is installed.
-            for (const char* line : { "Click \"Install Mods\" to add mod files (.zip, .nrm or .rtz) and customize your game,",
-                    "or put .nrm and .rtz files in the mods folder yourself." }) {
+            // The folder is read for .nrm and .rtz files only; a .zip is unpacked as it is dropped on the window.
+            for (const char* line : { "Drop mod files (.zip, .nrm or .rtz) on this window to customize your game,",
+                    "or put .nrm and .rtz files in the mods folder and press the round arrow." }) {
                 words(none, line, 17.0f, soft);
             }
             Element* zone = context.create_element<Element>(none, 0, "div", false);
@@ -322,14 +337,14 @@ namespace {
             zone->set_align_items(AlignItems::Center);
             zone->set_justify_content(JustifyContent::Center);
             place(context.create_element<Cut>(zone, drop_art), { 0, 0, drop_art.w, drop_art.h });
-            words(zone, "Drop mod files here or click above to add mods.", 17.0f, soft)->set_position(Position::Relative);
+            words(zone, "Drop mod files here to add mods.", 17.0f, soft)->set_position(Position::Relative);
 
             // Its scroll bar is styled by this name (runtime-patches/controls.patch).
             list = context.create_element<Element>(panel, 0, "scrollpanel", false);
             list->set_display(Display::Block);
             list->set_overflow_x(Overflow::Hidden);
             list->set_overflow_y(Overflow::Auto);
-            hint = words(panel, "Drop mod files here or click above to add more.", 15.0f, soft);
+            hint = words(panel, "Drop mod files here to add more.", 15.0f, soft);
             hint->set_text_align(TextAlign::Center);
 
             back_button = context.create_element<Button>(this, gold, "Back", 25.0f, dark);
@@ -403,7 +418,7 @@ namespace {
                 }
             }
             if (had_focus && next_focus == nullptr) {
-                next_focus = install;
+                next_focus = saves;
             }
             show(none, mods.empty());
             show(list, !mods.empty());
@@ -436,6 +451,8 @@ namespace {
             status->set_text(!started ? text : has_mods
                 ? "ROMs and new mods are installed from the village, before the game starts."
                 : "ROMs are picked in the village, before the game starts.");
+            // A short one stays on its line: its box is as wide as its words, and at some window sizes a hair less.
+            status->set_white_space(started || text.size() <= 40 ? WhiteSpace::Nowrap : WhiteSpace::Normal);
             status->set_font_size(text.size() > 100 ? 17.0f : 21.0f);
             status->set_line_height(text.size() > 100 ? 20.0f : 24.0f);
             status->set_color(started || tone == combined_roms::Tone::Good ? white
@@ -448,7 +465,6 @@ namespace {
                 c.label->set_text(c.in ? "Change" : "Select ROM");
                 c.button->set_able(!started);
             }
-            install->set_able(!started);
             show(hint, !mods.empty() && !started);
             again->set_able(!started);
         }
@@ -489,7 +505,7 @@ namespace {
             const float buttons_top = 74.0f, side = 70.0f;
             const float shrink = std::min((pw - 2.0f * side - 24.0f) / (2.0f * button_width), 1.0f);
             const float bw = button_width * shrink;
-            place(install, { pw / 2.0f - 12.0f - bw, buttons_top, bw, button_height });
+            place(saves, { pw / 2.0f - 12.0f - bw, buttons_top, bw, button_height });
             place(folder, { pw / 2.0f + 12.0f, buttons_top, bw, button_height });
             place(again, { pw - 16.0f - 48.0f, buttons_top + (button_height - 48.0f) / 2.0f, 48.0f, 48.0f });
             const float rest = buttons_top + button_height + 14.0f;
@@ -538,7 +554,7 @@ namespace {
             show(shade, false);
             show(popup, false);
             refresh_mods();
-            next_focus = install;
+            next_focus = saves;
             for (const ModRow& r : mods) {
                 if (r.toggle->mod.mod_id == popup_mod) {
                     next_focus = r.details;
@@ -546,7 +562,7 @@ namespace {
             }
         }
 
-        // What to use first: the first game that is not in, and otherwise what adds a mod.
+        // What to use first: the first game that is not in, and otherwise the first button under them.
         Spot* first() {
             if (started) {
                 return mods.empty() ? static_cast<Spot*>(back_button) : mods[0].toggle;
@@ -556,7 +572,7 @@ namespace {
                     return c.button;
                 }
             }
-            return has_mods ? install : back_button;
+            return has_mods ? saves : back_button;
         }
 
         void tick() {
@@ -632,7 +648,7 @@ namespace {
         void goes(int dx, int dy) {
             std::vector<std::vector<Spot*>> lines{ { cards[0].button, cards[1].button, cards[2].button } };
             if (has_mods) {
-                lines.push_back({ install, folder, again });
+                lines.push_back({ saves, folder, again });
             }
             const size_t first_mod = lines.size();
             for (const ModRow& r : mods) {
@@ -697,7 +713,7 @@ namespace {
 
         Element *panel = nullptr, *none = nullptr, *list = nullptr;
         Cut* heading = nullptr;
-        Button *install = nullptr, *folder = nullptr, *again = nullptr, *back_button = nullptr;
+        Button *saves = nullptr, *folder = nullptr, *again = nullptr, *back_button = nullptr;
         Label* hint = nullptr;
         std::vector<ModRow> mods;
 
