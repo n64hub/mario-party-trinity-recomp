@@ -850,6 +850,10 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   (mp3-patches/boards.c) stands the players' own piece models there when any of the four wears a costume, all four alike,
   at scale 1, where they are as large as their pictures (within 5%). With no costume on, and in the Bowser Suit, MP3's
   pictures stay, Yoshi's in his colour.
+  MP3 stands the four at their players' spaces, looked up by number. While a guest's shop, bank or Boo is open
+  (`host_event`) that number holds the entry lent to one of Chilly's, so the shopper stood wherever that is: on Mario's
+  Rainbow Castle a blank one at the board's middle, on the castle's cloud (issue 962). There each stands where its
+  player's own piece does instead, so those who stepped aside for the shop stay aside too.
 - **A character's colour** (`docs/characters.md`) goes with these. In one of MP2's five Yoshi has the costume on over his
   skin in that colour, and the others over what shows of their own clothes. A board outfit is colours itself, so its model
   is left as it is (src/yoshi.cpp and src/character_colours.cpp know it by the names `combined_outfit` gave its
