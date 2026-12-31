@@ -113,7 +113,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   board's events use their game's distances and speeds as they are. MP1's board file has a longer
   header, made MP3's, and space types of its own: its Mini-Game spaces are MP3's Item spaces (where MP1's 1-player
   minigames play; without items, below, nothing else does), and its Mushroom spaces ? spaces that give MP3's Mushroom or Poison Mushroom item
-  (`guest_mushroom`), not counted for the ? space star; MP3's message for an item handed over calls it a very rare item,
+  (`guest_mushroom`; without items they play MP1's own event, below), not counted for the ? space star; MP3's message for an item handed over calls it a very rare item,
   so there it says only which mushroom you got (`mushroom_line`). Its Chance Time and Bowser spaces are ? spaces too,
   marked with their MP1 kind (`guest_marks`): landing on one plays MP1's own Chance Time or Bowser space
   (`guest_mp1_space`, trace 27; A board's own scenes, below), and isn't counted for the ? space star but as a ! or
@@ -253,12 +253,19 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
 - **Pinned to the screen's middle.** MP3 puts the roll and the steps left over the player at (160, 120 - 24 times the
   zoom), as its camera stands on the player. Near a map's edge `MBBackPosClamp` holds the camera back (sooner in a wider
   window, which would show past the map) and the player walks off the middle, so in `mp3-patches/board_scale.c` the
-  number moves by as much as the camera is held back (`number_place`), which is nothing anywhere else (#807).
+  number moves by as much as the camera is held back (`number_place`), which is nothing anywhere else (#807). An item
+  shown over the player is a sprite at (160, 90) for the same reason: one a shop sells, its Item Bag and what is knocked
+  out of it, a hidden block's. MP3's `item_over_player` (its `patches/dice_number.c`, called by hooks in its `us.toml`)
+  moves each by `player_edge_shift`, which is weak there and which `board_scale.c` replaces for MP1's scale (#956).
 - **The party's opening.** MP3's (overlay `opboard`: the Millennium Star's welcome and the dice for the turn order,
   over the host's background and badge, which it loads by the board's number) gives way to the guest game's own,
   played in that game while MP3's screen stays black, as its scenes are (A board's own scenes, below): MP1's overlay
   0x62 (the board's logo, Koopa's welcome, the dice) or MP2's 0x55 (the land's story, the dice), which MP2's 0x3D
-  plays after the board's event 1 has set its players up, as a new party of MP2's does. The patched process
+  plays after the board's event 1 has set its players up, as a new party of MP2's does. Start skips MP2's logo
+  and flight over the map, on to the land's story and the dice, from the first party on: MP2 takes it only with the
+  board's flag of having been played to its results set (5 + the board, set by its results, 0x51), so the trip sets it
+  (`mp2_goto_hook`, #951). MP3's skip has no such condition, and MP1's opening has no skip in
+  MP1 either. The patched process
   (`func_80108B3C_opboard`, `mp3-patches/boards.c`) calls `combined_guest_opening` (`mp3-patches/chance_time.c`).
   The guest's dice move its players' whole structs into the turn order; `guest_turn_order` (`src/combined.cpp`) says
   whose each is by their characters, and the patch swaps MP3's `GwPlayer` entries the same way. MP3 gives its own 10
@@ -595,8 +602,14 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   from MP1's 1-player minigames alone (`MBMgCallListCreate`'s patch), of those the party has chosen, or all of them
   where it has chosen none. With the computer players' minigames skipped, one of theirs is decided by a roll at their
   level, for 10 coins. The shops are left out in `mp1_options`, whatever the row says, so the Cellular Shopper is too.
-  Mushroom spaces are as they were. Traced 135: the space, the player,
-  0 played, or skipped with 1 lost and 2 won.
+  Traced 135: the space, the player, 0 played, or skipped with 1 lost and 2 won.
+  Its Mushroom spaces play MP1's own event (`mp1_mushroom_event`, after its func_8005727C's case 8): MP1's Mushroom Block
+  over the player, its "Block" prompt, and A to hit it (a computer at once). Two times in three it is a Mushroom, and
+  the player rolls again at once; one in three a Poisonous Mushroom, and they miss their next turn, told so by MP1's
+  message as it comes (`mp1_poisoned_turn`, at the turn's start). Both leave the turn's usual way by `turn_go_on`, which
+  begins MBMain's loop anew at the roll or at the turn's end, as MP3 does when the board comes back from a minigame.
+  Traced 137: the space, the player, 1 for the poisonous one; 138 a turn missed: the space, the player, who misses
+  theirs still (a bit each).
 - **An MP1 board's battle spaces** (decision 37), while the party's Battle Spaces option is on (`MP1_BATTLE_SPACES`,
   0x80): three or four of the board's own Mini-Game and Mushroom spaces, `mp1_battles` in `src/boards.cpp`, picked by
   hand to be spread around the board and to leave it more than half of each kind. `guest_space_types` makes them MP3's
@@ -642,8 +655,11 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   when it starts to the scene's end, not only while it plays: MP1 plays one song at a time, so its board's song is gone
   once Bowser's has played, and the rest of his visit (his exit, the castle's turn and its drumroll on Mario's Rainbow
   Castle) is silent but for its sounds. His scene fades his song out as he leaves (`func_800601D4`, 40 frames), which
-  marks no song at once, and MP3's came back there, under the turn, 2 s before the scene's end. Then
-  the board's song starts over as the board comes back from it (`combined_mp1_scene`'s 0x4000, `guest_scene_play`'s
+  marks no song at once, and MP3's came back there, under the turn, 2 s before the scene's end. As MP3's song is
+  first held it is also stopped (`finish_song`: its music manager's stop, `func_800035E8`), and its last notes, which
+  ring on for up to a second, are made and dropped with MP1's next audio tasks: stopped only by the board after the
+  scene, they rang as its picture came back, until the song started over. (Not under the bank's scene, whose end starts
+  no song over.) Then the board's song starts over as the board comes back from it (`combined_mp1_scene`'s 0x4000, `guest_scene_play`'s
   stop, `func_8004A950_main`, and `HuAudSeqPlay`, which does nothing for the song playing already; trace 99 with 3), as MP1's board starts its song over after Bowser's; after a scene with none of its
   own (Boo's, Koopa's) it goes on from where it was, as in MP1. `mp1_goto_hook` stops MP1's music as MP1 parks
   (`mp1_silence`; Guests' sounds as they park, below), and as a scene starts if MP1 still marks a song (one left marked
@@ -660,8 +676,6 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   still wait in the parked game, and were a blip with an echo as its next rules screen came up, and MP3's song for
   50 ms after a scene that had played its own (Bowser's). So the game switched to is silent for its first six buffers
   (100 ms) with its reverb emptied (`sound_join::settle`), unless its sound went on without a stop (`mp3_music`, above, and the party's end's song).
-  MP3's board starting its song over (above) stays silent until that song sounds, some 170 ms on: the last voices of the
-  one it stopped ring on till then.
   `COMBINED_AUDIO_TRACE` prints the level of each of its first buffers.
 - **When the banks are merged.** MP3's sound driver reads its music bank's header and table, its bank file and its
   effects' sections once, as it starts at boot (`func_800007FC_main`), and plays no song past the count it read then
@@ -776,7 +790,8 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   as the ROMs load: their own MP3 model of the level (joints, motion at rest, head) in the clothes of the MP2
   character of the same build, Waluigi in Luigi's and Daisy in Peach's, whose models have the same meshes by name. Each
   part is fitted by a size of its own (Waluigi's longer arms and legs), the hat moved onto their head in place of
-  their cap or crown (on Space Land, where MP2's have only their own, they keep theirs), and the colours turned:
+  their cap or crown, Waluigi's with the brim on his brows and his ears folded under it (#972; on Space Land, where
+  MP2's have only their own, they keep theirs), and the colours turned:
   Luigi's green to violet, his blue overalls to near black, his L to a Γ (its picture flipped along whichever of its
   sides runs up the hat), Peach's pinks to yellow and orange. The
   wizard's robe and hat are violet on Wario, so Waluigi's robe is near black, his hat a deeper violet than Wario's (its
@@ -789,7 +804,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   scenes of these boards (docs/characters.md), and for the board view after the files of Luigi's (3) and Peach's (7)
   dirs in MP3's image of the ROMs (`combined_mp2_board_costumes`). One that can't be made is MP3's plain model.
 - **The costumes in the party's minigames** (issue 483). MP2 dresses its players for the board alone, and so do we
-  unless Costumes in Minigames in Game Options is On (Off from the start; an online match's players share the
+  unless Costumes in Minigames in Game Options is On (as it starts out; an online match's players share the
   host's). On, a party on one of those five boards, or of MP1's and MP3's with a costume, keeps its costume in every minigame and scene it goes to, whichever
   game's (`party_costumes` in src/combined.cpp): while the scene runs, the entries of the character's own models in its
   dir's file table are the costume's, the high and medium ones the high costume, the low one the low. MP2's dirs are
@@ -864,7 +879,9 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,
   which sizes it for a portrait. The patch of window.c's `func_8005B7B8_main` then loads the guest's picture in its
-  place while `guest_portrait` is set. MP2's portraits are 16-bit pictures (RGBA16) and MP3's all 8-bit ones with a
+  place when `guest_portrait` is set, and clears it, so it is only ever that one picture's: the hub's and the setup's
+  window backgrounds are loaded there too, and showed the last speaker's portrait after a party quit while his message
+  was opening (issue 973). MP2's portraits are 16-bit pictures (RGBA16) and MP3's all 8-bit ones with a
   palette (CI8); MP3's sprites draw a 16-bit one garbled, in scattered pixels and torn rows, while it is scaled, as a
   portrait is while its window grows in (Toad's and the shop keeper's, issue 81). So `guest_sprite_ci8` makes the file
   8-bit in place before MP3 loads it, its colours a palette (each colour's lowest bits dropped only where more than 256
@@ -1117,7 +1134,8 @@ byte 16 (the lander's turns left until the spaces are blue again in bits 0-1, th
 Mario's Rainbow Castle who stands at its top in byte 14 (bit 0, Bowser), Eternal Star its layout (plus one) in byte
 14's bits 0-1 and its Stars won in byte 16 (a bit each), Bowser Land its signs' ways in byte 12, its parades so far in
 byte 13 and the rounds until the next in byte 14 (and what its bank is owed in MP3's `GwSystem.bank_coins`). An MP1 board keeps its Event Block's space (plus one) in
-bytes 6 and 7 and the party's MP1 options in byte 8. Byte 17, the last, is which board the party plays
+bytes 6 and 7, the party's MP1 options in byte 8 and who misses their next turn in byte 9 (a bit each, `MP1_POISONED`;
+on an MP2 board that byte is Bowser's Multiplying Toads' fake Toad). Byte 17, the last, is which board the party plays
 (`GUEST_SAVE_BYTE`): `MB1_SaveInit` writes it at a new party's start (0x80 with the guest's number, 0x80 alone for
 Chilly itself), and `guest_board()` plays the board it names, so a party resumed after the program restarts is on its
 own board whatever board select or `COMBINED_BOARD` says. The program's side reads it the same way (`party_board` in
