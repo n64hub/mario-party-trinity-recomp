@@ -11,9 +11,9 @@
 // MBPlayerCoinAdd (0 to 999, the coin record), Stars 0 to 99. Then back to the board as MP3's own leaves.
 //
 // MP1's board calls its own (its overlay 0x3F) at the same point too: Koopa Troopa comes out on the board's stage,
-// reads the standings and says who he thinks will win. It gives nothing. On an MP1 board that one or MP3's plays, one as likely as the
-// other (docs/decisions.md 129), by the party's own dice, which every player online has the same. Where the guest is not
-// there, or the board is MP3's, MP3's own plays.
+// reads the standings and says who he thinks will win. It gives nothing. On an MP1 board that one or MP3's plays, one
+// as likely as the other (docs/decisions.md 129), by the party's own dice, which every player online has the same.
+// Where the guest is not there, or the board is MP3's, MP3's own plays.
 
 #include "patches.h"
 #include "game/board.h"

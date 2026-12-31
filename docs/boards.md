@@ -266,14 +266,14 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   whose turn), gives the coins in `gPlayers` itself and leaves by `omOvlReturnEx(1)`, where the trip ends; the coins
   come back as the changes (s16[8]) and the patch gives them by `MBPlayerCoinAdd`, then returns to the board as
   MP3's own does. Where MP2 is not there, or with `COMBINED_MP3_LAST5=1` (for a before-and-after), MP3's own plays.
-  MP1's board has its own at the same point too: overlay 0x3F, where Koopa Troopa comes out on the board's stage,
-  reads the standings, says who he thinks will win and what the last turns are worth, and nobody gets anything. (Eternal
-  Star has no Koopa at a start, so his last words there leave out its bonus.) On an MP1 board that one or MP3's plays, one as likely as the other
-  (`docs/decisions.md`, 129; #906). The patch rolls for it with the party's own dice (`rand8`), on an MP1 board only, so
-  every player online sees the same one, and plays MP1's as a trip like its other scenes (`combined_mp1_scene`,
-  `mp1::LAST5`). Its song stands in the board song's place, so the patch stops the held one after it, as MP3's own does,
-  and the board starts its song over. `COMBINED_MP1_LAST5=1` always plays MP1's and `=0` always MP3's; the log says which
-  it was ("Last 5 Turns on an MP1 board").
+  MP1's board has its own at the same point too: overlay 0x3F, where Koopa Troopa comes out on the board's stage, reads
+  the standings, says who he thinks will win and what the last turns are worth, and nobody gets anything. (Eternal Star
+  has no Koopa at a start, so his last words there leave out its bonus.) On an MP1 board that one or MP3's plays, one as
+  likely as the other (`docs/decisions.md`, 129; #906). The patch rolls for it with the party's own dice (`rand8`), on
+  an MP1 board only, so every player online sees the same one, and plays MP1's as a trip like its other scenes
+  (`combined_mp1_scene`, `mp1::LAST5`). Its song stands in the board song's place, so the patch stops the held one after
+  it, as MP3's own does, and the board starts its song over. `COMBINED_MP1_LAST5=1` always plays MP1's and `=0` always
+  MP3's; the log says which it was ("Last 5 Turns on an MP1 board").
 - **The party's end.** After the last turn MP3 goes to `boardresult` (overlay 0x4F: its Bonus Stars and "YOU ARE
   THE WINNER") and from it to the Results board (0x55). On a guest board the guest game's own end plays in its place,
   in that game, up to the fade after its Superstar, and MP3's Results follow it. The patched setup
