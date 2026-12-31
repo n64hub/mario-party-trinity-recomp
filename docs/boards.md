@@ -283,6 +283,9 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   (`combined_mp1_scene`, `mp1::LAST5`). Its song stands in the board song's place, so the patch stops the held one after
   it, as MP3's own does, and the board starts its song over. `COMBINED_MP1_LAST5=1` always plays MP1's and `=0` always
   MP3's; the log says which it was ("Last 5 Turns on an MP1 board").
+  In MP3's own scene the one who joins the host (Bowser, or the guest of the other show) waits at x 750, just past
+  4:3's right side, and runs back there at the end. MP3's `us.toml` moves that spot out with the window
+  (`func_801073B0_last5`) and lengthens his runs to match, so a wide window shows him neither before nor after (#920).
 - **The party's end.** After the last turn MP3 goes to `boardresult` (overlay 0x4F: its Bonus Stars and "YOU ARE
   THE WINNER") and from it to the Results board (0x55). On a guest board the guest game's own end plays in its place,
   in that game, up to the fade after its Superstar, and MP3's Results follow it. The patched setup
