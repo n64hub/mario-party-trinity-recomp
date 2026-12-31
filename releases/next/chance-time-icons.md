@@ -1,0 +1,1 @@
+- **Better Waluigi and Daisy icons on Mario Party 1's Chance Time blocks.** Both are drawn like the game's own icons now, with a face you can tell at a glance. Daisy's was a plain orange shape before. EmotionalDaisy drew them.

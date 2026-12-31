@@ -279,7 +279,7 @@ the first five free.
 Its blocks show each player's character as a flat icon: dir 0x44 file 2, one picture of seven 32x32 frames at 8 bits a
 pixel in one palette (Mario's to DK's, by the player's character, then Bowser's). MP3's blocks show its round faces,
 nothing of this kind, so every added character's (Waluigi, Daisy and Party Extras' looks) is made from the head of their
-own MP3 model as the program starts (`src/flat_icons.cpp`, #869): the head is drawn turned to the side the originals
+own MP3 model as the program starts (`src/flat_icons.cpp`, #869; on MP1's blocks two are drawn, below): the head is drawn turned to the side the originals
 look to, each of its pixels is put down as the character's colour, bare (the block's own colour shows, as in MP2's
 faces) or line by the rules in `LOOKS`, patches too small to read go to what is round them, and the shape is filled flat
 and outlined in the originals' own dark. No picture of an icon is in the program. (Until v0.2.6 Waluigi's and Daisy's
@@ -517,11 +517,14 @@ plays the stand-in's row names it (`dress`, put back by `undress`).
 MP1's Chance Time (overlay 0x01) shows each player's character on its side blocks as MP2's does, from the same kind of
 file: dir 0x13 file 4, seven 32x32 frames at 8 bits a pixel in one palette of 229 colours, Mario's to DK's, then
 Bowser's (file 3 is the middle block's eleven, file 1 the block). So the stand-in's frame showed: Yoshi's lime for
-Daisy, Luigi's green for Waluigi. Theirs are made as MP2's are but in MP1's way (`flat_icons::Style::MP1`): one flat
-colour in a thick dark outline, nothing bare, and few lines inside: none but the moustache for Waluigi and the eye for
-Daisy, whose features run together at this size. His brows and eyes are left out in both games (`Look::marks`), as
-Mario's and Luigi's icons have none: with them his moustache read as a mouth. mp1_guest_dirs (`append_icons`) adds them with MP2's `chance_icons::make` and writes dir 0x13 again after MP1's ROM with the file as
-one of its own (none compressed). The palette has room for 26 more colours (255 in all) and the nine icons take 17 of
+Daisy, Luigi's green for Waluigi. Party Extras' characters' are made as MP2's are but in MP1's way
+(`flat_icons::Style::MP1`): one flat colour in a thick dark outline, nothing bare. Waluigi's and Daisy's are
+EmotionalDaisy's drawings (#950, `src/drawn_icons.cpp`): made from their heads as the others are (#869), Daisy's was an
+orange shape with no face in it, whose features run together at this size. Waluigi's is drawn from the game's own Wario
+and Daisy's from its Peach, so no picture is in the program: `DRAWINGS` has where that icon goes, what its yellow or pink
+becomes, and the pixels drawn by hand over it (241 of Waluigi's 961 and 97 of Daisy's), and every pixel comes out within
+one step of the palette's 32 a channel of the drawing. mp1_guest_dirs (`append_icons`) adds them with MP2's `chance_icons::make` and writes dir 0x13 again after MP1's ROM with the file as
+one of its own (none compressed). The palette has room for 26 more colours (255 in all) and the nine icons take @@ of
 them. While a scene plays the stand-in's frame in it is its guest's
 and DataDirTbl's entry of dir 0x13 names the copy; both are put back as it ends.
 
