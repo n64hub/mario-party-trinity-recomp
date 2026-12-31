@@ -1037,6 +1037,7 @@ namespace {
         0x432, // every MP1 board: the on-board Koopa's voice
         0x465, 0x6D, 0x44, // the Star's show: Toad's voice, the Star coming out, and it going down
         0x45F, 0x460, 0x461, 0x462, 0x463, 0x464, // a player's hurt cry, Mario's to DK's (boards.c's mp1_cry)
+        0x7D, 0x7E, // the Plus and Minus Blocks appearing, on any board (boards.c's mp1_block_sound)
         // DK's Jungle Adventure: a Whomp's voice; the boulder rolling (a loop), and its bound; a gate moving (a loop)
         // and stopping
         0x8F, 0x8B, 0x8D, 0x92, 0x93,

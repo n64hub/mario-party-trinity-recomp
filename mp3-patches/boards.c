@@ -5906,7 +5906,10 @@ static void mp1_block_roll(s32 p, UnkDiceRelated* entry) {
 // MP1's block, its own model (its files 0xA0000, the Warp's 0xA0001) with its kind's numbers (a tile animation each,
 // 0xA0004 the plain one's, then Plus's, Minus's, Speed's and Slow's), as MP1's func_80040780 makes it: MP3's maker's
 // work (EE660.c's func_800DC128_shared_board, below) on MP1's files, its motions the same. A plain die is MP1's on an
-// MP1 board alone, and MP3's on the others. 0 if it was not made.
+// MP1 board alone, and MP3's on the others. 0 if it was not made. mp1_block_made is the kind made, -1 a die or none of
+// MP1's.
+static s32 mp1_block_made = -1;
+
 static s32 mp1_block_model(s32 p, UnkDiceRelated* entry) {
     GuestBoard* g = guest_board();
     s32 kind;
@@ -5952,8 +5955,31 @@ static s32 mp1_block_model(s32 p, UnkDiceRelated* entry) {
         }
         func_8001C814_main(entry->unk_16, 0, 2);
     }
+    mp1_block_made = kind - 1;
     combined_board_trace(36, p, kind, 0);
     return 1;
+}
+
+// The sound MP1's block kind appears with, as MP1's maker plays each its own (0x7D Plus, 0x7E Minus, 0x7B Speed, 0x7C
+// Slow, 0x7A Warp; the die 0x34, which is MP3's 0x102). MP3 has the last three, for blocks of its own that do the same.
+static void mp1_block_sound(s32 kind) {
+    switch (kind) {
+        case MP1_PLUS:
+            mp1_sound_or(0x7D, 0x102);
+            break;
+        case MP1_MINUS:
+            mp1_sound_or(0x7E, 0x102);
+            break;
+        case MP1_SPEED:
+            HuAudFXPlay(0x110);
+            break;
+        case MP1_SLOW:
+            HuAudFXPlay(0x111);
+            break;
+        case MP1_WARP:
+            HuAudFXPlay(0x10F);
+            break;
+    }
 }
 
 extern u8 D_800CC0C0_main;
@@ -6015,7 +6041,15 @@ RECOMP_PATCH s16 func_800DC128_shared_board(s32 arg0) {
         }
     }
 
-    if (!mp1_block_model(arg0, entry)) {
+    mp1_block_made = -1;
+    if (mp1_block_model(arg0, entry)) {
+        if (mp1_block_made == MP1_WARP) {
+            // MP3's kind for its own Warp Block, whose sounds are MP1's too: none as it hangs, where a die's roll loops
+            // (func_800DAAAC_shared_board_000EE6CC, func_800DE8D8_shared_board), and its own at the hit
+            // (func_800DCBCC_shared_board).
+            entry->unk_0A = 5;
+        }
+    } else {
         entry->unk_16 = Hu3DModelCreate(DataRead(D_80100D60_shared_board[entry->unk_0A]), 0x6A9);
         func_8001C8A8_main(entry->unk_16, 1);
         Hu3DModelScaleSet(entry->unk_16, 0.0f, 0.0f, 0.0f);
@@ -6076,7 +6110,9 @@ RECOMP_PATCH s16 func_800DC128_shared_board(s32 arg0) {
 
     D_8010570F_shared_board = 0;
     ret = -1;
-    if (D_80100D90_shared_board != 0) {
+    if (D_80100D90_shared_board != 0 && mp1_block_made >= 0) {
+        mp1_block_sound(mp1_block_made);
+    } else if (D_80100D90_shared_board != 0) {
         switch (entry->unk_0A) {
             case 0:
                 ret = HuAudFXPlay(0x102); // (D_8010570F_shared_board is 0 here: MP3's other sound is never played)
@@ -6132,7 +6168,7 @@ RECOMP_PATCH void func_800DBC2C_shared_board_000EF84C(s32 arg0) {
             }
         } while (i != 5);
     } else {
-        switch (entry->unk_0A) {
+        switch (mp1_block_made == MP1_WARP ? 0 : entry->unk_0A) { // MP1's Warp is a plain roll's block (mp1_block_roll)
             case 0:
             case 1:
             case 2:
@@ -6143,7 +6179,7 @@ RECOMP_PATCH void func_800DBC2C_shared_board_000EF84C(s32 arg0) {
                     entry->predecidedRollValue[entry->rollValueIdx] = 0;
                 } else {
                     entry->rollValue[entry->rollValueIdx] = (rand8() % 10) + 1;
-                    if (entry->unk_0A == 0) {
+                    if (entry->unk_0A == 0 || mp1_block_made == MP1_WARP) {
                         mp1_block_roll(arg0, entry); // a plain die's roll, not a Mushroom's, a Slow's or a forced one
                     }
                 }
