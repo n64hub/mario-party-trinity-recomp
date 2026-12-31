@@ -872,7 +872,9 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,
   which sizes it for a portrait. The patch of window.c's `func_8005B7B8_main` then loads the guest's picture in its
-  place while `guest_portrait` is set. MP2's portraits are 16-bit pictures (RGBA16) and MP3's all 8-bit ones with a
+  place when `guest_portrait` is set, and clears it, so it is only ever that one picture's: the hub's and the setup's
+  window backgrounds are loaded there too, and showed the last speaker's portrait after a party quit while his message
+  was opening (issue 973). MP2's portraits are 16-bit pictures (RGBA16) and MP3's all 8-bit ones with a
   palette (CI8); MP3's sprites draw a 16-bit one garbled, in scattered pixels and torn rows, while it is scaled, as a
   portrait is while its window grows in (Toad's and the shop keeper's, issue 81). So `guest_sprite_ci8` makes the file
   8-bit in place before MP3 loads it, its colours a palette (each colour's lowest bits dropped only where more than 256
