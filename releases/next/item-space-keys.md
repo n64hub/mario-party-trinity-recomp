@@ -1,0 +1,1 @@
+- **No Skeleton Keys from Toad or Baby Bowser on boards without a gate.** On Mario Party 1's boards, which have no door for them, an Item Space could still end with either handing over a set of Skeleton Keys. Toad now gives Mushrooms there, and Baby Bowser Warp Blocks. Found by MoldyPond ([#913](https://github.com/n64hub/mario-party-trinity-recomp/issues/913)).
