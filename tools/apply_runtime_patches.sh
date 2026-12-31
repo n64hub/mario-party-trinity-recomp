@@ -22,8 +22,8 @@
 # thread is ended while it runs ends too, which a start over in the same window needs of a guest parked in one.
 # runtime-patches/room.patch goes into MP3's, whose online play screen the program has, until its pin has it: closed before
 # a game runs, that screen stands until the launcher does, with no black frame between.
-# runtime-patches/rt64.patch goes into MP3's RT64, until its N64Recomp-browser has it: on a page, a switch of games waits
-# for the renderer, which waited for an earlier picture of its frame to be shown; nothing showed it, and both stood still.
+# runtime-patches/rt64.patch goes into MP3's RT64, until its N64Recomp-browser has it: of the sprites that change size, only
+# those that share a whole edge, as the strips of one picture do, are held together in the frames between the game's own.
 # MP2's and MP1's own lib/ are built only for their game code and headers; the slot patch adds declarations, no
 # layouts, so their objects built without it link against MP3's patched runtime. Safe to run again: apply.cmake puts a runtime it finds changed back first, so the patch goes on a clean one.
 set -euo pipefail
@@ -54,7 +54,7 @@ apply lib/mario-party-3-recomp/lib/RecompFrontend renderer.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend controls.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend mods.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend pages.patch
-grep -q idleWaiters lib/mario-party-3-recomp/lib/N64Recomp-browser/patches/rt64.patch ||
+grep -qF 'meetsAt(ca, cb)' lib/mario-party-3-recomp/lib/N64Recomp-browser/patches/rt64.patch ||
     apply lib/mario-party-3-recomp/lib/rt64 rt64.patch
 for game in lib/mario-party-3-recomp lib/mario-party-2-recomp lib/mario-party-recomp; do
     # a pin that has the change already takes no patch
