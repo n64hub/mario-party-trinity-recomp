@@ -1,0 +1,1 @@
+- **An online match no longer stops for good when the games go out of step as a board loads.** Each player could be left on "Waiting for the other players..." with nobody missing. The match now starts again from the last turn's save at once, or ends with a message when no turn was saved yet. Everyone in the room needs this version.
