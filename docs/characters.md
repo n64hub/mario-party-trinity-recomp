@@ -840,7 +840,7 @@ The minigame's end puts the entry back.
 | Set | Minigames | What it is | Daisy and Waluigi |
 |---|---|---|---|
 | 0x2A 0x0B-0x10 | Move to the Music, Toad Bandstand, Handcar Havoc (their tables at ROM 0x160388, 0x1A3EB4, 0x190DE8) | 16x16 4-bit heads, no outline | MP3's 0x21 0x0F and 0x0E as they are: 18x18, the same format and layout, with MP3's dark outline (their content fills all 18 rows, so they are not cut down) |
-| 0x1B 0x0B-0x10 | Day at the Races | a 32x32 head in a coloured bubble | made at the ROM's load: Peach's bubble with MP3's Daisy head, Luigi's with MP3's Waluigi head. Named their own (W, D): each bubble names its texture after its character (`111_ruige`, Luigi's), so with Luigi playing beside Waluigi one of the two was drawn for both (#221) |
+| 0x1B 0x0B-0x10 | Day at the Races | a 32x32 head in a coloured bubble | made at the ROM's load (`guest_bubble`) as EmotionalDaisy drew them (#814): DK's bubble in their colours, with the head of MP3's portrait of them facing right (0x13 0x3D, 0x3C), as the six's face. Named their own (W, D): each bubble names its texture after its character (`111_ruige`, Luigi's), so with Luigi playing beside Waluigi one of the two was drawn for both (#221) |
 | 0x19 0x00-0x05 | Bumper Balloon Cars (its overlay's tables at 0x80108520, by the character) | each character's car: one mesh of the car (one 32x128 texture, the flag's colour too) and the character's head in it, told apart by their textures | made at the ROM's load (`with_driver`): Luigi's car without his head (ATR1's 0) and with MP3's Waluigi's low one (8 0xA2) where it was, its greens violet; Peach's without hers (1 and 2) and with MP3's Daisy's (9 3), hair and all (its colour turned to 36 degrees, as MP2 draws a model colour about squared: MP3's own came out red), its pinks light blue. Violet at 262 degrees, apart from Wario's purple (295); light blue at 205, near her jewels', as the balloons are half clear and the floor yellow: a yellow one stood 6-19 from the floor (Lab distance), DK's orange 13-42, the light blue 69 or more. Named their own (W, D). The stand-ins drove (#360) |
 | 0x19 0x0D-0x12 | Bumper Balloon Cars | each character's balloon, a 32x32 4-bit picture of a ramp of their colour | made at the ROM's load (`turned_picture`): Luigi's and Peach's turned to their cars' colours |
 | 0x43 0x17-0x1C | Driver's Ed (played from the Mini-Game Room) | each character's car: one mesh of the car (texture 0, the character's colour) and the character's head in it (Luigi's 1 and 2, his high model's; Peach's hair and face in model colours, so not to be told by a texture) | made at the ROM's load (`with_driver`): Luigi's car without his head and with MP3's Waluigi's (8 0xA0), its greens violet; and with MP3's Daisy's (9 0x00), tipped back so her hair lies on the boot, its greens light blue, as Bumper Balloon Cars' are. Named their own (W, D) |
@@ -878,9 +878,18 @@ The minigame's end puts the entry back.
 | 0x4C 0x03-0x08 | Deep Sea Salvage | each character's sub: the hull (textures 1 and 3; its windows are 1's pale blue) and the nose (2) | made at the ROM's load: Luigi's blue hull and green nose violet; Peach's pink hull orange-yellow and its magenta nose turquoise, as DK's hull is orange and Wario's nose yellow. Named their own (W, D) |
 | 0x2C 0x18-0x1D, 0x1E-0x23 | Sky Pilots (the same tables) | each character's pilot and passenger: their MP2 low model posed on the glider, its joints where the model has them and turned (the pilot without legs, skirt or Peach's long hair; the passenger the head alone), and a sway of 20 frames (MTN1) | made at the ROM's load (`posed_rider`): MP3's low model (Waluigi's 8 0xA2, Daisy's 9 0x03, named as Luigi's and Peach's) posed as Luigi's rider for Waluigi and Peach's for Daisy (below). The stand-in rode in the glider (#183) |
 
-Day at the Races' bubbles (`bubble_with`): a bubble's own colours are those of its top and bottom four rows. Its ring
+Day at the Races' bubbles of Daisy and Waluigi (`guest_bubble`): the drawing is made of the games' own pictures, so what
+is kept here is where each goes (`GuestBubble`), and no picture. DK's bubble (8-bit, as Mario's, Peach's and Wario's are)
+has its outline, the ring inside it, that one's blend and its inside as the colours 1 to 4 of its palette, which become
+the guest's; every other pixel, the old head, becomes the inside. The head is MP3's 32x32 portrait's without the body, 4 or
+5 of its rows and columns left out, a row of a table for each row of it, and Daisy's outline has 24 points drawn by hand.
+The palette grows from 17 colours to about 150, the head's own. Against the drawing every pixel of both heads is the same,
+and 25 and 6 of the 930 differ in the blends of the ring. A character colour or an outfit (character_colours.cpp) goes on
+the head as on their own pictures, whoever's bubble it is.
+
+The Party Extras' bubbles (`bubble_with`): a bubble's own colours are those of its top and bottom four rows. Its ring
 is what a flood from the clear border reaches through those colours; everything else, the old head, becomes the
-bubble's inside colour (its pixel at 3, h/2), keeping the head's bounding box. MP3's head (0x21 0x0F or 0x0E) goes in
+bubble's inside colour (its pixel at 3, h/2), keeping the head's bounding box. The character's small head goes in
 centred on that box, in the palette slots the bubble does not use, its colours merged pairwise, the closest first,
 until they fit (Luigi's bubble is 4-bit, 16 colours; Peach's 8-bit). The file is written uncompressed.
 
@@ -962,7 +971,9 @@ Testing them (a frame dump with `COMBINED_CHARACTERS=6767,COMBINED_MP2=2`; stder
 - Sky Pilots (2 vs 2): `COMBINED_CHARACTERS=1367` and the survey with the event `0x4D50021F` in a 2 vs 2 minigame's
   place (MP3's 0x0B; its 1 vs 3 ones are 0x01-0x0A, its 2 vs 2 ones 0x0B-0x14) and its sides `0x00000101`: Waluigi and
   Daisy fly one glider, Luigi and Yoshi the other (with `1376` Waluigi is the passenger, his head alone); MP2's 0x800FA63C is 0x1C while it plays.
-- Day at the Races and Face Lift (Battle): `COMBINED_BOARD=mp2-western-land,COMBINED_BOARD_START=42,
+- Day at the Races (Battle): `COMBINED_CHARACTERS=6712` and the survey with the event `0x4D50020B` in the Battle minigame
+  0x2A's place: the bubbles are on the rules screen and in the race; MP2's 0x800FA63C is 0x0C while it plays.
+- Day at the Races and Face Lift (Battle), from a board: `COMBINED_BOARD=mp2-western-land,COMBINED_BOARD_START=42,
   COMBINED_BOARD_HAPPEN=1` (a Battle space) and `COMBINED_ROULETTE=2:0x0B/2:0x0B/...` (or 0x0C), one per roulette slot, eight.
 
 A Bowl Over pin wears its player's head: the head of the character's own low model (its dir's 0xD3, so MP3's for a

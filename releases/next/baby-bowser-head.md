@@ -1,1 +1,0 @@
-- **Bobsled Run: the back of Baby Bowser's head is closed.** Seen from behind, it was open and showed the inside of his mouth. Reported by megasonidow-ai ([#906](https://github.com/n64hub/mario-party-trinity-recomp/issues/906)).
