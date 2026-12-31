@@ -19,7 +19,7 @@ set(MP_GAME_CODE_MORE "${COMBINED_SOURCE_DIR}/src;${COMBINED_SOURCE_DIR}/cmake;$
 set(COMBINED_PROGRAM_NAME "Mario Party Trinity: Recompiled")
 # The program's version, its own and not MP3's: the launcher shows it (runtime-patches/launcher.patch), and a release
 # is tagged v<it> (tools/release.sh). A release bumps it.
-set(COMBINED_VERSION "0.2.36")
+set(COMBINED_VERSION "0.2.37")
 set(COMBINED_REPO "n64hub/mario-party-trinity-recomp")
 string(REGEX REPLACE "[^A-Za-z0-9]" "" COMBINED_PROGRAM_ID "${COMBINED_PROGRAM_NAME}")
 # For the build scripts' staging, beside the program in the build folder: its id, and its recomplauncher.json, which
@@ -75,7 +75,7 @@ function(launcher_setting from id out)
 endfunction()
 file(READ "${launcher_mp2}" guest_launcher)
 launcher_setting("${guest_launcher}" see_through_models see_through)
-string(JSON see_through SET "${see_through}" defaults see_through_models [["\"Smooth\""]])
+string(JSON see_through SET "${see_through}" defaults see_through_models [["\"Original\""]])
 set(room_pictures [=[{
     "id": "room_pictures",
     "label": "Mini-Game Room Pictures",
@@ -111,14 +111,25 @@ set(minigame_costumes [=[{
         { "label": "Off", "set": { "minigame_costumes": "\"Off\"" } },
         { "label": "On", "set": { "minigame_costumes": "\"On\"" } }
     ],
-    "defaults": { "minigame_costumes": "\"Off\"" }
+    "defaults": { "minigame_costumes": "\"On\"" }
 }]=])
 launcher_setting("${launcher}" input_lag input_lag)
+# MP3's settings that start otherwise here (src/settings.cpp). Looked up first, so that one MP3 renames stops the build.
+set(own_default_window_text HideDuringAnimation)
+set(own_default_wm_option Fullscreen)
+set(own_default_texture_filter Original)
+foreach(id window_text wm_option texture_filter)
+    launcher_setting("${launcher}" ${id} own_default)
+endforeach()
 set(settings "[]")
 string(JSON last LENGTH "${launcher}" settings)
 math(EXPR last "${last} - 1")
 foreach(i RANGE ${last})
     string(JSON setting GET "${launcher}" settings ${i})
+    string(JSON id GET "${setting}" id)
+    if(DEFINED own_default_${id})
+        string(JSON setting SET "${setting}" defaults ${id} "\"\\\"${own_default_${id}}\\\"\"")
+    endif()
     string(JSON at LENGTH "${settings}")
     string(JSON settings SET "${settings}" ${at} "${setting}")
     if(setting STREQUAL input_lag)
@@ -215,6 +226,7 @@ function(combined_add_guest)
     # screen, in place of the General, Graphics and Sound tabs (icons/game_options*). src/install_page.cpp: the games' ROMs
     # and the mods on one, in place of the Mods tab (icons/install_mods*). src/flat_icons.cpp: the guests' and Party Extras'
     # characters' icons on Chance Time's blocks, and src/drawn_icons.cpp: Waluigi's and Daisy's on MP1's.
+    # src/bank_models.cpp: the special banks' models and pictures.
     target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
         "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp"
         "${COMBINED_SOURCE_DIR}/src/logos.cpp" "${COMBINED_SOURCE_DIR}/src/settings.cpp"
@@ -228,7 +240,7 @@ function(combined_add_guest)
         "${COMBINED_SOURCE_DIR}/src/extra_guests.cpp" "${COMBINED_SOURCE_DIR}/src/village.cpp"
         "${COMBINED_SOURCE_DIR}/src/controls_page.cpp" "${COMBINED_SOURCE_DIR}/src/game_options.cpp"
         "${COMBINED_SOURCE_DIR}/src/install_page.cpp" "${COMBINED_SOURCE_DIR}/src/flat_icons.cpp"
-        "${COMBINED_SOURCE_DIR}/src/drawn_icons.cpp")
+        "${COMBINED_SOURCE_DIR}/src/drawn_icons.cpp" "${COMBINED_SOURCE_DIR}/src/bank_models.cpp")
     foreach(picture village.jpg village_sky.jpg village_signs.png village_new.png village_motion.png
             controller_settings.png game_options.png install_mods.png)
         string(REGEX REPLACE "\\..*" "_bytes" name "${picture}")

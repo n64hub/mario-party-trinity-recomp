@@ -1,0 +1,1 @@
+- **Waluigi's hats sit on his brows.** In his Mario Party 2 costumes, the cowboy, pirate, wizard and explorer hats sat too high and left a band of bare forehead. They now sit as low as Mario's and Luigi's do. Reported by clintosfan ([#972](https://github.com/n64hub/mario-party-trinity-recomp/issues/972)).

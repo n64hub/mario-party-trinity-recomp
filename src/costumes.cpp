@@ -192,10 +192,10 @@ namespace {
         Fit hat;
     };
     // Every one of Luigi's hats is built around his cap, so one move takes them all from his cap's place to
-    // Waluigi's.
+    // Waluigi's: their brims on his brows, as on Luigi's and as his own cap is (issue 972).
     const Wearer WEARERS[2] = {
         { "c001_000-atama_2", WALUIGI_PARTS, { "item_hook", "" }, 'W', 5, { "c001n_33_DEF", "c001n_54_DEF" },
-            { { 0.95f, 0.85f, 0.9f }, { 0, 4.0f, 3.6f } } },
+            { { 0.95f, 0.85f, 0.9f }, { 0, -2.5f, 3.6f } } },
         { "C002_000b-bmerge10_1", DAISY_PARTS, { "C002_000b-cone7_2_1", "C002_000b-cone7_3_1" }, 'D', 13.5f, { "", "" },
             { { 1.12f, 1.05f, 1.15f }, { 0, 0.5f, -0.5f } } },
     };
@@ -242,7 +242,7 @@ namespace {
     // over it, inside any of the hats. His skin in front, the hair the edge has behind. MP2 draws no face from its back, so
     // the scene would show through between his brow and a hat's brim.
     // It slopes down to the back as the hats do.
-    constexpr float FOREHEAD = 9, NAPE = 2, CROWN = 34, MIDDLE = 4;
+    constexpr float FOREHEAD = 2, NAPE = 0.5f, CROWN = 27, MIDDLE = 4;
     void close_head(std::vector<Face>& faces, std::vector<Vertex>& vertices, size_t first) {
         struct Edge { const Face* face; Corner from, to; };
         const auto same = [&](const Corner& a, const Corner& b) {
@@ -472,8 +472,8 @@ std::vector<uint8_t> combined_costume(const std::vector<uint8_t>& guest_form, co
         }
         return at->second;
     };
-    bool ears = false; // Waluigi's ears, whose tips would stand through a brim: folded down under it
-    constexpr float EARS = 17;
+    bool ears = false; // Waluigi's ears, whose tips would stand through a brim: folded down and forward under it
+    constexpr float EARS = 9, EARS_FORWARD = 12, EARS_IN = 0.95f;
     // Adds the faces of `m` that `keep` picks, on vertices of their own, moved by `fit`.
     auto add = [&](Model& from, const Mesh& m, const Fit& fit, auto keep) {
         std::map<uint16_t, uint16_t> moved;
@@ -487,7 +487,9 @@ std::vector<uint8_t> combined_costume(const std::vector<uint8_t>& guest_form, co
                 if (added) {
                     Vertex v = from.vertices[c.vertex];
                     if (ears && std::abs(v.at[0]) >= 15 && v.at[1] > EARS) {
+                        v.at[0] *= EARS_IN;
                         v.at[1] = EARS + (v.at[1] - EARS) * 0.05f;
+                        v.at[2] += EARS_FORWARD;
                     }
                     float length = 0;
                     for (int a = 0; a < 3; a++) {
