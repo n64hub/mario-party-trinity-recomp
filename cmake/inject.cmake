@@ -75,7 +75,7 @@ function(launcher_setting from id out)
 endfunction()
 file(READ "${launcher_mp2}" guest_launcher)
 launcher_setting("${guest_launcher}" see_through_models see_through)
-string(JSON see_through SET "${see_through}" defaults see_through_models [["\"Smooth\""]])
+string(JSON see_through SET "${see_through}" defaults see_through_models [["\"Original\""]])
 set(room_pictures [=[{
     "id": "room_pictures",
     "label": "Mini-Game Room Pictures",
@@ -111,14 +111,25 @@ set(minigame_costumes [=[{
         { "label": "Off", "set": { "minigame_costumes": "\"Off\"" } },
         { "label": "On", "set": { "minigame_costumes": "\"On\"" } }
     ],
-    "defaults": { "minigame_costumes": "\"Off\"" }
+    "defaults": { "minigame_costumes": "\"On\"" }
 }]=])
 launcher_setting("${launcher}" input_lag input_lag)
+# MP3's settings that start otherwise here (src/settings.cpp). Looked up first, so that one MP3 renames stops the build.
+set(own_default_window_text HideDuringAnimation)
+set(own_default_wm_option Fullscreen)
+set(own_default_texture_filter Original)
+foreach(id window_text wm_option texture_filter)
+    launcher_setting("${launcher}" ${id} own_default)
+endforeach()
 set(settings "[]")
 string(JSON last LENGTH "${launcher}" settings)
 math(EXPR last "${last} - 1")
 foreach(i RANGE ${last})
     string(JSON setting GET "${launcher}" settings ${i})
+    string(JSON id GET "${setting}" id)
+    if(DEFINED own_default_${id})
+        string(JSON setting SET "${setting}" defaults ${id} "\"${own_default_${id}}\"")
+    endif()
     string(JSON at LENGTH "${settings}")
     string(JSON settings SET "${settings}" ${at} "${setting}")
     if(setting STREQUAL input_lag)
