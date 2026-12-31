@@ -99,7 +99,7 @@ board's Last 5 Turns played in MP2 (Last 5 Turns, below). 0x8F000FA4 is `combine
 minigame left the player, which the board, back, pays where it gives an Item minigame's item (`mp3-patches/items.c`). 0x8F000F80, 0x8F000F84,
 0x8F000F8C, 0x8F000FAC, 0x8F000FB0 and 0x8F000FC4 are the Mini-Game Room's, 0x8F000FB4 and 0x8F000FB8 the guest boards' records' and
 0x8F000FC0 the castle's Sound Room's, 0x8F000FC8, 0x8F000FCC, 0x8F000FD0, 0x8F000FD8, 0x8F000FEC, 0x8F000FF0, 0x8F000FF8,
-0x8F000FFC, 0x8F001008, 0x8F00100C and 0x8F001010 the coin bank's, 0x8F000FF4 the characters' colours' (`docs/characters.md`), and
+0x8F000FFC, 0x8F001008, 0x8F00100C, 0x8F001010 and 0x8F001030 the coin bank's, 0x8F000FF4 the characters' colours' (`docs/characters.md`), and
 0x8F000FD4 and 0x8F000FDC party setup's choice of minigames' (`docs/menus.md`). 0x8F000FE0 is the engine's
 `recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`). 0x8F001000 is `combined_rom_read(dst, src, size)`, the
 sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
@@ -565,7 +565,10 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
     rolls, or the turn order's, are never one), so the player sees which it is before the hit: `func_800DC128_shared_board`
     (EE660.c) is patched to make MP1's own block (`mp1_block_model`), MP1's model (data 0xA0000, the Warp's 0xA0001)
     with its kind's animated faces (0xA0004 plain, then Plus, Minus, Speed and Slow), turning as MP1's do (plain, Plus
-    and Minus), and the Warp's own motion. A plain die is MP1's on an MP1 board, and MP3's on the others. MP1's blocks are MP3's size and height there (`board_scale.c`); MP3's own
+    and Minus), and the Warp's own motion. Each appears with its own sound, as in MP1 (`mp1_block_sound`): MP3 has the
+    Warp's (0x10F), Speed's (0x110) and Slow's (0x111), and Plus's and Minus's are MP1's 0x7D and 0x7E. A die's roll
+    (MP3's 0x100, a loop) plays as each hangs over the player but the Warp, which MP1 leaves silent and gives its own
+    sound at the hit (0x10D): MP3 does both for its own Warp Block, so MP1's has that one's kind (`unk_0A` 5, #966). A plain die is MP1's on an MP1 board, and MP3's on the others. MP1's blocks are MP3's size and height there (`board_scale.c`); MP3's own
     hidden blocks on a guest board are made at the board's scale's height too (`block_create`).
 - **An MP1 board's item shops** (decision 25), while the party's Item Shop option is on (`MP1_ITEM_SHOP`, 0x40): MP3's
   shops, two on DK's Jungle Adventure, Wario's Battle Canyon and Luigi's Engine Room and one on the others, at
@@ -730,6 +733,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
     and 0xED in turn, one for each fireball;
   - Eternal Star: 0x47, the smoke a warp (and Bowser's send) leaves and arrives in, and at a ? space; 0x4D, Bowser's
     laugh before he sends the player off.
+  - every board, MP3's and MP2's too: 0x7D and 0x7E as a Plus or a Minus Block appears (Dice blocks, above);
   - every board's Star show (MP1's Star show, above): Toad's 0x465, and 0x6D and 0x44 as the Star comes out and goes
     down; Eternal Star's: its Baby Bowser's 0xF0.
   Not rebuilt, so not merged, are the space sounds Eternal Star's overlay plays by a space's type as
@@ -975,10 +979,11 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   table of them (0x800CC378), no Bonus Stars, as MP3's Stars have them already, and what the bank held before the party
   (`combined_bank::before`; 0 in an online match, the same on every PC) in the guest's own bank total, put back after.
   All four go in as players, since the guests leave computers' coins out and the bank doesn't. `mp1-patches/bank.c` and
-  `mp2-patches/bank.c` leave out the table and what the guest counts and saves on its way out. MP2's plays its own
-  results' song, so MP3's is faded out before it; MP1's starts none, and
-  MP3's plays on under it (`mp3_music`): the Results' way out leaves its fade of the song out then
-  (`HuAudSeqFadeOut`, patched in `mp3-patches/results.c`), and it goes with the scene's own fade to black.
+  `mp2-patches/bank.c` leave out the table and what the guest counts and saves on its way out. Neither starts a song:
+  MP3's Results' plays on under both (`mp3_music`). MP1's own scene starts none, and MP2's own start of its results'
+  song is left out, as it stopped the music and started it over (Trinity #997). The Results' way out leaves its fade of
+  the song out then (`HuAudSeqFadeOut`, patched in `mp3-patches/results.c`), and the song goes with the scene's own fade
+  to black: MP1's by its music level, MP2's by `combined_music_level` (0x8F001030).
   `COMBINED_NO_BANK_SCENE=1` leaves it out, for the window over the Results in its place.
 - **The coin bank's scene with a special bank** (`docs/menus.md`, The special banks). It is MP1's on every board then, as
   MP2 has no such boxes, with the board's own picture behind it off MP1's boards. `mp1-patches/bank.c` sets which box
@@ -1532,12 +1537,14 @@ board ends at the castle's top (space 60), its one Star's place, where Toad or B
 (spaces 61 and 62) are MP3's, read from MP1's (`is_split` knows MP1's shape as well as MP2's). Its Chance Time spaces
 (14 and 52), its Boo (59) and its Koopa at the start (passing 63) are MP1's own, played in MP1 (above).
 
-- **The castle's top** (`MrcTop`): passing space 60, the player rides the lift up to the stand (MP1's hidden spaces 3
-  and 4), and MP1's own scene of the top plays (0x57, in MP1, its castle-top byte 800ED154 set from byte 14 before it):
-  with Toad there, close up on him, the Star for 20 coins, MP1's fanfare (a sound, not a song, so the board's song plays
+- **The castle's top** (`MrcTop`): passing space 60, the player turns to the lift (a cloud), hops onto it (MP1's
+  800F7430: 8 frames, about 100 high) and rides it up to the stand, standing still (MP1's hidden spaces 3 and 4), and
+  MP1's own scene of the top plays (0x57, in MP1, its castle-top byte 800ED154 set from byte 14 before it): with Toad
+  there, close up on him, the Star for 20 coins, MP1's fanfare (a sound, not a song, so the board's song plays
   on under it, above); with Bowser, his visit (40 coins, all the player has where that is fewer). Toad's See Map comes
   back as 0x1000 with the top not turned, and shows MP3's map, then the scene asks again without his greeting (its event
-  1, `MRC_ASK_AGAIN`), as MP1's does. Once he is answered, and after Bowser's visit, the castle's top then turns round in the scene to bring the other to the front, and the scene's end reports who it left
+  1, `MRC_ASK_AGAIN`), as MP1's does. Once he is answered, and after Bowser's visit, the
+  castle's top then turns round in the scene to bring the other to the front, and the scene's end reports who it left
   there (`combined_mp1_scene`'s 0x800: Bowser), which `mrc_scene_over` puts at the stand while the screen is black, so
   the board opens on it. Lakitu then carries the player down to the start (space 58), where the walk goes on. Its wipes
   are MP1's: out on Bowser's face for his visit, the star for Toad's, and back on the one the scene closed with (Bowser's face where it left him at the top, else the star). Where MP1 can't play it, the Star is MP3's star event
@@ -1550,11 +1557,13 @@ board ends at the castle's top (space 60), its one Star's place, where Toad or B
   camera, `mrc_lakitu_over`), flies them back up past the camera for 35 frames, steered as MP1's 800F75E4 steers
   (`mrc_steer`), to the warble (0xE5). The iris closes (MP1's fade type 1, 8 frames: its circle, data 0/44, drawn by
   MP3's shape wipe, `guest_wipe`, not MP3's stripes) and opens on the start as Lakitu lets them go from 300 over it:
-  they fall onto it with a short rumble and no sound while he flies off to the back, and after MP1's wait for their
-  getting up the camera follows them on (MP3's focus mode 1, MP1's func_80056E30(1)). MP1's player falls head down
-  and lands on their head; MP3's characters have no such motion and a board object's rot is the way it faces, not
-  angles, so the player keeps their stance through it. Traced (111) each frame: the phase << 8 | its frame, the
-  player's height and Lakitu's over them.
+  they fall onto it with a short rumble and no sound while he flies off to the back, and once they are up the camera
+  follows them on (MP3's focus mode 1, MP1's func_80056E30(1)). The player faces the screen for it and moves as MP1's
+  does, by its own two motions, each character's files 0x1E (from standing to head down, held at its end from the fall
+  until they hit the start) and 0x1D (face down on the ground, then up), put on MP3's models as the steam's are
+  (`mp1_player_motion`, above). Party Extras' characters and a player in the Bowser Suit, who have no such motions, are
+  tipped over whole instead, dazed (`mrc_tip`). Traced (111) each frame: the phase << 8 | its frame, the player's height
+  and Lakitu's over them.
 - **The swap** (`mrc_happening`): on a ? space, Toad and Bowser trade places in MP1's own scene 0x56, played in MP1
   as Eternal Star's ? space is (`guest_scene_play`): close up on the castle's top, which turns half round to bring the
   one behind it to the front, Bowser roaring. Its castle-top byte (800ED154) is set from byte 14 before it, and byte 14
@@ -1783,7 +1792,11 @@ duel), then A until the party's setup (0x78) and its rows (the half at 0x8011A88
 board's options the steps above, and A again until the board is up (0x48). The setup puts its own picks back over a
 character written into `GwPlayer` before then (a human's Mario, then Luigi, Peach and Daisy), so a test sets
 its players once the board is up: the byte at 3 is the character (6 Waluigi, 7 Daisy), the byte at 2 the controller,
-and bit 24 of the word at 4 a computer player. A human needs a controller the plan presses: a test with more than one
+and bit 24 of the word at 4 a computer player. A character written while the guest's opening plays is lost, and one
+written once the turns run changes the HUD and the scenes but not the pieces on the board, so write it over and over
+from the opening's end (stderr's "opening over") until the first turn. The Bowser Suit goes on the same way (the byte at
+0x1B, `itemTurn`, 1), on the first to move alone: on the next player too, with no suit made for them, MP3 crashes as
+their turn starts. A human needs a controller the plan presses: a test with more than one
 gives them all controller 0, or the guest's opening waits for the others' dice forever. The opening's dice move the
 players' whole records into their turn order, so the stderr lines' "player 1" is the first to move, whoever it was at
 the setup. The board's song starts once the guest's opening is over, about a minute after the board is up (trace 99:

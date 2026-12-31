@@ -1,0 +1,1 @@
+- **The victory music plays on into the coin bank.** After a party on Mario Party 2's or 3's boards, the music stopped and started over between the Results and the scene where the coins and Stars go into the bank. It now goes on without a break, as it did on Mario Party 1's boards. Reported by clintosfan ([#997](https://github.com/n64hub/mario-party-trinity-recomp/issues/997)).

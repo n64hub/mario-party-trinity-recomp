@@ -9310,7 +9310,8 @@ namespace {
     // audio manager's frame (its __amHandleFrameMsg's n_audio part: its DMA buffers aged, n_alAudioFrame, its microcode)
     // into a buffer of
     // combined.cpp's own, and MP1's audio queue mixes it in (mix). The slots' switch waits for the RSP's tasks, so
-    // MP3's RDRAM stays parked while one runs.
+    // MP3's RDRAM stays parked while one runs. Its Results' song plays on in the same way under the coin bank's scene,
+    // MP1's or MP2's (Kind::Bank): "MP1" below is the guest whose scene it is (under).
     namespace mp3_music {
         // MP3's audio manager (lib/marioparty3's, libultra's n_audio one; func_8000889C is its frame): the DMAs its last
         // frame made (dmaCallBack counts them, __clearAudioDMA takes as many messages off DMA_QUEUE, where each one's
@@ -9342,6 +9343,7 @@ namespace {
         // scene's is over. The scene's end then starts MP3's over (held), as MP1's board starts its own over after it,
         // so the one held is stopped there and then and its last notes played out unheard (finish_song).
         bool wanted = false;             // MP3's side, before the switch: a scene the music plays on under
+        std::atomic<int> under{ mp1::SLOT }; // the slot of the guest whose scene it is, or last was
         std::atomic<bool> on{ false };
         std::atomic<bool> in_scene{ false }; // MP1's own in the scene (start, stop): its song and level count
         std::atomic<bool> held{ false };
@@ -9402,6 +9404,14 @@ namespace {
             std::lock_guard lock{ mutex };
             if (on && in_scene && !held) {
                 effects.push_back({ fx, stop });
+            }
+        }
+
+        // On MP2's thread: its scene's music level, times 256 as MP1's own is (combined_music_level).
+        void scene_level(int now) {
+            std::lock_guard lock{ mutex };
+            if (on && in_scene && under != mp1::SLOT) {
+                level = std::clamp((float)(now >> 8) / FULL_LEVEL, 0.0f, 1.0f);
             }
         }
 
@@ -9556,16 +9566,19 @@ namespace {
             }
         }
 
-        // Before each of MP1's audio tasks (rdram MP1's), on the RSP's thread: MP3's frames made, enough to stay ahead.
+        // Before each of MP1's audio tasks (rdram MP1's, or MP2's under its own), on the RSP's thread: MP3's frames made,
+        // enough to stay ahead.
         void feed(uint8_t* rdram) {
             if (!on) {
                 return;
             }
             const bool scene = in_scene;
-            const int now_song = scene ? (int16_t)MEM_H(0, mp1::SONG) : -1;
+            const bool mp1 = under == mp1::SLOT;
+            const int now_song = scene ? (int16_t)MEM_H(0, mp1 ? mp1::SONG : mp2::SONG) : -1;
             if (sound_join::tracing && now_song != song) {
-                fprintf(stderr, "[combined] sound %.4f s: MP1's song %d -> %d under its scene%s\n",
-                    sound_join::queued_seconds, song, now_song, held || now_song >= 0 ? ", MP3's held" : "");
+                fprintf(stderr, "[combined] sound %.4f s: MP%d's song %d -> %d under its scene%s\n",
+                    sound_join::queued_seconds, mp1 ? 1 : 2, song, now_song,
+                    held || now_song >= 0 ? ", MP3's held" : "");
             }
             song = now_song;
             uint8_t* mp3 = recomp::slots::parked_rdram(0);
@@ -9588,7 +9601,7 @@ namespace {
             size_t have;
             {
                 std::lock_guard lock{ mutex };
-                if (scene) {
+                if (scene && mp1) { // MP2's scene gives its own (scene_level)
                     level = std::clamp((float)((int16_t)MEM_H(0, mp1::MUSIC_LEVEL) >> 8) / FULL_LEVEL, 0.0f, 1.0f);
                 }
                 have = made.size() / 2;
@@ -9623,7 +9636,7 @@ namespace {
         // MP3's rate to MP1's, at MP1's music level, eased across the buffer, and faded in and out (fade).
         void mix(int16_t* samples, size_t sample_count) {
             std::lock_guard lock{ mutex };
-            if (ultramodern::slots::active() != mp1::SLOT) {
+            if (ultramodern::slots::active() != under) {
                 if (goes_on) {
                     bring_back(samples, sample_count / 2);
                 }
@@ -9662,22 +9675,25 @@ namespace {
                 read_at += step;
             }
             if (sound_join::tracing && level != level_was) {
-                fprintf(stderr, "[combined] sound %.4f s: MP3's music under MP1's at volume %.1f of 127\n",
-                    sound_join::queued_seconds, level * FULL_LEVEL);
+                fprintf(stderr, "[combined] sound %.4f s: MP3's music under MP%d's at volume %.1f of 127\n",
+                    sound_join::queued_seconds, under == mp1::SLOT ? 1 : 2, level * FULL_LEVEL);
             }
             level_was = level;
             const size_t used = std::min((size_t)read_at, have);
             made.erase(made.begin(), made.begin() + used * 2);
             read_at -= used;
             if (sound_join::tracing && (fade == 0) != (fade_was == 0)) {
-                fprintf(stderr, "[combined] sound %.4f s: MP3's music under MP1's fading %s (%s, %zu pairs made)\n",
-                    sound_join::queued_seconds, fade > 0 ? "in" : "out", on ? "on" : "off", made.size() / 2);
+                fprintf(stderr, "[combined] sound %.4f s: MP3's music under MP%d's fading %s (%s, %zu pairs made)\n",
+                    sound_join::queued_seconds, under == mp1::SLOT ? 1 : 2, fade > 0 ? "in" : "out", on ? "on" : "off",
+                    made.size() / 2);
             }
         }
 
-        // The switch to MP1 for a scene the music plays on under (switched): MP3's sound goes on with no buffer of it
-        // lost, from the one it had made and not queued, and enough of it queued for MP1 to take over without a gap.
-        void enter() {
+        // The switch to MP1 (slot, or MP2's) for a scene the music plays on under (switched): MP3's sound goes on with no
+        // buffer of it lost, from the one it had made and not queued, and enough of it queued for MP1 to take over
+        // without a gap.
+        void enter(int slot) {
+            under = slot;
             uint8_t* rdram = recomp::slots::parked_rdram(0);
             const size_t samples = rdram != nullptr ? frame_samples(rdram) : 0;
             {
@@ -9931,8 +9947,8 @@ namespace {
         // Each switch, the game switched to not running yet (recomp::slots::set_switch_hook).
         void switched(int from, int to) {
             (void)from;
-            if (to == mp1::SLOT && wanted) {
-                enter();
+            if (to != 0 && wanted) {
+                enter(to);
             } else if (to == 0 && on) {
                 leave();
             } else if (to == 0 && end_music::take_over()) {
@@ -10069,9 +10085,11 @@ namespace {
     // What of the RDRAM's end those calls may have written: far more below the stack's top than any of them goes, and
     // the few words above it where a function keeps its arguments.
     constexpr uint32_t GUEST_CALL_USED = 0x7FF000, GUEST_CALL_USED_END = 0x800000;
-    // MP2's audio microcode, with MP3's copy of its party's end's song kept beside it first (end_music).
+    // MP2's audio microcode, with MP3's sound's frames made first under its coin bank's scene (mp3_music), and MP3's copy
+    // of its party's end's song kept beside it (end_music).
     RspExitReason mp2_audio_task(uint8_t* rdram, uint32_t ucode_addr) {
 #if COMBINED_WITH_MP1
+        mp3_music::feed(rdram);
         mp3_music::end_music::feed(rdram, 1);
 #endif
         return mp2_aspMain_run(rdram, ucode_addr);
@@ -11738,6 +11756,9 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
                 p.coins_after = p.coins;
                 p.stars_after = p.stars;
             }
+#if COMBINED_WITH_MP1
+            mp3_music::stop();
+#endif
         }
         if (minigame.kind == Kind::Duel) {
             const int winner = (int32_t)MEM_W(0, mp2::DUEL_WINNER);
@@ -11931,7 +11952,8 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         break;
     case Kind::Bank:
         // Its results, from the coin bank on (mp2-patches/bank.c): its board, for the picture behind them, the order the
-        // players came in, no bonus Stars, as MP3 has added them, and the bank as it was before this party's.
+        // players came in, no bonus Stars, as MP3 has added them, and the bank as it was before this party's. MP3's
+        // Results' song plays on under it, as under MP1's: the scene starts none.
         MEM_H(0, mp2::CURRENT_BOARD) = (int16_t)minigame.pot;
         MEM_H(0, mp2::TOTAL_TURNS) = (int16_t)(minigame.stake & 0xFF);
         MEM_H(0, mp2::CURRENT_TURN) = (int16_t)(minigame.stake >> 8);
@@ -11943,6 +11965,12 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         minigame.guest_bank = (int32_t)MEM_W(0, mp2::BANK);
         MEM_W(0, mp2::BANK) = minigame.bank;
         MEM_H(0, mp2::RESULTS_OVER) = 0;
+#if COMBINED_WITH_MP1
+        if ((int16_t)MEM_H(0, mp2::SONG) >= 0) {
+            guest_sound(rdram, mp2_func_80079464_7A064); // its boot's, which would hold MP3's
+        }
+        mp3_music::start(false);
+#endif
         *overlay = mp2::RESULTS;
         *stat = mp2::RESULTS_STAT;
         break;
@@ -13219,9 +13247,9 @@ static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const 
 
     mark = std::chrono::steady_clock::now();
 #if COMBINED_WITH_MP1
-    // Its board's song plays on under one of MP1's scenes, and MP3's Results' under its bank's.
-    mp3_music::wanted = mp1 && (scene.kind == Kind::Bank ||
-        (scene.kind == Kind::Scene && scene.id != mp1::BOARD_INTRO));
+    // Its board's song plays on under one of MP1's scenes, and MP3's Results' under the bank's, MP1's or MP2's.
+    mp3_music::wanted = scene.kind == Kind::Bank ||
+        (mp1 && scene.kind == Kind::Scene && scene.id != mp1::BOARD_INTRO);
 #endif
     if (mp1) std::copy_n(combined_boards_mp1_battles(rdram), 4, scene_battles);
     switch_slot(rdram, mp1 ? mp1::SLOT : 1, name);
@@ -13612,8 +13640,7 @@ extern "C" void combined_guest_ending(uint8_t* rdram, recomp_context* ctx) {
 // order): MP1's on MP1's boards and MP2's on the others, before MP3's own picture of the board on MP3's, which has no
 // such scene; the bank counts up from what it held before the banked coins to what it holds now. With a special bank in
 // use (src/bank.cpp) it is MP1's on every board, the only one that has them, before the board's own picture. changes is
-// play_guest_scene's, all 0; order the players from first to fourth. 1, or 2 where the scene has a song of its own
-// (MP2's) and MP3's is to stop; 0 if it can't be played. banked 0 only asks.
+// play_guest_scene's, all 0; order the players from first to fourth. 1, or 0 if it can't be played. banked 0 only asks.
 extern "C" void combined_bank_scene(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 0;
     const int32_t banked = (int32_t)ctx->r4;
@@ -13663,7 +13690,18 @@ extern "C" void combined_bank_scene(uint8_t* rdram, recomp_context* ctx) {
             return;
         }
     }
-    ctx->r2 = game == 2 ? 2 : 1;
+    ctx->r2 = 1;
+}
+
+// mp2-patches/bank.c's native: combined_music_level(level), MP2's coin bank's scene's level for MP3's Results' song, which
+// plays on under it (mp3_music), times 256 as MP1's own is, 0x7FFF full.
+extern "C" void combined_music_level(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+#if COMBINED_WITH_MP1
+    mp3_music::scene_level((int32_t)ctx->r4);
+#else
+    (void)ctx;
+#endif
 }
 
 // mp1-patches/bank.c's native: combined_bank_special_scene(what), of the scene playing: 0 the special bank in use, -1 none;
@@ -13690,10 +13728,10 @@ namespace {
     fresh_start::Keep mp1_keep(mp1_state, mp1_boot_sound_set, mp1_guest_dirs::dressed, mp1_guest_dirs::faces,
         mp1_guest_dirs::riders, mp1_guest_dirs::rom_kept, mp1_guest_dirs::icon_entry, mp1_names::ram_kept,
         mp1_names::words_kept, mp1_names::rom_kept, mp1_voices::pointed);
-    fresh_start::Keep music_keep(mp3_music::wanted, mp3_music::on, mp3_music::in_scene, mp3_music::held,
-        mp3_music::goes_on, mp3_music::starts_over, mp3_music::finishing, mp3_music::quiet, mp3_music::song,
-        mp3_music::made, mp3_music::effects, mp3_music::effect_voices, mp3_music::effects_run, mp3_music::read_at,
-        mp3_music::level, mp3_music::level_was, mp3_music::fade, mp3_music::end_music::playing,
+    fresh_start::Keep music_keep(mp3_music::wanted, mp3_music::under, mp3_music::on, mp3_music::in_scene,
+        mp3_music::held, mp3_music::goes_on, mp3_music::starts_over, mp3_music::finishing, mp3_music::quiet,
+        mp3_music::song, mp3_music::made, mp3_music::effects, mp3_music::effect_voices, mp3_music::effects_run,
+        mp3_music::read_at, mp3_music::level, mp3_music::level_was, mp3_music::fade, mp3_music::end_music::playing,
         mp3_music::end_music::ready, mp3_music::end_music::guest, mp3_music::end_music::copy,
         mp3_music::end_music::frames);
 #endif
