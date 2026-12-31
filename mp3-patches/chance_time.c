@@ -67,6 +67,7 @@ void yti_scene_over(s32 scene, s32 played);
 void wbc_scene_over(s32 scene, s32 played);
 s32 scene_map_closed_take(void);
 s32 mp1_star_moves_on(void);
+s32 es_last_star(void);
 void board_leave_closed(void);
 #define MP1_WIPE(type) (0x40000000 | (43 + (type))) // read from MP1 on any board (boards.c's MP1_WIPE_PIC)
 #define MP2_WIPE(type) (20 + (type))
@@ -93,6 +94,7 @@ void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
 #define MP1_SWAP_WARIO 0x151 // its happening: the cannons have turned
 #define MP1_FLY_GUY_WARIO 0x152 // its Fly Guy: the player gone with him, or another brought
 #define MP1_STAR_TOAD 0x144 // Toad's Star, on the boards with a Toad
+#define MP1_STAR_ES 0x15E // Eternal Star's star keeper's
 #define MP1_CASTLE_BOWSER 0x800 // combined_mp1_scene's: either of those two left Bowser at the castle's top
 
 // The type of both games' wipes for a scene (guest_scene_play's numbers), out to it or back from it.
@@ -117,7 +119,7 @@ static s32 scene_wipe_type(s32 scene, s32 out, s32 bowser) {
         case MP1_HAPPENING_YOSHI: // its happening, the question mark both ways (func_800587EC(0x4E, 0, 4))
         case MP1_SWAP_WARIO: // and Wario's swap (func_800587EC(0x51, 0, 4))
             return 4;
-        case 0x15E: // Eternal Star's star keeper, and every other MP1 board's Toad: the star both ways
+        case MP1_STAR_ES: // Eternal Star's star keeper, and every other MP1 board's Toad: the star both ways
         case MP1_STAR_TOAD:
             return 2;
         case MP1_HAPPENING_ES:
@@ -214,8 +216,9 @@ static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
         wbc_scene_over(scene & 0xFF, played);
     }
     // A Star given by Toad, the next one elsewhere: the board isn't opened again before it's shown where, as in MP1.
-    if (scene == MP1_STAR_TOAD && played && !(played & MP1_SCENE_MAP) && changes[4 + holder] > 0 &&
-        mp1_star_moves_on()) {
+    // So is Eternal Star's seventh, before its Baby Bowsers' show (EsStar).
+    if (played && !(played & MP1_SCENE_MAP) && changes[4 + holder] > 0 &&
+        ((scene == MP1_STAR_TOAD && mp1_star_moves_on()) || (scene == MP1_STAR_ES && es_last_star()))) {
         func_8004A950_main();
         board_leave_closed();
         return played;

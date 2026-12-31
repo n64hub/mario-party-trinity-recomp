@@ -357,7 +357,14 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   20 degrees and shrinking 0.02 a frame; page 2 is said meanwhile. The pages are 0x4E8 and 0x4E9 of the party's first
   Star, 0x4EA and 0x4EB of a next one, and 0x4E6 and 0x4E7 on the boards whose Star stays (`mp1_star_stays`). Without
   MP1's guide model the show is MP3's. Traced (120).
-- **The Star show's song** is the board's game's: MP1's 0x2B, MP2's 0x11 (`star_songs`, merged with the boards' songs;
+- **Eternal Star's show** (`es_star_show`) is its own, as in MP1 (its `func_800F6BD8`; issue 905): no one place to go
+  to, so a Baby Bowser (model 0x7B, his one motion 0xA00E8, which he laughs in) stands in the guide's corner over the
+  board and says that the seven Baby Bowsers are placed, each with a Star (0x4EE and 0x4EF), with his announcement's
+  sound (0xF0). It plays at the party's start and again when the seventh Star is won and all seven are back (0x4F0 and
+  0x4F1, and those from then on): MP1's `func_8004D8A4`, as that Star is given, sends the board to it straight from the
+  keeper's scene, and so does `EsStar` (`guest_scene_play` leaves the board closed for it, as after a Toad's Star that
+  moves). That all seven were won once is `ES_AGAIN`, bit 2 of `boardData`'s byte 14, saved with the party. Traced (120).
+- **The Star show's song** is the board's game's: MP1's 0x2B (Eternal Star's own show's, 0x30), MP2's 0x11 (`star_songs`, merged with the boards' songs;
   `GuestBoard`'s `starSong`), MP3's 0x12 without them (trace 99, its last number 5).
 - **MP2's Star show** (`MB1Ev_StarMapView`, `mp2_star_show`, `mp2_guides`): on an MP2 board the Star's show, at the
   party's first Star and after each purchase, is MP2's (its boards' `func_80102FFC`, the same on all six), by the
@@ -699,8 +706,8 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   - Eternal Star: 0x47, the smoke a warp (and Bowser's send) leaves and arrives in, and at a ? space; 0x4D, Bowser's
     laugh before he sends the player off.
   - every board's Star show (MP1's Star show, above): Toad's 0x465, and 0x6D and 0x44 as the Star comes out and goes
-    down.
-  Eternal Star's Baby Bowser announcement (0xF0) isn't rebuilt, so it isn't merged; nor are the space sounds Eternal Star's overlay plays by a space's type as
+    down; Eternal Star's: its Baby Bowser's 0xF0.
+  Not rebuilt, so not merged, are the space sounds Eternal Star's overlay plays by a space's type as
   it moves a player over spaces (0x2F to 0x61, at 0x800F9CEC and 0x800F9F40), no event's. Peach's
   Birthday Cake's and Yoshi's Tropical Island's overlays play only the Koopa's 0x432 and the star show's. MP1's own scenes (its Koopa, Boo and Bowser, a door switch paid for)
   play in MP1, with its sounds.
@@ -1532,14 +1539,14 @@ and nobody saw him on the board, only in the Star's scene (#227). Its Bowser spa
 its Boo (86) are MP1's own, played in MP1 (above); its Mini-Game spaces (18, 20 and 56) are MP3's Item spaces, as on
 every MP1 board. MP3's one star place (the `BoardEntry`'s) is the first Star's (85), its figure hidden and its star
 event never played. The party's opening star show, which on every other guest board points at its star place, is
-left out (`MB1Ev_OpStarMapView`), as MP1 has none: Eternal Star's seven Stars are all there from the start. The board's layout, which way its warps send the walk, is one of three, chosen at the party's start and
+its Baby Bowsers' own (Eternal Star's show, above). The board's layout, which way its warps send the walk, is one of three, chosen at the party's start and
 kept in byte 14.
 
 - **A Star** (`EsStar`): passing a star space whose Star isn't won, the camera turns to its keeper, and MP1's own
   scene (0x5E) plays: 20 coins for a dice duel, a Star won or lost. Its "View map" answer comes back as 0x1000
   (`combined_mp1_scene`, from the scene's own flag) and shows MP3's map, then the keeper asks again, as in MP1. A Star
   won (byte 16, a bit each) leaves its space an MP1 Chance Time space and its keeper gone, until all seven are won, when
-  all are back.
+  all are back, and the Baby Bowsers' show tells so (Eternal Star's show, above) before the walk goes on.
 - **The warps** (`EsWarp`): passing a path's end (spaces 66, 68, 69, 73, 74, 75, 77, 94 to 96, 98 and 99), the player
   spins out and back in at the first space of the path the layout gives it, and walks on from there.
 - **The forks** (`EsFork`, spaces 53 and 89 to 92): the player's pick of the two ways, the computer's the way to the
@@ -1653,6 +1660,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_NIGHT=1` | On Horror Land, the party starts at night, its day's two rounds past. |
 | `COMBINED_BOARD_PARADE=1` | On Bowser Land, Bowser's Parade comes at the first round's start, not the fifth's. |
 | `COMBINED_BOARD_TRAP=1` | On Space Land, the Snifit Patrol's speed trap set on both roads, so a ? space's police chase has both cruisers on the board. |
+| `COMBINED_BOARD_STARS=1` | On Eternal Star, six Stars are won already, all but the first's: with `COMBINED_BOARD_START=85` and `COMBINED_BOARD_COINS=1` the first duel won is the seventh, and brings all seven back. |
 | `COMBINED_MP1_OPTIONS=<names>` | The party's MP1 options, on any board, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus` and, on an MP1 board, `items`, `shop` and `battle`, separated by spaces (`-event` turns the Event Block off, `-items` the items, `shop` the item shops on, `battle` the battle spaces). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing, where the options have it, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_BACKDROPS=<n>,<n>` | The Event Block's scenes on an MP2 or MP3 board with those of that game's backgrounds behind them, one after another. |
