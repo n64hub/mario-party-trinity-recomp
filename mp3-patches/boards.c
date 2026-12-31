@@ -4524,6 +4524,48 @@ static void wl_jump(Object* o, Vec* to, s32 frames, f32 height) {
     }
 }
 
+// The way round from one yaw to another, the shorter one: -180 to 180.
+static f32 yaw_turn(f32 from, f32 to) {
+    f32 by = to - from;
+
+    while (by > 180.0f) {
+        by -= 360.0f;
+    }
+    while (by < -180.0f) {
+        by += 360.0f;
+    }
+    return by;
+}
+
+static void guest_voice(s32 line, s32 player);
+
+// The current player's leap onto and off a ride, MP2's (the train's, 801109AC and 80110DB4; Sushi's, 8010F8A0; the
+// pipes', 8010ECC4): the jump's motion (2) and voice, moved straight to the place over 20 frames while MP3's own jump
+// (its velocity, MP2's 5.5 up and pull a frame down) lifts them some 27 over it, and turned over the first frames to
+// face the way they are to stand there; then the standing motion.
+#define MP2_LEAP 20
+#define MP2_LEAP_PULL (-0.5f)
+static void mp2_leap(s32 p, const Vec* to, Vec* face, s32 turn, f32 pull) {
+    Object* o = GwPlayer[p].player_obj;
+    f32 yaw = guest_yaw(&o->rot);
+    f32 by = yaw_turn(yaw, guest_yaw(face));
+    Vec from;
+    s32 k;
+
+    HuVecCopy3F(&from, &o->coords);
+    MBPlayerMotionSet(p, 2, 0);
+    func_800EE688_shared_board(o, 5.5f, pull);
+    guest_voice(0x42, p);
+    for (k = 1; k <= MP2_LEAP; k++) {
+        wl_arc_at(o, &from, to, (f32)k / MP2_LEAP, 0.0f);
+        if (k <= turn) {
+            guest_face(o, yaw + by * k / turn);
+        }
+        HuPrcVSleep();
+    }
+    MBPlayerMotionSet(p, -1, 2);
+}
+
 // A player hidden, or shown again. In the Bowser Suit (MP3's: the player whose turn it is, itemTurn), the piece seen is
 // the suit's own model, put where the player's is each frame, and the player's stays hidden until the suit comes off.
 static void wl_player_shown(s32 p, s32 shown) {
@@ -4548,7 +4590,6 @@ static Vec wl_fly_from[4];
 static Vec wl_fly_to[4];
 static s8 wl_fly_frame[4];
 
-static void guest_voice(s32 line, s32 player);
 static void guest_sound(s32 fx);
 
 // The engine's smoke, MP2's (its 8010C484, from both ways' runs, 80106FE0 and 801075F8): a puff of model 0xA015C out of
@@ -5533,11 +5574,22 @@ static void wl_direction_shown(s32 p, s32 forward) {
     guest_sign_shown(p, forward ? WL_FORWARD_SIGN : WL_BACK_SIGN);
 }
 
+extern s32 D_80100F20_shared_board[]; // F5B90.c's lines of help under a scene: each one's message
+#define HELP_HIT_DICE 2
+
+// MP2's line of help while its direction block waits (its 8004CC7C(0x13, 0xA0, 1)), the A button and its words. MP3
+// has none for a block that isn't the dice's, so it is shown in the place of that one ("Hit Dice Block").
+static char wl_hit_block[] __attribute__((aligned(8))) = "\x0B!\x85\x85\x85" "Hit Block";
+
 static s32 wl_direction_block(s32 p) {
     GW_PLAYER* me = &GwPlayer[p];
     s32 forward = (rand8() % 6) != 0;
+    s32 dice_line = D_80100F20_shared_board[HELP_HIT_DICE];
+    Unk3* help;
     s32 i;
 
+    D_80100F20_shared_board[HELP_HIT_DICE] = (s32)wl_hit_block;
+    help = func_800E210C_shared_board(HELP_HIT_DICE, 0xA0, 1);
     guest_block_create(p, WL_BLOCK);
     HuPrcSleep(20);
     while (!(me->stat & 1) && !(D_800D5558_main[me->pad] & 0x8000)) {
@@ -5557,7 +5609,9 @@ static s32 wl_direction_block(s32 p) {
     D_8010570F_shared_board = 0;
     guest_sound(forward ? WL_FORWARD_SOUND : WL_BACK_SOUND);
     wl_direction_shown(p, forward);
-    HuPrcSleep(30);
+    HuPrcSleep(40);
+    MBHelpWinKill(help);
+    D_80100F20_shared_board[HELP_HIT_DICE] = dice_line;
     combined_board_trace(20, p, forward, combined_board_sound(forward ? WL_FORWARD_SOUND : WL_BACK_SOUND));
     return forward;
 }
@@ -6265,6 +6319,7 @@ static void WlStation(void) {
     s32 stop = WL_STOP;
     Process* proc;
     Vec to;
+    Vec face = { 0.0f, 0.0f, 1.0f }; // the camera's way, whichever way the track runs: MP2's (its 8005670C)
     s32 forward;
     u32 mask;
 
@@ -6288,11 +6343,10 @@ static void WlStation(void) {
         to.x = wl_car->coords.x;
         to.y = wl_car->coords.y + 7.0f;
         to.z = wl_car->coords.z;
-        guest_voice(0x42, cur);
-        wl_jump(me->player_obj, &to, 20, 15.0f);
-        MBStatusHideAll(); // MP2 hides the players' panels for the ride (its 80110AD8 to 80110DB4)
+        mp2_leap(cur, &to, &face, MP2_LEAP, MP2_LEAP_PULL);
         HuPrcSleep(10);
         wl_say(WL_STATION_SPEAKER, 0x671);
+        MBStatusHideAll(); // MP2 hides the players' panels for the ride (its 80110AD8 to 80110DB4)
         forward = wl_direction_block(cur);
         wl_say(WL_STATION_SPEAKER, forward ? 0x672 : 0x673);
         wl_direction_shown(-1, 0);
@@ -6302,11 +6356,11 @@ static void WlStation(void) {
             wl_show_hits(mask, MP2_WIPE_CIRCLE);
         }
         wl_say(WL_STATION_SPEAKER, 0x674);
-        stop = WL_STOP;
-        guest_voice(0x42, cur);
-        wl_jump(me->player_obj, wl_space(wl_stations[stop]), 20, 15.0f);
-        MBMoveMasuSet(cur, wl_station_at[stop][0], wl_station_at[stop][1]);
         MBStatusShowAll();
+        stop = WL_STOP;
+        MBVecDirGet(&me->player_obj->coords, wl_space(wl_stations[stop]), &face);
+        mp2_leap(cur, wl_space(wl_stations[stop]), &face, MP2_LEAP, MP2_LEAP_PULL);
+        MBMoveMasuSet(cur, wl_station_at[stop][0], wl_station_at[stop][1]);
     }
     func_800DB884_shared_board(cur);
     proc = HuPrcCurrentGet();
@@ -10343,12 +10397,21 @@ static void pl_sushi_rise(s32 up) {
     }
 }
 
-// A hop of the riding player's (to a place, over 20 frames, 15 high) with MP2's jump: its ride plays the player's motion
-// 2 once for each hop on and off Sushi (8010F448's 8005DD68(-1, 2, ...)), which MP3's lists have as the same jump (the
-// one a player hits a block with), and stands them as they land (-1, the model's own, looped).
-static void pl_hop(s32 p, Vec* to) {
-    MBPlayerMotionSet(p, 2, 0);
-    wl_jump(GwPlayer[p].player_obj, to, 20, 15.0f);
+// The current player's walk between a ride's space and its shore, MP2's (8010F448): 10 frames, straight there.
+static void pl_walk(s32 p, const Vec* to) {
+    Object* o = GwPlayer[p].player_obj;
+    Vec from;
+    Vec end;
+    s32 k;
+
+    HuVecCopy3F(&from, &o->coords);
+    end = *to;
+    MBVecDirGet(&from, &end, &o->rot);
+    MBPlayerMotionSet(p, 0, 2);
+    for (k = 1; k <= 10; k++) {
+        wl_arc_at(o, &from, &end, k / 10.0f, 0.0f);
+        HuPrcVSleep();
+    }
     MBPlayerMotionSet(p, -1, 2);
 }
 
@@ -10361,6 +10424,9 @@ static void pl_ride(s32 ride) {
     s32 fee = me->coin < 5 ? me->coin : 5;
     Vec from;
     Vec to;
+    Vec face;
+    f32 yaw;
+    f32 by;
     s32 steps;
     s32 link = -1;
     s32 at = -1;
@@ -10372,21 +10438,30 @@ static void pl_ride(s32 ride) {
         return;
     }
     dk_turn_to(pl_ride_shore[ride][0]);
-    pl_hop(cur, wl_space(pl_ride_shore[ride][0]));
+    pl_walk(cur, wl_space(pl_ride_shore[ride][0]));
     HuVecCopy3F(&pl_sushi->coords, wl_space(pl_ride_sea[ride][0]));
-    face_to(pl_sushi, wl_space(pl_ride_sea[ride][1]));
+    // MP2's Sushi comes up facing the player, who turns to him, and turns to his way once paid.
+    face_to(pl_sushi, wl_space(pl_ride_shore[ride][0]));
     pl_sushi_rise(1);
+    MBVecDirGet(&o->coords, wl_space(pl_ride_sea[ride][0]), &face);
+    guest_face(o, guest_yaw(&face));
     pl_say(PL_SUSHI_SPEAKER, fee == 5 ? 0xFA : fee > 0 ? 0xFB : 0xFC, fee);
     if (fee > 0) {
         MBCoinChangeCreate(cur, -fee);
         MBCoinTakeCreate(cur, -fee);
         HuPrcSleep(30);
     }
+    MBVecDirGet(&pl_sushi->coords, wl_space(pl_ride_sea[ride][1]), &to);
+    yaw = guest_yaw(&pl_sushi->rot);
+    by = yaw_turn(yaw, guest_yaw(&to));
+    for (k = 1; k <= 30; k++) {
+        guest_face(pl_sushi, yaw + by * k / 30.0f);
+        HuPrcVSleep();
+    }
     to.x = pl_sushi->coords.x;
     to.y = pl_sushi->coords.y + 10.0f;
     to.z = pl_sushi->coords.z;
-    guest_voice(0x42, cur);
-    pl_hop(cur, &to);
+    mp2_leap(cur, &to, &face, 1, MP2_LEAP_PULL);
     MBCameraFocusModeSet(4);
     MBCameraFocusVecSet(&pl_sushi->coords);
     HuVecCopy3F(&from, &pl_sushi->coords);
@@ -10408,10 +10483,10 @@ static void pl_ride(s32 ride) {
         HuVecCopy3F(&o->rot, &pl_sushi->rot);
         HuPrcVSleep();
     }
-    guest_voice(0x42, cur);
-    pl_hop(cur, wl_space(pl_ride_shore[ride][1]));
+    MBVecDirGet(&o->coords, wl_space(pl_ride_shore[ride][1]), &face);
+    mp2_leap(cur, wl_space(pl_ride_shore[ride][1]), &face, 10, -0.55f);
     pl_sushi_rise(0);
-    pl_hop(cur, wl_space(pl_ride_to[ride]));
+    pl_walk(cur, wl_space(pl_ride_to[ride]));
     if (space_place(pl_ride_to[ride], &link, &at)) {
         MBMoveMasuSet(cur, link, at);
     }
@@ -14552,14 +14627,20 @@ static Object* bl_pipe_mask(s32 pipe) {
     return o;
 }
 
-// The player sunk into or risen out of a pipe, over 20 frames, shaking (MP2's 8010EF18, 8010F1F0).
+// The player sunk into or risen out of a pipe, over 20 frames, shaking (MP2's 8010EF18, 8010F1F0), and turned to the
+// camera over the first 10, as MP2 turns them as they sink.
 static void bl_pipe_slide(Object* me, f32 to) {
     UnkVibrateProcess* vib = MBPlayerVibrateObjCreate(-1, 2, 5);
     f32 from = me->coords.y;
+    f32 yaw = guest_yaw(&me->rot);
+    f32 by = yaw_turn(yaw, 0.0f);
     s32 k;
 
     for (k = 1; k <= 20; k++) {
         me->coords.y = from + (to - from) * k / 20.0f;
+        if (k <= 10) {
+            guest_face(me, yaw + by * k / 10.0f);
+        }
         HuPrcVSleep();
     }
     MBPlayerVibrateObjKill(vib);
@@ -14573,6 +14654,7 @@ static void bl_warp(s32 from, s32 pipe) {
     Object* me = GwPlayer[cur].player_obj;
     Object* mask;
     Vec up;
+    Vec face;
     s32 to;
     s32 link;
     s32 at;
@@ -14589,10 +14671,8 @@ static void bl_warp(s32 from, s32 pipe) {
     mask = bl_pipe_mask(pipe);
     HuVecCopy3F(&up, wl_space(bl_pipe_at[pipe]));
     up.y += (20 + 5 * bl_pipe_kind[pipe]);
-    MBPlayerMotionSet(-1, 2, 0);
-    guest_voice(0x42, cur);
-    wl_jump(me, &up, 20, 15.0f);
-    MBPlayerMotionSet(-1, -1, 2);
+    MBVecDirGet(&me->coords, &up, &face);
+    mp2_leap(cur, &up, &face, 1, MP2_LEAP_PULL);
     guest_sound(0x408);
     bl_pipe_slide(me, 0.0f);
     wl_player_shown(cur, 0);
@@ -14618,10 +14698,8 @@ static void bl_warp(s32 from, s32 pipe) {
     if (mask != NULL) {
         MBModelKill(mask);
     }
-    MBPlayerMotionSet(-1, 2, 0);
-    guest_voice(0x42, cur);
-    wl_jump(me, wl_space(bl_warp_to[to]), 20, 15.0f);
-    MBPlayerMotionSet(-1, -1, 2);
+    MBVecDirGet(&me->coords, wl_space(bl_warp_to[to]), &face);
+    mp2_leap(cur, wl_space(bl_warp_to[to]), &face, 1, MP2_LEAP_PULL);
     MBPlayerPosFixSet(cur, 0);
     wl_camera_back();
     HuPrcSleep(5);
