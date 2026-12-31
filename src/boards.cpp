@@ -41,6 +41,7 @@
 //   COMBINED_BOARD_NIGHT  and on Horror Land, the party started at night (its day's two rounds past)
 //   COMBINED_BOARD_PARADE and on Bowser Land, Bowser's Parade at the first round's start (not the fifth's)
 //   COMBINED_BOARD_TRAP   and on Space Land, the Snifit Patrol's speed trap set on both roads
+//   COMBINED_BOARD_STARS  and on Eternal Star, six Stars won already, all but the first's (COMBINED_BOARD_START=85)
 //   COMBINED_MP1_OPTIONS, COMBINED_EVENT_BLOCK, COMBINED_MP1_BLOCK  the party's MP1 options, on any board (mp1_options)
 
 #include <algorithm>
@@ -677,8 +678,10 @@ namespace {
     constexpr EndSong end_songs[] = { { G_MP2, 0x10 }, { G_MP1_2, 3 }, { G_MP1, 0x40 } };
     int16_t guest_end_songs[std::size(end_songs)];
     // The song a board's Star show plays (guest_star_songs: MP3's, -1 without; boards.c's MB1Ev_StarMapView): its
-    // game's own, which every board's show plays in MP2 (its func_80102FFC) and in MP1 (its func_800F6CD8).
+    // game's own, which every board's show plays in MP2 (its func_80102FFC) and in MP1 (its func_800F6CD8)
+    // but on Eternal Star, whose own show (its func_800F6BD8) has its own.
     constexpr uint16_t star_songs[2] = { 0x11, 0x2B }; // by game: G_MP2, G_MP1
+    constexpr uint16_t eternal_star_song = 0x30;
     int16_t guest_star_songs[16];
 
     uint32_t get32(const std::vector<uint8_t>& v, uint32_t at) {
@@ -864,7 +867,10 @@ namespace {
         };
         for (int i = 0; i < board_count; i++) guest_songs[i] = add(boards[i].game, boards[i].music);
         for (size_t i = 0; i < std::size(end_songs); i++) guest_end_songs[i] = add(end_songs[i].music, end_songs[i].song);
-        for (int i = 0; i < board_count; i++) guest_star_songs[i] = add(boards[i].game, star_songs[boards[i].game]);
+        for (int i = 0; i < board_count; i++) {
+            const bool eternal_star = std::strcmp(boards[i].name, "mp1-eternal-star") == 0;
+            guest_star_songs[i] = add(boards[i].game, eternal_star ? eternal_star_song : star_songs[boards[i].game]);
+        }
         for (const EventSong& e : event_songs) {
             for (int i = 0; i < board_count; i++) {
                 if (std::strcmp(boards[i].name, e.board) == 0) guest_event_songs[i] = add(boards[i].game, e.song);
@@ -1040,7 +1046,7 @@ namespace {
         0xD5, 0xD6, 0xDA, 0xD4, 0xDF,
         0xE5, // Mario's Rainbow Castle: Lakitu's ride down
         0xE8, 0xEE, 0xEB, 0xEC, 0xED, // Bowser's Magma Mountain: the eruption, Bowser's voice, the rocks (three)
-        0x4D, 0x47, // Eternal Star: Bowser's laugh, a warp's smoke
+        0x4D, 0x47, 0xF0, // Eternal Star: Bowser's laugh, a warp's smoke, its Star show's Baby Bowser
     };
     std::vector<uint16_t> mp1_sounds; // with_room's, made as merge_sfx starts
     int mp1_sfx_base = -1; // MP3's effect of mp1_sounds[0], -1 without
@@ -2727,7 +2733,9 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
         // and Horror Land's night, Bowser Land's parade at the first round or Space Land's speed traps
         (g.game != combined_roms::MP1 && (std::getenv("COMBINED_BOARD_NIGHT") != nullptr ||
             std::getenv("COMBINED_BOARD_PARADE") != nullptr || std::getenv("COMBINED_BOARD_TRAP") != nullptr) ?
-            0x2000 : 0)));
+            0x2000 : 0) |
+        // and Eternal Star's six Stars won
+        (std::strcmp(b.name, "mp1-eternal-star") == 0 && std::getenv("COMBINED_BOARD_STARS") != nullptr ? 0x2000 : 0)));
     MEM_W(0x650, out) = g.base;
     MEM_W(0x654, out) = g.base + g.models;
     MEM_W(0x668, out) = b.game == G_MP1 ? mp1_signs[0] : 0;
