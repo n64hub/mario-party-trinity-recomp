@@ -298,10 +298,11 @@ static s32 combined_walk_speed(void) {
 #define MP1_JUMP_HEIGHT 180.0f
 #define MP1_JUMP_FRAMES 20
 
+void mp3_MBPlayerPosMoveSet(s16 playerNo, s32 frames); // MP3's patch, its board_walk.c (tools/mp3_patches.sh)
+
 RECOMP_PATCH void MBPlayerPosMoveSet(s16 playerNo, s32 frames) {
     Vec from;
     Vec to;
-    Process* move;
     s32 speed = combined_walk_speed();
     s32 walk = speed * 5 + 5;
     s32 n;
@@ -312,7 +313,6 @@ RECOMP_PATCH void MBPlayerPosMoveSet(s16 playerNo, s32 frames) {
 
     MBMasuPosGet(playerNo, MBMasuLinkMasuIdGet(player->clink, player->cidx), &from);
     MBMasuPosGet(playerNo, MBMasuLinkMasuIdGet(player->nlink, player->nidx), &to);
-    MBVecDirGet(&from, &to, &player->player_obj->rot);
     n = (s32)(HuVecDistance(&from, &to) / MP1_WALK_SPEED * walk / 10.0f + 0.5f); // MP1's walk
     n = n < 1 ? 1 : n;
     if (k > 1.0f && o->velocity.z < 0.0f && o->velocity.x == 0.0f &&
@@ -340,9 +340,9 @@ RECOMP_PATCH void MBPlayerPosMoveSet(s16 playerNo, s32 frames) {
                              MBMasuLinkMasuIdGet(player->nlink, player->nidx), frames * 1000 + n);
         frames = n;
     }
-    move = MBPlayerPosMoveCreate(&from, &to, &player->player_obj->coords, frames);
-    HuPrcChildLink(HuPrcCurrentGet(), move);
-    HuPrcChildWait();
+    // MP3's own patch walks it, moving on every frame. The game's mover stands still on the space for its last one, so
+    // the player and the camera stopped at every space, one frame in six at Fast (#991).
+    mp3_MBPlayerPosMoveSet(playerNo, frames);
 }
 
 // A fork's arrows, 18 out from the player towards each way.

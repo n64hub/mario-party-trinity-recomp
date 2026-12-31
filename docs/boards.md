@@ -248,6 +248,8 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   at: the pause menu's, but Fast under the Board Movement option's Fast (`combined_board_fast`), which walks MBMain in
   5 frames whatever the pause menu says; read from the pause menu alone, at its Normal those 5 matched no MP1 step and
   every step took MP3's 5 frames, DK's plank as fast as any other (#226).
+  The step itself is walked by MP3's own patch of the function (its `board_walk.c`, here `mp3_MBPlayerPosMoveSet`),
+  which moves the player on every frame: the game's mover stands still for each step's last one (#991).
 - **Pinned to the screen's middle.** MP3 puts the roll and the steps left over the player at (160, 120 - 24 times the
   zoom), as its camera stands on the player. Near a map's edge `MBBackPosClamp` holds the camera back (sooner in a wider
   window, which would show past the map) and the player walks off the middle, so in `mp3-patches/board_scale.c` the

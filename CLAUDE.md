@@ -45,6 +45,8 @@ the release is out.
   looked at, `tools/release.sh boot windows` (the zip booted as a player starts it, playing its play plan; the
   script's header), then `tools/release.sh publish`, which makes the release `v<version>` with both archives, and
   refuses a zip that hasn't booted. Its link goes in the hand-back.
+- Publishing a release posts it to the Discord server's releases channel (`.github/workflows/discord-release.yml`): its
+  title, a link and the bold start of each `- ` line of its notes, so that bold start says by itself what the player gets.
 - The page has everything the release has: its publish builds it (`tools/build_web.sh`) and plays it with
   `tools/play_plan.json` in Chrome and in Firefox first. A change to an `EMSCRIPTEN` branch, `tools/build_web.sh` or
   `tools/wasm_names.py` is checked by a web build and a play of it before it lands, since the desktop builds never run

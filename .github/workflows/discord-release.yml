@@ -1,0 +1,59 @@
+name: Discord release post
+
+# Posts a release's headlines (the bold start of each line of its notes) to the Discord channel whose webhook URL is
+# the repository secret DISCORD_RELEASES_WEBHOOK. Without that secret it posts nothing. Run by hand with a tag, it
+# posts that release, again if it was posted before.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to post (v0.2.36)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WEBHOOK: ${{ secrets.DISCORD_RELEASES_WEBHOOK }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Post the release
+        run: |
+          if [ -z "$WEBHOOK" ]; then
+            echo "::notice::DISCORD_RELEASES_WEBHOOK is not set, so nothing was posted"
+            exit 0
+          fi
+          cat > post.jq <<'JQ'
+          # Discord takes 4096 characters of description: whole lines up to 3800, then how many are left.
+          [.body | gsub("\r"; "") | split("\n")[] | select(startswith("- "))
+            | (capture("^- \\*\\*(?<h>.+?)\\*\\*").h // .[2:202])] as $lines
+          | (reduce $lines[] as $l ({n: 0, t: "", full: false};
+              if .full or ((.t + $l) | length) > 3800 then .full = true
+              else .n += 1 | .t += "• \($l)\n" end)) as $fit
+          | (($lines | length) - $fit.n) as $left
+          | {
+              allowed_mentions: {parse: []},
+              embeds: [{
+                title: .name[0:256],
+                url: .html_url,
+                color: 15232541,
+                timestamp: .published_at,
+                description: ($fit.t
+                  + (if $left > 0 then "…and \($left) more\n" else "" end)
+                  + "\n**[Download and full notes](\(.html_url))**")
+              }]
+            }
+          JQ
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > release.json
+          jq -f post.jq release.json > post.json
+          # The URL works with or without the /github that Discord's own GitHub posts use.
+          curl -sS --fail-with-body --retry 3 -H "Content-Type: application/json" \
+            --data-binary @post.json -o /dev/null "${WEBHOOK%/github}?wait=true"
