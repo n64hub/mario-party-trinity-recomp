@@ -4522,6 +4522,27 @@ static void wl_arc_at(Object* o, const Vec* from, const Vec* to, f32 t, f32 heig
     o->coords.z = from->z + (to->z - from->z) * t;
 }
 
+// The players waiting on the board, each put where they stand by who shares their space now, over some frames (0 or 1 at
+// once): as MP3's walk does with every step (MBMain), so that whoever is on the space the player comes to is out of the
+// middle before they are there. MBPlayerPosFixSet places one player only, so an event that sets a player on a space
+// itself calls this too: without it the player stood inside whoever was there until the next turn began (#971).
+static void guest_make_room(s32 frames) {
+    s32 p;
+
+    for (p = 0; p < 4; p++) {
+        if (p != GwSystem.current_player_index) {
+            MBPlayerPosFixSet(p, frames);
+        }
+    }
+}
+
+// The current player's space set, as an event brings them there: the others make room over the frames it still takes.
+// Their model is the caller's to bring there.
+static void guest_arrive(s32 link, s32 at, s32 frames) {
+    MBMoveMasuSet(GwSystem.current_player_index, link, at);
+    guest_make_room(frames);
+}
+
 // A model's jump to a place over some frames, an arc of some height, facing where it jumps (MBVecDirGet(a, b): from a
 // to b).
 static void wl_jump(Object* o, Vec* to, s32 frames, f32 height) {
@@ -4823,7 +4844,8 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry, s32 hit, s32 wipe) {
     MBCameraFocusStaticPosSet(start);
     MBCameraPos3DSet(start);
     HuPrcSleep(5);
-    // Each where MP3 lays out players sharing the start, shown above it, and dropped onto it.
+    // Each where MP3 lays out players sharing the start, shown above it, and dropped onto it, beside any there already.
+    guest_make_room(0);
     for (p = 0; p < 4; p++) {
         if (mask & (1 << p)) {
             Object* o = GwPlayer[p].player_obj;
@@ -6546,8 +6568,8 @@ static void WlStation(void) {
         MBStatusShowAll();
         stop = WL_STOP;
         MBVecDirGet(&me->player_obj->coords, wl_space(wl_stations[stop]), &face);
+        guest_arrive(wl_station_at[stop][0], wl_station_at[stop][1], 20);
         mp2_leap(cur, wl_space(wl_stations[stop]), &face, MP2_LEAP, MP2_LEAP_PULL);
-        MBMoveMasuSet(cur, wl_station_at[stop][0], wl_station_at[stop][1]);
     }
     func_800DB884_shared_board(cur);
     proc = HuPrcCurrentGet();
@@ -7489,6 +7511,7 @@ static void dk_happening(void) {
             MBPlayerPosFixSet(p, 0);
         }
     }
+    guest_make_room(0); // and any on the bridge's space already
     combined_board_trace(25, space, mask, dk_bridge());
     wl_camera_back();
     wl_fade_in();
@@ -8774,6 +8797,7 @@ static void wbc_land(s32 plateau, Object* carrier) {
         mp1_sound(0xCF); // MP1's as the Fly Guy brings the player down to Bowser's plateau
     }
     to = wl_space(MBMasuLinkMasuIdGet(path, i));
+    guest_arrive(path, i, carrier == NULL ? 14 : 25);
     if (carrier == NULL) {
         f32 h = 1000.0f;
         f32 v = 0.0f;
@@ -8797,7 +8821,6 @@ static void wbc_land(s32 plateau, Object* carrier) {
         MBCameraFocusStaticPosSet(to);
         MBPlayerVibrate(cur, 1);
         combined_board_trace(28, plateau, MBMasuLinkMasuIdGet(path, i), cur);
-        MBMoveMasuSet(cur, path, i);
         HuPrcSleep(15);
         wbc_zoom_trace(4);
         MBCameraFocusModeSet(1);
@@ -8823,7 +8846,6 @@ static void wbc_land(s32 plateau, Object* carrier) {
     }
     HuVecCopy3F(&carrier->coords, &wbc_fly_guy_home);
     combined_board_trace(28, plateau, MBMasuLinkMasuIdGet(path, i), cur);
-    MBMoveMasuSet(cur, path, i);
     // The camera eases from the plateau's middle onto the player, with no fade: MP1's stays on the plateau.
     wbc_glide(mid, &o->coords, WBC_LAND_PAN, NULL, NULL);
     MBCameraFocusModeSet(1);
@@ -9093,7 +9115,7 @@ void wbc_scene_over(s32 scene, s32 played) {
     who = (played & 0xFF) - 1;
     if (who >= 0 && who < 4 && who != cur) {
         MBMoveMasuSet(who, me->clink, me->cidx > 0 ? me->cidx - 1 : 0);
-        MBPlayerPosFixSet(who, 0);
+        guest_make_room(0);
     }
 }
 
@@ -9191,7 +9213,7 @@ static void WbcFlyGuy(void) {
     }
     wl_fade_out();
     MBMoveMasuSet(who, me->clink, me->cidx > 0 ? me->cidx - 1 : 0);
-    MBPlayerPosFixSet(who, 0);
+    guest_make_room(0);
     if (wbc_fly_guy != NULL) {
         HuVecCopy3F(&wbc_fly_guy->coords, &wbc_fly_guy_home);
     }
@@ -9524,6 +9546,7 @@ static void LuigiPipe(void) {
     }
     o->coords.x = out->x;
     o->coords.z = out->z;
+    guest_arrive(LUIGI_PIPE_PATH, 0, 10);
     HuPrcVSleep();
     wl_player_shown(cur, 1);
     mp1_sound(0xD4);
@@ -9531,7 +9554,6 @@ static void LuigiPipe(void) {
         o->coords.y = o->coords.y + LUIGI_PIPE_SINK < out->y ? o->coords.y + LUIGI_PIPE_SINK : out->y;
         HuPrcVSleep();
     }
-    MBMoveMasuSet(cur, LUIGI_PIPE_PATH, 0);
 }
 
 // A computer player's answer at a door switch (0 pays, 1 not), MP1's (overlay 0x55's): by the switch, whether the
@@ -9865,6 +9887,7 @@ static void luigi_happening(void) {
     }
     up = 45.0f;
     hop = 0.0f;
+    guest_arrive(LUIGI_STEAM_PATH, i, LUIGI_STEAM_FRAMES);
     for (k = 1; k <= LUIGI_STEAM_FRAMES; k++) {
         t = (f32)k / LUIGI_STEAM_FRAMES;
         luigi_steam_at.x = from.x + (to->x - from.x) * t;
@@ -9903,7 +9926,6 @@ static void luigi_happening(void) {
     if (rise >= 0) {
         func_8002D4B8_main(rise);
     }
-    MBMoveMasuSet(cur, LUIGI_STEAM_PATH, i);
     MBPlayerPosFixSet(cur, 0);
     while (luigi_puffs_left > 0) {
         HuPrcVSleep();
@@ -10673,10 +10695,10 @@ static void pl_ride(s32 ride) {
     MBVecDirGet(&o->coords, wl_space(pl_ride_shore[ride][1]), &face);
     mp2_leap(cur, wl_space(pl_ride_shore[ride][1]), &face, 10, -0.55f);
     pl_sushi_rise(0);
-    pl_walk(cur, wl_space(pl_ride_to[ride]));
     if (space_place(pl_ride_to[ride], &link, &at)) {
-        MBMoveMasuSet(cur, link, at);
+        guest_arrive(link, at, 20);
     }
+    pl_walk(cur, wl_space(pl_ride_to[ride]));
     MBPlayerPosFixSet(cur, 0);
     combined_board_trace(42, pl_ride_to[ride], link, at);
     // The camera glides from Sushi (where it has followed the ride) to the player: MP2's ride ends with no wipe.
@@ -11548,8 +11570,14 @@ static void sl_police(s32 t) {
         if (space_place(sl_police_let_off, &link, &at)) {
             MBMoveMasuSet(p, link, at);
         }
-        MBPlayerPosFixSet(p, 0);
     }
+    // Placed once all of them are there, since each one's place goes by how many share the space.
+    for (p = 0; p < 4; p++) {
+        if (sl_rider_seat[p] >= 0) {
+            MBPlayerPosFixSet(p, 0);
+        }
+    }
+    guest_make_room(0);
     combined_board_trace(54, sl_police_let_off, mask, SL_TRAP(t));
     MBStatusShowAll();
     wl_camera_back();
@@ -11951,7 +11979,7 @@ static void ml_warp(s32 zone) {
     wl_player_shown(cur, 0);
     MBCameraFocusStaticPosSet(&me->coords); // the camera stays till the wipe has closed
     MBCameraFocusModeSet(2);
-    MBMoveMasuSet(cur, link, at);
+    guest_arrive(link, at, 15);
     MBPlayerPosFixSet(cur, 0);
     guest_wipe_start(ML_WARP_WIPE, 1, 16);
     ml_sparkles_for(me, 17);
@@ -12311,6 +12339,7 @@ static void MlUfo(void) {
             MBCameraFocusStaticPosSet(land);
             MBCameraPos3DSet(land);
             HuVecCopy3F(&at, land);
+            guest_arrive(link, at_link, 15);
             guest_sound(0x3F4);
             ml_beam_down(&at);
             HuVecCopy3F(&me->coords, &at);
@@ -12332,7 +12361,6 @@ static void MlUfo(void) {
                 HuPrcSleep(5);
                 ml_walk(me, wl_space(to));
             }
-            MBMoveMasuSet(cur, link, at_link);
             MBPlayerPosFixSet(cur, 0);
             ml_pan(&at, &me->coords, 15);
         } else {
@@ -13740,6 +13768,7 @@ static void mrc_ride_down(void) {
     vel.x = 40.0f;
     vel.y = 7.0f;
     vel.z = 40.0f;
+    guest_arrive(MRC_DOWN_PATH, 0, 0);
     guest_wipe_start(MRC_IRIS, 0, 8);
     for (k = 0; k < MRC_FLY_FRAMES; k++) {
         if (o->coords.y > to->y) {
@@ -13776,7 +13805,6 @@ static void mrc_ride_down(void) {
     }
     HuPrcSleep(10);
     combined_board_trace(111, MBMasuCurGet(), cur, 1);
-    MBMoveMasuSet(cur, MRC_DOWN_PATH, 0);
     MBCameraFocusModeSet(1);
 }
 
@@ -14173,6 +14201,7 @@ static void es_send(s32 cur, s32 path) {
     }
     wl_player_shown(cur, 0);
     HuVecCopy3F(&from, &o->coords);
+    guest_arrive(path, 0, ES_WARP_FRAMES);
     for (k = 1; k <= ES_WARP_FRAMES; k++) {
         f32 t = (f32)k / ES_WARP_FRAMES;
 
@@ -14181,7 +14210,6 @@ static void es_send(s32 cur, s32 path) {
         o->coords.z = from.z + (to->z - from.z) * t;
         HuPrcVSleep();
     }
-    MBMoveMasuSet(cur, path, 0);
     HuVecCopy3F(&o->coords, to);
     es_spin_in(1 << cur);
 }
@@ -14236,6 +14264,7 @@ static void EsBowser(void) {
     HuVecCopy3F(&from, &o->coords);
     MBVecDirGet(&o->coords, to, &o->rot);
     MBPlayerMotionSet(cur, 1, 2);
+    guest_arrive(ES_START_PATH, 1, 15);
     for (k = 1; k <= 15; k++) {
         f32 t = k / 15.0f;
 
@@ -14245,7 +14274,6 @@ static void EsBowser(void) {
         HuPrcVSleep();
     }
     MBPlayerMotionSet(cur, -1, 2);
-    MBMoveMasuSet(cur, ES_START_PATH, 1);
     MBPlayerPosFixSet(cur, 0);
     HuPrcSleep(15);
     for (k = 0; k < 16; k++) {
@@ -14765,18 +14793,22 @@ static void bl_walk(const s16* to, s32 n) {
     s32 link;
     s32 at;
     s32 i;
+    s32 there = 0;
     s16 last = -1;
 
     MBPlayerMotionSet(-1, 1, 2);
     for (i = 0; i < n && to[i] >= 0; i++) {
         Vec* v = wl_space(to[i]);
 
+        if ((i + 1 == n || to[i + 1] < 0) && space_place(to[i], &link, &at)) {
+            guest_arrive(link, at, 10);
+            there = 1;
+        }
         sl_walk(me, v, (s32)(HuVecDistance(v, &me->coords) / 2.0f) + 1);
         last = to[i];
     }
     MBPlayerMotionSet(-1, 0, 2);
-    if (last >= 0 && space_place(last, &link, &at)) {
-        MBMoveMasuSet(cur, link, at);
+    if (there) {
         MBPlayerPosFixSet(cur, 0);
     }
     combined_board_trace(94, MBMasuCurGet(), last, cur);
@@ -14867,7 +14899,7 @@ static void bl_warp(s32 from, s32 pipe) {
     if (mask != NULL) {
         MBModelKill(mask);
     }
-    MBMoveMasuSet(cur, link, at);
+    guest_arrive(link, at, 0);
     MBPlayerPosFixSet(cur, 0);
     mask = bl_pipe_mask(to);
     HuVecCopy3F(&me->coords, wl_space(bl_pipe_at[to]));
