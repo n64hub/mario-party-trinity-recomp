@@ -261,7 +261,11 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   over the host's background and badge, which it loads by the board's number) gives way to the guest game's own,
   played in that game while MP3's screen stays black, as its scenes are (A board's own scenes, below): MP1's overlay
   0x62 (the board's logo, Koopa's welcome, the dice) or MP2's 0x55 (the land's story, the dice), which MP2's 0x3D
-  plays after the board's event 1 has set its players up, as a new party of MP2's does. The patched process
+  plays after the board's event 1 has set its players up, as a new party of MP2's does. Start skips MP2's logo
+  and flight over the map, on to the land's story and the dice, from the first party on: MP2 takes it only with the
+  board's flag of having been played to its results set (5 + the board, set by its results, 0x51), so the trip sets it
+  (`mp2_goto_hook`, #951). MP3's skip has no such condition, and MP1's opening has no skip in
+  MP1 either. The patched process
   (`func_80108B3C_opboard`, `mp3-patches/boards.c`) calls `combined_guest_opening` (`mp3-patches/chance_time.c`).
   The guest's dice move its players' whole structs into the turn order; `guest_turn_order` (`src/combined.cpp`) says
   whose each is by their characters, and the patch swaps MP3's `GwPlayer` entries the same way. MP3 gives its own 10
