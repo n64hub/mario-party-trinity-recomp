@@ -1017,8 +1017,9 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   `src/combined.cpp`, which takes it from the player in MP3 as the scene comes back. His howl, his pulling and the
   spray are MP3's own effects (`combined_mp3_sound`, #842): MP1 has none of them, but MP3's sound driver goes on under
   MP1's scenes for the board's music (`mp3_music`), so it is given them before its next frame, and they are heard at the
-  level the music has there. From the first one on, the driver's own part of each frame (`func_80006E30_main`) runs too:
-  without it an effect gets a voice and is never heard.
+  level the music has there. The driver's own part of each frame (`func_80006E30_main`) always runs
+  there, in a scene that asks for no effect too: without it an effect gets a voice and is never heard, and one still
+  sounding at the switch never ends (#994).
 - **MP3's status boxes in MP2's own scenes** (`mp2-patches/panels.c`, decision 61): the same for an MP2 board's Chance
   Time, Bowser space and Last 5 Turns, whose boxes MP2's main code makes (`func_8005FAB4`, `func_8005FCE8` and those that
   number, colour and end them). MP3's pictures are behind MP2's files of dir 0x0A in its cartridge space
