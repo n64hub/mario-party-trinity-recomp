@@ -1,0 +1,1 @@
+- **See Map works when Toad offers the Star at the top of Mario's Rainbow Castle.** Picking it closed Toad's scene, dropped the player off the cloud and sent them back to the start, with no map and no Star. It now shows the map, then Toad asks again. Reported by Kevan33 ([#964](https://github.com/n64hub/mario-party-trinity-recomp/issues/964)).

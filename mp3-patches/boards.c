@@ -13521,9 +13521,14 @@ static void mrc_ride_down(void) {
 // The top (space 60, passed): the lift up, then MP1's own scene of the top (0x57, played in MP1 with the one at the
 // stand, MRC_BOWSER, as its CASTLE_TOP): Toad's, close up on him, the Star for 20 coins (the fanfare with the song held,
 // as MP1's), or Bowser's visit (40 coins, all of them where the player has fewer); the castle top's spin bringing the
-// other round after it, as MP1's scene shows, and Lakitu's ride down to the start. Where MP1 can't play it, Toad's Star
+// other round after it, as MP1's scene shows, and Lakitu's ride down to the start. Toad's See Map shows MP3's map and
+// comes back to him, still at the top, as MP1's does: his question again without the greeting (its scene's event 1,
+// MRC_ASK_AGAIN), as many times as it is asked for. Where MP1 can't play it, Toad's Star
 // is MP3's (GuestStar) and the swap is drawn on the board (mrc_swap). Traced (75 before and after: the space, who is at
 // the stand, the coins; 48: the space, the player, the scene << 12 | what it returned).
+#define MRC_ASK_AGAIN 2 // with MRC_BOWSER to the scene of the top: back from its map
+#define MP1_STAR_MAP 0x1000 // combined_mp1_scene's: Toad or the keeper was asked for the map
+
 static void MrcTop(void) {
     s32 cur = GwSystem.current_player_index;
     Object* o = GwPlayer[cur].player_obj;
@@ -13562,6 +13567,11 @@ static void MrcTop(void) {
     HuPrcSleep(15);
     played = combined_mp1_play_passes(MP1_SCENE_TOP_MARIO, cur, bowser);
     combined_board_trace(48, MBMasuCurGet(), cur, (MP1_SCENE_TOP_MARIO << 12) | played);
+    while (played & MP1_STAR_MAP) {
+        scene_map();
+        played = combined_mp1_play_passes(MP1_SCENE_TOP_MARIO, cur, bowser | MRC_ASK_AGAIN);
+        combined_board_trace(48, MBMasuCurGet(), cur, (MP1_SCENE_TOP_MARIO << 12) | played);
+    }
     if (played) {
         // The stand is as the scene's turn left it (mrc_scene_over), before the board opened again.
         mrc_ride_down();
@@ -13645,7 +13655,6 @@ static void mario_castle_setup(GuestBoard* g) {
 #define MP1_SCENE_HAPPENING_ES 0x5C
 #define MP1_SCENE_BOWSER_ES 0x5D
 #define MP1_SCENE_STAR_ES 0x5E
-#define MP1_STAR_MAP 0x1000 // combined_mp1_scene's: Toad or the keeper was asked for the map
 #define MP1_SCENE_STAR 0x44  // every other MP1 board's Star: Toad's own scene (MP1's func_800587EC(0x44, 0, 2))
 
 // The lamp's ride to the star (MB1Ev_ItemMajinLampStar's flag) and its tune, which MB1Ev_StarMasu ends after its Star.
