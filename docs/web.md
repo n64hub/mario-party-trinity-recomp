@@ -45,6 +45,10 @@ A shader the page wasn't built with is compiled as the game first draws with it,
 `mp1_`). Trinity's and Mario Party 3's first part are built before the first frame. The rest is built a section at a time,
 as the game first draws from it. A shader a play still misses is in its log, and goes in `src/web_shaders.txt`.
 
+The lists were recorded with Texture Filtering at Nearest and See-Through Models at Smooth, and Original draws with other
+shaders. So the page starts with those two, where the desktop program starts at Original (`src/settings.cpp`), until the
+lists are recorded again.
+
 ## The plan
 
 `tools/play_plan.json` plays the page as a player does, for N64Recomp-browser's `tools/play_page.mjs`: the three ROMs in

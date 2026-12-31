@@ -804,7 +804,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   scenes of these boards (docs/characters.md), and for the board view after the files of Luigi's (3) and Peach's (7)
   dirs in MP3's image of the ROMs (`combined_mp2_board_costumes`). One that can't be made is MP3's plain model.
 - **The costumes in the party's minigames** (issue 483). MP2 dresses its players for the board alone, and so do we
-  unless Costumes in Minigames in Game Options is On (Off from the start; an online match's players share the
+  unless Costumes in Minigames in Game Options is On (as it starts out; an online match's players share the
   host's). On, a party on one of those five boards, or of MP1's and MP3's with a costume, keeps its costume in every minigame and scene it goes to, whichever
   game's (`party_costumes` in src/combined.cpp): while the scene runs, the entries of the character's own models in its
   dir's file table are the costume's, the high and medium ones the high costume, the low one the low. MP2's dirs are
