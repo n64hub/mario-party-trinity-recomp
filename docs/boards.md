@@ -482,9 +482,12 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   overlay's tables are changed: the Item space's boxes (Toad's, Baby Bowser's), the computer's skipped Item minigame,
   the hidden Item Block and the shops' Item Bag; an item left out has its place taken by the next one the board can use.
   A shop's stock loses the item, and its menu, one of MP3's messages with the items and prices written in it, loses
-  that line as it is shown (`combined_shop_menu`), so the row chosen is the row bought (#571). MP2's Item minigames' prize sets are changed the same way before one plays
+  that line as it is shown (`combined_shop_menu`), so the row chosen is the row bought (#571). MP3's own six Item
+  minigames play for five prizes that the instructions before them draw from one of two lists of eight (at `0x800A11D0`,
+  also with the instructions off): an item left out has its place in the list, and its chances, taken by one of the other
+  list's (`inst_prizes_fix`, #913). MP2's Item minigames' prize sets are changed the same way before one plays
   (`src/combined.cpp`'s `item_sets`, from `combined_boards_item_mask`), and a prize the board can't use, should one
-  come, is a Mushroom. MP3's own boards hand out all of MP3's items; none of MP3's tables has the Bomb, on any board.
+  come, is another as the board gives it. MP3's own boards hand out all of MP3's items; none of MP3's tables has the Bomb, on any board.
 - **Hidden blocks** are the board's own game's (`guest_blocks_set`). An MP2 board has MP3's coin and Star blocks, which
   are MP2's two (20 coins, a Star), hidden only while Bonus is on, as MP3 hides them; not MP3's Item block. An MP1
   board has none of MP3's: it has MP1's Event Block (below), which the others have beside their own where the party
