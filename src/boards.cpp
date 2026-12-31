@@ -1037,6 +1037,7 @@ namespace {
         0x432, // every MP1 board: the on-board Koopa's voice
         0x465, 0x6D, 0x44, // the Star's show: Toad's voice, the Star coming out, and it going down
         0x45F, 0x460, 0x461, 0x462, 0x463, 0x464, // a player's hurt cry, Mario's to DK's (boards.c's mp1_cry)
+        0x7D, 0x7E, // the Plus and Minus Blocks appearing, on any board (boards.c's mp1_block_sound)
         // a Mushroom space without items (boards.c's mp1_mushroom_event): the Mushroom, the Poisonous one, a player's
         // cheer and moan, Mario's to DK's
         0xFF, 0x100, 0x451, 0x452, 0x453, 0x454, 0x455, 0x456, 0x44A, 0x44B, 0x44C, 0x44D, 0x44E, 0x44F,
