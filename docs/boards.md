@@ -1532,9 +1532,10 @@ board ends at the castle's top (space 60), its one Star's place, where Toad or B
 (spaces 61 and 62) are MP3's, read from MP1's (`is_split` knows MP1's shape as well as MP2's). Its Chance Time spaces
 (14 and 52), its Boo (59) and its Koopa at the start (passing 63) are MP1's own, played in MP1 (above).
 
-- **The castle's top** (`MrcTop`): passing space 60, the player rides the lift up to the stand (MP1's hidden spaces 3
-  and 4), and MP1's own scene of the top plays (0x57, in MP1, its castle-top byte 800ED154 set from byte 14 before it):
-  with Toad there, close up on him, the Star for 20 coins, MP1's fanfare (a sound, not a song, so the board's song plays
+- **The castle's top** (`MrcTop`): passing space 60, the player turns to the lift (a cloud), hops onto it (MP1's
+  800F7430: 8 frames, about 100 high) and rides it up to the stand, standing still (MP1's hidden spaces 3 and 4), and
+  MP1's own scene of the top plays (0x57, in MP1, its castle-top byte 800ED154 set from byte 14 before it): with Toad
+  there, close up on him, the Star for 20 coins, MP1's fanfare (a sound, not a song, so the board's song plays
   on under it, above); with Bowser, his visit (40 coins, all the player has where that is fewer). Either way the
   castle's top then turns round in the scene to bring the other to the front, and the scene's end reports who it left
   there (`combined_mp1_scene`'s 0x800: Bowser), which `mrc_scene_over` puts at the stand while the screen is black, so
@@ -1549,11 +1550,13 @@ board ends at the castle's top (space 60), its one Star's place, where Toad or B
   camera, `mrc_lakitu_over`), flies them back up past the camera for 35 frames, steered as MP1's 800F75E4 steers
   (`mrc_steer`), to the warble (0xE5). The iris closes (MP1's fade type 1, 8 frames: its circle, data 0/44, drawn by
   MP3's shape wipe, `guest_wipe`, not MP3's stripes) and opens on the start as Lakitu lets them go from 300 over it:
-  they fall onto it with a short rumble and no sound while he flies off to the back, and after MP1's wait for their
-  getting up the camera follows them on (MP3's focus mode 1, MP1's func_80056E30(1)). MP1's player falls head down
-  and lands on their head; MP3's characters have no such motion and a board object's rot is the way it faces, not
-  angles, so the player keeps their stance through it. Traced (111) each frame: the phase << 8 | its frame, the
-  player's height and Lakitu's over them.
+  they fall onto it with a short rumble and no sound while he flies off to the back, and once they are up the camera
+  follows them on (MP3's focus mode 1, MP1's func_80056E30(1)). The player faces the screen for it and moves as MP1's
+  does, by its own two motions, each character's files 0x1E (from standing to head down, held at its end from the fall
+  until they hit the start) and 0x1D (face down on the ground, then up), put on MP3's models as the steam's are
+  (`mp1_player_motion`, above). Party Extras' characters and a player in the Bowser Suit, who have no such motions, are
+  tipped over whole instead, dazed (`mrc_tip`). Traced (111) each frame: the phase << 8 | its frame, the player's height
+  and Lakitu's over them.
 - **The swap** (`mrc_happening`): on a ? space, Toad and Bowser trade places in MP1's own scene 0x56, played in MP1
   as Eternal Star's ? space is (`guest_scene_play`): close up on the castle's top, which turns half round to bring the
   one behind it to the front, Bowser roaring. Its castle-top byte (800ED154) is set from byte 14 before it, and byte 14
@@ -1782,7 +1785,11 @@ duel), then A until the party's setup (0x78) and its rows (the half at 0x8011A88
 board's options the steps above, and A again until the board is up (0x48). The setup puts its own picks back over a
 character written into `GwPlayer` before then (a human's Mario, then Luigi, Peach and Daisy), so a test sets
 its players once the board is up: the byte at 3 is the character (6 Waluigi, 7 Daisy), the byte at 2 the controller,
-and bit 24 of the word at 4 a computer player. A human needs a controller the plan presses: a test with more than one
+and bit 24 of the word at 4 a computer player. A character written while the guest's opening plays is lost, and one
+written once the turns run changes the HUD and the scenes but not the pieces on the board, so write it over and over
+from the opening's end (stderr's "opening over") until the first turn. The Bowser Suit goes on the same way (the byte at
+0x1B, `itemTurn`, 1), on the first to move alone: on the next player too, with no suit made for them, MP3 crashes as
+their turn starts. A human needs a controller the plan presses: a test with more than one
 gives them all controller 0, or the guest's opening waits for the others' dice forever. The opening's dice move the
 players' whole records into their turn order, so the stderr lines' "player 1" is the first to move, whoever it was at
 the setup. The board's song starts once the guest's opening is over, about a minute after the board is up (trace 99:

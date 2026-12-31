@@ -13524,9 +13524,10 @@ static void mrc_swap(void) {
 // (away from the camera, so he holds them from above), then flies them up past the camera for 35 frames, MP1's way
 // (mrc_steer), to the warble (0xE5), and the iris closes. It opens on the start, where Lakitu lets them go from 300
 // over it: they fall onto it, a short rumble as they land, while he flies off past them and away to the back. Then
-// the walk goes on from there, the camera following them (MP3's focus mode 1, MP1's func_80056E30(1)). MP1 turns the
-// player head down for the fall and has them land on their head and get up: MP3's characters have no such motion and
-// a board object's rot is the way it faces, so the player keeps their stance, and the get up is MP1's wait for it.
+// the walk goes on from there, the camera following them (MP3's focus mode 1, MP1's func_80056E30(1)). The player,
+// facing the screen, tips over head down as they fall and hangs so from Lakitu until they hit the start, where they lie
+// on their face and get up: MP1's own two motions (MRC_FALL, held at its end, and MRC_GET_UP), put on MP3's model
+// (mp1_player_motion). Who has none (Party Extras' characters, the Bowser Suit) is tipped over whole, dazed (mrc_tip).
 #define MRC_LAKITU_UP 60.0f
 #define MRC_LAKITU_BACK 60.0f
 #define MRC_LAKITU_SPACE 61   // where MP1 makes him (0x3D)
@@ -13535,6 +13536,21 @@ static void mrc_swap(void) {
 #define MRC_FALL_FRAMES 24
 #define MRC_FLY_FRAMES 35
 #define MRC_DROP 300.0f       // over the start, where Lakitu lets them go
+#define MRC_FALL 0x1E         // MP1's motion, in each character's dir: from standing to head down
+#define MRC_GET_UP 0x1D       // face down on the ground, then up: 45 frames
+#define MRC_DAZED 4           // MP3's, for who has no MP1 motion
+#define MRC_TALL 100.0f       // about how far a player's head is over their feet
+
+// The current player's piece tipped forward over its feet (0 upright, 90 on their face, 180 head down), as MP1's
+// motions tip the others, and raised so the head is where the feet were. MP3's update of a board model sets only its
+// y angle, and the Bowser Suit's piece takes the player's place, height (velocity.x) and facing but not a tip.
+static void mrc_tip(s32 cur, f32 tip) {
+    Object* o = GwPlayer[cur].player_obj;
+    Object* seen = GwPlayer[cur].itemTurn != 0 && D_801011FC_shared_board != NULL ? D_801011FC_shared_board : o;
+
+    seen->omObj1->rot.x = tip;
+    o->velocity.x = tip > 90.0f ? MRC_TALL * sindf(tip - 90.0f) : 0.0f;
+}
 
 static void mrc_lakitu_over(Vec* at, Vec* player) {
     HuVecCopy3F(at, player);
@@ -13603,8 +13619,12 @@ static void mrc_ride_down(void) {
     s32 frame = 0;
     s32 landed = 0;
     s32 k;
+    s16 fall = mp1_player_motion(cur, MRC_FALL);
+    s16 rise = fall >= 0 ? mp1_player_motion(cur, MRC_GET_UP) : -1;
 
     combined_board_trace(111, MBMasuCurGet(), cur, 0);
+    MBPlayerMotionSet(cur, -1, 2);
+    guest_face(o, 0.0f);
     HuVecCopy3F(&held, &o->coords);
     MBCameraFocusModeSet(2);
     MBCameraFocusStaticPosSet(&held);
@@ -13618,8 +13638,16 @@ static void mrc_ride_down(void) {
         HuPrcVSleep();
     }
     // The fall, the cloud gone from under them.
+    if (fall >= 0) {
+        func_8001C624_main(o->omObj1->model[0], fall, 0, 8, 0);
+    } else {
+        MBPlayerMotionSet(cur, MRC_DAZED, 2);
+    }
     v = 0.0f;
     for (k = 0; k < MRC_FALL_FRAMES; k++) {
+        if (fall < 0) {
+            mrc_tip(cur, 180.0f * (k + 1) / MRC_FALL_FRAMES);
+        }
         v -= MRC_GRAVITY;
         o->coords.y += v;
         if (o->coords.y < MRC_FLOOR) {
@@ -13709,17 +13737,43 @@ static void mrc_ride_down(void) {
     if (mrc_lakitu != NULL) {
         MBModelDispOff(mrc_lakitu);
     }
-    HuPrcSleep(10);
+    // Onto their face, and up again: the walk goes straight on from there, as MP1's.
+    if (rise >= 0) {
+        func_8001C624_main(o->omObj1->model[0], rise, 0, 3, 0);
+        HuPrcSleep(10);
+        for (k = 0; k < 200 && !MBMotionCheck(o); k++) {
+            HuPrcVSleep();
+        }
+    } else {
+        for (k = 1; k <= 8; k++) {
+            mrc_tip(cur, 180.0f - 90.0f * k / 8);
+            HuPrcVSleep();
+        }
+        HuPrcSleep(20);
+        for (k = 1; k <= 15; k++) {
+            mrc_tip(cur, 90.0f - 90.0f * k / 15);
+            HuPrcVSleep();
+        }
+    }
+    MBPlayerMotionSet(cur, -1, 2);
+    HuPrcVSleep();
+    if (fall >= 0) {
+        func_8002D4B8_main(fall);
+    }
+    if (rise >= 0) {
+        func_8002D4B8_main(rise);
+    }
     combined_board_trace(111, MBMasuCurGet(), cur, 1);
     MBCameraFocusModeSet(1);
 }
 
-// The top (space 60, passed): the lift up, then MP1's own scene of the top (0x57, played in MP1 with the one at the
-// stand, MRC_BOWSER, as its CASTLE_TOP): Toad's, close up on him, the Star for 20 coins (the fanfare with the song held,
-// as MP1's), or Bowser's visit (40 coins, all of them where the player has fewer); the castle top's spin bringing the
-// other round after it, as MP1's scene shows, and Lakitu's ride down to the start. Where MP1 can't play it, Toad's Star
-// is MP3's (GuestStar) and the swap is drawn on the board (mrc_swap). Traced (75 before and after: the space, who is at
-// the stand, the coins; 48: the space, the player, the scene << 12 | what it returned).
+// The top (space 60, passed): the hop onto the lift, a cloud, and the ride up, then MP1's own scene of the top (0x57,
+// played in MP1 with the one at the stand, MRC_BOWSER, as its CASTLE_TOP): Toad's, close up on him, the Star for 20
+// coins (the fanfare with the song held, as MP1's), or Bowser's visit (40 coins, all of them where the player has
+// fewer); the castle top's spin bringing the other round after it, as MP1's scene shows, and Lakitu's ride down to the
+// start. Where MP1 can't play it, Toad's Star is MP3's (GuestStar) and the swap is drawn on the board (mrc_swap).
+// Traced (75 before and after: the space, who is at the stand, the coins; 48: the space, the player, the scene << 12 |
+// what it returned).
 static void MrcTop(void) {
     s32 cur = GwSystem.current_player_index;
     Object* o = GwPlayer[cur].player_obj;
@@ -13735,9 +13789,14 @@ static void MrcTop(void) {
         return;
     }
     combined_board_trace(75, MBMasuCurGet(), bowser, GwPlayer[cur].coin);
+    // Onto the cloud, MP1's 800F7430: turned to it over 8 frames, a hop of 8 as high as the player, and stood there, no
+    // longer walking, for the ride.
+    MBVecDirGet(&o->coords, foot, &ahead);
+    luigi_turn(o, guest_yaw(&ahead), 8);
+    MBPlayerMotionSet(cur, -1, 2);
     HuAudFXPlay(MRC_JUMP_SOUND);
-    wl_jump(o, foot, 12, 10.0f);
-    HuPrcSleep(10);
+    wl_jump(o, foot, 8, 100.0f);
+    HuPrcSleep(8);
     HuVecCopy3F(&from, &o->coords);
     // Up the tower facing the stand, as MP1's rider does, level so they don't lean back.
     HuVecCopy3F(&ahead, wl_space(MRC_STAND));
