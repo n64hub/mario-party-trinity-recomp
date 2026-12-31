@@ -258,7 +258,11 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   over the host's background and badge, which it loads by the board's number) gives way to the guest game's own,
   played in that game while MP3's screen stays black, as its scenes are (A board's own scenes, below): MP1's overlay
   0x62 (the board's logo, Koopa's welcome, the dice) or MP2's 0x55 (the land's story, the dice), which MP2's 0x3D
-  plays after the board's event 1 has set its players up, as a new party of MP2's does. The patched process
+  plays after the board's event 1 has set its players up, as a new party of MP2's does. Start skips MP2's logo
+  and flight over the map, on to the land's story and the dice, from the first party on: MP2 takes it only with the
+  board's flag of having been played to its results set (5 + the board, set by its results, 0x51), so the trip sets it
+  (`mp2_goto_hook`, #951). MP3's skip has no such condition, and MP1's opening has no skip in
+  MP1 either. The patched process
   (`func_80108B3C_opboard`, `mp3-patches/boards.c`) calls `combined_guest_opening` (`mp3-patches/chance_time.c`).
   The guest's dice move its players' whole structs into the turn order; `guest_turn_order` (`src/combined.cpp`) says
   whose each is by their characters, and the patch swaps MP3's `GwPlayer` entries the same way. MP3 gives its own 10
@@ -780,7 +784,8 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   as the ROMs load: their own MP3 model of the level (joints, motion at rest, head) in the clothes of the MP2
   character of the same build, Waluigi in Luigi's and Daisy in Peach's, whose models have the same meshes by name. Each
   part is fitted by a size of its own (Waluigi's longer arms and legs), the hat moved onto their head in place of
-  their cap or crown (on Space Land, where MP2's have only their own, they keep theirs), and the colours turned:
+  their cap or crown, Waluigi's with the brim on his brows and his ears folded under it (#972; on Space Land, where
+  MP2's have only their own, they keep theirs), and the colours turned:
   Luigi's green to violet, his blue overalls to near black, his L to a Γ (its picture flipped along whichever of its
   sides runs up the hat), Peach's pinks to yellow and orange. The
   wizard's robe and hat are violet on Wario, so Waluigi's robe is near black, his hat a deeper violet than Wario's (its
@@ -868,7 +873,9 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,
   which sizes it for a portrait. The patch of window.c's `func_8005B7B8_main` then loads the guest's picture in its
-  place while `guest_portrait` is set. MP2's portraits are 16-bit pictures (RGBA16) and MP3's all 8-bit ones with a
+  place when `guest_portrait` is set, and clears it, so it is only ever that one picture's: the hub's and the setup's
+  window backgrounds are loaded there too, and showed the last speaker's portrait after a party quit while his message
+  was opening (issue 973). MP2's portraits are 16-bit pictures (RGBA16) and MP3's all 8-bit ones with a
   palette (CI8); MP3's sprites draw a 16-bit one garbled, in scattered pixels and torn rows, while it is scaled, as a
   portrait is while its window grows in (Toad's and the shop keeper's, issue 81). So `guest_sprite_ci8` makes the file
   8-bit in place before MP3 loads it, its colours a palette (each colour's lowest bits dropped only where more than 256

@@ -432,7 +432,10 @@ RECOMP_PATCH void* DataRead(s32 dirAndFile) {
 }
 
 // ---- A guest speaker's portrait in a board window: window.c's func_8005B7B8_main, which puts a portrait (MP3's data
-// number) in a window, puts the guest's instead while guest_portrait is one of its data numbers (guest_window).
+// number) in a window, puts the guest's instead when guest_portrait is one of its data numbers (guest_window). It is
+// that one picture's: the loader clears it as it takes it. A message's own caller clears it only once its window has
+// grown in, which it never does when the party is quit meanwhile, and then the hub's and the setup's windows, whose
+// backgrounds are pictures loaded here too, were drawn as the last speaker's portrait (issue 973).
 static s32 guest_portrait = -1;
 
 // MP2's portraits are 16-bit pictures (RGBA16); MP3's are all 8-bit ones with a palette (CI8), and MP3's sprites draw
@@ -519,10 +522,12 @@ static void guest_sprite_ci8(u8* file) {
 RECOMP_PATCH s16 func_8005B7B8_main(s16 win_id, u32 spriteMainFsPair, s16 arg2, s16 arg3, u16 arg4) {
     TextWindow* window = &D_800CC69C_main[win_id];
     GuestBoard* g = guest_board();
+    s32 portrait = guest_portrait;
     s16 spriteId;
     void* spriteBytes;
     s16 i;
 
+    guest_portrait = -1;
     for (i = 4; i < ARRAY_COUNT(window->unk_6E); i++) {
         if (window->unk_6E[i] == -1) {
             break;
@@ -531,8 +536,8 @@ RECOMP_PATCH s16 func_8005B7B8_main(s16 win_id, u32 spriteMainFsPair, s16 arg2, 
     if (i >= ARRAY_COUNT(window->unk_6E)) {
         return -1;
     }
-    if (guest_portrait != -1 && g != NULL) {
-        spriteBytes = guest_file(g->fs, (guest_portrait >> 16) & 0x3FFF, guest_portrait & 0xFFFF);
+    if (portrait != -1 && g != NULL) {
+        spriteBytes = guest_file(g->fs, (portrait >> 16) & 0x3FFF, portrait & 0xFFFF);
         guest_sprite_ci8(spriteBytes);
     } else {
         spriteBytes = DataRead(spriteMainFsPair);
