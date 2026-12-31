@@ -4178,7 +4178,8 @@ static s16 guest_blocks[STAR_POSITIONS_TOTAL + 1];
 #define TEST_TOADS 0x8000 // and a test's fake Toad (COMBINED_BOARD_TOADS) at the test's start (test_star)
 #define TEST_BABY 0x1000  // and on an MP2 board, a test's Baby Bowser (COMBINED_BOARD_BABY) at the test's start (test_star)
 #define TEST_NIGHT 0x2000 // and on an MP2 board, a test's night on Horror Land (COMBINED_BOARD_NIGHT), Bowser Land's
-                          // parade (COMBINED_BOARD_PARADE) or Space Land's speed traps (COMBINED_BOARD_TRAP)
+                          // parade (COMBINED_BOARD_PARADE) or Space Land's speed traps (COMBINED_BOARD_TRAP);
+                          // on Eternal Star, a test's six Stars won already (COMBINED_BOARD_STARS)
 
 static void guest_blocks_set(GuestBoard* g) {
     s32 n = 0;
@@ -13597,16 +13598,18 @@ static void mario_castle_setup(GuestBoard* g) {
 // ---- Eternal Star's own (MP1's overlay 0x3D at 0x254450, its board's): seven Stars, each at a star space of its own
 // with its keeper beside it, who gives one for 20 coins and a dice duel (MP1's own scene, its overlay 0x5E, played in
 // MP1: a Star won, or one lost). A Star won leaves its space a Chance Time space (MP1's, a ? space marked MP1_CHANCE
-// here) and its keeper gone, until all seven are won, when all are back. The warps (passing a path's end) send the walk
+// here) and its keeper gone, until all seven are won, when all are back, shown by the board's Baby Bowsers' show as at
+// the party's start (es_star_show). The warps (passing a path's end) send the walk
 // on along another path, by the board's layout: one of three, chosen at the party's start and again, another, at each
 // of Bowser's visits (passing space 0x57: MP1's own scene, 0x5D), which send the player back to the start's path. Its
 // ? spaces (MP1's own scene, 0x5C) send everyone there. Its forks are the player's choice, a computer's the way to the
 // nearest Star not won. MP1's as MP3 code on MP3's rules, their text MP1's own; its Boo (GuestMp1Boo) is MP1's own.
 // MP3's one star place (src/boards.cpp's) is the first Star's, its figure hidden. Kept in boardData (cleared at the
 // party's start, saved with it): byte 16 the Stars won (bit k, MP1's flags 0x46 to 0x4C), byte 14 the layout + 1 (MP1's
-// boardWork[15]; 0 not chosen yet). Traced 85-89.
+// boardWork[15]; 0 not chosen yet) and ES_AGAIN, all seven won once (MP1's flag 0x44). Traced 85-89.
 #define ES_WON ((u8)GwSystem.boardData.bytes[16] & ES_ALL)
 #define ES_LAYOUT_SET ((u8)GwSystem.boardData.bytes[14] & 3)
+#define ES_AGAIN 4 // in byte 14
 #define ES_LAYOUT (ES_LAYOUT_SET != 0 ? ES_LAYOUT_SET - 1 : 0)
 #define ES_STARS 7
 #define ES_ALL 0x7F
@@ -13810,9 +13813,17 @@ static void es_stars_set(void) {
     func_800EBDAC_shared_board();
 }
 
+// Whether the current player's space is the last Star's not won: the one that, won, brings all seven back.
+s32 es_last_star(void) {
+    s32 k = es_find(es_star, ES_STARS, MBMasuCurGet());
+
+    return k >= 0 && !(ES_WON >> k & 1) && (ES_WON | 1 << k) == ES_ALL;
+}
+
 // A Star's space (passed, not won): its keeper's offer, MP1's own scene (0x5E): 20 coins for a dice duel, a Star won
 // or one lost. Its "View map" answer shows MP3's map and the keeper asks again, as MP1's. A Star won is its space's no
-// more: all seven won, all are back.
+// more: all seven won, all are back, and the board goes to its Baby Bowsers' show (es_star_show), still closed from the
+// scene (guest_scene_play), as MP1's 0x8004D8A4 sends it there on the seventh; the walk goes on after it.
 static void EsStar(void) {
     s32 cur = GwSystem.current_player_index;
     s16 space = MBMasuCurGet();
@@ -13833,13 +13844,17 @@ static void EsStar(void) {
         }
         scene_map();
     }
-    dk_turn_back();
-    if (GwPlayer[cur].star > stars) {
-        GwSystem.boardData.bytes[16] |= 1 << k;
-        if (ES_WON == ES_ALL) {
-            GwSystem.boardData.bytes[16] &= ~ES_ALL;
+    if (GwPlayer[cur].star > stars && es_last_star()) {
+        GwSystem.boardData.bytes[16] &= ~ES_ALL;
+        GwSystem.boardData.bytes[14] |= ES_AGAIN;
+        func_800FF7C4_shared_board(-2, 4, 2); // the board's entry 4, MB1Ev_OpStarMapView
+        func_800FF7F0_shared_board(2);
+    } else {
+        dk_turn_back();
+        if (GwPlayer[cur].star > stars) {
+            GwSystem.boardData.bytes[16] |= 1 << k;
+            es_stars_set();
         }
-        es_stars_set();
     }
     combined_board_trace(85, space, played, (ES_WON << 16) | (GwPlayer[cur].star - stars + 0x100));
 }
@@ -15912,6 +15927,9 @@ RECOMP_PATCH void MB1_SaveInit(void) {
         GwSystem.boardData.bytes[12] = 1; // a test's speed traps on both roads (SL_TRAP), before the cruisers are placed
         GwSystem.boardData.bytes[13] = 1;
     }
+    if (guest_read == ETERNAL_STAR && (guest_board()->options & TEST_NIGHT)) {
+        GwSystem.boardData.bytes[16] = ES_ALL & ~1; // a test's six Stars won, all but the first's (ES_WON)
+    }
     if (guest_read == BOWSER_LAND) {
         // BL_UNTIL: the parade in five rounds, or a test's at the first (COMBINED_BOARD_PARADE)
         GwSystem.boardData.bytes[14] = (guest_board()->options & TEST_NIGHT) ? 1 : 5;
@@ -17774,7 +17792,13 @@ static void mp2_star_show(UnkMBGuideData* guide, const Mp2Guide* m) {
 // own Toad stands all along, and as the guide says the second page the Star comes out high over him, sparkling, and
 // spins down onto him, shrinking away (its func_800F6A38). The boards whose Star stays say 0x4E6 and 0x4E7
 // (mp1_star_stays), the others 0x4E8 and 0x4E9 of the party's first Star, 0x4EA and 0x4EB of a next one.
+//
+// Eternal Star's own show (its func_800F6BD8) says where no Star is: a Baby Bowser (model 0x7B, his one motion 0xA00E8)
+// tells that the seven are placed, each with a Star, over the board as it opens, the camera staying there. He says 0x4EE
+// and 0x4EF as the party starts, 0x4F0 and 0x4F1 once all seven Stars have been won and are back (ES_AGAIN).
 #define MP1_GUIDE_MODEL 0x5D
+#define ES_GUIDE_MODEL 0x7B
+#define ES_GUIDE_MOTION 0xA00E8
 #define MP1_GUIDE_HOP 0x70003
 #define MP1_GUIDE_SIZE 1.0f // MP1's 0.5 from its camera at 600: MP3's stands at 1200 (MBGuideCameraCreate)
 #define MP1_SHOW_STAR 0x40
@@ -17786,7 +17810,8 @@ static f32 mp1_show_spark_size[MP1_SHOW_SPARKS]; // the Star's as it was made
 static s8 mp1_show_spark_age[MP1_SHOW_SPARKS];   // -1 none out
 
 static s32 mp1_guide_make(UnkMBGuideData* guide) {
-    Object* o = guest_mp1_board() ? guest_model(MP1_GUIDE_MODEL) : NULL;
+    s32 model = guest_read == ETERNAL_STAR ? ES_GUIDE_MODEL : MP1_GUIDE_MODEL;
+    Object* o = guest_mp1_board() ? guest_model(model) : NULL;
 
     if (o == NULL) {
         return 0;
@@ -17896,27 +17921,56 @@ static void mp1_star_say(UnkMBGuideData* guide, s32 mes) {
     func_80060C14_main(guide->amount, 1);
 }
 
+// The guide's motion, id, one of MP1's motion files, on him as the board opens. 0 where it can't be read.
+static s32 mp1_guide_move(UnkMBGuideData* guide, s32 id) {
+    void* file = guest_file(guest_board()->fs, id >> 16, id & 0xFFFF);
+    s16 model = guide->obj->omObj1->model[0];
+
+    if (file == NULL) {
+        return 0;
+    }
+    mp2_guide_motion = func_8001F1FC_main(file, 8); // the load lets the file go itself (magma_erupt)
+    func_8001F304_main(model, mp2_guide_motion);
+    func_8001C814_main(model, -1, 0);
+    return 1;
+}
+
+// Eternal Star's (above).
+static void es_star_show(UnkMBGuideData* guide) {
+    s32 mes = (GwSystem.boardData.bytes[14] & ES_AGAIN) ? 0x4F0 : 0x4EE;
+    s32 moving = mp1_guide_move(guide, ES_GUIDE_MOTION);
+    s32 k;
+
+    combined_board_trace(120, mes, ES_WON, moving);
+    HuPrcSleep(3);
+    for (k = 0; k < 120 && moving && !MBMotionCheck(guide->obj); k++) {
+        HuPrcVSleep();
+    }
+    MBMotionSet(guide->obj, -1, 2);
+
+    mp1_star_say(guide, mes);
+    mp1_sound(0xF0);
+    func_800EE2C0_shared_board(guide->amount);
+    func_80060EA8_main(guide->amount, 1);
+    mp1_star_say(guide, mes + 1);
+    func_800EE2C0_shared_board(guide->amount);
+    func_80060EA8_main(guide->amount, 1);
+}
+
 static void mp1_star_show(UnkMBGuideData* guide) {
-    GuestBoard* g = guest_board();
     s32 star = GwSystem.star_spawn_indices[GwSystem.current_star_spawn];
     s32 mes = mp1_star_stays() ? 0x4E6 : GwSystem.current_star_spawn == 0 && GWBoardFlagCheck(4) == 0 ? 0x4E8 : 0x4EA;
     SpaceData* space = MBMasuGet(D_8011D37C_ChillyWaters[star]);
-    void* file = guest_file(g->fs, MP1_GUIDE_HOP >> 16, MP1_GUIDE_HOP & 0xFFFF);
-    s16 model = guide->obj->omObj1->model[0];
+    s32 moving = mp1_guide_move(guide, MP1_GUIDE_HOP);
     s32 k;
 
     D_8011FAB8_ChillyWaters = NULL;
-    combined_board_trace(120, mes, star, file != NULL);
+    combined_board_trace(120, mes, star, moving);
     // The hop, MP3's own guide's (MP1's 20 up and 3 back a frame, seen from half as far), in MP1's motion.
     guide->obj->velocity.y = 4.0f;
     guide->obj->velocity.z = -0.6f;
-    if (file != NULL) {
-        mp2_guide_motion = func_8001F1FC_main(file, 8); // the load lets the file go itself (magma_erupt)
-        func_8001F304_main(model, mp2_guide_motion);
-        func_8001C814_main(model, -1, 0);
-    }
     HuPrcSleep(3);
-    for (k = 0; k < 120 && (guide->obj->velocity.z != 0.0f || (file != NULL && !MBMotionCheck(guide->obj))); k++) {
+    for (k = 0; k < 120 && (guide->obj->velocity.z != 0.0f || (moving && !MBMotionCheck(guide->obj))); k++) {
         HuPrcVSleep();
     }
     MBMotionSet(guide->obj, -1, 2);
@@ -17950,6 +18004,7 @@ RECOMP_PATCH void MB1Ev_StarMapView(void) {
     GuestBoard* g = guest_board();
     s32 song = g != NULL && g->starSong >= 0 ? g->starSong : 0x12;
     s32 mp1;
+    s32 es = g != NULL && guest_read == ETERNAL_STAR; // no one place to show
     GW_SYSTEM* system = &GwSystem;
 
     D_800A12D4_main = 0;
@@ -17963,7 +18018,7 @@ RECOMP_PATCH void MB1Ev_StarMapView(void) {
         MBGuideFaceCreate(guide->obj, 2, 0xF, D_8011D2D0_ChillyWaters[0]);
     }
     func_800FFF44_shared_board();
-    if (!mp1) { // MP1's Toad stands at the place all along
+    if (!mp1 && !es) { // MP1's Toad stands at the place all along
         MBModelDispOff(D_8011FA78_ChillyWaters[system->star_spawn_indices[system->current_star_spawn]]);
     }
     WipeCreateIn(2, 0x10);
@@ -17971,13 +18026,19 @@ RECOMP_PATCH void MB1Ev_StarMapView(void) {
         HuPrcVSleep();
     }
 
-    func_800E6FCC_shared_board();
-    func_800E9730_shared_board(3.0f);
+    if (!es) {
+        func_800E6FCC_shared_board();
+        func_800E9730_shared_board(3.0f);
+    }
     if (!mp1) {
         func_80106544_ChillyWaters(guide);
     }
 
-    if (mp1) {
+    if (es) {
+        if (mp1) { // else nothing said: MP3's own lines point at one Star
+            es_star_show(guide);
+        }
+    } else if (mp1) {
         mp1_star_show(guide);
     } else if (mp2 != NULL) {
         mp2_star_show(guide, mp2);
@@ -18027,7 +18088,7 @@ RECOMP_PATCH void MB1Ev_StarMapView(void) {
     }
 
     HuAudSeqFadeOut(0x5A);
-    HuPrcSleep(30);
+    HuPrcSleep(es ? 5 : 30); // each as its own game's
     WipeCreateOut(2, 0x10);
     HuPrcSleep(0x11);
     D_800A12D4_main = 1;
@@ -18036,7 +18097,9 @@ RECOMP_PATCH void MB1Ev_StarMapView(void) {
         func_80046558_main(D_8011FABC_ChillyWaters->omObj1->model[0]);
         MBModelKill(D_8011FABC_ChillyWaters);
     }
-    MBModelDispOn(D_8011FA78_ChillyWaters[system->star_spawn_indices[system->current_star_spawn]]);
+    if (!es) { // its figure stays hidden (es_setup)
+        MBModelDispOn(D_8011FA78_ChillyWaters[system->star_spawn_indices[system->current_star_spawn]]);
+    }
     MBGuideKill(guide);
     if (mp2_guide_motion >= 0) {
         func_8002D4B8_main(mp2_guide_motion);
@@ -18049,18 +18112,12 @@ RECOMP_PATCH void MB1Ev_StarMapView(void) {
 }
 
 // The party's first Star's show, after its opening (the board's entry 4, MB1Ev_StarMapView: MP3's guide Toad points
-// the camera at the first Star's place). Eternal Star has no one place: its seven Stars are all there from the start,
-// each with its keeper (EsStar), and MP1 shows none of them as its party starts, so on it the show is left out and the
-// board's entry goes straight back, as the show's end does (its flag D_800A12D4_main set as the show leaves it).
+// the camera at the first Star's place), and each next one's. Eternal Star, whose seven Stars are all there from the
+// start, each with its keeper (EsStar), comes here at the start and each time all seven are won (es_star_show).
 extern RectF D_8011E8B8_ChillyWaters;
 void MB1Ev_StarMapView(void);
 
 RECOMP_PATCH void MB1Ev_OpStarMapView(void) {
-    if (guest_board() != NULL && guest_read == ETERNAL_STAR) {
-        D_800A12D4_main = 1;
-        omOvlReturnEx(1);
-        return;
-    }
     Hu3DCamInit(2);
     CameraScissorSet(1, &D_8011E8B8_ChillyWaters);
     MB1_ObjectSetup();
