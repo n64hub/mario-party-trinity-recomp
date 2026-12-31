@@ -1,1 +1,1 @@
-- **The Baby Bowsers in Bowser Land's parade dance again.** The ones at the front and the rear stood frozen on their floats. The Chain Chomps and some of the other floats also no longer move in step, as in Mario Party 2.
+- **The Baby Bowsers in Bowser Land's parade dance again.** The ones at the front and the rear stood frozen on their floats. The Shy Guy floats and the Wiggler's body also no longer sway in step, as in Mario Party 2.

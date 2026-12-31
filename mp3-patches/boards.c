@@ -14131,7 +14131,7 @@ static const s16 bl_route_end[] = { 137, 138, 139, 141, 142, 143 };
 #define BL_OFFICE 130
 // Each float behind the lead is where the lead was some frames before (MP2's 8010F754 keeps the lead's last 128 places
 // and ways, a frame each): the five floats and the Koopa Kid at the rear, 15 frames apart (801139DC), or for line-up 2's
-// Koopa Kid and three Chain Chomps, closer (801139F8).
+// Wiggler, its head and three pieces of its body, closer (801139F8).
 #define BL_TRAIL 128
 static const u8 bl_trail_back[2][6] = { { 15, 30, 45, 60, 75, 90 }, { 15, 30, 42, 54, 66, 81 } };
 #define BL_SPEED 2.0f // the lead's and the runners' speed a frame (8010FC3C, 8010F9A0), slower across the screen
@@ -14923,8 +14923,8 @@ static void bl_title(void) {
 // The floats behind the lead, by the parades so far (MP2's 8010F918: its count, 800F8CEC, starts at 3 and goes on by
 // one, wrapping at 4, before each parade, so the first is line-up 0): five of its floats, then the lead's clone, the
 // Koopa Kid at the rear. 0x91 to 0x96 are picked in an order shuffled each parade (8004B224, 801139CC): line-up 0 is
-// Bowser's head and shell (0x9A, 0x9B) and three of them, 1 five of them, 2 one and a Koopa Kid and three Chain Chomps
-// (0x97, 0x98), and 3 five 0x99s.
+// Bowser's head and shell (0x9A, 0x9B) and three of them, 1 five of them, 2 one and a Wiggler, its head and three pieces
+// of its body (0x97, 0x98), and 3 five Shy Guys (0x99).
 static void bl_lineup_make(s32 lineup, u8* out) {
     u8 pick[6];
     s32 i;
@@ -14978,7 +14978,7 @@ static Object* bl_koopa_make(void) {
 }
 
 // A float of the line-up at its own place in its motion, so those of a kind don't move as one (MP2's 80029C74): the middle
-// Chain Chomp of line-up 2 starts 15 frames in, and line-up 3's five 75, 60, 45, 30 and 15 frames in, to the motion's
+// piece of line-up 2's Wiggler starts 15 frames in, and line-up 3's five 75, 60, 45, 30 and 15 frames in, to the motion's
 // end at most. i is its place behind the lead, from 1.
 static void bl_float_phase(Object* o, s32 lineup, s32 i) {
     s32 at = lineup == 2 && i == 4 ? 15 : lineup == 3 ? (6 - i) * 15 : 0;
