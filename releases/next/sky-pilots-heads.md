@@ -1,0 +1,1 @@
+- **Sky Pilots: the passenger no longer hides the pilot.** The Toads', Battle T's and Belltop's heads are smaller on the planes, so whoever flies can be seen behind them. Reported by megasonidow-ai ([#906](https://github.com/n64hub/mario-party-trinity-recomp/issues/906)).

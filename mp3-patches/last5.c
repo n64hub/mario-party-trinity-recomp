@@ -8,8 +8,12 @@
 // (Koopa, Whomp, or Bowser in Bowser Land) who picks a winner and gives that player a 10-coin present. On an MP2 board
 // that one plays instead, in MP2 (src/combined.cpp, combined_mp2_last5) with MP3's players, coins and Stars in, and what
 // it moved comes back as each player's change of coins and Stars, given here by MP3's own rules: coins by
-// MBPlayerCoinAdd (0 to 999, the coin record), Stars 0 to 99. Then back to the board as MP3's own leaves. Where MP2 is
-// not there, or the board is not MP2's, MP3's own plays.
+// MBPlayerCoinAdd (0 to 999, the coin record), Stars 0 to 99. Then back to the board as MP3's own leaves.
+//
+// MP1's board calls its own (its overlay 0x3F) at the same point too: Koopa and Toad come out on the board's stage, and
+// Toad says who they think will win. It gives nothing. On an MP1 board that one or MP3's plays, one as likely as the
+// other (docs/decisions.md 129), by the party's own dice, which every player online has the same. Where the guest is not
+// there, or the board is MP3's, MP3's own plays.
 
 #include "patches.h"
 #include "game/board.h"
@@ -24,6 +28,13 @@
 s32 combined_mp2_last5(s16* changes, s32 turns);
 __asm__(".globl combined_mp2_last5\n combined_mp2_last5 = 0x8F000F9C\n");
 
+// The native that plays one of MP1's board scenes (chance_time.c). For this one, player is which of the two was drawn: 1
+// MP1's, 0 MP3's (COMBINED_MP1_LAST5 has its own way, for tests). 0 if it was not played.
+s32 combined_mp1_scene(s32 scene, s32 player, s16* changes, s32 turns);
+s32 combined_board_mp1(void); // boards.c's
+#define MP1_LAST5 0x3F
+void func_8004A950_main(void); // stops the song
+
 // MP3's own's copy of the board (its bss's first byte: written, never read).
 #define LAST5_BOARD (*(u8*)0x80107550)
 
@@ -34,15 +45,21 @@ void func_801072FC_last5(omObjData* obj);
 
 RECOMP_PATCH void func_801059A0_last5(void) {
     s16 changes[8];
-    s32 i, stars;
+    s32 i, stars, turns = (GwSystem.current_turn << 8) | GwSystem.total_turns;
 
     omInitObjMan(0x32, 0x32);
-    if (combined_mp2_last5(changes, (GwSystem.current_turn << 8) | GwSystem.total_turns)) {
+    if (combined_mp2_last5(changes, turns)) {
         for (i = 0; i < 4; i++) {
             MBPlayerCoinAdd(i, changes[i]);
             stars = GwPlayer[i].star + changes[4 + i];
             GwPlayer[i].star = stars < 0 ? 0 : stars > 99 ? 99 : stars;
         }
+        omOvlReturnEx(1);
+        return;
+    }
+    if (combined_board_mp1() && combined_mp1_scene(MP1_LAST5, rand8() & 1, changes, turns)) {
+        // It played a song of its own, with the board's held under it: that one starts over, as after MP3's own.
+        func_8004A950_main();
         omOvlReturnEx(1);
         return;
     }

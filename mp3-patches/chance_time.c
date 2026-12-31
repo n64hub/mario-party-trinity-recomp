@@ -36,7 +36,7 @@ __asm__(".globl combined_bowser_space\n combined_bowser_space = 0x8F000F60\n");
 // 0x5A Bowser's Magma Mountain's roulettes, 0x5C and 0x5E Eternal Star's happening and star keeper, 0x56 Mario's
 // Rainbow Castle's happening, 0x47 DK's Jungle Adventure's Whomp, 0x55 Luigi's Engine Room's door switch, 0x4D and
 // 0x4E Yoshi's Tropical Island's Thwomp and happening, 0x4B Peach's Birthday Cake's Flower Lottery, 0x50, 0x51 and
-// 0x52 Wario's Battle Canyon's first cannon firing, swap and Fly Guy) played on the party's MP1 board, player as the one
+// 0x52 Wario's Battle Canyon's first cannon firing, swap and Fly Guy, 0x3F the Last 5 Turns, last5.c's) played on the party's MP1 board, player as the one
 // on the space, turns the party's (current turn << 8 | its turns) with the times the start was passed << 16 (what
 // Koopa's scene counts; a roulette fork's index for 0x5A; for 0x56, 1 where Bowser is at the castle's top before it; for
 // 0x47, the Whomp's index | its place << 4; for 0x55, the switch | the doors' count << 1 | the Star's place << 4 | the

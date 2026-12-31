@@ -1,0 +1,1 @@
+- **A Mario Party 1 board can have its own Last 5 Turns again.** Koopa and Toad come out and say who they think will win, as in Mario Party 1, or the Millennium Star comes with his gift as until now: the game picks one of the two at random. Asked for by megasonidow-ai and clintosfan ([#906](https://github.com/n64hub/mario-party-trinity-recomp/issues/906)).
