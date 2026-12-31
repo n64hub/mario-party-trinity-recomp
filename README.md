@@ -1,5 +1,7 @@
 # Mario Party Trinity: Recompiled
 
+**[Join us on Discord](https://discord.com/invite/cqWFz8DvQj)**
+
 > **Made with AI.** Almost all of the code, documentation and tests in this repo were written by AI agents
 > (Claude), directed and play-tested by people. None of it is offered to the upstream projects it builds on, which
 > don't take AI-written code.
