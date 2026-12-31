@@ -1,0 +1,1 @@
+- **Waluigi and Daisy have proper icons in Day at the Races.** Their speech bubbles were made of a small head facing the front in Luigi's and Peach's bubbles. Now each has a bubble in colours of their own, with a head as big as the others' that looks to the right as theirs do. Designed by EmotionalDaisy ([#814](https://github.com/n64hub/mario-party-trinity-recomp/issues/814)).
