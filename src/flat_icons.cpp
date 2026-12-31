@@ -29,10 +29,9 @@ namespace {
     };
     struct Look {
         float yaw, pitch;     // how the head is turned, in degrees; more yaw is further to the left
-        uint32_t mp1, mp2;    // its colour on MP1's orange blocks and on MP2's yellow ones
+        uint32_t mp1, mp2;    // its colour on MP1's orange blocks (0: drawn_icons.h's) and on MP2's yellow ones
         float mark;           // how much a mark is thickened, in pixels
         float least;          // a patch smaller than this, of all of the head, is as what is around it: an emblem
-        bool lines;           // whether MP1's has the lines between its parts, or its marks alone as its Mario and Peach
         Rule rules[5];        // the first that fits; else BARE
         float marks = 0;      // the marks with their middle higher than this, of its height, are none: brows and eyes
     };
@@ -41,18 +40,18 @@ namespace {
 #define BABY_BOWSER(from, to) { { INK, 0, 360, 0, 1, 0, 0.15f }, { INK, -20, 20, 0.6f, 1, 0, 0.4f }, \
         { COLOUR, from, to, 0.3f, 1, 0.35f }, { COLOUR, -20, 32, 0.6f }, none }
     constexpr Look LOOKS[] = {
-        { 60, 5, 0x9530D8, 0x8E28D8, 1.3f, 0.08f, false, { { INK, 0, 360, 0, 1, 0, 0.17f }, { COLOUR, 230, 290, 0.4f },
+        { 60, 5, 0, 0x8E28D8, 1.3f, 0.08f, { { INK, 0, 360, 0, 1, 0, 0.17f }, { COLOUR, 230, 290, 0.4f },
             { BARE2, 310, 355, 0.5f }, none, none }, 0.55f }, // Waluigi
-        { 40, 0, 0xCF5208, 0xF07010, 0.5f, 0.05f, false, { { INK, 215, 250, 0.4f }, { COLOUR, 5, 40, 0.75f }, { COLOUR2, 0, 360, 0, 0.15f },
+        { 40, 0, 0, 0xF07010, 0.5f, 0.05f, { { INK, 215, 250, 0.4f }, { COLOUR, 5, 40, 0.75f }, { COLOUR2, 0, 360, 0, 0.15f },
             { COLOUR2, -20, 4, 0.7f }, { COLOUR2, 140, 200, 0.4f } } }, // Daisy
-        { 25, 0, 0x2860F0, 0x2860F0, 0.35f, 0.04f, true, TOAD(200, 250) },         // Toad, blue
-        { 25, 0, 0x20D8B0, 0x10C8A0, 0.35f, 0.04f, true, TOAD(140, 190) },         // Battle T
-        { 52, 0, 0x6010A0, 0x6010A0, 0.3f, 0.03f, true, BABY_BOWSER(250, 300) },   // Baby Bowser, with a purple shell
-        { 52, 0, 0xA01020, 0xA01020, 0.3f, 0.03f, true, BABY_BOWSER(-30, 0) },     // with a red shell
-        { 52, 0, 0x2040B0, 0x2040B0, 0.3f, 0.03f, true, BABY_BOWSER(200, 250) },   // with a blue one
-        { 40, 0, 0xF8E028, 0xF8B000, 0.3f, 0.03f, true, { { INK, 0, 360, 0, 1, 0, 0.2f }, { BARE2, 180, 205, 0.6f },
+        { 25, 0, 0x2860F0, 0x2860F0, 0.35f, 0.04f, TOAD(200, 250) },         // Toad, blue
+        { 25, 0, 0x20D8B0, 0x10C8A0, 0.35f, 0.04f, TOAD(140, 190) },         // Battle T
+        { 52, 0, 0x6010A0, 0x6010A0, 0.3f, 0.03f, BABY_BOWSER(250, 300) },   // Baby Bowser, with a purple shell
+        { 52, 0, 0xA01020, 0xA01020, 0.3f, 0.03f, BABY_BOWSER(-30, 0) },     // with a red shell
+        { 52, 0, 0x2040B0, 0x2040B0, 0.3f, 0.03f, BABY_BOWSER(200, 250) },   // with a blue one
+        { 40, 0, 0xF8E028, 0xF8B000, 0.3f, 0.03f, { { INK, 0, 360, 0, 1, 0, 0.2f }, { BARE2, 180, 205, 0.6f },
             { COLOUR, -319, 17, 0.45f }, { COLOUR, 0, 360, 0, 0.2f }, none } }, // Belltop
-        { 25, 0, 0xF8D020, 0xF8B000, 0.35f, 0.04f, true, TOAD(38, 60) },           // Toad, yellow
+        { 25, 0, 0xF8D020, 0xF8B000, 0.35f, 0.04f, TOAD(38, 60) },           // Toad, yellow
     };
 #undef TOAD
 #undef BABY_BOWSER
@@ -198,7 +197,7 @@ std::vector<uint32_t> flat_icons::draw(int icon, Style style, uint32_t block, ui
     const auto any = [](uint8_t) { return true; };
     around(pen.around, [&](int x, int y) { return at(x, y) != NOTHING && borders(x, y, [](uint8_t p) { return p == NOTHING; }); },
         [](uint8_t p) { return p == NOTHING; });
-    around(style == Style::MP1 && !LOOKS[icon].lines ? 0 : pen.between, [&](int x, int y) {
+    around(pen.between, [&](int x, int y) {
         const uint8_t own = at(x, y);
         return own != NOTHING && own != INK && borders(x, y, [&](uint8_t p) { return p > own && p != INK; });
     }, any);

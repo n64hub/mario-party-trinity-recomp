@@ -123,6 +123,7 @@
 #include <vector>
 
 #include "recomp.h"
+#include "drawn_icons.h"
 #include "flat_icons.h"
 #include "costumes.h"
 #include "extra_guests.h"
@@ -5905,9 +5906,10 @@ namespace {
         std::vector<uint8_t> icon[ICONS];   // Waluigi's, Daisy's, then Party Extras' characters' pixels
 
         // `f` (decoded: seven frames, 32x32 at 8 bits a pixel, in one palette) with the colours of the icons it has not
-        // added to its palette, their pixels in `icon` (none of one whose head MP3's ROM did not give); each frame's
-        // pixels' offset in `at`. False if it is not so. The block's colour and the lines' are Mario's frame's. The palette's
-        // count is a byte: the colours most of their pixels have come first, and one there is no room for is the nearest.
+        // added to its palette, their pixels in `icon` (none of one whose head MP3's ROM did not give): made from their
+        // heads, but MP1's Waluigi and Daisy as EmotionalDaisy drew them (drawn_icons.h). Each frame's pixels' offset is in `at`.
+        // False if it is not so. The block's colour and the lines' are Mario's frame's. The palette's count is a byte: the
+        // colours most of their pixels have come first, and one there is no room for is the nearest.
         bool make(std::vector<uint8_t>& f, flat_icons::Style style, uint32_t (&at)[FRAMES],
             std::vector<uint8_t> (&icon)[ICONS]) {
             bool ok = f.size() >= 0x20 + 12 * FRAMES && rom_u16(f, 0x10) == FRAMES && rom_u16(f, 0x18) == 8;
@@ -5951,7 +5953,12 @@ namespace {
             std::map<uint16_t, int> used;
             for (int i = 0; i < ICONS; i++) {
                 icon[i].clear();
-                for (uint32_t c : flat_icons::draw(i, style, rgb(block), rgb(line))) {
+                const auto game = [&](int frame, int x, int y) {
+                    const int p = f[at[frame] + y * SIZE + x];
+                    return rgb(p < colours ? p : block);
+                };
+                for (uint32_t c : style == flat_icons::Style::MP1 && i < EXTRA ? drawn_icons::draw(i, game, rgb(block))
+                        : flat_icons::draw(i, style, rgb(block), rgb(line))) {
                     uint16_t five = 1;
                     for (int shift : { 16, 8, 0 }) {
                         five |= (uint16_t)(((c >> shift & 0xFF) * 31 + 127) / 255 << (shift / 8 * 5 + 1));
@@ -7929,8 +7936,8 @@ namespace {
 
         // MP1's Chance Time's blocks (overlay 0x01, and Bowser's) show each player's character as a flat icon: dir 0x13
         // file 4, seven frames in the layout of MP2's (chance_icons), Mario's to DK's and Bowser's. Theirs are in
-        // MP1's way (flat_icons.h). MP1's ROM as it is loaded: dir 0x13 again after it with that file made so
-        // (none compressed), and while a scene plays a stand-in's frame in it is its guest's and DataDirTbl's entry of
+        // MP1's way (drawn_icons.h, flat_icons.h). MP1's ROM as it is loaded: dir 0x13 again after it with that file made
+        // so (none compressed), and while a scene plays a stand-in's frame in it is its guest's and DataDirTbl's entry of
         // dir 0x13 the copy (dress); undress puts both back.
         constexpr int ICON_DIR = 0x13, ICON_FILE = 4;
         uint32_t icon_dir = 0;                       // the copy, from MP1's file system's start; 0 none
@@ -7966,7 +7973,8 @@ namespace {
                 icon_frames.insert(icon_frames.end(), f.begin() + at[i], f.begin() + at[i] + SIZE * SIZE);
             }
             icon_dir = (uint32_t)(copy - MP1_FS);
-            fprintf(stderr, "[combined] MP1: dir 0x%02X at ROM 0x%zX with the guests' Chance Time icons\n", ICON_DIR, copy);
+            fprintf(stderr, "[combined] MP1: dir 0x%02X at ROM 0x%zX with the guests' Chance Time icons (%d colours)\n",
+                ICON_DIR, copy, f[0x1A]);
         }
 
         // MP1's ROM as it is loaded: their dirs after it. COMBINED_GUEST_DIRS as MP2's: 0 none, else the models.
