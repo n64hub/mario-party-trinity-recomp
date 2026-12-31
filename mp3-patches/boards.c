@@ -818,11 +818,16 @@ RECOMP_PATCH void MBPlayerModelCreate(s16 playerNo, u32* arg1, s32 arg2) {
 // D_80101F10 in the Bowser Suit), in their usual clothes, so a costume came off there (issue #570). With one on the
 // board, the four stand there as their pieces' own models instead, at the scale the pictures were taken at; a player in
 // the Bowser Suit, which hides the costume, keeps its picture.
+//
+// Each stands at its player's space, looked up by number (MBPlayerPosFixSet). From a shop, bank or Boo of a guest's
+// (host_event, below) that number holds one of the host's spaces, often a blank one at the board's middle, and the
+// player stood there on the map (issue #962), so then each stands where its player's own piece does.
 extern Object* D_801056D8_shared_board[];
 extern s32 D_80101EF0_shared_board[];
 extern s32 D_80101F10_shared_board[];
 extern f32 D_80101E90_shared_board[];
 extern Object* D_801011FC_shared_board;
+static s32 borrowed_count;
 
 RECOMP_PATCH void func_800FFF44_shared_board(void) {
     GW_PLAYER* player;
@@ -863,7 +868,11 @@ RECOMP_PATCH void func_800FFF44_shared_board(void) {
     }
 
     for (i = 0; i < MB_MAX_PLAYERS; i++) {
-        MBPlayerPosFixSet(i, 1);
+        if (borrowed_count != 0) {
+            HuVecCopy3F(&MBPlayerGet(i)->player_obj->coords, &D_801056D8_shared_board[i]->coords);
+        } else {
+            MBPlayerPosFixSet(i, 1);
+        }
     }
 
     HuPrcVSleep();
@@ -1083,7 +1092,6 @@ static s32 guest_black_star(GuestBoard* g) {
 // The spaces a host event has borrowed (host_event, below), in the order it swapped them: two of the host's numbers,
 // each with the guest space whose whole entry it holds until the event is over.
 static s16 borrowed[2][2];
-static s32 borrowed_count;
 
 // The guest's own space `masu`, wherever its entry is now, for the drawing. The arrows' turns are kept in their spaces'
 // order and a pad is drawn at its place's number, so read by number alone during an event an arrow took another's turn
