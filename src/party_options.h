@@ -24,10 +24,10 @@ namespace combined_party_options {
     const Options& now();
     void set(const Options& options); // and kept
 
-    // For an online match's files, as combined_minigame_toggles' (src/minigame_toggles.h): this player's own options, a
-    // line for each that is not as it starts out; the host's to come in place of them for the rest of the run; and one
-    // of the host's lines (false: not one of these).
-    std::string own_lines();
+    // For an online match's files, as combined_minigame_toggles' (src/minigame_toggles.h): this player's own options
+    // (or the match's, as they are now), a line for each that is not as it starts out; the host's to come in place of
+    // them for the rest of the run; and one of the host's lines (false: not one of these).
+    std::string own_lines(bool in_match);
     void use_hosts();
     bool use_line(const std::string& line);
 }

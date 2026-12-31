@@ -1,5 +1,7 @@
 # Mario Party Trinity: Recompiled
 
+**[Join us on Discord](https://discord.com/invite/cqWFz8DvQj)**
+
 > **Made with AI.** Almost all of the code, documentation and tests in this repo were written by AI agents
 > (Claude), directed and play-tested by people. None of it is offered to the upstream projects it builds on, which
 > don't take AI-written code.
@@ -165,9 +167,10 @@ played by few people so far: when something goes wrong in it, please open an
   hosts with a room code and sends it to the others, who join with it. The match starts from the room when everyone is ready.
   Most home routers need no setup. Two strict ones may not reach each other: the game then says so, and the host can forward
   a port on theirs and be joined by address.
-- Everyone needs the same version of the game and the same mods; the room says what differs. Settings may differ. The
-  few that change the game itself, such as Board Movement and Character Models, are the host's for everyone while the
-  match lasts, and your own again after it. Window, graphics, frame rate and sound are each player's own.
+- Everyone needs the same version of the game and the same mods; the room says what differs. Windows and Linux players
+  can play together. Settings may differ. The few that change the game itself, such as Board Movement and Character
+  Models, are the host's for everyone while the match lasts, and your own again after it. Window, graphics, frame rate
+  and sound are each player's own.
 - A press takes effect once it has reached everyone, so the delay grows with the distance between you. The game keeps
   it as short as the connection allows. A wired connection helps.
 - Everyone plays on a copy of the host's save. No one's own save changes.

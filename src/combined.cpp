@@ -123,6 +123,7 @@
 #include <vector>
 
 #include "recomp.h"
+#include "drawn_icons.h"
 #include "flat_icons.h"
 #include "costumes.h"
 #include "extra_guests.h"
@@ -184,8 +185,8 @@ extern "C" void HuAudSeqPlay(uint8_t* rdram, recomp_context* ctx);
 extern "C" void func_800023B4_main(uint8_t* rdram, recomp_context* ctx);
 #endif
 extern "C" void __real_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat);
-// MP3's main.cpp's reading of the audio queue (osAiGetLength's): the frames queued less a retrace.
-size_t get_frames_remaining();
+// MP3's main.cpp's count of the frames queued to play, at the game's rate.
+size_t queued_game_frames();
 void queue_samples(int16_t* audio_data, size_t sample_count);
 
 void combined_boards_map_roms();
@@ -3894,10 +3895,10 @@ namespace {
         void merge(std::vector<Colour>& colours, size_t fit) {
             while (colours.size() > fit && colours.size() > 1) {
                 size_t a = 0, b = 1;
-                long best = -1;
+                int64_t best = -1; // not a long, which is 32 bits on Windows and 64 on Linux
                 for (size_t i = 0; i < colours.size(); i++) {
                     for (size_t j = i + 1; j < colours.size(); j++) {
-                        const long d = (long)apart(colours[i], colours[j]) * std::min(colours[i].n, colours[j].n);
+                        const int64_t d = (int64_t)apart(colours[i], colours[j]) * std::min(colours[i].n, colours[j].n);
                         if (best < 0 || d < best) {
                             best = d;
                             a = i;
@@ -5905,9 +5906,10 @@ namespace {
         std::vector<uint8_t> icon[ICONS];   // Waluigi's, Daisy's, then Party Extras' characters' pixels
 
         // `f` (decoded: seven frames, 32x32 at 8 bits a pixel, in one palette) with the colours of the icons it has not
-        // added to its palette, their pixels in `icon` (none of one whose head MP3's ROM did not give); each frame's
-        // pixels' offset in `at`. False if it is not so. The block's colour and the lines' are Mario's frame's. The palette's
-        // count is a byte: the colours most of their pixels have come first, and one there is no room for is the nearest.
+        // added to its palette, their pixels in `icon` (none of one whose head MP3's ROM did not give): made from their
+        // heads, but MP1's Waluigi and Daisy as EmotionalDaisy drew them (drawn_icons.h). Each frame's pixels' offset is in `at`.
+        // False if it is not so. The block's colour and the lines' are Mario's frame's. The palette's count is a byte: the
+        // colours most of their pixels have come first, and one there is no room for is the nearest.
         bool make(std::vector<uint8_t>& f, flat_icons::Style style, uint32_t (&at)[FRAMES],
             std::vector<uint8_t> (&icon)[ICONS]) {
             bool ok = f.size() >= 0x20 + 12 * FRAMES && rom_u16(f, 0x10) == FRAMES && rom_u16(f, 0x18) == 8;
@@ -5951,7 +5953,12 @@ namespace {
             std::map<uint16_t, int> used;
             for (int i = 0; i < ICONS; i++) {
                 icon[i].clear();
-                for (uint32_t c : flat_icons::draw(i, style, rgb(block), rgb(line))) {
+                const auto game = [&](int frame, int x, int y) {
+                    const int p = f[at[frame] + y * SIZE + x];
+                    return rgb(p < colours ? p : block);
+                };
+                for (uint32_t c : style == flat_icons::Style::MP1 && i < EXTRA ? drawn_icons::draw(i, game, rgb(block))
+                        : flat_icons::draw(i, style, rgb(block), rgb(line))) {
                     uint16_t five = 1;
                     for (int shift : { 16, 8, 0 }) {
                         five |= (uint16_t)(((c >> shift & 0xFF) * 31 + 127) / 255 << (shift / 8 * 5 + 1));
@@ -7929,8 +7936,8 @@ namespace {
 
         // MP1's Chance Time's blocks (overlay 0x01, and Bowser's) show each player's character as a flat icon: dir 0x13
         // file 4, seven frames in the layout of MP2's (chance_icons), Mario's to DK's and Bowser's. Theirs are in
-        // MP1's way (flat_icons.h). MP1's ROM as it is loaded: dir 0x13 again after it with that file made so
-        // (none compressed), and while a scene plays a stand-in's frame in it is its guest's and DataDirTbl's entry of
+        // MP1's way (drawn_icons.h, flat_icons.h). MP1's ROM as it is loaded: dir 0x13 again after it with that file made
+        // so (none compressed), and while a scene plays a stand-in's frame in it is its guest's and DataDirTbl's entry of
         // dir 0x13 the copy (dress); undress puts both back.
         constexpr int ICON_DIR = 0x13, ICON_FILE = 4;
         uint32_t icon_dir = 0;                       // the copy, from MP1's file system's start; 0 none
@@ -7966,7 +7973,8 @@ namespace {
                 icon_frames.insert(icon_frames.end(), f.begin() + at[i], f.begin() + at[i] + SIZE * SIZE);
             }
             icon_dir = (uint32_t)(copy - MP1_FS);
-            fprintf(stderr, "[combined] MP1: dir 0x%02X at ROM 0x%zX with the guests' Chance Time icons\n", ICON_DIR, copy);
+            fprintf(stderr, "[combined] MP1: dir 0x%02X at ROM 0x%zX with the guests' Chance Time icons (%d colours)\n",
+                ICON_DIR, copy, f[0x1A]);
         }
 
         // MP1's ROM as it is loaded: their dirs after it. COMBINED_GUEST_DIRS as MP2's: 0 none, else the models.
@@ -8923,7 +8931,7 @@ namespace {
             for (size_t k = 0; k < its.size(); k++) {
                 const guest_voices::Wave& w = *its[k].wave;
                 const uint32_t rate = (uint32_t)std::lround(
-                    (w.rate != 0 ? w.rate : 32000) * std::exp2((w.pitch + its[k].voice.pitch) / 1200.0));
+                    (w.rate != 0 ? w.rate : 32000) * mp::same_math::pow(2.0, (w.pitch + its[k].voice.pitch) / 1200.0));
                 // As MP1's own: full volume from 100 us in to the wave's end (ADPCM, 16 samples in 9 bytes), or to
                 // where MP3's script begins to fade it or ends its note, then the fade. An envelope's times are the
                 // wave's at the 32000 Hz MP1 plays at: MP1 divides them by the sound's rate over it. Its fade falls by
@@ -10018,6 +10026,9 @@ namespace {
     // The top of a stack of combined.cpp's own for its calls of a guest's code, in the guest's RDRAM past the 4 MB the
     // game uses (and past the display lists MP2's patches move there, up to 0x80700000).
     constexpr gpr GUEST_CALL_STACK = addr(0x807FFF00);
+    // What of the RDRAM's end those calls may have written: far more below the stack's top than any of them goes, and
+    // the few words above it where a function keeps its arguments.
+    constexpr uint32_t GUEST_CALL_USED = 0x7FF000, GUEST_CALL_USED_END = 0x800000;
     // MP2's audio microcode, with MP3's copy of its party's end's song kept beside it first (end_music).
     RspExitReason mp2_audio_task(uint8_t* rdram, uint32_t ucode_addr) {
 #if COMBINED_WITH_MP1
@@ -10026,13 +10037,16 @@ namespace {
         return mp2_aspMain_run(rdram, ucode_addr);
     }
 
-    // One of the running guest's sound calls, from combined.cpp.
+    // One of the running guest's sound calls, from combined.cpp. What it left on its stack is cleared after it: the
+    // sound's numbers and pointers there are this PC's own (which voice was free, how far the sound thread was), and
+    // online play compares this memory between the players' PCs.
     void guest_sound(uint8_t* rdram, void (*fn)(uint8_t*, recomp_context*), int32_t a0 = 0) {
         recomp_context ctx{};
         ctx.f_odd = &ctx.f0.u32h;
         ctx.r29 = GUEST_CALL_STACK;
         ctx.r4 = (gpr)a0;
         fn(rdram, &ctx);
+        memset(rdram + GUEST_CALL_USED, 0, GUEST_CALL_USED_END - GUEST_CALL_USED);
     }
 
     // A guest's song and sound effects stopped as it parks after a minigame, a scene or an ending. Each game's main loop
@@ -10155,14 +10169,15 @@ namespace {
             ultramodern::slots::active(), recomp::slots::last_switch_us(), memory().c_str());
     }
 
-    // MP2's own reading of the audio queue (its main.cpp's get_frames_remaining, and MP1's the same), from MP3's, while MP2 runs
+    // MP2's own reading of the audio queue (its main.cpp's get_frames_remaining, and MP1's the same), while MP2 runs
     // (ultramodern::slots::set_frames_remaining): the frames queued less three retraces, and never more than one. MP2's
     // audio manager makes each buffer a retrace's frames less this, so it keeps about two retraces more queued than
-    // with MP3's, which left it 7 ms: every stall of its audio thread longer than that played silence.
+    // with MP3's desktop reading (one retrace off), which left it 7 ms: every stall of its audio thread longer than that
+    // played silence.
     size_t mp2_frames_remaining() {
         const size_t retrace = ultramodern::slots::audio_frequency() / 60;
-        const size_t queued_less_one = get_frames_remaining();
-        const size_t remaining = queued_less_one > 2 * retrace ? queued_less_one - 2 * retrace : 0;
+        const size_t queued = queued_game_frames();
+        const size_t remaining = queued > 3 * retrace ? queued - 3 * retrace : 0;
         return remaining < retrace ? remaining : retrace;
     }
 
@@ -12749,23 +12764,28 @@ void combined_dress_setup(uint8_t* rdram) {
 // src/board_records.cpp), and the choice of minigames where it was changed ("T games 5", src/minigame_toggles.cpp), the
 // party options that were ("O bomb 0", src/party_options.cpp), and the costumes each character wears of those bought ("C 3 2", src/bank.cpp).
 // This player's own, after a match by another host's as well.
-std::vector<uint8_t> combined_own_files() {
+// in_match: the match's instead, as they are now, for one that goes on from its latest turn for a player who is back:
+// what was picked in its party's setup is only there. No costume is bought or changed in a match: the host's.
+static std::vector<uint8_t> files_text(bool in_match) {
     std::string text;
     char line[48];
-    for (const auto& [key, value] : own_files_online ? records::own() : records::kept()) {
+    for (const auto& [key, value] : own_files_online && !in_match ? records::own() : records::kept()) {
         std::snprintf(line, sizeof(line), "R MP%d %d %u\n", key.first, key.second, (unsigned)value);
         text += line;
     }
-    for (const auto& [game, id] : own_played()) {
+    for (const auto& [game, id] : in_match ? played_minigames() : own_played()) {
         std::snprintf(line, sizeof(line), "P MP%d 0x%02X\n", game, id);
         text += line;
     }
-    text += combined_board_records::own_lines();
-    text += combined_minigame_toggles::own_lines();
-    text += combined_party_options::own_lines();
+    text += combined_board_records::own_lines(in_match);
+    text += combined_minigame_toggles::own_lines(in_match);
+    text += combined_party_options::own_lines(in_match);
     text += combined_bank::own_lines();
     return std::vector<uint8_t>(text.begin(), text.end());
 }
+
+std::vector<uint8_t> combined_own_files() { return files_text(false); }
+std::vector<uint8_t> combined_match_files() { return files_text(true); }
 
 void combined_boards_match_starts(); // src/boards.cpp: the board picked, the same on every PC
 

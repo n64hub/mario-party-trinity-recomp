@@ -850,6 +850,10 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   (mp3-patches/boards.c) stands the players' own piece models there when any of the four wears a costume, all four alike,
   at scale 1, where they are as large as their pictures (within 5%). With no costume on, and in the Bowser Suit, MP3's
   pictures stay, Yoshi's in his colour.
+  MP3 stands the four at their players' spaces, looked up by number. While a guest's shop, bank or Boo is open
+  (`host_event`) that number holds the entry lent to one of Chilly's, so the shopper stood wherever that is: on Mario's
+  Rainbow Castle a blank one at the board's middle, on the castle's cloud (issue 962). There each stands where its
+  player's own piece does instead, so those who stepped aside for the shop stay aside too.
 - **A character's colour** (`docs/characters.md`) goes with these. In one of MP2's five Yoshi has the costume on over his
   skin in that colour, and the others over what shows of their own clothes. A board outfit is colours itself, so its model
   is left as it is (src/yoshi.cpp and src/character_colours.cpp know it by the names `combined_outfit` gave its
@@ -1580,7 +1584,10 @@ board. A player in the Bowser Suit (MP3's, `itemTurn`) is Bowser to its events, 
   four line-ups, `bl_lineup_make`: the first Bowser's head and shell and three of 0x91-0x96 in a shuffled order) and a
   clone of the lead at the rear. Only the lead moves, at 2 a frame (a 1.3th of that heading across the screen); each
   float behind is where the lead was 15 frames before the one ahead (MP2's ring of the lead's places, `bl_trail_back`),
-  so they keep MP2's spacing and turn where it turned. The camera stays on the castle for the first leg, follows the
+  so they keep MP2's spacing and turn where it turned. The Koopa Kid at the front and the rear (0x7B) has no motion in
+  its file: MP2 makes it with a list of three (0x800B1 to 0x800B3) and loops the second, its dance, which
+  `bl_koopa_make` gives it (made without, it stood frozen, #961). The middle piece of the third line-up's Wiggler and the
+  five floats of the fourth start on in their motions, as MP2's (`bl_float_phase`). The camera stays on the castle for the first leg, follows the
   lead, and glides to space 128 as the lead reaches the start. Every player standing on its way faces the lead until it
   is within 20 of their space, then runs on ahead of it at its speed (MP2's motion 2, voice 0x111), space by space,
   each at their own offset by their order along the route, to the start and onto space 128, where they turn to the

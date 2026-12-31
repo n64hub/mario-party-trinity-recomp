@@ -1,0 +1,1 @@
+- **Windows and Linux players can play together online.** A room refused them, as it asked for the very same program file. It now asks for the same version of the game, whichever system it runs on.
