@@ -59,9 +59,9 @@ char* number_add(char* at, s32 n);
 extern u16 D_800C9520_main[]; // each pad's buttons pressed this frame, as the screen reads them
 static char bank_text[256] __attribute__((aligned(8)));
 
-// MP1's scene starts no song: the Results' plays on under it (src/combined.cpp's mp3_music), as MP1's own does there. The
+// The bank's scene starts no song: the Results' plays on under it (src/combined.cpp's mp3_music), as MP1's own does. The
 // Results' way out starts to fade its song with the screen, longer than the screen takes, so MP3 was parked with it all
-// but silent for the whole scene. That fade is left out where MP1's scene comes next.
+// but silent for the whole scene. That fade is left out where the scene comes next.
 extern s16 D_800A1904_main; // the song playing
 extern u16 D_800A1906_main; // its state, 8 as it fades
 extern s16 D_800CDBC8_main; // its handle
@@ -184,7 +184,7 @@ RECOMP_PATCH void func_80108958_boardresult2(void) {
 
     minigame_coins_shown(); // called before the page's numbers are first made (func_801074B4_boardresult2)
     guest_thumbnail();
-    song_stays = party_banked > 0 && combined_bank_scene(0, NULL, NULL) == 1;
+    song_stays = party_banked > 0 && combined_bank_scene(0, NULL, NULL) != 0;
     if (party_banked > 0 && combined_bank_scene(0, NULL, NULL) == 0) {
         omAddPrcObj(bank_window, BANK_PRIORITY, 0x1000, 0);
     }
@@ -198,13 +198,10 @@ void func_8010979C_boardresult2(void);
 void func_80109740_boardresult2(void);
 
 #define RESULTS_ORDER ((s16*)0x800CC378) // the player in each place (mp3-patches/boards.c's)
-#define SONG_FADE 0x14
 
 // The screen's way out, once it is black: the bank's scene first, where a guest plays it.
 RECOMP_PATCH void func_801096AC_boardresult2(void) {
     static s16 changes[8]; // none: MP3 has given the bonus Stars, and the bank takes nothing off the players
-    static s32 wait;
-    s32 scene;
     s32 banked;
 
     if (WipeStatGet() != 0) {
@@ -212,21 +209,11 @@ RECOMP_PATCH void func_801096AC_boardresult2(void) {
     }
     song_stays = FALSE;
     if (party_banked > 0) {
-        scene = combined_bank_scene(0, NULL, NULL);
-        if (scene == 2 && wait < SONG_FADE + 4) { // MP2's has its own song
-            if (wait++ == 0) {
-                HuAudSeqFadeOut(SONG_FADE);
-            }
-            return;
-        }
-        wait = 0;
         banked = party_banked;
         party_banked = 0;
-        if (scene != 0) {
+        if (combined_bank_scene(0, NULL, NULL) != 0) {
             combined_bank_scene(banked, changes, RESULTS_ORDER);
-        }
-        if (scene == 1) { // gone with MP1's picture
-            func_8004A950_main();
+            func_8004A950_main(); // gone with the scene's picture
         }
     }
     func_8010979C_boardresult2();

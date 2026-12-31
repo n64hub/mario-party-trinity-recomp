@@ -23,6 +23,10 @@ void func_8005FF9C_60B9C(void);
 void func_8005E584_5F184(void);
 void func_8004340C_4400C(void);
 
+// src/combined.cpp's: the level of MP3's song, which plays on under the scene (mp3_music), times 256.
+void combined_music_level(s32 level);
+__asm__(".globl combined_music_level\n combined_music_level = 0x8F001030\n");
+
 #define PLAYERS 4
 #define STARS(player) (*(s16*)(0x800FD2CE + (player) * 0x34))
 #define RANKING ((s16*)0x800F8CE4)     // the players from first to fourth
@@ -36,15 +40,17 @@ void func_8004340C_4400C(void);
 #define SUM_NUMBER(row) (*(s16*)(0x801088A2 + (row) * 4))
 #define AWAY_Y -0xAA                   // where the scene puts a row it is done with
 #define SCENE_OVER (*(u16*)0x801011FC)
-#define SONG 0x10                      // the results'
 #define FADE_OUT 0x4B
+#define MUSIC_FULL 0x7FFF
 
-// The overlay's main process, from where its table has gone.
+static s32 music_level;
+
+// The overlay's main process, from where its table has gone. It starts the results' song in MP2; here MP3's Results' plays
+// on.
 RECOMP_PATCH void func_80107090_3576A0_name_51(void) {
     s32 i;
 
     InitFadeIn(0, 0x10);
-    PlayMusic(SONG);
     HuPrcSleep(0x10);
     for (i = 0; i < PLAYERS; i++) {
         STARS_BEFORE[i] = STARS(i);
@@ -72,9 +78,11 @@ RECOMP_PATCH void func_80107090_3576A0_name_51(void) {
     func_80106A9C_3570AC_name_51();
 }
 
-// Its way out, once the screen is black.
+// Its way out, once the screen is black: MP3's song goes with the picture.
 RECOMP_PATCH void func_801076B8_357CC8_name_51(void) {
     if (func_8008F618_90218() != 0) {
+        music_level = music_level > MUSIC_FULL / FADE_OUT ? music_level - MUSIC_FULL / FADE_OUT : 0;
+        combined_music_level(music_level);
         return;
     }
     func_80108034_358644_name_51();
@@ -87,13 +95,13 @@ RECOMP_PATCH void func_801076B8_357CC8_name_51(void) {
     omOvlReturnEx(1);
 }
 
-// Its object: the fade to black as the scene is over, its song with it on every board, where MP2's plays on into the
+// Its object: the fade to black as the scene is over, the song with it on every board, where MP2's plays on into the
 // screen it goes to next.
 RECOMP_PATCH void func_801077A8_357DB8_name_51(void* object) {
     if (SCENE_OVER == 0) {
         return;
     }
     InitFadeOut(0, FADE_OUT);
-    func_800794A8_7A0A8(FADE_OUT);
+    music_level = MUSIC_FULL;
     *(void (**)(void))((u8*)object + 0x14) = func_801076B8_357CC8_name_51;
 }
