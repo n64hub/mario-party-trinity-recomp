@@ -71,6 +71,7 @@
 #include "room_books.h"
 #include "roms.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/same_math.h"
+#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/engine_native.h"
 #include "rewind_state.h"
 #include "../lib/mario-party-3-recomp/src/game/character_mods.h"
 
@@ -1923,6 +1924,7 @@ const std::vector<uint8_t>& combined_boards_guest_rom(combined_roms::Game game) 
 void combined_boards_map_roms() {
     if (mapped) return;
     mapped = true;
+    mp_netplay::keep_rom_code(); // MP3's ROM alone, as a program just opened has it when it comes back to a match
     const auto own = recomp::get_rom();
     size_t end = own.size();
     for (int i = 0; i < 2; i++) {
