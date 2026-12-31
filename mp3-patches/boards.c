@@ -405,10 +405,16 @@ void* guest_file(u32 fs, s32 dir, s32 file) {
 // (tools/mp3_patches.sh).
 s32 mp3_data_read_file(s32 dirAndFile);
 
+#define MAP_GLOW 0x1301D3   // the glow over a Star's mark on the Board view, a number in MBMapFullMain's code
+static s32 map_glow_guest; // the guest's own, while its marks are up (guest_map_marks); 0, MP3's
+
 RECOMP_PATCH void* DataRead(s32 dirAndFile) {
     GuestBoard* g;
     u32 dir, file;
 
+    if (dirAndFile == MAP_GLOW && map_glow_guest != 0) {
+        dirAndFile = map_glow_guest;
+    }
     if (dirAndFile > 0 && (dirAndFile & GUEST_DATA) && (g = guest_board()) != NULL) {
         return guest_file((dirAndFile & COSTUME_DATA) ? g->mp2Fs : g->fs, (dirAndFile >> 16) & 0x1FFF,
                           dirAndFile & 0xFFFF);
@@ -17178,6 +17184,9 @@ static const MapMarkAt map_marks_at[] = {
     { ETERNAL_STAR, MAP_MARK_FIGURE, 4, 4, -5 },
 };
 
+// The glow over a Star's mark: one picture in both games, a sharper star than MP3's.
+static const s32 map_glow_files[2] = { 0xA00CD, 0xA0124 };
+
 static s32 map_marks_on;
 static s32 map_marks_from;             // the marks before the guest's, MP3's code's
 static s32 map_files_host[MAP_MARKS]; // MP3's own files
@@ -17247,6 +17256,7 @@ static void guest_map_marks(s32 on) {
 
     if (map_marks_on) {
         map_marks_on = 0;
+        map_glow_guest = 0;
         for (i = 0; i < MAP_MARKS; i++) {
             D_801007A0_shared_board[i] = map_files_host[i];
         }
@@ -17266,6 +17276,7 @@ static void guest_map_marks(s32 on) {
     map_marks_on = 1;
     map_marks_from = D_80102704_shared_board;
     files = map_mark_files[g->game == GAME_MP1];
+    map_glow_guest = map_glow_files[g->game == GAME_MP1] | GUEST_DATA;
     for (i = 0; i < MAP_MARKS; i++) {
         map_files_host[i] = D_801007A0_shared_board[i];
         if (files[i] != 0) {

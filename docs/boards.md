@@ -186,7 +186,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   boards' pictures show them. As a guest board's Board view loads its picture (`MBBackLoad`), `guest_map_marks` puts the
   guest game's own marks up in their place, by their files in the guest's ROM (`map_mark_files`; `DataRead`, patched
   here, reads them): Toad's head on the Star, Baby Bowser's on Eternal Star's Stars and at his place on an MP2 board,
-  Boo, MP1's Koopa and Bowser, and MP2's Koopa Banks, Item Shops and Skeleton Key gates. They are taken down as it
+  Boo, MP1's Koopa and Bowser, and MP2's Koopa Banks, Item Shops and Skeleton Key gates, and the glow over a Star's mark (`map_glow_files`). They are taken down as it
   loads the board's own background again. Traced (136: each mark's kind and its place on the screen).
 - **Results picture.** MP3's Results after a minigame (`mgresultboard`), a Battle's (`mgresultbattle`) and Last 5
   Turns (`last5`) are drawn over a picture of the board's own, its background 4 on Chilly Waters (the next board's 7,
