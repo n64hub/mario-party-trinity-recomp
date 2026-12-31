@@ -185,8 +185,8 @@ extern "C" void HuAudSeqPlay(uint8_t* rdram, recomp_context* ctx);
 extern "C" void func_800023B4_main(uint8_t* rdram, recomp_context* ctx);
 #endif
 extern "C" void __real_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat);
-// MP3's main.cpp's reading of the audio queue (osAiGetLength's): the frames queued less a retrace.
-size_t get_frames_remaining();
+// MP3's main.cpp's count of the frames queued to play, at the game's rate.
+size_t queued_game_frames();
 void queue_samples(int16_t* audio_data, size_t sample_count);
 
 void combined_boards_map_roms();
@@ -10169,14 +10169,15 @@ namespace {
             ultramodern::slots::active(), recomp::slots::last_switch_us(), memory().c_str());
     }
 
-    // MP2's own reading of the audio queue (its main.cpp's get_frames_remaining, and MP1's the same), from MP3's, while MP2 runs
+    // MP2's own reading of the audio queue (its main.cpp's get_frames_remaining, and MP1's the same), while MP2 runs
     // (ultramodern::slots::set_frames_remaining): the frames queued less three retraces, and never more than one. MP2's
     // audio manager makes each buffer a retrace's frames less this, so it keeps about two retraces more queued than
-    // with MP3's, which left it 7 ms: every stall of its audio thread longer than that played silence.
+    // with MP3's desktop reading (one retrace off), which left it 7 ms: every stall of its audio thread longer than that
+    // played silence.
     size_t mp2_frames_remaining() {
         const size_t retrace = ultramodern::slots::audio_frequency() / 60;
-        const size_t queued_less_one = get_frames_remaining();
-        const size_t remaining = queued_less_one > 2 * retrace ? queued_less_one - 2 * retrace : 0;
+        const size_t queued = queued_game_frames();
+        const size_t remaining = queued > 3 * retrace ? queued - 3 * retrace : 0;
         return remaining < retrace ? remaining : retrace;
     }
 
