@@ -686,6 +686,12 @@ play neither had one while Luigi, whose body's name is Waluigi's, had two (issue
 guest's body as the slot character's high, medium and low models (0xD1-0xD3) have it, read from the slot
 character's own dir (2, 3, 7, 4, 5, 6) as the ROM is loaded. The costumes (0xD4-0xDD), the guest in the board's clothes (Waluigi's and Daisy's board costumes, docs/boards.md), keep the guest's own body's name.
 
+The sack itself is dir 0x2F's, a small and a big one a character (files `2 * slot` and
+`2 * slot + 1`), drawn at the body's middle. Peach's cut into her hair and her skirt, in MP1 itself as here, and in
+every costume (#993). So `append_bags` copies her two as the ROM loads, every point 12 up and 26 back, and `dress_bag`
+puts them in the slot of whoever plays as Peach or as Daisy, who is built as she is, while the minigame plays. The
+other characters' sacks clear their backs.
+
 ### The faces, by name
 
 MP2 changes a player's face by the name of the texture it goes on (func_80025384, Destruction Duet's end, Chance
