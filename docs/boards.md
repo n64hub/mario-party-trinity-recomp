@@ -253,7 +253,10 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
 - **Pinned to the screen's middle.** MP3 puts the roll and the steps left over the player at (160, 120 - 24 times the
   zoom), as its camera stands on the player. Near a map's edge `MBBackPosClamp` holds the camera back (sooner in a wider
   window, which would show past the map) and the player walks off the middle, so in `mp3-patches/board_scale.c` the
-  number moves by as much as the camera is held back (`number_place`), which is nothing anywhere else (#807).
+  number moves by as much as the camera is held back (`number_place`), which is nothing anywhere else (#807). An item
+  shown over the player is a sprite at (160, 90) for the same reason: one a shop sells, its Item Bag and what is knocked
+  out of it, a hidden block's. MP3's `item_over_player` (its `patches/dice_number.c`, called by hooks in its `us.toml`)
+  moves each by `player_edge_shift`, which is weak there and which `board_scale.c` replaces for MP1's scale (#956).
 - **The party's opening.** MP3's (overlay `opboard`: the Millennium Star's welcome and the dice for the turn order,
   over the host's background and badge, which it loads by the board's number) gives way to the guest game's own,
   played in that game while MP3's screen stays black, as its scenes are (A board's own scenes, below): MP1's overlay
