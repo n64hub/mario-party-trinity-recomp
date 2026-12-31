@@ -10864,6 +10864,60 @@ namespace {
     std::vector<std::pair<uint32_t, uint8_t>> rom_kept;
     std::vector<std::pair<gpr, uint8_t>> ram_kept;
 
+    // Rock, Paper, Mario (Bowser Land's Duel, overlay 0x4A) brings Mario, Peach and Bowser out of its pipes, whoever
+    // plays: by rows 0, 2 and 6 of MP2's model table and three lists of motions of the overlay's (func_80102CA0), with
+    // Mario's and Peach's own dirs. Someone else in Mario's or Peach's slot has that dir (guest_dirs), and came out of
+    // the pipe in their place. So that row and that list are given the number of a dir the duel has no file of, which
+    // is the character's own dir, as the ROM has it, meanwhile. The duellists are of other rows (0x60 and on).
+    constexpr int ROCK_PAPER_MARIO = 0x40;
+    struct PipeCharacter {
+        int slot;
+        int spare;      // the dir that is theirs meanwhile: Shy Guy Says' and Looney Lumberjacks'
+        uint32_t list;  // their motions in the overlay, in the ROM: a count and that many files, 0 none
+        uint32_t files[4];
+    };
+    constexpr PipeCharacter PIPE_CHARACTERS[] = {
+        { 0, 0x41, 0x325138, { 0x00020000, 0x00020003, 0x00020005, 0x00020008 } },
+        { 2, 0x45, 0x32514C, { 0x00070000, 0x0007004E, 0, 0x00070055 } },
+    };
+    constexpr gpr MODEL_TABLE = addr(0x800CB160); // a model's file, its shadow's, its scale and its shadow's a row
+    constexpr int MODEL_TABLE_ROW = 0x10, LOW_MODEL = 0xD3;
+
+    template <typename Write> void pipe_characters(uint8_t* rdram, Write write) {
+        const std::span<const uint8_t> rom(mp2_rom, mp2_rom_size);
+        auto write_ram = [&](gpr at, uint32_t word) {
+            for (int i = 0; i < 4; i++) {
+                ram_kept.push_back({ at + i, MEM_BU(i, at) });
+                MEM_B(i, at) = (uint8_t)(word >> (24 - 8 * i));
+            }
+        };
+        for (const PipeCharacter& p : PIPE_CHARACTERS) {
+            if (stand_in[p.slot] < 0 && extra_in[p.slot] < 0) {
+                continue; // nobody else has their dir
+            }
+            const uint32_t dir = guest_dirs::MP2_SLOT_DIRS[p.slot];
+            const gpr model = MODEL_TABLE + p.slot * MODEL_TABLE_ROW;
+            bool ours = (uint32_t)MEM_W(0, model) == (dir << 16 | LOW_MODEL) && guest_dirs::be32(rom, p.list) == 4;
+            for (uint32_t i = 0; i < 4; i++) {
+                ours = ours && guest_dirs::be32(rom, p.list + 4 + 4 * i) == p.files[i];
+            }
+            if (!ours) {
+                fprintf(stderr, "[combined] Rock, Paper, Mario: MP2's %s's files are not where they are in the US ROM:"
+                    " left as they are\n", mp3_names[p.slot]);
+                continue;
+            }
+            write_ram((gpr)(int32_t)MEM_W(0, mp2::FS_DIRS) + p.spare * 4, guest_dirs::be32(rom, mp2::FS + 4 + 4 * dir));
+            write_ram(model, (uint32_t)p.spare << 16 | LOW_MODEL);
+            for (uint32_t i = 0; i < 4; i++) {
+                if (p.files[i] != 0) {
+                    write(p.list + 4 + 4 * i, 0);
+                    write(p.list + 4 + 4 * i + 1, (uint8_t)p.spare);
+                }
+            }
+            fprintf(stderr, "[combined] Rock, Paper, Mario: the pipe's %s is MP2's own\n", mp3_names[p.slot]);
+        }
+    }
+
     // The names a minigame reads from the ROM, as minigame_names: dir 0's entries for a stand-in's slot's name picture
     // and its board text's name made the stand-in's, and Chance Time's own name for the slot; or, !theirs, MP2's own
     // again. MP2 reads them after the handover (a picture by its entry, as it is first drawn; the name with Chance
@@ -10977,6 +11031,9 @@ namespace {
         }
         if (theirs && minigame.kind == Kind::Battle && minigame.id == FACE_LIFT) {
             face_lift_names(write);
+        }
+        if (theirs && minigame.kind == Kind::Duel && minigame.id == ROCK_PAPER_MARIO) {
+            pipe_characters(rdram, write);
         }
         // DataRead's kept file table (of dir 0, or of one guest_files changed), the ROM's as it is now: the whole of
         // the kept dir's, when it has as many files as the table. Not when none is kept yet: DataInit leaves the file
