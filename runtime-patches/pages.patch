@@ -1,0 +1,123 @@
+diff --git a/recompui/include/recompui/recompui.h b/recompui/include/recompui/recompui.h
+index 487fb31..2acb59f 100644
+--- a/recompui/include/recompui/recompui.h
++++ b/recompui/include/recompui/recompui.h
+@@ -56,6 +56,9 @@ namespace recompui {
+     void show_context(ContextId context, std::string_view param);
+     void hide_context(ContextId context);
+     void hide_all_contexts();
++    // What is shown has changed: the next frame is laid out again before it is drawn, with the sizes the first layout
++    // gave, for what places itself by its own measured size. Showing a context and changing a tab do so by themselves.
++    void lay_out_again();
+     bool is_context_shown(ContextId context);
+     bool is_context_capturing_input();
+     bool is_context_capturing_mouse();
+diff --git a/recompui/src/base/ui_state.cpp b/recompui/src/base/ui_state.cpp
+index 8ef6bca..0e9eff2 100644
+--- a/recompui/src/base/ui_state.cpp
++++ b/recompui/src/base/ui_state.cpp
+@@ -370,7 +370,13 @@ public:
+         }
+     }
+ 
++    // How many more times the frame is laid out before it is drawn (lay_out_again). What is new measures itself in the
++    // first layout, places what is in it in the second, and in the third what goes by the size of that is placed too.
++    int layouts_left = 0;
++    static constexpr int layouts_of_new = 2;
++
+     void show_context(recompui::ContextId context) {
++        layouts_left = layouts_of_new;
+         if (std::find_if(shown_contexts.begin(), shown_contexts.end(), [context](auto& c){ return c.context == context; }) != shown_contexts.end()) {
+             recompui::message_box("Attemped to show the same context twice");
+             assert(false);
+@@ -698,9 +704,12 @@ void draw_hook(plume::RenderCommandList* command_list, plume::RenderFramebuffer*
+     }
+ 
+     // Return to the launcher if no menu is open and the game isn't started.
+-    if (!recompui::is_any_context_shown() && !ultramodern::is_game_started()) {
+-        recompui::show_context(recompui::get_launcher_context_id(), "");
+-    }
++    auto return_to_launcher = []() {
++        if (!recompui::is_any_context_shown() && !ultramodern::is_game_started()) {
++            recompui::show_context(recompui::get_launcher_context_id(), "");
++        }
++    };
++    return_to_launcher();
+ 
+     std::lock_guard lock{ ui_state_mutex };
+ 
+@@ -911,13 +920,10 @@ void draw_hook(plume::RenderCommandList* command_list, plume::RenderFramebuffer*
+     ui_state->update_primary_input(mouse_moved, non_mouse_interacted);
+     ui_state->update_focus(mouse_moved, non_mouse_interacted);
+ 
+-    if (recompui::is_any_context_shown()) {
+-        if (recompui::is_context_shown(recompui::get_launcher_context_id())) {
+-            recompui::update_launcher_menu();
+-        }
+-
+-        ui_state->update_contexts();
++    // An event above may have closed the last menu: the launcher is back in this frame, not after an empty one.
++    return_to_launcher();
+ 
++    if (recompui::is_any_context_shown()) {
+         int width = swap_chain_framebuffer->getWidth();
+         int height = swap_chain_framebuffer->getHeight();
+ 
+@@ -931,11 +937,29 @@ void draw_hook(plume::RenderCommandList* command_list, plume::RenderFramebuffer*
+ 
+         if (prev_width != width || prev_height != height) {
+             ui_state->context->SetDimensions({ width, height });
++            ui_state->layouts_left = UIState::layouts_of_new;
+         }
+         prev_width = width;
+         prev_height = height;
+ 
+-        ui_state->context->Update();
++        // A menu that is new in this frame, or in a window of a new size, is laid out more than once before it is drawn:
++        // what places itself by its own size has none to go by until it has been laid out. The limit is for one that
++        // shows another in every layout.
++        for (int layout = 0; layout < 8; layout++) {
++            if (recompui::is_context_shown(recompui::get_launcher_context_id())) {
++                recompui::update_launcher_menu();
++            }
++
++            ui_state->update_contexts();
++            return_to_launcher();
++            ui_state->context->Update();
++
++            if (ui_state->layouts_left == 0) {
++                break;
++            }
++            ui_state->layouts_left--;
++        }
++
+         ui_state->context->Render();
+         ui_state->render_interface.end(command_list, swap_chain_framebuffer);
+     }
+@@ -1005,6 +1029,14 @@ void recompui::hide_context(ContextId context) {
+     }
+ }
+ 
++void recompui::lay_out_again() {
++    std::lock_guard lock{ui_state_mutex};
++
++    if (ui_state) {
++        ui_state->layouts_left = UIState::layouts_of_new;
++    }
++}
++
+ void recompui::hide_all_contexts() {
+     std::lock_guard lock{ui_state_mutex};
+ 
+diff --git a/recompui/src/elements/ui_modal.cpp b/recompui/src/elements/ui_modal.cpp
+index dfff8bf..95a9832 100644
+--- a/recompui/src/elements/ui_modal.cpp
++++ b/recompui/src/elements/ui_modal.cpp
+@@ -378,6 +378,7 @@ void TabbedModal::process_event(const Event &e) {
+                     tab_contexts[current_tab_index].create_contents(modal_root_context, body);
+                 }
+                 previous_tab_index = current_tab_index;
++                lay_out_again();
+             }
+             queue_update();
+             break;
