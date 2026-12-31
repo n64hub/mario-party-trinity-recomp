@@ -380,6 +380,9 @@ namespace {
         constexpr int32_t OPENING = 0x55;
         constexpr int32_t OPENING_STAT = 0x192;
         constexpr int FLAG_RESUMED = 0x41;
+        // Flag 5 + the board (5 to 0xA): that board was played to its results, whose overlay (0x51) sets it. 0x55 takes
+        // Start (its func_801029F4: a human player's, once its logo is up) for a skip to the turn order only with it set.
+        constexpr int FLAG_BOARD_PLAYED = 5;
         constexpr gpr MINIGAME_TABLE = addr(0x800CAD90); // D_800CAD90, 8 bytes an ID from 1: s32 overlay, u8 type
         constexpr int MINIGAME_SIZE = 0x08;
         constexpr int TYPE_4P = 0, TYPE_1V3 = 1, TYPE_2V2 = 2, TYPE_BATTLE = 3, TYPE_ITEM = 4, TYPE_DUEL = 7;
@@ -11808,6 +11811,9 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         // before it (mp2::BOARD_START). Its return is where the trip ends.
         MEM_H(0, mp2::CURRENT_BOARD) = (int16_t)minigame.pot;
         set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_RESUMED, false);
+        // Start skips it from the first party on, as MP3's own: MP2 asks for the board to have been played to its results
+        // first, which a party here never tells it (#951).
+        set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_BOARD_PLAYED + (int)minigame.pot, true);
         *overlay = mp2::BOARD_START;
         *stat = mp2::OPENING_STAT;
         break;
