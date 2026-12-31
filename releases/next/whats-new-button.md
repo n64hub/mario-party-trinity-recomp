@@ -1,0 +1,1 @@
+- **Y opens What's New.** In the village it was X, which did nothing for anyone whose saved controls still have X as the menus' Back. The sign and the buttons at the bottom say Y now, on a controller and on the keys.
