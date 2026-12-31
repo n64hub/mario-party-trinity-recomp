@@ -99,7 +99,7 @@ board's Last 5 Turns played in MP2 (Last 5 Turns, below). 0x8F000FA4 is `combine
 minigame left the player, which the board, back, pays where it gives an Item minigame's item (`mp3-patches/items.c`). 0x8F000F80, 0x8F000F84,
 0x8F000F8C, 0x8F000FAC, 0x8F000FB0 and 0x8F000FC4 are the Mini-Game Room's, 0x8F000FB4 and 0x8F000FB8 the guest boards' records' and
 0x8F000FC0 the castle's Sound Room's, 0x8F000FC8, 0x8F000FCC, 0x8F000FD0, 0x8F000FD8, 0x8F000FEC, 0x8F000FF0, 0x8F000FF8,
-0x8F000FFC, 0x8F001008, 0x8F00100C, 0x8F001010 and 0x8F00101C the coin bank's, 0x8F000FF4 the characters' colours' (`docs/characters.md`), and
+0x8F000FFC, 0x8F001008, 0x8F00100C, 0x8F001010 and 0x8F001030 the coin bank's, 0x8F000FF4 the characters' colours' (`docs/characters.md`), and
 0x8F000FD4 and 0x8F000FDC party setup's choice of minigames' (`docs/menus.md`). 0x8F000FE0 is the engine's
 `recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`). 0x8F001000 is `combined_rom_read(dst, src, size)`, the
 sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
@@ -258,7 +258,11 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   over the host's background and badge, which it loads by the board's number) gives way to the guest game's own,
   played in that game while MP3's screen stays black, as its scenes are (A board's own scenes, below): MP1's overlay
   0x62 (the board's logo, Koopa's welcome, the dice) or MP2's 0x55 (the land's story, the dice), which MP2's 0x3D
-  plays after the board's event 1 has set its players up, as a new party of MP2's does. The patched process
+  plays after the board's event 1 has set its players up, as a new party of MP2's does. Start skips MP2's logo
+  and flight over the map, on to the land's story and the dice, from the first party on: MP2 takes it only with the
+  board's flag of having been played to its results set (5 + the board, set by its results, 0x51), so the trip sets it
+  (`mp2_goto_hook`, #951). MP3's skip has no such condition, and MP1's opening has no skip in
+  MP1 either. The patched process
   (`func_80108B3C_opboard`, `mp3-patches/boards.c`) calls `combined_guest_opening` (`mp3-patches/chance_time.c`).
   The guest's dice move its players' whole structs into the turn order; `guest_turn_order` (`src/combined.cpp`) says
   whose each is by their characters, and the patch swaps MP3's `GwPlayer` entries the same way. MP3 gives its own 10
@@ -962,7 +966,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   MP3's Results' plays on under both (`mp3_music`). MP1's own scene starts none, and MP2's own start of its results'
   song is left out, as it stopped the music and started it over (Trinity #997). The Results' way out leaves its fade of
   the song out then (`HuAudSeqFadeOut`, patched in `mp3-patches/results.c`), and the song goes with the scene's own fade
-  to black: MP1's by its music level, MP2's by `combined_music_level` (0x8F00101C).
+  to black: MP1's by its music level, MP2's by `combined_music_level` (0x8F001030).
   `COMBINED_NO_BANK_SCENE=1` leaves it out, for the window over the Results in its place.
 - **The coin bank's scene with a special bank** (`docs/menus.md`, The special banks). It is MP1's on every board then, as
   MP2 has no such boxes, with the board's own picture behind it off MP1's boards. `mp1-patches/bank.c` sets which box

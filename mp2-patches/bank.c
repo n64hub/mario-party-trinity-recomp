@@ -25,7 +25,7 @@ void func_8004340C_4400C(void);
 
 // src/combined.cpp's: the level of MP3's song, which plays on under the scene (mp3_music), times 256.
 void combined_music_level(s32 level);
-__asm__(".globl combined_music_level\n combined_music_level = 0x8F00101C\n");
+__asm__(".globl combined_music_level\n combined_music_level = 0x8F001030\n");
 
 #define PLAYERS 4
 #define STARS(player) (*(s16*)(0x800FD2CE + (player) * 0x34))
