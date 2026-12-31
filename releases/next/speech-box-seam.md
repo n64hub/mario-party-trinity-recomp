@@ -1,0 +1,1 @@
+- **No line across a speech box.** A speech box that opens or closes stays one piece: for a moment a thin line of what is behind it could show across its middle. Reported by clintosfan ([#977](https://github.com/n64hub/mario-party-trinity-recomp/issues/977)).
