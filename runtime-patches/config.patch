@@ -33,7 +33,7 @@ diff --git a/src/game/config.cpp b/src/game/config.cpp
      recompui::config::GeneralTabOptions general_options{};
      general_options.has_rumble_strength = true;
      general_options.has_gyro_sensitivity = true;
-@@ -66,13 +85,23 @@ void marioparty::init_config() {
+@@ -66,13 +85,25 @@ void marioparty::init_config() {
      mp_rewind::add(general);
      mp3_skips::add(general);
      mp3_party_extras::add(general);
@@ -47,7 +47,9 @@ diff --git a/src/game/config.cpp b/src/game/config.cpp
      recompui::config::create_controls_tab();
 +#endif
      recomp::config::Config& graphics = recompui::config::create_graphics_tab();
++#if !defined(COMBINED_SETTINGS) || defined(__EMSCRIPTEN__) // the combined program starts at Original, but for its page
      mp_texture_filter::default_nearest(graphics);
++#endif
      mp_input_lag::add(graphics);
      mp_console_grain::add(graphics);
      mp_background_colors::add(graphics);
@@ -57,7 +59,7 @@ diff --git a/src/game/config.cpp b/src/game/config.cpp
      graphics.add_enum_option(
          bg_2d_option,
          "2D Backgrounds",
-@@ -83,6 +112,12 @@ void marioparty::init_config() {
+@@ -83,6 +114,12 @@ void marioparty::init_config() {
          Bg2DMode::ZoomToFill
      );
      recompui::config::create_sound_tab();

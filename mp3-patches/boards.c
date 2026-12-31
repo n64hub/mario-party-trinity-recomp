@@ -917,7 +917,8 @@ static s32 guest_mark(s32 masu) {
 }
 
 // Whether the party plays an MP1 board without items, by its setup's Enable Mario Party 1 items: no Item minigames, none
-// of MP3's item boxes, and no item shops (MP1_ITEM_SHOP is off with it). The board's Mushroom spaces, MP1's own, stay.
+// of MP3's item boxes, no item shops (MP1_ITEM_SHOP is off with it), and MP1's own event on its Mushroom spaces
+// (mp1_mushroom_event), which give no item.
 s32 guest_items_off(void) {
     GuestBoard* g = guest_board();
 
@@ -1685,9 +1686,9 @@ RECOMP_PATCH void MB1Ev_StarNextPos(void) {
     s32 count = g != NULL ? g->stars : STAR_POSITIONS_TOTAL;
     s32 last;
 
-    if (g != NULL) {
+    if (g != NULL && g->game == GAME_MP2) {
         GwSystem.boardData.bytes[9] = 0; // MP2's Multiplying Toads' fake Toad (FAKE_TOAD), gone with the Star bought
-    }
+    }                                    // (an MP1 board's byte 9 is MP1_POISONED)
     if (g != NULL && guest_read == YOSHI_ISLAND) {
         return; // MP1's: its star stays where it is when bought, and moves only with the swap
     }
@@ -2562,15 +2563,21 @@ static void GuestFork(void) {
 extern s32 D_80105630_shared_board[3];
 void func_800F76A4_shared_board(s32 arg0);
 void MBDlgResultWinExec(s32 arg0);
+static void mp1_mushroom_event(s32 p); // MP1's own, without items
 static const char* mushroom_line; // what 0x3C0D says while a Mushroom space hands its item over, else NULL
 
 static void guest_mushroom(void) {
     s32 p = GwSystem.current_player_index;
-    s32 item = MBRand(2.0f) == 0 ? ITEM_MUSHROOM : ITEM_POISON_MUSHROOM;
+    s32 item;
 
     if (GwPlayer[p].stats.prize.hatenaPrize > 0) {
         GwPlayer[p].stats.prize.hatenaPrize--;
     }
+    if (guest_items_off()) {
+        mp1_mushroom_event(p);
+        return;
+    }
+    item = MBRand(2.0f) == 0 ? ITEM_MUSHROOM : ITEM_POISON_MUSHROOM;
     combined_board_trace(26, MBMasuCurGet(), p, MBItemFindEmpty(p) == -1 ? -1 : item);
     if (MBItemFindEmpty(p) == -1) {
         MBDlgResultWinExec(0x3C00);
@@ -6214,6 +6221,161 @@ RECOMP_PATCH void func_800DBC2C_shared_board_000EF84C(s32 arg0) {
     func_800DB884_shared_board(arg0);
 }
 
+// ---- An MP1 Mushroom space without items: MP1's own event (its func_8005727C's case 8, 80057EC0). A Mushroom Block
+// comes over the player, who hits it with A (a computer at once), and it is a Mushroom two times in three, which gives
+// the player another roll at once, or a Poisonous Mushroom, which costs them their next turn. The block, its pictures,
+// sounds and words are MP1's, and the prompt under it.
+#define MP1_MUSHROOM_BLOCK 0x2 // its model, and the pictures its faces go through
+#define MP1_MUSHROOM_FACES 0xA
+#define MP1_MUSHROOM_PICTURE 0xC
+#define MP1_POISON_PICTURE 0xD
+#define MP1_MUSHROOM_FOUND 0xFF // its sounds
+#define MP1_POISON_FOUND 0x100
+#define MP1_CHEER 0x451 // Mario's; the others' follow
+#define MP1_MOAN 0x44A
+#define MP1_POISON_TEXT 0x17B // "You picked a Poisonous Mushroom!"
+#define MP1_STILL_SICK 0x17C  // "You're still sick from the Poisonous Mushroom."
+// Who misses their next turn, a bit a player, on an MP1 board alone: an MP2 board's byte 9 is FAKE_TOAD.
+#define MP1_POISONED (GwSystem.boardData.bytes[9])
+
+extern s32 D_80100F20_shared_board[]; // MP3's prompts' texts: message numbers, or texts
+extern void MBMain_0011069C(void);
+#define PROMPT_ROLL 2
+
+// The turn goes on from another place of MBMain's: its loop, begun again by a new process as MP3 begins it when the
+// board comes back from a minigame, in place of the one running, whose children (the caller, where it is one) go too.
+#define TURN_ROLL 0xA // the prompts and the roll
+#define TURN_END 7    // the turn's end: the round's minigame, or the next player
+static void turn_go_on(Process* main, s32 mode) {
+    mbGameMode = mode;
+    omAddPrcObj(MBMain_0011069C, 0xEFFF, 0x3000, 0);
+    omDelPrcObj(main);
+    HuPrcVSleep(); // the caller ends here
+}
+
+// A player's voice as MP1 plays its line, MP3's nearest for one who has none there (mp1_cry's way).
+static void mp1_voice(s32 player, s32 line, s32 mp3) {
+    s32 chr = GwPlayer[player].chr;
+
+    if (chr >= 6 || is_extra(chr) || mp1_sound(line + chr) < 0) {
+        HuAudFXPlay(mp3 + chr + 1);
+    }
+}
+
+// The picture where the block was, as MP1 brings it in: it swings between large and small, less each frame, and rests
+// (its 8003F7FC: from 270 degrees, 20 a frame, three times its size, 0.15 less a frame).
+static void mp1_picture_in(s32 p, s32 file) {
+    f32 angle = 270.0f;
+    f32 swing = 3.0f;
+    f32 scale;
+
+    sign_shown(p, mp1_block_file(file));
+    if (wl_sign == -1) {
+        return;
+    }
+    while (swing > 0.0f) {
+        scale = 1.0f + swing * sinf(angle * 0.017453292f);
+        HuSprScaleSet(wl_sign, 0, scale, scale);
+        angle += 20.0f;
+        if (angle >= 360.0f) {
+            angle -= 360.0f;
+        }
+        swing -= 0.15f;
+        HuPrcVSleep();
+    }
+    HuSprScaleSet(wl_sign, 0, 1.0f, 1.0f);
+}
+
+static void mp1_mushroom_block(s32 p) {
+    UnkDiceRelated* entry = &D_800CDBD0_main[p];
+
+    block_create(p, mp1_block_file(MP1_MUSHROOM_BLOCK));
+    if (entry->unk_16 == -1) {
+        block_create(p, DataRead(MP3_HIDDEN_BLOCK)); // MP1's file not read
+        return;
+    }
+    entry->unk_2C = mp1_block_file(MP1_MUSHROOM_FACES);
+    if (entry->unk_2C != NULL) {
+        entry->unk_1A[0] = HmfAnimCreate(HmfModelData[entry->unk_16].hmf, entry->unk_2C, 0, "starxi_DEF");
+    }
+}
+
+static void mp1_mushroom_event(s32 p) {
+    GW_PLAYER* me = &GwPlayer[p];
+    Unk3* prompt;
+    s32 roll_text = D_80100F20_shared_board[PROMPT_ROLL];
+    s32 poison;
+    s32 i;
+
+    if (MP1_POISONED & (1 << p)) {
+        return; // MP1's: nothing for one who misses their next turn already
+    }
+    D_80100F20_shared_board[PROMPT_ROLL] = (s32)"\x21\x10" "Block"; // the A button's picture
+    prompt = func_800E210C_shared_board(PROMPT_ROLL, 0xA0, 1);
+    mp1_mushroom_block(p);
+    HuPrcSleep(20);
+    while (!(me->stat & 1) && !(D_800D5558_main[me->pad] & 0x8000)) {
+        HuPrcVSleep();
+    }
+    MBPlayerMotionSet(p, 2, 0);
+    func_800EE688_shared_board(me->player_obj, 2.0f, -0.3f);
+    HuPrcSleep(5);
+    func_800DCBCC_shared_board(p);
+    func_800F2388_shared_board(p, -1, 0, 10, 2);
+    poison = rand8() % 3 == 0;
+    combined_board_trace(137, MBMasuCurGet(), p, poison);
+    mp1_sound(poison ? MP1_POISON_FOUND : MP1_MUSHROOM_FOUND);
+    if (poison) {
+        MBPlayerVibrate(p, 6);
+    }
+    mp1_picture_in(p, poison ? MP1_POISON_PICTURE : MP1_MUSHROOM_PICTURE);
+    for (i = 0; i < 60 && D_800CDBD0_main[p].unk_16 != -1; i++) {
+        HuPrcVSleep();
+    }
+    D_8010570F_shared_board = 0;
+    MBHelpWinKill(prompt);
+    D_80100F20_shared_board[PROMPT_ROLL] = roll_text;
+
+    if (poison) {
+        mp1_say(-1, MP1_POISON_TEXT);
+        func_800F2388_shared_board(p, 3, 0, 6, 0);
+        HuPrcSleep(9);
+        mp1_voice(p, MP1_MOAN, 0x26B);
+        MP1_POISONED |= 1 << p;
+        sign_shown(-1, NULL);
+        HuPrcSleep(40);
+        return;
+    }
+    func_800F2388_shared_board(p, 5, 0, 6, 0);
+    HuPrcSleep(12);
+    mp1_voice(p, MP1_CHEER, 0x2BD);
+    HuPrcSleep(30);
+    sign_shown(-1, NULL);
+    mp1_turn = 1; // MP1's dice blocks can come on this roll too
+    turn_go_on(HuPrcCurrentGet()->relative, TURN_ROLL);
+}
+
+// A player who had a Poisonous Mushroom misses this turn: MP1's message, their panel in the colour of the space they
+// stand on, for the round's minigame, and the turn ends. In MBMain's own process.
+static void mp1_poisoned_turn(void) {
+    s32 p = GwSystem.current_player_index;
+    GW_PLAYER* me;
+
+    if (!guest_mp1_board() || p >= 4 || !(MP1_POISONED & (1 << p))) {
+        return;
+    }
+    MP1_POISONED &= ~(1 << p);
+    combined_board_trace(138, MBMasuCurGet(), p, MP1_POISONED);
+    mp1_sound(MP1_POISON_FOUND);
+    mp1_say(-1, MP1_STILL_SICK);
+    me = MBPlayerGet(p);
+    happening_over = 1;
+    MBPlayerMasuColorSet(-1, MBMasuGet(MBMasuCurGet())->space_type);
+    happening_over = 0;
+    MBStatusColorSet(p, me->color);
+    turn_go_on(HuPrcCurrentGet(), TURN_END);
+}
+
 // A player's turn begins (MBMain's MBMasuEventCall(-5, 7)), before the roll. The first on one of MP3's own boards keeps
 // the options with the party: none in Story Mode, whose setup has no rows, or in a party begun before they were there.
 // The Event Block is hidden here where it isn't yet, the board's own hidden blocks placed by now.
@@ -6240,6 +6402,7 @@ void mp1_turn_start(void) {
     if ((MP1_OPTIONS & MP1_EVENT_BLOCK) && MP1_EVENT_SPACE <= 0) {
         mp1_event_block_place(-1);
     }
+    mp1_poisoned_turn();
 }
 
 // Put on the space of an MP1 board's item shop by a Warp, which ends the turn there, the player gets the shop, then the
@@ -15934,7 +16097,7 @@ static s32 guest_scene(GuestBoard* g, s32 scene, s32 player) {
 
 // Takes MP2's Appearing Act's Bowser for this turn's end, if pending.
 s32 guest_appearing_act_take(void) {
-    if (guest_board() == NULL || GwSystem.boardData.bytes[APPEARING_ACT_BYTE] == 0) {
+    if (!guest_mp2_board() || GwSystem.boardData.bytes[APPEARING_ACT_BYTE] == 0) { // Peach's Birthday Cake's plants' too
         return 0;
     }
     GwSystem.boardData.bytes[APPEARING_ACT_BYTE] = 0;
