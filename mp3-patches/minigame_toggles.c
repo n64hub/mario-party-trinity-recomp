@@ -1289,6 +1289,7 @@ static s32 option_star(UnkStarLift* arg0, s32 file, s32* texts) {
             buttons_hide();
             menu_run();
             buttons_show(side);
+            said = -1; // the list took the caption
             func_8010D684_msetup(D_8011A948_msetup, &held);
         } else if (button_count != 0 && (pad & (PAD_UP | PAD_DOWN))) {
             HuAudFXPlay(SOUND_MOVE);
