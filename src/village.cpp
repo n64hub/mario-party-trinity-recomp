@@ -245,8 +245,8 @@ namespace {
         return { (width - core_w * scale) / 2.0f, height - seen_h * scale, scale };
     }
 
-    // Triangles of village_motion.png over the whole of an element, made anew as they move. RmlUi's images are laid out
-    // on whole pixels, and fade to black on this renderer.
+    // Triangles of village_motion.png over the whole of an element, made anew as they move. RmlUi's images are
+    // rectangles on whole pixels, which can neither turn nor move this slowly.
     class Canvas : public Rml::Element {
     public:
         inline static Canvas* made = nullptr; // the last one, for the Painting that asked for it
@@ -309,7 +309,7 @@ namespace {
         // A corner: where it goes in the middle, and what is there in the picture.
         int corner(float x, float y, float u, float v, float alpha = 1.0f, Color color = { 255, 255, 255, 255 }) {
             const auto a = Rml::byte(std::clamp(alpha, 0.0f, 1.0f) * 255.0f + 0.5f);
-            mesh->vertices.push_back({ onto(x, y), Rml::ColourbPremultiplied(color.r, color.g, color.b, a),
+            mesh->vertices.push_back({ onto(x, y), Rml::Colourb(color.r, color.g, color.b, a).ToPremultiplied(),
                 { u / motion_w, v / motion_h } });
             return int(mesh->vertices.size()) - 1;
         }
