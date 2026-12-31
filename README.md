@@ -46,7 +46,7 @@ one or several at a time (a byteswapped `.v64` or `.n64` too), and the line unde
 what is wrong with a file it refuses. The well in the middle, Start Game, lights up once all three are in, and a later
 start asks for nothing. The version you run is in the bottom left corner, and beside it how many of the ROMs are in.
 
-The bulletin board, What's New (X from anywhere in the village), has the notes of every recent release. When there is a
+The bulletin board, What's New (Y from anywhere in the village), has the notes of every recent release. When there is a
 newer one the board says so, and Update and Restart on its page downloads it, puts it in the program's place and starts
 it: your saves, settings and ROMs stay. The launcher looks at each start; Check for Updates in Game Options turns that
 off.
