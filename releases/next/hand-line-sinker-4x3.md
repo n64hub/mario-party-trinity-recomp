@@ -1,1 +1,0 @@
-- **Hand, Line and Sinker no longer crashes in a 4:3 window.** As START came in, the game could close by itself when the window was exactly 4:3. It plays on now, and so does any other scene where a picture comes in over the top left corner alone. Reported by 91-cell ([#1011](https://github.com/n64hub/mario-party-trinity-recomp/issues/1011)).
