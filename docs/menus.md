@@ -167,6 +167,14 @@ has come up in a party.
   20, the one in use + 1, or -1 without MP1's ROM, whose scene shows what they do: START does nothing there.
   `combined_bank_special(special, price)` (0x8F00100C) buys, puts to use and takes out of use. In an online match
   everyone's party goes by the host's, into each player's own bank. The scene is in `docs/boards.md`, The coin bank's scene.
+  Each row has the bank's picture between the glove and the name, and the one the glove is on turns in a small box in the
+  sheet's lower right corner, leant a little to who looks, with glints on it (#937): `shop_preview.c`'s box again, with
+  a place, a size and colours of its own, and the sheet stays where it is. Both are made from MP1's models as the program
+  runs (`src/bank_models.cpp`): its Lucky Box and Casino Box as they are, and its plain box with the cap in the four
+  players' colours for the Player Bank, or gold with the crown of its Peach for the Winner Bank.
+  `combined_bank_model(special, dst)` (0x8F00101C) is the model's file and `combined_bank_icon(special, dst, size)`
+  (0x8F001020) the picture's, as an MP3 sprite. MP3 draws those with no half-clear edges, so the picture's are mixed with
+  the sheet's dark green.
 - **Records.** A guest's minigame that keeps a record in its own game keeps it here: MP1's 8 u16s at 0x800ED102
   (GwCommon's mgRecord: 0 Bobsled Run, 1-2 Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's toy,
   5-7 Bumper Ball Maze 1-3, in frames) and MP2's 13 at 0x800F8C62 (1 Bobsled Run, 2 Handcar Havoc, 3 Sky Pilots,
