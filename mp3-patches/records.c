@@ -62,6 +62,10 @@ s32 combined_bank_specials(void);
 s32 combined_bank_special(s32 special, s32 price);
 __asm__(".globl combined_bank_specials\n combined_bank_specials = 0x8F001008\n"
         ".globl combined_bank_special\n combined_bank_special = 0x8F00100C\n");
+// Its picture as an MP3 sprite file, `size` pixels each way: the file's size, written at dst unless that is 0
+// (src/bank_models.cpp).
+u32 combined_bank_icon(s32 special, void* dst, s32 size);
+__asm__(".globl combined_bank_icon\n combined_bank_icon = 0x8F001020\n");
 // mp3-patches/minigame_room.c's: words and a number added to a text, and where it ends then.
 char* text_add(char* at, const char* text);
 char* number_add(char* at, s32 n);
@@ -80,6 +84,8 @@ s32 logo_tabs_show(s32 left, s32 game, s32 right, s32 pages, s32 page, s32 y);
 void logo_tabs_hide(void);
 
 s16 func_8000B838_main(s32);
+void* HuMemMemoryAllocTemp(u32 size);
+void HuMemMemoryFreeTemp(void*);
 s16 func_80055810_main(void*);
 s16 InitEspriteSlot(s16, u16, u16);
 void func_8000BB54_main(u16);
@@ -645,7 +651,8 @@ static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
 // costume on or take it off, and the character select changes one character's with L and R, the party's board outfit
 // (or Off) with Start, and colour with Z (src/bank.cpp's offer_looks). A costume is worn on every board (src/boards.cpp's
 // combined_boards_costume), a colour in every scene of the three games. The four special banks have one page, and what
-// the one the glove is on does is under their list.
+// the one the glove is on does is under their list, with it turning in a box beside that, and each has its picture
+// before its name.
 #define SHOP_ROWS 5 // a page's, of its own numbers
 #define COSTUME_PRICE 500
 #define COLOUR_PRICE 200 // but Yoshi's last two
@@ -660,6 +667,11 @@ static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
 #define SOUND_BOUGHT 0x105 // minigame_room.c's
 #define ROW_INDENT "\x1A\x1A" // the glove's room
 #define ROW(name) ROW_INDENT "\x0C" name "\x0D"
+#define ICON_ROW(name) ROW(ROW_INDENT name) // with a special bank's picture between the glove and its name
+#define ICON_SIZE 14 // a line's
+#define ICON_DETAIL 4
+#define ICON_X -68 // their middle, from the sheet's
+#define ICON_Y -24
 
 // Its pages: the costumes and a character's colours, each a page and its second (only Yoshi's colours have one), and the
 // special banks, one alone.
@@ -792,7 +804,8 @@ static void shop_shows(s16 list, s32 page) {
 
     for (i = 0; i < SHOP_ROWS; i++) {
         item = (page & 1) * SHOP_ROWS + i;
-        items[i] = page < SHOP_COLOURS ? SHOP_PREVIEW_COSTUME(item) : SHOP_PREVIEW_COLOUR(shop_chr, item);
+        items[i] = page == SHOP_BANKS ? (i < ARRAY_COUNT(specials) ? SHOP_PREVIEW_BANK(i) : 0)
+            : page < SHOP_COLOURS ? SHOP_PREVIEW_COSTUME(item) : SHOP_PREVIEW_COLOUR(shop_chr, item);
     }
     shop_preview_rows(list, items, SHOP_PREVIEW_ROWS);
 }
@@ -842,6 +855,57 @@ static void does_close(void) {
     windows_end(does_windows, DOES_LINES);
 }
 
+// The special banks' pictures, one a row, while their list is up.
+static s16 icon_sprites[ARRAY_COUNT(specials)], icon_slots[ARRAY_COUNT(specials)];
+
+static void icons_open(s16 x, s16 y) {
+    s32 i;
+
+    for (i = 0; i < ARRAY_COUNT(specials); i++) {
+        const u32 size = combined_bank_icon(i, NULL, ICON_SIZE * ICON_DETAIL);
+        void* data = size != 0 ? HuMemMemoryAllocTemp(size) : NULL;
+
+        icon_slots[i] = -1;
+        if (data == NULL) {
+            continue;
+        }
+        combined_bank_icon(i, data, ICON_SIZE * ICON_DETAIL);
+        icon_sprites[i] = func_80055810_main(data);
+        HuMemMemoryFreeTemp(data);
+        icon_slots[i] = InitEspriteSlot(icon_sprites[i], 0, 1);
+        func_8000BBD4_main(icon_slots[i], x + ICON_X, y + ICON_Y + i * SHOP_H);
+        func_8000BCC8_main(icon_slots[i], 0x8000);
+        func_8000BE5C_main(icon_slots[i], 1.0f / ICON_DETAIL, 1.0f / ICON_DETAIL);
+        func_8000BDDC_main(icon_slots[i], 1);
+        func_8000BB94_main(icon_slots[i]);
+    }
+}
+
+static void icons_show(s32 shown) {
+    s32 i;
+
+    for (i = 0; i < ARRAY_COUNT(specials); i++) {
+        if (icon_slots[i] >= 0) {
+            if (shown) {
+                func_8000BB54_main(icon_slots[i]);
+            } else {
+                func_8000BB94_main(icon_slots[i]);
+            }
+        }
+    }
+}
+
+static void icons_close(void) {
+    s32 i;
+
+    for (i = 0; i < ARRAY_COUNT(specials); i++) {
+        if (icon_slots[i] >= 0) {
+            func_8000C184_main(icon_slots[i]);
+            HuSprKill(icon_sprites[i]);
+        }
+    }
+}
+
 // From `page`, a first one, until B there.
 static void shop_page(s32 page, s16 x, s16 y) {
     static const char* const titles[] = { "\x0B\x05" "Costumes\x08", "\x0B\x05" "Board Outfits\x08",
@@ -853,7 +917,8 @@ static void shop_page(s32 page, s16 x, s16 y) {
             ROW("Creepy Cavern"),
         colours_rows, // a character's, Yoshi's with a line to his others
         "\x0B" ROW("Brown") "\x0A" ROW("Orange") "\x0A" ROW("Purple") "\x0A" ROW("Black") "\x0A" ROW("White"),
-        "\x0B" ROW("Lucky Box") "\x0A" ROW("Casino Box") "\x0A" ROW("Player Bank") "\x0A" ROW("Winner Bank"),
+        "\x0B" ICON_ROW("Lucky Box") "\x0A" ICON_ROW("Casino Box") "\x0A" ICON_ROW("Player Bank") "\x0A"
+            ICON_ROW("Winner Bank"),
     };
     const s32 banks = page == SHOP_BANKS;
     const s32 colours = page == SHOP_COLOURS;
@@ -883,6 +948,7 @@ static void shop_page(s32 page, s16 x, s16 y) {
     list = lines[3] = text_window((s32)(u32)"\x0B", x, y + SHOP_TOP, TEXT_W, SHOP_LIST_H);
     if (banks) {
         does_open(list, x, y);
+        icons_open(x, y);
     }
     while (1) {
         state = banks ? combined_bank_specials() : colours ? combined_bank_colours(shop_chr) : combined_bank_costumes();
@@ -904,9 +970,10 @@ static void shop_page(s32 page, s16 x, s16 y) {
         while (func_8005E0C0_main(list) != 0) {
             HuPrcVSleep();
         }
-        if (!banks) {
-            shop_shows(list, page);
+        if (banks) {
+            icons_show(TRUE);
         }
+        shop_shows(list, page);
         does_held = FALSE;
         i = func_8005E1D8_main(list, row, 0);
         does_held = TRUE;
@@ -927,6 +994,9 @@ static void shop_page(s32 page, s16 x, s16 y) {
         bought = state >> item & 1;
         if (!bought) {
             windows_end(values + 1, count);
+            if (banks) {
+                icons_show(FALSE);
+            }
         }
         if ((bought || shop_ask(list, page, item, price, coins, state >> (10 + item) & 1)) &&
             (banks ? combined_bank_special(item, price)
@@ -937,6 +1007,7 @@ static void shop_page(s32 page, s16 x, s16 y) {
         windows_end(values, bought ? 1 + count : 1);
     }
     if (banks) {
+        icons_close();
         does_close();
     }
     windows_end(values, 1 + count);
@@ -1126,10 +1197,12 @@ RECOMP_PATCH void func_8010C3E4_option(s32 file, s16 x, s16 y) {
         }
         if (game == PAGE_BANK) {
             if (pressed & BUTTON_START) {
+                shop_preview_open(TRUE);
                 shop_page(SHOP_BANKS, x, y);
+                shop_preview_close();
             } else {
                 sheet_slide(sheet, x, x - PREVIEW_ROOM, y);
-                shop_preview_open();
+                shop_preview_open(FALSE);
                 if (pressed & BUTTON_Z) {
                     colours_page(x - PREVIEW_ROOM, y);
                 } else {

@@ -19,7 +19,7 @@ set(MP_GAME_CODE_MORE "${COMBINED_SOURCE_DIR}/src;${COMBINED_SOURCE_DIR}/cmake;$
 set(COMBINED_PROGRAM_NAME "Mario Party Trinity: Recompiled")
 # The program's version, its own and not MP3's: the launcher shows it (runtime-patches/launcher.patch), and a release
 # is tagged v<it> (tools/release.sh). A release bumps it.
-set(COMBINED_VERSION "0.2.36")
+set(COMBINED_VERSION "0.2.37")
 set(COMBINED_REPO "n64hub/mario-party-trinity-recomp")
 string(REGEX REPLACE "[^A-Za-z0-9]" "" COMBINED_PROGRAM_ID "${COMBINED_PROGRAM_NAME}")
 # For the build scripts' staging, beside the program in the build folder: its id, and its recomplauncher.json, which
@@ -215,6 +215,7 @@ function(combined_add_guest)
     # screen, in place of the General, Graphics and Sound tabs (icons/game_options*). src/install_page.cpp: the games' ROMs
     # and the mods on one, in place of the Mods tab (icons/install_mods*). src/flat_icons.cpp: the guests' and Party Extras'
     # characters' icons on Chance Time's blocks, and src/drawn_icons.cpp: Waluigi's and Daisy's on MP1's.
+    # src/bank_models.cpp: the special banks' models and pictures.
     target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
         "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp"
         "${COMBINED_SOURCE_DIR}/src/logos.cpp" "${COMBINED_SOURCE_DIR}/src/settings.cpp"
@@ -228,7 +229,7 @@ function(combined_add_guest)
         "${COMBINED_SOURCE_DIR}/src/extra_guests.cpp" "${COMBINED_SOURCE_DIR}/src/village.cpp"
         "${COMBINED_SOURCE_DIR}/src/controls_page.cpp" "${COMBINED_SOURCE_DIR}/src/game_options.cpp"
         "${COMBINED_SOURCE_DIR}/src/install_page.cpp" "${COMBINED_SOURCE_DIR}/src/flat_icons.cpp"
-        "${COMBINED_SOURCE_DIR}/src/drawn_icons.cpp")
+        "${COMBINED_SOURCE_DIR}/src/drawn_icons.cpp" "${COMBINED_SOURCE_DIR}/src/bank_models.cpp")
     foreach(picture village.jpg village_sky.jpg village_signs.png village_new.png village_motion.png
             controller_settings.png game_options.png install_mods.png)
         string(REGEX REPLACE "\\..*" "_bytes" name "${picture}")
