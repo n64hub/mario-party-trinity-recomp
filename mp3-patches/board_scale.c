@@ -400,7 +400,11 @@ static s32 nearest(f32 value) {
     return value < 0.0f ? (s32)(value - 0.5f) : (s32)(value + 0.5f);
 }
 
-static void number_shift(s32 player, s32* x, s32* y) {
+// How far off the screen's middle the map's edges leave the player. In place of MP3's, which is weak (its
+// patches/dice_number.c), so an item shown over the player (a shop's, its Item Bag and what comes out of it, a hidden
+// block's), which MP3's own hooks move by this, stays over them on an MP1 board too: the Item Bag of the shop on the
+// right of Bowser's Magma Mountain hung beside the player (#956).
+void player_edge_shift(s32 player, s32* x, s32* y) {
     Vec2f target;
     Vec2f held;
     f32 scale = D_8010341C_shared_board * D_80101250_shared_board;
@@ -413,7 +417,7 @@ static void number_shift(s32 player, s32* x, s32* y) {
 }
 
 static void number_place(s32 player, s32* x, s32* y) {
-    number_shift(player, x, y);
+    player_edge_shift(player, x, y);
     *x += 160;
     *y += 120 - (s32)(MBCameraZoomGet() * 24.0f);
 }
@@ -432,7 +436,7 @@ RECOMP_PATCH void func_800DBE6C_shared_board(s32 arg0) {
 
     mp3_func_800DBE6C_shared_board(arg0);
     if (arg0 != DICE_NOBODY && D_8010570E_shared_board > 1) {
-        number_shift(arg0, &x, &y);
+        player_edge_shift(arg0, &x, &y);
         for (i = 0; i < 3; i++) {
             D_80100D94_shared_board[i][0] = row[i][0] + x;
             D_80100D94_shared_board[i][1] = row[i][1] + y;

@@ -432,7 +432,10 @@ RECOMP_PATCH void* DataRead(s32 dirAndFile) {
 }
 
 // ---- A guest speaker's portrait in a board window: window.c's func_8005B7B8_main, which puts a portrait (MP3's data
-// number) in a window, puts the guest's instead while guest_portrait is one of its data numbers (guest_window).
+// number) in a window, puts the guest's instead when guest_portrait is one of its data numbers (guest_window). It is
+// that one picture's: the loader clears it as it takes it. A message's own caller clears it only once its window has
+// grown in, which it never does when the party is quit meanwhile, and then the hub's and the setup's windows, whose
+// backgrounds are pictures loaded here too, were drawn as the last speaker's portrait (issue 973).
 static s32 guest_portrait = -1;
 
 // MP2's portraits are 16-bit pictures (RGBA16); MP3's are all 8-bit ones with a palette (CI8), and MP3's sprites draw
@@ -519,10 +522,12 @@ static void guest_sprite_ci8(u8* file) {
 RECOMP_PATCH s16 func_8005B7B8_main(s16 win_id, u32 spriteMainFsPair, s16 arg2, s16 arg3, u16 arg4) {
     TextWindow* window = &D_800CC69C_main[win_id];
     GuestBoard* g = guest_board();
+    s32 portrait = guest_portrait;
     s16 spriteId;
     void* spriteBytes;
     s16 i;
 
+    guest_portrait = -1;
     for (i = 4; i < ARRAY_COUNT(window->unk_6E); i++) {
         if (window->unk_6E[i] == -1) {
             break;
@@ -531,8 +536,8 @@ RECOMP_PATCH s16 func_8005B7B8_main(s16 win_id, u32 spriteMainFsPair, s16 arg2, 
     if (i >= ARRAY_COUNT(window->unk_6E)) {
         return -1;
     }
-    if (guest_portrait != -1 && g != NULL) {
-        spriteBytes = guest_file(g->fs, (guest_portrait >> 16) & 0x3FFF, guest_portrait & 0xFFFF);
+    if (portrait != -1 && g != NULL) {
+        spriteBytes = guest_file(g->fs, (portrait >> 16) & 0x3FFF, portrait & 0xFFFF);
         guest_sprite_ci8(spriteBytes);
     } else {
         spriteBytes = DataRead(spriteMainFsPair);
@@ -912,7 +917,8 @@ static s32 guest_mark(s32 masu) {
 }
 
 // Whether the party plays an MP1 board without items, by its setup's Enable Mario Party 1 items: no Item minigames, none
-// of MP3's item boxes, and no item shops (MP1_ITEM_SHOP is off with it). The board's Mushroom spaces, MP1's own, stay.
+// of MP3's item boxes, no item shops (MP1_ITEM_SHOP is off with it), and MP1's own event on its Mushroom spaces
+// (mp1_mushroom_event), which give no item.
 s32 guest_items_off(void) {
     GuestBoard* g = guest_board();
 
@@ -1680,9 +1686,9 @@ RECOMP_PATCH void MB1Ev_StarNextPos(void) {
     s32 count = g != NULL ? g->stars : STAR_POSITIONS_TOTAL;
     s32 last;
 
-    if (g != NULL) {
+    if (g != NULL && g->game == GAME_MP2) {
         GwSystem.boardData.bytes[9] = 0; // MP2's Multiplying Toads' fake Toad (FAKE_TOAD), gone with the Star bought
-    }
+    }                                    // (an MP1 board's byte 9 is MP1_POISONED)
     if (g != NULL && guest_read == YOSHI_ISLAND) {
         return; // MP1's: its star stays where it is when bought, and moves only with the swap
     }
@@ -2557,15 +2563,21 @@ static void GuestFork(void) {
 extern s32 D_80105630_shared_board[3];
 void func_800F76A4_shared_board(s32 arg0);
 void MBDlgResultWinExec(s32 arg0);
+static void mp1_mushroom_event(s32 p); // MP1's own, without items
 static const char* mushroom_line; // what 0x3C0D says while a Mushroom space hands its item over, else NULL
 
 static void guest_mushroom(void) {
     s32 p = GwSystem.current_player_index;
-    s32 item = MBRand(2.0f) == 0 ? ITEM_MUSHROOM : ITEM_POISON_MUSHROOM;
+    s32 item;
 
     if (GwPlayer[p].stats.prize.hatenaPrize > 0) {
         GwPlayer[p].stats.prize.hatenaPrize--;
     }
+    if (guest_items_off()) {
+        mp1_mushroom_event(p);
+        return;
+    }
+    item = MBRand(2.0f) == 0 ? ITEM_MUSHROOM : ITEM_POISON_MUSHROOM;
     combined_board_trace(26, MBMasuCurGet(), p, MBItemFindEmpty(p) == -1 ? -1 : item);
     if (MBItemFindEmpty(p) == -1) {
         MBDlgResultWinExec(0x3C00);
@@ -3090,7 +3102,7 @@ static ShopKeeper shop_keepers[2] = {
 static const f32 shop_pad_blue[3] = { 40.0f, 110.0f, 254.0f };
 static Object* shop_pad[2];
 static s32 shop_pad_on; // MB1Ev_ShopMasu sells for one of these (MB1_ComShopEnterChoice)
-static void mp1_sound_or(s32 fx, s32 mp3);
+static s32 mp1_sound_or(s32 fx, s32 mp3);
 
 // A model's materials, as Hmfload keeps them (HmfData's 0x88, 0x1E of them): the drawing takes the second colour.
 typedef struct {
@@ -4510,6 +4522,27 @@ static void wl_arc_at(Object* o, const Vec* from, const Vec* to, f32 t, f32 heig
     o->coords.z = from->z + (to->z - from->z) * t;
 }
 
+// The players waiting on the board, each put where they stand by who shares their space now, over some frames (0 or 1 at
+// once): as MP3's walk does with every step (MBMain), so that whoever is on the space the player comes to is out of the
+// middle before they are there. MBPlayerPosFixSet places one player only, so an event that sets a player on a space
+// itself calls this too: without it the player stood inside whoever was there until the next turn began (#971).
+static void guest_make_room(s32 frames) {
+    s32 p;
+
+    for (p = 0; p < 4; p++) {
+        if (p != GwSystem.current_player_index) {
+            MBPlayerPosFixSet(p, frames);
+        }
+    }
+}
+
+// The current player's space set, as an event brings them there: the others make room over the frames it still takes.
+// Their model is the caller's to bring there.
+static void guest_arrive(s32 link, s32 at, s32 frames) {
+    MBMoveMasuSet(GwSystem.current_player_index, link, at);
+    guest_make_room(frames);
+}
+
 // A model's jump to a place over some frames, an arc of some height, facing where it jumps (MBVecDirGet(a, b): from a
 // to b).
 static void wl_jump(Object* o, Vec* to, s32 frames, f32 height) {
@@ -4770,7 +4803,8 @@ static void guest_show_hits(u32 mask, s16 at, s32 cry, s32 hit, s32 wipe) {
     MBCameraFocusStaticPosSet(start);
     MBCameraPos3DSet(start);
     HuPrcSleep(5);
-    // Each where MP3 lays out players sharing the start, shown above it, and dropped onto it.
+    // Each where MP3 lays out players sharing the start, shown above it, and dropped onto it, beside any there already.
+    guest_make_room(0);
     for (p = 0; p < 4; p++) {
         if (mask & (1 << p)) {
             Object* o = GwPlayer[p].player_obj;
@@ -4863,10 +4897,10 @@ static s32 mp1_sound(s32 fx) {
     return id >= 0 ? HuAudFXPlay(id) : -1;
 }
 
-static void mp1_sound_or(s32 fx, s32 mp3) {
-    if (mp1_sound(fx) < 0) {
-        HuAudFXPlay(mp3);
-    }
+static s32 mp1_sound_or(s32 fx, s32 mp3) {
+    s32 handle = mp1_sound(fx);
+
+    return handle >= 0 ? handle : HuAudFXPlay(mp3);
 }
 
 static void mp3_sound(s32 mp3) {
@@ -5906,7 +5940,10 @@ static void mp1_block_roll(s32 p, UnkDiceRelated* entry) {
 // MP1's block, its own model (its files 0xA0000, the Warp's 0xA0001) with its kind's numbers (a tile animation each,
 // 0xA0004 the plain one's, then Plus's, Minus's, Speed's and Slow's), as MP1's func_80040780 makes it: MP3's maker's
 // work (EE660.c's func_800DC128_shared_board, below) on MP1's files, its motions the same. A plain die is MP1's on an
-// MP1 board alone, and MP3's on the others. 0 if it was not made.
+// MP1 board alone, and MP3's on the others. 0 if it was not made. mp1_block_made is the kind made, -1 a die or none of
+// MP1's.
+static s32 mp1_block_made = -1;
+
 static s32 mp1_block_model(s32 p, UnkDiceRelated* entry) {
     GuestBoard* g = guest_board();
     s32 kind;
@@ -5952,8 +5989,40 @@ static s32 mp1_block_model(s32 p, UnkDiceRelated* entry) {
         }
         func_8001C814_main(entry->unk_16, 0, 2);
     }
+    mp1_block_made = kind - 1;
     combined_board_trace(36, p, kind, 0);
     return 1;
+}
+
+// The sound MP1's block kind appears with, as MP1's maker plays each its own (0x7D Plus, 0x7E Minus, 0x7B Speed, 0x7C
+// Slow, 0x7A Warp; the die 0x34, which is MP3's 0x102). MP3 has the last three, for blocks of its own that do the same.
+// The handle played: MP3's Warp Block item makes the next block during its own scene, and stops its sound.
+static s32 mp1_block_sound(s32 kind) {
+    switch (kind) {
+        case MP1_PLUS:
+            return mp1_sound_or(0x7D, 0x102);
+        case MP1_MINUS:
+            return mp1_sound_or(0x7E, 0x102);
+        case MP1_SPEED:
+            return HuAudFXPlay(0x110);
+        case MP1_SLOW:
+            return HuAudFXPlay(0x111);
+        case MP1_WARP:
+            return HuAudFXPlay(0x10F);
+        default:
+            return -1;
+    }
+}
+
+// A die's roll loop started for the block that hangs, if it has none: MP3's Warp Block item ends with it, the next
+// block made and settled during its scene. MP3's next is never its own Warp Block, whose roll is silent,
+// but MP1's can be (as func_800DAAAC_shared_board_000EE6CC, its kind 5 has none).
+RECOMP_PATCH void func_800DAA40_shared_board(s32 p) {
+    UnkDiceRelated* entry = &D_800CDBD0_main[p];
+
+    if (entry->unk28 == -1 && entry->unk_0A != 5 && entry->dice->work[0] == 1) {
+        entry->unk28 = HuAudFXPlay(0x100);
+    }
 }
 
 extern u8 D_800CC0C0_main;
@@ -6015,7 +6084,15 @@ RECOMP_PATCH s16 func_800DC128_shared_board(s32 arg0) {
         }
     }
 
-    if (!mp1_block_model(arg0, entry)) {
+    mp1_block_made = -1;
+    if (mp1_block_model(arg0, entry)) {
+        if (mp1_block_made == MP1_WARP) {
+            // MP3's kind for its own Warp Block, whose sounds are MP1's too: none as it hangs, where a die's roll loops
+            // (func_800DAAAC_shared_board_000EE6CC, func_800DE8D8_shared_board), and its own at the hit
+            // (func_800DCBCC_shared_board).
+            entry->unk_0A = 5;
+        }
+    } else {
         entry->unk_16 = Hu3DModelCreate(DataRead(D_80100D60_shared_board[entry->unk_0A]), 0x6A9);
         func_8001C8A8_main(entry->unk_16, 1);
         Hu3DModelScaleSet(entry->unk_16, 0.0f, 0.0f, 0.0f);
@@ -6076,7 +6153,9 @@ RECOMP_PATCH s16 func_800DC128_shared_board(s32 arg0) {
 
     D_8010570F_shared_board = 0;
     ret = -1;
-    if (D_80100D90_shared_board != 0) {
+    if (D_80100D90_shared_board != 0 && mp1_block_made >= 0) {
+        ret = mp1_block_sound(mp1_block_made);
+    } else if (D_80100D90_shared_board != 0) {
         switch (entry->unk_0A) {
             case 0:
                 ret = HuAudFXPlay(0x102); // (D_8010570F_shared_board is 0 here: MP3's other sound is never played)
@@ -6132,7 +6211,7 @@ RECOMP_PATCH void func_800DBC2C_shared_board_000EF84C(s32 arg0) {
             }
         } while (i != 5);
     } else {
-        switch (entry->unk_0A) {
+        switch (mp1_block_made == MP1_WARP ? 0 : entry->unk_0A) { // MP1's Warp is a plain roll's block (mp1_block_roll)
             case 0:
             case 1:
             case 2:
@@ -6143,7 +6222,7 @@ RECOMP_PATCH void func_800DBC2C_shared_board_000EF84C(s32 arg0) {
                     entry->predecidedRollValue[entry->rollValueIdx] = 0;
                 } else {
                     entry->rollValue[entry->rollValueIdx] = (rand8() % 10) + 1;
-                    if (entry->unk_0A == 0) {
+                    if (entry->unk_0A == 0 || mp1_block_made == MP1_WARP) {
                         mp1_block_roll(arg0, entry); // a plain die's roll, not a Mushroom's, a Slow's or a forced one
                     }
                 }
@@ -6162,6 +6241,161 @@ RECOMP_PATCH void func_800DBC2C_shared_board_000EF84C(s32 arg0) {
         }
     }
     func_800DB884_shared_board(arg0);
+}
+
+// ---- An MP1 Mushroom space without items: MP1's own event (its func_8005727C's case 8, 80057EC0). A Mushroom Block
+// comes over the player, who hits it with A (a computer at once), and it is a Mushroom two times in three, which gives
+// the player another roll at once, or a Poisonous Mushroom, which costs them their next turn. The block, its pictures,
+// sounds and words are MP1's, and the prompt under it.
+#define MP1_MUSHROOM_BLOCK 0x2 // its model, and the pictures its faces go through
+#define MP1_MUSHROOM_FACES 0xA
+#define MP1_MUSHROOM_PICTURE 0xC
+#define MP1_POISON_PICTURE 0xD
+#define MP1_MUSHROOM_FOUND 0xFF // its sounds
+#define MP1_POISON_FOUND 0x100
+#define MP1_CHEER 0x451 // Mario's; the others' follow
+#define MP1_MOAN 0x44A
+#define MP1_POISON_TEXT 0x17B // "You picked a Poisonous Mushroom!"
+#define MP1_STILL_SICK 0x17C  // "You're still sick from the Poisonous Mushroom."
+// Who misses their next turn, a bit a player, on an MP1 board alone: an MP2 board's byte 9 is FAKE_TOAD.
+#define MP1_POISONED (GwSystem.boardData.bytes[9])
+
+extern s32 D_80100F20_shared_board[]; // MP3's prompts' texts: message numbers, or texts
+extern void MBMain_0011069C(void);
+#define PROMPT_ROLL 2
+
+// The turn goes on from another place of MBMain's: its loop, begun again by a new process as MP3 begins it when the
+// board comes back from a minigame, in place of the one running, whose children (the caller, where it is one) go too.
+#define TURN_ROLL 0xA // the prompts and the roll
+#define TURN_END 7    // the turn's end: the round's minigame, or the next player
+static void turn_go_on(Process* main, s32 mode) {
+    mbGameMode = mode;
+    omAddPrcObj(MBMain_0011069C, 0xEFFF, 0x3000, 0);
+    omDelPrcObj(main);
+    HuPrcVSleep(); // the caller ends here
+}
+
+// A player's voice as MP1 plays its line, MP3's nearest for one who has none there (mp1_cry's way).
+static void mp1_voice(s32 player, s32 line, s32 mp3) {
+    s32 chr = GwPlayer[player].chr;
+
+    if (chr >= 6 || is_extra(chr) || mp1_sound(line + chr) < 0) {
+        HuAudFXPlay(mp3 + chr + 1);
+    }
+}
+
+// The picture where the block was, as MP1 brings it in: it swings between large and small, less each frame, and rests
+// (its 8003F7FC: from 270 degrees, 20 a frame, three times its size, 0.15 less a frame).
+static void mp1_picture_in(s32 p, s32 file) {
+    f32 angle = 270.0f;
+    f32 swing = 3.0f;
+    f32 scale;
+
+    sign_shown(p, mp1_block_file(file));
+    if (wl_sign == -1) {
+        return;
+    }
+    while (swing > 0.0f) {
+        scale = 1.0f + swing * sinf(angle * 0.017453292f);
+        HuSprScaleSet(wl_sign, 0, scale, scale);
+        angle += 20.0f;
+        if (angle >= 360.0f) {
+            angle -= 360.0f;
+        }
+        swing -= 0.15f;
+        HuPrcVSleep();
+    }
+    HuSprScaleSet(wl_sign, 0, 1.0f, 1.0f);
+}
+
+static void mp1_mushroom_block(s32 p) {
+    UnkDiceRelated* entry = &D_800CDBD0_main[p];
+
+    block_create(p, mp1_block_file(MP1_MUSHROOM_BLOCK));
+    if (entry->unk_16 == -1) {
+        block_create(p, DataRead(MP3_HIDDEN_BLOCK)); // MP1's file not read
+        return;
+    }
+    entry->unk_2C = mp1_block_file(MP1_MUSHROOM_FACES);
+    if (entry->unk_2C != NULL) {
+        entry->unk_1A[0] = HmfAnimCreate(HmfModelData[entry->unk_16].hmf, entry->unk_2C, 0, "starxi_DEF");
+    }
+}
+
+static void mp1_mushroom_event(s32 p) {
+    GW_PLAYER* me = &GwPlayer[p];
+    Unk3* prompt;
+    s32 roll_text = D_80100F20_shared_board[PROMPT_ROLL];
+    s32 poison;
+    s32 i;
+
+    if (MP1_POISONED & (1 << p)) {
+        return; // MP1's: nothing for one who misses their next turn already
+    }
+    D_80100F20_shared_board[PROMPT_ROLL] = (s32)"\x21\x10" "Block"; // the A button's picture
+    prompt = func_800E210C_shared_board(PROMPT_ROLL, 0xA0, 1);
+    mp1_mushroom_block(p);
+    HuPrcSleep(20);
+    while (!(me->stat & 1) && !(D_800D5558_main[me->pad] & 0x8000)) {
+        HuPrcVSleep();
+    }
+    MBPlayerMotionSet(p, 2, 0);
+    func_800EE688_shared_board(me->player_obj, 2.0f, -0.3f);
+    HuPrcSleep(5);
+    func_800DCBCC_shared_board(p);
+    func_800F2388_shared_board(p, -1, 0, 10, 2);
+    poison = rand8() % 3 == 0;
+    combined_board_trace(137, MBMasuCurGet(), p, poison);
+    mp1_sound(poison ? MP1_POISON_FOUND : MP1_MUSHROOM_FOUND);
+    if (poison) {
+        MBPlayerVibrate(p, 6);
+    }
+    mp1_picture_in(p, poison ? MP1_POISON_PICTURE : MP1_MUSHROOM_PICTURE);
+    for (i = 0; i < 60 && D_800CDBD0_main[p].unk_16 != -1; i++) {
+        HuPrcVSleep();
+    }
+    D_8010570F_shared_board = 0;
+    MBHelpWinKill(prompt);
+    D_80100F20_shared_board[PROMPT_ROLL] = roll_text;
+
+    if (poison) {
+        mp1_say(-1, MP1_POISON_TEXT);
+        func_800F2388_shared_board(p, 3, 0, 6, 0);
+        HuPrcSleep(9);
+        mp1_voice(p, MP1_MOAN, 0x26B);
+        MP1_POISONED |= 1 << p;
+        sign_shown(-1, NULL);
+        HuPrcSleep(40);
+        return;
+    }
+    func_800F2388_shared_board(p, 5, 0, 6, 0);
+    HuPrcSleep(12);
+    mp1_voice(p, MP1_CHEER, 0x2BD);
+    HuPrcSleep(30);
+    sign_shown(-1, NULL);
+    mp1_turn = 1; // MP1's dice blocks can come on this roll too
+    turn_go_on(HuPrcCurrentGet()->relative, TURN_ROLL);
+}
+
+// A player who had a Poisonous Mushroom misses this turn: MP1's message, their panel in the colour of the space they
+// stand on, for the round's minigame, and the turn ends. In MBMain's own process.
+static void mp1_poisoned_turn(void) {
+    s32 p = GwSystem.current_player_index;
+    GW_PLAYER* me;
+
+    if (!guest_mp1_board() || p >= 4 || !(MP1_POISONED & (1 << p))) {
+        return;
+    }
+    MP1_POISONED &= ~(1 << p);
+    combined_board_trace(138, MBMasuCurGet(), p, MP1_POISONED);
+    mp1_sound(MP1_POISON_FOUND);
+    mp1_say(-1, MP1_STILL_SICK);
+    me = MBPlayerGet(p);
+    happening_over = 1;
+    MBPlayerMasuColorSet(-1, MBMasuGet(MBMasuCurGet())->space_type);
+    happening_over = 0;
+    MBStatusColorSet(p, me->color);
+    turn_go_on(HuPrcCurrentGet(), TURN_END);
 }
 
 // A player's turn begins (MBMain's MBMasuEventCall(-5, 7)), before the roll. The first on one of MP3's own boards keeps
@@ -6190,6 +6424,7 @@ void mp1_turn_start(void) {
     if ((MP1_OPTIONS & MP1_EVENT_BLOCK) && MP1_EVENT_SPACE <= 0) {
         mp1_event_block_place(-1);
     }
+    mp1_poisoned_turn();
 }
 
 // Put on the space of an MP1 board's item shop by a Warp, which ends the turn there, the player gets the shop, then the
@@ -6304,8 +6539,8 @@ static void WlStation(void) {
         wl_say(WL_STATION_SPEAKER, 0x674);
         stop = WL_STOP;
         guest_voice(0x42, cur);
+        guest_arrive(wl_station_at[stop][0], wl_station_at[stop][1], 20);
         wl_jump(me->player_obj, wl_space(wl_stations[stop]), 20, 15.0f);
-        MBMoveMasuSet(cur, wl_station_at[stop][0], wl_station_at[stop][1]);
         MBStatusShowAll();
     }
     func_800DB884_shared_board(cur);
@@ -7248,6 +7483,7 @@ static void dk_happening(void) {
             MBPlayerPosFixSet(p, 0);
         }
     }
+    guest_make_room(0); // and any on the bridge's space already
     combined_board_trace(25, space, mask, dk_bridge());
     wl_camera_back();
     wl_fade_in();
@@ -8533,6 +8769,7 @@ static void wbc_land(s32 plateau, Object* carrier) {
         mp1_sound(0xCF); // MP1's as the Fly Guy brings the player down to Bowser's plateau
     }
     to = wl_space(MBMasuLinkMasuIdGet(path, i));
+    guest_arrive(path, i, carrier == NULL ? 14 : 25);
     if (carrier == NULL) {
         f32 h = 1000.0f;
         f32 v = 0.0f;
@@ -8556,7 +8793,6 @@ static void wbc_land(s32 plateau, Object* carrier) {
         MBCameraFocusStaticPosSet(to);
         MBPlayerVibrate(cur, 1);
         combined_board_trace(28, plateau, MBMasuLinkMasuIdGet(path, i), cur);
-        MBMoveMasuSet(cur, path, i);
         HuPrcSleep(15);
         wbc_zoom_trace(4);
         MBCameraFocusModeSet(1);
@@ -8582,7 +8818,6 @@ static void wbc_land(s32 plateau, Object* carrier) {
     }
     HuVecCopy3F(&carrier->coords, &wbc_fly_guy_home);
     combined_board_trace(28, plateau, MBMasuLinkMasuIdGet(path, i), cur);
-    MBMoveMasuSet(cur, path, i);
     // The camera eases from the plateau's middle onto the player, with no fade: MP1's stays on the plateau.
     wbc_glide(mid, &o->coords, WBC_LAND_PAN, NULL, NULL);
     MBCameraFocusModeSet(1);
@@ -8852,7 +9087,7 @@ void wbc_scene_over(s32 scene, s32 played) {
     who = (played & 0xFF) - 1;
     if (who >= 0 && who < 4 && who != cur) {
         MBMoveMasuSet(who, me->clink, me->cidx > 0 ? me->cidx - 1 : 0);
-        MBPlayerPosFixSet(who, 0);
+        guest_make_room(0);
     }
 }
 
@@ -8950,7 +9185,7 @@ static void WbcFlyGuy(void) {
     }
     wl_fade_out();
     MBMoveMasuSet(who, me->clink, me->cidx > 0 ? me->cidx - 1 : 0);
-    MBPlayerPosFixSet(who, 0);
+    guest_make_room(0);
     if (wbc_fly_guy != NULL) {
         HuVecCopy3F(&wbc_fly_guy->coords, &wbc_fly_guy_home);
     }
@@ -9283,6 +9518,7 @@ static void LuigiPipe(void) {
     }
     o->coords.x = out->x;
     o->coords.z = out->z;
+    guest_arrive(LUIGI_PIPE_PATH, 0, 10);
     HuPrcVSleep();
     wl_player_shown(cur, 1);
     mp1_sound(0xD4);
@@ -9290,7 +9526,6 @@ static void LuigiPipe(void) {
         o->coords.y = o->coords.y + LUIGI_PIPE_SINK < out->y ? o->coords.y + LUIGI_PIPE_SINK : out->y;
         HuPrcVSleep();
     }
-    MBMoveMasuSet(cur, LUIGI_PIPE_PATH, 0);
 }
 
 // A computer player's answer at a door switch (0 pays, 1 not), MP1's (overlay 0x55's): by the switch, whether the
@@ -9624,6 +9859,7 @@ static void luigi_happening(void) {
     }
     up = 45.0f;
     hop = 0.0f;
+    guest_arrive(LUIGI_STEAM_PATH, i, LUIGI_STEAM_FRAMES);
     for (k = 1; k <= LUIGI_STEAM_FRAMES; k++) {
         t = (f32)k / LUIGI_STEAM_FRAMES;
         luigi_steam_at.x = from.x + (to->x - from.x) * t;
@@ -9662,7 +9898,6 @@ static void luigi_happening(void) {
     if (rise >= 0) {
         func_8002D4B8_main(rise);
     }
-    MBMoveMasuSet(cur, LUIGI_STEAM_PATH, i);
     MBPlayerPosFixSet(cur, 0);
     while (luigi_puffs_left > 0) {
         HuPrcVSleep();
@@ -10411,10 +10646,10 @@ static void pl_ride(s32 ride) {
     guest_voice(0x42, cur);
     pl_hop(cur, wl_space(pl_ride_shore[ride][1]));
     pl_sushi_rise(0);
-    pl_hop(cur, wl_space(pl_ride_to[ride]));
     if (space_place(pl_ride_to[ride], &link, &at)) {
-        MBMoveMasuSet(cur, link, at);
+        guest_arrive(link, at, 20);
     }
+    pl_hop(cur, wl_space(pl_ride_to[ride]));
     MBPlayerPosFixSet(cur, 0);
     combined_board_trace(42, pl_ride_to[ride], link, at);
     // The camera glides from Sushi (where it has followed the ride) to the player: MP2's ride ends with no wipe.
@@ -11286,8 +11521,14 @@ static void sl_police(s32 t) {
         if (space_place(sl_police_let_off, &link, &at)) {
             MBMoveMasuSet(p, link, at);
         }
-        MBPlayerPosFixSet(p, 0);
     }
+    // Placed once all of them are there, since each one's place goes by how many share the space.
+    for (p = 0; p < 4; p++) {
+        if (sl_rider_seat[p] >= 0) {
+            MBPlayerPosFixSet(p, 0);
+        }
+    }
+    guest_make_room(0);
     combined_board_trace(54, sl_police_let_off, mask, SL_TRAP(t));
     MBStatusShowAll();
     wl_camera_back();
@@ -11689,7 +11930,7 @@ static void ml_warp(s32 zone) {
     wl_player_shown(cur, 0);
     MBCameraFocusStaticPosSet(&me->coords); // the camera stays till the wipe has closed
     MBCameraFocusModeSet(2);
-    MBMoveMasuSet(cur, link, at);
+    guest_arrive(link, at, 15);
     MBPlayerPosFixSet(cur, 0);
     guest_wipe_start(ML_WARP_WIPE, 1, 16);
     ml_sparkles_for(me, 17);
@@ -12049,6 +12290,7 @@ static void MlUfo(void) {
             MBCameraFocusStaticPosSet(land);
             MBCameraPos3DSet(land);
             HuVecCopy3F(&at, land);
+            guest_arrive(link, at_link, 15);
             guest_sound(0x3F4);
             ml_beam_down(&at);
             HuVecCopy3F(&me->coords, &at);
@@ -12070,7 +12312,6 @@ static void MlUfo(void) {
                 HuPrcSleep(5);
                 ml_walk(me, wl_space(to));
             }
-            MBMoveMasuSet(cur, link, at_link);
             MBPlayerPosFixSet(cur, 0);
             ml_pan(&at, &me->coords, 15);
         } else {
@@ -13328,9 +13569,10 @@ static void mrc_swap(void) {
 // (away from the camera, so he holds them from above), then flies them up past the camera for 35 frames, MP1's way
 // (mrc_steer), to the warble (0xE5), and the iris closes. It opens on the start, where Lakitu lets them go from 300
 // over it: they fall onto it, a short rumble as they land, while he flies off past them and away to the back. Then
-// the walk goes on from there, the camera following them (MP3's focus mode 1, MP1's func_80056E30(1)). MP1 turns the
-// player head down for the fall and has them land on their head and get up: MP3's characters have no such motion and
-// a board object's rot is the way it faces, so the player keeps their stance, and the get up is MP1's wait for it.
+// the walk goes on from there, the camera following them (MP3's focus mode 1, MP1's func_80056E30(1)). The player,
+// facing the screen, tips over head down as they fall and hangs so from Lakitu until they hit the start, where they lie
+// on their face and get up: MP1's own two motions (MRC_FALL, held at its end, and MRC_GET_UP), put on MP3's model
+// (mp1_player_motion). Who has none (Party Extras' characters, the Bowser Suit) is tipped over whole, dazed (mrc_tip).
 #define MRC_LAKITU_UP 60.0f
 #define MRC_LAKITU_BACK 60.0f
 #define MRC_LAKITU_SPACE 61   // where MP1 makes him (0x3D)
@@ -13339,6 +13581,21 @@ static void mrc_swap(void) {
 #define MRC_FALL_FRAMES 24
 #define MRC_FLY_FRAMES 35
 #define MRC_DROP 300.0f       // over the start, where Lakitu lets them go
+#define MRC_FALL 0x1E         // MP1's motion, in each character's dir: from standing to head down
+#define MRC_GET_UP 0x1D       // face down on the ground, then up: 45 frames
+#define MRC_DAZED 4           // MP3's, for who has no MP1 motion
+#define MRC_TALL 100.0f       // about how far a player's head is over their feet
+
+// The current player's piece tipped forward over its feet (0 upright, 90 on their face, 180 head down), as MP1's
+// motions tip the others, and raised so the head is where the feet were. MP3's update of a board model sets only its
+// y angle, and the Bowser Suit's piece takes the player's place, height (velocity.x) and facing but not a tip.
+static void mrc_tip(s32 cur, f32 tip) {
+    Object* o = GwPlayer[cur].player_obj;
+    Object* seen = GwPlayer[cur].itemTurn != 0 && D_801011FC_shared_board != NULL ? D_801011FC_shared_board : o;
+
+    seen->omObj1->rot.x = tip;
+    o->velocity.x = tip > 90.0f ? MRC_TALL * sindf(tip - 90.0f) : 0.0f;
+}
 
 static void mrc_lakitu_over(Vec* at, Vec* player) {
     HuVecCopy3F(at, player);
@@ -13407,8 +13664,12 @@ static void mrc_ride_down(void) {
     s32 frame = 0;
     s32 landed = 0;
     s32 k;
+    s16 fall = mp1_player_motion(cur, MRC_FALL);
+    s16 rise = fall >= 0 ? mp1_player_motion(cur, MRC_GET_UP) : -1;
 
     combined_board_trace(111, MBMasuCurGet(), cur, 0);
+    MBPlayerMotionSet(cur, -1, 2);
+    guest_face(o, 0.0f);
     HuVecCopy3F(&held, &o->coords);
     MBCameraFocusModeSet(2);
     MBCameraFocusStaticPosSet(&held);
@@ -13422,8 +13683,16 @@ static void mrc_ride_down(void) {
         HuPrcVSleep();
     }
     // The fall, the cloud gone from under them.
+    if (fall >= 0) {
+        func_8001C624_main(o->omObj1->model[0], fall, 0, 8, 0);
+    } else {
+        MBPlayerMotionSet(cur, MRC_DAZED, 2);
+    }
     v = 0.0f;
     for (k = 0; k < MRC_FALL_FRAMES; k++) {
+        if (fall < 0) {
+            mrc_tip(cur, 180.0f * (k + 1) / MRC_FALL_FRAMES);
+        }
         v -= MRC_GRAVITY;
         o->coords.y += v;
         if (o->coords.y < MRC_FLOOR) {
@@ -13478,6 +13747,7 @@ static void mrc_ride_down(void) {
     vel.x = 40.0f;
     vel.y = 7.0f;
     vel.z = 40.0f;
+    guest_arrive(MRC_DOWN_PATH, 0, 0);
     guest_wipe_start(MRC_IRIS, 0, 8);
     for (k = 0; k < MRC_FLY_FRAMES; k++) {
         if (o->coords.y > to->y) {
@@ -13512,18 +13782,43 @@ static void mrc_ride_down(void) {
     if (mrc_lakitu != NULL) {
         MBModelDispOff(mrc_lakitu);
     }
-    HuPrcSleep(10);
+    // Onto their face, and up again: the walk goes straight on from there, as MP1's.
+    if (rise >= 0) {
+        func_8001C624_main(o->omObj1->model[0], rise, 0, 3, 0);
+        HuPrcSleep(10);
+        for (k = 0; k < 200 && !MBMotionCheck(o); k++) {
+            HuPrcVSleep();
+        }
+    } else {
+        for (k = 1; k <= 8; k++) {
+            mrc_tip(cur, 180.0f - 90.0f * k / 8);
+            HuPrcVSleep();
+        }
+        HuPrcSleep(20);
+        for (k = 1; k <= 15; k++) {
+            mrc_tip(cur, 90.0f - 90.0f * k / 15);
+            HuPrcVSleep();
+        }
+    }
+    MBPlayerMotionSet(cur, -1, 2);
+    HuPrcVSleep();
+    if (fall >= 0) {
+        func_8002D4B8_main(fall);
+    }
+    if (rise >= 0) {
+        func_8002D4B8_main(rise);
+    }
     combined_board_trace(111, MBMasuCurGet(), cur, 1);
-    MBMoveMasuSet(cur, MRC_DOWN_PATH, 0);
     MBCameraFocusModeSet(1);
 }
 
-// The top (space 60, passed): the lift up, then MP1's own scene of the top (0x57, played in MP1 with the one at the
-// stand, MRC_BOWSER, as its CASTLE_TOP): Toad's, close up on him, the Star for 20 coins (the fanfare with the song held,
-// as MP1's), or Bowser's visit (40 coins, all of them where the player has fewer); the castle top's spin bringing the
-// other round after it, as MP1's scene shows, and Lakitu's ride down to the start. Where MP1 can't play it, Toad's Star
-// is MP3's (GuestStar) and the swap is drawn on the board (mrc_swap). Traced (75 before and after: the space, who is at
-// the stand, the coins; 48: the space, the player, the scene << 12 | what it returned).
+// The top (space 60, passed): the hop onto the lift, a cloud, and the ride up, then MP1's own scene of the top (0x57,
+// played in MP1 with the one at the stand, MRC_BOWSER, as its CASTLE_TOP): Toad's, close up on him, the Star for 20
+// coins (the fanfare with the song held, as MP1's), or Bowser's visit (40 coins, all of them where the player has
+// fewer); the castle top's spin bringing the other round after it, as MP1's scene shows, and Lakitu's ride down to the
+// start. Where MP1 can't play it, Toad's Star is MP3's (GuestStar) and the swap is drawn on the board (mrc_swap).
+// Traced (75 before and after: the space, who is at the stand, the coins; 48: the space, the player, the scene << 12 |
+// what it returned).
 static void MrcTop(void) {
     s32 cur = GwSystem.current_player_index;
     Object* o = GwPlayer[cur].player_obj;
@@ -13539,9 +13834,14 @@ static void MrcTop(void) {
         return;
     }
     combined_board_trace(75, MBMasuCurGet(), bowser, GwPlayer[cur].coin);
+    // Onto the cloud, MP1's 800F7430: turned to it over 8 frames, a hop of 8 as high as the player, and stood there, no
+    // longer walking, for the ride.
+    MBVecDirGet(&o->coords, foot, &ahead);
+    luigi_turn(o, guest_yaw(&ahead), 8);
+    MBPlayerMotionSet(cur, -1, 2);
     HuAudFXPlay(MRC_JUMP_SOUND);
-    wl_jump(o, foot, 12, 10.0f);
-    HuPrcSleep(10);
+    wl_jump(o, foot, 8, 100.0f);
+    HuPrcSleep(8);
     HuVecCopy3F(&from, &o->coords);
     // Up the tower facing the stand, as MP1's rider does, level so they don't lean back.
     HuVecCopy3F(&ahead, wl_space(MRC_STAND));
@@ -13911,6 +14211,7 @@ static void es_send(s32 cur, s32 path) {
     }
     wl_player_shown(cur, 0);
     HuVecCopy3F(&from, &o->coords);
+    guest_arrive(path, 0, ES_WARP_FRAMES);
     for (k = 1; k <= ES_WARP_FRAMES; k++) {
         f32 t = (f32)k / ES_WARP_FRAMES;
 
@@ -13919,7 +14220,6 @@ static void es_send(s32 cur, s32 path) {
         o->coords.z = from.z + (to->z - from.z) * t;
         HuPrcVSleep();
     }
-    MBMoveMasuSet(cur, path, 0);
     HuVecCopy3F(&o->coords, to);
     es_spin_in(1 << cur);
 }
@@ -13974,6 +14274,7 @@ static void EsBowser(void) {
     HuVecCopy3F(&from, &o->coords);
     MBVecDirGet(&o->coords, to, &o->rot);
     MBPlayerMotionSet(cur, 1, 2);
+    guest_arrive(ES_START_PATH, 1, 15);
     for (k = 1; k <= 15; k++) {
         f32 t = k / 15.0f;
 
@@ -13983,7 +14284,6 @@ static void EsBowser(void) {
         HuPrcVSleep();
     }
     MBPlayerMotionSet(cur, -1, 2);
-    MBMoveMasuSet(cur, ES_START_PATH, 1);
     MBPlayerPosFixSet(cur, 0);
     HuPrcSleep(15);
     for (k = 0; k < 16; k++) {
@@ -14503,18 +14803,22 @@ static void bl_walk(const s16* to, s32 n) {
     s32 link;
     s32 at;
     s32 i;
+    s32 there = 0;
     s16 last = -1;
 
     MBPlayerMotionSet(-1, 1, 2);
     for (i = 0; i < n && to[i] >= 0; i++) {
         Vec* v = wl_space(to[i]);
 
+        if ((i + 1 == n || to[i + 1] < 0) && space_place(to[i], &link, &at)) {
+            guest_arrive(link, at, 10);
+            there = 1;
+        }
         sl_walk(me, v, (s32)(HuVecDistance(v, &me->coords) / 2.0f) + 1);
         last = to[i];
     }
     MBPlayerMotionSet(-1, 0, 2);
-    if (last >= 0 && space_place(last, &link, &at)) {
-        MBMoveMasuSet(cur, link, at);
+    if (there) {
         MBPlayerPosFixSet(cur, 0);
     }
     combined_board_trace(94, MBMasuCurGet(), last, cur);
@@ -14600,7 +14904,7 @@ static void bl_warp(s32 from, s32 pipe) {
     if (mask != NULL) {
         MBModelKill(mask);
     }
-    MBMoveMasuSet(cur, link, at);
+    guest_arrive(link, at, 0);
     MBPlayerPosFixSet(cur, 0);
     mask = bl_pipe_mask(to);
     HuVecCopy3F(&me->coords, wl_space(bl_pipe_at[to]));
@@ -15884,7 +16188,7 @@ static s32 guest_scene(GuestBoard* g, s32 scene, s32 player) {
 
 // Takes MP2's Appearing Act's Bowser for this turn's end, if pending.
 s32 guest_appearing_act_take(void) {
-    if (guest_board() == NULL || GwSystem.boardData.bytes[APPEARING_ACT_BYTE] == 0) {
+    if (!guest_mp2_board() || GwSystem.boardData.bytes[APPEARING_ACT_BYTE] == 0) { // Peach's Birthday Cake's plants' too
         return 0;
     }
     GwSystem.boardData.bytes[APPEARING_ACT_BYTE] = 0;
