@@ -103,9 +103,9 @@ namespace {
     KeptRecords records_kept(kept, save); // for rewind: a party taken back isn't counted
 }
 
-std::string combined_board_records::own_lines() {
+std::string combined_board_records::own_lines(bool in_match) {
     std::string lines;
-    for (const auto& [guest, counts] : online ? own() : kept()) {
+    for (const auto& [guest, counts] : online && !in_match ? own() : kept()) {
         lines += "B " + line_of(guest, counts) + '\n';
     }
     return lines;

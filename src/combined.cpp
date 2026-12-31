@@ -12763,23 +12763,28 @@ void combined_dress_setup(uint8_t* rdram) {
 // src/board_records.cpp), and the choice of minigames where it was changed ("T games 5", src/minigame_toggles.cpp), the
 // party options that were ("O bomb 0", src/party_options.cpp), and the costumes each character wears of those bought ("C 3 2", src/bank.cpp).
 // This player's own, after a match by another host's as well.
-std::vector<uint8_t> combined_own_files() {
+// in_match: the match's instead, as they are now, for one that goes on from its latest turn for a player who is back:
+// what was picked in its party's setup is only there. No costume is bought or changed in a match: the host's.
+static std::vector<uint8_t> files_text(bool in_match) {
     std::string text;
     char line[48];
-    for (const auto& [key, value] : own_files_online ? records::own() : records::kept()) {
+    for (const auto& [key, value] : own_files_online && !in_match ? records::own() : records::kept()) {
         std::snprintf(line, sizeof(line), "R MP%d %d %u\n", key.first, key.second, (unsigned)value);
         text += line;
     }
-    for (const auto& [game, id] : own_played()) {
+    for (const auto& [game, id] : in_match ? played_minigames() : own_played()) {
         std::snprintf(line, sizeof(line), "P MP%d 0x%02X\n", game, id);
         text += line;
     }
-    text += combined_board_records::own_lines();
-    text += combined_minigame_toggles::own_lines();
-    text += combined_party_options::own_lines();
+    text += combined_board_records::own_lines(in_match);
+    text += combined_minigame_toggles::own_lines(in_match);
+    text += combined_party_options::own_lines(in_match);
     text += combined_bank::own_lines();
     return std::vector<uint8_t>(text.begin(), text.end());
 }
+
+std::vector<uint8_t> combined_own_files() { return files_text(false); }
+std::vector<uint8_t> combined_match_files() { return files_text(true); }
 
 void combined_boards_match_starts(); // src/boards.cpp: the board picked, the same on every PC
 
