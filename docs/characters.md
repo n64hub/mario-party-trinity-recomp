@@ -524,7 +524,7 @@ orange shape with no face in it, whose features run together at this size. Walui
 and Daisy's from its Peach, so no picture is in the program: `DRAWINGS` has where that icon goes, what its yellow or pink
 becomes, and the pixels drawn by hand over it (241 of Waluigi's 961 and 97 of Daisy's), and every pixel comes out within
 one step of the palette's 32 a channel of the drawing. mp1_guest_dirs (`append_icons`) adds them with MP2's `chance_icons::make` and writes dir 0x13 again after MP1's ROM with the file as
-one of its own (none compressed). The palette has room for 26 more colours (255 in all) and the nine icons take @@ of
+one of its own (none compressed). The palette has room for 26 more colours (255 in all) and the nine icons take 16 of
 them. While a scene plays the stand-in's frame in it is its guest's
 and DataDirTbl's entry of dir 0x13 names the copy; both are put back as it ends.
 
