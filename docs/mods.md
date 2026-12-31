@@ -8,10 +8,10 @@ the program's output says why ("Mod is for a different game"). Its maker can por
 
 ## Installing a mod
 
-In the launcher, before Start Game, go to the lookout tower, Install Game / Mods, and press Install Mods, or drop the
-`.nrm` onto the window. A `.zip` with mods in it goes the same two ways. Or put the `.nrm` in the `mods` folder yourself
-(Open Mods Folder there opens it; a `.zip` in it isn't read) and press the round arrow, which looks in it again. The
-folder is in the one Trinity keeps its settings and saves in:
+In the launcher, before Start Game, go to the lookout tower, Install Game / Mods, and drop the `.nrm` onto the window, or
+a `.zip` with mods in it. Or put the `.nrm` in the `mods` folder yourself (Open Mods Folder there opens it; a `.zip` in it
+isn't read, so unpack it) and press the round arrow, which looks in it again. The folder is in the one Trinity keeps its
+settings and saves in:
 
 | Windows                                            | Linux                                          |
 |----------------------------------------------------|------------------------------------------------|
