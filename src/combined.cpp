@@ -507,8 +507,8 @@ namespace {
         constexpr int32_t KOOPA_START = 0x5F, BOWSER_DK = 0x48, BOWSER_PEACH = 0x49, BOWSER_YOSHI = 0x4F,
             BOWSER_WARIO = 0x53, BOWSER_LUIGI = 0x54, BOWSER_MAGMA = 0x5B, BOWSER_MARIO = 0x57;
         constexpr gpr CASTLE_TOP = addr(0x800ED154);     // s16, GwCommon's boardWork[0]: Mario's castle's, 1 Bowser
-        // The Last 5 Turns, which its board goes to at the end of the round five turns before the last: Koopa and Toad say
-        // who they think will win. It gives no coins and no Star.
+        // The Last 5 Turns, which its board goes to at the end of the round five turns before the last: Koopa reads the
+        // standings and says who he thinks will win. It gives no coins and no Star.
         constexpr int32_t LAST5 = 0x3F;
         // Mario's castle's ? spaces' happening (ovl_56_BowserToadSwapPlacesMarioBoard): close up on the castle's top,
         // which turns round to bring whoever is behind (Toad or Bowser, by CASTLE_TOP, which it flips) to the front.
