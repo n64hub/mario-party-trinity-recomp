@@ -1,9 +1,9 @@
 // The combined program's: which minigames a party draws from, at MP3's party setup (its msetup overlay, 0x78). Its
 // Mini-Game option is a star with ALL (Normal Play) on one side and EASY on the other; Normal Play has a button for
 // each game beside it here, which leaves that game's minigames out, and Easy Play one that opens a list of every
-// minigame to draw from, a page for each game. Up and Down go from the star to the buttons, A presses one, Left, Right or
-// B go back to the star, and Start goes on with the side shown from any of them. The list grows out of Tumble's caption
-// and shrinks back into it.
+// minigame to draw from, a page for each game. Up and Down go from the star to the games' buttons, A presses one, Left,
+// Right or B go back to the star, and Start goes on with the side shown from any of them. Easy Play's one button is not
+// gone to: Up or Down opens its list at once. The list grows out of Tumble's caption and shrinks back into it.
 //
 // Each choice is its own option's: a Normal party draws from the games left on, an Easy one from the list's, which is
 // the easy set until it is changed. The list's "Apply to Normal Play" has a Normal party draw by both.
@@ -293,11 +293,6 @@ static void buttons_focus(s32 focus) {
             HuSprScaleSet(button_group, i, scale, scale);
         }
     }
-    for (i = 0; i < 2; i++) {
-        if (button_texts[i] != -1) {
-            text_scale(button_texts[i], focus == 0 ? 0.9f : 0.8f);
-        }
-    }
 }
 
 static s32 list_leaves_out(void);
@@ -412,9 +407,7 @@ static void button_say(s32 i, s32 only) {
     s32 game = button_games[i];
     char* at = words;
 
-    if (game == 0) {
-        at = text_add(at, "\x0B" "Choose the Mini\x3DGames\nthat Easy Play can pick\x85");
-    } else if (only) {
+    if (only) {
         at = text_add(at, "\x0B" "One game has to stay on\x85");
     } else {
         at = text_add(at, "\x0B\x05\x0F");
@@ -1292,6 +1285,12 @@ static s32 option_star(UnkStarLift* arg0, s32 file, s32* texts) {
             star_turn(star, 0.0f, dir * 180.0f, dir * 45.0f);
             Hu3DModelRotSet(star, 0.0f, dir * 180.0f, 0.0f);
             buttons_show(side);
+        } else if (button_count != 0 && button_games[0] == 0 && (pad & (PAD_UP | PAD_DOWN))) { // the list, at once
+            buttons_hide();
+            menu_run();
+            buttons_show(side);
+            said = -1; // the list took the caption
+            func_8010D684_msetup(D_8011A948_msetup, &held);
         } else if (button_count != 0 && (pad & (PAD_UP | PAD_DOWN))) {
             HuAudFXPlay(SOUND_MOVE);
             if (pad & PAD_DOWN) { // from the star to the top one, past the last to the star
@@ -1306,14 +1305,7 @@ static s32 option_star(UnkStarLift* arg0, s32 file, s32* texts) {
                 button_say(focus, FALSE);
             }
         } else if (focus != ON_STAR && (pad & PAD_A)) {
-            if (button_games[focus] == 0) {
-                buttons_hide();
-                menu_run();
-                buttons_show(side);
-                buttons_focus(focus);
-                button_say(focus, FALSE);
-                func_8010D684_msetup(D_8011A948_msetup, &held);
-            } else if (game_press(button_games[focus])) {
+            if (game_press(button_games[focus])) {
                 HuAudFXPlay(SOUND_PRESS);
                 button_draw(focus, focus);
                 icon_grey(!normal_draws_all());

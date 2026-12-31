@@ -339,9 +339,10 @@ match has the host's for every player, sent as the match starts, and writes nobo
 The Mini-Game option's star has buttons at its left (`mp3-patches/minigame_toggles.c`, #498). On ALL (Normal Play) there
 is one for each game, by its logo: one pressed off leaves that game's minigames out, its button grey, and ALL's picture
 turns grey while any game is out. On EASY one button opens a list of every minigame, each ON or OFF, which grows out of
-Tumble's caption and shrinks back into it. Up and Down go from the star to the buttons and on through them, A presses
-one, and Left, Right or B go back to the star, whose A and B are MP3's. Start goes on with the side that shows, from the
-star and from a button alike. An arrow above the buttons and one below them say so, MP3's own two turned a quarter, and
+Tumble's caption and shrinks back into it. On ALL, Up and Down go from the star to the buttons and on through them, A
+presses one, and Left, Right or B go back to the star, whose A and B are MP3's. On EASY, Up or Down opens the list at
+once, with no stop on its button (#931), and closing it is back at the star. Start goes on with the side that shows, from
+the star and from a button alike. An arrow above the buttons and one below them say so, MP3's own two turned a quarter, and
 all four are a little smaller than MP3's, so they stay clear of the characters below (#533).
 
 The list has a page for each game, its logo at the top, as the #498 mockup has it. A page's first line turns all of its
