@@ -4,18 +4,19 @@
 // its switch is answered from here instead (tools/guest_settings.txt names it).
 //
 // See-Through Models: how Mario Party 2 draws a model it draws see-through (src/game/faded_models.cpp and
-// src/game/crane_game_wash.cpp in lib/mario-party-2-recomp), with MP2's own wording, values and default. Smooth draws
+// src/game/crane_game_wash.cpp in lib/mario-party-2-recomp), with MP2's own wording and values. Smooth draws
 // each pixel once, at the model's nearest surface; Original blends a surface over the one behind it, so overlaps, seams
 // and edges show as light and dark lines (Crane Game's pipe under the beam's light). MP2 asks its switch,
-// mp2_see_through_smooth, for each part it draws, so it is kept in an atomic the option's callback sets.
+// mp2_see_through_smooth, for each part it draws, so it is kept in an atomic the option's callback sets. Original from
+// the start (#938, clintosfan's), where MP2's own is Smooth, but for a page (below).
 //
 // Mini-Game Room Pictures: whether src/room_books.cpp takes and keeps the pictures in the Mini-Game Room's Mario Party 1
 // and 2 books (On), and whether it shows those there are (On, Show Only). cmake/inject.cmake has it for the launchers
 // too, in the same words.
 //
 // Costumes in Minigames: whether a party on a board with costumes keeps them on in its minigames (party_costumes in
-// src/combined.cpp). Off, as the games themselves have it. Also in cmake/inject.cmake, and a setting an online match's
-// players must share (src/online.cpp), as the models are in the game's memory.
+// src/combined.cpp). On from the start (#938); Off is as the games themselves have it. Also in cmake/inject.cmake, and a
+// setting an online match's players must share (src/online.cpp), as the models are in the game's memory.
 //
 // Costumes on Boards: whether a party on one of the MP1 or MP3 boards with a costume wears it (board_costume and
 // own_board_costume in src/boards.cpp). Off, nobody has one there, in the minigames neither. In the same places as
@@ -25,9 +26,17 @@
 // launcher looks for a newer version as the program starts (src/update_page.cpp). Not there when another launcher
 // started the program, which updates it itself, nor on a page. The general rumble strength and stick deadzone are hidden: each player has
 // their own on the Controls tab (src/controls_page.cpp), and until one is set there it is what the hidden one holds.
+//
+// Options that are not the program's own but start otherwise than in MP3 (#938, clintosfan's; start_at): Message Box Text
+// at Hide During Animation, and Window Mode at Fullscreen, but not on a page, where a browser only goes full screen when
+// the player asks. Texture Filtering starts at the frontend's own Original, since runtime-patches/config.patch leaves out
+// the engine's Nearest. A page keeps that Nearest, and See-Through Models at Smooth: its shaders are built from lists
+// recorded with those two (docs/web.md). cmake/inject.cmake has every default here for the launchers too.
 #include <atomic>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "recompui/config.h"
@@ -44,8 +53,12 @@ namespace {
         {SeeThroughModels::Original, "Original", "Original"},
     };
     const std::string see_through_models_option = "see_through_models";
-    // MP2's default (its src/game/config.cpp). A first start has no graphics.json and calls no callback: it stands.
+    // A first start has no graphics.json and calls no callback: it stands.
+#ifdef __EMSCRIPTEN__
     constexpr SeeThroughModels see_through_models_default = SeeThroughModels::Smooth;
+#else
+    constexpr SeeThroughModels see_through_models_default = SeeThroughModels::Original;
+#endif
     std::atomic<bool> see_through_smooth{see_through_models_default == SeeThroughModels::Smooth};
 
     enum class RoomPictures : uint32_t {
@@ -73,7 +86,7 @@ namespace {
         {MinigameCostumes::On, "On", "On"},
     };
     const std::string minigame_costumes_option = "minigame_costumes";
-    constexpr MinigameCostumes minigame_costumes_default = MinigameCostumes::Off;
+    constexpr MinigameCostumes minigame_costumes_default = MinigameCostumes::On;
     std::atomic<bool> minigame_costumes{minigame_costumes_default == MinigameCostumes::On};
 
     enum class BoardCostumes : uint32_t {
@@ -101,6 +114,21 @@ namespace {
     const std::string check_for_updates_option = "check_for_updates";
     constexpr CheckForUpdates check_for_updates_default = CheckForUpdates::On;
     std::atomic<bool> check_for_updates{check_for_updates_default == CheckForUpdates::On};
+
+    // Another's option, here already, starts at the choice of this key. librecomp takes a default only as an option is
+    // added, so it is changed in place, before the saved settings are loaded: the default, which a settings file without
+    // the option reads as and Reset to Default sets, and the value held until then.
+    void start_at(recomp::config::Config& config, const std::string& id, const std::string& key) {
+        auto& schema = const_cast<recomp::config::ConfigSchema&>(config.get_config_schema());
+        auto& option = std::get<recomp::config::ConfigOptionEnum>(schema.options.at(schema.options_by_id.at(id)).variant);
+        const auto choice = option.find_option_from_string(key);
+        if (choice == option.options.end()) {
+            std::fprintf(stderr, "settings: %s has no choice %s\n", id.c_str(), key.c_str());
+            return;
+        }
+        option.default_value = choice->value;
+        const_cast<recomp::config::ConfigStorage&>(config.get_config_storage()).value_map[id] = choice->value;
+    }
 }
 
 // MP2's switch (tools/guest_settings.txt): 1 when See-Through Models is Smooth.
@@ -130,6 +158,7 @@ bool combined_check_for_updates() {
 }
 
 void combined_general_options(recomp::config::Config& general) {
+    start_at(general, "window_text", "HideDuringAnimation");
     general.update_option_hidden(recompui::config::general::options::rumble_strength, true);
     general.update_option_hidden(recompui::config::general::options::joystick_deadzone, true);
 #ifdef __EMSCRIPTEN__
@@ -162,6 +191,9 @@ void combined_general_options(recomp::config::Config& general) {
 }
 
 void combined_graphics_options(recomp::config::Config& graphics) {
+#ifndef __EMSCRIPTEN__
+    start_at(graphics, recompui::config::graphics::options::wm_option, "Fullscreen");
+#endif
     graphics.add_enum_option(
         see_through_models_option,
         "See-Through Models",
