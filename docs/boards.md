@@ -179,6 +179,15 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   by day; 23 at night), 29, 35 and 42, MP1's 4 (DK's Jungle Adventure), 14, 25, 36, 44, 53, 64 and 72, each its own
   board's setup's choice. An MP1 one is converted with its background, as the directory after it. MP1 draws its map
   picture see-through (alpha 150); here it is drawn whole, as MP3's and MP2's are.
+- **Board view marks** (#911). MP3's Board view draws the marks a board's setup puts up with pictures of its own files
+  (`D_801007A0`). MP2's and MP1's map views (`8004232C`, `8003CAB4`) are the same code with their own (at `800CB0B0`,
+  `800C42C0`), so on a guest board `MBMapFullMain` (`mp3-patches/map_marks.c`) takes its own game's instead
+  (`combined_map_mark_file`): the Star's Toad and the glow over him, Boo, and on Eternal Star the seven Baby Bowsers.
+  The marks MP3's setup has none of are put up where the board's own setup puts them, by its spaces and the pixels off
+  them (`guest_map_marks`): an MP1 board's Koopa and Bowser, an MP2 board's banks, item shop and Skeleton Key gates,
+  and Bowser Land's banks and shop of Baby Bowser's. Yoshi's Tropical Island's Bowser is marked where he stands, and
+  Mario's Rainbow Castle's top has Bowser's mark while he is there. Left out: the few pixels MP1 and MP2 put a Star's or
+  Boo's mark off its place.
 - **Results picture.** MP3's Results after a minigame (`mgresultboard`), a Battle's (`mgresultbattle`) and Last 5
   Turns (`last5`) are drawn over a picture of the board's own, its background 4 on Chilly Waters (the next board's 7,
   and so on by three). On a guest board that slot points at the picture its own game's results after a minigame are

@@ -43,6 +43,7 @@
 #include "overlays/ovl_80_shared_board/F9DE0.h"
 #include "overlays/ovl_80_shared_board/EA790.h"
 #include "overlays/ovl_80_shared_board/EAB00.h"
+#include "combined_map_marks.h"
 
 // The natives (src/boards.cpp): the guest board board select picked for a new party (0 none), and a guest board's data,
 // in a GuestBoard.
@@ -3058,7 +3059,6 @@ static const s16 chilly_shops[2][2] = { { 0x77, 0x73 }, { 0x7C, 0x6E } };
 #define SHOP_GROW_SOUND 0x114
 #define SHOP_SHRINK_SOUND 0x115
 #define SHOP_KEEPER_SIZE (1.2f * 2.0f / 3.0f)
-#define MAP_MARK_TOAD 9 // one of the Board view's marks (D_801007A0) MP3 has and never puts up: its shops are in its pictures
 
 typedef struct {
     u8 model;         // the board models' table's
@@ -17025,6 +17025,111 @@ static void guest_clip_set(void) {
     }
 }
 
+// ---- The Board view's marks (mp3-patches/map_marks.c), as each game puts them up on its own map: the pictures are its
+// table's (MP1's at its 800C42C0, MP2's at 800CB0B0), the places and the pixels off them its boards' setups'. The Star's,
+// Boo's and an MP1 board's item shops' marks are put up with their figures.
+static const u16 mp1_mark_files[MAP_MARK_KINDS] = {
+    [MAP_MARK_GLOW] = 0x124, [MAP_MARK_KOOPA] = 0x107, [MAP_MARK_TOAD] = 0x109, [MAP_MARK_BOO] = 0x108,
+    [MAP_MARK_STAR] = 0x109, [MAP_MARK_BOWSER] = 0x105,
+};
+static const u16 mp2_mark_files[MAP_MARK_KINDS] = {
+    [MAP_MARK_GLOW] = 0xCD, [MAP_MARK_KOOPA] = 0xB1, [MAP_MARK_TOAD] = 0xB0, [MAP_MARK_BOO] = 0xAF,
+    [MAP_MARK_STAR] = 0xB2, [MAP_MARK_GATE] = 0xCE, [MAP_MARK_BL_BANK] = 0xCF, [MAP_MARK_BL_SHOP] = 0xD0,
+};
+#define MP1_MARK_BABY_BOWSER 0x106 // Eternal Star's Stars' keepers
+#define MARK_FILES_DIR 0xA         // both games'
+
+// On Mario's Rainbow Castle the Star's mark is Bowser's while he stands at the top (MP1's 800F6EA4).
+s32 combined_map_mark_kind(s32 kind) {
+    return kind == MAP_MARK_STAR && guest_board() != NULL && guest_read == MARIO_CASTLE && MRC_BOWSER
+        ? MAP_MARK_BOWSER : kind;
+}
+
+void* combined_map_mark_file(s32 kind) {
+    GuestBoard* g = guest_board();
+    s32 file;
+
+    if (g == NULL || kind < 0 || kind >= MAP_MARK_KINDS) {
+        return NULL;
+    }
+    file = g->game == GAME_MP1 ? mp1_mark_files[kind] : mp2_mark_files[kind];
+    if (kind == MAP_MARK_STAR && guest_read == ETERNAL_STAR) {
+        file = MP1_MARK_BABY_BOWSER;
+    }
+    return file != 0 ? guest_file(g->fs, MARK_FILES_DIR, file) : NULL;
+}
+
+typedef struct {
+    s16 board; // its boards[] number
+    s16 kind;
+    s16 space;
+    s8 x;
+    s8 y;
+} GuestMark;
+
+static const GuestMark guest_map_marks[] = {
+    { DK_JUNGLE, MAP_MARK_KOOPA, 0x5D, -1, -3 },
+    { DK_JUNGLE, MAP_MARK_BOWSER, 0x70, -2, 0 },
+    { PEACH_CAKE, MAP_MARK_KOOPA, 0x3A, 0, 0 },
+    { PEACH_CAKE, MAP_MARK_BOWSER, 0x43, 0, 0 },
+    { YOSHI_ISLAND, MAP_MARK_KOOPA, 0x37, 2, 2 }, // its Bowser's mark goes where he does (below)
+    { WARIO_CANYON, MAP_MARK_KOOPA, 0x3D, 0, 0 },
+    { WARIO_CANYON, MAP_MARK_BOWSER, 0x43, 2, 0 },
+    { LUIGI_ENGINE, MAP_MARK_KOOPA, 0x46, 0, 0 },
+    { LUIGI_ENGINE, MAP_MARK_BOWSER, 0x48, 0, 0 },
+    { MAGMA_MOUNTAIN, MAP_MARK_KOOPA, 0x39, 0, 3 },
+    { MAGMA_MOUNTAIN, MAP_MARK_BOWSER, 0x41, 0, 0 },
+    { MARIO_CASTLE, MAP_MARK_KOOPA, 0, 0, 0 },
+    { ETERNAL_STAR, MAP_MARK_BOWSER, 2, 0, 0 },
+    { WESTERN_LAND, MAP_MARK_KOOPA, 153, 0, -2 },
+    { WESTERN_LAND, MAP_MARK_KOOPA, 155, 4, 0 },
+    { WESTERN_LAND, MAP_MARK_TOAD, 154, 0, -4 },
+    { WESTERN_LAND, MAP_MARK_GATE, 148, 0, 0 },
+    { WESTERN_LAND, MAP_MARK_GATE, 149, 0, -3 },
+    { PIRATE_LAND, MAP_MARK_KOOPA, 95, 4, 0 },
+    { PIRATE_LAND, MAP_MARK_KOOPA, 97, 2, -2 },
+    { PIRATE_LAND, MAP_MARK_TOAD, 96, -2, -2 },
+    { PIRATE_LAND, MAP_MARK_GATE, 93, 0, 0 },
+    { PIRATE_LAND, MAP_MARK_GATE, 94, 0, 0 },
+    { HORROR_LAND, MAP_MARK_KOOPA, 125, 0, 0 },
+    { HORROR_LAND, MAP_MARK_KOOPA, 124, 4, 0 },
+    { HORROR_LAND, MAP_MARK_TOAD, 126, 0, 0 },
+    { HORROR_LAND, MAP_MARK_GATE, 130, 0, 0 },
+    { HORROR_LAND, MAP_MARK_GATE, 131, 0, 0 },
+    { SPACE_LAND, MAP_MARK_KOOPA, 108, 0, 0 },
+    { SPACE_LAND, MAP_MARK_KOOPA, 107, 0, 0 },
+    { SPACE_LAND, MAP_MARK_TOAD, 111, 0, -2 },
+    { SPACE_LAND, MAP_MARK_GATE, 121, 0, 0 },
+    { SPACE_LAND, MAP_MARK_GATE, 122, 0, 0 },
+    { MYSTERY_LAND, MAP_MARK_KOOPA, 84, 0, 0 },
+    { MYSTERY_LAND, MAP_MARK_KOOPA, 86, -2, 0 },
+    { MYSTERY_LAND, MAP_MARK_TOAD, 85, 0, 0 },
+    { MYSTERY_LAND, MAP_MARK_GATE, 101, 0, 0 },
+    { MYSTERY_LAND, MAP_MARK_GATE, 82, 2, -1 },
+    { BOWSER_LAND, MAP_MARK_TOAD, 100, 0, 2 },
+    { BOWSER_LAND, MAP_MARK_GATE, 113, 0, 0 },
+    { BOWSER_LAND, MAP_MARK_GATE, 114, 0, 0 },
+    { BOWSER_LAND, MAP_MARK_BL_BANK, 126, 0, -2 },
+    { BOWSER_LAND, MAP_MARK_BL_BANK, 127, 0, 0 },
+    { BOWSER_LAND, MAP_MARK_BL_BANK, 99, 0, 6 },
+    { BOWSER_LAND, MAP_MARK_BL_SHOP, 101, 0, -2 },
+};
+
+static void guest_marks_put(void) {
+    u32 i;
+
+    for (i = 0; i < ARRAY_COUNT(guest_map_marks); i++) {
+        const GuestMark* m = &guest_map_marks[i];
+
+        if (m->board == guest_read) {
+            func_800D7790_shared_board(m->kind, wl_space(m->space), m->x, m->y);
+        }
+    }
+    if (guest_read == YOSHI_ISLAND && yti_bowser != NULL) {
+        func_800D771C_shared_board(MAP_MARK_BOWSER, yti_bowser, 0, 0);
+    }
+}
+
 // MP1's figures every MP1 board's setup makes, each its own model where MP1 puts it: Koopa at the start (model 0x39),
 // Bowser at his place (0x3B) and Boo at each Boo place (0x6A, its boos_at spaces), all unturned as MP1 leaves them. Boo is MP1's 0.6 the size, 0.8 on Yoshi's island, and marked on the map as
 // MP3's Boo is. Bowser's own boards draw their Bowser with their events (yti_bowser, Wario's cannon, magma_bowser,
@@ -17421,6 +17526,7 @@ static void guest_object_setup(GuestBoard* g) {
     guest_gates_make();
     mp1_figures(g);
     mp1_shop_pads(g);
+    guest_marks_put();
     test_happen(g);
     test_start(g);
     func_800EBDAC_shared_board();
