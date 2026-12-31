@@ -75,8 +75,13 @@ guest() {
         [ ${#found[@]} -gt 0 ] || { echo "$name: no objects of $sub"; exit 1; }
         objs+=("${found[@]}")
     done
-    # And its code for online play's game check (cmake/inject.cmake), which its netplay's objects, left out, would make.
-    build $dir "${objs[@]}" mp_game_code
+    build $dir "${objs[@]}"
+    # And its code for online play's game check (cmake/inject.cmake), made here: a guest's own web build has no online play,
+    # so no target for it.
+    local code=$dir/build/web/mario-party-engine/src/netplay
+    mkdir -p $code
+    cmake "-DGAME=$root/$dir" "-DOUT=$root/$code" "-DBUILT=$root/$dir/patches/patches.bin" \
+        -P $dir/lib/mario-party-engine/src/netplay/game_code.cmake
     objs=("${objs[@]/#/$dir/build/web/}")
 
     step "$name: its names renamed"
