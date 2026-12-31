@@ -12,3 +12,12 @@
 00504241 00000cff fcffffff fffcf279 0ccb5408
 # One more a play of tools/play_plan.json missed in Chrome.
 c8112038 00988cbf fcffffff fffe7c38 0800000c
+# MP1's Skateboard Scamper as it starts, missed by a play of the same plan in Firefox.
+00552038 00888cbf fc127e24 fffff3f9 0803540e
+00552038 00888cbf fc127e24 fffff3f9 0ccb540e
+00552038 00888cbf fcffffff fffe793c 0800000e
+# MP3's Ridiculous Relay, three as it starts and one as it ends, missed by a play of the same plan in Firefox.
+005041c9 00008c7f fcff97ff ff2cfe7f 0c42cc0b
+00552048 00008c7f fcffffff fffcf279 0ccb540b
+005041c9 00008c7f fcffffff fffcf279 0ccb540b
+005041c9 00008c3f fcff97ff ff2cfe7f 0c42cc0b
