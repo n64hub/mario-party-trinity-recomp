@@ -1,6 +1,7 @@
 // The model beside the coin bank's shop pages (mp3-patches/records.c), in a box of its own at the sheet's right: what
 // the glove is on, worn by the character it is for, idling and turning around once every three seconds. A colour is on
-// its character; a costume on each of the eight in turn, six seconds each.
+// its character; a costume on each of the eight in turn, six seconds each. The special banks' page has a small box in the
+// sheet's corner, beside what one does, with the bank itself (src/bank_models.cpp's) seen a little from above, and glints.
 //
 // It is drawn over the sheet, which MP3 has no place for: its sprites come after all of its 3D. So while the box is up
 // the scene has a second camera, over the whole screen as the first, which has only the box and the model, everything
@@ -28,6 +29,10 @@ s32 combined_shop_costume(s32 chr, s32 costume, u32* fs);
 void combined_shop_colour(s32 chr, s32 colour);
 __asm__(".globl combined_shop_costume\n combined_shop_costume = 0x8F001014\n"
         ".globl combined_shop_colour\n combined_shop_colour = 0x8F001018\n");
+// A special bank's model file, its size, written at dst unless that is 0 (src/bank_models.cpp).
+u32 combined_bank_model(s32 special, void* dst);
+__asm__(".globl combined_bank_model\n combined_bank_model = 0x8F00101C\n");
+void* HuMemMemoryAllocPerm(u32 size);
 // mp3-patches/boards.c's: a file of a guest's file system, unpacked.
 void* guest_file(u32 fs, s32 dir, s32 file);
 // MP3's patches' (its src/game/character_mods.cpp): the place of what stands in for a file of MP3's, 0 for its own.
@@ -62,17 +67,32 @@ extern s16 D_800D10F2_main; // the front sprites' hook
 #define BOX_Z -1200
 #define BOX_SCALE ((DISTANCE - BOX_Z) / DISTANCE)
 
-// The box, in the screen's pixels.
-#define BOX_X 277
-#define BOX_Y 112
-#define BOX_W 78
-#define BOX_H 122
-#define RIM 3
-#define CORNER 12
+// The boxes, in the screen's pixels, and their colours, the top's and the bottom's.
+static const struct Box {
+    s16 x, y, w, h, rim, corner;
+    s16 feet; // from its lower edge
+    u8 edge[2][3], inside[2][3];
+} boxes[] = {
+    { 277, 112, 78, 122, 3, 12, 14, { { 150, 232, 120 }, { 70, 170, 60 } }, { { 14, 84, 40 }, { 6, 44, 22 } } },
+    { 256, 168, 54, 54, 2, 7, 8, { { 244, 246, 255 }, { 158, 166, 224 } }, { { 92, 92, 196 }, { 38, 34, 108 } } },
+};
+static const struct Box* place = &boxes[0];
 #define CORNER_POINTS 7
 #define POINTS (1 + 4 * CORNER_POINTS)
-#define FEET 14 // from its lower edge
 #define MODEL_SCALE 5.0f
+
+// A bank: how big, how far it leans to who looks, and the glints on it: where, from the box's middle, in the screen's
+// pixels, nearer than it, each coming and going once in GLINT_EVERY frames, one after the other.
+#define BANK_SCALE 3.1f
+#define BANK_LEAN 12.0f
+#define GLINTS 3
+#define GLINT_POINTS 9 // its middle and four long corners, a short one between
+#define GLINT_Z 400
+#define GLINT_SCALE ((DISTANCE - GLINT_Z) / DISTANCE)
+#define GLINT_EVERY 72
+#define GLINT_FRAMES 14
+#define GLINT_SIZE 4.5f
+static const s8 glints[GLINTS][2] = { { -14, 13 }, { 15, 2 }, { 8, 18 } };
 
 // How each fills the box: its size, and the middle of what it takes up as it turns, in the screen's pixels to its left
 // and ahead of where it stands. Waluigi's arms and Peach's dress would be over the rim, turned about their own feet.
@@ -116,6 +136,17 @@ static s32 model_load(s32 item, s32 chr) {
     u32 fs = 0;
     s32 file;
 
+    if ((item & SHOP_PREVIEW_KIND) == SHOP_PREVIEW_BANK(0)) {
+        const u32 size = combined_bank_model(item & 0xF, NULL);
+
+        if (size == 0 || (data = HuMemMemoryAllocPerm(size)) == NULL) {
+            return FALSE;
+        }
+        combined_bank_model(item & 0xF, data);
+        model = Hu3DModelCreate(data, MODEL_FLAGS);
+        func_8001C8A8_main(model, 2);
+        return TRUE;
+    }
     if ((item & SHOP_PREVIEW_KIND) == SHOP_PREVIEW_COSTUME(0)) {
         // One who has another's model wears none on a board either (boards.c's player_costume).
         if (mp3_mod_file(own >> 16, own & 0xFFFF) != 0) {
@@ -196,8 +227,8 @@ static void box_part(Gfx** gfx, Vtx* v, f32 w, f32 h, f32 corner, const u8* top,
             x = (side == 0 || side == 3 ? 1 : -1) * (w / 2 - corner) + cosdf(angle) * corner;
             y = (side < 2 ? 1 : -1) * (h / 2 - corner) + sindf(angle) * corner;
         }
-        v[i].v.ob[0] = (BOX_X - 160 + x * grown) * UNIT * BOX_SCALE;
-        v[i].v.ob[1] = (120 - BOX_Y + y * grown) * UNIT * BOX_SCALE;
+        v[i].v.ob[0] = (place->x - 160 + x * grown) * UNIT * BOX_SCALE;
+        v[i].v.ob[1] = (120 - place->y + y * grown) * UNIT * BOX_SCALE;
         v[i].v.ob[2] = BOX_Z;
         v[i].v.flag = 0;
         v[i].v.tc[0] = v[i].v.tc[1] = 0;
@@ -212,11 +243,32 @@ static void box_part(Gfx** gfx, Vtx* v, f32 w, f32 h, f32 corner, const u8* top,
     }
 }
 
+// A star of four points, `size` pixels from its middle to each, over the model.
+static void glint_part(Gfx** gfx, Vtx* v, f32 x, f32 y, f32 size) {
+    s32 i;
+
+    for (i = 0; i < GLINT_POINTS; i++) {
+        const f32 out = i == 0 ? 0.0f : i & 1 ? size : size * 0.24f;
+
+        v[i].v.ob[0] = (place->x - 160 + x + sindf((i - 1) * 45.0f) * out) * UNIT * GLINT_SCALE;
+        v[i].v.ob[1] = (120 - place->y + y + cosdf((i - 1) * 45.0f) * out) * UNIT * GLINT_SCALE;
+        v[i].v.ob[2] = GLINT_Z;
+        v[i].v.flag = 0;
+        v[i].v.tc[0] = v[i].v.tc[1] = 0;
+        v[i].v.cn[0] = v[i].v.cn[1] = v[i].v.cn[3] = 255;
+        v[i].v.cn[2] = i == 0 ? 255 : 214;
+    }
+    gSPVertex((*gfx)++, v, GLINT_POINTS, 0);
+    for (i = 1; i < GLINT_POINTS; i++) {
+        gSP1Triangle((*gfx)++, 0, i, i + 1 < GLINT_POINTS ? i + 1 : 1, 0);
+    }
+}
+
 static void box_draw(Gfx** gfx, s32 arg1, s32 arg2) {
-    static const u8 rim[2][3] = { { 150, 232, 120 }, { 70, 170, 60 } };
-    static const u8 inside[2][3] = { { 14, 84, 40 }, { 6, 44, 22 } };
     static Vtx vertices[3][2][POINTS]; // the frames still to be drawn
-    static s32 frame;
+    static Vtx glint_vertices[3][GLINTS][GLINT_POINTS];
+    static s32 frame, clock;
+    s32 i;
 
     if (opened == 0) {
         return;
@@ -237,8 +289,20 @@ static void box_draw(Gfx** gfx, s32 arg1, s32 arg2) {
     // The corners are the patches' own, past what RT64 takes an address for unless told that it is whole.
     gEXEnable((*gfx)++);
     gEXSetRDRAMExtended((*gfx)++, 1);
-    box_part(gfx, vertices[frame][0], BOX_W, BOX_H, CORNER, rim[0], rim[1]);
-    box_part(gfx, vertices[frame][1], BOX_W - 2 * RIM, BOX_H - 2 * RIM, CORNER - RIM, inside[0], inside[1]);
+    box_part(gfx, vertices[frame][0], place->w, place->h, place->corner, place->edge[0], place->edge[1]);
+    box_part(gfx, vertices[frame][1], place->w - 2 * place->rim, place->h - 2 * place->rim, place->corner - place->rim,
+        place->inside[0], place->inside[1]);
+    if (place == &boxes[1] && opened == OPEN_STEPS && model >= 0) {
+        clock = (clock + 1) % GLINT_EVERY;
+        for (i = 0; i < GLINTS; i++) {
+            const s32 at = (clock + i * (GLINT_EVERY / GLINTS)) % GLINT_EVERY;
+
+            if (at > 0 && at < GLINT_FRAMES) {
+                glint_part(gfx, glint_vertices[frame][i], glints[i][0], glints[i][1],
+                    sindf(at * 180.0f / GLINT_FRAMES) * GLINT_SIZE);
+            }
+        }
+    }
     gEXSetRDRAMExtended((*gfx)++, 0);
     gDPPipeSync((*gfx)++);
 }
@@ -353,15 +417,27 @@ static void preview_run(void) {
         if (closing && opened == 0) {
             break;
         }
-        if (model >= 0) {
+        if (model >= 0 && (shown & SHOP_PREVIEW_KIND) == SHOP_PREVIEW_BANK(0)) {
+            // Turned about itself, then leant to who looks: MP3 turns a model about x first, then y, then z.
+            const f32 aside = sindf(angle), ahead = cosdf(angle), up_x = sindf(BANK_LEAN), up_y = cosdf(BANK_LEAN);
+            const f32 size = opened / (f32)OPEN_STEPS;
+
+            scale = BANK_SCALE * size;
+            Hu3DModelScaleSet(model, scale, scale, scale);
+            Hu3DModelPosSet(model, (place->x - 160) * UNIT,
+                (120 - place->y - (place->h / 2 - place->feet) * size) * UNIT, 0.0f);
+            Hu3DModelRotSet(model, atan2df(up_x, up_y * ahead), asindf(up_y * aside), atan2df(up_x * aside, ahead));
+        } else if (model >= 0) {
             const f32 size = fits[chr].size * opened / OPEN_STEPS;
 
             scale = MODEL_SCALE * *(const f32*)&MODEL_ROW(chr)[4] * size;
             Hu3DModelScaleSet(model, scale, scale, scale);
             Hu3DModelPosSet(model,
-                (BOX_X - 160 - (fits[chr].left * cosdf(angle) + fits[chr].ahead * sindf(angle)) * size) * UNIT,
-                (120 - BOX_Y - (BOX_H / 2 - FEET) * opened / (f32)OPEN_STEPS) * UNIT, 0.0f);
+                (place->x - 160 - (fits[chr].left * cosdf(angle) + fits[chr].ahead * sindf(angle)) * size) * UNIT,
+                (120 - place->y - (place->h / 2 - place->feet) * opened / (f32)OPEN_STEPS) * UNIT, 0.0f);
             Hu3DModelRotSet(model, 0.0f, angle, 0.0f);
+        }
+        if (model >= 0) {
             angle += TURN;
             if (angle >= 360.0f) {
                 angle -= 360.0f;
@@ -375,7 +451,8 @@ static void preview_run(void) {
     HuPrcExit();
 }
 
-void shop_preview_open(void) {
+void shop_preview_open(s32 banks) {
+    place = &boxes[banks != 0];
     rows_list = -1;
     held = closing = FALSE;
     opened = 0;
