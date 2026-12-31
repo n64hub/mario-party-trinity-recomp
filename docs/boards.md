@@ -1784,7 +1784,11 @@ duel), then A until the party's setup (0x78) and its rows (the half at 0x8011A88
 board's options the steps above, and A again until the board is up (0x48). The setup puts its own picks back over a
 character written into `GwPlayer` before then (a human's Mario, then Luigi, Peach and Daisy), so a test sets
 its players once the board is up: the byte at 3 is the character (6 Waluigi, 7 Daisy), the byte at 2 the controller,
-and bit 24 of the word at 4 a computer player. A human needs a controller the plan presses: a test with more than one
+and bit 24 of the word at 4 a computer player. A character written while the guest's opening plays is lost, and one
+written once the turns run changes the HUD and the scenes but not the pieces on the board, so write it over and over
+from the opening's end (stderr's "opening over") until the first turn. The Bowser Suit goes on the same way (the byte at
+0x1B, `itemTurn`, 1), on the first to move alone: on the next player too, with no suit made for them, MP3 crashes as
+their turn starts. A human needs a controller the plan presses: a test with more than one
 gives them all controller 0, or the guest's opening waits for the others' dice forever. The opening's dice move the
 players' whole records into their turn order, so the stderr lines' "player 1" is the first to move, whoever it was at
 the setup. The board's song starts once the guest's opening is over, about a minute after the board is up (trace 99:
