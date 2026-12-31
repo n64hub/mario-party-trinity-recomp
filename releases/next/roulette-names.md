@@ -1,1 +1,0 @@
-- **The names in the minigame roulette are clean.** Every name the glove wasn't on had blue-grey specks round its letters. They are gone, in all six kinds of roulette. Reported by clintosfan ([#981](https://github.com/n64hub/mario-party-trinity-recomp/issues/981)).
