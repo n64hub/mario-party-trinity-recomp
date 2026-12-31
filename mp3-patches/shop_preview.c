@@ -74,7 +74,7 @@ static const struct Box {
     u8 edge[2][3], inside[2][3];
 } boxes[] = {
     { 277, 112, 78, 122, 3, 12, 14, { { 150, 232, 120 }, { 70, 170, 60 } }, { { 14, 84, 40 }, { 6, 44, 22 } } },
-    { 256, 168, 54, 54, 2, 7, 8, { { 244, 246, 255 }, { 158, 166, 224 } }, { { 92, 92, 196 }, { 38, 34, 108 } } },
+    { 258, 173, 54, 54, 2, 7, 8, { { 244, 246, 255 }, { 158, 166, 224 } }, { { 92, 92, 196 }, { 38, 34, 108 } } },
 };
 static const struct Box* place = &boxes[0];
 #define CORNER_POINTS 7
@@ -83,7 +83,7 @@ static const struct Box* place = &boxes[0];
 
 // A bank: how big, how far it leans to who looks, and the glints on it: where, from the box's middle, in the screen's
 // pixels, nearer than it, each coming and going once in GLINT_EVERY frames, one after the other.
-#define BANK_SCALE 3.1f
+#define BANK_SCALE 3.3f
 #define BANK_LEAN 12.0f
 #define GLINTS 3
 #define GLINT_POINTS 9 // its middle and four long corners, a short one between

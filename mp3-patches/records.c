@@ -84,6 +84,8 @@ s32 logo_tabs_show(s32 left, s32 game, s32 right, s32 pages, s32 page, s32 y);
 void logo_tabs_hide(void);
 
 s16 func_8000B838_main(s32);
+void* HuMemMemoryAllocTemp(u32 size);
+void HuMemMemoryFreeTemp(void*);
 s16 func_80055810_main(void*);
 s16 InitEspriteSlot(s16, u16, u16);
 void func_8000BB54_main(u16);
