@@ -156,7 +156,8 @@ namespace {
             { FUR, 8, 25, 0.9f, 0.4f, 0.72f, 0x902F00, HEADS | BODIES | FACE },
             { TIE, -10, 6, 0.8f, 0, 1, 0xE60000, BODIES },
             { LETTERS, 46, 66, 0.8f, 0.7f, 1, 0xFDFF00, BODY },
-            NO_BAND, NO_BAND, NO_BAND } },
+            { FUR, 8, 16, 0.95f, 0.2f, 0.4f, 0x451100, HEAD_PLAIN | BODY_PLAIN }, // MP1's and MP2's low model, darker all over
+            NO_BAND, NO_BAND } },
         { { // Waluigi
             { CAP, 246, 285, 0.5f, 0.16f, 1, 0x340080, HEADS },
             { SHIRT, 246, 285, 0.5f, 0.16f, 1, 0x340080, BODIES },
@@ -550,7 +551,7 @@ namespace {
             { "pe_lod1", PEACH, false, true }, { "pe_lod", PEACH },
             { "peach_8", PEACH, false, true }, { "peach_", PEACH }, { "wario_", WARIO },
             { "c005tex_new", DK }, { "donky", DK }, { "donlod_", DK }, { "ng00", MARIO }, { "ng01", LUIGI }, { "ng02", WARIO },
-            { "ng03", PEACH, false, true }, { "ng05", DK }, { "waruigi", WALUIGI }, { "waruiji", WALUIGI }, { "donkie", DK },
+            { "ng03", PEACH, false, true }, { "ng05", DK }, { "waruigi", WALUIGI }, { "waruiji", WALUIGI },
             { "donkey", DK, true }, { "ruigi", LUIGI, true }, { "111_mario", MARIO }, { "111_ruige", LUIGI },
             { "111_peach", PEACH }, { "111_wario", WARIO }, { "111_donky", DK },
         };
