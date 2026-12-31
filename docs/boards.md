@@ -1139,6 +1139,8 @@ Its train stands at one of three stations. Each station's track is a path, the e
   "A...Hit Block" (MP3's help line for its dice, with those words). The rider hits MP2's direction block
   (`wl_direction_block`): MP3's star block, made with MP2's model (`guest_block_create`) and hit as MP3's dice are. It
   goes back one time in six, as in MP2, and shows MP2's sign for the way over the player's head with MP2's sound for it.
+  The sign comes out of the block as it bursts, swells to half its size again and settles in 20 frames (MP2's
+  80045F54), and the driver speaks 30 frames after the burst.
   The train runs, knocks the players on its way back to the start, and the rider gets off at the next station. As in
   MP2 the engine puffs MP2's smoke (its model 0xA015C, at the stack, growing and fading, with 0x399) at each space it
   leaves, at MP2's pace (2.0 a frame), and the players it knocks are dazed (MP3's board motion 4, MP2's own number) from

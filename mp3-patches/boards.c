@@ -5535,11 +5535,20 @@ static void guest_block_create(s32 p, s32 model) {
     }
 }
 
-// A picture's file shown over player p's head, or the one there taken down with NULL.
-static void sign_shown(s32 p, void* data) {
+// The picture shown (sign_shown) put over player p's head.
+static void sign_placed(s32 p) {
     Vec pos;
     f32 pos2d[2];
 
+    pos.x = GwPlayer[p].player_obj->coords.x;
+    pos.y = GwPlayer[p].player_obj->coords.y + D_80105708_shared_board;
+    pos.z = GwPlayer[p].player_obj->coords.z;
+    zoomed_3d_to_2d(&pos, pos2d);
+    func_80054904_main(wl_sign, 0, pos2d[0], pos2d[1]);
+}
+
+// A picture's file shown over player p's head, or the one there taken down with NULL.
+static void sign_shown(s32 p, void* data) {
     if (wl_sign != -1) {
         HuSprGrpKill(wl_sign);
         HuSprKill(wl_sign_sprite);
@@ -5555,11 +5564,7 @@ static void sign_shown(s32 p, void* data) {
     HuSprPriSet(wl_sign, 0, 0x4000);
     HuSprAttrSet(wl_sign, 0, 0x1000);
     func_800550F4_main(wl_sign, 0, 1);
-    pos.x = GwPlayer[p].player_obj->coords.x;
-    pos.y = GwPlayer[p].player_obj->coords.y + D_80105708_shared_board;
-    pos.z = GwPlayer[p].player_obj->coords.z;
-    zoomed_3d_to_2d(&pos, pos2d);
-    func_80054904_main(wl_sign, 0, pos2d[0], pos2d[1]);
+    sign_placed(p);
 }
 
 // The guest's picture (its data number) there, or taken down with -1.
@@ -5585,6 +5590,9 @@ static s32 wl_direction_block(s32 p) {
     GW_PLAYER* me = &GwPlayer[p];
     s32 forward = (rand8() % 6) != 0;
     s32 dice_line = D_80100F20_shared_board[HELP_HIT_DICE];
+    f32 swing = 1.0f;
+    f32 angle = 271.0f;
+    f32 size;
     Unk3* help;
     s32 i;
 
@@ -5600,16 +5608,27 @@ static s32 wl_direction_block(s32 p) {
     HuPrcSleep(5);
     func_800DCBCC_shared_board(p);
     func_800F2388_shared_board(p, -1, 0, 10, 2);
-    // The block bursts (its object's state 2) and func_800DCA64_shared_board takes it down; no Star's hit
+    // The way comes out of the block as it bursts: from nothing to half its size again, and back to its own in 20 frames
+    // (MP2's 80045F54), over the player as they hop. MP2's driver speaks 30 frames after the burst (its 80048860's 20,
+    // and 10 more in the train's own code). Meanwhile func_800DCA64_shared_board takes the block down; no Star's hit
     // (func_800DDBC8_shared_board, which gives one) follows, as none follows a coin block's (func_800DDE3C).
-    for (i = 0; i < 60 && D_800CDBD0_main[p].unk_16 != -1; i++) {
+    guest_sound(forward ? WL_FORWARD_SOUND : WL_BACK_SOUND);
+    wl_direction_shown(p, forward);
+    for (i = 0; i < 30 || (i < 60 && D_800CDBD0_main[p].unk_16 != -1); i++) {
+        if (wl_sign != -1) {
+            size = swing > 0.0f ? sindf(angle) * swing + 1.0f : 1.0f;
+            HuSprScaleSet(wl_sign, 0, size, size);
+            sign_placed(p);
+        }
+        swing -= 0.05f;
+        angle += 20.0f;
+        if (angle >= 360.0f) {
+            angle -= 360.0f;
+        }
         HuPrcVSleep();
     }
     combined_board_trace(22, p, i, D_800CDBD0_main[p].unk_16);
     D_8010570F_shared_board = 0;
-    guest_sound(forward ? WL_FORWARD_SOUND : WL_BACK_SOUND);
-    wl_direction_shown(p, forward);
-    HuPrcSleep(40);
     MBHelpWinKill(help);
     D_80100F20_shared_board[HELP_HIT_DICE] = dice_line;
     combined_board_trace(20, p, forward, combined_board_sound(forward ? WL_FORWARD_SOUND : WL_BACK_SOUND));
