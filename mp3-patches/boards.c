@@ -3090,7 +3090,7 @@ static ShopKeeper shop_keepers[2] = {
 static const f32 shop_pad_blue[3] = { 40.0f, 110.0f, 254.0f };
 static Object* shop_pad[2];
 static s32 shop_pad_on; // MB1Ev_ShopMasu sells for one of these (MB1_ComShopEnterChoice)
-static void mp1_sound_or(s32 fx, s32 mp3);
+static s32 mp1_sound_or(s32 fx, s32 mp3);
 
 // A model's materials, as Hmfload keeps them (HmfData's 0x88, 0x1E of them): the drawing takes the second colour.
 typedef struct {
@@ -4863,10 +4863,10 @@ static s32 mp1_sound(s32 fx) {
     return id >= 0 ? HuAudFXPlay(id) : -1;
 }
 
-static void mp1_sound_or(s32 fx, s32 mp3) {
-    if (mp1_sound(fx) < 0) {
-        HuAudFXPlay(mp3);
-    }
+static s32 mp1_sound_or(s32 fx, s32 mp3) {
+    s32 handle = mp1_sound(fx);
+
+    return handle >= 0 ? handle : HuAudFXPlay(mp3);
 }
 
 static void mp3_sound(s32 mp3) {
@@ -5962,23 +5962,32 @@ static s32 mp1_block_model(s32 p, UnkDiceRelated* entry) {
 
 // The sound MP1's block kind appears with, as MP1's maker plays each its own (0x7D Plus, 0x7E Minus, 0x7B Speed, 0x7C
 // Slow, 0x7A Warp; the die 0x34, which is MP3's 0x102). MP3 has the last three, for blocks of its own that do the same.
-static void mp1_block_sound(s32 kind) {
+// The handle played: MP3's Warp Block item makes the next block during its own scene, and stops its sound.
+static s32 mp1_block_sound(s32 kind) {
     switch (kind) {
         case MP1_PLUS:
-            mp1_sound_or(0x7D, 0x102);
-            break;
+            return mp1_sound_or(0x7D, 0x102);
         case MP1_MINUS:
-            mp1_sound_or(0x7E, 0x102);
-            break;
+            return mp1_sound_or(0x7E, 0x102);
         case MP1_SPEED:
-            HuAudFXPlay(0x110);
-            break;
+            return HuAudFXPlay(0x110);
         case MP1_SLOW:
-            HuAudFXPlay(0x111);
-            break;
+            return HuAudFXPlay(0x111);
         case MP1_WARP:
-            HuAudFXPlay(0x10F);
-            break;
+            return HuAudFXPlay(0x10F);
+        default:
+            return -1;
+    }
+}
+
+// A die's roll loop started for the block that hangs, if it has none: MP3's Warp Block item ends with it, the next
+// block made and settled during its scene. MP3's next is never its own Warp Block, whose roll is silent,
+// but MP1's can be (as func_800DAAAC_shared_board_000EE6CC, its kind 5 has none).
+RECOMP_PATCH void func_800DAA40_shared_board(s32 p) {
+    UnkDiceRelated* entry = &D_800CDBD0_main[p];
+
+    if (entry->unk28 == -1 && entry->unk_0A != 5 && entry->dice->work[0] == 1) {
+        entry->unk28 = HuAudFXPlay(0x100);
     }
 }
 
@@ -6111,7 +6120,7 @@ RECOMP_PATCH s16 func_800DC128_shared_board(s32 arg0) {
     D_8010570F_shared_board = 0;
     ret = -1;
     if (D_80100D90_shared_board != 0 && mp1_block_made >= 0) {
-        mp1_block_sound(mp1_block_made);
+        ret = mp1_block_sound(mp1_block_made);
     } else if (D_80100D90_shared_board != 0) {
         switch (entry->unk_0A) {
             case 0:
