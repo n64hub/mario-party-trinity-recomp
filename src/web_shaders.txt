@@ -21,3 +21,8 @@ c8112038 00988cbf fcffffff fffe7c38 0800000c
 00552048 00008c7f fcffffff fffcf279 0ccb540b
 005041c9 00008c7f fcffffff fffcf279 0ccb540b
 005041c9 00008c3f fcff97ff ff2cfe7f 0c42cc0b
+# Missed by plays of chrome Pages, main 01544a3, chrome test build: page-sound-queue 62f3ef1.
+005049f9 00888cbf fc127624 ffef93c9 0ccb540e
+00504f50 00880c3f fc30fe61 44fe7339 088a000c
+c8112230 00988cbf fcffffff fffe7c38 0800000e
+00553038 00088c3f fc127e24 fffff3f9 0bba4408
