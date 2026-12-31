@@ -1,0 +1,1 @@
+- **The village moves a little.** The sun's rays behind the title turn, very slowly. At the place you have chosen, and only there, something small moves: the sparkles round the well glow in turn, the lights on the cottage change slowly, and the observatory's globe turns. Asked for by clintosfan ([#927](https://github.com/n64hub/mario-party-trinity-recomp/issues/927)).
