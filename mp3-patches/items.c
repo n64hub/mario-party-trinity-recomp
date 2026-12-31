@@ -14,6 +14,9 @@
 //   - The Item space's boxes, Toad's and Baby Bowser's (10AD50.c's D_80101A20, D_80101A40, D_80101A50, each picked at
 //     random): an item left out takes the place of the next one in its list the board can use, so it is never picked
 //     and the rest share its chance.
+//   - What Toad and Baby Bowser do at an Item space (10AD50.c's D_80101AE0, D_80101AF8, a function an outcome): each has
+//     one that gives Skeleton Keys, three or as many as the hand holds, from no list. Where they are left out, his other
+//     one of a single kind takes its place, with its own words: Toad's Mushrooms, Baby Bowser's Warp Blocks (#913).
 //   - The computer's Item minigame, skipped (10C230.c's D_80101C2C, with D_80101C4C its message and D_80101C8C the
 //     chances): the same, with the message of the item that takes its place.
 //   - The hidden Item Block (10C230.c's D_80101E70, item and chance out of 100 so far): the same, the chance going to
@@ -53,6 +56,8 @@ __asm__(".globl combined_item_coins\n combined_item_coins = 0x8F000FA4\n");
 extern s32 D_80101A20_shared_board[8];
 extern s32 D_80101A40_shared_board[4];
 extern s32 D_80101A50_shared_board[9];
+extern void (*D_80101AE0_shared_board[6])(void);
+extern void (*D_80101AF8_shared_board[6])(void);
 extern u16 D_80101C2C_shared_board[2][8];
 extern s32 D_80101C4C_shared_board[2][8];
 extern u8 D_80101E70_shared_board[6][2];
@@ -87,6 +92,19 @@ static void list_fix(u32 mask, s32* list, s32 n) {
             j = next_allowed_s32(mask, list, n, i);
             list[i] = j >= 0 ? list[j] : ITEM_MUSHROOM;
         }
+    }
+}
+
+// The Item space's outcomes that give Skeleton Keys alone: Toad's and Baby Bowser's.
+#define TOAD_KEYS 2
+#define TOAD_MUSHROOMS 5
+#define BABY_BOWSER_KEYS 3
+#define BABY_BOWSER_WARP_BLOCKS 4
+
+static void outcome_fix(u32 mask) {
+    if (masked(mask, ITEM_SKELETON_KEY)) {
+        D_80101AE0_shared_board[TOAD_KEYS] = D_80101AE0_shared_board[TOAD_MUSHROOMS];
+        D_80101AF8_shared_board[BABY_BOWSER_KEYS] = D_80101AF8_shared_board[BABY_BOWSER_WARP_BLOCKS];
     }
 }
 
@@ -265,6 +283,7 @@ void combined_items_setup(void) {
     list_fix(mask, D_80101A20_shared_board, ARRAY_COUNT(D_80101A20_shared_board));
     list_fix(mask, D_80101A40_shared_board, ARRAY_COUNT(D_80101A40_shared_board));
     list_fix(mask, D_80101A50_shared_board, ARRAY_COUNT(D_80101A50_shared_board));
+    outcome_fix(mask);
     com_game_fix(mask);
     block_fix(mask);
     bag_fix(mask);

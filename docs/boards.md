@@ -493,7 +493,8 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
 - **Items a board can't use** are left out of its prizes (`mp3-patches/items.c`, from the mask
   `combined_item_mask` gives): the Koopa Kard where it has no bank, the Cellular Shopper where it has no shop of its own, the
   Skeleton Key where it has no gate a key opens, and the Lamps where its Star doesn't move. At each setup the board
-  overlay's tables are changed: the Item space's boxes (Toad's, Baby Bowser's), the computer's skipped Item minigame,
+  overlay's tables are changed: the Item space's boxes (Toad's, Baby Bowser's) and their outcomes that give Skeleton
+  Keys alone (Toad's Mushrooms and Baby Bowser's Warp Blocks instead, #913), the computer's skipped Item minigame,
   the hidden Item Block and the shops' Item Bag; an item left out has its place taken by the next one the board can use.
   A shop's stock loses the item, and its menu, one of MP3's messages with the items and prices written in it, loses
   that line as it is shown (`combined_shop_menu`), so the row chosen is the row bought (#571). MP3's own six Item
