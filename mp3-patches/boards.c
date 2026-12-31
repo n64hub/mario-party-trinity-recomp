@@ -5178,7 +5178,7 @@ finish:
 // Whether a player's character is one of Party Extras', who speaks with its own voice wherever MP3 plays a line of the
 // one it plays as (its mp3_extra_voice, as each effect starts).
 extern s32 mp3_extra_voice(s32 id, s32* pitch);
-static s32 is_extra(s32 chr) {
+s32 is_extra(s32 chr) {
     s32 pitch;
     s32 cry = 0x286 + chr + 1;
 
