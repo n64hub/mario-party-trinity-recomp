@@ -3341,7 +3341,7 @@ namespace {
         enum class From {
             Mp3,       // MP3's file, as it is (a picture of the same layout)
             Character, // the file of the six of another character (MP2's numbering)
-            Bubble,    // Day at the Races' bubble of another character, its head MP3's head picture
+            Bubble,    // Day at the Races' bubble of another character in the guest's colours, MP3's portrait's head in it (guest_bubble)
             Made,      // another character's model, textures of it MP3's (swaps) and colours of it turned (hues)
             Recoloured, // each slot's own file, textures of it another character's (swaps) and turned (hues): a file
                         // the minigame finds its parts in by names that differ by slot (Shell Shocked's shells)
@@ -3371,6 +3371,51 @@ namespace {
         // faces of its textures `attributes` (ATR1's) go, and the meshes the group `group` of MP3's model holds come,
         // with their textures (with_driver). Size, pitch and place as Head's, the place the model's own.
         struct Driver { std::span<const int> attributes; const char* group; float size, pitch, x, y, z; };
+        // Bubble: a guest's icon as EmotionalDaisy drew it (#814), told as what of the games' own pictures goes where, the
+        // two of 32x32. The bubble's first colours after the clear one are the guest's (its outline, the ring inside it, the
+        // blend of that, its inside), and whatever is left of its old head its inside. The head is the portrait's without the
+        // body and a little smaller, by rows and columns left out: a row has the portrait's row `from` in its pixels `left` to
+        // before `right`, and the pixel x the portrait's column `columns[x - first]`. Then the points of the outline drawn
+        // by hand, over it.
+        struct BubbleRow { uint8_t y, from, left, right; };
+        struct BubblePoint { uint8_t x, y; };
+        struct BubbleInk { uint32_t colour; std::span<const BubblePoint> points; };
+        struct GuestBubble {
+            uint32_t colours[4];
+            std::span<const BubbleRow> rows;
+            uint8_t first;
+            std::span<const uint8_t> columns;
+            std::span<const BubbleInk> inks{};
+        };
+        constexpr BubbleRow WALUIGI_BUBBLE_ROWS[] = {
+            { 4, 0, 16, 20 }, { 5, 1, 14, 21 }, { 6, 3, 13, 22 }, { 7, 4, 12, 22 }, { 8, 5, 11, 22 },
+            { 9, 7, 10, 22 }, { 10, 8, 9, 23 }, { 11, 9, 9, 22 }, { 12, 11, 6, 24 }, { 13, 12, 7, 24 },
+            { 14, 13, 7, 24 }, { 15, 15, 8, 22 }, { 16, 16, 8, 23 }, { 17, 17, 8, 22 }, { 18, 18, 8, 23 },
+            { 19, 20, 10, 22 }, { 20, 21, 11, 22 }, { 21, 22, 12, 22 }, { 22, 24, 13, 22 }, { 23, 25, 15, 22 },
+            { 24, 26, 16, 22 }, { 25, 28, 17, 21 }, { 26, 29, 17, 21 }
+        };
+        constexpr uint8_t WALUIGI_BUBBLE_COLUMNS[] = { 4, 5, 7, 8, 9, 10, 11, 13, 14, 15, 16, 18, 19, 20, 21, 22, 24, 25 };
+        constexpr BubbleRow DAISY_BUBBLE_ROWS[] = {
+            { 4, 1, 18, 20 }, { 5, 2, 13, 15 }, { 5, 2, 17, 20 }, { 6, 3, 13, 21 }, { 7, 4, 12, 21 },
+            { 8, 6, 10, 25 }, { 9, 7, 9, 26 }, { 10, 8, 8, 27 }, { 11, 9, 8, 27 }, { 12, 10, 7, 28 },
+            { 13, 11, 7, 28 }, { 14, 12, 6, 28 }, { 15, 14, 6, 28 }, { 16, 15, 6, 27 }, { 17, 16, 6, 25 },
+            { 18, 17, 6, 25 }, { 19, 18, 6, 25 }, { 20, 19, 5, 25 }, { 21, 20, 5, 25 }, { 22, 22, 5, 24 },
+            { 23, 23, 6, 24 }, { 24, 24, 7, 23 }, { 25, 25, 8, 13 }, { 25, 25, 17, 22 }
+        };
+        constexpr uint8_t DAISY_BUBBLE_COLUMNS[] = { 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26,
+            27, 28, 29 };
+        constexpr BubblePoint DAISY_BUBBLE_DARK[] = {
+            { 5, 22 }, { 6, 23 }, { 15, 23 }, { 7, 24 }, { 15, 24 }, { 16, 24 }, { 21, 24 }, { 22, 24 }, { 8, 25 },
+            { 9, 25 }, { 10, 25 }, { 11, 25 }, { 12, 25 }, { 17, 25 }, { 18, 25 }, { 19, 25 }, { 20, 25 }, { 21, 25 }
+        };
+        constexpr BubblePoint DAISY_BUBBLE_BROWN[] = {
+            { 8, 23 }, { 9, 23 }, { 10, 23 }, { 8, 24 }, { 9, 24 }, { 10, 24 }
+        };
+        constexpr BubbleInk DAISY_BUBBLE_INKS[] = { { 0x291000, DAISY_BUBBLE_DARK }, { 0x843908, DAISY_BUBBLE_BROWN } };
+        constexpr GuestBubble WALUIGI_BUBBLE{ { 0x421873, 0x9235FF, 0xB180FF, 0x7F7F7F }, WALUIGI_BUBBLE_ROWS, 6,
+            WALUIGI_BUBBLE_COLUMNS };
+        constexpr GuestBubble DAISY_BUBBLE{ { 0xCFBE01, 0xDED300, 0xE0D696, 0xFFB27F }, DAISY_BUBBLE_ROWS, 5,
+            DAISY_BUBBLE_COLUMNS, DAISY_BUBBLE_INKS };
         struct Source {
             From from;
             int character;              // Character, Bubble, Made, Recoloured, Car: whose of the six
@@ -3383,6 +3428,7 @@ namespace {
             std::span<const Flip> flips{};
             const Head* head = nullptr;
             const Driver* driver = nullptr;
+            const GuestBubble* bubble = nullptr;
         };
         struct Set {
             const char* minigames;
@@ -3604,9 +3650,11 @@ namespace {
             // A glove of each character's colour: MP3 has none of theirs. Luigi's white one, Peach's long one.
             { "Face Lift (gloves)", 0x31, { 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B },
                 { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
-            // Each character's head in a speech bubble of their colours: Luigi's or Peach's, with MP3's head.
+            // Each character's head in a speech bubble of their colours: DK's bubble in theirs, with the head of MP3's
+            // portrait of them facing right (0x13 0x3C, 0x3D), as the six's do.
             { "Day at the Races (bubbles)", 0x1B, { 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10 },
-                { { From::Bubble, 1, 0x21, 0x0E, {}, {}, 'W' }, { From::Bubble, 2, 0x21, 0x0F, {}, {}, 'D' } } },
+                { { From::Bubble, 5, 0x13, 0x3C, {}, {}, 'W', {}, nullptr, nullptr, &WALUIGI_BUBBLE },
+                  { From::Bubble, 5, 0x13, 0x3D, {}, {}, 'D', {}, nullptr, nullptr, &DAISY_BUBBLE } } },
             { "Shell Shocked (tanks)", 0x32, { 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A },
                 { { From::Made, 1, 0x08, 0xA0, {}, WALUIGI_TANK_HUES, 'W', {}, &WALUIGI_TANK_HEAD },
                   { From::Made, 2, 0x09, 0x00, DAISY_TANK_SWAPS, DAISY_TANK_HUES, 'D' } } },
@@ -3994,6 +4042,62 @@ namespace {
             if (!own_names(bubble, last)) {
                 return {};
             }
+            std::vector<uint8_t> out(8);
+            put_u32(&out[0], (uint32_t)bubble.size());
+            out.insert(out.end(), bubble.begin(), bubble.end());
+            return out;
+        }
+
+        // Daisy's or Waluigi's bubble (GuestBubble): `bubble`, another character's (decoded), in their colours with the head
+        // of `portrait` (MP3's, decoded) in it, as a file of no compression; empty if either is not as expected. The
+        // palette grows to hold the head's colours as they are: the six's have 17, of which the old head had twelve. Named
+        // their own, as bubble_with's.
+        std::vector<uint8_t> guest_bubble(std::vector<uint8_t> bubble, const std::vector<uint8_t>& portrait, const GuestBubble& guest,
+            char last) {
+            constexpr int SIZE = 32, OWN = 5; // the clear colour and the bubble's four
+            const Texture t = form_texture(bubble);
+            int w = 0, h = 0;
+            const std::vector<Rgba> face = picture_pixels(portrait, w, h);
+            if (t.pixels == 0 || t.w != SIZE || t.h != SIZE || t.bits != 8 || t.colours < OWN || w != SIZE || h != SIZE
+                || face.empty() || !own_names(bubble, last)) {
+                return {};
+            }
+            std::vector<uint32_t> colours(guest.colours, guest.colours + OWN - 1); // the palette's from its second
+            auto put = [&](int x, int y, uint32_t colour) {
+                const auto c = std::find(colours.begin() + OWN - 1, colours.end(), colour); // not the bubble's own
+                bubble[t.pixels + y * SIZE + x] = (uint8_t)(c - colours.begin() + 1);
+                if (c == colours.end()) {
+                    colours.push_back(colour);
+                }
+            };
+            for (int i = 0; i < SIZE * SIZE; i++) {
+                uint8_t& p = bubble[t.pixels + i];
+                p = std::min<uint8_t>(p, OWN - 1);
+            }
+            for (const BubbleRow& row : guest.rows) {
+                for (int x = row.left; x < row.right; x++) {
+                    const Rgba& p = face[row.from * SIZE + guest.columns[x - guest.first]];
+                    put(x, row.y, (uint32_t)p.r << 16 | p.g << 8 | p.b);
+                }
+            }
+            for (const BubbleInk& ink : guest.inks) {
+                for (const BubblePoint& p : ink.points) {
+                    put(p.x, p.y, ink.colour);
+                }
+            }
+            if (colours.size() > 255) {
+                return {};
+            }
+            std::vector<uint8_t> palette(4 * colours.size());
+            for (size_t i = 0; i < colours.size(); i++) {
+                put_u32(&palette[4 * i], colours[i] << 8 | 0xFF);
+            }
+            // The PAL1 (its size, its id, its count, the colours) and the FORM's size, with it.
+            const auto rest = bubble.begin() + t.palette + 4;
+            bubble.insert(bubble.erase(rest, rest + 4 * (t.colours - 1)), palette.begin(), palette.end());
+            put_u32(&bubble[t.palette - 8], (uint32_t)(4 + 4 + palette.size()));
+            put_u16(&bubble[t.palette - 2], (uint16_t)(1 + colours.size()));
+            put_u32(&bubble[4], (uint32_t)bubble.size() - 8);
             std::vector<uint8_t> out(8);
             put_u32(&out[0], (uint32_t)bubble.size());
             out.insert(out.end(), bubble.begin(), bubble.end());
@@ -5718,7 +5822,7 @@ namespace {
                         entry = put(file);
                     }
                     else if (ours && from.from == From::Bubble) {
-                        entry = put(bubble_with(mp2_file(rom, s.dir, s.files[from.character]), decoded(s.mp3[g]), from.own_name));
+                        entry = put(guest_bubble(mp2_file(rom, s.dir, s.files[from.character]), decoded(s.mp3[g]), *from.bubble, from.own_name));
                     }
                     else if (ours && from.from == From::Made) {
                         std::vector<uint8_t> model;

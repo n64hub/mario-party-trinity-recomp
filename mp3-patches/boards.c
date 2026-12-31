@@ -399,6 +399,38 @@ void* guest_file(u32 fs, s32 dir, s32 file) {
 #define COSTUME_DATA 0x20000000
 #define MP2_PORTRAITS 0xCE798 // MP2's speakers' portraits in its ROM, a data number each (as MP3's D_800A25D0_main)
 
+// MP3's DataRead, whose file number may be a guest's too: the Board view reads its marks' pictures by it
+// (guest_map_marks). MP3 has no directory that high, and gives none for one. Its own files go through
+// mp3_data_read_file, which its hook on DataRead calls: a patched function's hooks are dropped here
+// (tools/mp3_patches.sh).
+s32 mp3_data_read_file(s32 dirAndFile);
+
+#define MAP_GLOW 0x1301D3   // the glow over a Star's mark on the Board view, a number in MBMapFullMain's code
+static s32 map_glow_guest; // the guest's own, while its marks are up (guest_map_marks); 0, MP3's
+
+RECOMP_PATCH void* DataRead(s32 dirAndFile) {
+    GuestBoard* g;
+    u32 dir, file;
+
+    if (dirAndFile == MAP_GLOW && map_glow_guest != 0) {
+        dirAndFile = map_glow_guest;
+    }
+    if (dirAndFile > 0 && (dirAndFile & GUEST_DATA) && (g = guest_board()) != NULL) {
+        return guest_file((dirAndFile & COSTUME_DATA) ? g->mp2Fs : g->fs, (dirAndFile >> 16) & 0x1FFF,
+                          dirAndFile & 0xFFFF);
+    }
+    dirAndFile = mp3_data_read_file(dirAndFile);
+    dir = (u32)dirAndFile >> 16;
+    file = dirAndFile & 0xFFFF;
+    if (dir < DataDirMax) {
+        DataDirInit(ARCHIVE_DIRECT, dir);
+        if (file < DataFileMax) {
+            return DataDecode(ARCHIVE_CACHED, file);
+        }
+    }
+    return NULL;
+}
+
 // ---- A guest speaker's portrait in a board window: window.c's func_8005B7B8_main, which puts a portrait (MP3's data
 // number) in a window, puts the guest's instead while guest_portrait is one of its data numbers (guest_window).
 static s32 guest_portrait = -1;
@@ -1419,7 +1451,7 @@ static void guest_backs_set(GuestBoard* g, u32 base) {
 }
 
 static void guest_clip_set(void);
-static void baby_bowser_mark(s32 on);
+static void guest_map_marks(s32 on);
 static void guest_bank_off(void);
 void combined_banks_hold(s32 hold);
 
@@ -1469,8 +1501,8 @@ static void results_camera_set(void) {
 }
 
 // MBBackLoad, and on a guest board the camera's near and far for the guest's background (guest_clip_set): the Board
-// view (MBMapFullMain) loads its picture, and back the board's, by it. Baby Bowser's mark is on the Board view's alone
-// (baby_bowser_mark): it loads the picture with the screen wiped, its camera set, just before it places its own marks.
+// view (MBMapFullMain) loads its picture, and back the board's, by it. The guest's own marks (guest_map_marks) are the
+// Board view's alone: it loads the picture with the screen wiped, its camera set, just before it places the marks.
 RECOMP_PATCH void MBBackLoad(s32 arg0) {
     guest_bank_off(); // the banks (guest_banks_start) only once the board's picture is back
     MBBackCreate(arg0, 1);
@@ -1480,7 +1512,7 @@ RECOMP_PATCH void MBBackLoad(s32 arg0) {
     if (guest_board() != NULL) {
         guest_clip_set();
     }
-    baby_bowser_mark(guest_board() != NULL && arg0 == HOST_MAP_BG);
+    guest_map_marks(guest_board() != NULL && arg0 == HOST_MAP_BG);
 }
 
 // MP2's background loader (its 80050B20, at 80050C58): a background whose eye, once five times its file's, stands 5000
@@ -1998,7 +2030,7 @@ static void star_figure_kill(s32 i) {
 // (the Star's before the current one in the party's order), made with the board's Stars (MB1_StarGuideCreateAll), so a
 // bought Star's place has him at the board's next setup; not while the fake stands there. The Bowser Bomb's Bowser
 // comes out of him (mp3-patches/bowser_bomb.c, combined_board_bowser_show): hidden while Bowser is out. MP2 marks him
-// on its map too (baby_bowser_mark).
+// on its map too (guest_map_marks).
 static Object* baby_bowser;
 
 // A picture of the guest's, as the one sprite of a group of its own (HuSprGrpCreate's priority); -1, it hasn't it.
@@ -2028,29 +2060,6 @@ static void guest_sprite_kill(GuestSprite* it) {
         HuSprKill(it->sprite);
         it->group = -1;
     }
-}
-
-// Baby Bowser's mark on the Board view of an MP2 board: MP2's map's own (its mark 0xB), where he stands, drawn as
-// MBMapFullMain draws MP3's marks. MP3's are its own files (D_801007A0), so it is a sprite beside them. None while the
-// fake Toad is at his place: he has a Star's mark there (MB1_StarGuideCreate), as on MP2's map.
-#define MP2_BABY_BOWSER_MARK 0xA00AD
-static GuestSprite baby_bowser_sprite = { -1, -1 };
-
-static void baby_bowser_mark(s32 on) {
-    f32 pos2d[2];
-    s16 y;
-
-    guest_sprite_kill(&baby_bowser_sprite);
-    if (!on || !guest_mp2_board() || baby_bowser == NULL ||
-        !guest_sprite_make(&baby_bowser_sprite, MP2_BABY_BOWSER_MARK, 0)) {
-        return;
-    }
-    HuSprAttrSet(baby_bowser_sprite.group, 0, 0x01001000);
-    MBCamera3Dto2D(&baby_bowser->coords, pos2d);
-    y = pos2d[1];
-    func_80054904_main(baby_bowser_sprite.group, 0, pos2d[0], y);
-    HuSprPriSet(baby_bowser_sprite.group, 0, ~y);
-    combined_board_trace(36, pos2d[0], y, 2);
 }
 
 // Baby Bowser's place, an index in the Stars' tables (mb1ev_StarMasu's, D_8011D37C's), or -1 (no MP2 board, or no
@@ -3058,7 +3067,7 @@ static const s16 chilly_shops[2][2] = { { 0x77, 0x73 }, { 0x7C, 0x6E } };
 #define SHOP_GROW_SOUND 0x114
 #define SHOP_SHRINK_SOUND 0x115
 #define SHOP_KEEPER_SIZE (1.2f * 2.0f / 3.0f)
-#define MAP_MARK_TOAD 9 // one of the Board view's marks (D_801007A0) MP3 has and never puts up: its shops are in its pictures
+#define MAP_MARK_PAD 9 // one of the Board view's marks (D_801007A0) MP3 has and never puts up: its shops are in its pictures
 
 typedef struct {
     u8 model;         // the board models' table's
@@ -3168,7 +3177,7 @@ static void mp1_shop_pads(GuestBoard* g) {
         func_8001F9E4_main(pad->omObj1->model[0], 255);
         shop_pad_set(pad, shop_pad_blue, 0.0f, 0.0f);
         shop_pad[i] = pad;
-        func_800D771C_shared_board(MAP_MARK_TOAD, pad, 0, 0); // on the Board view, whose picture has no shop
+        func_800D771C_shared_board(MAP_MARK_PAD, pad, 0, 0); // on the Board view, whose picture has no shop
     }
     combined_board_trace(121, g->shops, shop_pad[0] != NULL, shop_pad[1] != NULL);
 }
@@ -17067,6 +17076,240 @@ static void mp1_figures(GuestBoard* g) {
         boos++;
     }
     combined_board_trace(97, koopa != NULL, bowser != NULL, boos);
+}
+
+// ---- The Board view's marks on a guest board (#911). MBMapFullMain draws a picture for each mark of D_80102708, by
+// its kind's file in D_801007A0: MP3's own, so a Star was marked with the Millennium Star where Toad has it, and MP3
+// marks no Koopa, Bowser, bank, shop or gate, which its boards' pictures show and MP1's and MP2's don't. As the view
+// opens (MBBackLoad, before it reads the marks) the kinds are given the guest's own pictures, and the marks MP3 has
+// none of are put up, where the guest's setup puts its own; as it closes, both are taken back. The kinds before
+// MAP_MARK_PAD are MP3's characters' heads, which nothing marks on a guest board.
+enum {
+    MAP_MARK_KOOPA,
+    MAP_MARK_BOWSER,
+    MAP_MARK_SHOP,
+    MAP_MARK_BANK,
+    MAP_MARK_BABY_BOWSER,
+    MAP_MARK_GATE,
+    MAP_MARK_BOWSER_BANK,
+    MAP_MARK_BOWSER_SHOP,
+    MAP_MARK_BOO = 0xA,
+    MAP_MARK_STAR = 0xB,
+    MAP_MARKS,
+    MAP_MARK_FIGURE = -1 // in map_marks_at: no mark, but where the mark of the figure standing there goes
+};
+extern s32 D_801007A0_shared_board[];
+
+// Each kind's file, MP2's and MP1's; 0, MP3's own.
+static const s32 map_mark_files[2][MAP_MARKS] = {
+    { 0, 0xA00AC, 0xA00B0, 0xA00B1, 0xA00AD, 0xA00CE, 0xA00CF, 0xA00D0, 0, 0, 0xA00AF, 0xA00B2 },
+    { 0xA0107, 0xA0105, 0, 0, 0xA0106, 0, 0, 0, 0, 0, 0xA0108, 0xA0109 },
+};
+
+// The guests' marks that never move, and how far from its place each mark is drawn, of the 320 x 240 screen's dots, so
+// it clears the path (their overlays' own tables). A place a figure can stand at has the figure's.
+typedef struct {
+    s8 board;
+    s8 kind;
+    s16 space;
+    s8 x;
+    s8 y;
+} MapMarkAt;
+
+static const MapMarkAt map_marks_at[] = {
+    // Western Land: its banks and shop; its Stars' places, its Boos and its second gate.
+    { WESTERN_LAND, MAP_MARK_BANK, 153, 0, -2 }, { WESTERN_LAND, MAP_MARK_BANK, 155, 4, 0 },
+    { WESTERN_LAND, MAP_MARK_SHOP, 154, 0, -4 },
+    { WESTERN_LAND, MAP_MARK_FIGURE, 147, 3, -4 }, { WESTERN_LAND, MAP_MARK_FIGURE, 158, -2, -2 },
+    { WESTERN_LAND, MAP_MARK_FIGURE, 162, 2, -6 }, { WESTERN_LAND, MAP_MARK_FIGURE, 161, 0, -4 },
+    { WESTERN_LAND, MAP_MARK_FIGURE, 160, 4, 0 }, { WESTERN_LAND, MAP_MARK_FIGURE, 164, 1, -6 },
+    { WESTERN_LAND, MAP_MARK_FIGURE, 157, -2, 0 }, { WESTERN_LAND, MAP_MARK_FIGURE, 159, 2, 0 },
+    { WESTERN_LAND, MAP_MARK_FIGURE, 149, 0, -3 },
+    { PIRATE_LAND, MAP_MARK_BANK, 95, 4, 0 }, { PIRATE_LAND, MAP_MARK_BANK, 97, 2, -2 },
+    { PIRATE_LAND, MAP_MARK_SHOP, 96, -2, -2 },
+    { PIRATE_LAND, MAP_MARK_FIGURE, 91, 4, -4 }, { PIRATE_LAND, MAP_MARK_FIGURE, 102, -2, 0 },
+    { PIRATE_LAND, MAP_MARK_FIGURE, 106, -2, -2 }, { PIRATE_LAND, MAP_MARK_FIGURE, 107, -2, 0 },
+    { PIRATE_LAND, MAP_MARK_FIGURE, 108, -2, -2 }, { PIRATE_LAND, MAP_MARK_FIGURE, 109, 4, -4 },
+    { PIRATE_LAND, MAP_MARK_FIGURE, 110, -4, 0 }, { PIRATE_LAND, MAP_MARK_FIGURE, 92, 6, 0 },
+    { HORROR_LAND, MAP_MARK_BANK, 125, 0, 0 }, { HORROR_LAND, MAP_MARK_BANK, 124, 4, 0 },
+    { HORROR_LAND, MAP_MARK_SHOP, 126, 0, 0 },
+    { HORROR_LAND, MAP_MARK_FIGURE, 118, 0, -6 }, { HORROR_LAND, MAP_MARK_FIGURE, 129, 0, -2 },
+    { HORROR_LAND, MAP_MARK_FIGURE, 134, 0, 4 }, { HORROR_LAND, MAP_MARK_FIGURE, 136, 0, -4 },
+    { HORROR_LAND, MAP_MARK_FIGURE, 137, 0, -6 }, { HORROR_LAND, MAP_MARK_FIGURE, 138, 0, -6 },
+    { HORROR_LAND, MAP_MARK_FIGURE, 122, 0, -4 }, { HORROR_LAND, MAP_MARK_FIGURE, 120, 0, 2 }, // the Boo's, day and night
+    { SPACE_LAND, MAP_MARK_BANK, 108, 0, 0 }, { SPACE_LAND, MAP_MARK_BANK, 107, 0, 0 },
+    { SPACE_LAND, MAP_MARK_SHOP, 111, 0, -2 },
+    { SPACE_LAND, MAP_MARK_FIGURE, 106, 6, 4 }, { SPACE_LAND, MAP_MARK_FIGURE, 116, 0, -2 },
+    { SPACE_LAND, MAP_MARK_FIGURE, 125, -2, -2 }, { SPACE_LAND, MAP_MARK_FIGURE, 126, 0, -6 },
+    { SPACE_LAND, MAP_MARK_FIGURE, 127, -2, 0 }, { SPACE_LAND, MAP_MARK_FIGURE, 128, 0, -6 },
+    { SPACE_LAND, MAP_MARK_FIGURE, 129, -2, -2 }, { SPACE_LAND, MAP_MARK_FIGURE, 130, 2, -2 },
+    { MYSTERY_LAND, MAP_MARK_BANK, 84, 0, 0 }, { MYSTERY_LAND, MAP_MARK_BANK, 86, -2, 0 },
+    { MYSTERY_LAND, MAP_MARK_SHOP, 85, 0, 0 },
+    { MYSTERY_LAND, MAP_MARK_FIGURE, 81, -2, -2 }, { MYSTERY_LAND, MAP_MARK_FIGURE, 92, 2, -2 },
+    { MYSTERY_LAND, MAP_MARK_FIGURE, 95, -2, 0 }, { MYSTERY_LAND, MAP_MARK_FIGURE, 96, 0, -4 },
+    { MYSTERY_LAND, MAP_MARK_FIGURE, 98, 6, -2 }, { MYSTERY_LAND, MAP_MARK_FIGURE, 99, 2, 0 },
+    { MYSTERY_LAND, MAP_MARK_FIGURE, 82, 2, -1 },
+    // Bowser Land's bank and one of its shops are Bowser's.
+    { BOWSER_LAND, MAP_MARK_BOWSER_BANK, 126, 0, -2 }, { BOWSER_LAND, MAP_MARK_BOWSER_BANK, 127, 0, 0 },
+    { BOWSER_LAND, MAP_MARK_BOWSER_BANK, 99, 0, 6 },
+    { BOWSER_LAND, MAP_MARK_SHOP, 100, 0, 2 }, { BOWSER_LAND, MAP_MARK_BOWSER_SHOP, 101, 0, -2 },
+    { BOWSER_LAND, MAP_MARK_FIGURE, 98, 0, -2 }, { BOWSER_LAND, MAP_MARK_FIGURE, 124, 4, -4 },
+    { BOWSER_LAND, MAP_MARK_FIGURE, 125, 2, 0 }, { BOWSER_LAND, MAP_MARK_FIGURE, 116, 0, -2 },
+    // MP1's: Koopa, Bowser, and the Stars' places.
+    { DK_JUNGLE, MAP_MARK_KOOPA, 0x5D, -1, -3 }, { DK_JUNGLE, MAP_MARK_BOWSER, 0x70, -2, 0 },
+    { DK_JUNGLE, MAP_MARK_FIGURE, 97, 6, 0 }, { DK_JUNGLE, MAP_MARK_FIGURE, 110, 0, -3 },
+    { DK_JUNGLE, MAP_MARK_FIGURE, 109, 0, -8 }, { DK_JUNGLE, MAP_MARK_FIGURE, 114, -3, 0 },
+    { DK_JUNGLE, MAP_MARK_FIGURE, 113, -2, 0 }, { DK_JUNGLE, MAP_MARK_FIGURE, 95, -2, 0 },
+    { DK_JUNGLE, MAP_MARK_FIGURE, 96, -3, 0 },
+    { PEACH_CAKE, MAP_MARK_KOOPA, 0x3A, 0, 0 }, { PEACH_CAKE, MAP_MARK_BOWSER, 0x43, 0, 0 },
+    { YOSHI_ISLAND, MAP_MARK_KOOPA, 0x37, 2, 2 }, // Bowser's is where he is (yti_bowser)
+    { YOSHI_ISLAND, MAP_MARK_FIGURE, 58, -3, 0 }, { YOSHI_ISLAND, MAP_MARK_FIGURE, 59, 3, 0 },
+    { YOSHI_ISLAND, MAP_MARK_FIGURE, 62, 1, 2 }, // its Boo
+    { WARIO_CANYON, MAP_MARK_KOOPA, 0x3D, 0, 0 }, { WARIO_CANYON, MAP_MARK_BOWSER, WBC_BOWSER_STAND, 2, 0 },
+    { WARIO_CANYON, MAP_MARK_FIGURE, 85, 3, 0 }, // its Boo
+    { LUIGI_ENGINE, MAP_MARK_KOOPA, 0x46, 0, 0 }, { LUIGI_ENGINE, MAP_MARK_BOWSER, 0x48, 0, 0 },
+    { LUIGI_ENGINE, MAP_MARK_FIGURE, 88, 0, -2 }, { LUIGI_ENGINE, MAP_MARK_FIGURE, 73, -3, -1 },
+    { LUIGI_ENGINE, MAP_MARK_FIGURE, 92, 0, -3 }, { LUIGI_ENGINE, MAP_MARK_FIGURE, 89, -3, 0 },
+    { LUIGI_ENGINE, MAP_MARK_FIGURE, 91, 0, -3 },
+    { MAGMA_MOUNTAIN, MAP_MARK_KOOPA, 0x39, 0, 3 }, { MAGMA_MOUNTAIN, MAP_MARK_BOWSER, MAGMA_VOLCANO, 0, 0 },
+    { MAGMA_MOUNTAIN, MAP_MARK_FIGURE, 56, 0, -4 }, { MAGMA_MOUNTAIN, MAP_MARK_FIGURE, 58, 0, -4 },
+    { MAGMA_MOUNTAIN, MAP_MARK_FIGURE, 59, 0, -4 }, { MAGMA_MOUNTAIN, MAP_MARK_FIGURE, 60, 0, -3 },
+    { MAGMA_MOUNTAIN, MAP_MARK_FIGURE, 61, -4, 0 }, { MAGMA_MOUNTAIN, MAP_MARK_FIGURE, 62, 0, -2 },
+    { MAGMA_MOUNTAIN, MAP_MARK_FIGURE, 63, 4, 0 }, { MAGMA_MOUNTAIN, MAP_MARK_FIGURE, 68, -1, 0 }, // the last its Boo
+    { MARIO_CASTLE, MAP_MARK_KOOPA, 0, 0, 0 }, // Bowser's is Toad's while he has the top
+    { ETERNAL_STAR, MAP_MARK_BOWSER, ES_BOWSER_STAND, 0, 0 },
+    { ETERNAL_STAR, MAP_MARK_FIGURE, 1, 2, 8 }, { ETERNAL_STAR, MAP_MARK_FIGURE, 9, -2, 2 },
+    { ETERNAL_STAR, MAP_MARK_FIGURE, 8, 3, -1 }, { ETERNAL_STAR, MAP_MARK_FIGURE, 7, 5, 0 },
+    { ETERNAL_STAR, MAP_MARK_FIGURE, 6, 7, 0 }, { ETERNAL_STAR, MAP_MARK_FIGURE, 5, 0, -5 },
+    { ETERNAL_STAR, MAP_MARK_FIGURE, 4, 4, -5 },
+};
+
+// The glow over a Star's mark: one picture in both games, a sharper star than MP3's.
+static const s32 map_glow_files[2] = { 0xA00CD, 0xA0124 };
+
+static s32 map_marks_on;
+static s32 map_marks_from;             // the marks before the guest's, MP3's code's
+static s32 map_files_host[MAP_MARKS]; // MP3's own files
+
+static void map_mark_object(s32 kind, Object* o) {
+    if (o != NULL && D_80102704_shared_board < ARRAY_COUNT(D_80102708_shared_board)) {
+        func_800D771C_shared_board(kind, o, 0, 0);
+    }
+}
+
+// Each figure's mark as far from it as the guest's is. By where it stands now: Yoshi's Toad and Bowser trade islands
+// and Horror Land's Boos move at night, their marks with them.
+static void map_marks_place(void) {
+    MapMark* m;
+    Vec* at;
+    s32 i;
+    s32 k;
+
+    for (k = 0; k < D_80102704_shared_board && k < ARRAY_COUNT(D_80102708_shared_board); k++) {
+        m = &D_80102708_shared_board[k];
+        if (m->kind < 0 || m->obj == NULL) {
+            continue;
+        }
+        for (i = 0; i < ARRAY_COUNT(map_marks_at); i++) {
+            if (map_marks_at[i].board != guest_read || map_marks_at[i].kind != MAP_MARK_FIGURE) {
+                continue;
+            }
+            at = wl_space(map_marks_at[i].space);
+            if (m->obj->coords.x == at->x && m->obj->coords.z == at->z) {
+                m->unkC = map_marks_at[i].x;
+                m->unkE = map_marks_at[i].y;
+                break;
+            }
+        }
+    }
+}
+
+static void map_marks_trace(void) {
+    f32 pos2d[2];
+    MapMark* m;
+    s32 k;
+
+    for (k = 0; k < D_80102704_shared_board && k < ARRAY_COUNT(D_80102708_shared_board); k++) {
+        m = &D_80102708_shared_board[k];
+        if (m->kind >= 0) {
+            MBCamera3Dto2D(m->obj != NULL ? &m->obj->coords : &m->unk10, pos2d);
+            combined_board_trace(136, m->kind, (s32)pos2d[0] + m->unkC, (s32)pos2d[1] + m->unkE);
+        }
+    }
+}
+
+// Rainbow Castle's top has Toad's mark or Bowser's, by who is there: the one mark, its kind changed.
+static void map_mark_castle(s32 from, s32 to) {
+    s32 k;
+
+    for (k = 0; k < D_80102704_shared_board && k < ARRAY_COUNT(D_80102708_shared_board); k++) {
+        if (D_80102708_shared_board[k].kind == from && D_80102708_shared_board[k].obj == D_8011FA70_ChillyWaters) {
+            D_80102708_shared_board[k].kind = to;
+        }
+    }
+}
+
+static void guest_map_marks(s32 on) {
+    GuestBoard* g = guest_board();
+    const s32* files;
+    s32 i;
+
+    if (map_marks_on) {
+        map_marks_on = 0;
+        map_glow_guest = 0;
+        for (i = 0; i < MAP_MARKS; i++) {
+            D_801007A0_shared_board[i] = map_files_host[i];
+        }
+        if (D_80102704_shared_board > map_marks_from) { // not where the board has been left, its marks gone
+            for (i = map_marks_from; i < D_80102704_shared_board && i < ARRAY_COUNT(D_80102708_shared_board); i++) {
+                D_80102708_shared_board[i].kind = -1;
+            }
+            D_80102704_shared_board = map_marks_from;
+        }
+        if (guest_read == MARIO_CASTLE) {
+            map_mark_castle(MAP_MARK_BOWSER, MAP_MARK_STAR);
+        }
+    }
+    if (!on || g == NULL) {
+        return;
+    }
+    map_marks_on = 1;
+    map_marks_from = D_80102704_shared_board;
+    files = map_mark_files[g->game == GAME_MP1];
+    map_glow_guest = map_glow_files[g->game == GAME_MP1] | GUEST_DATA;
+    for (i = 0; i < MAP_MARKS; i++) {
+        map_files_host[i] = D_801007A0_shared_board[i];
+        if (files[i] != 0) {
+            D_801007A0_shared_board[i] = files[i] | GUEST_DATA;
+        }
+    }
+    if (guest_read == ETERNAL_STAR) { // its Stars are Baby Bowsers'
+        D_801007A0_shared_board[MAP_MARK_STAR] = files[MAP_MARK_BABY_BOWSER] | GUEST_DATA;
+    }
+    if (g->mp2Fs != 0) { // the item shop of an MP1 board's option as MP2 marks one; without MP2, MP3's Toad's head
+        D_801007A0_shared_board[MAP_MARK_PAD] = map_mark_files[0][MAP_MARK_SHOP] | GUEST_DATA | COSTUME_DATA;
+    }
+    for (i = 0; i < ARRAY_COUNT(map_marks_at) && D_80102704_shared_board < ARRAY_COUNT(D_80102708_shared_board); i++) {
+        if (map_marks_at[i].board == guest_read && map_marks_at[i].kind != MAP_MARK_FIGURE) {
+            func_800D7790_shared_board(map_marks_at[i].kind, wl_space(map_marks_at[i].space), map_marks_at[i].x,
+                                       map_marks_at[i].y);
+        }
+    }
+    if (guest_mp2_board()) {
+        // MP2 marks Baby Bowser without a Star's flash. While the fake Toad stands at his place there is none of him:
+        // the fake has a Star's mark there (MB1_StarGuideCreate), as on MP2's map.
+        map_mark_object(MAP_MARK_BABY_BOWSER, baby_bowser);
+        map_mark_object(MAP_MARK_GATE, guest_gate[0]);
+        map_mark_object(MAP_MARK_GATE, guest_gate[1]);
+    }
+    if (guest_read == YOSHI_ISLAND) {
+        map_mark_object(MAP_MARK_BOWSER, yti_bowser);
+    }
+    if (guest_read == MARIO_CASTLE && MRC_BOWSER) {
+        map_mark_castle(MAP_MARK_STAR, MAP_MARK_BOWSER);
+    }
+    map_marks_place();
+    map_marks_trace();
 }
 
 // ---- An MP2 board's background animations (issue 211): MP2 animates a board's picture by banks, other pictures of

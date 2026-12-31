@@ -686,6 +686,9 @@ namespace {
             }
             const size_t w = u16(t.data, 5), h = u16(t.data, 7), bytes = std::min<size_t>(u32(t.data, 13), t.data.size() - 17);
             Owner owner = owner_of(name);
+            if (owner.ring && made[id] != NOBODY) {
+                owner.who = made[id]; // the bubble another's, but the head in it their own (guest_bubble)
+            }
             owner.wears = owner.who == DK && (name.starts_with("c005b") || name.starts_with("111_") || name.starts_with("ic_")
                 || name.starts_with("n_") || name.starts_with("m227_") || name.starts_with("donkey")) ? DK_PAINTED : owner.who;
             owner.cap = cap_of(name);
