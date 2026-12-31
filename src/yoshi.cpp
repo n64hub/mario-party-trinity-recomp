@@ -298,7 +298,7 @@ namespace {
         };
         const auto redness = [&](const Texture& t, size_t i) { return red(texel(t, i)); };
         Meshes meshes(chunks, names);
-        meshes.place(mesh_place, [](std::string_view) { return true; });
+        meshes.place([](const Meshes::Mesh& m) { return mesh_place(m.name); }, [](const Meshes::Mesh&) { return true; });
         joined_shoes(meshes, names);
         const bool shoes = !known && std::any_of(meshes.all.begin(), meshes.all.end(), [](const Meshes::Face& f) { return f.place == SHOES; });
         std::vector<uint8_t> none;
