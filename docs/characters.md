@@ -416,7 +416,7 @@ What is only in a character's colours or shape is the extra's own too, by one re
 - Riders, drivers and dolls are MP3's model of theirs, posed as Mario's file has him (`piece` and `doll` in
   `src/extra_guests.cpp`): Bobsled Run's seated riders in both games, Sky Pilots' pilots, Speed Hockey's drivers with
   the three movements Mario has there, and the Crane Games' dolls. `PILOT_LIFT` and `RIDER_LIFT` move a body that
-  would sit too low or too far back.
+  would sit too low or too far back, and `PILOT_HEAD` makes a pilot's head smaller.
 - Cars, tanks, shells, submarines, pins, balloons, penguins, magnets, archers, targets, barrels, gloves and Sky Pilots'
   passengers are Luigi's file in the look's colours. A car's or a pin's head is found by name and is the player's own
   model's; under Torpedo Targets' glass it is about two thirds of its size (`SUB`, `OTHER_SUB`), as it would come out of it.
@@ -437,7 +437,12 @@ sits a little deeper, and so does a pointed chin, so Belltop's stays behind the 
 Baby Bowser's head is most of him, so over the barrel it is 0.58 of its size (`HEAD_IN_BARREL`), a little less than Mario's
 beside it (#885). Wherever else his head is on what isn't his body it is 0.7 of its size (`BABY_BOWSERS_HEAD`): on Shell
 Shocked's tanks, Filet Relay's penguins, Bowl Over's pins, Deep Sea Salvage's subs, the cars and sleds, and alone in Look
-Away. Torpedo Targets' subs have their own, by the glass. Where the minigame itself joins the head to a part of the thing
+Away. Torpedo Targets' subs have their own, by the glass. In Sky Pilots the camera is behind the plane with the passenger's
+head right before the pilot, so there a Toad's cap and Belltop's are smaller too, passenger (`PASSENGER`) and pilot
+(`PILOT_HEAD`) alike: twice as wide as the others' heads, they hid the pilot (#906).
+His head in MP3's file is open at the back, where his neck goes into his shell, and showed the inside of his mouth there
+wherever it is without his body, as from behind in Bobsled Run (#906). `with_closed_neck` puts a lid of his own skin on
+that opening. Where the minigame itself joins the head to a part of the thing
 (pins, Deep Sea Salvage) that part is made smaller in the file (`resize_part`), which the head takes its
 size from. The Slot Car race writes the head's size, and DK's move, from its own table by the slot's
 character, so there his slot's entry in the ROM's table is changed while it plays (`slot_car_heads`), and MP1's rules, which

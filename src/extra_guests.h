@@ -49,12 +49,13 @@ namespace extra_guests {
     // The look in the place of Mario in a piece a minigame has of him, `his` (a rider, a driver): its model posed as he
     // is, and the movements the minigame has for him made over. `seated`: he is at a place in something, which hides his
     // legs and what else of him there is no model of. So it is where he is, moved by `lift`, and has no more of it than he
-    // has. Else it stands as high as he does. Empty if the model is not as expected.
+    // has. Else it stands as high as he does. Its head is `head` times as big as it is on it. Empty if the model is not as expected.
     struct Piece {
         Bytes model;
         std::vector<Bytes> motions;
     };
-    Piece piece(const Bytes& his, const std::vector<Bytes>& motions, int look, bool seated, const std::array<float, 3>& lift);
+    Piece piece(const Bytes& his, const std::vector<Bytes>& motions, int look, bool seated, const std::array<float, 3>& lift,
+        float head = 1);
     // The look as a doll that sits, as big as Mario's in Crane Game, `his`.
     Bytes doll(const Bytes& his, int look);
 
