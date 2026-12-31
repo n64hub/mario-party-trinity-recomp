@@ -1,1 +1,0 @@
-- **Walking on the boards is smooth again.** Players and the camera stopped for a moment on every space they passed, which showed most with Board Movement on Fast. They now move without stopping, and a walk takes as long as before. Reported by clintosfan ([#991](https://github.com/n64hub/mario-party-trinity-recomp/issues/991)).
