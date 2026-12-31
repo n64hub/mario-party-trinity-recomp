@@ -1052,7 +1052,7 @@ of), and points that dir at the character's own in the ROM. The duellists are of
 they are. No other minigame makes a character by those rows. Stderr's "Rock, Paper, Mario: the pipe's Mario is MP2's
 own" says it ran.
 
-A test is the survey with the event `0x4D500240` in a Duel's place (MP3's 0x31), its groups `0x01020003` (player 3
+A test is the survey with the event `0x4D500240` in a Duel's place (MP3's 0x31), its groups `0x01020002` (player 3
 against player 1), `COMBINED_CHARACTERS=7016,COMBINED_EXTRAS=-045` (Daisy, Toad, a Baby Bowser, Belltop), MP2's
 0x800FA63C 0x4A while it plays, then B for Peach and A for Mario.
 
