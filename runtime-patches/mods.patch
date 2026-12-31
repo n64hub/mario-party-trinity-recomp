@@ -102,13 +102,12 @@ diff --git a/recompui/src/composites/ui_mod_menu.h b/recompui/src/composites/ui_
 index 294c371..886cc12 100644
 --- a/recompui/src/composites/ui_mod_menu.h
 +++ b/recompui/src/composites/ui_mod_menu.h
-@@ -78,6 +78,16 @@ public:
+@@ -78,6 +78,15 @@ public:
      void set_mods_dirty(bool scan_mods) { mods_dirty = true; mod_scan_queued = scan_mods; }
      void set_game_mod_id(const std::string &mod_game_id) { game_mod_id = mod_game_id; set_mods_dirty(true); }
      Element* get_first_mod_entry() { return !mod_entry_buttons.empty() ? mod_entry_buttons[0] : nullptr; }
 +    // For a program with a list and buttons of its own, which has this menu only for a mod's details and the mods' order.
 +    void hide_footer() { footer_container->set_display(Display::None); }
-+    void install() { open_install_dialog(); }
 +    void open_folder() { open_mods_folder(); }
 +    const std::vector<recomp::mods::ModDetails> &get_mods() const { return mod_details; }
 +    // Goes up each time the mods may be others or in another order.
@@ -119,7 +118,7 @@ index 294c371..886cc12 100644
      Element* get_mod_configure_button() { return mod_details_panel != nullptr ? mod_details_panel->get_configure_button() : nullptr; }
  protected:
      std::string_view get_type_name() override { return "ModMenu"; }
-@@ -117,6 +127,7 @@ private:
+@@ -117,6 +126,7 @@ private:
      std::vector<recomp::mods::ModDetails> mod_details{};
      std::unordered_set<std::string> loaded_thumbnails;
      std::string game_mod_id;
