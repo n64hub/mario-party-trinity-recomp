@@ -113,7 +113,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   board's events use their game's distances and speeds as they are. MP1's board file has a longer
   header, made MP3's, and space types of its own: its Mini-Game spaces are MP3's Item spaces (where MP1's 1-player
   minigames play; without items, below, nothing else does), and its Mushroom spaces ? spaces that give MP3's Mushroom or Poison Mushroom item
-  (`guest_mushroom`), not counted for the ? space star; MP3's message for an item handed over calls it a very rare item,
+  (`guest_mushroom`; without items they play MP1's own event, below), not counted for the ? space star; MP3's message for an item handed over calls it a very rare item,
   so there it says only which mushroom you got (`mushroom_line`). Its Chance Time and Bowser spaces are ? spaces too,
   marked with their MP1 kind (`guest_marks`): landing on one plays MP1's own Chance Time or Bowser space
   (`guest_mp1_space`, trace 27; A board's own scenes, below), and isn't counted for the ? space star but as a ! or
@@ -253,7 +253,10 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
 - **Pinned to the screen's middle.** MP3 puts the roll and the steps left over the player at (160, 120 - 24 times the
   zoom), as its camera stands on the player. Near a map's edge `MBBackPosClamp` holds the camera back (sooner in a wider
   window, which would show past the map) and the player walks off the middle, so in `mp3-patches/board_scale.c` the
-  number moves by as much as the camera is held back (`number_place`), which is nothing anywhere else (#807).
+  number moves by as much as the camera is held back (`number_place`), which is nothing anywhere else (#807). An item
+  shown over the player is a sprite at (160, 90) for the same reason: one a shop sells, its Item Bag and what is knocked
+  out of it, a hidden block's. MP3's `item_over_player` (its `patches/dice_number.c`, called by hooks in its `us.toml`)
+  moves each by `player_edge_shift`, which is weak there and which `board_scale.c` replaces for MP1's scale (#956).
 - **The party's opening.** MP3's (overlay `opboard`: the Millennium Star's welcome and the dice for the turn order,
   over the host's background and badge, which it loads by the board's number) gives way to the guest game's own,
   played in that game while MP3's screen stays black, as its scenes are (A board's own scenes, below): MP1's overlay
@@ -599,8 +602,14 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   from MP1's 1-player minigames alone (`MBMgCallListCreate`'s patch), of those the party has chosen, or all of them
   where it has chosen none. With the computer players' minigames skipped, one of theirs is decided by a roll at their
   level, for 10 coins. The shops are left out in `mp1_options`, whatever the row says, so the Cellular Shopper is too.
-  Mushroom spaces are as they were. Traced 135: the space, the player,
-  0 played, or skipped with 1 lost and 2 won.
+  Traced 135: the space, the player, 0 played, or skipped with 1 lost and 2 won.
+  Its Mushroom spaces play MP1's own event (`mp1_mushroom_event`, after its func_8005727C's case 8): MP1's Mushroom Block
+  over the player, its "Block" prompt, and A to hit it (a computer at once). Two times in three it is a Mushroom, and
+  the player rolls again at once; one in three a Poisonous Mushroom, and they miss their next turn, told so by MP1's
+  message as it comes (`mp1_poisoned_turn`, at the turn's start). Both leave the turn's usual way by `turn_go_on`, which
+  begins MBMain's loop anew at the roll or at the turn's end, as MP3 does when the board comes back from a minigame.
+  Traced 137: the space, the player, 1 for the poisonous one; 138 a turn missed: the space, the player, who misses
+  theirs still (a bit each).
 - **An MP1 board's battle spaces** (decision 37), while the party's Battle Spaces option is on (`MP1_BATTLE_SPACES`,
   0x80): three or four of the board's own Mini-Game and Mushroom spaces, `mp1_battles` in `src/boards.cpp`, picked by
   hand to be spread around the board and to leave it more than half of each kind. `guest_space_types` makes them MP3's
@@ -1124,7 +1133,8 @@ byte 16 (the lander's turns left until the spaces are blue again in bits 0-1, th
 Mario's Rainbow Castle who stands at its top in byte 14 (bit 0, Bowser), Eternal Star its layout (plus one) in byte
 14's bits 0-1 and its Stars won in byte 16 (a bit each), Bowser Land its signs' ways in byte 12, its parades so far in
 byte 13 and the rounds until the next in byte 14 (and what its bank is owed in MP3's `GwSystem.bank_coins`). An MP1 board keeps its Event Block's space (plus one) in
-bytes 6 and 7 and the party's MP1 options in byte 8. Byte 17, the last, is which board the party plays
+bytes 6 and 7, the party's MP1 options in byte 8 and who misses their next turn in byte 9 (a bit each, `MP1_POISONED`;
+on an MP2 board that byte is Bowser's Multiplying Toads' fake Toad). Byte 17, the last, is which board the party plays
 (`GUEST_SAVE_BYTE`): `MB1_SaveInit` writes it at a new party's start (0x80 with the guest's number, 0x80 alone for
 Chilly itself), and `guest_board()` plays the board it names, so a party resumed after the program restarts is on its
 own board whatever board select or `COMBINED_BOARD` says. The program's side reads it the same way (`party_board` in
