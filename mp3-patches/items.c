@@ -22,8 +22,11 @@
 //     the rest move up. Each stock's menu is a message of its own with the items and prices written in it, so the
 //     item's line is taken out of it as it is shown (combined_shop_menu): the row chosen is the row bought.
 //   - The shops' Item Bag (Chilly Waters' D_8011E164, a list a shopkeeper): the same as the Item space's boxes.
-// An Item minigame's prize (MP3's own, in its overlay, or MP2's, src/combined.cpp's) is given when the board is back
-// (10C230.c's MBMain, its case 0x11: the item in the player's bonusCoin): one the board can't use is changed there.
+//   - MP3's own Item minigames (the instructions' overlay, inst, played before each, its text shown or not: the five
+//     prizes all six play for are drawn there, from one of two lists of eight): an item left out has its place, and
+//     so its chances, taken by one of the other list's (inst_prizes_fix).
+// An Item minigame's prize is given when the board is back (10C230.c's MBMain, its case 0x11: the item in the player's
+// bonusCoin): one the board can't use, should one still come, is changed there.
 
 #include "patches.h"
 #include "game/board.h"
@@ -31,6 +34,10 @@
 #include "overlays/ovl_80_shared_board/106A50.h"
 #include "overlays/ovl_80_shared_board/F5070.h"
 #include "overlays/ovl_80_shared_board/F5E80.h"
+#include "game/camera.h"
+#include "game/hmflight.h"
+#include "game/util.h"
+#include "game/wipe.h"
 
 // mp3-patches/boards.c's: the items (a bit for each) the board played can't use.
 u32 combined_item_mask(void);
@@ -293,4 +300,167 @@ RECOMP_PATCH s32 MBItemFindEmpty(s32 playerNo) {
         return empty == -1 ? LAST_ITEM : empty;
     }
     return MBItemFind(playerNo, -1);
+}
+
+// ---- MP3's own Item minigames' prizes.
+
+#define PRIZES 8 // a list's
+#define MG_ITEM 5 // a minigame's type (D_800A6D44_main)
+#define MG_GAME_GUY 6
+
+extern s8 D_8010D400_inst[7];
+extern s8 D_8010D407_inst;
+extern s8 D_8010D408_inst;
+extern s8 D_8010D40A_inst;
+extern s8 D_8010D40B_inst;
+extern s8 D_8010D411_inst;
+extern Vec D_8010D45C_inst;
+extern Vec D_8010D48C_inst;
+extern u8 D_8010D4B0_inst[PRIZES]; // the two lists, items by place, each place with its chances
+extern u8 D_8010D4B8_inst[PRIZES];
+
+void func_80105D9C_inst(omObjData*);
+void func_801061EC_inst(void);
+void func_80106310_inst(omObjData*);
+void func_80106388_inst(void);
+void func_8010674C_inst(omObjData*);
+void func_801067CC_inst(void);
+void func_80106850_inst(Vec*, Vec*);
+void func_80106898_inst(void); // draws an Item minigame's five prizes
+void func_80106EB4_inst(void);
+void func_80107308_inst(void);
+void func_80107470_inst(void);
+void func_80108350_inst(void);
+void func_801094B0_inst(void);
+void func_80109A90_inst(void);
+void func_8010A1D0_inst(void);
+void func_8010B990_inst(void);
+
+static s32 in_list(u8* list, u8 item) {
+    s32 i;
+
+    for (i = 0; i < PRIZES && list[i] != item; i++) {
+    }
+    return i < PRIZES;
+}
+
+// An item of list's the board can't use has its place taken by the first of other's it can that list doesn't have (the
+// Skeleton Key is in both), so five drawn are still five different ones. Every item of either is one the six minigames
+// have a picture for.
+static void inst_list_fix(u32 mask, u8* list, u8* other) {
+    s32 i;
+    s32 k = 0;
+
+    for (i = 0; i < PRIZES; i++) {
+        if (!masked(mask, list[i])) {
+            continue;
+        }
+        while (k < PRIZES && (masked(mask, other[k]) || in_list(list, other[k]))) {
+            k++;
+        }
+        if (k < PRIZES) {
+            list[i] = other[k++];
+        }
+    }
+}
+
+static void inst_prizes_fix(void) {
+    u32 mask = combined_item_mask();
+    u8 first[PRIZES];
+    s32 i;
+
+    for (i = 0; i < PRIZES; i++) {
+        first[i] = D_8010D4B0_inst[i];
+    }
+    inst_list_fix(mask, D_8010D4B0_inst, D_8010D4B8_inst);
+    inst_list_fix(mask, D_8010D4B8_inst, first);
+}
+
+// MP3's (4DEB60.c), but for inst_prizes_fix.
+RECOMP_PATCH void func_801059A0_inst(void) {
+    void (*procFunc)(void) = NULL;
+    s16 n = 0;
+    s16 i;
+    s16 j;
+
+    for (i = 0; i < 4 && n < 4; i++) {
+        for (j = 0; j < MB_MAX_PLAYERS && n < 4; j++) {
+            if (i == GwPlayer[j].group) {
+                D_8010D400_inst[n++] = j;
+            }
+        }
+    }
+    D_8010D40B_inst = GwSystem.minigame_index - 1;
+    D_8010D40A_inst = D_800A6D44_main[D_8010D40B_inst].minigameType;
+
+    if (_CheckFlag(0xF) != 0) {
+        D_8010D407_inst = 1;
+        D_8010D408_inst = 1;
+    } else {
+        D_8010D407_inst = 0;
+        if (GWMgUnlockCheck(D_8010D40B_inst) != 0) {
+            D_8010D408_inst = 1;
+        }
+    }
+
+    GWMgUnlockSet(-1);
+    _ClearFlag(0xF);
+    func_80106EB4_inst();
+    if (D_8010D40A_inst == MG_ITEM) {
+        inst_prizes_fix();
+    }
+    func_80106898_inst();
+    func_80107308_inst();
+
+    if (GwSystem.show_minigame_explanations == 1 || D_8010D40A_inst == MG_GAME_GUY) {
+        func_801061EC_inst();
+        return;
+    }
+
+    Hu3DAnimInit(1);
+    omInitObjMan(0x1E, 0x1E);
+    func_8005A6B0_main();
+    func_8000B5F0_main(1);
+    ScissorSet(0, 0.0f, 0.0f, 320.0f, 240.0f);
+    ViewportSet(0, 640.0f, 480.0f, 511.0f, 640.0f, 480.0f, 511.0f);
+    Hu3DCamSetPerspective(0, 15.0f, 500.0f, 8000.0f);
+    omSetStatBit(omAddObj(0x7FDA, 0, 0, -1, func_8010674C_inst), 0xA0);
+    func_800142A0_main(0x28);
+    HmfLightColorSet(1, 0xFF, 0xFF, 0xFF);
+    omAddPrcObj(func_80107470_inst, 0x1001, 0x1000, 0);
+    omAddPrcObj(func_8010B990_inst, 0x1001, 0x1000, 0);
+    omAddPrcObj(func_8010A1D0_inst, 0x1001, 0x1000, 0);
+
+    switch (D_8010D40A_inst) {
+        case MG_ITEM:
+            procFunc = func_801094B0_inst;
+            D_8010D411_inst = 1;
+            break;
+        case 4:
+            if (omovlhisidx <= 0) {
+                break;
+            }
+            if (GwSystem.playMode & 2) {
+                procFunc = func_80108350_inst;
+                D_8010D411_inst = 0;
+                break;
+            }
+            // fall through
+        case 3:
+            procFunc = func_80109A90_inst;
+            D_8010D411_inst = 2;
+            break;
+        default:
+            procFunc = func_80108350_inst;
+            D_8010D411_inst = 0;
+            break;
+    }
+
+    omAddPrcObj(procFunc, 0x1001, 0x800, 0);
+    omAddObj(0, 0, 0, -1, func_80105D9C_inst);
+    omAddObj(0, 0, 0, -1, func_80106310_inst);
+    func_80106388_inst();
+    func_80106850_inst(&D_8010D45C_inst, &D_8010D48C_inst);
+    func_801067CC_inst();
+    WipeCreateIn(0xFF, 0x10);
 }
