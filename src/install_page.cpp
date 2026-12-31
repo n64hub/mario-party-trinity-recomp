@@ -436,6 +436,8 @@ namespace {
             status->set_text(!started ? text : has_mods
                 ? "ROMs and new mods are installed from the village, before the game starts."
                 : "ROMs are picked in the village, before the game starts.");
+            // A short one stays on its line: its box is as wide as its words, and at some window sizes a hair less.
+            status->set_white_space(started || text.size() <= 40 ? WhiteSpace::Nowrap : WhiteSpace::Normal);
             status->set_font_size(text.size() > 100 ? 17.0f : 21.0f);
             status->set_line_height(text.size() > 100 ? 20.0f : 24.0f);
             status->set_color(started || tone == combined_roms::Tone::Good ? white

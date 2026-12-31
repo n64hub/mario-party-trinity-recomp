@@ -20,6 +20,8 @@
 # drawn (the pages place themselves by their own measured size), and closing one draws the launcher in the same frame.
 # runtime-patches/engine.patch goes into each game's lib/mario-party-engine, until their pins have it: a process whose game
 # thread is ended while it runs ends too, which a start over in the same window needs of a guest parked in one.
+# runtime-patches/room.patch goes into MP3's, whose online play screen the program has, until its pin has it: closed before
+# a game runs, that screen stands until the launcher does, with no black frame between.
 # runtime-patches/rt64.patch goes into MP3's RT64, until its N64Recomp-browser has it: on a page, a switch of games waits
 # for the renderer, which waited for an earlier picture of its frame to be shown; nothing showed it, and both stood still.
 # MP2's and MP1's own lib/ are built only for their game code and headers; the slot patch adds declarations, no
@@ -59,5 +61,7 @@ for game in lib/mario-party-3-recomp lib/mario-party-2-recomp lib/mario-party-re
     git -C $game/lib/mario-party-engine grep -q reason_terminated HEAD -- src/process_threads.cpp ||
         apply $game/lib/mario-party-engine engine.patch src/process_threads.cpp
 done
+git -C lib/mario-party-3-recomp/lib/mario-party-engine grep -q "stands until the launcher does" HEAD -- src/netplay/room_overlay.cpp ||
+    apply lib/mario-party-3-recomp/lib/mario-party-engine room.patch src/netplay/room_overlay.cpp
 apply lib/mario-party-3-recomp launcher.patch src/main/main.cpp
 apply lib/mario-party-3-recomp config.patch src/game/config.cpp
