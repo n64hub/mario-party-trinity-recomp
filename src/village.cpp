@@ -6,6 +6,12 @@
 //   icons/village_signs.png  the title and the signs, cut out: each at rest, with a soft edge that lies over the
 //                            village without a seam, and lit
 //   icons/village_new.png    the badge on Online Play's sign, while it is new: twelve pictures, a light sweeping over it
+//   icons/village_motion.png what moves in it (#927), which the pictures above are without: the sun's rays, what stands
+//                            before them (the stars, a cloud, the trees and the hills), the lights in the observatory's
+//                            globe, unrolled, the ring before the globe, and two soft lights for the sparkles and bulbs
+//
+// The sun's rays turn all the time, and slowly. All else moves only while its place is the chosen one, and hardly shows:
+// the sparkles round the well, the lights on the cottage and the globe by the observatory.
 //
 // The 16:9 middle is never stretched, and all of it is seen but its last rows, which fade into a haze and hang below the
 // window. In a window wider than that it is as high as the window and the forest fills the sides (past 32:9 mirrored);
@@ -18,6 +24,7 @@
 #include "village.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -45,7 +52,13 @@
 #include "recompinput/profiles.h"
 #include "recompinput/promptfont.h"
 #include "recompui/config.h"
+#include "RmlUi/Core/ElementInstancer.h"
+#include "RmlUi/Core/Factory.h"
+#include "RmlUi/Core/Geometry.h"
+#include "RmlUi/Core/Mesh.h"
+#include "RmlUi/Core/RenderManager.h"
 #include "RmlUi/Core/StyleSheetSpecification.h"
+#include "RmlUi/Core/Texture.h"
 #include "ultramodern/ultramodern.hpp"
 
 #if __has_include("SDL.h")
@@ -57,6 +70,7 @@
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/ui_ticker.h"
 
 #include "village_bytes.h"
+#include "village_motion_bytes.h"
 #include "village_new_bytes.h"
 #include "village_signs_bytes.h"
 #include "village_sky_bytes.h"
@@ -72,6 +86,7 @@ namespace {
     const std::string sky_name = "?/trinity/village_sky";
     const std::string signs_name = "?/trinity/village_signs";
     const std::string new_name = "?/trinity/village_new";
+    const std::string motion_name = "?/trinity/village_motion";
 
     constexpr float core_w = 2688.0f; // the village's 16:9 middle
     constexpr float core_h = 1512.0f;
@@ -102,6 +117,47 @@ namespace {
     struct Spot {
         Sign rest, lit;
         Rect area; // of the middle, for the mouse
+    };
+
+    // What moves, in village_motion.png and in the middle.
+    constexpr float motion_w = 1536.0f, motion_h = 1596.0f;
+    constexpr Rect rays_cut{ 0, 0, 1024, 1024 };
+    constexpr float sun_x = 1348.0f, sun_y = 222.0f, rays_reach = 760.0f;
+    constexpr float rays_foot = 555.0f; // behind the hills everywhere
+    constexpr Rect before_cut{ 0, 1032, 1520, 562 }; // the rays
+    constexpr float before_x = 588.0f, before_y = 0.0f;
+    constexpr Rect globe_cut{ 1026, 0, 384, 192 };
+    constexpr float globe_x = 881.8f, globe_y = 834.8f, globe_r = 43.6f;
+    constexpr Rect ring_cut{ 1026, 196, 132, 118 };
+    constexpr float ring_x = 824.0f, ring_y = 776.0f;
+    constexpr Rect soft_cut{ 1162, 196, 128, 128 }, star_cut{ 1292, 196, 128, 128 };
+
+    constexpr float rays_speed = 1.25f; // degrees a second
+    constexpr float globe_speed = 3.0f;
+
+    // The sparkles round the well and the bulbs on the cottage that no letter of their signs covers.
+    struct Sparkle {
+        float x, y, r;
+    };
+    constexpr Sparkle sparkles[] = {
+        { 1199, 423, 5 }, { 1219, 415, 4 }, { 1224, 444, 5 }, { 1276, 458, 13 }, { 1215, 472, 8 },
+        { 1241, 469, 5 }, { 1343, 459, 6 }, { 1396, 457, 17 }, { 1455, 413, 10 }, { 1485, 445, 8 },
+        { 1446, 456, 5 }, { 1534, 443, 7 }, { 1514, 477, 3 }, { 1526, 487, 3 }, { 1303, 492, 6 },
+        { 1444, 493, 7 }, { 1465, 508, 14 }, { 1353, 499, 4 }, { 1397, 510, 12 }, { 1495, 503, 4 },
+        { 1240, 506, 6 }, { 1340, 508, 6 }, { 1277, 513, 4 }, { 1202, 514, 2 }, { 1337, 525, 3 },
+        { 1402, 649, 7 }, { 1381, 648, 6 }, { 1453, 649, 6 }, { 1286, 653, 5 }, { 1301, 653, 5 },
+        { 1210, 653, 3 }, { 1221, 660, 6 }, { 1202, 662, 7 }, { 1261, 662, 8 }, { 1383, 662, 6 },
+        { 1460, 660, 4 }, { 1249, 667, 4 }, { 1434, 671, 3 }, { 1473, 676, 9 }, { 1172, 686, 18 },
+        { 1208, 673, 5 }, { 1487, 675, 5 }, { 1235, 675, 3 }, { 1218, 683, 8 }, { 1249, 683, 4 },
+        { 1505, 704, 20 }, { 1198, 706, 3 }, { 1195, 728, 9 }, { 1478, 749, 4 }, { 1200, 769, 8 },
+        { 1491, 769, 7 }, { 1207, 785, 5 }, { 1326, 647, 7 }, { 1344, 648, 6 }
+    };
+    constexpr struct {
+        float x, y;
+    } bulbs[] = {
+        { 2036, 872 }, { 2065, 874 }, { 2117, 872 }, { 2178, 842 }, { 2209, 824 }, { 2242, 806 }, { 2243, 840 },
+        { 2264, 829 }, { 2297, 856 }, { 2333, 880 }, { 2364, 899 }, { 2407, 907 }, { 2449, 916 }, { 2490, 922 },
+        { 2529, 931 }, { 2570, 940 }
     };
 
     // In Place's order.
@@ -189,12 +245,171 @@ namespace {
         return { (width - core_w * scale) / 2.0f, height - seen_h * scale, scale };
     }
 
+    // Triangles of village_motion.png over the whole of an element, made anew as they move. RmlUi's images are laid out
+    // on whole pixels, and fade to black on this renderer.
+    class Canvas : public Rml::Element {
+    public:
+        inline static Canvas* made = nullptr; // the last one, for the Painting that asked for it
+
+        explicit Canvas(const Rml::String& tag) : Rml::Element(tag) { made = this; }
+
+        Rml::Mesh& begin() {
+            mesh.vertices.clear();
+            mesh.indices.clear();
+            dirty = true;
+            return mesh;
+        }
+
+    protected:
+        void OnRender() override {
+            Rml::RenderManager* manager = GetRenderManager();
+            if (manager == nullptr) {
+                return;
+            }
+            if (!texture) {
+                texture = manager->LoadTexture(motion_name);
+            }
+            if (dirty) {
+                geometry = mesh ? manager->MakeGeometry(Rml::Mesh(mesh)) : Rml::Geometry();
+                dirty = false;
+            }
+            if (geometry) {
+                geometry.Render(GetAbsoluteOffset(Rml::BoxArea::Content).Round(), texture);
+            }
+        }
+
+    private:
+        Rml::Mesh mesh;
+        Rml::Geometry geometry;
+        Rml::Texture texture;
+        bool dirty = false;
+    };
+
+    constexpr const char* canvas_tag = "trinity-canvas";
+
+    // From the middle's pixels to a window's, exactly as its land is laid out there.
+    struct Onto {
+        float x = 0.0f, y = 0.0f, sx = 0.0f, sy = 0.0f;
+        Rml::Vector2f operator()(float mx, float my) const { return { x + mx * sx, y + my * sy }; }
+    };
+
+    class Painting : public Element {
+    public:
+        Painting(ResourceId rid, Element* parent) : Element(rid, parent, 0, canvas_tag), canvas(Canvas::made) {
+            set_position(Position::Absolute);
+            set_inset(0.0f);
+            set_pointer_events(PointerEvents::None);
+        }
+
+        void begin(const Onto& where) {
+            onto = where;
+            mesh = &canvas->begin();
+        }
+
+        // A corner: where it goes in the middle, and what is there in the picture.
+        int corner(float x, float y, float u, float v, float alpha = 1.0f, Color color = { 255, 255, 255, 255 }) {
+            const auto a = Rml::byte(std::clamp(alpha, 0.0f, 1.0f) * 255.0f + 0.5f);
+            mesh->vertices.push_back({ onto(x, y), Rml::ColourbPremultiplied(color.r, color.g, color.b, a),
+                { u / motion_w, v / motion_h } });
+            return int(mesh->vertices.size()) - 1;
+        }
+
+        void triangle(int a, int b, int c) {
+            mesh->indices.insert(mesh->indices.end(), { a, b, c });
+        }
+
+        void cut(const Rect& c, float x, float y, float w, float h, float alpha = 1.0f,
+            Color color = { 255, 255, 255, 255 }) {
+            const int a = corner(x, y, c.x, c.y, alpha, color);
+            corner(x + w, y, c.x + c.w, c.y, alpha, color);
+            corner(x + w, y + h, c.x + c.w, c.y + c.h, alpha, color);
+            corner(x, y + h, c.x, c.y + c.h, alpha, color);
+            triangle(a, a + 1, a + 2);
+            triangle(a, a + 2, a + 3);
+        }
+
+        // A light around a point.
+        void light(const Rect& c, float x, float y, float r, float alpha, Color color) {
+            cut(c, x - r, y - r, r * 2.0f, r * 2.0f, alpha, color);
+        }
+
+    protected:
+        std::string_view get_type_name() override { return "VillagePainting"; }
+
+    private:
+        Canvas* canvas;
+        Rml::Mesh* mesh = nullptr;
+        Onto onto;
+    };
+
+    constexpr float turn = 6.2831853f;
+
+    // One clock for every copy of the village, so it goes on as it was behind a menu that opens over it.
+    double seconds_open() {
+        static const auto start = std::chrono::steady_clock::now();
+        return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    }
+
+    float globe_turned = 0.0f; // so far, in turns
+
+    void paint_rays(Painting& p) {
+        const float angle = float(std::fmod(seconds_open() * rays_speed / 360.0, 1.0)) * turn;
+        constexpr int steps = 96;
+        const float cu = rays_cut.x + rays_cut.w / 2.0f, cv = rays_cut.y + rays_cut.h / 2.0f;
+        const int middle = p.corner(sun_x, sun_y, cu, cv);
+        for (int i = 0; i < steps; i++) {
+            const float a = turn * i / steps;
+            const float down = std::sin(a);
+            const float r = down > 0.0f ? std::min(rays_reach, (rays_foot - sun_y) / down) : rays_reach;
+            const float reach = r / rays_reach * rays_cut.w / 2.0f;
+            p.corner(sun_x + r * std::cos(a), sun_y + r * down, cu + reach * std::cos(a - angle),
+                cv + reach * std::sin(a - angle));
+            p.triangle(middle, middle + 1 + i, middle + 1 + (i + 1) % steps);
+        }
+        p.cut(before_cut, before_x, before_y, before_cut.w, before_cut.h);
+    }
+
+    // The lights in the globe, on a ball that turns about its ring's axis. The ball itself is the land's.
+    void paint_globe(Painting& p) {
+        struct Axis {
+            float x, y, z; // right, up, and towards us
+        };
+        constexpr Axis up{ -0.2183f, 0.9454f, 0.2419f }, side{ 0.9744f, 0.2250f, 0.0f }, front{ 0.0544f, -0.2357f, 0.9703f };
+        constexpr int across = 32, high = 16;
+        std::array<int, (across + 1) * (high + 1)> at;
+        std::array<float, (across + 1) * (high + 1)> z;
+        for (int j = 0; j <= high; j++) {
+            const float lat = turn * (0.25f - 0.5f * j / high);
+            for (int i = 0; i <= across; i++) {
+                const float lon = turn * (float(i) / across - 0.5f + globe_turned);
+                const float u = std::sin(lat), s = std::cos(lat) * std::sin(lon), f = std::cos(lat) * std::cos(lon);
+                const int n = j * (across + 1) + i;
+                z[n] = u * up.z + s * side.z + f * front.z;
+                at[n] = p.corner(globe_x + globe_r * (u * up.x + s * side.x + f * front.x),
+                    globe_y - globe_r * (u * up.y + s * side.y + f * front.y), globe_cut.x + globe_cut.w * i / across,
+                    globe_cut.y + globe_cut.h * j / high, (z[n] - 0.05f) / 0.3f);
+            }
+        }
+        for (int j = 0; j < high; j++) {
+            for (int i = 0; i < across; i++) {
+                const int a = j * (across + 1) + i, b = a + 1, c = b + across + 1, d = c - 1;
+                if (std::min({ z[a], z[b], z[c], z[d] }) > 0.0f) {
+                    p.triangle(at[a], at[b], at[c]);
+                    p.triangle(at[a], at[c], at[d]);
+                }
+            }
+        }
+        p.cut(ring_cut, ring_x, ring_y, ring_cut.w, ring_cut.h);
+    }
+
     // The village without its signs, over the whole of an element.
     struct Scenery {
         Element* holder = nullptr;
         Image* land = nullptr;
         Image* sides[2] = {}; // the land mirrored, on its left and right
         Image* sky = nullptr;
+        Painting* motion = nullptr; // the sun's rays and the globe
+        Onto onto;
         float width = 0.0f, height = 0.0f;
 
         void make(ContextId context, Element* parent) {
@@ -209,9 +424,21 @@ namespace {
                 side = context.create_element<Cut>(holder, land_name, Rect{ land_w, 0, -land_w, core_h });
             }
             land = context.create_element<Cut>(holder, land_name, Rect{ 0, 0, land_w, core_h });
+            motion = context.create_element<Painting>(holder);
         }
 
-        // True when the window's size has changed.
+        // Every frame. True when the window's size has changed.
+        bool draw() {
+            const bool changed = fit();
+            if (width > 0.0f) {
+                motion->begin(onto);
+                paint_rays(*motion);
+                paint_globe(*motion);
+            }
+            return changed;
+        }
+
+    private:
         bool fit() {
             const float w = holder->get_client_width(), h = holder->get_client_height();
             if (w <= 0.0f || h <= 0.0f || (w == width && h == height)) {
@@ -223,6 +450,10 @@ namespace {
             const float lw = land_w * f.scale, lh = core_h * f.scale, lx = (w - lw) / 2.0f;
             // One pixel under its neighbour, so no line shows between them.
             place(land, lx, f.y, lw, lh + 1.0f);
+            onto.sx = std::round(lw) / land_w;
+            onto.sy = std::round(lh + 1.0f) / core_h;
+            onto.x = std::round(lx) + (land_w - core_w) / 2.0f * onto.sx;
+            onto.y = std::round(f.y);
             place(sides[0], lx - lw + 1.0f, f.y, lw, lh + 1.0f);
             place(sides[1], lx + lw - 1.0f, f.y, lw, lh + 1.0f);
             const bool past = lw < w;
@@ -290,6 +521,8 @@ namespace {
         Image* rest[PlaceCount] = {};
         Image* lit[PlaceCount] = {};
         Image* badge = nullptr;
+        Painting* glints = nullptr; // on the sparkles and the bulbs
+        float moving[PlaceCount] = {}; // how far what moves at a place has come in, 0 to 1
         GameOption* places[PlaceCount] = {};
         Label* offer = nullptr;
         Label* experimental = nullptr; // under Online's sign
@@ -583,6 +816,49 @@ namespace {
         }
     }
 
+    // What moves only at the place that is chosen comes in and goes out softly, and leaves the picture as it was.
+    void draw_motion(float passed) {
+        Village& g = v();
+        const auto come = [&](Place p, bool on) {
+            float& in = g.moving[p];
+            in = std::clamp(in + (on ? passed : -passed) / 1.2f, 0.0f, 1.0f);
+            return in * in * (3.0f - 2.0f * in);
+        };
+        const auto chosen = [&](Place p) { return there(p) && g.chosen == p; };
+        const float well = come(Start, chosen(Start) && g.all);
+        const float lights = come(Options, chosen(Options));
+        const float globe = come(Online, chosen(Online));
+        globe_turned = std::fmod(globe_turned + passed * globe * globe_speed / 360.0f, 1.0f);
+
+        const double now = seconds_open();
+        const auto wave = [&](float seconds, float offset) { // -1 to 1
+            return std::sin(float(std::fmod(now / seconds + offset, 1.0)) * turn);
+        };
+        g.glints->begin(g.scenery.onto);
+        if (well > 0.0f) {
+            int i = 0;
+            for (const Sparkle& s : sparkles) {
+                // Each in its own time, and never two neighbours together.
+                const float glow = 0.5f + 0.5f * wave(6.5f + 0.7f * (i * 3 % 5), 0.382f * i);
+                g.glints->light(star_cut, s.x + 0.5f, s.y + 0.5f, 8.0f + s.r * 1.9f, 0.55f * well * glow, Color{ 255, 250, 205, 255 });
+                i++;
+            }
+        }
+        if (lights > 0.0f) {
+            int i = 0;
+            for (const auto& b : bulbs) {
+                // Every other one brightens as the ones between them dim.
+                const float bright = wave(9.0f, 0.5f * (i % 2) + 0.04f * i) * lights;
+                if (bright > 0.0f) {
+                    g.glints->light(soft_cut, b.x + 0.5f, b.y + 0.5f, 26.0f, 0.6f * bright, Color{ 255, 226, 130, 255 });
+                } else {
+                    g.glints->light(soft_cut, b.x + 0.5f, b.y + 0.5f, 14.0f, -0.5f * bright, Color{ 120, 66, 14, 255 });
+                }
+                i++;
+            }
+        }
+    }
+
     // Every few seconds the badge jumps up and a light sweeps over it.
     void draw_fresh() {
         Village& g = v();
@@ -632,7 +908,7 @@ namespace {
             show(root, out);
             combined_online_tab_shown(out);
             if (out) {
-                v().config.fit();
+                v().config.draw();
             }
         };
         ticker->queue_update();
@@ -654,6 +930,9 @@ void village::build(LauncherMenu* menu, GameOptionsMenu* options) {
     queue(sky_name, reinterpret_cast<const char*>(village_sky_bytes), sizeof(village_sky_bytes));
     queue(signs_name, reinterpret_cast<const char*>(village_signs_bytes), sizeof(village_signs_bytes));
     queue(new_name, reinterpret_cast<const char*>(village_new_bytes), sizeof(village_new_bytes));
+    queue(motion_name, reinterpret_cast<const char*>(village_motion_bytes), sizeof(village_motion_bytes));
+    static Rml::ElementInstancerGeneric<Canvas> canvases;
+    Rml::Factory::RegisterElementInstancer(canvas_tag, &canvases);
 
     SDL_AddEventWatch(watch_x, nullptr);
 
@@ -712,6 +991,7 @@ void village::finish(std::function<void()> news) {
         g.lit[p] = context.create_element<Cut>(g.hub, signs_name, spots[p].lit.cut);
         g.lit[p]->display_hide();
     }
+    g.glints = context.create_element<Painting>(g.hub);
     g.badge = context.create_element<Cut>(g.hub, signs_name, x_badge.cut);
 
     g.offer = context.create_element<Label>(g.hub, std::string(), theme::Typography::LabelXS);
@@ -774,7 +1054,7 @@ void village::finish(std::function<void()> news) {
 void village::tick() {
     Village& g = v();
     behind_the_settings();
-    const bool resized = g.scenery.fit();
+    const bool resized = g.scenery.draw();
     const bool pad = g.buttons.pad;
     const std::string news = g.buttons.news;
     draw_prompts();
@@ -787,6 +1067,7 @@ void village::tick() {
     }
 
     const auto now = std::chrono::steady_clock::now();
+    const float passed = std::min(std::chrono::duration<float>(now - g.last).count(), 0.1f);
     const bool fresh = now - g.last > std::chrono::milliseconds(250); // back from another menu
     g.last = now;
     // The launcher shows itself again on the place it started with, not on the one that was left.
@@ -803,6 +1084,7 @@ void village::tick() {
     }
     draw_signs();
     draw_fresh();
+    draw_motion(passed);
 
     // Asked every frame: a press from while another menu was open is dropped, not kept.
     const bool x = x_pressed();
@@ -866,6 +1148,6 @@ void village::behind(Element* parent, int dim) {
     shade->set_inset(0.0f);
     shade->set_background_color(Color{ 6, 12, 34, uint8_t(dim) });
     auto* ticker = context.create_element<mp_netplay_menu::Ticker>(scenery->holder);
-    ticker->tick = [scenery] { scenery->fit(); };
+    ticker->tick = [scenery] { scenery->draw(); };
     ticker->queue_update();
 }

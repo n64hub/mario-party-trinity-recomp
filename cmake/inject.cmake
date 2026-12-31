@@ -220,8 +220,8 @@ function(combined_add_guest)
         "${COMBINED_SOURCE_DIR}/src/extra_guests.cpp" "${COMBINED_SOURCE_DIR}/src/village.cpp"
         "${COMBINED_SOURCE_DIR}/src/controls_page.cpp" "${COMBINED_SOURCE_DIR}/src/game_options.cpp"
         "${COMBINED_SOURCE_DIR}/src/install_page.cpp" "${COMBINED_SOURCE_DIR}/src/flat_icons.cpp")
-    foreach(picture village.jpg village_sky.jpg village_signs.png village_new.png controller_settings.png
-            game_options.png install_mods.png)
+    foreach(picture village.jpg village_sky.jpg village_signs.png village_new.png village_motion.png
+            controller_settings.png game_options.png install_mods.png)
         string(REGEX REPLACE "\\..*" "_bytes" name "${picture}")
         add_custom_command(
             OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${name}.c" "${CMAKE_CURRENT_BINARY_DIR}/${name}.h"
