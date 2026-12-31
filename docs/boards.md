@@ -655,8 +655,11 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   when it starts to the scene's end, not only while it plays: MP1 plays one song at a time, so its board's song is gone
   once Bowser's has played, and the rest of his visit (his exit, the castle's turn and its drumroll on Mario's Rainbow
   Castle) is silent but for its sounds. His scene fades his song out as he leaves (`func_800601D4`, 40 frames), which
-  marks no song at once, and MP3's came back there, under the turn, 2 s before the scene's end. Then
-  the board's song starts over as the board comes back from it (`combined_mp1_scene`'s 0x4000, `guest_scene_play`'s
+  marks no song at once, and MP3's came back there, under the turn, 2 s before the scene's end. As MP3's song is
+  first held it is also stopped (`finish_song`: its music manager's stop, `func_800035E8`), and its last notes, which
+  ring on for up to a second, are made and dropped with MP1's next audio tasks: stopped only by the board after the
+  scene, they rang as its picture came back, until the song started over. (Not under the bank's scene, whose end starts
+  no song over.) Then the board's song starts over as the board comes back from it (`combined_mp1_scene`'s 0x4000, `guest_scene_play`'s
   stop, `func_8004A950_main`, and `HuAudSeqPlay`, which does nothing for the song playing already; trace 99 with 3), as MP1's board starts its song over after Bowser's; after a scene with none of its
   own (Boo's, Koopa's) it goes on from where it was, as in MP1. `mp1_goto_hook` stops MP1's music as MP1 parks
   (`mp1_silence`; Guests' sounds as they park, below), and as a scene starts if MP1 still marks a song (one left marked
@@ -673,8 +676,6 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   still wait in the parked game, and were a blip with an echo as its next rules screen came up, and MP3's song for
   50 ms after a scene that had played its own (Bowser's). So the game switched to is silent for its first six buffers
   (100 ms) with its reverb emptied (`sound_join::settle`), unless its sound went on without a stop (`mp3_music`, above, and the party's end's song).
-  MP3's board starting its song over (above) stays silent until that song sounds, some 170 ms on: the last voices of the
-  one it stopped ring on till then.
   `COMBINED_AUDIO_TRACE` prints the level of each of its first buffers.
 - **When the banks are merged.** MP3's sound driver reads its music bank's header and table, its bank file and its
   effects' sections once, as it starts at boot (`func_800007FC_main`), and plays no song past the count it read then
@@ -803,7 +804,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   scenes of these boards (docs/characters.md), and for the board view after the files of Luigi's (3) and Peach's (7)
   dirs in MP3's image of the ROMs (`combined_mp2_board_costumes`). One that can't be made is MP3's plain model.
 - **The costumes in the party's minigames** (issue 483). MP2 dresses its players for the board alone, and so do we
-  unless Costumes in Minigames in Game Options is On (Off from the start; an online match's players share the
+  unless Costumes in Minigames in Game Options is On (as it starts out; an online match's players share the
   host's). On, a party on one of those five boards, or of MP1's and MP3's with a costume, keeps its costume in every minigame and scene it goes to, whichever
   game's (`party_costumes` in src/combined.cpp): while the scene runs, the entries of the character's own models in its
   dir's file table are the costume's, the high and medium ones the high costume, the low one the low. MP2's dirs are
