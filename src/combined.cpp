@@ -3894,10 +3894,10 @@ namespace {
         void merge(std::vector<Colour>& colours, size_t fit) {
             while (colours.size() > fit && colours.size() > 1) {
                 size_t a = 0, b = 1;
-                long best = -1;
+                int64_t best = -1; // not a long, which is 32 bits on Windows and 64 on Linux
                 for (size_t i = 0; i < colours.size(); i++) {
                     for (size_t j = i + 1; j < colours.size(); j++) {
-                        const long d = (long)apart(colours[i], colours[j]) * std::min(colours[i].n, colours[j].n);
+                        const int64_t d = (int64_t)apart(colours[i], colours[j]) * std::min(colours[i].n, colours[j].n);
                         if (best < 0 || d < best) {
                             best = d;
                             a = i;
@@ -8923,7 +8923,7 @@ namespace {
             for (size_t k = 0; k < its.size(); k++) {
                 const guest_voices::Wave& w = *its[k].wave;
                 const uint32_t rate = (uint32_t)std::lround(
-                    (w.rate != 0 ? w.rate : 32000) * std::exp2((w.pitch + its[k].voice.pitch) / 1200.0));
+                    (w.rate != 0 ? w.rate : 32000) * mp::same_math::pow(2.0, (w.pitch + its[k].voice.pitch) / 1200.0));
                 // As MP1's own: full volume from 100 us in to the wave's end (ADPCM, 16 samples in 9 bytes), or to
                 // where MP3's script begins to fade it or ends its note, then the fade. An envelope's times are the
                 // wave's at the 32000 Hz MP1 plays at: MP1 divides them by the sound's rate over it. Its fade falls by
@@ -10018,6 +10018,9 @@ namespace {
     // The top of a stack of combined.cpp's own for its calls of a guest's code, in the guest's RDRAM past the 4 MB the
     // game uses (and past the display lists MP2's patches move there, up to 0x80700000).
     constexpr gpr GUEST_CALL_STACK = addr(0x807FFF00);
+    // What of the RDRAM's end those calls may have written: far more below the stack's top than any of them goes, and
+    // the few words above it where a function keeps its arguments.
+    constexpr uint32_t GUEST_CALL_USED = 0x7FF000, GUEST_CALL_USED_END = 0x800000;
     // MP2's audio microcode, with MP3's copy of its party's end's song kept beside it first (end_music).
     RspExitReason mp2_audio_task(uint8_t* rdram, uint32_t ucode_addr) {
 #if COMBINED_WITH_MP1
@@ -10026,13 +10029,16 @@ namespace {
         return mp2_aspMain_run(rdram, ucode_addr);
     }
 
-    // One of the running guest's sound calls, from combined.cpp.
+    // One of the running guest's sound calls, from combined.cpp. What it left on its stack is cleared after it: the
+    // sound's numbers and pointers there are this PC's own (which voice was free, how far the sound thread was), and
+    // online play compares this memory between the players' PCs.
     void guest_sound(uint8_t* rdram, void (*fn)(uint8_t*, recomp_context*), int32_t a0 = 0) {
         recomp_context ctx{};
         ctx.f_odd = &ctx.f0.u32h;
         ctx.r29 = GUEST_CALL_STACK;
         ctx.r4 = (gpr)a0;
         fn(rdram, &ctx);
+        memset(rdram + GUEST_CALL_USED, 0, GUEST_CALL_USED_END - GUEST_CALL_USED);
     }
 
     // A guest's song and sound effects stopped as it parks after a minigame, a scene or an ending. Each game's main loop

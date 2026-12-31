@@ -5,6 +5,14 @@
 # It also gives the program its own name and version (COMBINED_PROGRAM_NAME and COMBINED_VERSION, below).
 set(COMBINED_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/..")
 
+# What the program is made from beside MP3's checkout, for online play's game check (the engine's src/netplay/
+# game_code.cmake), which lets two copies play only if they are made from the same: this repo's own sources, and each
+# guest's code, which its own build made and the build scripts name (COMBINED_GUEST_CODES).
+if(NOT COMBINED_GUEST_CODES)
+    message(FATAL_ERROR "inject.cmake: no COMBINED_GUEST_CODES, the guests' game_code.txt files")
+endif()
+set(MP_GAME_CODE_MORE "${COMBINED_SOURCE_DIR}/src;${COMBINED_SOURCE_DIR}/cmake;${COMBINED_GUEST_CODES}")
+
 # The program's name, said only here: its window title and the launcher's. Its id, the name's letters and digits, names
 # the executable and the folder of its config and saves (%LOCALAPPDATA%\<id>, ~/.config/<id>), which are its own, apart
 # from MP3's. Both reach MP3's main.cpp through its include/marioparty3.h (MP_PROGRAM_NAME, MP_PROGRAM_ID).

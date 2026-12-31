@@ -81,7 +81,8 @@ mp3=lib/mario-party-3-recomp
 bash tools/mp3_patches.sh in
 (cd $mp3 && xwin-build "$jobs" MarioParty3Recompiled -DCMAKE_PROJECT_MarioParty3Recompiled_INCLUDE="$root/cmake/inject.cmake" \
     -DCOMBINED_MP2_OBJECTS="$root/build/mp2-windows/objs.txt" -DCOMBINED_MP1_OBJECTS="$root/build/mp1-windows/objs.txt" \
-    -DCOMBINED_HOOKS="$(sort -u "$root"/build/combined_hooks.txt | paste -sd';')")
+    -DCOMBINED_HOOKS="$(sort -u "$root"/build/combined_hooks.txt | paste -sd';')" \
+    -DCOMBINED_GUEST_CODES="$root/lib/mario-party-2-recomp/build/xwin-windows/mario-party-engine/src/netplay/game_code.txt;$root/lib/mario-party-recomp/build/xwin-windows/mario-party-engine/src/netplay/game_code.txt")
 
 step "stage (build/windows)"
 rm -rf build/windows && mkdir -p build/windows

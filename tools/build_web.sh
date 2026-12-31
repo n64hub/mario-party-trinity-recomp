@@ -75,7 +75,8 @@ guest() {
         [ ${#found[@]} -gt 0 ] || { echo "$name: no objects of $sub"; exit 1; }
         objs+=("${found[@]}")
     done
-    build $dir "${objs[@]}"
+    # And its code for online play's game check (cmake/inject.cmake), which its netplay's objects, left out, would make.
+    build $dir "${objs[@]}" mp_game_code
     objs=("${objs[@]/#/$dir/build/web/}")
 
     step "$name: its names renamed"
@@ -100,7 +101,8 @@ mp3=lib/mario-party-3-recomp
 bash tools/mp3_patches.sh in
 configure $mp3 MarioParty3Recompiled "$root/cmake/inject.cmake" \
     -DCOMBINED_MP2_OBJECTS="$root/build/mp2-web/objs.txt" -DCOMBINED_MP1_OBJECTS="$root/build/mp1-web/objs.txt" \
-    -DCOMBINED_HOOKS="$(sort -u build/combined_hooks.txt | paste -sd';')" "$@"
+    -DCOMBINED_HOOKS="$(sort -u build/combined_hooks.txt | paste -sd';')" \
+    -DCOMBINED_GUEST_CODES="$root/lib/mario-party-2-recomp/build/web/mario-party-engine/src/netplay/game_code.txt;$root/lib/mario-party-recomp/build/web/mario-party-engine/src/netplay/game_code.txt" "$@"
 build $mp3 MarioParty3Recompiled
 
 step "stage (build/web)"

@@ -130,6 +130,8 @@ publish)
     done
     [ "$(cat "${files[0]}.booted" 2> /dev/null)" = "$(sha256sum "${files[0]}" | cut -d' ' -f1)" ] ||
         { echo "${files[0]} hasn't booted as it is now: run tools/release.sh boot windows first" >&2; exit 1; }
+    # Windows and Linux players of one version play together: made from the same sources and the same built patches.
+    bash lib/mario-party-3-recomp/lib/mario-party-engine/tools/netplay/same_game_code.sh "${files[@]}" || exit 1
     [ -z "$(pending)" ] || { echo "not in the notes yet, run tools/release.sh notes:" $(pending) >&2; exit 1; }
     [ -f "releases/$tag.md" ] || { echo "no releases/$tag.md" >&2; exit 1; }
     git fetch -q origin main
