@@ -99,7 +99,7 @@ board's Last 5 Turns played in MP2 (Last 5 Turns, below). 0x8F000FA4 is `combine
 minigame left the player, which the board, back, pays where it gives an Item minigame's item (`mp3-patches/items.c`). 0x8F000F80, 0x8F000F84,
 0x8F000F8C, 0x8F000FAC, 0x8F000FB0 and 0x8F000FC4 are the Mini-Game Room's, 0x8F000FB4 and 0x8F000FB8 the guest boards' records' and
 0x8F000FC0 the castle's Sound Room's, 0x8F000FC8, 0x8F000FCC, 0x8F000FD0, 0x8F000FD8, 0x8F000FEC, 0x8F000FF0, 0x8F000FF8,
-0x8F000FFC, 0x8F001008, 0x8F00100C and 0x8F001010 the coin bank's, 0x8F000FF4 the characters' colours' (`docs/characters.md`), and
+0x8F000FFC, 0x8F001008, 0x8F00100C, 0x8F001010 and 0x8F00101C the coin bank's, 0x8F000FF4 the characters' colours' (`docs/characters.md`), and
 0x8F000FD4 and 0x8F000FDC party setup's choice of minigames' (`docs/menus.md`). 0x8F000FE0 is the engine's
 `recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`). 0x8F001000 is `combined_rom_read(dst, src, size)`, the
 sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
@@ -958,10 +958,11 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   table of them (0x800CC378), no Bonus Stars, as MP3's Stars have them already, and what the bank held before the party
   (`combined_bank::before`; 0 in an online match, the same on every PC) in the guest's own bank total, put back after.
   All four go in as players, since the guests leave computers' coins out and the bank doesn't. `mp1-patches/bank.c` and
-  `mp2-patches/bank.c` leave out the table and what the guest counts and saves on its way out. MP2's plays its own
-  results' song, so MP3's is faded out before it; MP1's starts none, and
-  MP3's plays on under it (`mp3_music`): the Results' way out leaves its fade of the song out then
-  (`HuAudSeqFadeOut`, patched in `mp3-patches/results.c`), and it goes with the scene's own fade to black.
+  `mp2-patches/bank.c` leave out the table and what the guest counts and saves on its way out. Neither starts a song:
+  MP3's Results' plays on under both (`mp3_music`). MP1's own scene starts none, and MP2's own start of its results'
+  song is left out, as it stopped the music and started it over (Trinity #997). The Results' way out leaves its fade of
+  the song out then (`HuAudSeqFadeOut`, patched in `mp3-patches/results.c`), and the song goes with the scene's own fade
+  to black: MP1's by its music level, MP2's by `combined_music_level` (0x8F00101C).
   `COMBINED_NO_BANK_SCENE=1` leaves it out, for the window over the Results in its place.
 - **The coin bank's scene with a special bank** (`docs/menus.md`, The special banks). It is MP1's on every board then, as
   MP2 has no such boxes, with the board's own picture behind it off MP1's boards. `mp1-patches/bank.c` sets which box
