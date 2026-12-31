@@ -590,6 +590,22 @@ RECOMP_PATCH void MBMgCallClose(void) {
     logos_kill();
 }
 
+// A name's letters have soft edges, 7 of its window's 16 colours (9 to 15), each a mix of its text's colour and the
+// window's (func_8005FBF8_main: 30% and 70%). Only the row the cursor is on shows its window, so on the others the mix
+// lay on the list's page as blue-grey specks round the letters (#981). The page is see-through over a moving board, so
+// no colour mixes with it: they are clear there. func_8005FBF8_main makes them anew when the cursor comes to the row.
+static void name_edges_hide(s16 winId) {
+    TextWindow* win = &D_800CC69C_main[winId];
+    u16* own = (u16*)win;
+    u16* drawn = HuSprGet(win->unk_6C, 1)->unk_84->unk0C;
+    s32 i;
+
+    for (i = 9; i < 16; i++) {
+        own[i] &= ~1;
+        drawn[i] &= ~1;
+    }
+}
+
 RECOMP_PATCH void MBMgCallListExec_000F295C(omObjData* arg0) {
     ItemSlotEntry* entry = NULL;
     s32 i;
@@ -690,6 +706,7 @@ RECOMP_PATCH void MBMgCallListExec_000F295C(omObjData* arg0) {
                 } else {
                     func_8005FBF8_main(entry->obj, 0x40, 0x40, 0x80);
                     func_8005BEE0_main(entry->obj, 0);
+                    name_edges_hide(entry->obj);
                     func_8005BE30_main(entry->obj, 0x2710);
                 }
             }
@@ -963,6 +980,7 @@ RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
         roulette_name_set(entry->obj, category, minigame, FALSE);
         func_8005C02C_main(entry->obj, D_80100E9B_shared_board[minigame > 0 ? minigame : D_801020C8_shared_board[category][0]]);
         func_8005BDFC_main(entry->obj, 0);
+        name_edges_hide(entry->obj);
     }
 
     // Forgotten, not killed, should a list not have been closed: what they named may be gone, and taken again.

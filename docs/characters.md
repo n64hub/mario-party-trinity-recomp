@@ -1041,6 +1041,21 @@ A frame-dump plan to an MP2 duel: the room's (docs/menus.md, Testing) with `COMB
 open the Duel shelf, R to MP2's page, d for each book along, A, A (View Rules), then until MP2's omovl (0x800FA63C)
 is the duel's overlay (0x3F Quick Draw Corks, 0x42 Saber Swipes), Enter, and A every 2 s through its text.
 
+### Rock, Paper, Mario's Mario and Peach
+
+Bowser Land's duel (minigame 0x40, overlay 0x4A) brings Mario, Peach and Bowser out of its pipes, whoever plays:
+`func_80102CA0` makes them by rows 0, 2 and 6 of MP2's model table (0x800CB160) and three lists of motions of its own,
+which name Mario's dir 2, Peach's 7 and Bowser's 8. With someone else in Mario's or Peach's slot that dir was theirs, so
+picking Mario brought out Toad, and Peach Belltop (#953). `pipe_characters` (src/combined.cpp) gives that row and list
+another dir's number while the duel plays, 0x41 or 0x45 (Shy Guy Says' and Looney Lumberjacks', which it has no file
+of), and points that dir at the character's own in the ROM. The duellists are of rows 0x60 to 0x65, so they stay who
+they are. No other minigame makes a character by those rows. Stderr's "Rock, Paper, Mario: the pipe's Mario is MP2's
+own" says it ran.
+
+A test is the survey with the event `0x4D500240` in a Duel's place (MP3's 0x31), its groups `0x01020002` (player 3
+against player 1), `COMBINED_CHARACTERS=7016,COMBINED_EXTRAS=-045` (Daisy, Toad, a Baby Bowser, Belltop), MP2's
+0x800FA63C 0x4A while it plays, then B for Peach and A for Mario.
+
 ### Lights Out's light on Waluigi
 
 In Lights Out (overlay 0x15) the dark leaves a round light at each player who carries a bulb: `func_8010B648` projects

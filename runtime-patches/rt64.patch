@@ -1,50 +1,49 @@
-diff --git a/src/hle/rt64_workload_queue.cpp b/src/hle/rt64_workload_queue.cpp
-index 7389add..722fb28 100644
---- a/src/hle/rt64_workload_queue.cpp
-+++ b/src/hle/rt64_workload_queue.cpp
-@@ -354,6 +354,13 @@ namespace RT64 {
-     }
+diff --git a/src/hle/rt64_game_frame.cpp b/src/hle/rt64_game_frame.cpp
+index f1f44a7..55dc143 100644
+--- a/src/hle/rt64_game_frame.cpp
++++ b/src/hle/rt64_game_frame.cpp
+@@ -2711,18 +2711,18 @@ namespace RT64 {
+             pairBeside();
+         }
  
-     void WorkloadQueue::waitForIdle() {
-+        // Counted until the lock is let go of again.
-+        struct IdleWaiter {
-+            std::atomic<uint32_t> &count;
-+            IdleWaiter(std::atomic<uint32_t> &count) : count(count) { count++; }
-+            ~IdleWaiter() { count--; }
-+        } idleWaiter(idleWaiters);
-+
-         std::unique_lock<std::mutex> threadLock(threadMutex);
-     }
+-        // Two rects paired at another scale that meet here (an edge of one on an edge of the other, overlapping along
+-        // it) and did not meet in the frame before are drawn meeting in the frames between too, that edge of each
+-        // between there and the middle of where the two were: drawn each between its own, they would open a gap where
+-        // they meet, or lay one over the other. Mario Party 2 shrinks a speech box as it closes, its picture drawn as
+-        // strips of rows, and re-cuts the strips as it does: the frame before drew a 2-pixel strip between each two
+-        // that it no longer draws, the strips left moved apart at their meeting edges (a pixel up above, a pixel down
+-        // below), and the frame between showed a row of what is behind across the text at each.
++        // Two rects paired at another scale that meet here along the whole of an edge (meetsAt), as the strips of one
++        // picture do, and did not meet in the frame before are drawn meeting in the frames between too, that edge of
++        // each between there and the middle of where the two were: drawn each between its own, they would open a gap
++        // where they meet, or lay one over the other. Mario Party 2 shrinks a speech box as it closes, its picture
++        // drawn as strips of rows, and re-cuts the strips as it does: the frame before drew a 2-pixel strip between
++        // each two that it no longer draws, the strips left moved apart at their meeting edges (a pixel up above, a
++        // pixel down below), and the frame between showed a row of what is behind across the text at each. Not along a
++        // part of an edge, which is another picture lying there: the same box opens and closes with an arrow and the
++        // speaker's portrait over it, and in a game frame where the edge of one of those came to the row two strips
++        // meet at, one strip took its move for that edge and the other kept its own, a line of what is behind across
++        // the whole box (n64hub/mario-party-trinity-recomp#977).
+         if (!untextured) {
+-            auto overlaps = [](int32_t aUl, int32_t aLr, int32_t bUl, int32_t bLr) {
+-                return (aUl < bLr) && (bUl < aLr);
+-            };
+-
+             for (size_t a = 0; a < curRects.size(); a++) {
+                 if (curScaled[a] && !curJoined[a]) {
+                     curPrevRect[a] = prevRects[curFound[a]].call->rect;
+@@ -2739,12 +2739,12 @@ namespace RT64 {
+                     const FixedRect &cb = curRects[b].call->rect;
+                     const FixedRect &pa = prevRects[curFound[a]].call->rect;
+                     const FixedRect &pb = prevRects[curFound[b]].call->rect;
+-                    if (overlaps(ca.ulx, ca.lrx, cb.ulx, cb.lrx) && (ca.lry == cb.uly) && (pa.lry != pb.uly)) {
++                    if ((meetsAt(ca, cb) == 2) && (ca.lry == cb.uly) && (pa.lry != pb.uly)) {
+                         curPrevRect[a].lry = curPrevRect[b].uly = (pa.lry + pb.uly) / 2;
+                         curJoined[a] = curJoined[b] = true;
+                     }
  
-@@ -1812,12 +1819,14 @@ namespace RT64 {
-                             if (targetIndex >= targetSlots) {
-                                 // Wait until this workload's own frame drawn into the target has been presented, unless a newer
-                                 // workload is waiting: then the rest of this one's frames are skipped, as they are after a frame.
-+                                // Also when the thread that queues workloads is in waitForIdle(): it queues no present of this one
-+                                // until this thread is done, so a frame no present has shown yet would never be shown.
-                                 std::unique_lock<std::mutex> interpolatedLock(ext.sharedResources->interpolatedMutex);
-                                 while ((curFrameCounters.presented <= (targetIndex - targetSlots)) && !skipWorkloadNow) {
-                                     ext.sharedResources->interpolatedCondition.wait_for(interpolatedLock, std::chrono::milliseconds(5));
-                                     if (curFrameCounters.presented <= (targetIndex - targetSlots)) {
-                                         interpolatedLock.unlock();
--                                        skipWorkloadNow = newerWorkloadQueued();
-+                                        skipWorkloadNow = newerWorkloadQueued() || (idleWaiters > 0);
-                                         interpolatedLock.lock();
-                                     }
-                                 }
-diff --git a/src/hle/rt64_workload_queue.h b/src/hle/rt64_workload_queue.h
-index 80829ee..5dee5d4 100644
---- a/src/hle/rt64_workload_queue.h
-+++ b/src/hle/rt64_workload_queue.h
-@@ -197,6 +197,11 @@ namespace RT64 {
-         bool idleActive = false;
-         std::mutex idleMutex;
-         std::condition_variable idleCondition;
-+
-+        // How many threads are in waitForIdle(). One may be the only thread that queues workloads and presents, so nothing
-+        // in the workload it waits for may itself wait for another to be queued or presented (renderThreadLoop()).
-+        std::atomic<uint32_t> idleWaiters = 0;
-+
-         std::mutex workerMutex;
-         std::mutex threadMutex;
-         std::atomic<bool> threadsRunning = false;
+-                    if (overlaps(ca.uly, ca.lry, cb.uly, cb.lry) && (ca.lrx == cb.ulx) && (pa.lrx != pb.ulx)) {
++                    if ((meetsAt(ca, cb) == 4) && (ca.lrx == cb.ulx) && (pa.lrx != pb.ulx)) {
+                         curPrevRect[a].lrx = curPrevRect[b].ulx = (pa.lrx + pb.ulx) / 2;
+                         curJoined[a] = curJoined[b] = true;
+                     }
