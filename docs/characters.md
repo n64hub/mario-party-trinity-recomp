@@ -599,6 +599,11 @@ cap's letter; a dress, its trim, brooch, crown and hair; a fur, a tie and its le
   clothes. The line of his lips is the fur's exact brown and is known by being thin: a patch with no thick part is no fur
   (`no_fur`, issue 854). The icons and flat drawings of him on models are too small for that and keep the wide span
   (`DK_PAINTED`).
+  Peach's hair is a plain colour of the head's meshes on her own model, but on small ones it is in a texture beside her
+  crown (`peach_3`, `peach_8`), so there a deeper yellow than the crown's is hair (`HAIRY`), and on a flat drawing of her
+  the rows it is in say so (`hair_of`): a hat's gold is nearly the same yellow and stays.
+  A mesh named for no part of a character that shows their face is their head, and its plain colours are looked at too:
+  Bobsled Run's seated riders are one mesh of such a name (issue 915), as are the heads on cars and boats.
   A texel no mesh shows is still blended into those beside it, as the games smooth a texture: Luigi's forearm shows a
   spot of two texels, which faded into the green of his overalls around them (issue 868). So such a texel is of the
   piece its neighbours are, where they are all of one (`spread`, src/model_meshes.h). A limb with no texture is a plain

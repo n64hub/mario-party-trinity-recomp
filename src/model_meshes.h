@@ -69,14 +69,25 @@ namespace recolour {
                 }
             }
         }
-        // Gives each mesh's faces their place: `place_of` its name, and whether it is a part of a character, `body_of` it.
+        // Gives each mesh's faces their place, `place_of` it, and whether it is a part of a character, `body_of` it.
         void place(auto&& place_of, auto&& body_of) {
             all.clear();
             for (const Mesh& m : meshes) {
+                const uint8_t place = place_of(m);
+                const bool body = body_of(m);
                 for (size_t f = m.first; f < m.first + m.count && f < at.size(); f++) {
-                    all.push_back({ place_of(m.name), at[f], faces[at[f] + 1] == 0x35 ? 4 : 3, body_of(m.name) });
+                    all.push_back({ place, at[f], faces[at[f] + 1] == 0x35 ? 4 : 3, body });
                 }
             }
+        }
+        // Whether a face of `m` has a texture `is` says yes to.
+        bool shows(const Mesh& m, auto&& is) const {
+            for (size_t f = m.first; f < m.first + m.count && f < at.size(); f++) {
+                if (is(texture(attribute({ 0, at[f], faces[at[f] + 1] == 0x35 ? 4 : 3, false })))) {
+                    return true;
+                }
+            }
+            return false;
         }
         size_t material_at(const Face& f) const { return f.at + 2 + 12 * f.corners; }
         uint16_t attribute(const Face& f) const { return u16(faces, material_at(f) + 2); }
