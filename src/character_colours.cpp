@@ -22,6 +22,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include "recomp.h"
@@ -109,6 +111,7 @@ namespace {
         CAP_PICTURE = 1024, SHIRT_PICTURE = 2048, LETTER_PICTURE = 4096, // surely the cap, the shirt, a letter's
         SEAM_PICTURE = 8192,                                               // edge on the cap, the shirt's on the overalls
         DRESS_PICTURE = 16384,                                             // surely the dress
+        HAIRY = 32768, // a head's texture that her hair is on too, a plain colour in most models
         HEADS = HEAD | HEAD_PLAIN, BODIES = BODY | HANDS | BODY_PLAIN, PICTURES = HEAD_PICTURE | BODY_PICTURE | FACE_PICTURE,
     };
     // A piece of a character by its colours: the hues `from` to `to` (below 0 for a span over red) of at least this
@@ -139,9 +142,9 @@ namespace {
             { DRESS, 290, 325, 0.2f, 0, 1, 0xFF79DD, BODIES },
             { TRIM, 329, 350, 0.4f, 0, 1, 0xFF0083, BODIES },
             { BROOCH, 215, 252, 0.5f, 0, 1, 0x0705DD, BODY | BODY_PLAIN },
-            { CROWN, 50, 66, 0.4f, 0, 1, 0xFDFF56, HEAD },
-            { HAIR, 42, 66, 0.5f, 0, 1, 0xE5E500, HEAD_PLAIN | FACE },
-            NO_BAND } },
+            { HAIR, 42, 58.5f, 0.86f, 0, 1, 0xFDE800, HAIRY }, // deeper than the crown beside it, so before it
+            { CROWN, 50, 66, 0.4f, 0, 1, 0xFDFF56, HEAD | HAIRY },
+            { HAIR, 42, 66, 0.5f, 0, 1, 0xE5E500, HEAD_PLAIN | FACE } } },
         {},
         { { // Wario
             { CAP, 36, 54, 0.75f, 0, 1, 0xFDBF00, HEADS },
@@ -153,7 +156,8 @@ namespace {
             { FUR, 8, 25, 0.9f, 0.4f, 0.72f, 0x902F00, HEADS | BODIES | FACE },
             { TIE, -10, 6, 0.8f, 0, 1, 0xE60000, BODIES },
             { LETTERS, 46, 66, 0.8f, 0.7f, 1, 0xFDFF00, BODY },
-            NO_BAND, NO_BAND, NO_BAND } },
+            { FUR, 8, 16, 0.95f, 0.2f, 0.4f, 0x451100, HEAD_PLAIN | BODY_PLAIN }, // MP1's and MP2's low model, darker all over
+            NO_BAND, NO_BAND } },
         { { // Waluigi
             { CAP, 246, 285, 0.5f, 0.16f, 1, 0x340080, HEADS },
             { SHIRT, 246, 285, 0.5f, 0.16f, 1, 0x340080, BODIES },
@@ -490,6 +494,8 @@ namespace {
         int wears = 0; // whose clothes, of WEARS: `who`'s, or one of its two more
         int cap = 0; // a drawing of them on a card: the row their cap ends at (CARD all of it, a head)
         bool sign = false; // their face on a minigame's sign, whose ground of one colour isn't theirs
+        int hair = 0, hair_end = 0; // the rows of a drawing Peach's hair is in, under her crown or a hat with gold on it
+        bool hairy = false; // a texture of Peach's crown and her hair
     };
     constexpr int CARD = 1 << 16;
     // The drawings of them that are all on one face of a model: the row their cap ends at in each.
@@ -509,6 +515,16 @@ namespace {
             return name.find("wario") != name.npos ? 18 : name.find("luige") != name.npos ? 14 : 16;
         }
         return 0;
+    }
+
+    // The rows Peach's hair is in on such a drawing, from the first to the one after the last: her own and in MP2's costumes,
+    // then the same in the Bowser Suit.
+    std::pair<int, int> hair_of(std::string_view name) {
+        static constexpr struct { std::string_view name; int from, to; } hairs[] = { { "c002b_0", 5, 11 }, { "n_peach", 8, 13 },
+            { "w1_peach", 9, 13 }, { "w2_peach", 10, 13 }, { "w3_peach", 8, 13 }, { "w4_peach", 8, 13 }, { "w5_peach", 11, 13 },
+            { "c002b_1", 9, 17 }, { "kuppa_peach", 8, 17 }, { "w2ku_peach", 11, 17 }, { "w3ku_peach", 11, 17 }, { "w5ku_peach", 13, 17 } };
+        const auto h = std::ranges::find_if(hairs, [&](const auto& h) { return name.starts_with(h.name); });
+        return h == std::end(hairs) ? std::pair{ 0, 0 } : std::pair{ h->from, h->to };
     }
 
     Owner owner_of(std::string_view name) {
@@ -532,9 +548,10 @@ namespace {
             { "ma_l_3", MARIO, false, true }, { "ma_l_", MARIO }, { "ma", MARIO, true }, { "mario_kao2", MARIO },
             { "mario_kao", MARIO }, { "ma_pin", MARIO }, { "001_fu", LUIGI }, { "luigi_kao", LUIGI }, { "luigi_capLOD", LUIGI },
             { "luigi_lod", LUIGI, false, true }, { "lu", LUIGI, true }, { "lu_face1", LUIGI }, { "lu_pin", LUIGI },
-            { "pe_lod1", PEACH, false, true }, { "pe_lod", PEACH }, { "peach_", PEACH }, { "wario_", WARIO },
+            { "pe_lod1", PEACH, false, true }, { "pe_lod", PEACH },
+            { "peach_8", PEACH, false, true }, { "peach_", PEACH }, { "wario_", WARIO },
             { "c005tex_new", DK }, { "donky", DK }, { "donlod_", DK }, { "ng00", MARIO }, { "ng01", LUIGI }, { "ng02", WARIO },
-            { "ng03", PEACH }, { "ng05", DK }, { "waruigi", WALUIGI }, { "waruiji", WALUIGI }, { "donkie", DK },
+            { "ng03", PEACH, false, true }, { "ng05", DK }, { "waruigi", WALUIGI }, { "waruiji", WALUIGI },
             { "donkey", DK, true }, { "ruigi", LUIGI, true }, { "111_mario", MARIO }, { "111_ruige", LUIGI },
             { "111_peach", PEACH }, { "111_wario", WARIO }, { "111_donky", DK },
         };
@@ -672,10 +689,15 @@ namespace {
             owner.wears = owner.who == DK && (name.starts_with("c005b") || name.starts_with("111_") || name.starts_with("ic_")
                 || name.starts_with("n_") || name.starts_with("m227_") || name.starts_with("donkey")) ? DK_PAINTED : owner.who;
             owner.cap = cap_of(name);
-            if ((name.starts_with("111_") || name.starts_with("ic_") || owner.sign)
-                    && (owner.who == MARIO || owner.who == LUIGI || owner.who == WARIO || owner.who == WALUIGI)) {
+            std::tie(owner.hair, owner.hair_end) = hair_of(name);
+            if ((name.starts_with("111_") || name.starts_with("ic_") || owner.sign) && owner.who != NOBODY && owner.who != DK) {
                 owner.nose = owner.feet = CARD; // their head, painted as the pictures are
             }
+            else if (name == "peach_DEF" && w >= 32) { // a portrait, her dress below her chin
+                owner.nose = (int)h * 25 / 32;
+                owner.feet = CARD;
+            }
+            owner.hairy = owner.who == PEACH && (name.starts_with("peach_3") || name == "peach_DEF");
             if (owner.who != NOBODY && made[id] != NOBODY && made[id] != owner.who) {
                 const bool of_his = owner.who == (made[id] == WALUIGI ? LUIGI : PEACH); // or it is no one's in this model
                 owner.wears = made[id] == WALUIGI ? WALUIGI_OF_LUIGI : DAISY_OF_PEACH;
@@ -706,8 +728,13 @@ namespace {
             textures.push_back({ { id, w, h, t.data.subspan(17, bytes), bits, u16(t.data, 9), std::vector<uint8_t>(w * h), owner.face }, owner });
         }
         // A thing one of them is in or on, named for them: the thing keeps its colour.
-        if (body) {
-            std::erase_if(textures, [&](const Worn& t) { return names[t.id][0] != 'c'; });
+        Meshes meshes(chunks, names);
+        if (body) { // but for what their head shows, as Peach's hair in one of MP3's
+            std::erase_if(textures, [&](const Worn& t) {
+                return names[t.id][0] != 'c' && std::ranges::none_of(meshes.meshes, [&](const Meshes::Mesh& m) {
+                    return body_part(m.name) && mesh_place(m.name, false, false) == HEAD && meshes.shows(m, [&](uint16_t id) { return id == t.id; });
+                });
+            });
         }
         // Daisy or Waluigi in another's place in a minigame, with a face named as that one's, and Party Extras' characters
         // likewise (src/combined.cpp's slot_dirs): such a face is not that one's.
@@ -741,9 +768,15 @@ namespace {
             const size_t entry = Pixels{ t.pixels, t.bits }.get(i);
             return 4 * entry + 4 <= palette.size() ? Rgba32::read(&palette[4 * entry]) : Rgb{};
         };
-        Meshes meshes(chunks, names);
         const bool atama = std::ranges::any_of(meshes.meshes, [](const Meshes::Mesh& m) { return m.name.find("atama") != m.name.npos; });
-        meshes.place([&](std::string_view name) { return mesh_place(name, who == PEACH || who == DAISY, atama); }, body_part);
+        // A mesh named for no part of them that shows their face is their head, alone or on what they ride: a car, a sled, a boat.
+        const auto head = [&](const Meshes::Mesh& m) {
+            return !body_part(m.name) && meshes.shows(m, [&](uint16_t id) {
+                return std::ranges::any_of(textures, [&](const Worn& t) { return t.id == id && t.owner.face; });
+            });
+        };
+        meshes.place([&](const Meshes::Mesh& m) { return head(m) ? (uint8_t)HEAD : mesh_place(m.name, who == PEACH || who == DAISY, atama); },
+            [&](const Meshes::Mesh& m) { return body_part(m.name) || head(m); });
         meshes.find_places(textures, plain);
         if (const Look& look = *looks[who]; one && (who == MARIO || who == LUIGI || who == WARIO || who == WALUIGI)
                 && look[CAP] != look[SHIRT]) {
@@ -807,9 +840,9 @@ namespace {
                     return c;
                 }
                 // A texel only the head shows is the head's; one nothing shows is no matter.
-                const uint16_t place = t.owner.face ? FACE
+                const uint16_t place = t.owner.face || ((int)(i / t.w) >= t.owner.hair && (int)(i / t.w) < t.owner.hair_end) ? FACE
                     : t.owner.nose != 0 ? (i / t.w < (size_t)t.owner.nose ? HEAD_PICTURE : BODY_PICTURE)
-                    : t.owner.cap != 0 ? (i / t.w < (size_t)t.owner.cap ? HEAD : BODY) : t.on[i] == HEAD ? HEAD
+                    : t.owner.cap != 0 ? (i / t.w < (size_t)t.owner.cap ? HEAD : BODY) : t.on[i] == HEAD ? (t.owner.hairy ? HAIRY : HEAD)
                     : t.on[i] == HANDS ? HANDS : t.on[i] == 0 ? HEAD | BODY : BODY;
                 Look look = *looks[t.owner.who];
                 if (t.owner.wears == DAISY_OF_PEACH && look[TRIM] == OWN) {
