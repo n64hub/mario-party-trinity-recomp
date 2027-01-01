@@ -38,7 +38,8 @@ __asm__(".globl combined_bowser_space\n combined_bowser_space = 0x8F000F60\n");
 // 0x4E Yoshi's Tropical Island's Thwomp and happening, 0x4B Peach's Birthday Cake's Flower Lottery, 0x50, 0x51 and
 // 0x52 Wario's Battle Canyon's first cannon firing, swap and Fly Guy, 0x3F the Last 5 Turns, last5.c's) played on the party's MP1 board, player as the one
 // on the space, turns the party's (current turn << 8 | its turns) with the times the start was passed << 16 (what
-// Koopa's scene counts; a roulette fork's index for 0x5A; for 0x56, 1 where Bowser is at the castle's top before it; for
+// Koopa's scene counts; a roulette fork's index for 0x5A; for 0x56 and 0x57, 1 where Bowser is at the castle's top
+// before it, and for 0x57 1 << 1 to ask again after its map; for
 // 0x47, the Whomp's index | its place << 4; for 0x55, the switch | the doors' count << 1 | the Star's place << 4 | the
 // steps left << 8; for 0x4D, the Thwomp's index | its tolls << 1 and << 7; for 0x4E, Toad's island; for 0x4B, the
 // lottery as boards.c's PEACH_LOTTERY keeps it; for 0x50, the cannon | the targets << 2; for 0x51, the cannons' targets
@@ -49,7 +50,7 @@ __asm__(".globl combined_bowser_space\n combined_bowser_space = 0x8F000F60\n");
 // with 0x200 if the Bowser space went on to Bowser's Chance Time, 0x400 with MP1's minigame number in the low byte if
 // to his minigame, 0x800 if a roulette was won or the Whomp or the door switch paid (or the Thwomp, with its toll now in
 // the low byte; or the lottery's seed was the winner, with the lottery as it left it in the low byte; or the Fly Guy,
-// the low byte 1 to 4 for the player brought + 1, 5 for the ride), and 0x1000 if the star keeper, the Whomp, the door
+// the low byte 1 to 4 for the player brought + 1, 5 for the ride), and 0x1000 if Toad, the star keeper, the Whomp, the door
 // switch, the Thwomp, the Fly Guy or Boo was asked for the map (the menu it was asked from in the low byte: the Fly
 // Guy's, 1 or 2; Boo's, 1 his offer, 2 whose coins, 3 whose Star). Coins and Stars as Chance Time's.
 s32 combined_mp1_scene(s32 scene, s32 player, s16* changes, s32 turns);
@@ -128,7 +129,8 @@ static s32 scene_wipe_type(s32 scene, s32 out, s32 bowser) {
             return out ? 4 : bowser ? 2 : 3; // scene left him at the top (Toad was there: bowser 0), else the star
         case MP1_TOP_MARIO: // Mario's Rainbow Castle's top: out on Bowser's face to his visit, the star to Toad's Star;
             // back as the scene closes, on who its turn left at the top: Bowser's face after Toad's, the star after his
-            return out ? (bowser ? 3 : 2) : (bowser ? 2 : 3);
+            // (bit 1 of bowser: asked again after the map, MrcTop).
+            return out ? (bowser & 1 ? 3 : 2) : (bowser & 1 ? 2 : 3);
         case 0x14A: // Peach's Birthday Cake's planting and its plant's robbing: a ? space's out, the circle back
         case 0x14C:
             return out ? 4 : 1;

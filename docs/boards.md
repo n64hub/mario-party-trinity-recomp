@@ -1549,7 +1549,9 @@ board ends at the castle's top (space 60), its one Star's place, where Toad or B
   800F7430: 8 frames, about 100 high) and rides it up to the stand, standing still (MP1's hidden spaces 3 and 4), and
   MP1's own scene of the top plays (0x57, in MP1, its castle-top byte 800ED154 set from byte 14 before it): with Toad
   there, close up on him, the Star for 20 coins, MP1's fanfare (a sound, not a song, so the board's song plays
-  on under it, above); with Bowser, his visit (40 coins, all the player has where that is fewer). Either way the
+  on under it, above); with Bowser, his visit (40 coins, all the player has where that is fewer). Toad's See Map comes
+  back as 0x1000 with the top not turned, and shows MP3's map, then the scene asks again without his greeting (its event
+  1, `MRC_ASK_AGAIN`), as MP1's does. Once he is answered, and after Bowser's visit, the
   castle's top then turns round in the scene to bring the other to the front, and the scene's end reports who it left
   there (`combined_mp1_scene`'s 0x800: Bowser), which `mrc_scene_over` puts at the stand while the screen is black, so
   the board opens on it. Lakitu then carries the player down to the start (space 58), where the walk goes on. Its wipes

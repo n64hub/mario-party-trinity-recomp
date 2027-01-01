@@ -513,6 +513,9 @@ namespace {
         constexpr int32_t KOOPA_START = 0x5F, BOWSER_DK = 0x48, BOWSER_PEACH = 0x49, BOWSER_YOSHI = 0x4F,
             BOWSER_WARIO = 0x53, BOWSER_LUIGI = 0x54, BOWSER_MAGMA = 0x5B, BOWSER_MARIO = 0x57;
         constexpr gpr CASTLE_TOP = addr(0x800ED154);     // s16, GwCommon's boardWork[0]: Mario's castle's, 1 Bowser
+        // Its Toad's See Map leaves with CASTLE_MAP set (its own data, 0 as it loads), the top not turned, to its event
+        // 1, which asks again without his greeting.
+        constexpr gpr CASTLE_MAP = addr(0x800F7EC8);
         // The Last 5 Turns, which its board goes to at the end of the round five turns before the last: Koopa reads the
         // standings and says who he thinks will win. It gives no coins and no Star.
         constexpr int32_t LAST5 = 0x3F;
@@ -12158,6 +12161,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             (int16_t)MEM_H(0, mp1::CASTLE_TOP) != 0) {
             minigame.outcome |= 0x800; // the castle's top turned round to Bowser
         }
+        if (minigame.id == mp1::BOWSER_MARIO && MEM_W(0, mp1::CASTLE_MAP) != 0) minigame.outcome |= 0x1000;
         if (minigame.id == mp1::PEACH_PLANT) {
             if (MEM_W(0, mp1::PEACH_MAP) != 0) minigame.outcome |= 0x1000;
             const int pot = (int16_t)MEM_H(0, mp1::PEACH_POT);
@@ -12535,8 +12539,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         }
         *overlay = minigame.id;
         // The Fly Guy asked again after his second menu's map, at that menu (its event 2), as MP1's board asks him, and
-        // Boo after his, at the window it was asked from (BOO_MAP).
+        // Boo after his, at the window it was asked from (BOO_MAP), and Mario's castle's Toad after his (CASTLE_MAP).
         *event = minigame.id == mp1::BOO ? (int16_t)(minigame.opponent & 3) :
+            minigame.id == mp1::BOWSER_MARIO ? (int16_t)((minigame.opponent >> 1) & 1) :
             minigame.id == mp1::FLY_GUY_WARIO && (minigame.opponent & 0x1000) ? 2 : 0;
         *stat = mp1::SCENE_STAT;
         fprintf(stderr, "[combined] %.3f s: MP1 resumed %.1f ms after MP3 asked, for its scene 0x%02X, board %d, turn %d"
@@ -13541,7 +13546,8 @@ extern "C" void combined_mp3_sound(uint8_t* rdram, recomp_context* ctx) {
 // FLY_GUY_WARIO, LAST5), player the one on the space (for LAST5, 1 where it was drawn and 0 where MP3's own was, which
 // then plays: COMBINED_MP1_LAST5 is 1 or 0 for either), turns the turn << 8 | the party's turns, with the
 // start's passes << 16 (KOOPA_START's count; for a roulette, its fork, ROULETTE_AT; for Peach's plants, the pot | its
-// owner + 1 << 4; for Mario's castle's top and its happening, CASTLE_TOP before it; for STAR, the player's chain |
+// owner + 1 << 4; for Mario's castle's top and its happening, CASTLE_TOP before it, and for its top 1 << 1 to ask again
+// after its map; for STAR, the player's chain |
 // Toad's island << 8; for WHOMP_DK, the Whomp | its place << 4; for DOORS_LUIGI, the switch | the doors' count << 1 |
 // the Star's place << 4 | the steps left << 8; for THWOMP_YOSHI, the Thwomp | its tolls << 1 and << 7; for
 // HAPPENING_YOSHI, Toad's island, YOSHI_ISLAND; for LOTTERY_PEACH, the lottery as MP3 keeps it, the seeds taken |
@@ -13556,7 +13562,8 @@ extern "C" void combined_mp3_sound(uint8_t* rdram, recomp_context* ctx) {
 // after it), the Whomp was paid (its WHOMP_PLACES turned), the door switch was (DOOR_PAID) or a Thwomp (THWOMP_PAID,
 // with its toll now in the low byte), the seed taken was Bowser's (LOTTERY_WON) or the Fly Guy was paid (FLY_GUY_TO +
 // 1 in the low byte, 5 the ride), 0x1000 where Toad, Eternal Star's keeper, Peach's planting, the Whomp, the door
-// switch, a Thwomp, the Fly Guy or Boo was asked for the map (STAR_MAP, STAR_ES_MAP, PEACH_MAP, WHOMP_MAP, DOORS_MAP,
+// switch, a Thwomp, the Fly Guy or Boo was asked for the map (STAR_MAP, CASTLE_MAP at Mario's castle's top,
+// STAR_ES_MAP, PEACH_MAP, WHOMP_MAP, DOORS_MAP,
 // THWOMP_MAP, FLY_GUY_MAP, its menu in the low byte, BOO_MAP, its window there), 0x4000
 // where it played a song of its
 // own (mp3_music's held), and
