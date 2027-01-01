@@ -1,0 +1,1 @@
+- **Mario Party 3's Crowd Cover shows its whole desk in a wide window.** It was enlarged, which cut the desk at the top and bottom, and still had black bars at 16:9. The wooden desk now goes on to the window's sides. Reported by clintosfan ([#1098](https://github.com/n64hub/mario-party-trinity-recomp/issues/1098)).
