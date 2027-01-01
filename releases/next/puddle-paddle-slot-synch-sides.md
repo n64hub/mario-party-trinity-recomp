@@ -1,1 +1,0 @@
-- **Puddle Paddle's sand and Slot Synch's crowd reach both sides of a wide window.** The sand's ripples broke off along straight lines, and Slot Synch's stands were empty past the old picture's edges. Their score boxes are in the window's top corners now. Reported by clintosfan ([#1107](https://github.com/n64hub/mario-party-trinity-recomp/issues/1107)).
