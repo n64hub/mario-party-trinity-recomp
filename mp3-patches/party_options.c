@@ -1,7 +1,8 @@
 // The combined program's: Party Options, a page of MP3's party setup (its msetup overlay, 0x78), where a party turns on
 // and off what it plays with beside MP3's own rules, on a board of any of the three games. Its rows are in groups, a tab
-// each: Blocks, MP1's six; Spaces, an MP1 board's items (its Item minigames and all else that hands MP3's items out), and
-// MP3's item shops and MP2's battle spaces on it; Items, MP2's Bowser Bomb. L and R go between the tabs, A turns the row
+// each: Blocks, MP1's six; Spaces, an MP1 board's items (its Item minigames and all else that hands MP3's items out),
+// MP3's item shops and MP2's battle spaces on it, MP3's Game Guy spaces on MP1's and MP2's boards, and a duel on any turn
+// where a player lands on another's space (#1101); Items, MP2's Bowser Bomb. L and R go between the tabs, A turns the row
 // on or off, OK or Start goes on and B goes back. All the rows are there always. One that isn't for the board picked, or
 // needs a game that isn't here, is greyed out, and the line at the bottom says why. So is the item shops' row while the
 // items are off, with a slash over its switch, which keeps what was chosen for when they are on again (#891).
@@ -9,8 +10,8 @@
 // MP3 asks its rules one at a time (the number of turns, the Mini-Game option, Bonus), each a step of
 // func_80107FB4_msetup's table; Bonus's step (501C00.c's func_80107E48_msetup, its mode 7) is patched here to open the
 // page after it. OK goes on to MP3's "Are these settings OK?" and B to Bonus. src/party_options.cpp keeps the options,
-// in a file (combined_mp1_options), MP1's boards' and the others' apart and the Bomb's one for all, and the party keeps
-// them in its boardData (mp3-patches/boards.c's MP1_OPTIONS and NO_BOMB).
+// in a file (combined_mp1_options), MP1's boards' and the others' apart and the rest one for all, and the party keeps
+// them in its boardData (mp3-patches/boards.c's MP1_OPTIONS, NO_BOMB, GUEST_OPTIONS and OWN_DUELS).
 
 #include "patches.h"
 #include "game/sprite.h"
@@ -24,12 +25,13 @@ extern s16 D_8011A948_msetup; // the pad setting up the party
 
 // The native (src/boards.cpp): the options on, a bit each, set to set first where set is 0 or more, and from HERE_SHIFT
 // up which of them the board can have: the blocks with MP1, the items, item shops and battle spaces on its boards only,
-// the Bomb with MP2.
+// the Game Guy spaces on its and MP2's, the duels always, the Bomb with MP2.
 s32 combined_mp1_options(s32 set);
 __asm__(".globl combined_mp1_options\n combined_mp1_options = 0x8F000F78\n");
 #define HERE_SHIFT 16
 
-// MP3's text: 0x05 0x0F green to 0x16 0x19, its plain colour; 0x5C an apostrophe, 0x82 a comma, 0x85 a full stop.
+// MP3's text: 0x05 0x0F green to 0x16 0x19, its plain colour; 0x3D a hyphen, 0x5C an apostrophe, 0x5D and 0x5E
+// parentheses, 0x82 a comma, 0x85 a full stop.
 #define GREEN(text) "\x0B\x05\x0F" text "\x16\x19"
 #define NEW(name) "\x0B" name "  \x07\x0F" "Experimental\x16\x19" // not well tested yet
 #define BLUE(text) (s32)(u32)("\x0B\x02\x0F" text "\x16\x19")
@@ -57,6 +59,9 @@ static const Option options[] = {
       BLUE("This board has its own\x85"), TRUE },
     { NEW("Item Shop"), BLUE("Puts item shops on the board\x85"), BLUE("This board has its own\x85"), TRUE, ITEMS },
     { NEW("Battle Spaces"), BLUE("Puts battle spaces on the board\x85"), BLUE("This board has its own\x85"), TRUE },
+    { NEW("Game Guy Spaces"), BLUE("Adds Game Guy Spaces \x5D" "1 on MP1\x82 2 on MP2\x5E"),
+      BLUE("This board has its own\x85"), TRUE },
+    { NEW("Same=Space Duels"), BLUE("Start a duel when landing on a player\x85"), 0, FALSE }, // on every board
     { "\x0B" "Bowser Bomb", BLUE("Lets players win Bowser Bombs\x85"), BLUE("Needs Mario Party 2\x85"), FALSE },
 };
 #define ALL_OPTIONS ((1 << ARRAY_COUNT(options)) - 1)
@@ -68,8 +73,8 @@ static const struct {
     u8 count;
 } tabs[] = {
     { "\x0B" "Blocks", GREEN("Blocks"), 0, 6 },
-    { "\x0B" "Spaces", GREEN("Spaces"), 6, 3 },
-    { "\x0B" "Items", GREEN("Items"), 9, 1 },
+    { "\x0B" "Spaces", GREEN("Spaces"), 6, 5 },
+    { "\x0B" "Items", GREEN("Items"), 11, 1 },
 };
 #define TABS ARRAY_COUNT(tabs)
 
@@ -329,8 +334,8 @@ static void texts_close(void) {
     text_close(does_text);
 }
 
-// The page until it is left: 0 on OK or Start, -1 on B. It is not opened (0) where the board can have none of the
-// options, without MP1 and MP2.
+// The page until it is left: 0 on OK or Start, -1 on B. It would not open (0) where the board can have none of the
+// options; the duels are there always.
 static s32 page_run(void) {
     s32 answer = 0;
     s32 frames = 0;
