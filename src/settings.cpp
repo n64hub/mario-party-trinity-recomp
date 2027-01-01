@@ -14,9 +14,10 @@
 // and 2 books (On), and whether it shows those there are (On, Show Only). cmake/inject.cmake has it for the launchers
 // too, in the same words.
 //
-// Costumes in Minigames: whether a party on a board with costumes keeps them on in its minigames (party_costumes in
-// src/combined.cpp). On from the start (#938); Off is as the games themselves have it. Also in cmake/inject.cmake, and a
-// setting an online match's players must share (src/online.cpp), as the models are in the game's memory.
+// Costumes in Minigames: whether a party on a board with costumes, or one in an outfit, there or in the Mini-Game Room,
+// keeps them on in its minigames (party_costumes in src/combined.cpp). On from the start (#938); Off is as the games
+// themselves have it. Also in cmake/inject.cmake, and a setting an online match's players must share
+// (src/online.cpp), as the models are in the game's memory.
 //
 // Costumes on Boards: whether a party on one of the MP1 or MP3 boards with a costume wears it (board_costume and
 // own_board_costume in src/boards.cpp). Off, nobody has one there, in the minigames neither. In the same places as
@@ -320,9 +321,9 @@ void combined_graphics_options(recomp::config::Config& graphics) {
     graphics.add_enum_option(
         minigame_costumes_option,
         "Costumes in Minigames",
-        "What the players wear in the minigames of a party, where they wear an outfit from the coin bank or the "
-        "board has costumes: five of Mario Party 2's, and those of Mario Party 1's and 3's that Costumes on "
-        "Boards dresses."
+        "What the players wear in the minigames of a party and of the Mini-Game Room, where they wear an outfit from "
+        "the coin bank or the board has costumes: five of Mario Party 2's, and those of Mario Party 1's and 3's that "
+        "Costumes on Boards dresses."
         "<br/>"
         "<b>Off:</b> their usual clothes, as in Mario Party 2. "
         "<b>On:</b> what they wear on the board, in every game's minigames. A minigame that dresses the players itself still "
