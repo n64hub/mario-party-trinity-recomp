@@ -1,0 +1,159 @@
+diff --git a/src/hle/rt64_application.cpp b/src/hle/rt64_application.cpp
+index 2e64f67..6104019 100644
+--- a/src/hle/rt64_application.cpp
++++ b/src/hle/rt64_application.cpp
+@@ -422,6 +422,7 @@ namespace RT64 {
+ #   endif
+         const uint32_t ubershaderThreads = uint32_t(std::max(int(threadsAvailable) - 2, 1));
+         rasterShaderCache = std::make_unique<RasterShaderCache>(rasterShaderThreads, ubershaderThreads);
++        rasterShaderCache->prebuildNearest = enhancementConfig.textureFilter.forcePoint;
+         rasterShaderCache->setup(device.get(), renderInterface->getCapabilities().shaderFormat, shaderLibrary.get(), multisampling);
+ 
+ #   if RT_ENABLED
+@@ -657,6 +658,7 @@ namespace RT64 {
+         shaderLibrary->setupMultisamplingShaders(renderInterface.get(), device.get(), multisampling);
+ 
+         // Set up shader cache again with new ubershaders.
++        rasterShaderCache->prebuildNearest = enhancementConfig.textureFilter.forcePoint;
+         rasterShaderCache->setup(device.get(), renderInterface->getCapabilities().shaderFormat, shaderLibrary.get(), multisampling);
+ 
+         // Destroy the render target managers for both the state and the queues and configure them with the new multisampling.
+diff --git a/src/render/rt64_raster_shader_cache.cpp b/src/render/rt64_raster_shader_cache.cpp
+index be86461..e2176f8 100644
+--- a/src/render/rt64_raster_shader_cache.cpp
++++ b/src/render/rt64_raster_shader_cache.cpp
+@@ -318,19 +318,63 @@ namespace RT64 {
+         prebuildCount = pipelineCount + uint32_t(prebuildLearned.size());
+         prebuildState.assign(RT64PrebuiltShaderCount + prebuildLearned.size(), PrebuildQueued);
+         prebuildBoot.assign(prebuildState.size(), false);
+-        for (uint32_t s = 0; s < std::min<uint32_t>(uint32_t(prebuildSections.size()), 2U); s++) {
+-            for (uint32_t index : prebuildSections[s]) {
++
++        // The sections to build ahead, in the list's order: all of them, or, in a list that has them for Texture
++        // Filtering's Nearest as well, those for the player's choice. The others would take as long again in Chrome, and
++        // push the first ones out of its WebGPU cache. A player who changes the option gets them as a level's are,
++        // once a frame wants them.
++        const auto forNearest = [](uint32_t section) {
++            return strncmp(RT64PrebuiltShaderSections[section].name, "nearest_", 8) == 0;
++        };
++
++        bool anyNearest = false;
++        for (uint32_t s = 0; s < RT64PrebuiltShaderSectionCount; s++) {
++            anyNearest = anyNearest || forNearest(s);
++        }
++
++        prebuildOrder.clear();
++        for (uint32_t s = 0; s < RT64PrebuiltShaderSectionCount; s++) {
++            if (!anyNearest || (forNearest(s) == prebuildNearest)) {
++                prebuildOrder.emplace_back(s);
++            }
++        }
++
++        prebuildSection = prebuildOrder.empty() ? 0 : prebuildOrder[0];
++        for (size_t o = 0; o < std::min<size_t>(prebuildOrder.size(), 2); o++) {
++            for (uint32_t index : prebuildSections[prebuildOrder[o]]) {
+                 prebuildBoot[index] = true;
+             }
+         }
+ 
++        // What of the list is the player's, for the line that says it is built: also what is in no section.
++        prebuildOwn.assign(prebuildState.size(), false);
++        prebuildOwnLeft = 0;
++        const auto addOwn = [this](uint32_t index) {
++            prebuildOwnLeft += prebuildOwn[index] ? 0 : 1;
++            prebuildOwn[index] = true;
++        };
++
++        for (uint32_t s : prebuildOrder) {
++            for (uint32_t index : prebuildSections[s]) {
++                addOwn(index);
++            }
++        }
++
++        for (uint32_t i = 0; i < RT64PrebuiltShaderCount; i++) {
++            if ((primaries[i] == i) && (sectionOf[i] == UINT32_MAX)) {
++                addOwn(i);
++            }
++        }
++
++        const uint32_t ownCount = prebuildOwnLeft;
++
+         const uint32_t threads = std::clamp(std::thread::hardware_concurrency(), 2U, 16U);
+         prebuildBootThreads = std::max(threads / 2, 1U);
+         {
+             std::unique_lock<std::mutex> lock(prebuildMutex);
+             if (specializedShaders) {
+-                for (const std::vector<uint32_t> &section : prebuildSections) {
+-                    prebuildAhead.insert(prebuildAhead.end(), section.begin(), section.end());
++                for (uint32_t s : prebuildOrder) {
++                    prebuildAhead.insert(prebuildAhead.end(), prebuildSections[s].begin(), prebuildSections[s].end());
+                 }
+ 
+                 for (uint32_t i = 0; i < RT64PrebuiltShaderCount; i++) {
+@@ -345,17 +389,23 @@ namespace RT64 {
+             prebuildThreads.emplace_back(&RasterShaderCache::prebuildLoop, this, t);
+         }
+ 
++        const uint32_t first = prebuildSection;
++        if (anyNearest) {
++            printf("RT64: the prebuilt shaders are for Texture Filtering at Original and at Nearest: %u of the pipelines are for %s\n",
++                ownCount, prebuildNearest ? "Nearest" : "Original");
++        }
++
+         if (specializedShaders) {
+             printf("RT64: %u prebuilt shaders, %u pipelines, in %u sections, and %u learned; built behind the game once it draws (sections %s and %s %u at a time, the rest one), the game waiting only for what a frame wants, %u at a time\n",
+-                RT64PrebuiltShaderCount, pipelineCount, RT64PrebuiltShaderSectionCount, uint32_t(prebuildLearned.size()), RT64PrebuiltShaderSections[0].name,
+-                (RT64PrebuiltShaderSectionCount > 1) ? RT64PrebuiltShaderSections[1].name : "(none)", prebuildBootThreads, threads);
++                RT64PrebuiltShaderCount, pipelineCount, RT64PrebuiltShaderSectionCount, uint32_t(prebuildLearned.size()), RT64PrebuiltShaderSections[first].name,
++                (prebuildOrder.size() > 1) ? RT64PrebuiltShaderSections[prebuildOrder[1]].name : "(none)", prebuildBootThreads, threads);
+         }
+         else {
+             // The pages' play plans wait for this line's "once the game draws", Firefox's word that the list is set up,
+             // so it stays as it was when the round began at the game's first frames (prebuildForGame()).
+             printf("RT64: %u prebuilt shaders, %u pipelines, in %u sections, and %u learned; the game waiting for the %u of section %s, built %u at a time once the game draws\n",
+-                RT64PrebuiltShaderCount, pipelineCount, RT64PrebuiltShaderSectionCount, uint32_t(prebuildLearned.size()), uint32_t(prebuildSections[0].size()),
+-                RT64PrebuiltShaderSections[0].name, threads);
++                RT64PrebuiltShaderCount, pipelineCount, RT64PrebuiltShaderSectionCount, uint32_t(prebuildLearned.size()), uint32_t(prebuildSections[first].size()),
++                RT64PrebuiltShaderSections[first].name, threads);
+         }
+ #   endif
+     }
+@@ -561,7 +611,10 @@ namespace RT64 {
+ 
+             if (++prebuildBuilt == prebuildCount) {
+                 prebuildText = std::string();
+-                printf("RT64: all %u prebuilt shaders built\n", prebuildCount);
++            }
++
++            if (prebuildOwn[index] && (--prebuildOwnLeft == 0)) {
++                printf("RT64: all %u prebuilt shaders built\n", uint32_t(std::count(prebuildOwn.begin(), prebuildOwn.end(), true)));
+             }
+ 
+             prebuildChanged.notify_all();
+@@ -651,7 +704,7 @@ namespace RT64 {
+         }
+ 
+         std::unique_lock<std::mutex> lock(prebuildMutex);
+-        startPrebuildRound(0, lock);
++        startPrebuildRound(prebuildSection, lock);
+         prebuildChanged.wait(lock, [this]() { return !prebuildRoundHeld || prebuildStop; });
+ #   endif
+     }
+diff --git a/src/render/rt64_raster_shader_cache.h b/src/render/rt64_raster_shader_cache.h
+index 7b7368a..d58f63f 100644
+--- a/src/render/rt64_raster_shader_cache.h
++++ b/src/render/rt64_raster_shader_cache.h
+@@ -83,6 +83,13 @@ namespace RT64 {
+         uint64_t prebuildRoundSizeStarted = 0;
+         std::deque<uint32_t> prebuildAhead;
+         std::vector<bool> prebuildBoot;
++
++        // The list may have a game's sections twice, the second time as Texture Filtering's Nearest draws them, in
++        // sections named nearest_: only the player's are built ahead (startPrebuild()), the others once a frame wants them.
++        bool prebuildNearest = false;
++        std::vector<uint32_t> prebuildOrder;
++        std::vector<bool> prebuildOwn;
++        uint32_t prebuildOwnLeft = 0;
+         uint32_t prebuildBootThreads = 1;
+         std::atomic<bool> prebuildDrawn = false;
+         std::string prebuildText;

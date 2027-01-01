@@ -607,7 +607,8 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   level, for 10 coins. The shops are left out in `mp1_options`, whatever the row says, so the Cellular Shopper is too.
   Traced 135: the space, the player, 0 played, or skipped with 1 lost and 2 won.
   Its Mushroom spaces play MP1's own event (`mp1_mushroom_event`, after its func_8005727C's case 8): MP1's Mushroom Block
-  over the player, its "Block" prompt, and A to hit it (a computer at once). Two times in three it is a Mushroom, and
+  over the player, its top turning between the two mushrooms (MP1's pictures and times, whatever the block holds, which
+  is rolled as it is hit), its "Block" prompt, and A to hit it (a computer at once). Two times in three it is a Mushroom, and
   the player rolls again at once; one in three a Poisonous Mushroom, and they miss their next turn, told so by MP1's
   message as it comes (`mp1_poisoned_turn`, at the turn's start). Both leave the turn's usual way by `turn_go_on`, which
   begins MBMain's loop anew at the roll or at the turn's end, as MP3 does when the board comes back from a minigame.

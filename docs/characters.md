@@ -396,6 +396,9 @@ own. `src/extra_guests.cpp` makes what the two games need from MP3's ROM as the 
   (`mp3_extra`'s retarget, lib/mario-party-3-recomp's src/game/retarget.cpp), the way MP3's Party Extras makes MP3's. A
   game goes from one movement to the next by the angles, so each is made to end on the ones nearest those the body
   stands at: a movement that ended a full turn from them swung the arms once round on the way back (#835).
+  One that leaves the body alone (five of Mario's in each game) is laid over another by the game, as Bash 'n' Cash's arms
+  holding the hammer are over the run, so it moves the same parts of theirs and no more: with the rest of the body in it
+  too, their legs stood still as they ran (#1072).
 - A dir for each look in each slot it can have (`extra_dirs`, `mp1_guest_dirs::extra_dirs`), as Waluigi's and Daisy's.
   Where MP1 gives a movement a length by the slot (above all Chance Time, below), theirs is retimed to it first.
 - The pictures: heads, status boxes, Chance Time's icons and the signs with a player's face are MP3's of them, in each game's sizes
@@ -1231,6 +1234,16 @@ and 20 down, as he is taller and his feet kick through the barrel's back any hig
 party's end starts, put back at `undress`. Stderr's "MP1's character 0 has MP3's character 6's place in Bowser's cannon"
 says it ran. A test: `COMBINED_BOARD=mp1-warios-battle-canyon`, the guest as the fourth player, and MP3's overlay sent
 to its Results (0x4F).
+
+### Treasure Divers' chests
+
+Treasure Divers (overlay 0x04, ROM 0xEE9A0) puts a chest a diver carries up by a table by the player's character (ROM
+0xF67A4, at 0x800FE3E4, three floats each), made for how that one's own movement holds it: over the head in Mario's and
+Luigi's raised hands, out in front of Peach. By the slot's, Daisy in Mario's swam up with the chest over her head and her
+arms out below it (#1057). `dress_chest` writes the row of the one whose movements the player has in the slot's while the
+minigame plays, put back at `undress`: Peach's for Daisy, Luigi's for Waluigi, and Mario's for Party Extras' characters,
+also as Wario. Stderr's "MP1's character 0 carries Treasure Divers' chests as character 2" says it ran; nothing is said
+where the two rows are the same. A test: `COMBINED_CHARACTERS=7124`, Daisy in Mario's slot.
 
 ### Handcar Havoc's heads, Slot Car Derby's cars and Bowl Over's pins
 

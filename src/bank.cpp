@@ -345,6 +345,17 @@ void combined_bank::offer_looks() {
 
 // The colour a character has in the files read just now for the shop's preview (combined_shop_colour), nobody else's.
 static int preview_chr = -1, preview_colour = 0;
+// And who is shown there in a board's outfit, and which (combined_shop_costume), until combined_shop_colour's -1.
+static int dressed_chr = -1, dressed_outfit = -1;
+
+void combined_bank::show_outfit(int chr, int outfit) {
+    dressed_chr = chr;
+    dressed_outfit = outfit;
+}
+
+int combined_bank::shown_outfit(int chr) {
+    return chr == dressed_chr ? dressed_outfit : -1;
+}
 
 int combined_bank::colour(int chr, bool party) {
     if (chr < 0 || chr >= CHARACTERS) {
@@ -536,13 +547,14 @@ extern "C" void combined_bank_costume(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // combined_shop_colour(chr, colour): the files read from here on have that colour on the character, bought or not, until
-// it is taken off again with chr -1 (mp3-patches/shop_preview.c).
+// it is taken off again with chr -1, which takes off a shown outfit too (mp3-patches/shop_preview.c).
 extern "C" void combined_shop_colour(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     const int chr = (int32_t)ctx->r4, colour = (int32_t)ctx->r5;
     const bool there = chr >= 0 && chr < CHARACTERS && colour >= 0 && colour < colours_of(chr);
     preview_chr = there ? chr : -1;
     preview_colour = there ? colour : 0;
+    combined_bank::show_outfit(-1, -1);
 }
 
 // combined_bank_colours(chr): that character's colours bought, a bit each, and from bit 20 the one put on + 1, 0 their

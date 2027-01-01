@@ -19,7 +19,7 @@ set(MP_GAME_CODE_MORE "${COMBINED_SOURCE_DIR}/src;${COMBINED_SOURCE_DIR}/cmake;$
 set(COMBINED_PROGRAM_NAME "Mario Party Trinity: Recompiled")
 # The program's version, its own and not MP3's: the launcher shows it (runtime-patches/launcher.patch), and a release
 # is tagged v<it> (tools/release.sh). A release bumps it.
-set(COMBINED_VERSION "0.2.38")
+set(COMBINED_VERSION "0.2.39")
 set(COMBINED_REPO "n64hub/mario-party-trinity-recomp")
 string(REGEX REPLACE "[^A-Za-z0-9]" "" COMBINED_PROGRAM_ID "${COMBINED_PROGRAM_NAME}")
 # For the build scripts' staging, beside the program in the build folder: its id, and its recomplauncher.json, which
@@ -191,28 +191,20 @@ set(RT64_INTERPOLATE_SCISSORS ON)
 set(RT64_UNEVEN_FRAME_RATES ON)
 
 # The shaders the page is built with (each game's src/rt64_shaders.txt says how it was recorded): this program's own
-# (src/web_shaders.txt), then MP3's list as it is, its first part built before the first frame, then each guest's, every section named after its game (two have a
-# RulesBoard), and what the guest's own page builds before its first frame a section too, since here it comes later.
+# (src/web_shaders.txt) and MP3's first part, built before the first frame, then each game's sections, for Texture
+# Filtering at Original and again at Nearest (cmake/web_shaders.cmake).
 if (EMSCRIPTEN)
+    include("${CMAKE_CURRENT_LIST_DIR}/web_shaders.cmake")
     set(COMBINED_SHADER_LIST "${CMAKE_BINARY_DIR}/combined_shaders.txt")
-    set(shader_lists "${COMBINED_SOURCE_DIR}/src/web_shaders.txt" "${CMAKE_SOURCE_DIR}/src/rt64_shaders.txt")
-    set(shaders "")
-    foreach(list ${shader_lists})
-        file(READ "${list}" own_shaders)
-        string(APPEND shaders "${own_shaders}")
-    endforeach()
-    foreach(guest mp2:mario-party-2-recomp mp1:mario-party-recomp)
-        string(REPLACE ":" ";" guest "${guest}")
-        list(GET guest 0 name)
-        list(GET guest 1 dir)
-        set(list "${COMBINED_SOURCE_DIR}/lib/${dir}/src/rt64_shaders.txt")
-        list(APPEND shader_lists "${list}")
-        file(READ "${list}" guest_shaders)
-        string(REGEX REPLACE "\nsection +" "\nsection ${name}_" guest_shaders "${guest_shaders}")
-        string(APPEND shaders "\nsection ${name}_start\n${guest_shaders}")
-    endforeach()
-    file(CONFIGURE OUTPUT "${COMBINED_SHADER_LIST}" CONTENT "${shaders}" @ONLY)
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${shader_lists})
+    set(own_shaders "${COMBINED_SOURCE_DIR}/src/web_shaders.txt")
+    set(shader_filters "${COMBINED_SOURCE_DIR}/src/web_filters.txt")
+    set(mp3_shaders "${CMAKE_SOURCE_DIR}/src/rt64_shaders.txt")
+    set(mp2_shaders "${COMBINED_SOURCE_DIR}/lib/mario-party-2-recomp/src/rt64_shaders.txt")
+    set(mp1_shaders "${COMBINED_SOURCE_DIR}/lib/mario-party-recomp/src/rt64_shaders.txt")
+    web_shader_list("${COMBINED_SHADER_LIST}" "${own_shaders}" "${shader_filters}"
+        "=${mp3_shaders}" "mp2_=${mp2_shaders}" "mp1_=${mp1_shaders}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${own_shaders}" "${shader_filters}" "${mp3_shaders}" "${mp2_shaders}" "${mp1_shaders}")
     set(CMAKE_PROJECT_rt64_INCLUDE "${CMAKE_CURRENT_LIST_DIR}/web_shader_list.cmake")
 endif()
 
