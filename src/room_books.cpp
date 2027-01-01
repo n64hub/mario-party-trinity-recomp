@@ -9,12 +9,12 @@
 //
 // Neither ROM has a picture of its minigames (their explanation screens play the minigame itself), so the program takes
 // one as the player plays it: a picture of the game every two seconds while a guest's minigame runs, less often as it
-// goes on (frame), one from its middle kept as it ends (end), in minigame_pictures/ beside the launcher's ROMs, on this
-// PC only. The next play's takes its place. The renderer leaves what it draws out of RDRAM (MP3's main.cpp, a second
-// draw of every frame), so it copies only the few frames before each picture there (runtime-patches/renderer.patch):
-// a busy PC takes some milliseconds longer over each of those. A minigame open in the room has come up in a party, so it
-// has one, but for those that came up before the program took them and MP2's Driver's Ed, open from the start; there the
-// words have the whole window until it is played (again).
+// goes on and none while it is paused (frame), one from its middle kept as it ends (end), in minigame_pictures/ beside
+// the launcher's ROMs, on this PC only. The next play's takes its place. The renderer leaves what it draws out of RDRAM
+// (MP3's main.cpp, a second draw of every frame), so it copies only the few frames before each picture there
+// (runtime-patches/renderer.patch): a busy PC takes some milliseconds longer over each of those. A minigame open in the
+// room has come up in a party, so it has one, but for those that came up before the program took them and MP2's
+// Driver's Ed, open from the start; there the words have the whole window until it is played (again).
 //
 // Mini-Game Room Pictures (src/settings.cpp) set to Show Only or Off, none is taken, the renderer copies nothing and no
 // file is written, so those already kept stay as they are. Show Only shows them still, Off none.
@@ -282,7 +282,7 @@ void combined_room_books::begin(int game, int id, bool duel) {
     play.duel = duel;
 }
 
-void combined_room_books::frame(uint8_t* rdram, int32_t overlay) {
+void combined_room_books::frame(uint8_t* rdram, int32_t overlay, bool paused) {
     std::lock_guard lock{ mutex };
     if (!taking()) return;
     if (overlay != play.overlay) {
@@ -291,6 +291,13 @@ void combined_room_books::frame(uint8_t* rdram, int32_t overlay) {
         play.frames = 0;
         play.taken.clear();
         render_to_ram(false);
+    }
+    if (paused) {
+        // Its time stands still, or a long pause would be the middle of the play, and its picture the pause window
+        // (#1067). A copy under way starts over once it goes on: the pictures on the screen until then have the window.
+        play.frames -= std::max(0L, play.frames % play.every - (play.every - 1 - RAM));
+        if (to_ram) render_to_ram(false);
+        return;
     }
     const int left = play.every - 1 - (int)(play.frames++ % play.every);
     if (left <= RAM && !to_ram) render_to_ram(true);
