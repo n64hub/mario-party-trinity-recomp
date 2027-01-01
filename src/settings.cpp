@@ -27,6 +27,12 @@
 // started the program, which updates it itself, nor on a page. The general rumble strength and stick deadzone are hidden: each player has
 // their own on the Controls tab (src/controls_page.cpp), and until one is set there it is what the hidden one holds.
 //
+// Launcher and Title Screen, general options too, shown under Quick Options (#1051, clintosfan's): each leaves out a
+// screen on the way into the game once it is at Skip, and is Original until then. Launcher is this PC's own matter
+// (combined_launcher_skipped, src/launcher.cpp) and not there on a page, which a browser opens with a press. Title Screen
+// (combined_title_skipped, mp3-patches/title.c) changes what the game does, so an online match's players share the
+// host's (src/online.cpp). In cmake/inject.cmake for the launchers too.
+//
 // Options that are not the program's own but start otherwise than in MP3 (#938, clintosfan's; start_at): Message Box Text
 // at Hide During Animation, and Window Mode at Fullscreen, but not on a page, where a browser only goes full screen when
 // the player asks. Texture Filtering starts at the frontend's own Original, since runtime-patches/config.patch leaves out
@@ -39,6 +45,7 @@
 #include <variant>
 #include <vector>
 
+#include "recomp.h"
 #include "recompui/config.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/match_settings.h"
 
@@ -111,6 +118,32 @@ namespace {
     constexpr CheckForUpdates check_for_updates_default = CheckForUpdates::On;
     std::atomic<bool> check_for_updates{check_for_updates_default == CheckForUpdates::On};
 
+    enum class Screen : uint32_t {
+        Original,
+        Skip,
+        OptionCount
+    };
+    const std::vector<recomp::config::ConfigOptionEnumOption> screen_options = {
+        {Screen::Original, "Original", "Original"},
+        {Screen::Skip, "Skip", "Skip"},
+    };
+    const std::string launcher_screen_option = "launcher_screen";
+    const std::string title_screen_option = "title_screen";
+    std::atomic<uint32_t> launcher_screen{uint32_t(Screen::Original)};
+    std::atomic<uint32_t> title_screen{uint32_t(Screen::Original)};
+
+    void add_screen_option(recomp::config::Config& general, const std::string& id, const std::string& name,
+        const std::string& description, std::atomic<uint32_t>& kept, bool hidden) {
+        general.add_enum_option(id, name, description, screen_options, Screen::Original, hidden);
+        general.add_option_change_callback(id,
+            [&kept](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant,
+                    recomp::config::OptionChangeContext change_context) {
+                if (change_context != recomp::config::OptionChangeContext::Temporary) {
+                    kept.store(std::get<uint32_t>(cur_value), std::memory_order_relaxed);
+                }
+            });
+    }
+
     // Another's option, here already, starts at the choice of this key. librecomp takes a default only as an option is
     // added, so it is changed in place, before the saved settings are loaded: the default, which a settings file without
     // the option reads as and Reset to Default sets, and the value held until then.
@@ -153,6 +186,17 @@ bool combined_check_for_updates() {
     return check_for_updates.load(std::memory_order_relaxed);
 }
 
+bool combined_launcher_skipped() {
+    return launcher_screen.load(std::memory_order_relaxed) == uint32_t(Screen::Skip);
+}
+
+// mp3-patches/title.c's native: 1 when Title Screen is Skip, the host's in an online match.
+extern "C" void combined_title_skipped(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->r2 = mp_match_setting(title_screen_option, title_screen.load(std::memory_order_relaxed)) ==
+        uint32_t(Screen::Skip);
+}
+
 void combined_general_options(recomp::config::Config& general) {
     start_at(general, "window_text", "HideDuringAnimation");
     general.update_option_hidden(recompui::config::general::options::rumble_strength, true);
@@ -184,6 +228,24 @@ void combined_general_options(recomp::config::Config& general) {
                     std::memory_order_relaxed);
             }
         });
+#ifdef __EMSCRIPTEN__
+    const bool page = true;
+#else
+    const bool page = false;
+#endif
+    add_screen_option(general, launcher_screen_option, "Launcher (Experimental)",
+        "What comes up when the program starts."
+        "<br/>"
+        "<b>Original:</b> the launcher, where you start the game. "
+        "<b>Skip:</b> the game itself, once the ROMs of all three games are in. Mods, updates and ROMs are still in the "
+        "launcher: to get there, quit the game and choose Exit to Launcher.",
+        launcher_screen, page);
+    add_screen_option(general, title_screen_option, "Title Screen (Experimental)",
+        "Whether the game opens with its title screen."
+        "<br/>"
+        "<b>Original:</b> the title screen, until you press Start. "
+        "<b>Skip:</b> the choice of a save file comes up in its place.",
+        title_screen, false);
 }
 
 void combined_graphics_options(recomp::config::Config& graphics) {

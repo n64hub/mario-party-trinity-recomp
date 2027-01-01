@@ -1,0 +1,20 @@
+diff --git a/ultramodern/src/events.cpp b/ultramodern/src/events.cpp
+index 51fc9a5..3d61ada 100644
+--- a/ultramodern/src/events.cpp
++++ b/ultramodern/src/events.cpp
+@@ -577,6 +577,15 @@ void vi_thread_func() {
+             events_callbacks.vi_callback();
+         }
+ 
++        // Before the game starts, the next VI waits until the graphics thread has taken this one's dummy frame. That thread
++        // can be slower than the VIs (a busy graphics card), and nothing else holds them back here as a game's own frames
++        // do: the frames piled up, and a change of the settings, queued behind them, came later the longer the launcher had
++        // been open (17 s after the press, in a launcher open for half a minute). It waits here, not where the frame is
++        // sent or the VI timed, so that the recomps' own patches to those lines still apply.
++        while (!ultramodern::is_game_started() && (events_context.action_queue.size_approx() != 0) && !exited) {
++            std::this_thread::sleep_for(1ms);
++        }
++
+         // This VI's count on the clock delay_vis() moved: the next one's time, and its count, with it.
+         total_vis = ultramodern::vi_delay_count(total_vis);
+     }

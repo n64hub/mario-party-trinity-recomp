@@ -198,6 +198,7 @@ const int16_t* combined_boards_mp1_battles(uint8_t* rdram); // src/boards.cpp: i
 int combined_boards_mp2_board(uint8_t* rdram); // src/boards.cpp: the party's MP2 board, MP2's number, -1 none
 // src/boards.cpp: MP3's copy of the song a guest's party end leaves on (its own number, by game, 1 or 2), -1 none.
 int combined_boards_end_song(int game, int song);
+void combined_launcher_start_went_well(); // src/launcher.cpp
 void combined_online_starts_over(); // src/online.cpp: its count of a match's frames from 0
 int combined_boards_costume(uint8_t* rdram, int chr); // src/boards.cpp: MP3's character's on the party's board, -1 none
 bool combined_boards_costume_bought(uint8_t* rdram, int chr); // and whether it is one bought from the coin bank
@@ -1194,7 +1195,8 @@ namespace {
         }
 
         // The sounds a stand-in's lines play while it plays: each line's sound of the character's slot, its own then.
-        struct Pointed { uint32_t slot; uint32_t at, script; uint32_t own = 0; };
+        // `moved`: the line's sound this is instead of, when it is pointed at from another (move), else 0.
+        struct Pointed { uint32_t slot; uint32_t at, script; uint32_t own = 0, moved = 0; };
         std::vector<Pointed> pointed;
 
         // `extra`: the extra character the player is, its lines before its character's, or -1.
@@ -1210,6 +1212,30 @@ namespace {
                     }
                 }
             }
+        }
+
+        // A line's sound of a slot left its slot's character's own, for a minigame where they say it by its number, and
+        // the stand-in's moved to the same slot's of a line nobody says there: where a player's line plays it from
+        // (combined_voice). Between dress and apply.
+        void move(uint16_t line, uint16_t to, int slot) {
+            const uint32_t sound = line + slot, spare = to + slot;
+            std::erase_if(pointed, [&](const Pointed& p) { return p.slot == 4 * spare; });
+            for (Pointed& p : pointed) {
+                if (p.slot == 4 * sound) {
+                    p.slot = 4 * spare;
+                    p.moved = sound;
+                }
+            }
+        }
+
+        // The sound a player's line plays: itself, or where it was moved.
+        uint32_t played(uint32_t sound) {
+            for (const Pointed& p : pointed) {
+                if (p.moved != 0 && p.moved == sound) {
+                    return p.slot / 4;
+                }
+            }
+            return sound;
         }
 
         // The sounds table when the bank is loaded and its sound player made, else 0. The player and the table, each
@@ -7746,14 +7772,15 @@ namespace {
         // directional light and, where the scene sets D_800ECB14's 0x200, its ambient to the ambient light, and the
         // scene's other lights shine their own colour. Its characters' materials are grey, their colour all in their
         // textures, so that is enough for them. MP3's Daisy has parts with no texture, coloured by their material
-        // alone (her hair, ambient 5C2600 and diffuse BB4800, and two of her skin's), and in Hot Rope Jump, Pedal Power,
-        // Teetering Towers and Piranha's Pursuit those came out pale, her hair near white. So each such part (its
-        // material's ambient not grey) gets a texture of one colour, its material's diffuse, and the model's material
-        // of grey ambient and white diffuse (7F7F7F, FFFFFF): MP1 lights it as it lights a texture of its own
+        // alone (her hair, ambient 5C2600 and diffuse BB4800, and two of her skin's), as have MP2's costumes (Luigi's
+        // arms and legs, which Waluigi wears), and in Hot Rope Jump, Pedal Power, Teetering Towers and Piranha's Pursuit
+        // those came out pale, her hair near white. So each such part (its material's ambient not grey) gets a texture
+        // of one colour, its material's diffuse, and the model's material of grey ambient and white diffuse (7F7F7F,
+        // FFFFFF), made if it has none, as Waluigi's has not: MP1 lights it as it lights a texture of its own
         // characters, ambient D/2 and diffuse D, as MP3 draws her materials (each D/2, D). A texture is 16x16 of 4
         // bits, every pixel and palette entry the colour, named in STRG (MP1 keeps textures by name, func_80037DA0)
-        // as the model's first texture's with _m<material>; its palette _p<material>. A model with no such part, or
-        // none of that grey material, is left. How many parts done.
+        // as the model's first texture's with _m<material>; its palette _p<material>. A model with no such part is
+        // left. How many parts done.
         int textured_colours(std::vector<uint8_t>& file) {
             using namespace guest_files;
             if (file.size() < 8) {
@@ -7769,7 +7796,9 @@ namespace {
             const int materials = rom_u16(mat->data, 0);
             auto ambient = [&](int m) { return colour(rom_u16(mat->data, 2 + 12 * m)); };
             auto diffuse = [&](int m) { return colour(rom_u16(mat->data, 2 + 12 * m + 2)); };
-            auto grey = [](uint32_t c) { return c <= 0xFFFFFF && (c >> 16) == (c & 0xFF) && (c >> 8 & 0xFF) == (c & 0xFF); };
+            // The grey of a part with no colour of its own. A darker one, black too (Peach's space suit's 000000 and
+            // 191919), is a colour: the scene's other lights would make it pale.
+            auto grey = [](uint32_t c) { return c >= 0x7F7F7F && c <= 0xFFFFFF && (c >> 16) == (c & 0xFF) && (c >> 8 & 0xFF) == (c & 0xFF); };
             int lit = -1;
             for (int m = 0; m < materials && 2 + 12 * (size_t)m + 12 <= mat->data.size() && lit < 0; m++) {
                 lit = ambient(m) == 0x7F7F7F && diffuse(m) == 0xFFFFFF ? m : -1;
@@ -7782,8 +7811,22 @@ namespace {
                     parts[f.material] = -1;
                 }
             }
-            if (lit < 0 || parts.empty()) {
+            if (parts.empty()) {
                 return 0;
+            }
+            if (lit < 0) { // none of it: one like the model's first, in colours of its own
+                const uint16_t colours = rom_u16(col->data, 0);
+                col->data.resize(2 + 4 * (size_t)colours + 8);
+                put_u32(&col->data[2 + 4 * (size_t)colours], 0x7F7F7FFF);
+                put_u32(&col->data[2 + 4 * (size_t)colours + 4], 0xFFFFFFFF);
+                put_u16(&col->data[0], (uint16_t)(colours + 2));
+                const std::vector<uint8_t> like(mat->data.begin() + 2, mat->data.begin() + 2 + 12);
+                mat->data.resize(2 + 12 * (size_t)materials);
+                mat->data.insert(mat->data.end(), like.begin(), like.end());
+                lit = materials;
+                put_u16(&mat->data[2 + 12 * (size_t)lit], colours);
+                put_u16(&mat->data[2 + 12 * (size_t)lit + 2], (uint16_t)(colours + 1));
+                put_u16(&mat->data[0], (uint16_t)(materials + 1));
             }
             // STRG: u16 count, a length byte each, then the names one after another.
             std::vector<std::string> names;
@@ -11303,6 +11346,9 @@ namespace {
     // Mario's and Peach's own dirs. Someone else in Mario's or Peach's slot has that dir (guest_dirs), and came out of
     // the pipe in their place. So that row and that list are given the number of a dir the duel has no file of, which
     // is the character's own dir, as the ROM has it, meanwhile. The duellists are of other rows (0x60 and on).
+    // The one out of the pipe also speaks, by the numbers of their own lines (0x103 and 0x111, and their slot), which
+    // are a stand-in's in that slot: left theirs. The duel's winner cheers with 0x103 too, by their player, so a
+    // stand-in's are moved to two lines nobody says here.
     constexpr int ROCK_PAPER_MARIO = 0x40;
     struct PipeCharacter {
         int slot;
@@ -11314,6 +11360,7 @@ namespace {
         { 0, 0x41, 0x325138, { 0x00020000, 0x00020003, 0x00020005, 0x00020008 } },
         { 2, 0x45, 0x32514C, { 0x00070000, 0x0007004E, 0, 0x00070055 } },
     };
+    constexpr struct { uint16_t line, spare; } PIPE_LINES[] = { { 0x103, 0x1B8 }, { 0x111, 0x1DF } };
     constexpr gpr MODEL_TABLE = addr(0x800CB160); // a model's file, its shadow's, its scale and its shadow's a row
     constexpr int MODEL_TABLE_ROW = 0x10, LOW_MODEL = 0xD3;
 
@@ -11347,6 +11394,9 @@ namespace {
                     write(p.list + 4 + 4 * i, 0);
                     write(p.list + 4 + 4 * i + 1, (uint8_t)p.spare);
                 }
+            }
+            for (const auto& l : PIPE_LINES) {
+                guest_voices::move(l.line, l.spare, p.slot);
             }
             fprintf(stderr, "[combined] Rock, Paper, Mario: the pipe's %s is MP2's own\n", mp3_names[p.slot]);
         }
@@ -11535,6 +11585,9 @@ namespace {
     void frame_hook(uint8_t* rdram) {
         const int slot = ultramodern::slots::active();
         frames[slot]++;
+        if (slot == 0 && frames[slot] == 300) {
+            combined_launcher_start_went_well();
+        }
         if (slot == 1) {
             guest_voices::apply(rdram);
             const int32_t overlay = (int32_t)MEM_W(0, mp2::OMOVL);
@@ -13845,6 +13898,13 @@ extern "C" void combined_stand_in(uint8_t* rdram, recomp_context* ctx) {
     const int look = p != nullptr ? player_extras()[p->character] : -1;
     ctx->r2 = (gpr)(int32_t)(look >= 0 ? 8 + extra_guests::body_of(look)
         : p != nullptr && p->character >= 6 ? p->character : 0);
+}
+
+// combined_voice(sound): the sound that plays a player's line in MP2, itself but in Rock, Paper, Mario (pipe_characters;
+// mp2-patches/voices.c).
+extern "C" void combined_voice(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->r2 = (gpr)(int32_t)guest_voices::played((uint32_t)ctx->r4);
 }
 
 // combined_panel_item(character, n): the n-th (0 to 2) item that player holds, MP3's ID; -1 none, and everywhere but in

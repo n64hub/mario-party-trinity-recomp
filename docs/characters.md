@@ -486,12 +486,14 @@ shine their own colour. MP1's characters' materials are grey, their colour all i
 shows on them. MP3's Daisy has parts with no texture, coloured by their material alone: her hair (COL1 ambient
 5C2600, diffuse BB4800) and two of her skin's (7E6156/FDC2AC, 7F5741/FEAE82). In MP1's dim minigames (Hot Rope Jump,
 Piranha's Pursuit, Pedal Power, Teetering Towers) those came out pale, the hair near white (issue #107). So as MP3's
-models are taken, mp1_guest_dirs (`textured_colours`) gives each part whose material's ambient is not grey a texture
+models are taken, mp1_guest_dirs (`textured_colours`) gives each part whose material's ambient is not grey (a grey
+darker than 7F7F7F, or black, is a colour here: Peach's space suit has 000000) a texture
 of one colour, its material's diffuse (16x16, 4 bits, a BMP1 and a PAL1 named in STRG as the model's first texture's
 with `_m<material>` and `_p<material>`: MP1 keeps textures by name, func_80037DA0), an ATR1 entry for it, and the
-model's grey material (7F7F7F ambient, FFFFFF diffuse). MP1 then lights it as it lights its own characters' textures:
-ambient D/2 and diffuse D, which is how MP3 draws her materials (each D/2, D). Waluigi's untextured parts have grey
-ambients and are left.
+model's grey material (7F7F7F ambient, FFFFFF diffuse), which it makes for a model without one. MP1 then lights it as it lights its own characters' textures:
+ambient D/2 and diffuse D, which is how MP3 draws her materials (each D/2, D). Waluigi's own untextured parts have
+light grey ambients and are left, but in an MP2 costume he has Luigi's coloured arms and legs, and no such grey
+material: until issue #1054 those stayed pale.
 
 The faces 0xA0-0xA2 are pictures the model maker puts on a model by a texture's name ("luigi_lod_DEF",
 "pe_lod1a_DEF"), on a path (0x80008DE0) only overlay 0x70 turns on (0x8000960C sets 0x800B895A), which is not a
@@ -1068,6 +1070,15 @@ another dir's number while the duel plays, 0x41 or 0x45 (Shy Guy Says' and Loone
 of), and points that dir at the character's own in the ROM. The duellists are of rows 0x60 to 0x65, so they stay who
 they are. No other minigame makes a character by those rows. Stderr's "Rock, Paper, Mario: the pipe's Mario is MP2's
 own" says it ran.
+
+The one out of the pipe speaks too, by fixed sounds: a winning Mario 0x103 as he comes out and a losing one 0x111 as he
+goes, Peach 0x105 and 0x113, Bowser 0x123 and 0x124. Mario's and Peach's are of two lines that MP2's voices (above) point
+at a stand-in in their slot, so Mario spoke with Daisy's voice (#1084). They can't just be left his: the duel's winner
+cheers with 0x103 and their character too, by their motion's sounds (func_80073124), and Daisy would cheer as Mario. So
+`pipe_characters` moves a stand-in's two to the lines 0x1B8 and 0x1DF, which nobody says in this duel
+(`guest_voices::move`), and a player's line (func_800797DC, `mp2-patches/voices.c`) asks `combined_voice` for its sound;
+the fixed ones call func_8007975C themselves and get the slot's own. To test it, record the sound (`SDL_AUDIODRIVER=disk`)
+of a duel the pipe's Mario wins for a Daisy in Mario's slot: his voice as he comes out, hers at "DAISY WON!".
 
 A test is the survey with the event `0x4D500240` in a Duel's place (MP3's 0x31), its groups `0x01020002` (player 3
 against player 1), `COMBINED_CHARACTERS=7016,COMBINED_EXTRAS=-045` (Daisy, Toad, a Baby Bowser, Belltop), MP2's

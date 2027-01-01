@@ -13,3 +13,4 @@ void combined_character_file(unsigned char* rdram, void* ctx) { (void)rdram; (vo
 void combined_backdrop_tile(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }
 void combined_bank_special_scene(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }
 void combined_music_level(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }
+void combined_voice(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }

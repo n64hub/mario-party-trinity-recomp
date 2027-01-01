@@ -102,7 +102,8 @@ minigame left the player, which the board, back, pays where it gives an Item min
 0x8F000FFC, 0x8F001008, 0x8F00100C, 0x8F001010 and 0x8F001030 the coin bank's, 0x8F000FF4 the characters' colours' (`docs/characters.md`), and
 0x8F000FD4 and 0x8F000FDC party setup's choice of minigames' (`docs/menus.md`). 0x8F000FE0 is the engine's
 `recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`). 0x8F001000 is `combined_rom_read(dst, src, size)`, the
-sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
+sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below). 0x8F001034 is `combined_title_skipped()`,
+whether the game opens without its title screen (`mp3-patches/title.c`).
 
 ## What the patch does with it
 
@@ -795,14 +796,15 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   as the ROMs load: their own MP3 model of the level (joints, motion at rest, head) in the clothes of the MP2
   character of the same build, Waluigi in Luigi's and Daisy in Peach's, whose models have the same meshes by name. Each
   part is fitted by a size of its own (Waluigi's longer arms and legs), the hat moved onto their head in place of
-  their cap or crown, Waluigi's with the brim on his brows and his ears folded under it (#972; on Space Land, where
-  MP2's have only their own, they keep theirs), and the colours turned:
+  their cap or crown, Waluigi's with the brim on his brows (#972; on Space Land, where MP2's have only their own,
+  they keep theirs) and his ears up under it: they lean out a little, and the hat is turned about his brow, its back
+  higher, with its brim's sides bent up (#1054, `over_ears`), and the colours turned:
   Luigi's green to violet, his blue overalls to near black, his L to a Γ (its picture flipped along whichever of its
   sides runs up the hat), Peach's pinks to yellow and orange. The
   wizard's robe and hat are violet on Wario, so Waluigi's robe is near black, his hat a deeper violet than Wario's (its
   texture is the hat's own, `WIZARD_HAT`) and his shoes violet (#549). Neither game draws a face from its back, so what the
   other character's shape leaves open shows the sky: Waluigi's head, open where his cap was, is closed with a forehead
-  and hair from that edge up (`close_head`), a hat's faces are there a second time turned inwards (`line`), and his
+  and hair from that edge up (`close_head`; the back end of his nose, just over his hair, is moved inside it), a hat's faces are there a second time turned inwards (`line`), and his
   body is wider at the shoulders, to meet his arms. The
   textures get names of their own (`W001…`, `D002…`), since MP2 draws one texture for all of a name and Luigi or
   Peach may stand beside them. The ten are in two places: in the guest's MP2 dirs at 0xD4-0xDD, for MP2's own
@@ -1044,8 +1046,8 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
 - `tools/guest_patches.sh` adds `mp1-patches/*.c` and `mp2-patches/*.c` to MP1's and MP2's patches for the combined
   program only. Their natives, whose addresses are the guest's own and apart from MP3's of the same number: 0x8F000F00
   `combined_panel_file`, 0x8F000F04 `combined_panel_face`, 0x8F000F08 `combined_panel_item`, 0x8F000F0C
-  `combined_item_used` (MP1's only), `combined_mp3_sound`, 0x8F000F20 (MP1's only), and `combined_stand_in`, 0x8F000F10
-  in MP1 and 0x8F000F14 in MP2.
+  `combined_item_used` (MP1's only), `combined_mp3_sound`, 0x8F000F20 (MP1's only), `combined_stand_in`, 0x8F000F10
+  in MP1 and 0x8F000F14 in MP2, and `combined_voice`, 0x8F001034 (MP2's only).
 - **Where a party starts.** Every player on the first space of the path the board's own game starts them on
   (`MB1_SaveInit`'s `guest_start_path`): MP1's board setups put them on path 1 on Peach's Birthday Cake, 6 on Yoshi's
   Tropical Island, 2 on Wario's Battle Canyon, 8 on Luigi's Engine Room and 18 on Eternal Star, and on path 0 on the

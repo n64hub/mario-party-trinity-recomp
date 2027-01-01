@@ -46,7 +46,8 @@ The launcher is a village whose places are its menu. At the first start, go to t
 which has a card for each game. Select ROM on any of them, or files dropped on the window, takes the three in any order,
 one or several at a time (a byteswapped `.v64` or `.n64` too), and the line under the cards says what is still needed or
 what is wrong with a file it refuses. The well in the middle, Start Game, lights up once all three are in, and a later
-start asks for nothing. The version you run is in the bottom left corner, and beside it how many of the ROMs are in.
+start asks for nothing. To go straight to the game from then on, set Launcher to Skip (Game Options, Quick Options); Exit
+to Launcher, where you quit a game, brings the village back. The version you run is in the bottom left corner, and beside it how many of the ROMs are in.
 
 The bulletin board, What's New (Y from anywhere in the village), has the notes of every recent release. When there is a
 newer one the board says so, and Update and Restart on its page downloads it, puts it in the program's place and starts
@@ -146,7 +147,8 @@ Spaces there, off at first too, makes three or four of its spaces MP2's and MP3'
 - Fast-Forward: hold the right bumper, or Tab, to play the game three times as fast, for the computer players' turns or
   an event seen before. The music and sounds keep their normal speed. Game Options sets its speed (2x to 5x),
   whether it is held or pressed on and off, and how loud the game is meanwhile, down to silent.
-- Options that skip a wait, under Quick Options in Game Options and off at first. Startup Logos goes straight to the title screen, Mode
+- Options that skip a wait, under Quick Options in Game Options and off at first. Launcher starts the game
+  without the village, Startup Logos goes straight to the title screen, Title Screen to the choice of a save file, Mode
   Rules starts Battle Royal, Duel and the Mini-Game Room without asking whether you want to hear the rules, and Board
   Introduction starts a board at the first star's place and the first turn, the players in a random order. Quick Bank,
   Quick Shop and Quick Boo shorten those stops on a board (the bank and Boo on Mario Party 2's and 3's boards), and

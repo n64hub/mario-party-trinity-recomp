@@ -88,6 +88,8 @@ extern char** environ;
 
 namespace fs = std::filesystem;
 
+void combined_launcher_start_went_well(); // src/launcher.cpp
+
 namespace {
     constexpr const char* USER_AGENT = MP_PROGRAM_ID;
     constexpr const char* NEW_DIR = "trinity-update-new";
@@ -114,6 +116,8 @@ namespace {
         uint64_t size = 0;
         std::atomic<bool> stop = false;
         bool restart = false;
+        bool restart_in_launcher = false;
+        bool launcher_asked = false;
 
         fs::path program;  // this program's file, as it was started
         updater::Way way = updater::Way::ByHand;
@@ -883,11 +887,12 @@ namespace {
         become(updater::Phase::Installed);
     }
 
-    // Starts the program again in this one's place, with the same arguments, as the last thing it does.
+    // Starts the program again in this one's place, as the last thing it does: with the same arguments, or for its
+    // launcher with --launcher alone.
     void start_again() {
         State& s = state();
 #if defined(_WIN32)
-        std::wstring line = GetCommandLineW();
+        std::wstring line = s.restart_in_launcher ? L"\"" + s.program.wstring() + L"\" --launcher" : GetCommandLineW();
         STARTUPINFOW si = {};
         si.cb = sizeof(si);
         PROCESS_INFORMATION pi = {};
@@ -895,11 +900,14 @@ namespace {
             CloseHandle(pi.hThread);
             CloseHandle(pi.hProcess);
         } else {
-            std::fprintf(stderr, "[update] the new version didn't start (Windows error %lu)\n", GetLastError());
+            std::fprintf(stderr, "[update] the program didn't start again (Windows error %lu)\n", GetLastError());
         }
 #elif defined(__linux__)
         // The same process, so whatever waits for the program (a terminal, a Steam Deck) goes on waiting. Its files and
         // sockets close, and the signals are as a program expects them.
+        if (s.restart_in_launcher) {
+            s.args = { s.program.string(), "--launcher" };
+        }
         std::vector<char*> args;
         for (std::string& a : s.args) {
             args.push_back(a.data());
@@ -920,7 +928,7 @@ namespace {
         sigprocmask(SIG_SETMASK, &none, nullptr);
         std::fflush(nullptr);
         execv(s.program.c_str(), args.data());
-        std::perror("[update] the new version didn't start");
+        std::perror("[update] the program didn't start again");
 #endif
     }
 
@@ -946,6 +954,7 @@ bool updater::begin(int argc, char** argv) {
         }
     }
     State& s = state();
+    s.launcher_asked = std::any_of(argv + 1, argv + argc, [](const char* a) { return std::strcmp(a, "--launcher") == 0; });
     s.args.assign(argv, argv + argc);
     s.program = own_file();
     std::error_code ec;
@@ -973,7 +982,8 @@ void updater::end() {
     s.stop = true;
     std::unique_lock lock(s.m);
     s.changed.wait(lock, [&] { return s.phase != Phase::Installing; });
-    if (s.restart) {
+    combined_launcher_start_went_well();
+    if (s.restart || s.restart_in_launcher) {
         start_again();
     }
 }
@@ -1034,6 +1044,16 @@ void updater::restart() {
     State& s = state();
     std::lock_guard lock(s.m);
     s.restart = s.phase == Phase::Installed;
+}
+
+void updater::restart_in_launcher() {
+    State& s = state();
+    std::lock_guard lock(s.m);
+    s.restart_in_launcher = true;
+}
+
+bool updater::launcher_asked() {
+    return state().launcher_asked;
 }
 
 std::string updater::page() {
