@@ -6569,6 +6569,53 @@ namespace {
             return form;
         }
 
+        // A hand of Mario's or Luigi's hangs from its arm, down along y; each of theirs lies out to its side, the right one
+        // along -x (retarget.h's hands_out), and their arms' movements are turned for that. So what one of Luigi's holds is
+        // turned as far in theirs: as it hung, Shy Guy Says' flags lay flat against them (issue 1134). `mesh` is the hand's
+        // number among the model's meshes, in their order.
+        bool lay_out_hand(std::vector<uint8_t>& form, int mesh, bool right) {
+            constexpr uint8_t MESH = 0x3A, QUAD = 0x35;
+            constexpr size_t POINTS = 8, POINT = 9; // VTX1: a point's x, y and z (s16) and its normal's (s8)
+            Car model{ form_chunks(form) };
+            Chunk *obj = model.chunk("OBJ1"), *fac = model.chunk("FAC1"), *vtx = model.chunk("VTX1");
+            if (!obj || !fac || !vtx) {
+                return false;
+            }
+            size_t first = 0, last = 0;
+            for (size_t p = 5; p + 9 <= obj->data.size(); p += 2 + obj->data[p]) {
+                if (obj->data[p + 1] == MESH && mesh-- == 0) {
+                    first = rom_u16(obj->data, p + 5), last = first + rom_u16(obj->data, p + 7);
+                    break;
+                }
+            }
+            std::set<size_t> points;
+            for (size_t p = 7, face = 0; face < last && p + 2 <= fac->data.size(); face++) {
+                const size_t corners = fac->data[p + 1] == QUAD ? 4 : 3, end = p + 2 + 12 * corners + 4;
+                for (size_t k = 0; face >= first && k < corners && end <= fac->data.size(); k++) {
+                    points.insert(rom_u16(fac->data, p + 2 + 12 * k));
+                }
+                p = end;
+            }
+            if (points.empty() || POINTS + (*points.rbegin() + 1) * POINT > vtx->data.size()) {
+                return false;
+            }
+            const int side = right ? 1 : -1;
+            for (const size_t i : points) {
+                uint8_t* at = &vtx->data[POINTS + i * POINT];
+                const int x = (int16_t)(at[0] << 8 | at[1]), y = (int16_t)(at[2] << 8 | at[3]);
+                put_u16(at, (uint16_t)(int16_t)std::clamp(side * y, -32768, 32767));
+                put_u16(at + 2, (uint16_t)(int16_t)std::clamp(-side * x, -32768, 32767));
+                const int nx = (int8_t)at[6], ny = (int8_t)at[7];
+                at[6] = (uint8_t)(int8_t)std::clamp(side * ny, -127, 127);
+                at[7] = (uint8_t)(int8_t)std::clamp(-side * nx, -127, 127);
+            }
+            const std::vector<uint8_t> file = form_file(model.chunks);
+            form.assign(file.begin() + 8, file.end());
+            return true;
+        }
+        bool lay_out_right(std::vector<uint8_t>& form, int) { return lay_out_hand(form, 0, true); }
+        bool lay_out_left(std::vector<uint8_t>& form, int) { return lay_out_hand(form, 0, false); }
+
         // Luigi's, in both games: his greens, his blues.
         constexpr Head RIDER_HEAD{ "c001_000-atama_2", 1, 0, 0, 0, 0 }, CARTA_HEAD{ "141_atama_all-atama_2", 1, 0, 0, 0, 0 };
         constexpr Head TANK_HEAD{ "143tank-l_head", 1, 7.4f, 0, 0, 0 }, PENGUIN_HEAD{ "pengin-atama", 1.12f, 0, 0, 0.96f, 2.34f };
@@ -6620,6 +6667,8 @@ namespace {
         constexpr std::array<float, 3> PILOT_LIFT[extra_guests::BODIES] = { { 0, 18, 0 }, { 0, 20, -10 }, { 0, 6, 0 } };
         constexpr float PILOT_HEAD[extra_guests::BODIES] = { 0.78f, 0.8f, 0.8f }; // as near the others' as the passengers'
         constexpr Recipe HAND{ HAND_PAINTS }, BACK{ BACK_PAINTS };
+        constexpr Recipe RIGHT_FLAG{ .paints = HAND_PAINTS, .draw = lay_out_right };
+        constexpr Recipe LEFT_FLAG{ .paints = HAND_PAINTS, .draw = lay_out_left };
         constexpr Recipe TARGET{ .draw = picture_on_board };
     }
 
@@ -7100,10 +7149,14 @@ namespace {
             { "Sneak 'n' Snore (barrels)", 0x42, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05 }, How::Piece, &extra_pieces::BARREL },
             { "Rakin' 'em In (machines)", 0x1A, { 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B },
                 How::Picture, &extra_pieces::BALLOON },
-            { "Shy Guy Says (flag hands)", 0x41, { 0x00, 0x04, 0x08, 0x0C, 0x10, 0x14 }, How::Piece, &extra_pieces::HAND },
-            { "Shy Guy Says (flag hands)", 0x41, { 0x01, 0x05, 0x09, 0x0D, 0x11, 0x15 }, How::Piece, &extra_pieces::HAND },
-            { "Shy Guy Says (flag hands)", 0x41, { 0x02, 0x06, 0x0A, 0x0E, 0x12, 0x16 }, How::Piece, &extra_pieces::HAND },
-            { "Shy Guy Says (flag hands)", 0x41, { 0x03, 0x07, 0x0B, 0x0F, 0x13, 0x17 }, How::Piece, &extra_pieces::HAND },
+            { "Shy Guy Says (flag hands)", 0x41, { 0x00, 0x04, 0x08, 0x0C, 0x10, 0x14 }, How::Piece,
+                &extra_pieces::RIGHT_FLAG },
+            { "Shy Guy Says (flag hands)", 0x41, { 0x01, 0x05, 0x09, 0x0D, 0x11, 0x15 }, How::Piece,
+                &extra_pieces::RIGHT_FLAG },
+            { "Shy Guy Says (flag hands)", 0x41, { 0x02, 0x06, 0x0A, 0x0E, 0x12, 0x16 }, How::Piece,
+                &extra_pieces::LEFT_FLAG },
+            { "Shy Guy Says (flag hands)", 0x41, { 0x03, 0x07, 0x0B, 0x0F, 0x13, 0x17 }, How::Piece,
+                &extra_pieces::LEFT_FLAG },
             { "Shy Guy Says (balloons)", 0x41, { 0x21, 0x22, 0x23, 0x24, 0x25, 0x26 }, How::Piece, &extra_pieces::BALLOON },
             { "Face Lift (gloves)", 0x31, { 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B }, How::Picture, &extra_pieces::HAND },
             { "Mecha-Marathon (Fly Guys)", 0x35, { 0x10, 0x11, 0x12, 0x13, 0x14, 0x15 },
@@ -8666,7 +8719,10 @@ namespace {
                 && memcmp(&rom[FLAG_HANDS_RULES], FLAG_HANDS_BYTES, sizeof(FLAG_HANDS_BYTES)) == 0) {
                 const int own[2] = { FLAG_HANDS_BYTES[4 + 1], FLAG_HANDS_BYTES[4 + 3] };
                 for (const int first : { RED_FLAGS, WHITE_FLAGS }) {
-                    const std::vector<uint8_t> flags = file_of(FLAGS_DIR, (uint32_t)(first + 1));
+                    std::vector<uint8_t> flags = file_of(FLAGS_DIR, (uint32_t)(first + 1));
+                    if (!extra_pieces::lay_out_hand(flags, own[0], true) || !extra_pieces::lay_out_hand(flags, own[1], false)) {
+                        flags.clear();
+                    }
                     for (int look = 0; look < extra_guests::LOOKS; look++) {
                         const uint32_t at = put(extra_pieces::made(flags_for(flags, own, { extra_guests::hand_number(look, true),
                             extra_guests::hand_number(look, false) }), extra_pieces::HAND, look));

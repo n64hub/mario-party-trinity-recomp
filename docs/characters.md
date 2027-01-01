@@ -1242,6 +1242,12 @@ its own, at ROM 0x2F3B08. `hold_flags` writes a row in both, for a guest and for
 was written, and their hands were empty while the rules were read (#758). Both pages' test, with a guest and
 two extras: `COMBINED_CHARACTERS=2071,COMBINED_EXTRAS=-5-2` (Peach, Belltop, Daisy, a Baby Bowser).
 
+An extra holds Luigi's flag hands, in this one and in MP2's (0x36, dir 0x41's files 4-7). His hang from the wrist, down
+along y, and an extra's hands lie out to the side (`hands_out`, `src/retarget.h`), with their arms' movements turned for
+that. So the flag hands are turned a quarter as well, each to its own side (`lay_out_hand`): before, the flags lay flat
+against the extras' bodies, in play and on the rules pages (#1134). Tests: `COMBINED_CHARACTERS=0164,COMBINED_EXTRAS=0125`
+(Toad, Battle T, a Baby Bowser, Belltop), the survey's event `0x4D500128` (MP1's) or `0x4D500236` (MP2's) for MP3's 0x19.
+
 ### Bowser's cannon
 
 A party on Wario's Battle Canyon ends (the Superstar scene, overlay 0x41, ROM 0x25FC70) with Bowser firing the player in
