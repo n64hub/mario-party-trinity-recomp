@@ -341,7 +341,7 @@ at a time (msetup, overlay 0x78: the number of turns, the Mini-Game option, Bonu
 `func_80107FB4_msetup`'s table), so `mp3-patches/party_options.c` patches Bonus's step (`func_80107E48_msetup`) to show
 the Party Options page after it (decision 116). It has three tabs, changed with L or Z and R: Blocks (the Event, Speed,
 Slow, Warp, Plus and Minus blocks), Spaces (Enable Mario Party 1 items, then Item Shop, Battle Spaces, Game Guy Spaces and Same-Space Duels, which say
-Experimental until they are well tested, decision 108) and Items (the Bowser Bomb). A new option gets a row of its own in the tab it belongs to
+Experimental until they are well tested, decision 108) and Items (the Bowser Bomb, then the five party items, `docs/items.md`, which say Experimental too). A new option gets a row of its own in the tab it belongs to
 (`options`), and a new kind of them a tab (`tabs`). A on a row turns it on or off, and the line at the bottom says what
 the row does. OK, the last row of every tab, and Start go on to MP3's "Are these settings OK?", and B goes back to
 Bonus.
@@ -351,12 +351,13 @@ had is grey, can be gone to as the others can, and then the bottom line says why
 board has its own."). A row can also need another one of the page (`needs`): Item Shop is locked while the items are
 off, grey with a slash over its switch (`toggle_slash` in `src/logos.cpp`), A on it only makes MP3's sound for no, and
 the line says "Turn on Mario Party 1 items to enable", as it does on the items' own row while that is off. The switch
-goes on showing what Item Shop was set to, which holds again once the items are on. With neither MP1's ROM nor MP2's all but Same-Space Duels are. What draws the page is shared with the minigame list below (`mp3-patches/setup_box.c`). Duel's setup, whose
+goes on showing what Item Shop was set to, which holds again once the items are on. The party items' rows are locked
+the same way, each with a slash of its own. With neither MP1's ROM nor MP2's all but Same-Space Duels and the party items are. What draws the page is shared with the minigame list below (`mp3-patches/setup_box.c`). Duel's setup, whose
 steps are others, and Story Mode have none. The bottom line is a lighter blue than MP3's own, which was hard to read on
 the box (#870): `texts_make` sets it in that one text window's palette (`func_8005C060_main`), so nothing else's blue
 changes.
 
-The rows keep their choice, an MP1 board's apart from MP2's and MP3's and the Bomb's, the Game Guy spaces' and the duels' one for all, over a restart too
+The rows keep their choice, an MP1 board's apart from MP2's and MP3's and the Bomb's, the Game Guy spaces', the duels' and the party items' one for all, over a restart too
 (decision 122): `src/party_options.cpp` keeps them in `party_options.txt`, which has only what differs from how they
 start out, and `src/boards.cpp`'s `combined_mp1_options` (0x8F000F78) and `mp1_options` read and set them there. An online
 match has the host's for every player, sent as the match starts, and writes nobody's file. A test's `COMBINED_MP1_OPTIONS` still applies over it (docs/boards.md's Testing a board).

@@ -85,13 +85,13 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 | 0x8F000F7C | `combined_results_picture(frame, dst)`: the thumbnail of the guest board played on the end-of-game Results (`mp3-patches/results.c`), its board select picture in the frame of MP3's thumbnail at frame, as an MP3 sprite file. |
 | 0x8F000FBC | `combined_board_name_picture(guest, dst)`: a guest board's name as file select's and the Party Mode hub's panels show a suspended party's (`mp3-patches/file_select.c`, `mp3-patches/hub_saved_games.c`, `docs/menus.md`), as an MP3 sprite file. |
 | 0x8F000F54 | `combined_board_message(id, text)`: the board's game's message as MP3's window draws it; with 0x20000 MP1's, on any board. |
-| 0x8F000FE8 | `combined_mp1_blocks(what)`: what MP1's blocks need on any board (MP1's party options, below): 0 the party's options and a test's bits, 1 where MP1's file system is mapped, 0 without its ROM, 2 whether the setup has the Bowser Bomb off, 3 whether it has an MP1 board's items off, 4 whether it has a guest board's Game Guy spaces on, 5 whether it has duels on any turn. |
+| 0x8F000FE8 | `combined_mp1_blocks(what)`: what MP1's blocks need on any board (MP1's party options, below): 0 the party's options and a test's bits, 1 where MP1's file system is mapped, 0 without its ROM, 2 whether the setup has the Bowser Bomb off, 3 whether it has an MP1 board's items off, 4 whether it has a guest board's Game Guy spaces on, 5 whether it has duels on any turn, 6 the party items it has on, a bit each (`docs/items.md`). |
 | 0x8F000F24 | `combined_game_guy_picture(pixels, map)`: the guest's round green ? picture at pixels (32x32, RGBA32) with MP3's Game Guy in place of its ?, made the map view's 8x8 where map is set. The pictures are read from the player's ROMs. |
 | 0x8F000F5C | `combined_board_sound(fx)`: MP3's sound effect that plays MP2's effect fx, or MP1's FX ID fx with 0x10000 set (0x10000 alone: 0 if MP1's are merged), -1 if it isn't merged. |
 | 0x8F000F74 | `combined_boards_map()`: the guest ROMs mapped and their songs and effects merged, from MP3's boot as it sets up its sound driver (`func_80000EA8_main`), before the driver reads them. |
 
 0x8F000F58 is the roulette's test (`mp3-patches/roulette.c`), and 0x8F000F60 `combined_bowser_space(player)`, MP2's
-Bowser space played in MP2 (`src/combined.cpp`, beside Chance Time's 0x8F000F0C); 0x8F000F78 is `combined_mp1_options(set)`, the options the party's setup shows, MP1's and the Bowser Bomb, and which rows the board has (`mp3-patches/party_options.c`); 0x8F000F64 is `combined_mp1_scene(scene, player, changes, turns)`, one of MP1's own scenes played in MP1 from an MP1 board, or the Event Block's three from any (`src/combined.cpp`, A board's own scenes below); 0x8F000F70 is `combined_mp2_opening(changes)`, an MP2 board's party opening played in MP2 (The party's opening, below); 0x8F000F68 is
+Bowser space played in MP2 (`src/combined.cpp`, beside Chance Time's 0x8F000F0C); 0x8F000F78 is `combined_mp1_options(set)`, the options the party's setup shows, MP1's, the Bowser Bomb and the party items, and which rows the board has (`mp3-patches/party_options.c`); 0x8F000F64 is `combined_mp1_scene(scene, player, changes, turns)`, one of MP1's own scenes played in MP1 from an MP1 board, or the Event Block's three from any (`src/combined.cpp`, A board's own scenes below); 0x8F000F70 is `combined_mp2_opening(changes)`, an MP2 board's party opening played in MP2 (The party's opening, below); 0x8F000F68 is
 `combined_menu_colour(game, form)` and 0x8F000F6C `combined_logo_tab(kind, dst, look, detail)`, the menus' look
 (`src/logos.cpp`, `docs/menus.md`); 0x8F000F90 is `combined_guest_ending(changes, bonus, turns)`, the party's end
 played in the guest game (The party's end, below); 0x8F001004 is `combined_bank_scene(banked, changes, order)`, the
@@ -1149,9 +1149,9 @@ own text, as for Yoshi's Tropical Island's tolls. The speaker is MP2's own numbe
 -1 shows none, as an MP1 board's windows do for now.
 
 State a board keeps across turns goes in `GwSystem.boardData`. It is saved with the party and cleared at its start.
-Chilly uses bytes 0 to 3. A guest board has its Game Guy spaces and its duels on any turn in byte 3 (`GUEST_OPTIONS`:
-0x01, 0x02), and MP3's own boards have the duels in byte 14's 0x40 (`OWN_DUELS`); both are 0 in a party saved before
-they were there. A guest board's own take the bytes below byte 17, and one board plays at a time, so they can
+Chilly uses bytes 0 to 3. A guest board has its Game Guy spaces, its duels on any turn and the party items it can find in
+byte 3 (`GUEST_OPTIONS`: 0x01, 0x02, and 0x08 to 0x80), and MP3's own boards have the duels in byte 14's 0x40
+(`OWN_DUELS`) and the party items in byte 15 (`OWN_PARTY_ITEMS`); all are 0 in a party saved before they were there. A guest board's own take the bytes below byte 17, and one board plays at a time, so they can
 share: Western Land keeps its train's station in byte 16, DK's Jungle Adventure its Whomps' sides, Peach's Birthday
 Cake its Flower Lottery, and its plants' owners in bytes 10 to 15 (3 bits each), Yoshi's Tropical Island its two
 tolls in bytes 12 and 13 and its star's island in byte 14, Pirate Land its Thwomps' tolls in bytes 12 and 13,
@@ -1737,7 +1737,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_PARADE=1` | On Bowser Land, Bowser's Parade comes at the first round's start, not the fifth's. |
 | `COMBINED_BOARD_TRAP=1` | On Space Land, the Snifit Patrol's speed trap set on both roads, so a ? space's police chase has both cruisers on the board. |
 | `COMBINED_BOARD_STARS=1` | On Eternal Star, six Stars are won already, all but the first's: with `COMBINED_BOARD_START=85` and `COMBINED_BOARD_COINS=1` the first duel won is the seventh, and brings all seven back. |
-| `COMBINED_MP1_OPTIONS=<names>` | The party's MP1 options, on any board, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus`, `duels` (on any turn), on an MP1 or MP2 board `gameguy` and, on an MP1 board, `items`, `shop` and `battle`, separated by spaces (`-event` turns the Event Block off, `-items` the items, `shop` the item shops on, `battle` the battle spaces). |
+| `COMBINED_MP1_OPTIONS=<names>` | The party's MP1 options, on any board, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus`, `duels` (on any turn), `dash`, `flower`, `pipe`, `superwarp` and `dicepick` (the party items), on an MP1 or MP2 board `gameguy` and, on an MP1 board, `items`, `shop` and `battle`, separated by spaces (`-event` turns the Event Block off, `-items` the items, `shop` the item shops on, `battle` the battle spaces). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing, where the options have it, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_BACKDROPS=<n>,<n>` | The Event Block's scenes on an MP2 or MP3 board with those of that game's backgrounds behind them, one after another. |
 | `COMBINED_MP3_LAST5=1` | MP3's own Last 5 Turns (the Millennium Star's or Bowser's scene) on an MP2 board, not MP2's (Last 5 Turns, above). |

@@ -139,7 +139,11 @@ any turn when a player lands on another's space, on every board.
   out, rolls three dice and takes every coin of each player he passes. Turn it off on the Party Options page of the party's setup to play without.
 - Party Options, after Bonus in a party's setup, is one page for what shapes the party: extra dice blocks, the item
   shops and battle spaces a board of Mario Party 1 can have, Game Guy spaces on Mario Party 1's and 2's boards, duels on
-  any turn, and the Bowser Bomb.
+  any turn, the Bowser Bomb, and the five new items below.
+- Five new items can turn up at Toad's Item spaces and in his shop, made by nreezs: a Dash Mushroom for 5 more spaces, a
+  Gold Flower for coins, a Warp Pipe to another player's space, a Super Warp Block to trade places with a player you
+  pick, and a Custom Dice Block to pick your roll. They are off at first, each with its own row in Party Options, and
+  marked Experimental there until they are well tested.
 
 ### On a PC
 

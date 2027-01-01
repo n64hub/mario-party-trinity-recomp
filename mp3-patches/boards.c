@@ -43,6 +43,7 @@
 #include "overlays/ovl_80_shared_board/F9DE0.h"
 #include "overlays/ovl_80_shared_board/EA790.h"
 #include "overlays/ovl_80_shared_board/EAB00.h"
+#include "combined_party_items.h"
 
 // The natives (src/boards.cpp): the guest board board select picked for a new party (0 none), and a guest board's data,
 // in a GuestBoard.
@@ -242,11 +243,12 @@ static s32 guest_read = -1; // the board guest holds (-1: none yet)
 #define NO_BOMB 0x40
 #define NO_ITEMS 0x20
 // A guest board's more options, in a byte of boardData's that Chilly Waters' code clears at a party's start and no other
-// reads on a guest: its Game Guy spaces, and duels on any turn (MP3's own boards' is OWN_DUELS). Both are off in a party
-// saved before they were there.
+// reads on a guest: its Game Guy spaces, duels on any turn (MP3's own boards' is OWN_DUELS) and the party items (OWN_PARTY_ITEMS).
+// All are off in a party saved before they were there.
 #define GUEST_OPTIONS (GwSystem.boardData.bytes[3])
 #define GUEST_GAME_GUY 0x01
 #define GUEST_DUELS 0x02
+#define GUEST_PARTY_ITEMS 3 // the party items it can find, a bit each from this one up
 
 // The guest board this party plays, while MP3 is on its host, or NULL.
 static GuestBoard* guest_board(void) {
@@ -420,6 +422,9 @@ RECOMP_PATCH void* DataRead(s32 dirAndFile) {
     GuestBoard* g;
     u32 dir, file;
 
+    if ((dirAndFile & ~0xFF) == PARTY_ITEM_FILES) { // a party item's picture (party_items.c): no file of the game's
+        return party_item_file(dirAndFile);
+    }
     if (dirAndFile == MAP_GLOW && map_glow_guest != 0) {
         dirAndFile = map_glow_guest;
     }
@@ -5735,10 +5740,12 @@ static s32 wl_direction_block(s32 p) {
 // The party's MP1 options are saved with it in boardData, and so is the Event Block's space, plus one (0 none yet): on
 // a guest board in its byte 8 (kept at MB1_SaveInit) and its half word 3; on MP3's own boards, which keep things of
 // their own there (its first five half words), in its byte 14 and its half word 6. MP3's boards each have a SaveInit
-// of their own, so theirs are kept at the party's first turn (mp1_turn_start), OWN_OPTIONS_KEPT with them.
+// of their own, so theirs are kept at the party's first turn (mp1_turn_start), OWN_OPTIONS_KEPT with them, and the
+// party items in the byte after.
 #define OWN_OPTIONS (GwSystem.boardData.bytes[14])
 #define OWN_OPTIONS_KEPT 0x80
 #define OWN_DUELS 0x40 // no option of MP1's: duels on any turn there (a guest board's are GUEST_DUELS)
+#define OWN_PARTY_ITEMS (GwSystem.boardData.bytes[15]) // the party items it can find there, a bit each
 #define OWN_BOARDS 6 // MP3's party boards, by current_board_index; the Duel maps follow
 #define MP1_EVENT_SPACE (GwSystem.boardData.halfWordBytes[guest_board() != NULL ? 3 : 6])
 #define MP1_EVENT_BLOCK 0x01
@@ -5764,7 +5771,7 @@ static s32 wl_direction_block(s32 p) {
 // The native (src/boards.cpp), at an address of its own past MP3's patches/syms.ld: 0 the party's MP1 options as set
 // at its setup, a test's bits (MP1_TEST_ANY and on) with them; 1 where MP1's own files are, 0 without its ROM; 2 whether
 // the setup has the Bowser Bomb off (NO_BOMB); 3 whether it has an MP1 board's items off (NO_ITEMS); 4 whether it has a
-// guest board's Game Guy spaces on, and 5 duels on any turn.
+// guest board's Game Guy spaces on, and 5 duels on any turn; 6 the party items on, a bit each.
 s32 combined_mp1_blocks(s32 what);
 __asm__(".globl combined_mp1_blocks\n combined_mp1_blocks = 0x8F000FE8\n");
 #define MP1_FS ((u32)combined_mp1_blocks(1))
@@ -5784,6 +5791,15 @@ static s32 same_space_duels(void) {
         return (GUEST_OPTIONS & GUEST_DUELS) != 0;
     }
     return GwSystem.current_board_index < OWN_BOARDS && (OWN_OPTIONS & OWN_DUELS) != 0;
+}
+
+// The party items this party can find, a bit each in party_items.h's order: as its setup had them at its start, none in a
+// party saved before they were there, and none on an MP1 board that plays without items.
+s32 combined_party_items_on(void) {
+    if (guest_board() != NULL) {
+        return guest_items_off() ? 0 : (u8)GUEST_OPTIONS >> GUEST_PARTY_ITEMS;
+    }
+    return GwSystem.current_board_index < OWN_BOARDS ? OWN_PARTY_ITEMS & ((1 << PARTY_ITEMS) - 1) : 0;
 }
 
 // One of MP1's files of the blocks, whichever game's board is played; NULL where it can't be read.
@@ -6034,8 +6050,10 @@ static s32 mp1_block_choose(s32 p) {
     s32 test;
     s32 kind;
 
-    // None of them, nothing drawn: a party without them rolls as its board's own game does.
-    if (!mp1_turn || p >= 4 || p != GwSystem.current_player_index || !(options & MP1_DICE_BLOCKS)) {
+    // None of them, nothing drawn: a party without them rolls as its board's own game does, and a roll that a party item
+    // changes is a die's.
+    if (!mp1_turn || p >= 4 || p != GwSystem.current_player_index || !(options & MP1_DICE_BLOCKS) ||
+        party_item_roll_waits()) {
         return -1;
     }
     if (mp1_block_turn == key) {
@@ -6539,6 +6557,7 @@ static void mp1_poisoned_turn(void) {
 // The Event Block is hidden here where it isn't yet, the board's own hidden blocks placed by now.
 void mp1_turn_start(void) {
     s32 options = 0;
+    s32 party_items = 0;
 
     mp1_turn = 1;
     if (guest_board() == NULL) {
@@ -6554,8 +6573,10 @@ void mp1_turn_start(void) {
                 if (combined_mp1_blocks(5)) {
                     options |= OWN_DUELS;
                 }
+                party_items = combined_mp1_blocks(6);
             }
             OWN_OPTIONS = OWN_OPTIONS_KEPT | options;
+            OWN_PARTY_ITEMS = party_items;
             MP1_EVENT_SPACE = 0;
             mp1_block_turn = -1;
         }
@@ -6583,6 +6604,18 @@ static void mp1_warp_shop(s16 space) {
             MBMasuCurSet(before);
             return;
         }
+    }
+}
+
+void func_800DCA64_shared_board(s32 arg0);
+
+// A party item is used that changes the roll (party_items.c's): a block of MP1's already over the player becomes a die.
+void combined_die_plain(void) {
+    s32 cur = GwSystem.current_player_index;
+
+    if (cur < 4 && mp1_block_made >= 0) {
+        func_800DCA64_shared_board(cur);
+        func_800DC128_shared_board(cur);
     }
 }
 
@@ -16448,7 +16481,8 @@ RECOMP_PATCH void MB1_SaveInit(void) {
         GwSystem.boardData.bytes[GUEST_SAVE_BYTE] |= NO_ITEMS;
     }
     if (guest_board() != NULL) { // cleared above
-        GUEST_OPTIONS = (combined_mp1_blocks(4) ? GUEST_GAME_GUY : 0) | (combined_mp1_blocks(5) ? GUEST_DUELS : 0);
+        GUEST_OPTIONS = (combined_mp1_blocks(4) ? GUEST_GAME_GUY : 0) | (combined_mp1_blocks(5) ? GUEST_DUELS : 0) |
+                        combined_mp1_blocks(6) << GUEST_PARTY_ITEMS;
     }
     if (guest_read == HORROR_LAND && (guest_board()->options & TEST_NIGHT)) {
         GwSystem.boardData.bytes[12] = 2; // a test's night (HL_TIME), before the background is loaded

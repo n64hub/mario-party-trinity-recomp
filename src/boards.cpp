@@ -2545,12 +2545,14 @@ using combined_party_options::BLOCK_BITS;
 using combined_party_options::MP1_BOARD_BITS;
 // The rows of the page (mp3-patches/party_options.c), a bit each: MP1's six blocks as their options' bits, then an MP1
 // board's items, its item shops and battle spaces (the options' bits 6 and 7, one up), a guest board's Game Guy spaces,
-// duels on any turn, and the Bowser Bomb.
+// duels on any turn, the Bowser Bomb, and the party items.
 constexpr int ITEMS_ROW = 0x40;
 constexpr int GAME_GUY_ROW = 0x200;
 constexpr int DUELS_ROW = 0x400;
 constexpr int BOMB_ROW = 0x800;
-constexpr int ROWS_SHIFT = 16; // the rows the board has, a bit each as the options', above them
+constexpr int PARTY_ITEMS_SHIFT = 12;
+constexpr int PARTY_ITEMS_ROWS = combined_party_options::PARTY_ITEM_BITS << PARTY_ITEMS_SHIFT;
+constexpr int ROWS_SHIFT = 17; // the rows the board has, a bit each as the options', above them
 
 static int rows_of(int options) {
     return (options & BLOCK_BITS) | (options & MP1_BOARD_BITS & ~BLOCK_BITS) << 1;
@@ -2586,8 +2588,9 @@ static int option_bits(int id) {
 // combined_mp1_options(set): the options party setup shows for the board picked, set to set first where set is 0 or
 // more, a bit for each of its rows (rows_of, ITEMS_ROW and the rest). The rows the board has are with them, from ROWS_SHIFT
 // up: MP1's with its ROM, whose blocks they are, the Bomb's with MP2's, whose minigames hand it out, the Game Guy spaces'
-// on a guest board, as MP3's have their own, and the duels' always. The shops' row is as it was chosen with the items off
-// too: the page locks it.
+// on a guest board, as MP3's have their own, and the duels' always. The party items' are always there too, and not among
+// them, as 32 bits have no room. The shops' row and theirs are as they were chosen with the items off too: the page locks
+// them.
 extern "C" void combined_mp1_options(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     const int set = (int)(int32_t)ctx->r4;
@@ -2603,34 +2606,38 @@ extern "C" void combined_mp1_options(uint8_t* rdram, recomp_context* ctx) {
         if (bomb != 0) options.bomb = (set & BOMB_ROW) != 0;
         if (game_guy != 0) options.game_guy = (set & GAME_GUY_ROW) != 0;
         options.duels = (set & DUELS_ROW) != 0;
+        options.party_items = (set & PARTY_ITEMS_ROWS) >> PARTY_ITEMS_SHIFT;
         if (options != combined_party_options::now()) {
             fprintf(stderr, "[combined] boards: party setup's options: 0x%X on MP1's boards, 0x%X on MP2's and MP3's, the"
-                " Bowser Bomb %s, MP1's boards' items %s, Game Guy spaces %s, duels on any turn %s\n", options.mp1,
-                options.others, options.bomb ? "on" : "off", options.items ? "on" : "off",
-                options.game_guy ? "on" : "off", options.duels ? "on" : "off");
+                " Bowser Bomb %s, MP1's boards' items %s, Game Guy spaces %s, duels on any turn %s, party items 0x%X\n",
+                options.mp1, options.others, options.bomb ? "on" : "off", options.items ? "on" : "off",
+                options.game_guy ? "on" : "off", options.duels ? "on" : "off", options.party_items);
             combined_party_options::set(options);
         }
     }
     const combined_party_options::Options& now = combined_party_options::now();
     const int on = rows_of(options_of(chosen) & bits) | (now.items ? items : 0) | (now.bomb ? bomb : 0) |
-        (now.game_guy ? game_guy : 0) | (now.duels ? DUELS_ROW : 0);
+        (now.game_guy ? game_guy : 0) | (now.duels ? DUELS_ROW : 0) | now.party_items << PARTY_ITEMS_SHIFT;
     ctx->r2 = (gpr)(on | (rows_of(bits) | items | bomb | game_guy | DUELS_ROW) << ROWS_SHIFT);
 }
 
 // What party setup asks for on guest board id or MP3's own (0), a bit each: the options as src/party_options.cpp has
 // them, whether an MP1 board has its items (ASKED_ITEMS, always there on the others), a guest board its Game Guy spaces,
-// and any board duels on any turn. A test's COMBINED_MP1_OPTIONS, names among event, speed, slow, warp, plus, minus, shop,
-// battle, items, gameguy and duels, each with a - before it to turn it off, changes them.
+// and any board duels on any turn and the party items. A test's COMBINED_MP1_OPTIONS, names among event, speed, slow, warp,
+// plus, minus, shop, battle, items, gameguy, duels, and the party items dash, flower, pipe, superwarp and dicepick, each
+// with a - before it to turn it off, changes them.
 constexpr int SHOP_BIT = 0x40;
 constexpr int ASKED_ITEMS = 0x100;
 constexpr int ASKED_GAME_GUY = 0x200;
 constexpr int ASKED_DUELS = 0x400;
+constexpr int ASKED_PARTY_ITEMS_SHIFT = 11;
+constexpr int ASKED_PARTY_ITEMS = combined_party_options::PARTY_ITEM_BITS << ASKED_PARTY_ITEMS_SHIFT;
 static int asked_options(int id) {
     static const char* const names[] = { "event", "speed", "slow", "warp", "plus", "minus", "shop", "battle", "items",
-        "gameguy", "duels" };
+        "gameguy", "duels", "dash", "flower", "pipe", "superwarp", "dicepick" };
     const combined_party_options::Options& now = combined_party_options::now();
     int options = options_of(id) | (now.items ? ASKED_ITEMS : 0) | (now.game_guy ? ASKED_GAME_GUY : 0) |
-        (now.duels ? ASKED_DUELS : 0);
+        (now.duels ? ASKED_DUELS : 0) | now.party_items << ASKED_PARTY_ITEMS_SHIFT;
     if (const char* test = std::getenv("COMBINED_MP1_OPTIONS")) {
         std::string list(test);
         size_t at = 0;
@@ -2647,7 +2654,8 @@ static int asked_options(int id) {
         }
     }
     if (!playable(id)) options &= ~ASKED_GAME_GUY;
-    return mp1_board(id) ? options : (options & (option_bits(id) | ASKED_GAME_GUY | ASKED_DUELS)) | ASKED_ITEMS;
+    return mp1_board(id) ? options : (options & (option_bits(id) | ASKED_GAME_GUY | ASKED_DUELS | ASKED_PARTY_ITEMS)) |
+        ASKED_ITEMS;
 }
 
 // The party's MP1 options, for guest board id or MP3's own (0), as mp3-patches/boards.c's MP1_OPTIONS: MP1's Event
@@ -2683,7 +2691,7 @@ static int mp1_options(int id) {
 // combined_mp1_blocks(what): what MP1's blocks need on any board, MP3's own too (mp3-patches/boards.c): 0 the party's
 // options (mp1_options), a test's bits with them; 1 where MP1's own files are, 0 without its ROM; 2 whether party setup
 // has the Bowser Bomb off, for the party begun now; 3 whether it has an MP1 board's items off, 4 a guest board's Game Guy
-// spaces on and 5 duels on any turn on, for it too.
+// spaces on and 5 duels on any turn on, for it too; 6 the party items it has on, a bit each.
 extern "C" void combined_mp1_blocks(uint8_t* rdram, recomp_context* ctx) {
     const Guest& g = guests[G_MP1];
     if ((int32_t)ctx->r4 == 1) {
@@ -2704,6 +2712,10 @@ extern "C" void combined_mp1_blocks(uint8_t* rdram, recomp_context* ctx) {
     }
     if ((int32_t)ctx->r4 == 5) {
         ctx->r2 = asked_options(party_board(rdram)) & ASKED_DUELS ? 1 : 0;
+        return;
+    }
+    if ((int32_t)ctx->r4 == 6) {
+        ctx->r2 = (asked_options(party_board(rdram)) & ASKED_PARTY_ITEMS) >> ASKED_PARTY_ITEMS_SHIFT;
         return;
     }
     ctx->r2 = (gpr)mp1_options(party_board(rdram));

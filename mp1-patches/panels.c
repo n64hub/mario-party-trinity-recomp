@@ -80,6 +80,8 @@ typedef struct {
 #define FILE_LATER_ITEMS 0x1301B2 // 15 to 18's
 #define FILE_BOMB 0x1301AF        // Trinity's Bowser Bomb's (mp3-patches/bowser_bomb.c)
 #define BOMB_ITEM 20
+#define PARTY_ITEM(item) ((item) >= 40 && (item) <= 44) // mp3-patches/party_items.h's
+#define FILE_PARTY_ITEMS 0x13FF00 // by the item: src/combined.cpp's, no files of MP3's
 
 // Where each sprite stands from the back, MP3's; the items' rows above a lower panel and below an upper one (ITEM_Y).
 static const s8 offsets[FIRST_ITEM][2] = {
@@ -115,6 +117,9 @@ static s32 panel_item_file(s32 item) {
     }
     if (item >= 15 && item <= 18) {
         return FILE_LATER_ITEMS + item - 15;
+    }
+    if (PARTY_ITEM(item)) {
+        return FILE_PARTY_ITEMS + item;
     }
     return FILE_ITEMS + (item >= 0 && item < 15 ? item : 0);
 }
