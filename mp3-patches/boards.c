@@ -1784,25 +1784,28 @@ s32 combined_board_mp1(void) { // for board_scale.c
 // player and opens it after). Mario Party 3 wipes it sideways, the scissor's left edge 32 pixels a frame across the
 // console's border (16..304) to close it, then its right edge to open it. Mario Party 2 closes it from the top and
 // bottom to a line across the middle and opens it from there, 18 lines a frame for 6 frames each way (the N64's own
-// play of Pirate Land's cannon, issue 210), so on its boards the scissor's sides stay at the border's and its top and
-// bottom move. A scissor at the border's sides is drawn to the window's edges (camera_view_scissor), so in a wide
+// play of Pirate Land's cannon, issue 210), and Mario Party 1 the same way 12 lines a frame for 9 frames (its
+// func_8005313C and func_80053214), so on their boards the scissor's sides stay at the border's and its top and bottom
+// move. A scissor at the border's sides is drawn to the window's edges (camera_view_scissor), so in a wide
 // window the band crosses the whole window, where the sideways wipe left a black bar at its right while it opened.
 extern RectF D_80101770_shared_board;
 
-#define MP2_BAND_STEP 18.0f
+#define MP1_BAND_FRAMES 9
 #define MP2_BAND_FRAMES 6
 
 static void board_view_band(s32 open) {
+    s32 frames = guest_mp1_board() ? MP1_BAND_FRAMES : MP2_BAND_FRAMES;
+    f32 step = (open ? -108.0f : 108.0f) / frames; // from the border (12..228) to its middle
     s32 i;
 
     D_80101770_shared_board.x1 = 16.0f;
     D_80101770_shared_board.x2 = 304.0f;
     D_80101770_shared_board.y1 = open ? 120.0f : 12.0f;
     D_80101770_shared_board.y2 = open ? 120.0f : 228.0f;
-    for (i = 0; i < MP2_BAND_FRAMES; i++) {
+    for (i = 0; i < frames; i++) {
         HuPrcVSleep();
-        D_80101770_shared_board.y1 += open ? -MP2_BAND_STEP : MP2_BAND_STEP;
-        D_80101770_shared_board.y2 -= open ? -MP2_BAND_STEP : MP2_BAND_STEP;
+        D_80101770_shared_board.y1 += step;
+        D_80101770_shared_board.y2 -= step;
         CameraScissorSet(0, &D_80101770_shared_board);
     }
     omDelPrcObj(NULL);
@@ -1843,11 +1846,11 @@ static void board_view_sweep_open(void) {
 }
 
 RECOMP_PATCH Process* func_800F292C_shared_board(void) {
-    return omAddPrcObj(guest_mp2_board() ? board_view_band_close : board_view_sweep_close, 0x1002, 0, 0);
+    return omAddPrcObj(guest_board() != NULL ? board_view_band_close : board_view_sweep_close, 0x1002, 0, 0);
 }
 
 RECOMP_PATCH Process* func_800F29EC_shared_board(void) {
-    return omAddPrcObj(guest_mp2_board() ? board_view_band_open : board_view_sweep_open, 0x1002, 0, 0);
+    return omAddPrcObj(guest_board() != NULL ? board_view_band_open : board_view_sweep_open, 0x1002, 0, 0);
 }
 
 // The guest's Toad for a Star's place; NULL, MP3's star (no guest board, or its model not read).
