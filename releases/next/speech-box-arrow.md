@@ -1,0 +1,1 @@
+- **The arrow on a speech box stays in its corner as the box opens.** In Mario Party 2's boxes it ran ahead of the box for about a tenth of a second each time, outside its edge, on displays faster than the game's own rate.
