@@ -3,6 +3,8 @@
 # combined_*, which its Makefile takes:
 #   tools/mp3_patches.sh in    copy them in, before the combined build (tools/build.sh, tools/build_windows.sh)
 #   tools/mp3_patches.sh out   take them out again, before a plain MP3 build
+# The program's own hooks in MP3's code (mp3-patches/hooks.toml) go at the end of MP3's us.toml the same way, after the
+# line in `mark`. The game's run (MP3's tools/recompile.sh) reads that file too, so it comes after `in` here, or `out`.
 # A plain build's patches.elf is linked again without them: its Makefile relinks for a newer object, not for one gone.
 #
 # MP3's hooks ([[patches.hook]] in its us.toml) of a function a combined patch replaces: the patch does their work
@@ -16,6 +18,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mp3=lib/mario-party-3-recomp
 changed=0
+mark="# The hooks of the program this is part of, until tools/mp3_patches.sh out:"
+mkdir -p build
+awk -v mark="$mark" '{ line = $0; sub(/\r$/, "", line) } line == mark { exit } { print }' $mp3/us.toml > build/us.toml
+if [ "$1" = in ]; then { echo "$mark"; cat mp3-patches/hooks.toml; } >> build/us.toml; fi
+cmp -s build/us.toml $mp3/us.toml || cp build/us.toml $mp3/us.toml
 # On the way in, only one of ours since renamed or deleted here, still among MP3's: beside its new name it patches the
 # same functions twice, which the link refuses. On the way out, all of them.
 for dest in $mp3/patches/combined_*.c $mp3/patches/combined_*.h; do
@@ -55,7 +62,6 @@ if [ "$1" != in ]; then
     git -C $mp3 checkout -q -- patches.toml
     exit 0
 fi
-mkdir -p build
 rm -f build/combined_hooks.txt
 # A table ([[...]] or [...]) and the lines up to the next one go together, dropped together where it is a hook of a
 # patched function (the comments heading the table after it with it: this copy is only read for the check).

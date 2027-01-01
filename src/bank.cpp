@@ -45,6 +45,7 @@
 #include "character_colours.h"
 #include "costumes.h"
 #include "rewind_state.h"
+#include "select_extras.h"
 #include "yoshi.h"
 #include "../lib/mario-party-3-recomp/src/game/character_mods.h"
 
@@ -301,27 +302,6 @@ namespace {
         const int costume = bit_of(costumes_to_wear(chr), outfit);
         return costume < 0 ? "Default" : names[costume];
     }
-    // The party's 0 is Custom, each in what they have of their own, 1 is Off, bought or not, and then come the bought ones.
-    int looks_party_outfits() { return combined_room_online() ? 0 : 1 + std::popcount((uint32_t)party_to_wear()); }
-    int looks_party_outfit() {
-        const int bought = choice_of(party_to_wear(), bank().party);
-        return combined_room_online() ? 0 : bank().party == STANDARD ? 1 : bought > 0 ? 1 + bought : 0;
-    }
-    void looks_party_wear(int outfit) {
-        if (combined_room_online()) {
-            return;
-        }
-        bank().party = outfit == 1 ? STANDARD : bit_of(party_to_wear(), outfit - 1);
-        fprintf(stderr, "[combined] the party wears costume %d\n", bank().party);
-        save(bank());
-    }
-    const char* looks_party_outfit_name(int outfit) {
-        if (outfit <= 1) {
-            return outfit == 1 ? "Off" : "Custom";
-        }
-        const int costume = bit_of(party_to_wear(), outfit - 1);
-        return costume < 0 ? "" : names[costume];
-    }
     int looks_colours(int chr) { return std::popcount((uint32_t)colours_to_have(chr)); }
     int looks_colour(int chr) {
         const int32_t bought = colours_to_have(chr);
@@ -338,9 +318,34 @@ namespace {
     }
 }
 
+// The party's 0 is Custom, each in what they have of their own, 1 is Off, bought or not, and then come the bought ones.
+int combined_bank::party_outfits() { return combined_room_online() ? 0 : 1 + std::popcount((uint32_t)party_to_wear()); }
+int combined_bank::party_outfit() {
+    const int bought = choice_of(party_to_wear(), bank().party);
+    return combined_room_online() ? 0 : bank().party == STANDARD ? 1 : bought > 0 ? 1 + bought : 0;
+}
+
+void combined_bank::party_wear(int outfit) {
+    if (combined_room_online()) {
+        return;
+    }
+    bank().party = outfit == 1 ? STANDARD : bit_of(party_to_wear(), outfit - 1);
+    fprintf(stderr, "[combined] the party wears costume %d\n", bank().party);
+    save(bank());
+}
+
+const char* combined_bank::party_outfit_name(int outfit) {
+    if (outfit <= 1) {
+        return outfit == 1 ? "Off" : "Custom";
+    }
+    const int costume = bit_of(party_to_wear(), outfit - 1);
+    return costume < 0 ? "" : names[costume];
+}
+
 void combined_bank::offer_looks() {
     mp3_character_mods::set_looks({ looks_outfits, looks_outfit, looks_wear, looks_outfit_name, looks_colours, looks_colour,
-        looks_paint, looks_party_outfits, looks_party_outfit, looks_party_wear, looks_party_outfit_name });
+        looks_paint, [] { return party_outfits() > 0; } });
+    combined_select_extras::offer();
 }
 
 // The colour a character has in the files read just now for the shop's preview (combined_shop_colour), nobody else's.

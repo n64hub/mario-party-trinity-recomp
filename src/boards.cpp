@@ -70,10 +70,10 @@
 #include "party_options.h"
 #include "room_books.h"
 #include "roms.h"
+#include "select_extras.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/same_math.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/engine_native.h"
 #include "rewind_state.h"
-#include "../lib/mario-party-3-recomp/src/game/character_mods.h"
 
 #if defined(__linux__)
 #include <csignal>
@@ -2173,7 +2173,7 @@ bool combined_boards_mp1() {
 // outfits' (5 to 9, src/costumes.h), -1 none: it goes over the board's own, on every board (docs/decisions.md, 82 and
 // 103). None where a Party Extras character plays in their place: it is theirs, not the other's.
 int combined_boards_bought_costume(int chr) {
-    return combined_boards_costumes() && chr >= 0 && chr < 8 && mp3_character_mods::extras()[chr] < 0
+    return combined_boards_costumes() && chr >= 0 && chr < 8 && combined_select_extras::playing()[chr] < 0
         ? combined_bank::worn(chr) : -1;
 }
 
@@ -2229,7 +2229,7 @@ extern "C" void combined_shop_costume(uint8_t* rdram, recomp_context* ctx) {
     const gpr fs = (gpr)(int32_t)ctx->r6;
     ctx->r2 = 0;
     if (!combined_boards_costumes() || chr < 0 || chr >= (int)costume_files.size() || costume < 0
-        || 2 * costume + 1 >= (int)costume_files[chr].size() || mp3_character_mods::extras()[chr] >= 0) return;
+        || 2 * costume + 1 >= (int)costume_files[chr].size() || combined_select_extras::playing()[chr] >= 0) return;
     MEM_W(0, fs) = guests[G_MP2].base + guests[G_MP2].mainfs;
     ctx->r2 = (gpr)(int32_t)costume_files[chr][2 * costume + 1];
     combined_bank::show_outfit(chr, costume >= COMBINED_MP2_COSTUMES ? costume - COMBINED_MP2_COSTUMES : -1);

@@ -5284,13 +5284,13 @@ finish:
 }
 
 // Whether a player's character is one of Party Extras', who speaks with its own voice wherever MP3 plays a line of the
-// one it plays as (its mp3_extra_voice, as each effect starts).
-extern s32 mp3_extra_voice(s32 id, s32* pitch);
+// one it plays as (mp3-patches/extra_names.c, as each effect starts).
+extern s32 combined_extra_voice(s32 id, s32* pitch);
 s32 is_extra(s32 chr) {
     s32 pitch;
     s32 cry = 0x286 + chr + 1;
 
-    return mp3_extra_voice(cry, &pitch) != cry;
+    return combined_extra_voice(cry, &pitch) != cry;
 }
 
 // A player's voice where MP2's event plays one (its 0x800797DC: the line's Mario's sound plus the character). MP2's

@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-// Party Extras' characters (Toad, Baby Bowser and Belltop, MP3's src/game/extra_characters.h) for MP1 and MP2: their
+// Party Extras' characters (Toad, Baby Bowser and Belltop, src/extra_characters.h) for MP1 and MP2: their
 // bodies and faces from MP3's ROM, and the movements either game has for Mario made over for them. combined.cpp puts the
 // files after each game's ROM as it is loaded (extra_dirs, mp1_extra_dirs). Everything here is a file's data, decoded.
 namespace extra_guests {

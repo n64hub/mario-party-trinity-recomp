@@ -370,7 +370,7 @@ Toad, Baby Bowser and Belltop play in the slot of an MP3 character nobody picked
 Wario's), and said that one's lines in all three games (#635). MP3 has clips of them for other things: Toad's four
 calls (0x298 to 0x29B), one of Baby Bowser's (0x2A0) and none of Belltop, the bell that starts the duels,
 who says Game Guy's laugh (0x2A1). Its `mp3_extra::voice`
-(lib/mario-party-3-recomp's src/game/extra_characters.cpp) says which stands for each of MP3's ten lines, and at what
+(src/extra_characters.cpp) says which stands for each of MP3's ten lines, and at what
 pitch: with one clip, a loss is it lower and a hurt it higher. MP3 asks it as each sound effect starts, so MP3's
 boards, minigames and results have theirs with nothing here.
 
@@ -393,7 +393,7 @@ own. `src/extra_guests.cpp` makes what the two games need from MP3's ROM as the 
   A model has a movement of its own, to stand in where a scene asks for none (MP2's ending); Belltop's has none in MP3,
   so his is Mario's, made over.
 - Movements: MP3 has only its own for them, so each of Mario's in MP2 and in MP1 is made over for the body
-  (`mp3_extra`'s retarget, lib/mario-party-3-recomp's src/game/retarget.cpp), the way MP3's Party Extras makes MP3's. A
+  (`mp3_extra`'s retarget, src/retarget.cpp), the way MP3's Party Extras makes MP3's. A
   game goes from one movement to the next by the angles, so each is made to end on the ones nearest those the body
   stands at: a movement that ended a full turn from them swung the arms once round on the way back (#835).
   One that leaves the body alone (five of Mario's in each game) is laid over another by the game, as Bash 'n' Cash's arms
@@ -428,7 +428,7 @@ What is only in a character's colours or shape is the extra's own too, by one re
 - The colours (`SHADES`): Toad white with blue or with yellow, Battle T turquoise with orange, the Baby Bowsers their
   shell's purple, red or blue with orange, Belltop yellow with crimson. A thing of one colour is white for both the blue
   and the yellow Toad: they have one square on the character select, so only one of them is in a party. MP3's own
-  minigames have the same colours from MP3's `src/game/extra_characters.cpp` (`COLOURS`, `THINGS`), Belltop's crimson
+  minigames have the same colours from `src/extra_characters.cpp` (`COLOURS`, `THINGS`), Belltop's crimson
   first, as Daisy's things are yellow there (#953): a colour changed here is changed there too. The balls of Bumper Balls
   and the boards of Skateboard Scamper take the first two of them as well (`slot_pictures`, below). Sneak 'n' Snore's
   barrels have a stencil of each body (`STENCILS`: a mushroom, a horned head, a hat with a 7), as MP2's have its
