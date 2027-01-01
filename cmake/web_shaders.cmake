@@ -2,9 +2,10 @@
 # this, and so can a script (cmake -P) that wants to see the list.
 #
 # Every game's page starts with Texture Filtering at Nearest, which draws each of a game's shaders with its text filter
-# cleared (bits 12 and 13 of other mode H, a line's second word), so the games' lists hold them so. This program starts
-# at Original, which leaves the filter the game set: nearly always bilinear (2), and where not, src/web_filters.txt says
-# which. So the list has each game's sections twice: first with the filters back, what a player draws with who changes
+# cleared (bits 12 and 13 of other mode H, a line's second word) and RT64's linear filtering off (bit 4 of its flags,
+# the fifth), so the games' lists hold them so. This program starts at Original, which leaves the filter the game set:
+# nearly always bilinear (2), and where not, src/web_filters.txt says which. The few drawn with linear filtering on are
+# in src/web_shaders.txt. So the list has each game's sections twice: first with the filters back, what a player draws with who changes
 # nothing, then as the game's list has them, in sections named nearest_, for one who picks Nearest.
 
 # A line of a list with its text filter set: 0 point, 2 bilinear, 3 average.
@@ -13,6 +14,20 @@ function(web_shader_with_filter line filter out)
     string(SUBSTRING "${line}" 13 1 digit)
     string(SUBSTRING "${line}" 14 -1 after)
     math(EXPR digit "(0x${digit} & 12) | ${filter}" OUTPUT_FORMAT HEXADECIMAL)
+    string(SUBSTRING "${digit}" 2 1 digit)
+    set(${out} "${before}${digit}${after}" PARENT_SCOPE)
+endfunction()
+
+# A line as Nearest draws it: no text filter, and linear filtering off.
+function(web_shader_nearest line out)
+    web_shader_with_filter("${line}" 0 line)
+    string(LENGTH "${line}" digits)
+    math(EXPR at "${digits} - 2")
+    string(SUBSTRING "${line}" 0 ${at} before)
+    string(SUBSTRING "${line}" ${at} 1 digit)
+    math(EXPR last "${digits} - 1")
+    string(SUBSTRING "${line}" ${last} 1 after)
+    math(EXPR digit "0x${digit} & 14" OUTPUT_FORMAT HEXADECIMAL)
     string(SUBSTRING "${digit}" 2 1 digit)
     set(${out} "${before}${digit}${after}" PARENT_SCOPE)
 endfunction()
@@ -61,7 +76,7 @@ function(web_shader_list out own filters)
                 string(APPEND nearest "section nearest_${prefix}${CMAKE_MATCH_1}\n")
                 continue()
             endif()
-            web_shader_with_filter("${line}" 0 cleared)
+            web_shader_nearest("${line}" cleared)
             string(APPEND nearest "${cleared}\n")
             if(NOT line STREQUAL cleared)
                 # It has its filter already: a shader a play at Original missed, as the page named it.
