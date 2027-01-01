@@ -66,7 +66,9 @@ namespace combined_roms {
             if (!file.good()) {
                 return {};
             }
-            return std::vector<uint8_t>((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+            std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+            bytes.shrink_to_fit(); // read piece by piece, it has room for more; boards.cpp keeps two of them
+            return bytes;
         }
 
         enum class Read { Good, Unreadable, NotARom, WrongVersion, NotOurs };
