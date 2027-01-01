@@ -1,1 +1,0 @@
-- **Toad, Baby Bowser and Belltop run with the hammer in Bash 'n' Cash.** Their legs stood still while they held it, and moved only as it came down.

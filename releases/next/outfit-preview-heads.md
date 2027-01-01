@@ -1,1 +1,0 @@
-- **Yoshi's and Donkey Kong's heads are in the outfit in the bank's Board Outfits preview.** The body wore the outfit the glove was on, but Yoshi's crest stayed green and Donkey Kong's head brown. The whole of them is in its colours now, as in play ([#1063](https://github.com/n64hub/mario-party-trinity-recomp/issues/1063)).

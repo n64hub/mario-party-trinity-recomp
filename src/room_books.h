@@ -23,6 +23,7 @@ int combined_guest_half(int game, uint32_t at);
 bool combined_room_online();
 // And MP2's own ID of a minigame, which the room may have by one of its own (Driver's Ed's courses).
 int combined_room_mp2_minigame(int id);
+int combined_room_mp1_minigame(int id);
 // src/settings.cpp's Mini-Game Room Pictures: whether pictures are taken (On), and whether those there are, are shown
 // (On, Show Only).
 bool combined_room_pictures_taken();

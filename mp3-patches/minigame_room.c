@@ -30,7 +30,7 @@ typedef struct GuestMinigame {
     u8 easy;
 } GuestMinigame;
 const GuestMinigame* mp2_room_pool(s32 kind, s32* count);
-const GuestMinigame* mp1_pool(s32 kind, s32* count);
+const GuestMinigame* mp1_room_pool(s32 kind, s32* count);
 
 // The natives (src/combined.cpp): whether a guest's minigame is open in the room (1), not yet (0) or the game is
 // not there to play it (-1); the guest's minigame picked, to play when MP3 leaves for the stand-in; and its record
@@ -179,7 +179,7 @@ static const GuestMinigame* guest_pool(s32 game, s32 kind, s32* count) {
     if (type < 0) {
         return NULL;
     }
-    pool = game == GAME_MP1 ? mp1_pool(type, count) : mp2_room_pool(type, count);
+    pool = game == GAME_MP1 ? mp1_room_pool(type, count) : mp2_room_pool(type, count);
     if (type == MINIGAME_ITEM) {
         *count -= secret;
         if (kind == KIND_SPECIAL) {

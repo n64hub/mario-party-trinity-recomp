@@ -27,6 +27,8 @@
 # the settings never waits behind a pile of them.
 # runtime-patches/rt64.patch goes into MP3's RT64, until its N64Recomp-browser has it: a small picture on one that changes
 # size, as the arrow on a speech box that opens, goes with it in the frames between the game's own.
+# runtime-patches/prebuild.patch goes into it too: of the page's shader list, which has every section for Texture Filtering
+# at Original and again at Nearest (docs/web.md), only the player's half is built ahead.
 # MP2's and MP1's own lib/ are built only for their game code and headers; the slot patch adds declarations, no
 # layouts, so their objects built without it link against MP3's patched runtime. Safe to run again: apply.cmake puts a runtime it finds changed back first, so the patch goes on a clean one.
 set -euo pipefail
@@ -56,6 +58,7 @@ apply lib/mario-party-3-recomp/lib/N64ModernRuntime slots.patch
 apply lib/mario-party-3-recomp/lib/N64ModernRuntime launcher_frames.patch
 grep -q pairRiding lib/mario-party-3-recomp/lib/N64Recomp-browser/patches/rt64.patch ||
     apply lib/mario-party-3-recomp/lib/rt64 rt64.patch src/hle/rt64_game_frame.cpp
+apply lib/mario-party-3-recomp/lib/rt64 prebuild.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend renderer.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend controls.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend mods.patch

@@ -272,31 +272,42 @@ const Mp2Minigame* mp2_room_pool(s32 kind, s32* count) {
 // (MP2's Battle Hot Bob-omb, Crazy Cutters, Face Lift and Grab Bag are MP1's 4-player ones). The kinds are the lists
 // MP1's own boards draw from (ROM 0xC58D0, each entry an ID plus 1), with Bumper Ball Maze 1-3, which its boards never
 // offer, among the 1-player ones.
-static const Mp2Minigame mp1_4p[] = {
-    { 0x03, "\x0B" "Buried Treasure", TRUE },
-    { 0x04, "\x0BTreasure Divers", FALSE },
-    { 0x07, "\x0BHot Bob\x3Domb", TRUE },
-    { 0x0B, "\x0BMusical Mushroom", TRUE },
-    { 0x0D, "\x0B" "Crazy Cutter", FALSE },
-    { 0x0E, "\x0B" "Face Lift", FALSE },
-    { 0x13, "\x0B" "Balloon Burst", FALSE },
-    { 0x14, "\x0B" "Coin Block Blitz", TRUE },
-    { 0x16, "\x0BSkateboard Scamper", FALSE },
-    { 0x17, "\x0B" "Box Mountain Mayhem", FALSE },
-    { 0x18, "\x0BPlatform Peril", FALSE },
-    { 0x1A, "\x0BMushroom Mix\x3DUp", TRUE },
-    { 0x1C, "\x0BGrab Bag", FALSE },
-    { 0x1E, "\x0B" "Bumper Balls", TRUE },
-    { 0x21, "\x0BTipsy Tourney", FALSE },
-    { 0x22, "\x0B" "Bombs Away", TRUE },
-    { 0x26, "\x0BMario Bandstand", FALSE },
-    { 0x28, "\x0BShy Guy Says", TRUE },
-    { 0x2B, "\x0B" "Cast Aways", FALSE },
-    { 0x2C, "\x0BKey\x3Dpa\x3DWay", FALSE },
-    { 0x2D, "\x0BRunning of the Bulb", TRUE },
-    { 0x2E, "\x0BHot Rope Jump", TRUE },
+#define MP1_4P \
+    { 0x03, "\x0B" "Buried Treasure", TRUE }, \
+    { 0x04, "\x0BTreasure Divers", FALSE }, \
+    { 0x07, "\x0BHot Bob\x3Domb", TRUE }, \
+    { 0x0B, "\x0BMusical Mushroom", TRUE }, \
+    { 0x0D, "\x0B" "Crazy Cutter", FALSE }, \
+    { 0x0E, "\x0B" "Face Lift", FALSE }, \
+    { 0x13, "\x0B" "Balloon Burst", FALSE }, \
+    { 0x14, "\x0B" "Coin Block Blitz", TRUE }, \
+    { 0x16, "\x0BSkateboard Scamper", FALSE }, \
+    { 0x17, "\x0B" "Box Mountain Mayhem", FALSE }, \
+    { 0x18, "\x0BPlatform Peril", FALSE }, \
+    { 0x1A, "\x0BMushroom Mix\x3DUp", TRUE }, \
+    { 0x1C, "\x0BGrab Bag", FALSE }, \
+    { 0x1E, "\x0B" "Bumper Balls", TRUE }, \
+    { 0x21, "\x0BTipsy Tourney", FALSE }, \
+    { 0x22, "\x0B" "Bombs Away", TRUE }, \
+    { 0x26, "\x0BMario Bandstand", FALSE }, \
+    { 0x28, "\x0BShy Guy Says", TRUE }, \
+    { 0x2B, "\x0B" "Cast Aways", FALSE }, \
+    { 0x2C, "\x0BKey\x3Dpa\x3DWay", FALSE }, \
+    { 0x2D, "\x0BRunning of the Bulb", TRUE }, \
+    { 0x2E, "\x0BHot Rope Jump", TRUE }, \
     { 0x37, "\x0BHammer Drop", TRUE },
+
+static const Mp2Minigame mp1_4p[] = {
+    MP1_4P
     { 0x25, "\x0BSlot Car Derby", FALSE },
+};
+
+// The Mini-Game Room's, as MP1's own Mini-Game House has them: a book for each of Slot Car Derby's two tracks, which a
+// party draws by a coin.
+static const Mp2Minigame mp1_room_4p[] = {
+    MP1_4P
+    { 0x06, "\x0BSlot Car Derby 1", FALSE },
+    { 0x08, "\x0BSlot Car Derby 2", FALSE },
 };
 
 static const Mp2Minigame mp1_1v3[] = {
@@ -362,6 +373,15 @@ const Mp2Minigame* mp1_pool(s32 kind, s32* count) {
     }
     *count = 0;
     return NULL;
+}
+
+// And the Mini-Game Room's (as mp2_room_pool).
+const Mp2Minigame* mp1_room_pool(s32 kind, s32* count) {
+    if (kind == MINIGAME_4P) {
+        *count = ARRAY_COUNT(mp1_room_4p);
+        return mp1_room_4p;
+    }
+    return mp1_pool(kind, count);
 }
 
 // A pick in the list and the history: MP3's own (its ID, 1 to 0x46), or a guest's, negative, below -1 (MP3's empty

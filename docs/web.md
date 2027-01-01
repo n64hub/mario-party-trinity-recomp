@@ -40,14 +40,29 @@ Saves, records and settings are kept in the browser, in IndexedDB, with the ROMs
 ## The shader list
 
 A shader the page wasn't built with is compiled as the game first draws with it, so the page is built with a list.
-`cmake/inject.cmake` puts four in one: `src/web_shaders.txt`, with what only Trinity draws, then the three games'
-`src/rt64_shaders.txt`, Mario Party 3's as it is, then each guest's with its sections named after its game (`mp2_`,
-`mp1_`). Trinity's and Mario Party 3's first part are built before the first frame. The rest is built a section at a time,
-as the game first draws from it. A shader a play still misses is in its log, and goes in `src/web_shaders.txt`.
+`cmake/web_shaders.cmake` puts four in one: `src/web_shaders.txt`, with what only Trinity draws, then the three games'
+`src/rt64_shaders.txt`, each guest's with its sections named after its game (`mp2_`, `mp1_`). Trinity's and Mario Party 3's
+first part are built before the first frame. The rest is built a section at a time, as the game first draws from it.
 
-The lists were recorded with Texture Filtering at Nearest and See-Through Models at Smooth, and Original draws with other
-shaders. So the page starts with those two, where the desktop program starts at Original (`src/settings.cpp`), until the
-lists are recorded again.
+The games' pages start with Texture Filtering at Nearest and See-Through Models at Smooth, and Trinity's starts with both
+at Original, as the desktop program does. So the list has every section twice:
+
+- Nearest draws a game's shaders with their text filter cleared (bits 12 and 13 of a line's second word), so the games'
+  lists have them that way. Original draws them with the filter the game set. That is nearly always bilinear, and
+  `src/web_filters.txt` has the ones where it is not. The sections with the filters back come first.
+- The games' sections as they are follow, named `nearest_`, for a player who picks Nearest. Only the half the player's
+  setting uses is built ahead (`runtime-patches/prebuild.patch`); one who changes it while the page runs gets the other
+  half's shaders as the game wants them.
+
+Smooth and Original see-through models are both in Mario Party 2's sections.
+
+A shader a play still misses is in its log as `shader missed: <the line>`, and goes in `src/web_shaders.txt` as the log has
+it: its Nearest line is made from it. If a game's list has it under another filter, add its filter to
+`src/web_filters.txt` instead.
+
+To record: play a game's `tools/shader_plan.json` with N64Recomp-browser's `tools/record_shaders.mjs` on that game's own
+page, with `"texture_filter": "Original"` (and Mario Party 2's `"see_through_models": "Original"`) in the page's
+`graphics.json` before its first boot.
 
 ## The plan
 
