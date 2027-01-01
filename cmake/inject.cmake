@@ -257,6 +257,13 @@ endif()
 
 function(combined_add_guest)
     set_target_properties(MarioParty3Recompiled PROPERTIES OUTPUT_NAME "${COMBINED_PROGRAM_ID}")
+    if (WIN32)
+        # No console beside the game: MP3's CMakeLists.txt opens one for a RelWithDebInfo build, its test build, which is
+        # what tools/build_windows.sh makes for players too. What it printed there names the other players' addresses in
+        # an online match. A run with its stderr sent to a file (2> log.txt) still writes it.
+        set_target_properties(MarioParty3Recompiled PROPERTIES
+            LINK_FLAGS_RELWITHDEBINFO "/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup")
+    endif()
     target_compile_definitions(MarioParty3Recompiled PRIVATE
         "MP_PROGRAM_NAME=\"${COMBINED_PROGRAM_NAME}\"" "MP_PROGRAM_ID=\"${COMBINED_PROGRAM_ID}\"")
     # src/logos.cpp: the games' logos, read from their ROMs as the program runs (the roulette's marks). src/settings.cpp:
