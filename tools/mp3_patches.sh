@@ -57,6 +57,18 @@ for f in $(grep -lE "$theirs" $mp3/patches/*.c || true); do
 done
 if [ $changed = 1 ]; then rm -f $mp3/patches/patches.elf; fi
 
+# An object an earlier build made from a header since gone (MP3's pin moved past it): its .d still names the header, which
+# make then has no rule to make. Made again without it.
+(
+    cd $mp3/patches
+    for d in *.d; do
+        [ -e "$d" ] || continue
+        while read -r h; do
+            [ -e "$h" ] || { rm -f "$d" "${d%.d}.o"; break; }
+        done < <(grep -oE '[^ ]+\.h' "$d" | sort -u)
+    done
+)
+
 if [ "$1" != in ]; then
     rm -f $mp3/us.combined.toml build/combined_hooks.txt
     git -C $mp3 checkout -q -- patches.toml
