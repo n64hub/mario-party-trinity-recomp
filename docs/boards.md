@@ -565,7 +565,10 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
     rolls, or the turn order's, are never one), so the player sees which it is before the hit: `func_800DC128_shared_board`
     (EE660.c) is patched to make MP1's own block (`mp1_block_model`), MP1's model (data 0xA0000, the Warp's 0xA0001)
     with its kind's animated faces (0xA0004 plain, then Plus, Minus, Speed and Slow), turning as MP1's do (plain, Plus
-    and Minus), and the Warp's own motion. A plain die is MP1's on an MP1 board, and MP3's on the others. MP1's blocks are MP3's size and height there (`board_scale.c`); MP3's own
+    and Minus), and the Warp's own motion. Each appears with its own sound, as in MP1 (`mp1_block_sound`): MP3 has the
+    Warp's (0x10F), Speed's (0x110) and Slow's (0x111), and Plus's and Minus's are MP1's 0x7D and 0x7E. A die's roll
+    (MP3's 0x100, a loop) plays as each hangs over the player but the Warp, which MP1 leaves silent and gives its own
+    sound at the hit (0x10D): MP3 does both for its own Warp Block, so MP1's has that one's kind (`unk_0A` 5, #966). A plain die is MP1's on an MP1 board, and MP3's on the others. MP1's blocks are MP3's size and height there (`board_scale.c`); MP3's own
     hidden blocks on a guest board are made at the board's scale's height too (`block_create`).
 - **An MP1 board's item shops** (decision 25), while the party's Item Shop option is on (`MP1_ITEM_SHOP`, 0x40): MP3's
   shops, two on DK's Jungle Adventure, Wario's Battle Canyon and Luigi's Engine Room and one on the others, at
@@ -730,6 +733,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
     and 0xED in turn, one for each fireball;
   - Eternal Star: 0x47, the smoke a warp (and Bowser's send) leaves and arrives in, and at a ? space; 0x4D, Bowser's
     laugh before he sends the player off.
+  - every board, MP3's and MP2's too: 0x7D and 0x7E as a Plus or a Minus Block appears (Dice blocks, above);
   - every board's Star show (MP1's Star show, above): Toad's 0x465, and 0x6D and 0x44 as the Star comes out and goes
     down; Eternal Star's: its Baby Bowser's 0xF0.
   Not rebuilt, so not merged, are the space sounds Eternal Star's overlay plays by a space's type as
@@ -1013,8 +1017,9 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   `src/combined.cpp`, which takes it from the player in MP3 as the scene comes back. His howl, his pulling and the
   spray are MP3's own effects (`combined_mp3_sound`, #842): MP1 has none of them, but MP3's sound driver goes on under
   MP1's scenes for the board's music (`mp3_music`), so it is given them before its next frame, and they are heard at the
-  level the music has there. From the first one on, the driver's own part of each frame (`func_80006E30_main`) runs too:
-  without it an effect gets a voice and is never heard.
+  level the music has there. The driver's own part of each frame (`func_80006E30_main`) always runs
+  there, in a scene that asks for no effect too: without it an effect gets a voice and is never heard, and one still
+  sounding at the switch never ends (#994).
 - **MP3's status boxes in MP2's own scenes** (`mp2-patches/panels.c`, decision 61): the same for an MP2 board's Chance
   Time, Bowser space and Last 5 Turns, whose boxes MP2's main code makes (`func_8005FAB4`, `func_8005FCE8` and those that
   number, colour and end them). MP3's pictures are behind MP2's files of dir 0x0A in its cartridge space
