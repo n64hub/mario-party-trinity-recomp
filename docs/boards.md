@@ -1156,9 +1156,15 @@ bits for the board. The array is 18 bytes long, so there is no byte 18.
 
 Its train stands at one of three stations. Each station's track is a path, the engine at its start, its car behind.
 
-- **A station** (`WlStation`): asks the player to pay 5 coins and ride. The rider hits MP2's direction block
+- **A station** (`WlStation`): asks the player to pay 5 coins and ride. The rider leaps into the car and out of it as in
+  MP2 (`mp2_leap`: the jump's motion, 20 frames there, MP3's own jump at MP2's 5.5 up and 0.5 down a frame, some 27
+  high), and turns in the air to face the camera in the car, whichever way the track runs there, and the station as
+  they get off. While the train runs they face its way, as its car does. Under the block is MP2's line of help,
+  "A...Hit Block" (MP3's help line for its dice, with those words). The rider hits MP2's direction block
   (`wl_direction_block`): MP3's star block, made with MP2's model (`guest_block_create`) and hit as MP3's dice are. It
   goes back one time in six, as in MP2, and shows MP2's sign for the way over the player's head with MP2's sound for it.
+  The sign comes out of the block as it bursts, swells to half its size again and settles in 20 frames (MP2's
+  80045F54), and the driver speaks 30 frames after the burst.
   The train runs, knocks the players on its way back to the start, and the rider gets off at the next station. As in
   MP2 the engine puffs MP2's smoke (its model 0xA015C, at the stack, growing and fading, with 0x399) at each space it
   leaves, at MP2's pace (2.0 a frame), and the players it knocks are dazed (MP3's board motion 4, MP2's own number) from
@@ -1288,7 +1294,8 @@ as on Western Land.
   for him.
 - **Sushi's ride** (`PlRide`): landing on one of spaces 3, 20 and 29 (MP2's own event there, not a ? space's), Sushi the
   shark surfaces off the shore, takes 5 coins (all the player has under 5, a free ride with none) and carries the
-  player across the sea to the next of the three. His splash is MP2's sound; MP2's model there (0x7D) is a plane at
+  player across the sea to the next of the three. As in MP2 the player walks to the shore, Sushi comes up facing them
+  and turns to his way once paid, they leap on and off (`mp2_leap`), and walk on to the space. His splash is MP2's sound; MP2's model there (0x7D) is a plane at
   the water line that draws nothing but its depth, carried with him. The three are plain blue in MP2, so nothing there
   says the ride is coming: here each has the white ? of MP2's ? space over its blue (`guest_dock_marks_draw`), on the
   board and in the map view, cut out of its green as the shops' chest is (`green_mark_cut`). Only the picture is
@@ -1648,8 +1655,8 @@ board. A player in the Bowser Suit (MP3's, `itemTurn`) is Bowser to its events, 
 - **The show** (`BlShow`): landing beside its entrance (spaces 9, 10 and 12) the barker walks the player in, to space
   89; landing in its yard (92 to 96), out to 63.
 - **The pipes** (`BlPipe`, the ? spaces 0, 5, 65, 46, 86, 84 and 82): the lander hops onto the pipe beside it (the
-  background's) and sinks into it, and rises out of one of the five places' pipes, not their own, and hops down,
-  where their turn ends. As MP2's: no shrinking, a sink and a rise of 20 frames, shaking, MP2's pipe model in the
+  background's, `mp2_leap`) and sinks into it, turning to the camera, and rises out of one of the five places' pipes,
+  not their own, and hops down, where their turn ends. As MP2's: no shrinking, a sink and a rise of 20 frames, shaking, MP2's pipe model in the
   pipe meanwhile drawing nothing but its depth, hiding them below its top. A test's ? space plays the nearest pipe's
   (`bl_happening`).
 - **The Bowser Bank's banker**: MP2 makes no model of its own for him; what stands at the bank is the board's
