@@ -28,9 +28,17 @@ c8112038 00988cbf fcffffff fffe7c38 0800000c
 00504f50 00880c3f fc30fe61 44fe7339 088a000c
 c8112230 00988cbf fcffffff fffe7c38 0800000e
 00553038 00088c3f fc127e24 fffff3f9 0bba4408
-# Drawn with See-Through Models at Original, which the games' lists have only at Smooth: MP2's faded models.
+# Drawn by plays of the games at Original, and in none of their lists: MP2's faded models with See-Through Models at
+# Original, and effects of MP2's and MP3's.
+00000000 00080cff fc1217ff fffffe38 08000000
 00504a51 00882c3f fc119623 ff2fffff 0ccb5402
+00552048 0000acff fcffffff fffcf279 0ccb540a
+00552049 00002cff fcffffff fffcf279 0ccb540a
 0f0a4000 00882cff fc127e24 fffff9fc 099b1008
 0f0a4000 00882cff fc127e24 fffff9fc 099b100a
+c8104241 00082c3f fcff97ff fffdfe38 0800000a
+c81049d9 00082c3f fc1197ff fffffe38 0800000a
+c81049d9 00082c3f fc1217ff fffffe38 0800000a
+c81049d9 00082cff fcff97ff fffdfe38 0800000a
 # Drawn with linear filtering on, which Texture Filtering's Nearest takes off.
 0c087009 0080bc3f fcffffff fffcf279 0ccb541b
