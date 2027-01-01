@@ -97,7 +97,9 @@ items work on every board, but for the few a board has no use for (no Koopa Kard
 The party setup also asks for MP1's extras: the Event Block and the Speed, Slow, Warp, Plus and Minus Blocks. They are
 on for MP1's boards until you turn them off, and off for MP2's and MP3's until you turn them on. On an MP1
 board it asks for the Item Shop too, off at first: MP3's item shops on the board, which MP1's boards never had. Battle
-Spaces there, off at first too, makes three or four of its spaces MP2's and MP3's battle spaces.
+Spaces there, off at first too, makes three or four of its spaces MP2's and MP3's battle spaces. Game Guy Spaces, off at first, puts MP3's Game Guy on
+MP1's and MP2's boards: one space on an MP1 board, two on an MP2 one. Same-Space Duels, off at first, starts a duel on
+any turn when a player lands on another's space, on every board.
 
 ### Minigames
 
@@ -136,7 +138,8 @@ Spaces there, off at first too, makes three or four of its spaces MP2's and MP3'
 - MP2's Bowser Bomb is an item here, on every board, won in MP2's Item minigames. At the end of the round, Bowser comes
   out, rolls three dice and takes every coin of each player he passes. Turn it off on the Party Options page of the party's setup to play without.
 - Party Options, after Bonus in a party's setup, is one page for what shapes the party: extra dice blocks, the item
-  shops and battle spaces a board of Mario Party 1 can have, and the Bowser Bomb.
+  shops and battle spaces a board of Mario Party 1 can have, Game Guy spaces on Mario Party 1's and 2's boards, duels on
+  any turn, and the Bowser Bomb.
 
 ### On a PC
 

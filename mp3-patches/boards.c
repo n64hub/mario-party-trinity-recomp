@@ -3675,8 +3675,9 @@ static void GuestMp1BowserLuigi(void) {
 // Boo: its rules are MP3's, which are MP2's (5 coins to steal coins from a rival, 50 to steal a Star, the rival
 // pressing ! to pull Boo away), so MP3's event plays it (mp2_boo_event, MB1Ev_Teresa's port), with MP2's lines and Boo's
 // portrait, and MP2's Boo model (MB1_TeresaGuideCreate, above).
-// The duel: MP3's board starts one as MP2's does, in the last five turns (or any, same_space_duels), when a player stops on a space (not a
-// happening one) another is on (10C230.c's MBKettouPlayerBitGet), for coins the player picks; it says MP2's lines.
+// The duel: MP3's board starts one as MP2's does, in the last five turns (or any, same_space_duels), when a player stops
+// on a space (not a happening one) another is on (10C230.c's MBKettouPlayerBitGet), for coins the player picks; it says
+// MP2's lines.
 //
 // Neither is decompiled where it shows its windows, so the messages are swapped where MP3's board windows take them:
 // the four window functions below, FFB10.c's. Each MP3 message with an MP2 counterpart; MP3's others stay, where MP2
