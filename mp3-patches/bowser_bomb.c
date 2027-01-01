@@ -19,7 +19,8 @@
 // them for a player's item are lib/marioparty3's (src/overlays/ovl_80_shared_board: F5E80.c's MBItemSel and
 // MBItemDesc, 106A50.c's status box functions, FA250.c's MBMasuEventCall, EDDB0.c's MBComTreeExec and
 // MBComItemDecide), as they are but for the Bomb: its icons (the Bowser Suit's for now), its menu entry and description,
-// Bowser's junctions, a computer's item never the Bomb, and the round end.
+// Bowser's junctions, a computer's item never the Bomb, and the round end. The same functions read them for a party item
+// (40 and on, party_items.c), which gives its own of each.
 
 #include "patches.h"
 #include "game/board.h"
@@ -41,6 +42,7 @@
 #include "overlays/ovl_80_shared_board/101840.h"
 #include "overlays/ovl_80_shared_board/F9DE0.h"
 #include "overlays/ovl_80_shared_board/F5070.h"
+#include "combined_party_items.h"
 
 #define BOMB_ID 20
 #define BOMB_ICON_BIG 0x13019B   // the Bowser Suit's, till MP2's own
@@ -91,6 +93,7 @@ typedef struct Unk3 Unk3;
 extern s32 D_80101040_shared_board[];
 extern s32 D_801010F8_shared_board[];
 extern s16 D_80101148_shared_board[];
+extern s32 D_800A25D0_main[]; // the windows' pictures, a file number each
 extern s32 D_80100F90_shared_board;
 extern s32 D_80102CB0_shared_board;
 extern s32 D_80102CB4_shared_board;
@@ -147,10 +150,16 @@ void func_800F965C_shared_board_0010D27C(s16 type);
 static s16 bomb_small_icon = -1;
 
 static s16 small_icon(s32 item) {
+    if (is_party_item(item)) {
+        return party_item_sprite(item);
+    }
     return item == BOMB_ID ? bomb_small_icon : D_80105588_shared_board[item + 10];
 }
 
 static s32 big_icon(s32 item) {
+    if (is_party_item(item)) {
+        return PARTY_ITEM_FILE(item);
+    }
     return item == BOMB_ID ? BOMB_ICON_BIG : D_8010197C_shared_board[item];
 }
 
@@ -203,6 +212,9 @@ static s32 bomb_menu(void) {
 }
 
 static s32 item_use(s32 item) {
+    if (is_party_item(item)) {
+        return party_item_use();
+    }
     return item == BOMB_ID ? bomb_menu() : MBItemFunctions[item + 1]();
 }
 
@@ -629,72 +641,99 @@ RECOMP_PATCH void MBItemSel_000F73AC(void) {
     omDelPrcObj(NULL);
 }
 
+#define DESCRIPTIONS 20 // the game's, 0 to 19
+
 static s32 desc_picture(s32 item) {
-    return item == BOMB_ID ? BOMB_PICTURE : D_80101148_shared_board[item];
+    return item == BOMB_ID ? BOMB_PICTURE : D_80101148_shared_board[is_party_item(item) ? 0 : item];
 }
 
 static s32 desc_text(s32 item) {
+    if (is_party_item(item)) {
+        return (s32)(u32)party_item_text(item);
+    }
     return item == BOMB_ID ? (s32)(u32)(combined_baby_bowser_space() >= 0 ? bomb_desc : bomb_desc_alone)
                            : D_801010F8_shared_board[item];
 }
 
-// F5E80.c's descriptions (C buttons), the Bomb's its own, between the last and the first.
-RECOMP_PATCH void MBItemDesc_000F7E1C(void) {
-    s16 sp18[2];
-    s16 temp_v0_2;
-    s32 playerNo;
-    s8 itemID;
-    s32 savedItemID;
-    s32 padNo;
+// An item's words and its picture in the window. A party item's picture stands in for the one of the game's that the
+// window reads, as it reads it.
+static void desc_show(s16 window, s32 item) {
+    s32 picture = desc_picture(item);
+    s32 file = D_800A25D0_main[picture];
 
-    playerNo = (s32)(HuPrcCurrentGet()->user_data);
-    padNo = GwPlayer[playerNo].pad;
-    savedItemID = 0;
-    
-    if (D_80100F90_shared_board != -1) {
-        itemID = GwPlayer[playerNo].itemNo[D_80100F90_shared_board];
-        if (itemID != -1) {
-            savedItemID = itemID;
+    func_8005D294_main(window);
+    func_8005B43C_main(window, desc_text(item), -1, -1);
+    if (is_party_item(item)) {
+        D_800A25D0_main[picture] = PARTY_ITEM_FILE(item);
+    }
+    func_80061934_main(window, picture);
+    D_800A25D0_main[picture] = file;
+}
+
+// F5E80.c's descriptions (C buttons): the game's, then the party items the party can find, and last the item held where
+// it is none of those, the Bomb or a party item.
+RECOMP_PATCH void MBItemDesc_000F7E1C(void) {
+    s16 size[2];
+    s16 window;
+    s32 player = (s32)(HuPrcCurrentGet()->user_data);
+    s32 pad = GwPlayer[player].pad;
+    u8 list[DESCRIPTIONS + PARTY_ITEMS + 1];
+    s32 count = 0;
+    s32 held = 0;
+    s32 at = -1;
+    s32 i;
+
+    if (D_80100F90_shared_board != -1 && GwPlayer[player].itemNo[D_80100F90_shared_board] != ITEM_NONE) {
+        held = GwPlayer[player].itemNo[D_80100F90_shared_board];
+    }
+    for (i = 0; i < DESCRIPTIONS; i++) {
+        list[count++] = i;
+    }
+    for (i = PARTY_ITEMS_FIRST; i < PARTY_ITEMS_END; i++) {
+        if (party_item_found(i)) {
+            list[count++] = i;
         }
     }
-    
-    func_800604A8_main(sp18, 0x3E00, 0x3E0A);
-    temp_v0_2 = func_80061188_main(desc_picture(savedItemID), 0xA0 - (sp18[0] / 2), 0x3C, sp18[0], sp18[1], 0);
-    func_8005FBF8_main(temp_v0_2, 1, 0xBC, 0xE7);
-    func_8005B43C_main(temp_v0_2, desc_text(savedItemID), -1, -1);
-    func_80061388_main(temp_v0_2);
+    for (i = 0; i < count; i++) {
+        if (list[i] == held) {
+            at = i;
+        }
+    }
+    if (at < 0) {
+        at = count;
+        list[count++] = held;
+    }
+
+    func_800604A8_main(size, 0x3E00, 0x3E0A);
+    window = func_80061188_main(desc_picture(list[at]), 0xA0 - (size[0] / 2), 0x3C, size[0], size[1], 0);
+    func_8005FBF8_main(window, 1, 0xBC, 0xE7);
+    if (is_party_item(list[at])) {
+        desc_show(window, list[at]);
+    } else {
+        func_8005B43C_main(window, desc_text(list[at]), -1, -1);
+    }
+    func_80061388_main(window);
     D_801010D4_shared_board = func_800E210C_shared_board(0x10, 0xA0, 0);
     D_801010D8_shared_board = func_800E210C_shared_board(0x11, 0xAE, 0);
     D_801010DC_shared_board = func_800E210C_shared_board(4, 0xBC, 0);
-    
-    while (1) {
-        if ((D_800C9520_main[padNo] & B_BUTTON)) {
-            break;
+
+    while (!(D_800C9520_main[pad] & B_BUTTON)) {
+        if (D_800D0590_main[pad] & R_CBUTTONS) {
+            at = (at + 1) % count;
+            desc_show(window, list[at]);
         }
-        if (D_800D0590_main[padNo] & R_CBUTTONS) {
-            savedItemID = savedItemID == BOMB_ID ? 0 : (savedItemID + 1) % 20;
-            func_8005D294_main(temp_v0_2);
-            func_8005B43C_main(temp_v0_2, desc_text(savedItemID), -1, -1);
-            func_80061934_main(temp_v0_2, desc_picture(savedItemID));
-        }
-        if (D_800D0590_main[padNo] & L_CBUTTONS) {
-            savedItemID = savedItemID == BOMB_ID ? 19 : savedItemID - 1;
-            if (savedItemID < 0) {
-                savedItemID = 19;
-            }
-            func_8005D294_main(temp_v0_2);
-            func_8005B43C_main(temp_v0_2, desc_text(savedItemID), -1, -1);
-            func_80061934_main(temp_v0_2, desc_picture(savedItemID));
+        if (D_800D0590_main[pad] & L_CBUTTONS) {
+            at = (at + count - 1) % count;
+            desc_show(window, list[at]);
         }
         HuPrcVSleep();
-             
     }
 
     MBHelpWinKill(D_801010D4_shared_board);
     MBHelpWinKill(D_801010D8_shared_board);
     MBHelpWinKill(D_801010DC_shared_board);
-    func_80061A5C_main(temp_v0_2, 0);
-    func_8005F364_main(temp_v0_2);
+    func_80061A5C_main(window, 0);
+    func_8005F364_main(window);
     omDelPrcObj(NULL);
 }
 
@@ -897,6 +936,7 @@ RECOMP_PATCH void MBStatusAnimCreate_00107DB0(void) {
     temp_v0 = DataRead(BOMB_ICON_SMALL);
     bomb_small_icon = func_80055810_main(temp_v0);
     DataClose(temp_v0);
+    party_item_sprites_make();
 }
 
 RECOMP_PATCH void MBStatusAnimKill_00107F68(void) {
@@ -923,6 +963,7 @@ RECOMP_PATCH void MBStatusAnimKill_00107F68(void) {
         HuSprKill(bomb_small_icon);
         bomb_small_icon = -1;
     }
+    party_item_sprites_kill();
 }
 
 RECOMP_PATCH void MBStatusItemSprCreate_00109BB8(s32 playerNo, s32 arg1) {
@@ -1264,32 +1305,49 @@ RECOMP_PATCH s16 MBComTreeExec(DecisionTreeNonLeafNode *arg0) {
 extern s32 (*bomb_com_decide_hook)(void);
 __asm__(".globl bomb_com_decide_hook\n bomb_com_decide_hook = 0x80102BC4\n");
 
+// A party item is decided on first, by its own chance (party_item_com), and is out of the slots too for the board's
+// choice, which reads what an item is worth from tables that end before it: one that another player holds is one of the
+// game's there.
 RECOMP_PATCH s32 MBComItemDecide(void) {
-    GW_PLAYER* player = &GwPlayer[GwSystem.current_player_index];
-    s8 saved[3];
+    s32 player = GwSystem.current_player_index;
+    s8* mine = GwPlayer[player].itemNo;
+    s8 saved[MB_MAX_PLAYERS][3];
     s32 slot_of[3];
     s32 kept = 0;
     s32 slot;
     s32 i;
+    s32 j;
 
-    for (i = 0; i < 3; i++) {
-        saved[i] = player->itemNo[i];
+    slot = party_item_com();
+    if (slot >= 0) {
+        return slot;
+    }
+    for (i = 0; i < MB_MAX_PLAYERS; i++) {
+        for (j = 0; j < 3; j++) {
+            saved[i][j] = GwPlayer[i].itemNo[j];
+            if (i != player && is_party_item(saved[i][j])) {
+                GwPlayer[i].itemNo[j] = party_item_stand_in(saved[i][j]);
+            }
+        }
     }
     for (i = 0; i < 3; i++) {
-        if (saved[i] != BOMB_ID) {
+        if (saved[player][i] != BOMB_ID && !is_party_item(saved[player][i])) {
             slot_of[kept] = i;
-            player->itemNo[kept++] = saved[i];
+            mine[kept++] = saved[player][i];
+        }
+    }
+    for (i = kept; i < 3; i++) {
+        mine[i] = ITEM_NONE;
+    }
+    // With nothing but those held there is nothing to ask about; with none of them, the board is asked as it always is.
+    slot = kept == 3 || mine[0] != ITEM_NONE ? bomb_com_decide_hook() : -1;
+    for (i = 0; i < MB_MAX_PLAYERS; i++) {
+        for (j = 0; j < 3; j++) {
+            GwPlayer[i].itemNo[j] = saved[i][j];
         }
     }
     if (kept == 3) {
-        return bomb_com_decide_hook();
-    }
-    for (i = kept; i < 3; i++) {
-        player->itemNo[i] = ITEM_NONE;
-    }
-    slot = player->itemNo[0] == ITEM_NONE ? -1 : bomb_com_decide_hook();
-    for (i = 0; i < 3; i++) {
-        player->itemNo[i] = saved[i];
+        return slot;
     }
     return slot >= 0 && slot < kept ? slot_of[slot] : -1;
 }

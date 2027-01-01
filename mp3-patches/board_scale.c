@@ -19,6 +19,7 @@
 #include "overlays/ovl_80_shared_board/ECA50.h"
 #include "overlays/ovl_80_shared_board/F5070.h"
 #include "overlays/ovl_80_shared_board/FA250.h"
+#include "combined_party_items.h"
 
 f32 combined_board_scale(void);
 s32 combined_board_mp1(void); // whether the party is on an MP1 board (boards.c)
@@ -1209,7 +1210,7 @@ RECOMP_PATCH void func_800F76A4_shared_board(s32 arg0) {
         HuAudFXPlay(0x11C);
         temp_s6 = D_80105630_shared_board[var_s4++];
         temp_s2 = func_800F2C48_shared_board(1, 0);
-        temp_v0 = DataRead(D_8010197C_shared_board[temp_s6]);
+        temp_v0 = DataRead(is_party_item(temp_s6) ? PARTY_ITEM_FILE(temp_s6) : D_8010197C_shared_board[temp_s6]);
         temp_s2->model[0] = func_80055810_main(temp_v0);
         DataClose(temp_v0);
         func_80055024_main(temp_s2->spriteGroup, 0, temp_s2->model[0], 0);
@@ -1226,7 +1227,10 @@ RECOMP_PATCH void func_800F76A4_shared_board(s32 arg0) {
         func_80055458_main(temp_s2->spriteGroup, 0, 0xFF);
 
         if (arg0 == 1) {
-            MBDlgWinInsertCreateY(-1, 0x3C0D, D_80101A94_shared_board[D_8010565C_shared_board], 0, 0, 0, 0, 0x8C);
+            s32 name = is_party_item(D_8010565C_shared_board) ? (s32)party_item_name(D_8010565C_shared_board)
+                                                              : D_80101A94_shared_board[D_8010565C_shared_board];
+
+            MBDlgWinInsertCreateY(-1, 0x3C0D, name, 0, 0, 0, 0, 0x8C);
             MBDlgWinClose();
             MBDlgWinKill();
         }

@@ -2,21 +2,23 @@
 // and off what it plays with beside MP3's own rules, on a board of any of the three games. Its rows are in groups, a tab
 // each: Blocks, MP1's six; Spaces, an MP1 board's items (its Item minigames and all else that hands MP3's items out),
 // MP3's item shops and MP2's battle spaces on it, MP3's Game Guy spaces on MP1's and MP2's boards, and a duel on any turn
-// where a player lands on another's space (#1101); Items, MP2's Bowser Bomb. L and R go between the tabs, A turns the row
-// on or off, OK or Start goes on and B goes back. All the rows are there always. One that isn't for the board picked, or
-// needs a game that isn't here, is greyed out, and the line at the bottom says why. So is the item shops' row while the
-// items are off, with a slash over its switch, which keeps what was chosen for when they are on again (#891).
+// where a player lands on another's space (#1101); Items, MP2's Bowser Bomb and the party items (party_items.c), each
+// its own. L and R go between the tabs, A turns the row on or off, OK or Start goes on and B goes back. All the rows are
+// there always. One that isn't for the board picked, or needs a game that isn't here, is greyed out, and the line at the
+// bottom says why. So are the item shops' row and the party items' while an MP1 board's items are off, with a slash over
+// the switch, which keeps what was chosen for when they are on again (#891).
 //
 // MP3 asks its rules one at a time (the number of turns, the Mini-Game option, Bonus), each a step of
 // func_80107FB4_msetup's table; Bonus's step (501C00.c's func_80107E48_msetup, its mode 7) is patched here to open the
 // page after it. OK goes on to MP3's "Are these settings OK?" and B to Bonus. src/party_options.cpp keeps the options,
 // in a file (combined_mp1_options), MP1's boards' and the others' apart and the rest one for all, and the party keeps
-// them in its boardData (mp3-patches/boards.c's MP1_OPTIONS, NO_BOMB, GUEST_OPTIONS and OWN_DUELS).
+// them in its boardData (mp3-patches/boards.c's MP1_OPTIONS, NO_BOMB, GUEST_OPTIONS, OWN_DUELS and OWN_PARTY_ITEMS).
 
 #include "patches.h"
 #include "game/sprite.h"
 #include "variables.h"
 #include "combined_setup_box.h"
+#include "combined_party_items.h"
 
 extern s16 D_8011A882_msetup; // the setup's mode: its step sets it and waits for 0
 extern s16 D_8011A886_msetup; // the mode's answer: 0 its first, negative B
@@ -25,10 +27,12 @@ extern s16 D_8011A948_msetup; // the pad setting up the party
 
 // The native (src/boards.cpp): the options on, a bit each, set to set first where set is 0 or more, and from HERE_SHIFT
 // up which of them the board can have: the blocks with MP1, the items, item shops and battle spaces on its boards only,
-// the Game Guy spaces on its and MP2's, the duels always, the Bomb with MP2.
+// the Game Guy spaces on its and MP2's, the duels always, the Bomb with MP2. The party items, from PARTY_ITEMS_AT on, any
+// board can have, and they are not among those.
 s32 combined_mp1_options(s32 set);
 __asm__(".globl combined_mp1_options\n combined_mp1_options = 0x8F000F78\n");
-#define HERE_SHIFT 16
+#define HERE_SHIFT 17
+#define PARTY_ITEMS_AT 12
 
 // MP3's text: 0x05 0x0F green to 0x16 0x19, its plain colour; 0x3D a hyphen, 0x5C an apostrophe, 0x5D and 0x5E
 // parentheses, 0x82 a comma, 0x85 a full stop.
@@ -63,7 +67,14 @@ static const Option options[] = {
       BLUE("This board has its own\x85"), TRUE },
     { NEW("Same=Space Duels"), BLUE("Start a duel when landing on a player\x85"), 0, FALSE }, // on every board
     { "\x0B" "Bowser Bomb", BLUE("Lets players win Bowser Bombs\x85"), BLUE("Needs Mario Party 2\x85"), FALSE },
+    // The party items, in party_items.h's order.
+    { NEW("Dash Mushroom"), BLUE("Go 5 more spaces than you roll\x85"), 0, FALSE, ITEMS },
+    { NEW("Gold Flower"), BLUE("Get coins\x82 as many as 3 dice show\x85"), 0, FALSE, ITEMS },
+    { NEW("Warp Pipe"), BLUE("Go to another player\x5Cs space\x85"), 0, FALSE, ITEMS },
+    { NEW("Super Warp Block"), BLUE("Trade places with a player you pick\x85"), 0, FALSE, ITEMS },
+    { NEW("Custom Dice Block"), BLUE("Pick your own roll\x82 1 to 10\x85"), 0, FALSE, ITEMS },
 };
+_Static_assert(ARRAY_COUNT(options) == PARTY_ITEMS_AT + PARTY_ITEMS, "a party item's row is missing");
 #define ALL_OPTIONS ((1 << ARRAY_COUNT(options)) - 1)
 
 static const struct {
@@ -74,7 +85,7 @@ static const struct {
 } tabs[] = {
     { "\x0B" "Blocks", GREEN("Blocks"), 0, 6 },
     { "\x0B" "Spaces", GREEN("Spaces"), 6, 5 },
-    { "\x0B" "Items", GREEN("Items"), 11, 1 },
+    { "\x0B" "Items", GREEN("Items"), 11, 1 + PARTY_ITEMS },
 };
 #define TABS ARRAY_COUNT(tabs)
 
@@ -114,8 +125,8 @@ enum { // the group's sprites, after the box's
     AT_BADGES,
     AT_TABS = AT_BADGES + 2,
     AT_PILLS = AT_TABS + TABS,
-    AT_SLASH = AT_PILLS + ROWS, // over the locked one of a tab's rows
-    AT_END
+    AT_SLASHES = AT_PILLS + ROWS, // over a tab's locked rows
+    AT_END = AT_SLASHES + ROWS
 };
 enum { // their pictures, the box's first
     ANIM_BAR = BOX_PIECES,
@@ -171,7 +182,7 @@ static void picture_set(s32 member, s32 anim) {
 
 // Whether the board can have an option.
 static s32 option_here(s32 option) {
-    return state >> (option + HERE_SHIFT) & 1;
+    return option >= PARTY_ITEMS_AT || (state >> (option + HERE_SHIFT) & 1);
 }
 
 // Whether an option the board can have is locked by the one it needs being off.
@@ -188,8 +199,8 @@ static void rows_marks(s32 row) {
     s32 greyed;
     s32 pill;
 
-    if (page_anims[ANIM_SLASHES] != -1) {
-        sprite_show(page_group, AT_SLASH, FALSE);
+    for (i = 0; i < ROWS && page_anims[ANIM_SLASHES] != -1; i++) {
+        sprite_show(page_group, AT_SLASHES + i, FALSE);
     }
     for (i = 0; i < tabs[tab].count; i++) {
         option = tabs[tab].first + i;
@@ -198,9 +209,8 @@ static void rows_marks(s32 row) {
         pill = ANIM_PILLS + (option_here(option) ? state >> option & 1 : options[option].has_own) + (i == row ? 2 : 0);
         picture_set(AT_PILLS + i, greyed && page_anims[pill + 4] != -1 ? pill + 4 : pill);
         if (option_locked(option) && page_anims[ANIM_SLASHES] != -1) {
-            picture_set(AT_SLASH, ANIM_SLASHES + (i == row));
-            func_80054904_main(page_group, AT_SLASH, PILL_X, row_y(i));
-            sprite_show(page_group, AT_SLASH, TRUE);
+            picture_set(AT_SLASHES + i, ANIM_SLASHES + (i == row));
+            sprite_show(page_group, AT_SLASHES + i, TRUE);
         }
     }
     if (page_anims[ANIM_BAR] != -1) {
@@ -279,14 +289,14 @@ static void page_make(void) {
     for (i = 0; i < ROWS; i++) {
         sprite_set(page_group, AT_PILLS + i, page_anims[ANIM_PILLS], PILL_PRIORITY, PILL_X, row_y(i), 1.0f / DETAIL,
                    1.0f / DETAIL);
+        sprite_set(page_group, AT_SLASHES + i, page_anims[ANIM_SLASHES], SLASH_PRIORITY, PILL_X, row_y(i),
+                   1.0f / DETAIL, 1.0f / DETAIL);
     }
-    sprite_set(page_group, AT_SLASH, page_anims[ANIM_SLASHES], SLASH_PRIORITY, PILL_X, row_y(0), 1.0f / DETAIL,
-               1.0f / DETAIL);
 }
 
 // Whether a member of the group has a picture.
 static s32 member_made(s32 member) {
-    return page_anims[member >= AT_SLASH   ? ANIM_SLASHES
+    return page_anims[member >= AT_SLASHES ? ANIM_SLASHES
                       : member >= AT_PILLS ? ANIM_PILLS
                       : member >= AT_TABS  ? ANIM_TABS
                                            : ANIM_BAR + member - AT_BAR] != -1;

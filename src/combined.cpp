@@ -144,6 +144,12 @@
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/crash_report.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/same_math.h"
 
+// The party items' pictures, as the game's picture files.
+namespace party_item_icons {
+    using u32 = uint32_t;
+#include "../mp3-patches/party_item_icons.h"
+}
+
 extern "C" void mp2_register_overlays();
 extern "C" void mp2_register_patches();
 extern "C" void mp2_recomp_entrypoint(uint8_t* rdram, recomp_context* ctx);
@@ -2396,6 +2402,8 @@ namespace {
             { 0x1301A2, 0x1301B0 }, { 0x1301B2, 0x1301B5 } };
         // Party Extras' faces there by this and the look, which is no number of MP3's.
         constexpr uint32_t EXTRA_PANEL_FACE = 0xFF000000;
+        // The party items' small pictures there by this and the item, 40 and on (mp3-patches/party_items.h), as above.
+        constexpr uint32_t PARTY_ITEM_PANEL = 0x13FF00 + 40;
 
         // Of the file system at `fs`, each kept by its number there with `mark` over it.
         void take_panel_files(std::span<const uint8_t> rom, std::span<const FileRange> ranges, PanelFiles& out,
@@ -2424,6 +2432,21 @@ namespace {
         void take_extra_panels(PanelFiles& files) {
             for (int look = 0; extra_guests::taken() && look < extra_guests::LOOKS; look++) {
                 files.push_back({ EXTRA_PANEL_FACE | (uint32_t)look, extra_guests::box(look) });
+            }
+        }
+
+        // And the party items' pictures.
+        void take_item_panels(PanelFiles& files) {
+            using namespace party_item_icons;
+            uint32_t number = PARTY_ITEM_PANEL;
+            for (const std::span<const uint32_t> words : { std::span<const uint32_t>(dash_mushroom_small),
+                     std::span<const uint32_t>(gold_flower_small), std::span<const uint32_t>(warp_pipe_small),
+                     std::span<const uint32_t>(super_warp_block_small), std::span<const uint32_t>(custom_dice_block_small) }) {
+                std::vector<uint8_t> data(4 * words.size());
+                for (size_t i = 0; i < words.size(); i++) {
+                    put_be32(data, 4 * i, words[i]);
+                }
+                files.push_back({ number++, std::move(data) });
             }
         }
 
@@ -2484,6 +2507,7 @@ namespace {
             const uint32_t count = end == 0 ? 0 : be32(rom, start);
             std::vector<std::vector<uint8_t>> made;
             take_extra_panels(panel_files);
+            take_item_panels(panel_files);
             add_panel_files(panel_files, "MP2", [&](const std::vector<uint8_t>& data) {
                 made.push_back(plain_file(data));
                 return (uint32_t)PANEL_DIR << 16 | (count + (uint32_t)made.size() - 1);
@@ -8196,6 +8220,7 @@ namespace {
                 extra_signs[look] = sign.empty() ? 0 : add(sign);
             }
             guest_dirs::take_extra_panels(panel_files);
+            guest_dirs::take_item_panels(panel_files);
             guest_dirs::add_panel_files(panel_files, "MP1", add);
             const size_t at = count <= MARIO_FACE ? 0 : guest_dirs::extend_dir(rom, MP1_FS, FACE_DIR, made);
             if (at == 0) {
