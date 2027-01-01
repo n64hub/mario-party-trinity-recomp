@@ -31,6 +31,9 @@ c8112230 0098acbf fcffffff fffe7c38 0800000e
 005041c8 00002cbf fcffffff fffdf6fb 0800000b
 # The rules screen's again, averaged, missed by a play in Chrome at Original.
 00504241 00003cff fcffffff fffcf279 0ccb5408
+# Missed by a play of tools/play_plan.json in Chrome, starting at Original, by main b6127986.
+00504a51 00882c3f fc119623 ff2fffff 088a000c
+0c084001 00009cff fcffffff fffcf279 0ccb540b
 # Drawn by plays of the games at Original, and in none of their lists: MP2's faded models with See-Through Models at
 # Original, and effects of MP2's and MP3's.
 00000000 00080cff fc1217ff fffffe38 08000000

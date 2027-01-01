@@ -24,6 +24,9 @@
 # thread is ended while it runs ends too, which a start over in the same window needs of a guest parked in one.
 # runtime-patches/room.patch goes into MP3's, whose online play screen the program has, until its pin has it: closed before
 # a game runs, that screen stands until the launcher does, with no black frame between.
+# runtime-patches/launcher_frames.patch goes into MP3's N64ModernRuntime, until its N64Recomp-browser's patch for it has
+# the change: before a game runs, a frame of the launcher is queued only once the last one is taken, so that a change of
+# the settings never waits behind a pile of them.
 # runtime-patches/rt64.patch goes into MP3's RT64, until its N64Recomp-browser has it: a small picture on one that changes
 # size, as the arrow on a speech box that opens, goes with it in the frames between the game's own.
 # runtime-patches/prebuild.patch goes into it too: of the page's shader list, which has every section for Texture Filtering
@@ -54,6 +57,7 @@ apply() { # <checkout> <patch> [<files the patch alone changes>...]
     fi
 }
 apply lib/mario-party-3-recomp/lib/N64ModernRuntime slots.patch
+apply lib/mario-party-3-recomp/lib/N64ModernRuntime launcher_frames.patch
 grep -q pairRiding lib/mario-party-3-recomp/lib/N64Recomp-browser/patches/rt64.patch ||
     apply lib/mario-party-3-recomp/lib/rt64 rt64.patch src/hle/rt64_game_frame.cpp
 apply lib/mario-party-3-recomp/lib/rt64 prebuild.patch
