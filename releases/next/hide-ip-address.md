@@ -1,1 +1,0 @@
-- **Hosting an online room by port no longer shows your IP address on the screen.** It is copied for you instead, to paste to your friends, and the new **Show Address** button shows it when you want to see it. The address you last joined no longer stands on the first page either: it says Saved ([#1126](https://github.com/n64hub/mario-party-trinity-recomp/issues/1126)).
