@@ -212,14 +212,16 @@ has come up in a party.
   `runtime-patches/renderer.patch` lets it copy the six frames before each, some milliseconds more a frame on a busy
   PC), and at its end the one nearest its middle with something to see is kept in `minigame_pictures/mp2-46.bin` (game and minigame) in
   the program's settings folder. Each play's takes the last one's place, and a
-  practice's are dropped as its rules come back (they have its "QUIT" in them). A minigame that has no picture yet (last
-  played before the program took them, or Driver's Ed never played) shows its name and rules across the whole window. In an online match no guest
-  book shows a picture: the room is part of the match, the same on every PC, and the pictures are each player's own.
+  practice's are dropped as its rules come back (they have its "QUIT" in them). A minigame that has no picture yet (bought
+  with coins and not played, last played before the program took them, or Driver's Ed never played) has its game's logo
+  in the picture's place (`book_logo_show`, `mp3-patches/minigame_room.c`), in its book's window and beside MP3's "View
+  rules before playing this Mini-Game?", whose words keep clear of that place. In an online match no guest
+  book shows a picture, so each has the logo: the room is part of the match, the same on every PC, and the pictures are each player's own.
   None is taken in one either: the copied frames are each PC's own, in memory the match compares between the PCs.
   Mini-Game Room Pictures in Game Options (src/settings.cpp) is On unless set. At Show Only no frame is copied and
   no file written, so the files already there stay as they are, and the books and "Want to play again?" show them; a
-  minigame with none has only its words. Off does the same and shows none either: "Want to play again?" has the game's
-  logo then.
+  minigame with none has its game's logo. Off does the same and shows none either: the logo is in every guest book then,
+  and at "Want to play again?".
   One of the easy set (roulette.c's `easy`, the lists a party's Mini-Game option draws from) has MP3's "EASY SET" along
   its picture's bottom edge, the sprite MP3's own easy books show, and none where it has no picture to be on.
 - **The castle's computers.** The two in MP3's Peach's Castle (its option overlay, 0x7B) have a page for each game,
@@ -414,7 +416,8 @@ pictures of one palette, so ALL turns grey by the palette while its side shows. 
 is 0x8F000FD4. MP3's own minigames of each kind are listed in the patch, as its roulette's lists are in the shared board
 overlay, which isn't in memory at the setup. The description (`book_open`, `book_fill`) is made as the room makes it
 (`mp3-patches/minigame_room.c`): MP3's preview is decoded from its own files, by `D_800A6D44_main`'s second word, a
-guest's comes from `combined_room_picture`, and MP3's rules are its messages 0x4401 and on, whose order the room's list
+guest's comes from `combined_room_picture` (one with none has its words across the window and no logo: the page has the
+game's above its list already, and no question follows), and MP3's rules are its messages 0x4401 and on, whose order the room's list
 (`D_80119200_mgmode`, not in memory here either) changes in a few places (`book_rules`). MP1 has no moving picture of its
 stick, only the letter its text draws beside "Rotate" (its file 0/122, 10x12 pixels), so `toggle_stick` takes the knob
 from that letter and draws it at eight places around over the rest.

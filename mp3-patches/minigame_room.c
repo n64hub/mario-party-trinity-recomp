@@ -5,9 +5,9 @@
 // open (MP2's Driver's Ed, which no party has, from the start), and played as MP3 plays its own from the room: the same
 // teams screen and question, MP3's first minigame of the kind standing in for it as the minigame_index, and
 // src/combined.cpp playing the guest's when MP3 leaves for the stand-in, then back to the room. Its window shows its
-// picture and its rules as MP3's own books do (src/room_books.cpp has both). The shelf's hover count (func_80108CF4)
-// counts the guests' too, a shelf with only guests' books open can be picked (func_80108DDC), and so can the room
-// itself in the mode select (GWMgUnlockCheck). The guests' secret ones, MP1's Bumper Ball Maze 1-3 and MP2's Driver's
+// picture and its rules as MP3's own books do (src/room_books.cpp has both), and its game's logo until there is a
+// picture. The shelf's hover count (func_80108CF4) counts the guests' too, a shelf with only guests' books open can be
+// picked (func_80108DDC), and so can the room itself in the mode select (GWMgUnlockCheck). The guests' secret ones, MP1's Bumper Ball Maze 1-3 and MP2's Driver's
 // Ed 1-5, are on MP3's ??? shelf, its own three secrets', and not on the Item shelf.
 //
 // A minigame not yet open can be bought with the coin bank's coins (src/bank.cpp), MP3's own too: the glove stops on its
@@ -65,13 +65,11 @@ void logo_title_hide(void);
 // Its page tabs, which name the pages' games in place of the window when they can be drawn.
 s32 logo_tabs_show(s32 left, s32 game, s32 right, s32 pages, s32 page, s32 y);
 void logo_tabs_hide(void);
-// The page's window, over the shelf's bottom edge, clear of its books, and its game's logo at its left.
+// The page's window, over the shelf's bottom edge, clear of its books, and its game's name.
 #define PAGE_X 0x48
 #define PAGE_Y 0xC0 // where MP3 draws it: it moves a window up to end inside the screen's safe area
 #define PAGE_W 0xB0
 #define PAGE_H 0x20
-#define PAGE_LOGO_W 0x3C
-#define PAGE_LOGO_H 0x1A
 #define TABS_Y (PAGE_Y + PAGE_H / 2) // the tabs' middle, where the window's is
 
 void func_8000BC48_main(u16, s32);
@@ -511,17 +509,11 @@ static s32 page_tabs(s32 page) {
     return logo_tabs_show(left, page_logo(page), right, pages[page].of, pages[page].nth - 1, TABS_Y);
 }
 
-// The page's window: its game (its logo at the left, or its name in text if its logo can't be read), which of the
-// game's pages, and L and R for the others.
+// The page's window: its game's name (in text: the one logo there can be is the book's), which of the game's pages, and
+// L and R for the others.
 static void page_window_text(s16 window, s32 page) {
-    s32 game = page_logo(page);
-    char* at;
-    if (logo_title_show(game, PAGE_X + 6 + PAGE_LOGO_W / 2, PAGE_Y + PAGE_H / 2, PAGE_LOGO_W, PAGE_LOGO_H) > 0) {
-        at = text_add(page_text, "\x0B                  ");
-    } else {
-        at = text_add(page_text, "\x0BMario Party ");
-        at = number_add(at, game);
-    }
+    char* at = text_add(page_text, "\x0BMario Party ");
+    at = number_add(at, page_logo(page));
     if (pages[page].of > 1) {
         at = text_add(at, "  ");
         at = number_add(at, pages[page].nth);
@@ -550,6 +542,29 @@ static s32 guest_picture(s32 game, s32 id) {
     return 1;
 }
 
+// The picture's place, and the game's logo in it for a guest's minigame that has no picture yet, as "Want to play
+// again?" has it (play_again.c): MP3's "View rules" question keeps its words beside the picture, and would leave the
+// place empty. The logo stays up from one book to the next.
+#define PICTURE_X 0x4C
+#define PICTURE_Y 0x38
+#define PICTURE_W 96
+#define PICTURE_H 72
+static s8 book_logo; // the game whose logo is up, 0 none
+
+static s32 book_logo_show(s32 game) {
+    if (book_logo != game) {
+        book_logo = logo_title_show(game, PICTURE_X, PICTURE_Y, PICTURE_W, PICTURE_H) > 0 ? game : 0;
+    }
+    return book_logo != 0;
+}
+
+static void book_logo_hide(void) {
+    if (book_logo != 0) {
+        logo_title_hide();
+        book_logo = 0;
+    }
+}
+
 // The name of a minigame for sale, as a window's insert: MP3's message, or the guest's text.
 static u32 sale_name(s32 game, s32 id, const GuestMinigame* guest) {
     if (game == GAME_MP3) {
@@ -558,8 +573,8 @@ static u32 sale_name(s32 game, s32 id, const GuestMinigame* guest) {
     return (u32)(guest->name[0] == 0x0B ? guest->name + 1 : guest->name); // without its window's clearing
 }
 
-// The book the glove is on, in the shelf's window: MP3's as MP3 shows it, and a guest's the same, its picture with its
-// name and rules beside it, or the name and rules alone across the window where it has no picture yet.
+// The book the glove is on, in the shelf's window: MP3's as MP3 shows it, and a guest's the same, its picture, or its
+// game's logo where it has none yet, with its name and rules beside it (across the window if neither can be shown).
 static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u16 marker) {
     s32 kind = D_801191E4_mgmode[shelf];
     u8 index = D_8011B6B0_mgmode[kind][book];
@@ -579,6 +594,7 @@ static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u1
         text_add(at, "\x85");
         func_8000BB94_main(picture);
         func_8000BB94_main(marker);
+        book_logo_hide();
         func_8005B6BC_main(window, sale_name(game, id, guest), 0);
         func_8005B43C_main(window, (s32)(u32)book_text, -1, -1);
         return;
@@ -595,6 +611,7 @@ static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u1
                                   "once it comes up in a\x0A" "party\x85");
         func_8000BB94_main(picture);
         func_8000BB94_main(marker);
+        book_logo_hide();
         func_8005B43C_main(window, (s32)(u32)book_text, -1, -1);
         return;
     }
@@ -605,7 +622,8 @@ static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u1
         // The name green and set off, past the picture by ten of its wide indents, as MP3's books' are; its record on the
         // same line if it keeps one, as the rules take the four below.
         char record[32];
-        s32 beside = guest_picture(pages[page].game, guest->id);
+        s32 seen = guest_picture(pages[page].game, guest->id);
+        s32 beside = seen || book_logo_show(page_logo(page));
         char* at = text_add(book_text, beside ? "\x0B" INDENT "\x05\x0F" : "\x0B\x05\x0F");
         at = text_add(at, guest->name[0] == 0x0B ? guest->name + 1 : guest->name);
         at = text_add(at, "\x16\x19");
@@ -614,7 +632,8 @@ static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u1
             at = text_add(at, record);
         }
         combined_room_rules(pages[page].game, guest->id, beside, at);
-        if (beside) {
+        if (seen) {
+            book_logo_hide();
             func_8000BB54_main(picture);
         } else {
             func_8000BB94_main(picture);
@@ -630,6 +649,7 @@ static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u1
         return;
     }
     info = *(u16*)((u8*)&D_800A6D44_main[index] + 2);
+    book_logo_hide();
     func_8000BB54_main(picture);
     if (info & 0x8000) {
         func_8000BB54_main(marker);
@@ -745,13 +765,13 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
     func_8005FE54_main(window, 1 << D_8011B808_mgmode);
     picture = func_80116B20_mgmode();
     func_8000BC48_main(picture, 8);
-    func_8000BBD4_main(picture, 0x4C, 0x38);
+    func_8000BBD4_main(picture, PICTURE_X, PICTURE_Y);
     func_8000BE5C_main(picture, 0.75f, 0.75f);
     marker_slot = func_8000B838_main(0x120013);
     marker = InitEspriteSlot(marker_slot, 0, 1);
     func_8000BCC8_main(marker, 1);
     func_8000BB94_main(marker);
-    func_8000BBD4_main(marker, 0x4C, 0x54);
+    func_8000BBD4_main(marker, PICTURE_X, 0x54);
     func_8011822C_mgmode(&D_8011AA18_mgmode[0][0]);
 
     // The shelf's pages, the one it was left on, and its books as MP3 marks them.
@@ -895,7 +915,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
                 continue;
             }
             func_801182B4_mgmode(0);
-            logo_title_hide(); // before the room goes, its sprites with it
+            book_logo_hide(); // before the room goes, its sprites with it
             logo_tabs_hide();
             _SetFlag(0xD);
             model = secret_model(page);
@@ -938,8 +958,8 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
             func_8000C184_main(marker);
             HuSprKill(marker_slot);
             logo_tabs_hide();
+            book_logo_hide();
             if (page_window >= 0) {
-                logo_title_hide();
                 func_80061A5C_main(page_window, 0);
             }
             func_80061A5C_main(window, 0);
