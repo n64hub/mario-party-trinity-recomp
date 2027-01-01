@@ -294,6 +294,37 @@ namespace {
         { "mp1-eternal-star", { 18, 30, 56, -1 } },
     };
 
+    // The spaces of a guest board that are MP3's Game Guy spaces where its party asks for them (party setup's Game Guy
+    // Spaces, off at first), as MP3's boards have one or two: one on an MP1 board, two far apart on an MP2 board, each a
+    // plain blue space, with no event, item shop or battle space on it and no place of the Star's or a Toad's beside it.
+    const struct {
+        const char* name;
+        int16_t spaces[2]; // -1 none
+    } game_guys[] = {
+        { "mp1-dk-jungle-adventure", { 41, -1 } },
+        { "mp1-peachs-birthday-cake", { 57, -1 } },
+        { "mp1-yoshis-tropical-island", { 28, -1 } },
+        { "mp1-warios-battle-canyon", { 40, -1 } },
+        { "mp1-luigis-engine-room", { 52, -1 } },
+        { "mp1-bowsers-magma-mountain", { 13, -1 } },
+        { "mp1-marios-rainbow-castle", { 12, -1 } },
+        { "mp1-eternal-star", { 36, -1 } },
+        { "mp2-western-land", { 65, 89 } },
+        { "mp2-pirate-land", { 26, 71 } },
+        { "mp2-space-land", { 27, 89 } },
+        { "mp2-mystery-land", { 19, 52 } },
+        { "mp2-horror-land", { 83, 67 } },
+        { "mp2-bowser-land", { 6, 42 } },
+    };
+
+    const int16_t* game_guys_of(const char* board) {
+        static const int16_t none[2] = { -1, -1 };
+        for (const auto& added : game_guys) {
+            if (std::strcmp(added.name, board) == 0) return added.spaces;
+        }
+        return none;
+    }
+
     const int16_t* battles_of(const char* board) {
         static const int16_t none[4] = { -1, -1, -1, -1 };
         for (const auto& battles : mp1_battles) {
@@ -2035,6 +2066,12 @@ const int16_t* combined_boards_mp1_battles(uint8_t* rdram) {
     return battles_of(asked ? boards[party_board(rdram) - 1].name : "");
 }
 
+// And its Game Guy space, -1 none (boardData.bytes[3], mp3-patches/boards.c's GUEST_OPTIONS and GUEST_GAME_GUY).
+int combined_boards_mp1_game_guy(uint8_t* rdram) {
+    const bool asked = combined_boards_mp1_board(rdram) >= 0 && (MEM_B(0, (gpr)(int32_t)0x800CD099) & 0x01) != 0;
+    return game_guys_of(asked ? boards[party_board(rdram) - 1].name : "")[0];
+}
+
 // MP3's copy of the song a guest's party end leaves on (end_songs), by the guest (1 or 2, MP1 or MP2) and its own number.
 int combined_boards_end_song(int game, int song) {
     for (size_t i = 0; i < std::size(end_songs); i++) {
@@ -2507,9 +2544,12 @@ extern "C" void combined_board_pick(uint8_t* rdram, recomp_context* ctx) {
 using combined_party_options::BLOCK_BITS;
 using combined_party_options::MP1_BOARD_BITS;
 // The rows of the page (mp3-patches/party_options.c), a bit each: MP1's six blocks as their options' bits, then an MP1
-// board's items, its item shops and battle spaces (the options' bits 6 and 7, one up), and the Bowser Bomb.
+// board's items, its item shops and battle spaces (the options' bits 6 and 7, one up), a guest board's Game Guy spaces,
+// duels on any turn, and the Bowser Bomb.
 constexpr int ITEMS_ROW = 0x40;
-constexpr int BOMB_ROW = 0x200;
+constexpr int GAME_GUY_ROW = 0x200;
+constexpr int DUELS_ROW = 0x400;
+constexpr int BOMB_ROW = 0x800;
 constexpr int ROWS_SHIFT = 16; // the rows the board has, a bit each as the options', above them
 
 static int rows_of(int options) {
@@ -2544,42 +2584,53 @@ static int option_bits(int id) {
 }
 
 // combined_mp1_options(set): the options party setup shows for the board picked, set to set first where set is 0 or
-// more, a bit for each of its rows (rows_of, ITEMS_ROW, BOMB_ROW). The rows the board has are with them, from ROWS_SHIFT
-// up: MP1's with its ROM, whose blocks they are, and the Bomb's with MP2's, whose minigames hand it out. The shops' row is
-// as it was chosen with the items off too: the page locks it.
+// more, a bit for each of its rows (rows_of, ITEMS_ROW and the rest). The rows the board has are with them, from ROWS_SHIFT
+// up: MP1's with its ROM, whose blocks they are, the Bomb's with MP2's, whose minigames hand it out, the Game Guy spaces'
+// on a guest board, as MP3's have their own, and the duels' always. The shops' row is as it was chosen with the items off
+// too: the page locks it.
 extern "C" void combined_mp1_options(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     const int set = (int)(int32_t)ctx->r4;
     const int bits = guests[G_MP1].rom.empty() ? 0 : option_bits(chosen);
     const int items = bits != 0 && mp1_board(chosen) ? ITEMS_ROW : 0;
     const int bomb = guests[G_MP2].rom.empty() ? 0 : BOMB_ROW;
+    const int game_guy = playable(chosen) ? GAME_GUY_ROW : 0;
     if (set >= 0) {
         combined_party_options::Options options = combined_party_options::now();
         int& own = mp1_board(chosen) ? options.mp1 : options.others;
         if (bits != 0) own = options_from(set) & bits;
         if (items != 0) options.items = (set & ITEMS_ROW) != 0;
         if (bomb != 0) options.bomb = (set & BOMB_ROW) != 0;
+        if (game_guy != 0) options.game_guy = (set & GAME_GUY_ROW) != 0;
+        options.duels = (set & DUELS_ROW) != 0;
         if (options != combined_party_options::now()) {
             fprintf(stderr, "[combined] boards: party setup's options: 0x%X on MP1's boards, 0x%X on MP2's and MP3's, the"
-                " Bowser Bomb %s, MP1's boards' items %s\n", options.mp1, options.others, options.bomb ? "on" : "off",
-                options.items ? "on" : "off");
+                " Bowser Bomb %s, MP1's boards' items %s, Game Guy spaces %s, duels on any turn %s\n", options.mp1,
+                options.others, options.bomb ? "on" : "off", options.items ? "on" : "off",
+                options.game_guy ? "on" : "off", options.duels ? "on" : "off");
             combined_party_options::set(options);
         }
     }
     const combined_party_options::Options& now = combined_party_options::now();
-    const int on = rows_of(options_of(chosen) & bits) | (now.items ? items : 0) | (now.bomb ? bomb : 0);
-    ctx->r2 = (gpr)(on | (rows_of(bits) | items | bomb) << ROWS_SHIFT);
+    const int on = rows_of(options_of(chosen) & bits) | (now.items ? items : 0) | (now.bomb ? bomb : 0) |
+        (now.game_guy ? game_guy : 0) | (now.duels ? DUELS_ROW : 0);
+    ctx->r2 = (gpr)(on | (rows_of(bits) | items | bomb | game_guy | DUELS_ROW) << ROWS_SHIFT);
 }
 
 // What party setup asks for on guest board id or MP3's own (0), a bit each: the options as src/party_options.cpp has
-// them, and whether an MP1 board has its items (ASKED_ITEMS, always there on the others). A test's COMBINED_MP1_OPTIONS,
-// names among event, speed, slow, warp, plus, minus, shop, battle and items, each with a - before it to turn it off,
-// changes them.
+// them, whether an MP1 board has its items (ASKED_ITEMS, always there on the others), a guest board its Game Guy spaces,
+// and any board duels on any turn. A test's COMBINED_MP1_OPTIONS, names among event, speed, slow, warp, plus, minus, shop,
+// battle, items, gameguy and duels, each with a - before it to turn it off, changes them.
 constexpr int SHOP_BIT = 0x40;
 constexpr int ASKED_ITEMS = 0x100;
+constexpr int ASKED_GAME_GUY = 0x200;
+constexpr int ASKED_DUELS = 0x400;
 static int asked_options(int id) {
-    static const char* const names[] = { "event", "speed", "slow", "warp", "plus", "minus", "shop", "battle", "items" };
-    int options = options_of(id) | (combined_party_options::now().items ? ASKED_ITEMS : 0);
+    static const char* const names[] = { "event", "speed", "slow", "warp", "plus", "minus", "shop", "battle", "items",
+        "gameguy", "duels" };
+    const combined_party_options::Options& now = combined_party_options::now();
+    int options = options_of(id) | (now.items ? ASKED_ITEMS : 0) | (now.game_guy ? ASKED_GAME_GUY : 0) |
+        (now.duels ? ASKED_DUELS : 0);
     if (const char* test = std::getenv("COMBINED_MP1_OPTIONS")) {
         std::string list(test);
         size_t at = 0;
@@ -2595,7 +2646,8 @@ static int asked_options(int id) {
             at = end + 1;
         }
     }
-    return mp1_board(id) ? options : (options & option_bits(id)) | ASKED_ITEMS;
+    if (!playable(id)) options &= ~ASKED_GAME_GUY;
+    return mp1_board(id) ? options : (options & (option_bits(id) | ASKED_GAME_GUY | ASKED_DUELS)) | ASKED_ITEMS;
 }
 
 // The party's MP1 options, for guest board id or MP3's own (0), as mp3-patches/boards.c's MP1_OPTIONS: MP1's Event
@@ -2630,7 +2682,8 @@ static int mp1_options(int id) {
 
 // combined_mp1_blocks(what): what MP1's blocks need on any board, MP3's own too (mp3-patches/boards.c): 0 the party's
 // options (mp1_options), a test's bits with them; 1 where MP1's own files are, 0 without its ROM; 2 whether party setup
-// has the Bowser Bomb off, for the party begun now; 3 whether it has an MP1 board's items off, for it too.
+// has the Bowser Bomb off, for the party begun now; 3 whether it has an MP1 board's items off, 4 a guest board's Game Guy
+// spaces on and 5 duels on any turn on, for it too.
 extern "C" void combined_mp1_blocks(uint8_t* rdram, recomp_context* ctx) {
     const Guest& g = guests[G_MP1];
     if ((int32_t)ctx->r4 == 1) {
@@ -2643,6 +2696,14 @@ extern "C" void combined_mp1_blocks(uint8_t* rdram, recomp_context* ctx) {
     }
     if ((int32_t)ctx->r4 == 3) {
         ctx->r2 = asked_options(party_board(rdram)) & ASKED_ITEMS ? 0 : 1;
+        return;
+    }
+    if ((int32_t)ctx->r4 == 4) {
+        ctx->r2 = asked_options(party_board(rdram)) & ASKED_GAME_GUY ? 1 : 0;
+        return;
+    }
+    if ((int32_t)ctx->r4 == 5) {
+        ctx->r2 = asked_options(party_board(rdram)) & ASKED_DUELS ? 1 : 0;
         return;
     }
     ctx->r2 = (gpr)mp1_options(party_board(rdram));
@@ -2718,6 +2779,7 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     }
     const bool mp2_pictures = !guests[G_MP2].rom.empty(); // a battle space's picture is MP2's
     for (int i = 0; i < 4; i++) h(0x690 + i * 2, battles_of(mp2_pictures ? b.name : "")[i]);
+    for (int i = 0; i < 2; i++) h(0x69C + i * 2, game_guys_of(b.name)[i]);
     // MP2's files, for that picture and the players' costumes (combined_board_costume)
     MEM_W(0x698, out) = mp2_pictures ? guests[G_MP2].base + guests[G_MP2].mainfs : 0;
     h(0x46, (int16_t)events.size());

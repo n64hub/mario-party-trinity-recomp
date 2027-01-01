@@ -185,7 +185,9 @@ typedef struct GuestBoard {
                                        // party's Battle Spaces option is on (MP1_BATTLE_SPACES), -1 none
     /* 0x698 */ u32 mp2Fs; // MP2's file system, whichever game's the board is, 0 without MP2: the players' costumes'
                            // (COSTUME_DATA), and an MP1 board's battle spaces' picture's
-} GuestBoard; // size 0x69C
+    /* 0x69C */ s16 gameGuys[2]; // its blue spaces that are Game Guy spaces while the party's Game Guy Spaces option is
+                                 // on (GUEST_GAME_GUY), one on an MP1 board, two on an MP2 board, -1 none
+} GuestBoard; // size 0x6A0
 
 #define GAME_MP2 1
 #define GAME_MP1 2
@@ -239,6 +241,12 @@ static s32 guest_read = -1; // the board guest holds (-1: none yet)
 #define GUEST_ID 0x1F
 #define NO_BOMB 0x40
 #define NO_ITEMS 0x20
+// A guest board's more options, in a byte of boardData's that Chilly Waters' code clears at a party's start and no other
+// reads on a guest: its Game Guy spaces, and duels on any turn (MP3's own boards' is OWN_DUELS). Both are off in a party
+// saved before they were there.
+#define GUEST_OPTIONS (GwSystem.boardData.bytes[3])
+#define GUEST_GAME_GUY 0x01
+#define GUEST_DUELS 0x02
 
 // The guest board this party plays, while MP3 is on its host, or NULL.
 static GuestBoard* guest_board(void) {
@@ -936,6 +944,11 @@ static s32 guest_battle(GuestBoard* g, s32 masu) {
     return FALSE;
 }
 
+// Whether a space is one of the guest board's Game Guy spaces, which its party asked for (#1101).
+static s32 guest_game_guy(GuestBoard* g, s32 masu) {
+    return (GUEST_OPTIONS & GUEST_GAME_GUY) && (g->gameGuys[0] == masu || g->gameGuys[1] == masu);
+}
+
 static void guest_space_types(GuestBoard* g, u16* data) {
     u16* space;
     s32 i;
@@ -954,6 +967,11 @@ static void guest_space_types(GuestBoard* g, u16* data) {
                 combined_board_trace(122, i, 0, 0);
                 continue;
             }
+            if (space[1] == SPACE_BLUE && guest_game_guy(g, i)) {
+                space[1] = SPACE_GAME_GUY;
+                combined_board_trace(139, i, 0, 0);
+                continue;
+            }
             if ((space[1] == MP1_MUSHROOM || space[1] == MP1_CHANCE || space[1] == MP1_BOWSER ||
                  (space[1] == MP1_MINI_GAME && guest_items_off())) &&
                 i < 512) {
@@ -965,6 +983,11 @@ static void guest_space_types(GuestBoard* g, u16* data) {
     }
     space = (u16*)((u8*)data + data[2]);
     for (i = 0; i < data[0]; i++, space += 8) {
+        if (space[1] == SPACE_BLUE && guest_game_guy(g, i)) {
+            space[1] = SPACE_GAME_GUY;
+            combined_board_trace(139, i, 0, 0);
+            continue;
+        }
         switch (space[1]) {
             case 0: case 1: case 2: case 4: case 5: case 6: case 7: case 9: case 12: case 13: case 14:
                 break;
@@ -996,7 +1019,8 @@ u16* func_800EAE00_shared_board(u16* base, s32 offset);
 // type now, so a space MP3 changes mid-party (a ? space, the star's) changes picture: MP2's types are MP3's, MP1's are
 // MP3's turned back (mp1_space_types) and its marks (guest_marks: a Mushroom, Chance Time or Bowser space). A type the
 // guest has no picture for (MP3's bank or arrow on an MP1 board) keeps MP3's; an MP1 board's battle spaces have MP2's
-// (MP1_BATTLE), round as MP1's are. The two sets are MP3's
+// (MP1_BATTLE), round as MP1's are, and a guest board's Game Guy spaces MP3's Game Guy on the guest's own round green one
+// (GAME_GUY_PIC). The two sets are MP3's
 // (D_80105260_shared_board): 0 the board's own 32x32 pictures, 1 the map view's 8x8 ones (func_800EA6B0_shared_board),
 // each the guest's own same set: MP2's tables at its 800CC284 and 800CC2CC, MP1's at its 800C4FD4 and 800C4FFC. Both
 // draw a picture whole, unmirrored and clamped, on a quad half the size of MP3's (MP3's vertices, D_101358 and D_101398,
@@ -1005,12 +1029,13 @@ u16* func_800EAE00_shared_board(u16* base, s32 offset);
 // MP2's tables have two more, 16 and 17, which are no space's type but the round pads its boards stand Toad and Baby
 // Bowser on (guest_pads_draw): on the board only, none on the map view.
 #define GUEST_TYPES 16 // the pictures a space's type picks
-#define GUEST_PICS 19
+#define GUEST_PICS 20
+#define GAME_GUY_PIC 19 // no kind of either's: its ? space in 32x32, which combined_game_guy_picture makes Game Guy's
 static const u8 guest_pic_files[2][2][GUEST_PICS] = {
-    { { 0, 0x33, 0x34, 0, 0x36, 0x3C, 0x37, 0x3A, 0, 0x35, 0, 0, 0x3B, 0x3F, 0x38, 0x39, 0x3D, 0x3E, 0x36 },
-      { 0, 0x51, 0x52, 0, 0x54, 0x55, 0x5A, 0x59, 0, 0x53, 0, 0, 0x58, 0x5B, 0x56, 0x57, 0, 0, 0x36 } },
-    { { 0, 0x3D, 0x3E, 0x3F, 0x40, 0x42, 0x41, 0, 0x43, 0x44, 0x35, 0x37 },
-      { 0, 0x54, 0x55, 0x56, 0x57, 0x59, 0x58, 0, 0x5A, 0x5B, 0x53, 0x37 } },
+    { { 0, 0x33, 0x34, 0, 0x36, 0x3C, 0x37, 0x3A, 0, 0x35, 0, 0, 0x3B, 0x3F, 0x38, 0x39, 0x3D, 0x3E, 0x36, 0x36 },
+      { 0, 0x51, 0x52, 0, 0x54, 0x55, 0x5A, 0x59, 0, 0x53, 0, 0, 0x58, 0x5B, 0x56, 0x57, 0, 0, 0x36, 0x36 } },
+    { { 0, 0x3D, 0x3E, 0x3F, 0x40, 0x42, 0x41, 0, 0x43, 0x44, 0x35, 0x37, [GAME_GUY_PIC] = 0x40 },
+      { 0, 0x54, 0x55, 0x56, 0x57, 0x59, 0x58, 0, 0x5A, 0x5B, 0x53, 0x37, [GAME_GUY_PIC] = 0x40 } },
 };
 #define MP1_BATTLE 10 // no kind of MP1's: MP2's picture of it
 #define MP1_SHOP 11   // nor this, no space's type at all: MP2's Item space, whose chest marks a shop's space (guest_shop_marks_draw)
@@ -1019,6 +1044,11 @@ static const u8 guest_pic_files[2][2][GUEST_PICS] = {
 static u8* guest_pics[GUEST_PICS];
 static s16 guest_pics_set = -1; // the set guest_pics holds, -1 none
 static u32 guest_pics_fs;       // and whose (its game's file system)
+
+// src/combined.cpp's: the round green ? picture at pixels (32x32, RGBA32) with MP3's Game Guy in place of its ?, made
+// the map view's 8x8 where map is set.
+void combined_game_guy_picture(u8* pixels, s32 map);
+__asm__(".globl combined_game_guy_picture\n combined_game_guy_picture = 0x8F000F24\n");
 
 extern s16 D_80105260_shared_board;
 extern u8* D_80105220_shared_board[];
@@ -1048,6 +1078,9 @@ static void guest_pics_free(void) {
 
 // A space's picture in the guest's set by its type now, 0 none.
 static s32 guest_pic(GuestBoard* g, s32 masu, s32 type) {
+    if (type == SPACE_GAME_GUY) {
+        return GAME_GUY_PIC;
+    }
     if (g->game != GAME_MP1) {
         return type < GUEST_TYPES ? type : 0;
     }
@@ -1229,6 +1262,8 @@ static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
                 fs = g->shops > 0 ? g->mp2Fs : 0;
             } else if (game == 0 && i == MP2_DOCK) {
                 fs = guest_read == PIRATE_LAND ? g->fs : 0;
+            } else if (i == GAME_GUY_PIC) {
+                fs = GUEST_OPTIONS & GUEST_GAME_GUY ? g->fs : 0;
             }
 
             if (guest_pic_files[game][set][i] != 0 && fs != 0) {
@@ -1240,6 +1275,9 @@ static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
         }
         if (game == 0 && guest_pics[MP2_DOCK] != NULL) {
             green_mark_cut(guest_pics[MP2_DOCK] + 0x10);
+        }
+        if (guest_pics[GAME_GUY_PIC] != NULL) {
+            combined_game_guy_picture(guest_pics[GAME_GUY_PIC] + 0x10, set);
         }
         guest_pics_set = set;
         guest_pics_fs = g->fs;
@@ -1253,7 +1291,7 @@ static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
     func_800127C4_main(0, gfx);
     black = guest_black_star(g);
     // The guest's pictures.
-    for (i = 1; i < GUEST_TYPES; i++) {
+    for (i = 1; i < GUEST_PICS; i++) {
         if (guest_pics[i] == NULL) {
             continue;
         }
@@ -2676,8 +2714,11 @@ static void guest_mini_game(void) {
     HuPrcSleep(-1); // the board goes
 }
 
-// The players on the space the one whose turn it is stands on, a bit each, for a duel in the last five turns: MP3's
-// (10C230.c), but for none after a Mini-Game space without items.
+// Whether the party has a duel on any turn, where a player lands on another's space (party setup's Same-Space Duels).
+static s32 same_space_duels(void);
+
+// The players on the space the one whose turn it is stands on, a bit each, for a duel in the last five turns, or on any
+// where the party has it so: MP3's (10C230.c), but for none after a Mini-Game space without items.
 RECOMP_PATCH s32 MBKettouPlayerBitGet(s32 vibrate) {
     s32 cur = MBPlayerGet(CUR_PLAYER)->turn;
     s32 at;
@@ -2688,7 +2729,7 @@ RECOMP_PATCH s32 MBKettouPlayerBitGet(s32 vibrate) {
         duel_over = 0;
         return 0;
     }
-    if (GwSystem.total_turns - GwSystem.current_turn >= 5) {
+    if (GwSystem.total_turns - GwSystem.current_turn >= 5 && !same_space_duels()) {
         return 0;
     }
     at = MBMasuLinkMasuIdGet(MBPlayerGet(CUR_PLAYER)->clink, MBPlayerGet(CUR_PLAYER)->cidx);
@@ -3634,8 +3675,9 @@ static void GuestMp1BowserLuigi(void) {
 // Boo: its rules are MP3's, which are MP2's (5 coins to steal coins from a rival, 50 to steal a Star, the rival
 // pressing ! to pull Boo away), so MP3's event plays it (mp2_boo_event, MB1Ev_Teresa's port), with MP2's lines and Boo's
 // portrait, and MP2's Boo model (MB1_TeresaGuideCreate, above).
-// The duel: MP3's board starts one as MP2's does, in the last five turns, when a player stops on a space (not a
-// happening one) another is on (10C230.c's MBKettouPlayerBitGet), for coins the player picks; it says MP2's lines.
+// The duel: MP3's board starts one as MP2's does, in the last five turns (or any, same_space_duels), when a player stops
+// on a space (not a happening one) another is on (10C230.c's MBKettouPlayerBitGet), for coins the player picks; it says
+// MP2's lines.
 //
 // Neither is decompiled where it shows its windows, so the messages are swapped where MP3's board windows take them:
 // the four window functions below, FFB10.c's. Each MP3 message with an MP2 counterpart; MP3's others stay, where MP2
@@ -5693,6 +5735,7 @@ static s32 wl_direction_block(s32 p) {
 // of their own, so theirs are kept at the party's first turn (mp1_turn_start), OWN_OPTIONS_KEPT with them.
 #define OWN_OPTIONS (GwSystem.boardData.bytes[14])
 #define OWN_OPTIONS_KEPT 0x80
+#define OWN_DUELS 0x40 // no option of MP1's: duels on any turn there (a guest board's are GUEST_DUELS)
 #define OWN_BOARDS 6 // MP3's party boards, by current_board_index; the Duel maps follow
 #define MP1_EVENT_SPACE (GwSystem.boardData.halfWordBytes[guest_board() != NULL ? 3 : 6])
 #define MP1_EVENT_BLOCK 0x01
@@ -5717,7 +5760,8 @@ static s32 wl_direction_block(s32 p) {
 
 // The native (src/boards.cpp), at an address of its own past MP3's patches/syms.ld: 0 the party's MP1 options as set
 // at its setup, a test's bits (MP1_TEST_ANY and on) with them; 1 where MP1's own files are, 0 without its ROM; 2 whether
-// the setup has the Bowser Bomb off (NO_BOMB); 3 whether it has an MP1 board's items off (NO_ITEMS).
+// the setup has the Bowser Bomb off (NO_BOMB); 3 whether it has an MP1 board's items off (NO_ITEMS); 4 whether it has a
+// guest board's Game Guy spaces on, and 5 duels on any turn.
 s32 combined_mp1_blocks(s32 what);
 __asm__(".globl combined_mp1_blocks\n combined_mp1_blocks = 0x8F000FE8\n");
 #define MP1_FS ((u32)combined_mp1_blocks(1))
@@ -5729,7 +5773,14 @@ static s32 mp1_options(void) {
     if (guest_board() != NULL) {
         return (u8)GwSystem.boardData.bytes[8];
     }
-    return GwSystem.current_board_index < OWN_BOARDS ? (u8)OWN_OPTIONS & ~OWN_OPTIONS_KEPT : 0;
+    return GwSystem.current_board_index < OWN_BOARDS ? (u8)OWN_OPTIONS & ~(OWN_OPTIONS_KEPT | OWN_DUELS) : 0;
+}
+
+static s32 same_space_duels(void) {
+    if (guest_board() != NULL) {
+        return (GUEST_OPTIONS & GUEST_DUELS) != 0;
+    }
+    return GwSystem.current_board_index < OWN_BOARDS && (OWN_OPTIONS & OWN_DUELS) != 0;
 }
 
 // One of MP1's files of the blocks, whichever game's board is played; NULL where it can't be read.
@@ -6496,6 +6547,9 @@ void mp1_turn_start(void) {
                 options = combined_mp1_blocks(0) & (MP1_EVENT_BLOCK | MP1_DICE_BLOCKS);
                 if (combined_mp1_blocks(2)) {
                     GwSystem.boardData.bytes[GUEST_SAVE_BYTE] |= NO_BOMB;
+                }
+                if (combined_mp1_blocks(5)) {
+                    options |= OWN_DUELS;
                 }
             }
             OWN_OPTIONS = OWN_OPTIONS_KEPT | options;
@@ -7603,7 +7657,7 @@ static void dk_setup(GuestBoard* g) {
 // which is the only way the star moves (MP1's: buying it leaves it where it is). MP1's as MP3 code on MP3's rules, their
 // text MP1's own. Its Koopa (a coin bonus at the start, GuestMp1Koopa), its Boo and Bowser's place are MP1's own. (YOSHI_ISLAND, its guest_read, is defined at MB1Ev_StarNextPos.)
 // The star's place (0: the left island's, space 74; 1: the right's, 76), MP1's island state, which starts at 1: kept
-// flipped in boardData (cleared at the party's start; Chilly uses [0] to [3], Western Land [16], DK [17]).
+// flipped in boardData (cleared at the party's start; Chilly uses [0] to [3], GUEST_OPTIONS the last, Western Land [16], DK [17]).
 #define YTI_STAR ((GwSystem.boardData.bytes[14] & 1) ^ 1)
 #define YTI_TOLL(t) ((u8)GwSystem.boardData.bytes[12 + (t)]) // each Thwomp's toll, MP1's boardWork[0] and [1]
 #define YTI_TOLL_MAX 50                                       // MP1's most a player pays
@@ -16144,10 +16198,12 @@ static void test_happen(GuestBoard* g) {
     if (g->game == GAME_MP2 && (MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_CHANCE_TIME ||
                                 MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_ITEM ||
                                 MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_BATTLE ||
+                                MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_GAME_GUY ||
                                 MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_BOWSER)) {
         type = MBMasuGet(g->testStart & 0xFFF)->space_type;
     }
     if (g->game == GAME_MP1 && (MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_ITEM ||
+                                MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_GAME_GUY ||
                                 MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_BATTLE)) {
         type = MBMasuGet(g->testStart & 0xFFF)->space_type;
     }
@@ -16387,6 +16443,9 @@ RECOMP_PATCH void MB1_SaveInit(void) {
     }
     if (guest_board() != NULL && combined_mp1_blocks(3)) {
         GwSystem.boardData.bytes[GUEST_SAVE_BYTE] |= NO_ITEMS;
+    }
+    if (guest_board() != NULL) { // cleared above
+        GUEST_OPTIONS = (combined_mp1_blocks(4) ? GUEST_GAME_GUY : 0) | (combined_mp1_blocks(5) ? GUEST_DUELS : 0);
     }
     if (guest_read == HORROR_LAND && (guest_board()->options & TEST_NIGHT)) {
         GwSystem.boardData.bytes[12] = 2; // a test's night (HL_TIME), before the background is loaded
@@ -17779,7 +17838,7 @@ static void guest_map_marks(s32 on) {
 // tile from its bytes. Each animated board's pack, and the picture it is for: Horror Land's is its night's alone, its
 // day has none, as in MP2; Mystery Land has none. MP2 stops them for some of its events (its 80053F7C, back with its
 // 80053F54), and combined_banks_hold does for the same: a Star's Toad or Baby Bowser passed (GuestStar), the Warp
-// Block (item_warp_block), the last five turns' duel (board_scale.c's MBKettouExec), Space Land's beam and Bowser
+// Block (item_warp_block), two players' duel (board_scale.c's MBKettouExec), Space Land's beam and Bowser
 // Land's parade title (and Mystery Land's UFO flight, which has none to stop). Its map view holds them too; here the
 // Board view draws another picture, which has none, and the board's comes back on the bank it was at (GuestBankMain).
 // Its last hold, as a round's minigame starts, ends with the board's scene. Its hidden blocks and its shaking screen

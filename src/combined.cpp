@@ -195,6 +195,7 @@ const std::vector<uint8_t>& combined_boards_guest_rom(combined_roms::Game game);
 uint32_t combined_boards_item_mask(uint8_t* rdram); // src/boards.cpp: the items (MP3's, a bit each) the board can't use
 int combined_boards_mp1_board(uint8_t* rdram); // src/boards.cpp: the party's MP1 board, MP1's number, -1 none
 const int16_t* combined_boards_mp1_battles(uint8_t* rdram); // src/boards.cpp: its four battle spaces, -1 none
+int combined_boards_mp1_game_guy(uint8_t* rdram); // and its Game Guy space, -1 none
 int combined_boards_mp2_board(uint8_t* rdram); // src/boards.cpp: the party's MP2 board, MP2's number, -1 none
 // src/boards.cpp: MP3's copy of the song a guest's party end leaves on (its own number, by game, 1 or 2), -1 none.
 int combined_boards_end_song(int game, int song);
@@ -2498,10 +2499,21 @@ namespace {
             fprintf(stderr, "[combined] MP2: dir 0x%02X at ROM 0x%zX with MP3's status panels\n", PANEL_DIR, at);
         }
 
+        // The left half of MP3's Game Guy space's picture, 16x32 in RGBA32, for a guest board's (combined_game_guy_picture).
+        constexpr size_t GAME_GUY_BYTES = 16 * 32 * 4;
+        std::vector<uint8_t> game_guy_face;
+        void take_game_guy(std::span<const uint8_t> rom) {
+            game_guy_face = uncompressed(file_bytes(rom, MP3_FS, 0x13, 0x021A));
+            // the picture's 16 bytes of size and kind, and what uncompressed keeps of the file's before them
+            game_guy_face.erase(game_guy_face.begin(),
+                game_guy_face.end() - (ptrdiff_t)std::min(GAME_GUY_BYTES, game_guy_face.size()));
+        }
+
         // On MP3's thread, MP3's ROM in place: their files, as MP3 has them, and its panels' pictures.
         void take_mp3_files() {
             const std::span<const uint8_t> rom = recomp::get_rom();
             extra_guests::take(rom);
+            take_game_guy(rom);
             panel_files.clear();
             take_panel_files(rom, PANEL_FILES, panel_files);
             for (Guest& g : guests) {
@@ -7965,6 +7977,7 @@ namespace {
         void take_mp3_files() {
             const std::span<const uint8_t> rom = recomp::get_rom();
             extra_guests::take(rom);
+            guest_dirs::take_game_guy(rom);
             panel_files.clear();
             guest_dirs::take_panel_files(rom, guest_dirs::PANEL_FILES, panel_files);
             guest_dirs::take_panel_files(rom, SPRAY_FILES, panel_files);
@@ -13798,6 +13811,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
 // s16[8]: each player's coins, then each one's Stars, for MP3's board to give or take by its own rules. False if MP2 is
 // not there to play it, and nothing changed.
 static int16_t scene_battles[4] = { -1, -1, -1, -1 }; // the battle spaces of the party whose scene MP1 plays
+static int scene_game_guy = -1; // and its Game Guy space
 static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const char* name) {
     const int holder = scene.player;
     const bool mp1 = scene.game == 1;
@@ -13826,9 +13840,13 @@ static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const 
     mp3_music::wanted = scene.kind == Kind::Bank ||
         (mp1 && scene.kind == Kind::Scene && scene.id != mp1::BOARD_INTRO);
 #endif
-    if (mp1) std::copy_n(combined_boards_mp1_battles(rdram), 4, scene_battles);
+    if (mp1) {
+        std::copy_n(combined_boards_mp1_battles(rdram), 4, scene_battles);
+        scene_game_guy = combined_boards_mp1_game_guy(rdram);
+    }
     switch_slot(rdram, mp1 ? mp1::SLOT : 1, name);
     std::fill_n(scene_battles, 4, (int16_t)-1);
+    scene_game_guy = -1;
 
     for (int i = 0; i < 4; i++) {
         const Player& p = minigame.players[i];
@@ -13988,7 +14006,41 @@ extern "C" void combined_battle_space(uint8_t* rdram, recomp_context* ctx) {
     const int n = (int32_t)ctx->r4;
     ctx->r2 = (gpr)(int32_t)(n >= 0 && n < 4 ? scene_battles[n] : -1);
 }
+
+// And combined_game_guy_space(), that party's Game Guy space, -1 none.
+extern "C" void combined_game_guy_space(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->r2 = (gpr)(int32_t)scene_game_guy;
+}
 #endif
+
+// combined_game_guy_picture(pixels, map): a guest board's Game Guy space (mp3-patches/boards.c, and
+// mp1-patches/battle_spaces.c for MP1's own scenes). At pixels is the guest's round green ? picture, 32x32 in RGBA32;
+// MP3's Game Guy, whose own space is an octagon, goes over its ? and its green, inside its rim. With map the whole is
+// made the map view's 8x8, from pixels on.
+extern "C" void combined_game_guy_picture(uint8_t* rdram, recomp_context* ctx) {
+    const gpr pixels = ctx->r4;
+    const std::vector<uint8_t>& face = guest_dirs::game_guy_face;
+    for (int y = 0; y < 32 && face.size() == guest_dirs::GAME_GUY_BYTES; y++) {
+        for (int x = 0; x < 32; x++) {
+            const float over = std::clamp(13.0f - std::hypot(x - 15.5f, y - 15.5f), 0.0f, 1.0f); // his, to 12 from the middle
+            const size_t from = (size_t)(y * 16 + (x < 16 ? x : 31 - x)) * 4; // its right half is its left mirrored
+            for (int c = 0; c < 3; c++) {
+                const gpr at = pixels + (y * 32 + x) * 4 + c;
+                MEM_BU(0, at) = (uint8_t)(face[from + c] * over + MEM_BU(0, at) * (1.0f - over));
+            }
+        }
+    }
+    for (int i = 0; i < 8 * 8 && (int32_t)ctx->r5 != 0; i++) {
+        for (int c = 0; c < 4; c++) {
+            int sum = 0;
+            for (int j = 0; j < 4 * 4; j++) {
+                sum += MEM_BU(0, pixels + ((i / 8 * 4 + j / 4) * 32 + i % 8 * 4 + j % 4) * 4 + c);
+            }
+            MEM_BU(0, pixels + i * 4 + c) = (uint8_t)(sum / 16);
+        }
+    }
+}
 
 // The picture behind the Event Block's scenes on MP2's and MP3's boards, where MP1 has none (combined_mp1_scene): one of
 // the board's own game's, 320x240 RGBA5551, which mp1-patches/backdrop.c puts in place of MP1's, tile by tile. MP1's have

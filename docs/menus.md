@@ -327,8 +327,11 @@ village's item room; here they are part of MP3's setup. They are kept in the
 party's `boardData` (`mp3-patches/boards.c`'s `MP1_OPTIONS`, from `src/boards.cpp`'s `mp1_options`) and played as
 docs/boards.md's "MP1's party options" says.
 
-One more is the same on every board: Bowser Bomb, on by default (decision 87). Off, the party's
-Item minigames and Bowser Land's Item Shop hand out no Bomb (docs/boards.md's "The Bowser Bomb off").
+Two are the same on every board. Bowser Bomb, on by default (decision 87): off, the party's Item minigames and Bowser
+Land's Item Shop hand out no Bomb (docs/boards.md's "The Bowser Bomb off"). Same-Space Duels, off by default (decision
+137): a duel starts on any turn where a player lands on another's space, not only in the last five. And MP1's and MP2's
+boards have Game Guy Spaces, off by default (137), which makes one or two of their blue spaces MP3's Game Guy spaces.
+Both are in docs/boards.md, "A guest board's Game Guy spaces" and "Duels on any turn".
 
 MP3's Mini-Game option (all of them, or its easier set, flag 0x20) holds for the guests' minigames too: `mp3-patches/roulette.c`
 marks each of MP1's and MP2's as in the easier set or not.
@@ -337,7 +340,7 @@ They are asked on the party's setup, after Bonus, whichever game's board was pic
 at a time (msetup, overlay 0x78: the number of turns, the Mini-Game option, Bonus, each a step of
 `func_80107FB4_msetup`'s table), so `mp3-patches/party_options.c` patches Bonus's step (`func_80107E48_msetup`) to show
 the Party Options page after it (decision 116). It has three tabs, changed with L or Z and R: Blocks (the Event, Speed,
-Slow, Warp, Plus and Minus blocks), Spaces (Enable Mario Party 1 items, then Item Shop and Battle Spaces, which say
+Slow, Warp, Plus and Minus blocks), Spaces (Enable Mario Party 1 items, then Item Shop, Battle Spaces, Game Guy Spaces and Same-Space Duels, which say
 Experimental until they are well tested, decision 108) and Items (the Bowser Bomb). A new option gets a row of its own in the tab it belongs to
 (`options`), and a new kind of them a tab (`tabs`). A on a row turns it on or off, and the line at the bottom says what
 the row does. OK, the last row of every tab, and Start go on to MP3's "Are these settings OK?", and B goes back to
@@ -348,13 +351,12 @@ had is grey, can be gone to as the others can, and then the bottom line says why
 board has its own."). A row can also need another one of the page (`needs`): Item Shop is locked while the items are
 off, grey with a slash over its switch (`toggle_slash` in `src/logos.cpp`), A on it only makes MP3's sound for no, and
 the line says "Turn on Mario Party 1 items to enable", as it does on the items' own row while that is off. The switch
-goes on showing what Item Shop was set to, which holds again once the items are on. With neither MP1's ROM nor MP2's all of them would be, and Bonus goes straight to "Are these
-settings OK?". What draws the page is shared with the minigame list below (`mp3-patches/setup_box.c`). Duel's setup, whose
+goes on showing what Item Shop was set to, which holds again once the items are on. With neither MP1's ROM nor MP2's all but Same-Space Duels are. What draws the page is shared with the minigame list below (`mp3-patches/setup_box.c`). Duel's setup, whose
 steps are others, and Story Mode have none. The bottom line is a lighter blue than MP3's own, which was hard to read on
 the box (#870): `texts_make` sets it in that one text window's palette (`func_8005C060_main`), so nothing else's blue
 changes.
 
-The rows keep their choice, an MP1 board's apart from MP2's and MP3's and the Bomb's one for all, over a restart too
+The rows keep their choice, an MP1 board's apart from MP2's and MP3's and the Bomb's, the Game Guy spaces' and the duels' one for all, over a restart too
 (decision 122): `src/party_options.cpp` keeps them in `party_options.txt`, which has only what differs from how they
 start out, and `src/boards.cpp`'s `combined_mp1_options` (0x8F000F78) and `mp1_options` read and set them there. An online
 match has the host's for every player, sent as the match starts, and writes nobody's file. A test's `COMBINED_MP1_OPTIONS` still applies over it (docs/boards.md's Testing a board).
