@@ -12,6 +12,9 @@ What a release has to have for it, or players of older versions can't update to 
 - `--version`, which the new program is run with once before it is put in place: it prints the version and ends with 0,
   without a window.
 
+An update starts the program again with the arguments it was started with. Exit to Launcher, in the question asked before
+quitting a game, starts it with `--launcher` alone, which opens the launcher for a player who skips it too (decision 135).
+
 ## Testing it
 
 Build a commit with a lower `COMBINED_VERSION`, and `UPDATE_TEST_SERVER="http://127.0.0.1:<port>"` defined for

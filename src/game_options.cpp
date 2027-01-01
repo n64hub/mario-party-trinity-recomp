@@ -107,7 +107,9 @@ namespace {
         { Store::Deadzone, config::general::options::joystick_deadzone },
     };
     const std::vector<Item> quick{
+        { Store::General, "launcher_screen" },
         { Store::General, "startup_logos" },
+        { Store::General, "title_screen" },
         { Store::General, "mode_rules" },
         { Store::General, "board_intro" },
         { Store::General, "quick_bank" },
@@ -1039,7 +1041,7 @@ namespace {
             float ph = 86.0f + 58.0f;
             for (Spot* s : popup_spots) {
                 s->lay(popup_row, std::min(pw / 900.0f, 1.0f));
-                ph += popup_row;
+                ph += s->gone ? 0.0f : popup_row;
             }
             popup_at = { mid - pw / 2.0f, 540.0f - ph / 2.0f - top, pw, ph };
             place(popup, popup_at);
@@ -1195,6 +1197,16 @@ namespace {
             focus_on(c.spots[c.at]);
         }
 
+        // The popup's row there, or the next one that way that is shown (a page has no Launcher row).
+        void focus_popup(size_t line, int way) {
+            const size_t count = popup_spots.size();
+            for (size_t i = 0; i < count && popup_spots[line]->gone; i++) {
+                line = (line + count + size_t(way)) % count;
+            }
+            popup_line = line;
+            focus_on(popup_spots[popup_line]);
+        }
+
         void focus_on(Spot* s) {
             s->focus();
             s->scroll_into_view(false);
@@ -1335,7 +1347,7 @@ namespace {
             }
             if (popup_open && popup_focus) {
                 popup_focus = false;
-                focus_on(popup_spots[popup_line]);
+                focus_popup(popup_line, 1);
             }
             draw_note();
         }
@@ -1384,9 +1396,8 @@ namespace {
                 } else if (dx != 0) {
                     popup_spots[size_t(at)]->step(dx);
                 } else {
-                    const int count = int(popup_spots.size());
-                    popup_line = size_t((at + dy + count) % count);
-                    focus_on(popup_spots[popup_line]);
+                    const size_t count = popup_spots.size();
+                    focus_popup((size_t(at) + count + size_t(dy)) % count, dy);
                 }
                 return;
             }

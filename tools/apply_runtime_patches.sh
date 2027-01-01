@@ -18,6 +18,10 @@
 # are offered to the program first, which takes the ROMs among them, and the mods' menu can be used by a screen of ours.
 # runtime-patches/pages.patch goes into it too, after those: a menu is laid out until it stands before its first frame is
 # drawn (the pages place themselves by their own measured size), and closing one draws the launcher in the same frame.
+# runtime-patches/quit.patch goes into it last: the question asked before quitting a game can have a third button, which
+# src/launcher.cpp makes Exit to Launcher.
+# runtime-patches/menu_keys.patch goes into it too, until its N64Recomp-browser has it: an arrow key in the same frame as
+# the key that opened a menu is ignored, where it ended the program.
 # runtime-patches/engine.patch goes into each game's lib/mario-party-engine, until their pins have it: a process whose game
 # thread is ended while it runs ends too, which a start over in the same window needs of a guest parked in one.
 # runtime-patches/room.patch goes into MP3's, whose online play screen the program has, until its pin has it: closed before
@@ -59,6 +63,9 @@ apply lib/mario-party-3-recomp/lib/RecompFrontend renderer.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend controls.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend mods.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend pages.patch
+apply lib/mario-party-3-recomp/lib/RecompFrontend quit.patch
+grep -q 'This should never ever ever happen' lib/mario-party-3-recomp/lib/RecompFrontend/recompui/src/elements/ui_document.cpp &&
+    apply lib/mario-party-3-recomp/lib/RecompFrontend menu_keys.patch recompui/src/elements/ui_document.cpp
 for game in lib/mario-party-3-recomp lib/mario-party-2-recomp lib/mario-party-recomp; do
     # a pin that has the change already takes no patch
     git -C $game/lib/mario-party-engine grep -q reason_terminated HEAD -- src/process_threads.cpp ||

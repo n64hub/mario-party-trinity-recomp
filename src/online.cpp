@@ -215,7 +215,7 @@ void combined_online_init() {
         if (mp3_options) {
             out = mp3_options();
         }
-        for (const char* key : {"bg_2d_mode", "board_costumes", "minigame_costumes"}) {
+        for (const char* key : {"bg_2d_mode", "board_costumes", "minigame_costumes", "title_screen"}) {
             out.push_back(mp_netplay::setting_option(key));
         }
         return out;

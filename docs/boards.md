@@ -102,7 +102,8 @@ minigame left the player, which the board, back, pays where it gives an Item min
 0x8F000FFC, 0x8F001008, 0x8F00100C, 0x8F001010 and 0x8F001030 the coin bank's, 0x8F000FF4 the characters' colours' (`docs/characters.md`), and
 0x8F000FD4 and 0x8F000FDC party setup's choice of minigames' (`docs/menus.md`). 0x8F000FE0 is the engine's
 `recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`). 0x8F001000 is `combined_rom_read(dst, src, size)`, the
-sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
+sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below). 0x8F001034 is `combined_title_skipped()`,
+whether the game opens without its title screen (`mp3-patches/title.c`).
 
 ## What the patch does with it
 
