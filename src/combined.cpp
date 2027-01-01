@@ -264,6 +264,7 @@ namespace {
         // minigames (1 to 0x0A) are 2, its 2 vs 2 ones (0x0B to 0x14) 1.
         constexpr int TYPE_4P = 0, TYPE_1V3 = 2, TYPE_2V2 = 1, TYPE_BATTLE = 3, TYPE_DUEL = 4, TYPE_ITEM = 5;
         constexpr int32_t BOARDCALL = 0x47, INSTRUCTIONS = 0x70, RESULTS = 0x71, BATTLE_RESULTS = 0x74;
+        constexpr int32_t MGENTER = 0x68, MGMODE = 0x69; // the Mini-Game Room's minigame entrance, and the room
         constexpr int32_t PARTY_SETUP = 0x78; // msetup: the character select, and the star with the questions after it
         constexpr int32_t PARTY_END = 0x4F; // boardresult: the bonus Stars and the winner
         constexpr int32_t RESULTS_STAT = 0x12;           // what the instructions leave for a party minigame's results
@@ -3040,6 +3041,36 @@ namespace {
         }
     }
 
+    // MP3's Mini-Game Room from Party Mode, whose character select has the outfits and the new characters a party's has
+    // (MP3's patches/select_bar.c). Not Story Mode's, where player 1 is the story's character.
+    namespace mp3_room {
+        constexpr gpr PARTY_MODE = addr(0x800B23B0); // u8, func_800465D0's: 1 in Party Mode, 0 in Story Mode
+        constexpr gpr SETUP_FOR = addr(0x8011A938);  // s16, msetup's: what the character select is for, 5 this room
+
+        // Whether MP3's scene `to` is the room's: its character select (once that runs), the room itself, or one gone to
+        // from there, which has the room in its history with no board after it.
+        bool scene(uint8_t* rdram, int32_t to) {
+            if (MEM_B(0, PARTY_MODE) != 1) {
+                return false;
+            }
+            if (to == mp3::PARTY_SETUP) {
+                return MEM_H(0, SETUP_FOR) == 5;
+            }
+            if (to == mp3::MGENTER || to == mp3::MGMODE) {
+                return true;
+            }
+            const bool minigame = (to >= 0 && to < mp3::BOARDCALL) ||
+                (to >= mp3::INSTRUCTIONS && to <= mp3::BATTLE_RESULTS);
+            for (int i = std::min<int>((int16_t)MEM_H(0, mp3::OMOVLHISIDX), 11); minigame && i >= 0; i--) {
+                const int32_t was = (int32_t)MEM_W(i * mp3::OMOVLHIS_SIZE, mp3::OMOVLHIS);
+                if (was == mp3::MGMODE || (was >= mp3::BOARDCALL && was <= 0x4D)) {
+                    return was == mp3::MGMODE;
+                }
+            }
+            return false;
+        }
+    }
+
     // The characters' costumes of five of MP2's boards (Western, Pirate, Horror, Space and Mystery Land, 0 to 4 here, in
     // MP2's own order), worn by a party on one of those boards, or on one of MP1's or MP3's that have one of them too
     // (src/boards.cpp, board_costume and own_board_costume): on MP1's and MP3's boards in their own scenes always, as
@@ -3084,14 +3115,18 @@ namespace {
         int of_party(uint8_t* rdram, int character) {
             return on() ? of_board(rdram, character) : -1;
         }
-        // And in a guest's minigame `id` (`game` 1 MP1, 2 MP2): none, from its explanation on, where a costume doesn't
-        // work (docs/boards.md, The costumes in the party's minigames):
+        // And in the Mini-Game Room, which has no board: what they have bought, in a minigame (`game`) by the setting.
+        int of_room(int character, bool game) {
+            return game && !on() ? -1 : forced() ? tested() - 10 : combined_boards_bought_costume(character);
+        }
+        // And in a guest's minigame `id` (`game` 1 MP1, 2 MP2), a party's or the Mini-Game Room's (`room`): none, from its
+        // explanation on, where a costume doesn't work (docs/boards.md, The costumes in the party's minigames):
         // - Bobsled Run's players push the sled as their own models and ride it as seated models of the minigame's own, so
         //   a costume would come off halfway (issue 604);
         // - Slot Car Derby's players are only a head, their own model's, on a car, and from its camera heads in hats alike
         //   are hard to tell apart (issue 610). Bowl Over's pins and Deep Sea Salvage's subs have such a head too, but are
         //   in each player's own colour, so they keep the costume.
-        int of_guest_minigame(uint8_t* rdram, int game, int id, int character) {
+        int of_guest_minigame(uint8_t* rdram, int game, int id, int character, bool room) {
             constexpr struct { int game, id; } PLAIN[] = {
                 { 1, 0x1D }, { 2, 0x1B }, // Bobsled Run
                 { 1, 0x25 }, { 2, 0x35 }, // Slot Car Derby
@@ -3101,7 +3136,7 @@ namespace {
                     return -1;
                 }
             }
-            return of_party(rdram, character);
+            return room ? of_room(character, true) : of_party(rdram, character);
         }
         // And in MP2's own scenes of a board, which MP2 dresses in its board's costume itself: a bought one's over that.
         bool bought(uint8_t* rdram, int character) {
@@ -3112,13 +3147,19 @@ namespace {
         }
         // And in MP3's scene `to`: on the board and in its scenes, the party's end among them, whatever the setting (the
         // pieces of MP3's own boards are made from these files); the minigames, their explanation and results by it.
+        bool mp3_minigame(int32_t to) {
+            return (to >= 0 && to < mp3::BOARDCALL) || (to >= mp3::INSTRUCTIONS && to <= mp3::BATTLE_RESULTS);
+        }
         int of_mp3_scene(uint8_t* rdram, int32_t to, int character) {
-            const bool game = (to >= 0 && to < mp3::BOARDCALL) || (to >= mp3::INSTRUCTIONS && to <= mp3::BATTLE_RESULTS);
-            return game ? of_party(rdram, character) : of_board(rdram, character);
+            return mp3_minigame(to) ? of_party(rdram, character) : of_board(rdram, character);
         }
 
-        // And in the party's setup (mp3::PARTY_SETUP), where the board isn't picked yet: a bought one, no board's.
+        // And in the setup of a party or of the Mini-Game Room (mp3::PARTY_SETUP), where the board isn't picked yet: a
+        // bought one, no board's.
         int of_setup(uint8_t* rdram, int character) {
+            if (mp3_room::scene(rdram, mp3::PARTY_SETUP)) {
+                return of_room(character, false);
+            }
             return forced() || bought(rdram, character) ? of_board(rdram, character) : -1;
         }
 
@@ -3293,7 +3334,7 @@ namespace {
         }
 
         // MP3's scene `to` is a party's: a board (0x48 to 0x4D) or its call (0x47), or one gone to from there, which has
-        // the board in its history until the party is over. Not the Mini-Game Room, nor the menus after.
+        // the board in its history until the party is over. Not the Mini-Game Room (mp3_room), nor the menus after.
         bool in_party(uint8_t* rdram, int32_t to) {
             if (forced()) {
                 return true;
@@ -11643,6 +11684,8 @@ bool combined_room_online() { return own_files_online; }
 
 uint8_t* combined_mp3_parked() { return recomp::slots::parked_rdram(0); }
 
+bool combined_mp3_in_room(uint8_t* rdram) { return mp3_room::scene(rdram, (int32_t)MEM_W(0, mp3::OMOVL)); }
+
 int combined_outfit_on(int chr) {
     int costume = -1;
     if (combined_mp3_parked() == nullptr) {
@@ -12804,8 +12847,6 @@ namespace {
 
 // The Mini-Game Room's (mp3-patches/minigame_room.c).
 namespace {
-    constexpr int32_t MP3_MGENTER = 0x68, MP3_MGMODE = 0x69; // the room's minigame entrance, and the room
-
     // The guest's minigame picked in the room, until MP3 is back in the room or gone from it (0: none).
     int room_game = 0;
     int room_id = 0;
@@ -12896,7 +12937,7 @@ namespace {
     // minigame is only picked, open on the host's save.
     void mp3_minigame_played(uint8_t* rdram, int32_t from, int32_t to) {
         const int index = (int8_t)MEM_B(0, mp3::MINIGAME_INDEX);
-        if (own_files_online && to == mp3::INSTRUCTIONS && from != MP3_MGENTER && index >= 1 && index <= mp3::MINIGAMES) {
+        if (own_files_online && to == mp3::INSTRUCTIONS && from != mp3::MGENTER && index >= 1 && index <= mp3::MINIGAMES) {
             minigame_found(3, index - 1);
         }
     }
@@ -12952,6 +12993,9 @@ namespace {
             .course = course, .type = room_type,
             .choose = game == 2 && course < 0 && kind != Kind::Duel && room_type < 0 };
         mp3_players(rdram);
+        for (Player& p : minigame.players) {
+            p.costume = party_costumes::of_guest_minigame(rdram, game, minigame.id, p.character, true);
+        }
         for (int i = 0; i < 4; i++) {
             switch (kind) {
             case Kind::Item:
@@ -12987,16 +13031,16 @@ namespace {
             }
             return at;
         };
-        int16_t top = minigame.cancelled ? -1 : entry_of(MP3_MGENTER);
+        int16_t top = minigame.cancelled ? -1 : entry_of(mp3::MGENTER);
         if (top < 0) {
-            top = std::max<int16_t>(entry_of(MP3_MGMODE), 0);
+            top = std::max<int16_t>(entry_of(mp3::MGMODE), 0);
             room_game = 0;
             room_id = 0;
         }
         const gpr entry = mp3::OMOVLHIS + top * mp3::OMOVLHIS_SIZE;
-        if (room_game == 0 && (int32_t)MEM_W(0, entry) != MP3_MGMODE) {
+        if (room_game == 0 && (int32_t)MEM_W(0, entry) != mp3::MGMODE) {
             // Not in the history (none of MP3's own ways there): the room's own entry, as it sets it before leaving.
-            MEM_W(0, entry) = MP3_MGMODE;
+            MEM_W(0, entry) = mp3::MGMODE;
             MEM_H(4, entry) = 1;
             MEM_H(6, entry) = 0x84;
         }
@@ -13237,22 +13281,29 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
             (int)from, (int)*overlay, (int)*event, (int)*stat, (int16_t)MEM_H(0, mp3::OMOVLHISIDX));
     }
     mp3_unlocks(rdram);
-    if ((int32_t)*overlay == mp3::PARTY_SETUP) {
-        party_costumes::dress_setup(rdram);
-    } else {
-        const bool costumes = room_game == 0 && party_costumes::in_party(rdram, (int32_t)*overlay);
-        party_costumes::dress_mp3(rdram, false, [&](int character) {
-            return costumes ? party_costumes::of_mp3_scene(rdram, (int32_t)*overlay, character) : -1;
-        });
-    }
-    if (room_game != 0) {
+    const auto dress = [&] {
         const int32_t to = (int32_t)*overlay;
-        if (from == MP3_MGENTER && (to == mp3::INSTRUCTIONS || (to >= 0x01 && to <= 0x46))) {
-            // Picked in the room, or again from "Want to play again?", which leaves for the stand-in itself.
-            room_play(rdram, overlay, event, stat);
+        if (to == mp3::PARTY_SETUP) {
+            party_costumes::dress_setup(rdram);
             return;
         }
-        if (to == MP3_MGMODE || (from == MP3_MGENTER && to != MP3_MGENTER)) {
+        const bool room = mp3_room::scene(rdram, to);
+        const bool party = !room && room_game == 0 && party_costumes::in_party(rdram, to);
+        party_costumes::dress_mp3(rdram, false, [&](int character) {
+            return room ? party_costumes::of_room(character, party_costumes::mp3_minigame(to))
+                : party ? party_costumes::of_mp3_scene(rdram, to, character) : -1;
+        });
+    };
+    dress();
+    if (room_game != 0) {
+        const int32_t to = (int32_t)*overlay;
+        if (from == mp3::MGENTER && (to == mp3::INSTRUCTIONS || (to >= 0x01 && to <= 0x46))) {
+            // Picked in the room, or again from "Want to play again?", which leaves for the stand-in itself.
+            room_play(rdram, overlay, event, stat);
+            dress(); // for where MP3 goes on, not for the stand-in
+            return;
+        }
+        if (to == mp3::MGMODE || (from == mp3::MGENTER && to != mp3::MGENTER)) {
             room_game = 0; // back in the room, or gone from it (a reset)
         }
     }
@@ -13353,7 +13404,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     };
     mp3_players(rdram);
     for (Player& p : minigame.players) {
-        p.costume = party_costumes::of_guest_minigame(rdram, minigame.game, id, p.character);
+        p.costume = party_costumes::of_guest_minigame(rdram, minigame.game, id, p.character, false);
     }
     minigame_played(minigame.game, minigame.id);
     fprintf(stderr, "[combined] %.3f s: MP3's %s minigame 0x%02X (type %d) -> MP%d's 0x%02X; teams %d%d%d%d, characters"

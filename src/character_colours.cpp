@@ -1501,16 +1501,16 @@ int combined_select_portrait(std::span<const uint8_t> file) {
     return -1;
 }
 
-// Whether the scene MP3 is in is a party's, not Duel or Story Mode's nor the Mini-Game Room's: by its play mode, or by what
-// the character select is for, which sets that only once it is done. And whether it is the select's. While MP1 or MP2 runs,
-// MP3's RDRAM is parked, and its scene is the one theirs is for.
+// Whether the scene MP3 is in is a party's or the Mini-Game Room's from Party Mode, not Duel or Story Mode's: by its play
+// mode and where it came from, or by what the character select is for, which sets that only once it is done. And whether it
+// is the select's. While MP1 or MP2 runs, MP3's RDRAM is parked, and its scene is the one theirs is for.
 static bool of_party(uint8_t* rdram, bool& select) {
     constexpr gpr OVERLAY = (gpr)(int32_t)0x800CE200, FOR = (gpr)(int32_t)0x8011A938, PLAY_MODE = (gpr)(int32_t)0x800CD058;
     constexpr int32_t SETUP = 0x78;
     uint8_t* parked = combined_mp3_parked();
     rdram = parked != nullptr ? parked : rdram;
     select = parked == nullptr && MEM_W(0, OVERLAY) == SETUP;
-    return select ? MEM_H(0, FOR) == 0 : (MEM_B(0, PLAY_MODE) & 6) == 0;
+    return combined_mp3_in_room(rdram) || (select ? MEM_H(0, FOR) == 0 : (MEM_B(0, PLAY_MODE) & 6) == 0);
 }
 
 // combined_character_file(file, size): a file a game has just unpacked, in its RDRAM.
