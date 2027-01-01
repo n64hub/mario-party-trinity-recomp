@@ -1,0 +1,1 @@
+- **Move to the Music no longer risks a crash as it starts.** The minigame could ask about its song a moment before the song was ready. It now waits. Reported by MoldyPond ([#1065](https://github.com/n64hub/mario-party-trinity-recomp/issues/1065)).

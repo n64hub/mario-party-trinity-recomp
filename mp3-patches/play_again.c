@@ -19,7 +19,7 @@ typedef struct GuestMinigame {
     u8 easy;
 } GuestMinigame;
 const GuestMinigame* mp2_room_pool(s32 kind, s32* count);
-const GuestMinigame* mp1_pool(s32 kind, s32* count);
+const GuestMinigame* mp1_room_pool(s32 kind, s32* count);
 
 // src/combined.cpp's: the guest's minigame the screen asks about, its game (1 MP1, 2 MP2) << 8 | its ID, 0 for one of
 // MP3's own. And src/room_books.cpp's, named in minigame_room.c: its picture.
@@ -69,7 +69,7 @@ static const char* guest_name(s32 game, s32 id) {
 
     for (k = 0; k < sizeof(kinds); k++) {
         s32 count = 0;
-        const GuestMinigame* pool = game == 1 ? mp1_pool(kinds[k], &count) : mp2_room_pool(kinds[k], &count);
+        const GuestMinigame* pool = game == 1 ? mp1_room_pool(kinds[k], &count) : mp2_room_pool(kinds[k], &count);
         for (i = 0; pool != NULL && i < count; i++) {
             if (pool[i].id == id) {
                 return pool[i].name;
