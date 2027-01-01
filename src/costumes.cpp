@@ -261,7 +261,7 @@ namespace {
     struct Wall { float up, wide, deep; }; // how far it goes up, and its top's size to the edge's
     struct Walls { Wall forehead, nape; };
     constexpr Walls WALLS = { { 2, 0.95f, 0.8f }, { 7, 0.9f, 1.15f } };
-    constexpr Walls EXPLORER_WALLS = { { 3, 1.06f, 1.12f }, { 7, 1.0f, 1.3f } };
+    constexpr Walls EXPLORER_WALLS = { { 3, 1.22f, 1.22f }, { 7, 1.2f, 1.3f } };
     constexpr float CROWN = 27, MIDDLE = 4;
     void close_head(std::vector<Face>& faces, std::vector<Vertex>& vertices, size_t first, const Walls& walls) {
         struct Edge { const Face* face; Corner from, to; };
