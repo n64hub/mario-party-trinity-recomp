@@ -16197,10 +16197,12 @@ static void test_happen(GuestBoard* g) {
     if (g->game == GAME_MP2 && (MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_CHANCE_TIME ||
                                 MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_ITEM ||
                                 MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_BATTLE ||
+                                MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_GAME_GUY ||
                                 MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_BOWSER)) {
         type = MBMasuGet(g->testStart & 0xFFF)->space_type;
     }
     if (g->game == GAME_MP1 && (MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_ITEM ||
+                                MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_GAME_GUY ||
                                 MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_BATTLE)) {
         type = MBMasuGet(g->testStart & 0xFFF)->space_type;
     }
