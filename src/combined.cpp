@@ -6917,6 +6917,8 @@ namespace {
     size_t mp1_rom_size = 0;
     KeptRom mp1_rom_kept(mp1_rom, mp1_rom_size); // told of each write
 
+    mp3_extra::Plays player_extras(); // below: a test's too (COMBINED_EXTRAS)
+
     // Daisy and Waluigi in MP1's minigames, as in MP2's (guest_dirs): a dir each, appended to MP1's ROM as it is
     // loaded, a copy of Peach's (dir 6) or Luigi's (dir 2), with its two models MP3's Daisy's or Waluigi's, and the
     // stand-in's DataDirTbl entry and its row's scale theirs while the minigame plays. A character's dir in MP1 is 163
@@ -8477,6 +8479,16 @@ namespace {
         struct CannonGuest { int mp3_character; CannonPlace place; };
         constexpr CannonGuest CANNON_GUESTS[] = { { 6, { 112, 155, 1000, -30 } }, { 7, { 165, 225, 1000, 30 } } };
 
+        // Treasure Divers (overlay 0x04, ROM 0xEE9A0) puts a chest carried up from its diver by a table in its data by the
+        // player's character, Mario's to DK's (func_800F8B98: 0x800FE3E4, x, y, z), each made for how that one's own
+        // movement holds it: over the head in Mario's and Luigi's raised hands, out in front of Peach. A stand-in has its
+        // source's movements and had the slot's place, so Daisy in Mario's slot swam up with the chest over her head and
+        // her arms held out below it (issue #1057).
+        constexpr int TREASURE_DIVERS = 0x04;
+        constexpr uint32_t CHEST_PLACES = 0xF67A4;
+        constexpr float CHESTS[SLOTS][3] = { { 0, 3, 12 }, { 0, 3, 12 }, { 0, 8, -2 }, { 0, 3, 4 }, { 0, 6, 8 },
+            { 0, 12, 0 } };
+
         // A file's entry in the table of the dir at `dir` (from the file system's start), in the ROM and in the kept
         // dir's table if it is that one.
         void put_entry(uint8_t* rdram, uint32_t dir, uint32_t file, uint32_t entry) {
@@ -8773,6 +8785,44 @@ namespace {
             }
         }
 
+        // In Treasure Divers, MP1's character `slot` played by MP3's `character`, and as Party Extras' `look` (-1 none):
+        // the chest where the one whose movements they have holds it, which for every extra is Mario.
+        void dress_chest(int slot, int character, int look) {
+            if (slot < 0 || slot >= SLOTS || mp1_rom == nullptr || CHEST_PLACES + sizeof(CHESTS) > mp1_rom_size) {
+                return;
+            }
+            int source = slot;
+            for (const Guest& g : guests) {
+                if (g.mp3_character == character && g.dirs[slot] != 0) {
+                    source = (int)(std::find(std::begin(SLOT_DIRS), std::end(SLOT_DIRS), g.source_dir) - SLOT_DIRS);
+                }
+            }
+            if (look >= 0 && look < extra_guests::LOOKS && extra_dirs[look][slot] != 0) {
+                source = 0;
+            }
+            if (source >= SLOTS || std::equal(std::begin(CHESTS[source]), std::end(CHESTS[source]), CHESTS[slot])) {
+                return;
+            }
+            const std::span<const uint8_t> rom(mp1_rom, mp1_rom_size);
+            const uint32_t row = CHEST_PLACES + 12 * (uint32_t)slot;
+            for (uint32_t i = 0; i < 3; i++) {
+                if (be32(rom, row + 4 * i) != std::bit_cast<uint32_t>(CHESTS[slot][i])) {
+                    fprintf(stderr, "[combined] MP1's Treasure Divers is not as expected: character %d's place for a"
+                        " chest is left\n", slot);
+                    return;
+                }
+            }
+            for (uint32_t i = 0; i < 12; i++) {
+                rom_kept.push_back({ row + i, mp1_rom[row + i] });
+            }
+            mp1_rom_kept.writes(row, 12);
+            for (uint32_t i = 0; i < 3; i++) {
+                put_u32(&mp1_rom[row + 4 * i], std::bit_cast<uint32_t>(CHESTS[source][i]));
+            }
+            fprintf(stderr, "[combined] MP1's character %d carries Treasure Divers' chests as character %d\n", slot,
+                source);
+        }
+
         // MP1's character `stand_in` played by MP3's `character`: its models, and in a board scene (`scene`) its face,
         // which only those scenes' status boxes read by its file number (a minigame's own tables of the faces are left
         // the stand-in's), and its pot sign (Peach's Birthday Cake's robbing).
@@ -8798,7 +8848,7 @@ namespace {
         // `costume` (party_costumes): the models of its dir, a guest's own one there.
         void dress_costume(uint8_t* rdram, int slot, int character, int costume) {
             if (slot < 0 || slot >= SLOTS || costume < 0 || costume >= party_costumes::COSTUMES || mp1_rom == nullptr
-                || mp3_character_mods::extras()[character] >= 0) { // theirs are none
+                || player_extras()[character] >= 0) { // theirs are none
                 return;
             }
             const uint32_t* made = costumes[slot];
@@ -11104,7 +11154,7 @@ namespace {
             minigame.pot != BOWSER_LAND;
         for (int i = 0; theirs && i < 4; i++) {
             const int character = minigame.players[i].character;
-            if (mp3_character_mods::extras()[character] >= 0) { // Party Extras' have none
+            if (player_extras()[character] >= 0) { // Party Extras' have none
                 continue;
             }
             for (int c = 0; c < mp2::CHARACTERS; c++) { // the slot they play in: their own, or a stand-in's
@@ -12308,6 +12358,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         mp1_guest_dirs::dress_extra(rdram, characters[i], extras[p.character], scene);
         if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::SLOT_CAR_DERBY) {
             mp1_guest_dirs::dress_slot_car_head(characters[i], extras[p.character]);
+        }
+        if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::TREASURE_DIVERS) {
+            mp1_guest_dirs::dress_chest(characters[i], p.character, extras[p.character]);
         }
         if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::GRAB_BAG && extras[p.character] < 0) {
             mp1_guest_dirs::dress_bag(rdram, characters[i], p.character);
