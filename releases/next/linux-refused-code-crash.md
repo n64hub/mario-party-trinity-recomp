@@ -1,0 +1,1 @@
+- **No crash on Linux when a room code is refused and the game closes.** If you closed the game within a second of a refused code, for example because your friend has an older version, it could crash on its way out.

@@ -1,0 +1,3 @@
+- **Treasure Divers shows its whole picture in a wide window.** The boat's sail, the sky and the sea floor are all in frame again, as at 4:3, and the sides are filled with the game's own sky, sea, sand and coral. Reported by clintosfan ([#1030](https://github.com/n64hub/mario-party-trinity-recomp/issues/1030)).
+- **Crazy Cutter's figures pop out of their own holes.** In a wide window they came up beside the shape each player had cut out, toward the middle of the screen. Reported by clintosfan ([#1032](https://github.com/n64hub/mario-party-trinity-recomp/issues/1032)).
+- **Shy Guy Says' sea reaches the far corners of a very wide window.** At 32:9 it ended short of the sides at the horizon, with a dark wedge at either end.
