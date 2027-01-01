@@ -1,0 +1,1 @@
+- **No more terminal window beside the game on Windows.** The game opened a console window of its own next to the game's, and in an online match it listed the other players' IP addresses. Now only the game's window opens ([#1126](https://github.com/n64hub/mario-party-trinity-recomp/issues/1126)).
