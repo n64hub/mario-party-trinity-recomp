@@ -7671,6 +7671,7 @@ namespace {
         // of the one texture they share. So a guest's is the slot's own, all the texture's colours turned to theirs
         // (Yoshi's and Wario's dark stripes lighter first), named their own.
         constexpr int BOWL_OVER = 0x11, PIN_DIR = 0x23, PIN = 9;
+        constexpr int GLOVE_DIR = 0x20, GLOVE = 5; // Face Lift's (mp1_names::face_lift)
         constexpr guest_files::Hue WALUIGI_PIN[] = { { 0, 90, 150, 272, 1.0f, 1.3f }, { 0, 300, 330, 272, 1.1f, 1.25f },
             { 0, -1, 361, 272, 1.0f, 1.15f } };
         constexpr guest_files::Hue DAISY_PIN[] = { { 0, 90, 150, 42, 1.0f, 1.3f }, { 0, 300, 330, 42, 1.1f, 1.25f },
@@ -8590,6 +8591,15 @@ namespace {
                     add(look, slot, SLOT_CAR_DIR, (uint32_t)slot, their_car);
                     add(look, slot, PIN_DIR, (uint32_t)(PIN + slot),
                         put(extra_pieces::made(file_of(PIN_DIR, (uint32_t)(PIN + slot)), extra_pieces::MP1_PIN, look)));
+                }
+            }
+
+            // Face Lift's gloves, in the colour of their hands as MP2's (HAND), made from Luigi's. Its rules screen's too.
+            for (int look = 0; look < extra_guests::LOOKS; look++) {
+                const uint32_t glove = put(extra_pieces::painted_picture(file_of(GLOVE_DIR, GLOVE + 1),
+                    extra_pieces::HAND.paints, look));
+                for (int slot = 0; slot < SLOTS; slot++) {
+                    add(look, slot, GLOVE_DIR, (uint32_t)(GLOVE + slot), glove);
                 }
             }
 
@@ -10902,7 +10912,7 @@ namespace {
                 }
                 const uint32_t own = MARIO_GLOVE + (uint32_t)stand_in, source = character == 7 ? 2 : 1;
                 for (const uint32_t gloves : GLOVES) {
-                    if (character >= EXTRA) { // Party Extras' point with the slot's
+                    if (character >= EXTRA) { // Party Extras' are in the slot's file (append_extra_files)
                         break;
                     }
                     const uint32_t glove = gloves + 4 * (uint32_t)stand_in;

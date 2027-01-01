@@ -542,7 +542,8 @@ something else (below). Face Lift draws no character, only a glove each, from a 
 (0x800FC77C, ROM 0x131DBC: dir 0x20's 5-0xA, Mario's to DK's, byte for byte the gloves of MP2's Face Lift, dir 0x31's
 0x36-0x3B). The rules screen before it draws the four players' gloves in a row from a copy of that table in its own
 overlay (ROM 0x2F3A90). So while a minigame plays the stand-in's row in both names Luigi's file for Waluigi (a white
-glove) and Peach's for Daisy (a long, slender one), as in MP2's (mp1_names::face_lift; #360).
+glove) and Peach's for Daisy (a long, slender one), as in MP2's (mp1_names::face_lift; #360). One of Party Extras' has
+Luigi's in the colour of its own hands, as in MP2's too, in the slot's file (append_extra_files; #953).
 
 ### MP2's costumes on MP1's models
 
