@@ -1384,7 +1384,7 @@ as on Western Land. Its two gates (spaces 4 and 1) take a Skeleton Key, MP3's ga
 two-way forks are MP3's.
 
 - **The Bowser Coin Beam** (`SlLaser`): passing one of spaces 69, 95, 74 and 101, the countdown over the station's
-  hub (space 120) goes down one, with MP2's sound; its number is its model's texture's frame (MP2's animation file
+  hub (space 120) goes down one as MP2's sound for it starts, the player standing still; its number is its model's texture's frame (MP2's animation file
   0xA/0x1E8, `b004_0400_DEF`, as Woody Woods' count shows its number). At 0 it starts again at 5, and Bowser fires from
   his station's gun (by space 112) along the beam's path (MP2's 22 spaces, `sl_beam_path`): MP2's beam model, aimed
   from the gun at the path and stretched each frame from the gun to its tip, sweeps the path at MP2's speed (3 a frame)
@@ -1411,7 +1411,7 @@ two-way forks are MP3's.
   next space over 5 frames at each of the road's corners (the cruiser too as it leaves its trap for the road), by
   their facing (`rot`, a direction as MBVecDirGet writes, `guest_yaw`), not its y alone. The camera stops following once the car heads for the last space. The
   players' panels are hidden while it runs, which opens and closes through MP2's question-mark wipe (its wipe 4,
-  `guest_wipe`).
+  `guest_wipe`); once that has closed the sirens fade out, as MP2's do.
 - **The hub's fork** (`SlFork4`): at space 120 the player picks one of four ways with MP3's arrows (Chilly Waters'
   four-way window). A computer takes MP2's way (`sl_hub_cpu`): its three tables for the first three ways in turn, by
   where the star is, its coins, its steps left and a Skeleton Key, else the fourth.

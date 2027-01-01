@@ -11343,15 +11343,16 @@ static void sl_beam_fire(void) {
 }
 
 // One of the countdown's spaces (passed, MP2's 8010EA40): the countdown goes down one, shown at the hub, and at 0 the
-// beam fires and it starts again at 5.
+// beam fires and it starts again at 5. The player stands still for it, and the number changes as its sound starts, held
+// for 20 frames, as MP2 has both (it waited 30 more before the change, the player walking on the spot: #1137, #1138).
 static void SlLaser(void) {
     s32 passes = SL_PASSES + 1;
 
     combined_board_trace(51, MBMasuCurGet(), 5 - passes, GwSystem.current_player_index);
+    MBPlayerMotionSet(-1, -1, 2);
     func_800DBEC0_shared_board(GwSystem.current_player_index); // the steps left hidden, as MP2 shows none here
     sl_look(SL_HUB);
     guest_sound(0x3BF);
-    HuPrcSleep(30);
     GwSystem.boardData.bytes[14] = passes;
     sl_count_show(); // 0 as it fires
     HuPrcSleep(20);
@@ -11396,6 +11397,7 @@ static void SlPatrol(void) {
         return;
     }
     combined_board_trace(53, space, SL_TRAP(t), GwPlayer[cur].coin);
+    MBPlayerMotionSet(-1, -1, 2); // standing, as MP2 has the player here
     func_800DBEC0_shared_board(cur); // the steps left hidden, as MP2 shows none at the desk
     sl_look(sl_patrol_desk[t]);
     if (SL_TRAP(t)) {
@@ -11441,6 +11443,8 @@ static void SlPatrol(void) {
 #define SL_POLICE_WIPE 24    // MP2's wipe type 4 (chance_time.c's MP2_WIPE)
 #define SL_POLICE_NEAR 31.0f // how near the car comes before a player on the road runs (8010FE08)
 #define SL_POLICE_FAST 24    // the trap's roads' last run, at half again the speed (80111AA0)
+
+void func_80007EC0_main(s32 speed); // MP3's sound driver: every sound effect playing faded out (MP2's 80015950)
 
 typedef struct {
     Object* o;
@@ -11665,6 +11669,7 @@ static void sl_police(s32 t) {
         }
     }
     wl_wipe_out(SL_POLICE_WIPE);
+    func_80007EC0_main(30); // the sirens, as MP2 does here (80110570): they played on into the next turn (#1136)
     omDelPrcObj(crowd);
     MBModelDispOff(car);
     if (sl_chaser != NULL) {
