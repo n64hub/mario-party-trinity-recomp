@@ -12,9 +12,10 @@
 // goes on and none while it is paused (frame), one from its middle kept as it ends (end), in minigame_pictures/ beside
 // the launcher's ROMs, on this PC only. The next play's takes its place. The renderer leaves what it draws out of RDRAM
 // (MP3's main.cpp, a second draw of every frame), so it copies only the few frames before each picture there
-// (runtime-patches/renderer.patch): a busy PC takes some milliseconds longer over each of those. A minigame open in the
-// room has come up in a party, so it has one, but for those that came up before the program took them and MP2's
-// Driver's Ed, open from the start; there the words have the whole window until it is played (again).
+// (runtime-patches/renderer.patch): a busy PC takes some milliseconds longer over each of those. A minigame that
+// came up in a party has one, but not one bought with the coin bank's coins and not played yet, one that came up before
+// the program took them, or MP2's Driver's Ed, open from the start: there its game's logo stands in the picture's place
+// until it is played (again).
 //
 // Mini-Game Room Pictures (src/settings.cpp) set to Show Only or Off, none is taken, the renderer copies nothing and no
 // file is written, so those already kept stay as they are. Show Only shows them still, Off none.

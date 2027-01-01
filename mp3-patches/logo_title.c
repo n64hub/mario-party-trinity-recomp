@@ -1,5 +1,6 @@
-// The page windows' logos: board select's (mp3-patches/board_select.c) and the Mini-Game Room's (minigame_room.c) name
-// the page's game by its logo, read from that game's ROM (src/logos.cpp's combined_logo, its address named in
+// A game's logo: board select's page window (mp3-patches/board_select.c) names the page's game by it, and it stands in
+// for a minigame's picture where there is none, in the Mini-Game Room's books (minigame_room.c) and at "Want to play
+// again?" (play_again.c). It is read from that game's ROM (src/logos.cpp's combined_logo, its address named in
 // roulette.c), in front of the window. One at a time, the screens never being up together. The picture is LOGO_DETAIL
 // times as fine as the game's pixels, so it stays sharp at a high resolution.
 
