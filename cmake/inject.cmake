@@ -19,7 +19,7 @@ set(MP_GAME_CODE_MORE "${COMBINED_SOURCE_DIR}/src;${COMBINED_SOURCE_DIR}/cmake;$
 set(COMBINED_PROGRAM_NAME "Mario Party Trinity: Recompiled")
 # The program's version, its own and not MP3's: the launcher shows it (runtime-patches/launcher.patch), and a release
 # is tagged v<it> (tools/release.sh). A release bumps it.
-set(COMBINED_VERSION "0.2.40")
+set(COMBINED_VERSION "0.2.41")
 set(COMBINED_REPO "n64hub/mario-party-trinity-recomp")
 string(REGEX REPLACE "[^A-Za-z0-9]" "" COMBINED_PROGRAM_ID "${COMBINED_PROGRAM_NAME}")
 # For the build scripts' staging, beside the program in the build folder: its id, and its recomplauncher.json, which
