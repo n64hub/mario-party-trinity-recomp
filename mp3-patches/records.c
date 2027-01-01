@@ -77,7 +77,7 @@ typedef struct GuestMinigame {
     u8 easy;
 } GuestMinigame;
 const GuestMinigame* mp2_room_pool(s32 kind, s32* count);
-const GuestMinigame* mp1_pool(s32 kind, s32* count);
+const GuestMinigame* mp1_room_pool(s32 kind, s32* count);
 
 // mp3-patches/logo_title.c's page tabs.
 s32 logo_tabs_show(s32 left, s32 game, s32 right, s32 pages, s32 page, s32 y);
@@ -317,8 +317,8 @@ typedef struct RecordTables {
 #define FLAG_RECORD_M1 0x1F
 
 // The guests' minigames that keep a record, in the order of their own games' records; Driver's Ed's courses are the
-// room's five (roulette.c's mp2_item).
-static const s8 mp1_records[] = { 0x1D, 0x25, 0x2F, 0x1B, 0x24, 0x35 };
+// room's five (roulette.c's mp2_item), and MP1's Slot Car Derby's tracks its two (mp1_room_4p).
+static const s8 mp1_records[] = { 0x1D, 0x06, 0x08, 0x2F, 0x1B, 0x24, 0x35 };
 static const s8 mp2_records[] = { 0x1B, 0x1C, 0x1F, 0x29, 0x35, 0x50, 0x51, 0x52, 0x53, 0x54 };
 
 static s32 guest_records(s32 game, const s8** ids) {
@@ -389,7 +389,7 @@ static const char* guest_name(s32 game, s32 id) {
     s32 kind, i, count;
 
     for (kind = MINIGAME_4P; kind < MINIGAME_TYPE_END; kind++) {
-        const GuestMinigame* pool = game == GAME_MP1 ? mp1_pool(kind, &count) : mp2_room_pool(kind, &count);
+        const GuestMinigame* pool = game == GAME_MP1 ? mp1_room_pool(kind, &count) : mp2_room_pool(kind, &count);
 
         for (i = 0; pool != NULL && i < count; i++) {
             if (pool[i].id == id) {
@@ -1015,9 +1015,10 @@ static void shop_page(s32 page, s16 x, s16 y) {
     HuPrcSleep(3);
 }
 
-// The characters whose colours it sells, on two pages of the same sheet, until B on the first.
+// The characters whose colours it sells, in the character select's order (Daisy before Waluigi), on two pages of the same
+// sheet, until B on the first.
 static void colours_page(s16 x, s16 y) {
-    static const s8 order[2][SHOP_ROWS] = { { 0, 1, 2, YOSHI, 4 }, { 5, 6, 7 } };
+    static const s8 order[2][SHOP_ROWS] = { { 0, 1, 2, YOSHI, 4 }, { 5, 7, 6 } };
     static const s8 counts[2] = { SHOP_ROWS, CHARACTERS - SHOP_ROWS };
     s16 lines[4];
     s16 value;

@@ -1,28 +1,51 @@
 # The RT64 shaders the web page builds before its first frame for what is this program's own and in none of the three
-# games' lists (their src/rt64_shaders.txt, which say what a line is; cmake/inject.cmake puts this one ahead of them).
-# A play of tools/play_plan.json on a fresh profile names each one it missed: "shader missed: <the line>".
+# games' lists (their src/rt64_shaders.txt, which say what a line is; cmake/web_shaders.cmake puts this one ahead of them).
+# A play of tools/play_plan.json on a fresh profile names each one it missed, "shader missed: <the line>", and it goes
+# here as it is.
 # The Party Options page of a party's setup (mp3-patches/party_options.c).
-0c084001 00000cff fcff97ff ff2cfe7f 04cb540b
-0c084001 00000cff fcff97ff ff2cfe7f 0ccb540b
+0c084001 00002cff fcff97ff ff2cfe7f 04cb540b
+0c084001 00002cff fcff97ff ff2cfe7f 0ccb540b
 # MP1's and MP2's boards and rules as a party reaches them: MP2's Western Land's opening, and MP2's rules screen after a
 # turn on MP1's Peach's Birthday Cake.
-005041c9 00800cff fcffb3ff ff65feff 0ccb540b
-0f5a41f9 00880cbf fc121624 ff2fffff 0ccb540e
-0c087009 00800cff fcffffff fffcf279 0ccb5408
-00504241 00000cff fcffffff fffcf279 0ccb5408
+005041c9 00802cff fcffb3ff ff65feff 0ccb540b
+0f5a41f9 00882cbf fc121624 ff2fffff 0ccb540e
+0c087009 00802cff fcffffff fffcf279 0ccb5408
+00504241 00002cff fcffffff fffcf279 0ccb5408
 # One more a play of tools/play_plan.json missed in Chrome.
-c8112038 00988cbf fcffffff fffe7c38 0800000c
+c8112038 0098acbf fcffffff fffe7c38 0800000c
 # MP1's Skateboard Scamper as it starts, missed by a play of the same plan in Firefox.
-00552038 00888cbf fc127e24 fffff3f9 0803540e
-00552038 00888cbf fc127e24 fffff3f9 0ccb540e
-00552038 00888cbf fcffffff fffe793c 0800000e
+00552038 0088acbf fc127e24 fffff3f9 0803540e
+00552038 0088acbf fc127e24 fffff3f9 0ccb540e
+00552038 0088acbf fcffffff fffe793c 0800000e
 # MP3's Ridiculous Relay, three as it starts and one as it ends, missed by a play of the same plan in Firefox.
-005041c9 00008c7f fcff97ff ff2cfe7f 0c42cc0b
-00552048 00008c7f fcffffff fffcf279 0ccb540b
-005041c9 00008c7f fcffffff fffcf279 0ccb540b
-005041c9 00008c3f fcff97ff ff2cfe7f 0c42cc0b
+005041c9 0000ac7f fcff97ff ff2cfe7f 0c42cc0b
+00552048 0000ac7f fcffffff fffcf279 0ccb540b
+005041c9 0000ac7f fcffffff fffcf279 0ccb540b
+005041c9 0000ac3f fcff97ff ff2cfe7f 0c42cc0b
 # Missed by plays of chrome Pages, main 01544a3, chrome test build: page-sound-queue 62f3ef1.
-005049f9 00888cbf fc127624 ffef93c9 0ccb540e
-00504f50 00880c3f fc30fe61 44fe7339 088a000c
-c8112230 00988cbf fcffffff fffe7c38 0800000e
-00553038 00088c3f fc127e24 fffff3f9 0bba4408
+005049f9 0088acbf fc127624 ffef93c9 0ccb540e
+00504f50 00882c3f fc30fe61 44fe7339 088a000c
+c8112230 0098acbf fcffffff fffe7c38 0800000e
+00553038 0008ac3f fc127e24 fffff3f9 0bba4408
+# Missed by plays of chrome main 176e860f.
+005041c8 00002cbf fcffffff fffdf6fb 0800000b
+# The rules screen's again, averaged, missed by a play in Chrome at Original.
+00504241 00003cff fcffffff fffcf279 0ccb5408
+# Drawn by plays of the games at Original, and in none of their lists: MP2's faded models with See-Through Models at
+# Original, and effects of MP2's and MP3's.
+00000000 00080cff fc1217ff fffffe38 08000000
+00000000 00080cff fc127e24 fffff3f9 0ccb5400
+00000000 00080cff fc327e64 fffffdfe 08000000
+00504240 00008cff fc119623 ff2fffff 0ccb540b
+00504a51 00882c3f fc119623 ff2fffff 0ccb5402
+00552048 0000acff fcffffff fffcf279 0ccb540a
+00552049 00002cff fcffffff fffcf279 0ccb540a
+0f0a4000 00882cff fc127e24 fffff9fc 099b1008
+0f0a4000 00882cff fc127e24 fffff9fc 099b100a
+c8104241 00082c3f fcff97ff fffdfe38 0800000a
+c81049d9 00082c3f fc1197ff fffffe38 0800000a
+c81049d9 00082c3f fc1217ff fffffe38 0800000a
+c81049d9 00082cff fcff97ff fffdfe38 0800000a
+# Drawn with linear filtering on, which Texture Filtering's Nearest takes off.
+0c087009 0080bc3f fcffffff fffcf279 0ccb541b
+0c087009 00803c3f fcffffff fffcf279 0ccb541b

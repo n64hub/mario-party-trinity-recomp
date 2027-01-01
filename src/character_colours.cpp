@@ -1521,7 +1521,8 @@ extern "C" void combined_character_file(uint8_t* rdram, recomp_context* ctx) {
     select = select && party;
     for (int c = 0; c < 8; c++) {
         colours[c] = combined_bank::colour(c, party);
-        outfits[c] = party ? combined_outfit_on(c) : -1;
+        const int shown = combined_bank::shown_outfit(c);
+        outfits[c] = shown >= 0 ? shown : party ? combined_outfit_on(c) : -1;
         any = any || colours[c] >= 0 || outfits[c] >= 0 || (select && combined_bank::outfit(c) >= 0);
     }
     const uint32_t at = (uint32_t)ctx->r4 & 0x1FFFFFFF, size = (uint32_t)ctx->r5;

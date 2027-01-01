@@ -41,7 +41,9 @@ has come up in a party.
   ??? shelf has only Driver's Ed's. The guests' lists are mp3-patches/roulette.c's pools (MP2's six kinds, MP1's 4P, 1 vs 3 and
   2 vs 2, and its 1-player ones on the Item shelf), so the roulette and the room show the same names. They are in ID order
   but for MP2's Rainbow Run and Dungeon Dash and MP1's Slot Car Derby, last of their kind as in those games' own rooms
-  (#718; roulette.c has where their code does it). MP3's grey ??? shelf
+  (#718; roulette.c has where their code does it). MP1's Slot Car Derby is two books in the room, one for each track, as
+  in MP1's Mini-Game House (`mp1_room_pool`: 0x06 and 0x08, where a party's 0x25 tosses a coin; `room_play` plays 0x25
+  on the book's track). MP3's grey ??? shelf
   (kind 7, its three secrets) has the guests' secrets (decision 112), which are the ends of their Item lists
   (`guest_pool`, `MP2_SECRET`, `MP1_SECRET`) and not on the Item shelf: Driver's Ed's five courses on two pages, and Bumper
   Ball Maze 1-3 on one. An Item minigame of MP3's stands in for them (`stand_in`). Driver's Ed's courses are five the
@@ -49,6 +51,12 @@ has come up in a party.
   Mini-Game modes alone. Each is a book, 0x50 + the course, as MP1's Bumper Ball Maze is three; `room_play` turns it
   into 0x39 and its course, written to 0x800CAFEE where MP2's own course menu leaves it (its explanation, 0x60, hands
   it on to 0x800FA656, the minigame's).
+- **Which type.** Ten of MP2's minigames come in types (stages, courses, songs: `mp2::types`), and from the room MP2
+  asks which on its own screen, overlay 0x5E, before the rules and with Skip Rules as well (#1065). `room_play` sends
+  MP2 there first (`Minigame::choose`) with the minigame at 0x800F93C8; A leaves the type at 0x800CAFEE and goes on to
+  the explanation, where `mp2_goto_hook` keeps it for Play again, which doesn't ask, and B goes back to the room's
+  shelf with nothing played (`cancelled`). The hook puts MP2's overlay history back as it was, or each visit would fill
+  a place of its twelve. In a party the type is random, as in MP2's.
 - **A page with fewer minigames than books.** A guest game's last page seldom fills the shelf (MP2's second 1 vs 3 page
   has one minigame for ten books). The places left over have no book: `books_place` puts a face's corners all in one
   place in each of the model's vertex buffers, and back from the model's own copy of them (hmf + 0x40) when a page
@@ -137,25 +145,28 @@ has come up in a party.
   on the third row), and the portraits are in it: each change reads them from the ROM again, and
   `combined_character_file` hands them over dressed (`docs/characters.md`, The characters' colours). A choice is kept at
   once, in `coin_bank.txt`. An online match has none: everybody's characters wear what the host's do.
-- **The bank's colours.** Z on the bank page opens Character Colors, a list of the eight characters on two pages of the
-  same sheet (`colours_page`, `mp3-patches/records.c`), and A on one that character's shop, with or without MP2's ROM:
-  Yoshi's ten on two pages, the black and the white one 500 coins (`yoshis`), and five on one page for each of the others
-  (`colour_names`), all 200 coins each. B goes back to the list. They are bought, put on and taken off as the costumes
-  are, beside whichever of those is worn; off, a character is in their own colours. `coin_bank.txt` keeps them ("yoshis
-  5", a bit each in src/yoshi.cpp's order, and "yoshi 2"; "colours4 5" and "colour4 2" for the others, by MP3's
-  character number, in the shop's order). `combined_bank_colours(chr)` (0x8F000FF8) is what is bought for that character
-  and, from bit 20, the one they have on + 1, and `combined_bank_colour(chr, colour, price)` (0x8F000FFC) buys, puts on
-  and takes off. What one does is in `docs/characters.md`, The characters' colours.
+- **The bank's colours.** Z on the bank page opens Character Colors, a list of the eight characters, in the character
+  select's order, on two pages of the same sheet (`colours_page`, `mp3-patches/records.c`), and A on one that
+  character's shop, with or without MP2's ROM: Yoshi's ten on two pages, the black and the white one 500 coins
+  (`yoshis`), and five on one page for each of the others (`colour_names`), all 200 coins each. B goes back to the list.
+  They are bought, put on and taken off as the costumes are, beside whichever of those is worn; off, a character is in
+  their own colours. `coin_bank.txt` keeps them ("yoshis 5", a bit each in src/yoshi.cpp's order, and "yoshi 2";
+  "colours4 5" and "colour4 2" for the others, by MP3's character number, in the shop's order).
+  `combined_bank_colours(chr)` (0x8F000FF8) is what is bought for that character and, from bit 20, the one they have on
+  + 1, and `combined_bank_colour(chr, colour, price)` (0x8F000FFC) buys, puts on and takes off. What one does is in
+  `docs/characters.md`, The characters' colours.
 - **What a shop page sells, on a character.** Beside the costumes, the outfits and the colours stands a box with the
   model in it, idling and turning once in three seconds (`mp3-patches/shop_preview.c`; #676): the character of the page
-  in the colour the glove is on, or a costume on each of the eight in turn, six seconds each, in the colours they have
-  on. It is what a board would show, the high model, read from the player's own ROMs, whether or not it is bought or
-  for sale yet. The sheet steps aside for the box, which goes on a row with nothing to show and stays while a page asks
-  whether to buy. The characters' list shows each as they are now. MP3 draws its sprites, the sheet among them, after
-  all its 3D, so while the box is up there is a second camera of its own, drawn after them, and everything of the castle
-  stays the first's. A costume's file is `combined_shop_costume(character, costume, fs)`'s (0x8F001014), none for a
-  character with a skin or a Party Extras one in their place, who wears none; `combined_shop_colour(character, colour)`
-  (0x8F001018) gives a character a colour in the files read until it is called with -1.
+  in the colour the glove is on, or a costume on each of the eight in turn, in the character select's order, six seconds
+  each, in the colours they have on. It is what a board would show, the high model, read from the player's own ROMs,
+  whether or not it is bought or for sale yet. The sheet steps aside for the box, which goes on a row with nothing to
+  show and stays while a page asks whether to buy. The characters' list shows each as they are now. MP3 draws its
+  sprites, the sheet among them, after all its 3D, so while the box is up there is a second camera of its own, drawn
+  after them, and everything of the castle stays the first's. A costume's file is `combined_shop_costume(character,
+  costume, fs)`'s (0x8F001014), none for a character with a skin or a Party Extras one in their place, who wears none;
+  `combined_shop_colour(character, colour)` (0x8F001018) gives a character a colour in the files read until it is called
+  with -1. A board's outfit is on their face's pictures too, read after the model, from `combined_shop_costume` until the
+  same -1.
 - **The special banks.** START on the bank page opens four on the same sheet (`specials`, `mp3-patches/records.c`;
   `docs/decisions.md`, 99), bought, put to use and taken out of use as the costumes are, one at a time, the plain bank
   being none of them. What the one the glove is on does is under the list, bought or not (#722). Each works on all a party puts in, its coins and 50 for each Star: MP1's Lucky Box (1000 coins)
@@ -177,7 +188,7 @@ has come up in a party.
   the sheet's dark green.
 - **Records.** A guest's minigame that keeps a record in its own game keeps it here: MP1's 8 u16s at 0x800ED102
   (GwCommon's mgRecord: 0 Bobsled Run, 1-2 Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's toy,
-  5-7 Bumper Ball Maze 1-3, in frames) and MP2's 13 at 0x800F8C62 (1 Bobsled Run, 2 Handcar Havoc, 3 Sky Pilots,
+  5-7 Bumper Ball Maze 1-3, in frames, but Slot Car Derby's in thirtieths of a second, MP2's as well) and MP2's 13 at 0x800F8C62 (1 Bobsled Run, 2 Handcar Havoc, 3 Sky Pilots,
   4 Mecha-Marathon, 5-7 Slot Car Derby's courses, 8-12 Driver's Ed's; frames, but Mecha-Marathon's yards in the high
   byte and hundredths in the low, and Driver's Ed's times four hex digits, seconds and hundredths, 0x1234 for 12"34,
   0 none yet, shown as MP2 does, 1'00"00). src/combined.cpp's `records` writes the kept ones into the guest's array before
@@ -196,7 +207,8 @@ has come up in a party.
   (128x96, RGBA5551), into the next of the preview's three buffers (0x8011B654), as func_80116C18 does its own.
   Neither ROM has a picture of its minigames, so the program takes them on the player's PC: while a guest's minigame
   runs, in a party or from the room, `frame_hook` shrinks the framebuffer in RDRAM every two seconds, past 16
-  seconds every four, past 32 every eight and so on (RT64 leaves its frames out of RDRAM, so
+  seconds every four, past 32 every eight and so on, the time it is paused left out, bit 0 of byte 0x4C of the game's
+  pause object (MP2's at 0x800FDD98, MP1's at 0x800F3858) saying when (RT64 leaves its frames out of RDRAM, so
   `runtime-patches/renderer.patch` lets it copy the six frames before each, some milliseconds more a frame on a busy
   PC), and at its end the one nearest its middle with something to see is kept in `minigame_pictures/mp2-46.bin` (game and minigame) in
   the program's settings folder. Each play's takes the last one's place, and a
@@ -262,7 +274,8 @@ has come up in a party.
 - **Testing.** A frame-dump plan: OR in MP3's unlocks (`0x800CC0DC 0x0000FFFF`, `0x800CC0E0 0xFFFFFFFF`,
   `0x800CC0E4 0xFFFFFF00`), into the room from the hub (w, A, a, A), then wait for omovl 0x69 and press A about 15
   times at 1.2-1.5 s: Toad's welcome, "Free-Play Information", the shelves (glove on the Duel shelf), the shelf's
-  books. R there flips; d before the shelf is picked moves to the 4-player one. `COMBINED_GOTO_TRACE=1` prints MP3's
+  books. R there flips; d before the shelf is picked moves to the 4-player one. Quicker and surer: poke MP3's goto
+  request for overlay 0x69 with event 1, which opens on the shelves without Toad's talk. `COMBINED_GOTO_TRACE=1` prints MP3's
   every overlay change. A guest's Duel shows its own rules and waits for Start (Enter), at MP2's omovl
   (0x800FA63C) = 0x3F.
 

@@ -30,8 +30,8 @@
 // Options that are not the program's own but start otherwise than in MP3 (#938, clintosfan's; start_at): Message Box Text
 // at Hide During Animation, and Window Mode at Fullscreen, but not on a page, where a browser only goes full screen when
 // the player asks. Texture Filtering starts at the frontend's own Original, since runtime-patches/config.patch leaves out
-// the engine's Nearest. A page keeps that Nearest, and See-Through Models at Smooth: its shaders are built from lists
-// recorded with those two (docs/web.md). cmake/inject.cmake has every default here for the launchers too.
+// the engine's Nearest. cmake/inject.cmake has every default here for the launchers too. A page is built with the
+// shaders of Texture Filtering and See-Through Models at each of their settings (docs/web.md).
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -54,11 +54,7 @@ namespace {
     };
     const std::string see_through_models_option = "see_through_models";
     // A first start has no graphics.json and calls no callback: it stands.
-#ifdef __EMSCRIPTEN__
-    constexpr SeeThroughModels see_through_models_default = SeeThroughModels::Smooth;
-#else
     constexpr SeeThroughModels see_through_models_default = SeeThroughModels::Original;
-#endif
     std::atomic<bool> see_through_smooth{see_through_models_default == SeeThroughModels::Smooth};
 
     enum class RoomPictures : uint32_t {

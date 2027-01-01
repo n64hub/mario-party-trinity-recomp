@@ -11,6 +11,9 @@ namespace combined_bank {
     int worn(int chr);
     // Which board's outfit that is (combined_outfit's number), -1 none of them.
     int outfit(int chr);
+    // The outfit `chr` has in the files read just now for the shop's preview, worn or not; -1 none.
+    void show_outfit(int chr, int outfit);
+    int shown_outfit(int chr);
     // The bought colour MP3's character `chr` (0 to 7) has, the host's in an online match; -1 their own, as all have
     // in a `party` whose outfit is Off. Yoshi's are src/yoshi.h's, the others' src/character_colours.h's.
     int colour(int chr, bool party);
