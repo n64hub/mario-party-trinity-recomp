@@ -396,6 +396,9 @@ own. `src/extra_guests.cpp` makes what the two games need from MP3's ROM as the 
   (`mp3_extra`'s retarget, lib/mario-party-3-recomp's src/game/retarget.cpp), the way MP3's Party Extras makes MP3's. A
   game goes from one movement to the next by the angles, so each is made to end on the ones nearest those the body
   stands at: a movement that ended a full turn from them swung the arms once round on the way back (#835).
+  One that leaves the body alone (five of Mario's in each game) is laid over another by the game, as Bash 'n' Cash's arms
+  holding the hammer are over the run, so it moves the same parts of theirs and no more: with the rest of the body in it
+  too, their legs stood still as they ran (#1072).
 - A dir for each look in each slot it can have (`extra_dirs`, `mp1_guest_dirs::extra_dirs`), as Waluigi's and Daisy's.
   Where MP1 gives a movement a length by the slot (above all Chance Time, below), theirs is retimed to it first.
 - The pictures: heads, status boxes, Chance Time's icons and the signs with a player's face are MP3's of them, in each game's sizes
