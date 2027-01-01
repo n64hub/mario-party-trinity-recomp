@@ -629,8 +629,10 @@ whether the game opens without its title screen (`mp3-patches/title.c`).
   blue space with no event, shop or battle space on it and no Star's place beside it, and the two of an MP2 board far
   apart. `guest_space_types` makes them MP3's type 15 as the board loads (trace 139: the space), so a landing plays MP3's
   own Game Guy event (10C230.c): he takes every coin, one of his minigames follows, and the board comes back with what
-  was won. A player without coins is sent off as on MP3's boards, and a computer's result is rolled by MP3 where its
-  minigames are skipped. In MP1's own scenes `mp1-patches/battle_spaces.c` puts the space on the board too, as a type of
+  was won. On an MP1 board he is drawn at 0.6 of his size (`MP1_GAME_GUY_SCALE`, `mp3-patches/board_scale.c`), for the
+  Lucky Charm too: MP1's spaces are small beside its players, and at MP3's size against the player he was two spaces
+  tall, where MP3 has him at about one. A player without coins is sent off as on MP3's boards, and a computer's result
+  is rolled by MP3 where its minigames are skipped. In MP1's own scenes `mp1-patches/battle_spaces.c` puts the space on the board too, as a type of
   its own (`SPACE_TYPE_GAME_GUY`), asking 0x8F000F28, `combined_game_guy_space`, which one it is (-1 none).
 - **Duels on any turn** (decision 137), while the party's Same-Space Duels option is on. MP3 looks for a duel after a
   landing only in the last five turns (`MBKettouPlayerBitGet`); `same_space_duels` lifts that, and everything after it is
