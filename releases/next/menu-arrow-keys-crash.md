@@ -1,0 +1,1 @@
+- **A crash is fixed: opening the menu and pressing an arrow key during a hitch.** Both arriving at once, as they could while the game was loading, closed the program.
