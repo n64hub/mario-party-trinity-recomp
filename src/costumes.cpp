@@ -11,6 +11,7 @@
 #include <cstring>
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -192,7 +193,8 @@ namespace {
         Fit hat;
     };
     // Every one of Luigi's hats is built around his cap, so one move takes them all from his cap's place to
-    // Waluigi's: their brims on his brows, as on Luigi's and as his own cap is (issue 972).
+    // Waluigi's: their brims on his brows, as on Luigi's and as his own cap is (issue 972), and clear of his ears
+    // (over_ears).
     const Wearer WEARERS[2] = {
         { "c001_000-atama_2", WALUIGI_PARTS, { "item_hook", "" }, 'W', 5, { "c001n_33_DEF", "c001n_54_DEF" },
             { { 0.95f, 0.85f, 0.9f }, { 0, -2.5f, 3.6f } } },
@@ -238,6 +240,13 @@ namespace {
         { { 290, 327, 47, 1.7f, 0.95f }, { 327, 345, 33, 1.0f, 1.0f }, { 14, 18, 21, 1.5f, 1.0f } },
         { { 290, 327, 47, 1.7f, 0.95f }, { 327, 345, 33, 1.0f, 1.0f }, { 14, 18, 21, 1.5f, 1.0f } },
     };
+    void unit(Vertex& v) {
+        const float length = std::sqrt(v.normal[0] * v.normal[0] + v.normal[1] * v.normal[1] + v.normal[2] * v.normal[2]);
+        for (float& n : v.normal) {
+            n = length > 0 ? n / length * 127 : 0;
+        }
+    }
+
     // Closes the top of Waluigi's head, open where his cap sat: a forehead up from the edge the cap leaves, and a crown
     // over it, inside any of the hats. His skin in front, the hair the edge has behind. MP2 draws no face from its back, so
     // the scene would show through between his brow and a hat's brim.
@@ -279,10 +288,7 @@ namespace {
         const Corner skin = rim[0].from;
         auto corner = [&](Corner like, float x, float y, float z) {
             Vertex v{ { x, y, z }, { x, y - 24, z - MIDDLE } };
-            const float length = std::sqrt(v.normal[0] * v.normal[0] + v.normal[1] * v.normal[1] + v.normal[2] * v.normal[2]);
-            for (float& n : v.normal) {
-                n = n / length * 127;
-            }
+            unit(v);
             like.vertex = (uint16_t)vertices.size();
             vertices.push_back(v);
             return like;
@@ -300,6 +306,69 @@ namespace {
             faces.push_back(f);
             f.corners = { up(like_a, a), up(like_b, b), corner(like_a, 0, CROWN, MIDDLE) };
             faces.push_back(f);
+        }
+    }
+
+    // Waluigi's ears reach higher than Luigi's, up to where the sides of Luigi's hats are. So that they stand up under a
+    // hat and not through it (issue 1054) they are a little smaller and lean out from his head, and the hat is turned
+    // about his brow, its back higher, with the sides of its brim bent up. On his head x is to a side, y up, z forward.
+    // lean_ears: the ears of the head whose vertices are those from `first` on.
+    constexpr float EAR_X = 14.5f, EAR_Y = 12, EAR_OUT = 16, EAR_SIZE = 0.85f;
+    void lean_ears(std::vector<Vertex>& vertices, size_t first) {
+        const float a = EAR_OUT * 3.14159265f / 180, c = std::cos(a), s = std::sin(a);
+        for (Vertex& v : std::span(vertices).subspan(first)) {
+            const float side = v.at[0] < 0 ? -1.0f : 1.0f, x = v.at[0] * side, n = v.normal[0] * side;
+            if (x < 15 || v.at[1] <= 9 || v.at[2] > 8) {
+                continue;
+            }
+            const float out = (x - EAR_X) * EAR_SIZE, up = (v.at[1] - EAR_Y) * EAR_SIZE;
+            v.at[0] = side * (EAR_X + out * c + up * s);
+            v.at[1] = EAR_Y + up * c - out * s;
+            v.at[2] *= EAR_SIZE;
+            v.normal[0] = side * (n * c + v.normal[1] * s);
+            v.normal[1] = v.normal[1] * c - n * s;
+        }
+    }
+    // over_ears: the hat of the faces from `first` on. Its brim is wherever a face is not tall, as the crown's are: in
+    // the wizard's low model the crown stands in the brim, joined to it nowhere, and stays down in it.
+    constexpr float BROW_Y = 24.6f, BROW_Z = 23.4f, HAT_TURN = 10, BRIM_UP = 12, CROWN_FACE = 22;
+    void over_ears(const std::vector<Face>& faces, std::vector<Vertex>& vertices, size_t first) {
+        std::set<uint16_t> hat;
+        std::set<std::array<float, 3>> brim;
+        for (const Face& f : std::span(faces).subspan(first)) {
+            float low = 1e9f, high = -1e9f;
+            for (const Corner& c : f.corners) {
+                low = std::min(low, vertices[c.vertex].at[1]);
+                high = std::max(high, vertices[c.vertex].at[1]);
+            }
+            for (const Corner& c : f.corners) {
+                hat.insert(c.vertex);
+                if (high - low < CROWN_FACE) {
+                    brim.insert(std::to_array(vertices[c.vertex].at));
+                }
+            }
+        }
+        const auto smooth = [](float t) { t = std::clamp(t, 0.0f, 1.0f); return t * t * (3 - 2 * t); };
+        const auto raised = [&](float x, float z) {
+            return BRIM_UP * smooth((std::abs(x) - 10) / 8) * smooth((20 - z) / 16) * smooth((z + 34) / 14);
+        };
+        const float a = HAT_TURN * 3.14159265f / 180, c = std::cos(a), s = std::sin(a);
+        for (const uint16_t i : hat) {
+            Vertex& v = vertices[i];
+            const bool bent = brim.contains(std::to_array(v.at));
+            const float y = v.at[1] - BROW_Y, z = v.at[2] - BROW_Z, ny = v.normal[1], nz = v.normal[2];
+            v.at[1] = BROW_Y + y * c - z * s;
+            v.at[2] = BROW_Z + z * c + y * s;
+            v.normal[1] = ny * c - nz * s;
+            v.normal[2] = nz * c + ny * s;
+            if (bent) {
+                // less the higher it is, so that the crown keeps its shape
+                const float low = 1 - smooth((y - 4) / 10), x = v.at[0], ahead = v.at[2], up = v.normal[1];
+                v.at[1] += low * raised(x, ahead);
+                v.normal[0] -= low * (raised(x + 0.5f, ahead) - raised(x - 0.5f, ahead)) * up;
+                v.normal[2] -= low * (raised(x, ahead + 0.5f) - raised(x, ahead - 0.5f)) * up;
+                unit(v);
+            }
         }
     }
 
@@ -472,8 +541,6 @@ std::vector<uint8_t> combined_costume(const std::vector<uint8_t>& guest_form, co
         }
         return at->second;
     };
-    bool ears = false; // Waluigi's ears, whose tips would stand through a brim: folded down and forward under it
-    constexpr float EARS = 9, EARS_FORWARD = 12, EARS_IN = 0.95f;
     // Adds the faces of `m` that `keep` picks, on vertices of their own, moved by `fit`.
     auto add = [&](Model& from, const Mesh& m, const Fit& fit, auto keep) {
         std::map<uint16_t, uint16_t> moved;
@@ -486,21 +553,12 @@ std::vector<uint8_t> combined_costume(const std::vector<uint8_t>& guest_form, co
                 const auto [at, added] = moved.try_emplace(c.vertex, (uint16_t)vertices.size());
                 if (added) {
                     Vertex v = from.vertices[c.vertex];
-                    if (ears && std::abs(v.at[0]) >= 15 && v.at[1] > EARS) {
-                        v.at[0] *= EARS_IN;
-                        v.at[1] = EARS + (v.at[1] - EARS) * 0.05f;
-                        v.at[2] += EARS_FORWARD;
-                    }
-                    float length = 0;
                     for (int a = 0; a < 3; a++) {
                         v.at[a] = v.at[a] * fit.size[a] + fit.move[a];
                         v.normal[a] /= fit.size[a];
-                        length += v.normal[a] * v.normal[a];
                     }
                     v.at[0] *= 1 + (fit.shoulders - 1) * std::clamp((v.at[1] - WAIST) / (ARMS - WAIST), 0.0f, 1.0f);
-                    for (float& n : v.normal) {
-                        n = length > 0 ? n / std::sqrt(length) * 127 : 0;
-                    }
+                    unit(v);
                     vertices.push_back(v);
                 }
                 c.vertex = at->second;
@@ -523,21 +581,25 @@ std::vector<uint8_t> combined_costume(const std::vector<uint8_t>& guest_form, co
             return {};
         }
         if (m.name == who.head) {
-            ears = guest == 0 && board != SPACE;
+            const bool ears = guest == 0 && board != SPACE; // Waluigi's, under a hat made for Luigi
             if (ears) {
                 badge_upside_down(*clothes, *worn);
             }
+            const size_t head = vertices.size();
             add(*body, m, {}, [&](const Face& f) { return board == SPACE || !own_hat(*body, f, guest); });
             if (ears) {
+                lean_ears(vertices, head);
                 close_head(faces, vertices, first);
             }
-            ears = false;
             const size_t before = faces.size();
             add(*clothes, *worn, who.hat, [&](const Face& f) {
                 const std::string t = clothes->texture(f);
                 return board != SPACE && !t.empty() && t.find("_0_DEF") == std::string::npos && t != who.not_hat[0]
                     && t != who.not_hat[1] && clothes->low(f) >= who.hat_low;
             });
+            if (ears) {
+                over_ears(faces, vertices, before);
+            }
             hat_faces = (int)(faces.size() - before);
             line(faces, vertices, before);
         }
@@ -751,28 +813,7 @@ std::vector<uint8_t> combined_mp1_costume(const std::vector<uint8_t>& mp1_form, 
     for (const std::string& n : all) {
         strg.insert(strg.end(), n.begin(), n.end());
     }
-    // A material of grey ambient and white diffuse, for src/combined.cpp's textured_colours, where it has none.
-    Bytes col = clothes->chunk("COL1")->data, mat = clothes->chunk("MAT1")->data;
-    const uint16_t colours = u16(col, 0), materials = u16(mat, 0);
-    auto colour = [&](size_t i) { return u32(col, 2 + 4 * i) >> 8; };
-    bool lit = materials == 0;
-    for (size_t m = 0; m < materials; m++) {
-        lit = lit || (colour(u16(mat, 2 + 12 * m)) == 0x7F7F7F && colour(u16(mat, 4 + 12 * m)) == 0xFFFFFF);
-    }
-    if (!lit) {
-        const Bytes like(mat.begin() + 2, mat.begin() + 14);
-        col.resize(2 + 4 * (size_t)colours);
-        add32(col, 0x7F7F7FFF);
-        add32(col, 0xFFFFFFFF);
-        set16(col, 0, (uint16_t)(colours + 2));
-        mat.resize(2 + 12 * (size_t)materials);
-        mat.insert(mat.end(), like.begin(), like.end());
-        set16(mat, 2 + 12 * (size_t)materials, colours);
-        set16(mat, 4 + 12 * (size_t)materials, (uint16_t)(colours + 1));
-        set16(mat, 0, (uint16_t)(materials + 1));
-    }
-
-    const std::map<std::string, const Bytes*> made{ { "OBJ1", &obj }, { "STRG", &strg }, { "COL1", &col }, { "MAT1", &mat } };
+    const std::map<std::string, const Bytes*> made{ { "OBJ1", &obj }, { "STRG", &strg } };
     Bytes out{ 'F', 'O', 'R', 'M', 0, 0, 0, 0, 'H', 'B', 'I', 'N' };
     auto write = [&](const std::string& tag, const Bytes& data) {
         out.insert(out.end(), tag.begin(), tag.end());
