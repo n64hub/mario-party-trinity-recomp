@@ -8320,6 +8320,48 @@ namespace {
                 " (the one's each plays as is used)\n", extra_files.size(), missing);
         }
 
+        // Grab Bag's sacks (dir 0x2F, a character's small one 2 * the character and the big one after it) hang at the
+        // body by their points alone. Peach's reach into her: their front is in her dress and hair, in any clothes, and
+        // most of all in a costume's wide skirt (issue 993). Hers again after the ROM, every point moved back and up, clear
+        // of both, for her and for Daisy, who is built as she is (dress_bag). 0 if one is not as expected.
+        constexpr int GRAB_BAG = 0x1C, BAG_DIR = 0x2F, BAG_PEACH = 2;
+        constexpr float BAG_UP = 12, BAG_BACK = 26;
+        uint32_t bags[2]{}; // small and big: their places in the ROM
+        void append_bags(std::vector<uint8_t>& rom) {
+            constexpr size_t POINTS = 8, POINT = 9; // VTX1: how many, a 1, the scale; a point's x, y, z and its normal
+            for (int size = 0; size < 2; size++) {
+                bags[size] = 0;
+                std::vector<uint8_t> bag = decoded(guest_dirs::file_bytes(rom, MP1_FS, BAG_DIR, 2 * BAG_PEACH + size));
+                for (size_t at = 12; at + 8 <= bag.size();) {
+                    const size_t data = at + 8, bytes = rom_u32(bag, at + 4);
+                    if (data + bytes > bag.size()) {
+                        break;
+                    }
+                    if (memcmp(&bag[at], "VTX1", 4) != 0) {
+                        at = data + bytes + (bytes & 1);
+                        continue;
+                    }
+                    const size_t count = bytes < POINTS ? 0 : rom_u16(bag, data);
+                    const float scale = count == 0 ? 0 : std::bit_cast<float>(rom_u32(bag, data + 4));
+                    if (POINTS + count * POINT > bytes || !(scale > 0.001f)) {
+                        break;
+                    }
+                    for (size_t i = 0; i < count; i++) {
+                        const size_t point = data + POINTS + i * POINT;
+                        for (const auto& [axis, move] : { std::pair<size_t, float>{ 2, BAG_UP }, { 4, -BAG_BACK } }) {
+                            put_u16(&bag[point + axis], (uint16_t)(int16_t)std::clamp(
+                                std::lround((int16_t)rom_u16(bag, point + axis) + move / scale), -32768L, 32767L));
+                        }
+                    }
+                    bags[size] = guest_dirs::append_file(rom, guest_dirs::plain_file(bag));
+                    break;
+                }
+                if (bags[size] == 0) {
+                    fprintf(stderr, "[combined] MP1: Peach's Grab Bag sack %d is not as expected: hers as it is\n", size);
+                }
+            }
+        }
+
         // The players' models in the costumes (party_costumes), for MP1's scenes and minigames of a party that wears one,
         // made as the ROM is loaded: the six's MP2's costume, or MP2's usual model in an outfit's colours, on MP1's own
         // model (combined_mp1_costume), the guests' MP3's model in it, a copy for each slot with its character's names (guest_dirs::slot_dirs). Parts of
@@ -8639,6 +8681,22 @@ namespace {
         void dress_pin(uint8_t* rdram, int stand_in, int character) {
             dress_file(rdram, stand_in, character, PIN_DIR, PIN, [&](const Guest& g) { return g.pins[stand_in]; },
                 "Bowl Over pin");
+        }
+
+        // In Grab Bag, Peach's and Daisy's sacks behind their dress and hair (append_bags), whatever slot they are in.
+        void dress_bag(uint8_t* rdram, int slot, int character) {
+            const uint32_t dir = (uint32_t)MEM_W(BAG_DIR * 4, (gpr)(int32_t)MEM_W(0, FS_DIRS));
+            const std::span<const uint8_t> rom(mp1_rom, mp1_rom_size);
+            if ((character != 2 && character != 7) || slot < 0 || slot >= SLOTS || bags[0] == 0 || bags[1] == 0
+                || mp1_rom == nullptr || MP1_FS + (size_t)dir + 4 > rom.size()
+                || be32(rom, MP1_FS + dir) < (uint32_t)(2 * SLOTS)) {
+                return;
+            }
+            for (int size = 0; size < 2; size++) {
+                const uint32_t file = (uint32_t)(2 * slot + size);
+                riders.push_back({ dir, file, be32(rom, MP1_FS + dir + 4 + 4 * file) });
+                put_entry(rdram, dir, file, bags[size] - (uint32_t)(MP1_FS + dir));
+            }
         }
 
         // MP1's character `slot`'s dir the one at `guest`, `name`'s, at MP3's scale.
@@ -9979,6 +10037,7 @@ namespace {
         mp1_guest_dirs::append_dirs(rom);
         mp1_guest_dirs::append_extra_dirs(rom);
         mp1_guest_dirs::append_costumes(rom, combined_boards_guest_rom(combined_roms::MP2));
+        mp1_guest_dirs::append_bags(rom);
         mp1_guest_dirs::append_faces(rom);
         mp1_guest_dirs::append_shared_motions(rom);
         mp1_guest_dirs::append_extra_files(rom);
@@ -12243,6 +12302,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         mp1_guest_dirs::dress_extra(rdram, characters[i], extras[p.character], scene);
         if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::SLOT_CAR_DERBY) {
             mp1_guest_dirs::dress_slot_car_head(characters[i], extras[p.character]);
+        }
+        if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::GRAB_BAG && extras[p.character] < 0) {
+            mp1_guest_dirs::dress_bag(rdram, characters[i], p.character);
         }
         mp1_voices::dress(characters[i], p.character, extras[p.character]);
         mp1_guest_dirs::dress_costume(rdram, characters[i], p.character, p.costume);
