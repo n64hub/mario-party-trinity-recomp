@@ -802,7 +802,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   wizard's robe and hat are violet on Wario, so Waluigi's robe is near black, his hat a deeper violet than Wario's (its
   texture is the hat's own, `WIZARD_HAT`) and his shoes violet (#549). Neither game draws a face from its back, so what the
   other character's shape leaves open shows the sky: Waluigi's head, open where his cap was, is closed with a forehead
-  and hair from that edge up (`close_head`), a hat's faces are there a second time turned inwards (`line`), and his
+  and hair from that edge up (`close_head`; the back end of his nose, just over his hair, is moved inside it), a hat's faces are there a second time turned inwards (`line`), and his
   body is wider at the shoulders, to meet his arms. The
   textures get names of their own (`W001…`, `D002…`), since MP2 draws one texture for all of a name and Luigi or
   Peach may stand beside them. The ten are in two places: in the guest's MP2 dirs at 0xD4-0xDD, for MP2's own
