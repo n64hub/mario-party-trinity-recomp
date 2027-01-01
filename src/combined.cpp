@@ -7522,14 +7522,15 @@ namespace {
         // directional light and, where the scene sets D_800ECB14's 0x200, its ambient to the ambient light, and the
         // scene's other lights shine their own colour. Its characters' materials are grey, their colour all in their
         // textures, so that is enough for them. MP3's Daisy has parts with no texture, coloured by their material
-        // alone (her hair, ambient 5C2600 and diffuse BB4800, and two of her skin's), and in Hot Rope Jump, Pedal Power,
-        // Teetering Towers and Piranha's Pursuit those came out pale, her hair near white. So each such part (its
-        // material's ambient not grey) gets a texture of one colour, its material's diffuse, and the model's material
-        // of grey ambient and white diffuse (7F7F7F, FFFFFF): MP1 lights it as it lights a texture of its own
+        // alone (her hair, ambient 5C2600 and diffuse BB4800, and two of her skin's), as have MP2's costumes (Luigi's
+        // arms and legs, which Waluigi wears), and in Hot Rope Jump, Pedal Power, Teetering Towers and Piranha's Pursuit
+        // those came out pale, her hair near white. So each such part (its material's ambient not grey) gets a texture
+        // of one colour, its material's diffuse, and the model's material of grey ambient and white diffuse (7F7F7F,
+        // FFFFFF), made if it has none, as Waluigi's has not: MP1 lights it as it lights a texture of its own
         // characters, ambient D/2 and diffuse D, as MP3 draws her materials (each D/2, D). A texture is 16x16 of 4
         // bits, every pixel and palette entry the colour, named in STRG (MP1 keeps textures by name, func_80037DA0)
-        // as the model's first texture's with _m<material>; its palette _p<material>. A model with no such part, or
-        // none of that grey material, is left. How many parts done.
+        // as the model's first texture's with _m<material>; its palette _p<material>. A model with no such part is
+        // left. How many parts done.
         int textured_colours(std::vector<uint8_t>& file) {
             using namespace guest_files;
             if (file.size() < 8) {
@@ -7545,7 +7546,9 @@ namespace {
             const int materials = rom_u16(mat->data, 0);
             auto ambient = [&](int m) { return colour(rom_u16(mat->data, 2 + 12 * m)); };
             auto diffuse = [&](int m) { return colour(rom_u16(mat->data, 2 + 12 * m + 2)); };
-            auto grey = [](uint32_t c) { return c <= 0xFFFFFF && (c >> 16) == (c & 0xFF) && (c >> 8 & 0xFF) == (c & 0xFF); };
+            // The grey of a part with no colour of its own. A darker one, black too (Peach's space suit's 000000 and
+            // 191919), is a colour: the scene's other lights would make it pale.
+            auto grey = [](uint32_t c) { return c >= 0x7F7F7F && c <= 0xFFFFFF && (c >> 16) == (c & 0xFF) && (c >> 8 & 0xFF) == (c & 0xFF); };
             int lit = -1;
             for (int m = 0; m < materials && 2 + 12 * (size_t)m + 12 <= mat->data.size() && lit < 0; m++) {
                 lit = ambient(m) == 0x7F7F7F && diffuse(m) == 0xFFFFFF ? m : -1;
@@ -7558,8 +7561,22 @@ namespace {
                     parts[f.material] = -1;
                 }
             }
-            if (lit < 0 || parts.empty()) {
+            if (parts.empty()) {
                 return 0;
+            }
+            if (lit < 0) { // none of it: one like the model's first, in colours of its own
+                const uint16_t colours = rom_u16(col->data, 0);
+                col->data.resize(2 + 4 * (size_t)colours + 8);
+                put_u32(&col->data[2 + 4 * (size_t)colours], 0x7F7F7FFF);
+                put_u32(&col->data[2 + 4 * (size_t)colours + 4], 0xFFFFFFFF);
+                put_u16(&col->data[0], (uint16_t)(colours + 2));
+                const std::vector<uint8_t> like(mat->data.begin() + 2, mat->data.begin() + 2 + 12);
+                mat->data.resize(2 + 12 * (size_t)materials);
+                mat->data.insert(mat->data.end(), like.begin(), like.end());
+                lit = materials;
+                put_u16(&mat->data[2 + 12 * (size_t)lit], colours);
+                put_u16(&mat->data[2 + 12 * (size_t)lit + 2], (uint16_t)(colours + 1));
+                put_u16(&mat->data[0], (uint16_t)(materials + 1));
             }
             // STRG: u16 count, a length byte each, then the names one after another.
             std::vector<std::string> names;
