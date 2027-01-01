@@ -17,8 +17,16 @@ namespace combined_bank {
     // The bought colour MP3's character `chr` (0 to 7) has, the host's in an online match; -1 their own, as all have
     // in a `party` whose outfit is Off. Yoshi's are src/yoshi.h's, the others' src/character_colours.h's.
     int colour(int chr, bool party);
-    // To choose on MP3's character select, by its L, R and Z, and Start for the whole party's outfit (lib/mario-party-3-recomp's character_mods.h).
+    // To choose on MP3's character select, by its L, R and Z (lib/mario-party-3-recomp's character_mods.h), with what
+    // src/select_extras.h has beside them.
     void offer_looks();
+    // And Start for the outfits that the whole party wears instead of their own, in the bar over its panel: how many there
+    // are to choose, 0 in an online match, and the one it wears, from 1, or 0 for none. 0 has a name too: what the bar says
+    // while each wears their own.
+    int party_outfits();
+    int party_outfit();
+    void party_wear(int outfit);
+    const char* party_outfit_name(int outfit);
     // The special banks, in the order they are sold in: MP1's Lucky Box and Casino Box, and the program's two.
     enum { LUCKY_BOX, CASINO_BOX, PLAYER_BANK, WINNER_BANK, SPECIALS };
     // The one in use, the host's in an online match; -1 the plain bank, or no MP1 to play its scene.

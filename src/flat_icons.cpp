@@ -5,7 +5,7 @@
 #include <iterator>
 #include <utility>
 
-#include "../lib/mario-party-3-recomp/src/game/models.h"
+#include "models.h"
 #include "../lib/mario-party-3-recomp/src/game/rom_files.h"
 
 namespace {

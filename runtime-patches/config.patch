@@ -1,7 +1,7 @@
 diff --git a/src/game/config.cpp b/src/game/config.cpp
 --- a/src/game/config.cpp
 +++ b/src/game/config.cpp
-@@ -48,12 +48,31 @@ extern "C" void recomp_bg_zoom_2d(uint8_
+@@ -46,12 +46,31 @@ extern "C" void recomp_bg_zoom_2d(uint8_
      ctx->r2 = (static_cast<Bg2DMode>(value) == Bg2DMode::ZoomToFill) ? 1 : 0;
  }
  
@@ -33,10 +33,9 @@ diff --git a/src/game/config.cpp b/src/game/config.cpp
      recompui::config::GeneralTabOptions general_options{};
      general_options.has_rumble_strength = true;
      general_options.has_gyro_sensitivity = true;
-@@ -66,13 +85,25 @@ void marioparty::init_config() {
+@@ -64,12 +83,24 @@ void marioparty::init_config() {
      mp_rewind::add(general);
      mp3_skips::add(general);
-     mp3_party_extras::add(general);
 +#ifdef COMBINED_SETTINGS
 +    combined_general_options(general);
 +#endif
@@ -59,7 +58,7 @@ diff --git a/src/game/config.cpp b/src/game/config.cpp
      graphics.add_enum_option(
          bg_2d_option,
          "2D Backgrounds",
-@@ -83,6 +114,12 @@ void marioparty::init_config() {
+@@ -80,6 +111,12 @@ void marioparty::init_config() {
          Bg2DMode::ZoomToFill
      );
      recompui::config::create_sound_tab();

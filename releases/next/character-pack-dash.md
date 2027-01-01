@@ -1,0 +1,1 @@
+- **A character pack with a dash in its name or description no longer stops the game on the character select.**

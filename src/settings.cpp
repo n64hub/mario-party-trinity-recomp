@@ -23,7 +23,8 @@
 // own_board_costume in src/boards.cpp). Off, nobody has one there, in the minigames neither. In the same places as
 // Costumes in Minigames.
 //
-// Check for Updates, a general option (combined_general_options, called there as the graphics ones are): whether the
+// The general options (combined_general_options, called there as the graphics ones are) begin with New Characters, hidden
+// among them (src/party_extras.cpp: the character select changes it). Check for Updates is another: whether the
 // launcher looks for a newer version as the program starts (src/update_page.cpp). Not there when another launcher
 // started the program, which updates it itself, nor on a page. The general rumble strength and stick deadzone are hidden: each player has
 // their own on the Controls tab (src/controls_page.cpp), and until one is set there it is what the hidden one holds.
@@ -48,6 +49,7 @@
 
 #include "recomp.h"
 #include "recompui/config.h"
+#include "party_extras.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/match_settings.h"
 
 namespace {
@@ -199,6 +201,7 @@ extern "C" void combined_title_skipped(uint8_t* rdram, recomp_context* ctx) {
 }
 
 void combined_general_options(recomp::config::Config& general) {
+    party_extras::add(general);
     start_at(general, "window_text", "HideDuringAnimation");
     general.update_option_hidden(recompui::config::general::options::rumble_strength, true);
     general.update_option_hidden(recompui::config::general::options::joystick_deadzone, true);

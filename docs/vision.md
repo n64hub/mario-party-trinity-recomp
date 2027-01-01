@@ -120,6 +120,8 @@ see differently, is at the end (To be settled).
 
 - Stability and fixes come before new content. For now that means new requests wait: the work is on bugs, crashes and
   finishing the Party Extras already under way. A request stays open meanwhile, and waiting is not a no.
+- New content is made for Trinity only. The recomps of the three games stay true to the originals, and Trinity is the
+  one that is free to go further (138).
 - What it costs to build and to test is weighed against how many players it is for.
 - Small and finished before large and half done: what is there is polished before more is added. One complete experience
   is better than many loose pieces.
@@ -199,9 +201,8 @@ What each has said so far, as far as it is written down. If it is put wrongly he
     amazingalek would first look for one choice that is good for everybody (93). Where is the line?
 14. **When something new is well tested.** Who says so, and what does it take? nreezs suggests that it has been played
     online by real people and has no open bugs ([Mario Party 3's
-    #568](https://github.com/n64hub/mario-party-3-recomp/pull/568#issuecomment-8160682623)). Some new characters can
-    already be played in Mario Party 3's own recomp with Party Extras on, so it also has to be said what those players
-    keep. clintosfan would show a character's square only once it is earned ([Mario Party 3's
+    #568](https://github.com/n64hub/mario-party-3-recomp/pull/568#issuecomment-8160682623)). clintosfan would show a
+    character's square only once it is earned ([Mario Party 3's
     #565](https://github.com/n64hub/mario-party-3-recomp/pull/565#issuecomment-8136705283)).
 15. **Computers' coins.** All of them go into the bank, like the players' (76), which amazingalek chose. clintosfan would
     pay in all of the players' coins and a smaller share of the computers', so that somebody playing alone isn't at it
