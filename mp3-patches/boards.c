@@ -5517,8 +5517,10 @@ static void multiply_toads(GuestBoard* g) {
     wl_say(-1, 0x27A);
 }
 
-// EE660.c's func_800DC718_shared_board for a model's data (MP3's DataRead reads MP3's files only), with no motions.
-static void block_create(s32 p, void* data) {
+// EE660.c's func_800DC718_shared_board for a model's data (MP3's DataRead reads MP3's files only), with no motions, and
+// the pictures its texture <face> goes through (<faces>, or NULL for none), which the block then owns. They come before
+// func_8001C448_main, as in MP3: it builds the model's drawing, and a texture animated after it stays as it was (#1058).
+static void block_create_faces(s32 p, void* data, void* faces, char* face) {
     UnkDiceRelated* entry = &D_800CDBD0_main[p];
     omObjData* dice;
     s32 i;
@@ -5533,9 +5535,12 @@ static void block_create(s32 p, void* data) {
     func_8001C8A8_main(entry->unk_16, 1);
     Hu3DModelScaleSet(entry->unk_16, 0.0f, 0.0f, 0.0f);
     func_8001C2FC_main(entry->unk_16, 0x20000, 0x20000);
-    entry->unk_2C = NULL;
+    entry->unk_2C = faces;
     for (i = 0; i < 6; i++) {
         entry->unk_1A[i] = -1;
+    }
+    if (faces != NULL) {
+        entry->unk_1A[0] = HmfAnimCreate(HmfModelData[entry->unk_16].hmf, faces, 0, face);
     }
     func_8001C448_main(entry->unk_16);
     func_8001C954_main(entry->unk_16);
@@ -5558,6 +5563,10 @@ static void block_create(s32 p, void* data) {
     entry->unk44 = 1.0f;
     HuAudFXPlay(0x10E);
     D_8010570F_shared_board = 2; // a block of no number, as the star block (func_800DC9F8_shared_board)
+}
+
+static void block_create(s32 p, void* data) {
+    block_create_faces(p, data, NULL, NULL);
 }
 
 // A block of the guest's model over player p's head.
@@ -6384,14 +6393,14 @@ static void mp1_picture_in(s32 p, s32 file) {
 static void mp1_mushroom_block(s32 p) {
     UnkDiceRelated* entry = &D_800CDBD0_main[p];
 
-    block_create(p, mp1_block_file(MP1_MUSHROOM_BLOCK));
+    void* faces = mp1_block_file(MP1_MUSHROOM_FACES); // the Red and the Poisonous Mushroom, turning, over its star
+
+    block_create_faces(p, mp1_block_file(MP1_MUSHROOM_BLOCK), faces, "starxi_DEF");
+    if (faces != NULL && entry->unk_2C != faces) {
+        DataClose(faces); // no block made of them
+    }
     if (entry->unk_16 == -1) {
         block_create(p, DataRead(MP3_HIDDEN_BLOCK)); // MP1's file not read
-        return;
-    }
-    entry->unk_2C = mp1_block_file(MP1_MUSHROOM_FACES);
-    if (entry->unk_2C != NULL) {
-        entry->unk_1A[0] = HmfAnimCreate(HmfModelData[entry->unk_16].hmf, entry->unk_2C, 0, "starxi_DEF");
     }
 }
 
