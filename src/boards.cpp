@@ -2135,7 +2135,7 @@ bool combined_boards_mp1() {
 // The costume bought from the coin bank that MP3's character `chr` wears, in board_costume's numbers and after them the
 // outfits' (5 to 9, src/costumes.h), -1 none: it goes over the board's own, on every board (docs/decisions.md, 82 and
 // 103). None where a Party Extras character plays in their place: it is theirs, not the other's.
-static int bought_costume(int chr) {
+int combined_boards_bought_costume(int chr) {
     return combined_boards_costumes() && chr >= 0 && chr < 8 && mp3_character_mods::extras()[chr] < 0
         ? combined_bank::worn(chr) : -1;
 }
@@ -2156,7 +2156,7 @@ static int own_board_costume(int board) {
 int combined_boards_costume(uint8_t* rdram, int chr) {
     constexpr gpr PLAY_MODE = (gpr)(int32_t)0x800CD058; // GwSystem's, bit 1 Duel mode, bit 2 Story Mode
     if ((MEM_B(0, PLAY_MODE) & 6) != 0) return -1;
-    const int bought = bought_costume(chr);
+    const int bought = combined_boards_bought_costume(chr);
     if (bought >= 0) return bought;
     const int id = party_board(rdram);
     return id == 0 ? own_board_costume(MEM_B(1, PLAY_MODE)) : board_costume(boards[id - 1]); // current_board_index
@@ -2164,7 +2164,7 @@ int combined_boards_costume(uint8_t* rdram, int chr) {
 
 // Whether that is a bought one, which MP2's own scenes have no other way to know of.
 bool combined_boards_costume_bought(uint8_t* rdram, int chr) {
-    return bought_costume(chr) >= 0 && combined_boards_costume(rdram, chr) >= 0;
+    return combined_boards_bought_costume(chr) >= 0 && combined_boards_costume(rdram, chr) >= 0;
 }
 
 // combined_board_costume(guest, chr): the MP2 data number (dir << 16 | file) of MP3's character chr's costume on guest
@@ -2177,7 +2177,7 @@ extern "C" void combined_board_costume(uint8_t* rdram, recomp_context* ctx) {
     const int chr = (int)(int32_t)ctx->r5;
     ctx->r2 = 0;
     if ((id != 0 && !playable(id)) || chr < 0 || chr >= (int)costume_files.size()) return;
-    const int bought = bought_costume(chr);
+    const int bought = combined_boards_bought_costume(chr);
     const int costume = id == 0 ? combined_boards_costume(rdram, chr) : bought >= 0 ? bought : board_costume(boards[id - 1]);
     if (costume < 0) return;
     ctx->r2 = (gpr)(int32_t)costume_files[chr][2 * costume + (mp_character_models::high() ? 1 : 0)];
@@ -2185,7 +2185,7 @@ extern "C" void combined_board_costume(uint8_t* rdram, recomp_context* ctx) {
 
 // combined_shop_costume(chr, costume, fs): the MP2 data number of the high model of MP3's character chr in a costume of the
 // coin bank's (src/costumes.h's numbers), bought or not, and MP2's file system in *fs, for the shop's preview
-// (mp3-patches/shop_preview.c); 0 where they wear none (bought_costume). The pictures of their face, read after it, are
+// (mp3-patches/shop_preview.c); 0 where they wear none (combined_boards_bought_costume). The pictures of their face, read after it, are
 // in a board's outfit too, until combined_shop_colour's -1.
 extern "C" void combined_shop_costume(uint8_t* rdram, recomp_context* ctx) {
     const int chr = (int)(int32_t)ctx->r4, costume = (int)(int32_t)ctx->r5;

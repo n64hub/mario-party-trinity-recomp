@@ -144,7 +144,9 @@ has come up in a party.
   the portraits are not shown. While an outfit is on, L, R and Z do nothing on a portrait and aren't shown (Z still does
   on the third row), and the portraits are in it: each change reads them from the ROM again, and
   `combined_character_file` hands them over dressed (`docs/characters.md`, The characters' colours). A choice is kept at
-  once, in `coin_bank.txt`. An online match has none: everybody's characters wear what the host's do.
+  once, in `coin_bank.txt`. The Mini-Game Room's select in Party Mode has all of it too (`squares_choices`, decision 136),
+  and the room and its minigames wear it (`mp3_room`, src/combined.cpp); Story Mode's room and Duel mode's select have only
+  the colours and looks under Z. An online match has none: everybody's characters wear what the host's do.
 - **The bank's colours.** Z on the bank page opens Character Colors, a list of the eight characters, in the character
   select's order, on two pages of the same sheet (`colours_page`, `mp3-patches/records.c`), and A on one that
   character's shop, with or without MP2's ROM: Yoshi's ten on two pages, the black and the white one 500 coins

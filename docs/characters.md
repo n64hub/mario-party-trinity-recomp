@@ -641,7 +641,8 @@ cap's letter; a dress, its trim, brooch, crown and hair; a fur, a tie and its le
   anybody is dressed in it. MP2's drawings of its costumes stay as they are. Under one of MP2's five what shows of their
   own clothes is in the colour. The Party Extras characters have looks of their own.
 - **Board Outfits: Off** (decision 113), chosen for the party, puts none on in a party's scenes, the guests' too (`of_party` asks
-  MP3 which scene it is in, also while MP1 or MP2 runs). Story Mode, Duel mode and the Mini-Game Room keep them.
+  MP3 which scene it is in, also while MP1 or MP2 runs), the Mini-Game Room's from Party Mode among them (decision 136).
+  Story Mode, its Mini-Game Room and Duel mode keep them.
 
 `COMBINED_COLOURS=<a digit a character>` puts them on without buying them: 0 to 4 in the shop's order, MP3's character
 order (Mario, Luigi, Peach, Yoshi, Wario, Donkey Kong, Waluigi, Daisy), `-` for their own. `COMBINED_COLOURS=01234010` with

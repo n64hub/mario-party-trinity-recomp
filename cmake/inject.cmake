@@ -104,7 +104,7 @@ set(board_costumes [=[{
 set(minigame_costumes [=[{
     "id": "minigame_costumes",
     "label": "Costumes in Minigames",
-    "help": "What the players wear in the minigames of a party on a board with costumes: five of Mario Party 2's, and those of Mario Party 1's and 3's that Costumes on Boards dresses. Off: their usual clothes, as in Mario Party 2. On: the board's costume, in every game's minigames. A minigame that dresses the players itself still does. It changes from the next minigame on.",
+    "help": "What the players wear in the minigames of a party and of the Mini-Game Room, where they wear an outfit from the coin bank or the board has costumes: five of Mario Party 2's, and those of Mario Party 1's and 3's that Costumes on Boards dresses. Off: their usual clothes, as in Mario Party 2. On: the board's costume, in every game's minigames. A minigame that dresses the players itself still does. It changes from the next minigame on.",
     "in": "graphics",
     "group": "Graphics",
     "choices": [

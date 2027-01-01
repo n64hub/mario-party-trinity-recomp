@@ -18,3 +18,6 @@ int combined_outfit_on(int chr);
 
 // MP3's RDRAM while MP1 or MP2 runs, null while MP3 does (src/combined.cpp).
 uint8_t* combined_mp3_parked();
+// Whether the scene MP3 is in, in its RDRAM, is the Mini-Game Room's from Party Mode, its character select and minigames
+// with it (src/combined.cpp).
+bool combined_mp3_in_room(uint8_t* rdram);
