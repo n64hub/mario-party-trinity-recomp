@@ -55,8 +55,8 @@ at Original, as the desktop program does. So the list has every section twice:
 Smooth and Original see-through models are both in Mario Party 2's sections.
 
 A shader a play still misses is in its log as `shader missed: <the line>`, and goes in `src/web_shaders.txt` as the log has
-it. One with a text filter in it gets its Nearest line by itself. If the games' lists have it under another filter, add
-its filter to `src/web_filters.txt` instead.
+it: its Nearest line is made from it. If a game's list has it under another filter, add its filter to
+`src/web_filters.txt` instead.
 
 To record: play a game's `tools/shader_plan.json` with N64Recomp-browser's `tools/record_shaders.mjs` on that game's own
 page, with `"texture_filter": "Original"` (and Mario Party 2's `"see_through_models": "Original"`) in the page's

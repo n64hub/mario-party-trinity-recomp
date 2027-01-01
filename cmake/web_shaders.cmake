@@ -5,8 +5,8 @@
 # cleared (bits 12 and 13 of other mode H, a line's second word) and RT64's linear filtering off (bit 4 of its flags,
 # the fifth), so the games' lists hold them so. This program starts at Original, which leaves the filter the game set:
 # nearly always bilinear (2), and where not, src/web_filters.txt says which. The few drawn with linear filtering on are
-# in src/web_shaders.txt. So the list has each game's sections twice: first with the filters back, what a player draws with who changes
-# nothing, then as the game's list has them, in sections named nearest_, for one who picks Nearest.
+# in src/web_shaders.txt. So the list has each game's sections twice: first with the filters back, what a player who
+# changes nothing draws with, then as the game's list has them, in sections named nearest_, for one who picks Nearest.
 
 # A line of a list with its text filter set: 0 point, 2 bilinear, 3 average.
 function(web_shader_with_filter line filter out)
@@ -32,10 +32,11 @@ function(web_shader_nearest line out)
     set(${out} "${before}${digit}${after}" PARENT_SCOPE)
 endfunction()
 
-# Writes the list to <out>: <own>, this program's own shaders, and each list of <lists> after it. A list is given as
-# <prefix>=<file>, and its sections are named after the prefix (two games have a RulesBoard). One with a prefix gets its
-# first part, what its own page builds before the first frame, as a section <prefix>start. One with none goes on in the
-# part before the first section, which is built before the program's first frame.
+# Writes the list to <out>: <own>, this program's own shaders, as Original draws them, and each list given after
+# <filters> behind it. A list is given as <prefix>=<file>, and its sections are named after the prefix (two games have a
+# RulesBoard). One with a prefix gets its first part, what its own page builds before the first frame, as a section
+# <prefix>start. One with none goes on in the part before the first section, which is built before the program's first
+# frame.
 function(web_shader_list out own filters)
     set(shader "[0-9a-f]+ [0-9a-f]+ [0-9a-f]+ [0-9a-f]+ [0-9a-f]+")
     file(STRINGS "${filters}" lines REGEX "^${shader} ")
@@ -78,8 +79,8 @@ function(web_shader_list out own filters)
             endif()
             web_shader_nearest("${line}" cleared)
             string(APPEND nearest "${cleared}\n")
-            if(NOT line STREQUAL cleared)
-                # It has its filter already: a shader a play at Original missed, as the page named it.
+            if(list STREQUAL "=${own}")
+                # As a play at Original named it, its filter in it.
                 string(APPEND original "${line}\n")
                 continue()
             endif()
