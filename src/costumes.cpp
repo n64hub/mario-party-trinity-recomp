@@ -11,7 +11,6 @@
 #include <cstring>
 #include <map>
 #include <optional>
-#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -193,11 +192,11 @@ namespace {
         Fit hat;
     };
     // Every one of Luigi's hats is built around his cap, so one move takes them all from his cap's place to
-    // Waluigi's: their brims on his brows, as on Luigi's and as his own cap is (issue 972), and clear of his ears
-    // (over_ears).
+    // Waluigi's: their brims on his brows, as on Luigi's and as his own cap is (issue 972), and smaller, since his head
+    // is narrower. tilt_hat then turns them clear of his ears.
     const Wearer WEARERS[2] = {
         { "c001_000-atama_2", WALUIGI_PARTS, { "item_hook", "" }, 'W', 5, { "c001n_33_DEF", "c001n_54_DEF" },
-            { { 0.95f, 0.85f, 0.9f }, { 0, -2.5f, 3.6f } } },
+            { { 0.9f, 0.92f, 0.9f }, { 0, -3.6f, 0.7f } } },
         { "C002_000b-bmerge10_1", DAISY_PARTS, { "C002_000b-cone7_2_1", "C002_000b-cone7_3_1" }, 'D', 13.5f, { "", "" },
             { { 1.12f, 1.05f, 1.15f }, { 0, 0.5f, -0.5f } } },
     };
@@ -256,9 +255,15 @@ namespace {
     // Closes the top of Waluigi's head, open where his cap sat: a forehead up from the edge the cap leaves, and a crown
     // over it, inside any of the hats. His skin in front, the hair the edge has behind. MP2 draws no face from its back, so
     // the scene would show through between his brow and a hat's brim.
-    // Its wall is higher at the back (NAPE), where the hats are, or there would be a gap under them from the side.
-    constexpr float FOREHEAD = 2, NAPE = 7, CROWN = 27, MIDDLE = 4;
-    void close_head(std::vector<Face>& faces, std::vector<Vertex>& vertices, size_t first) {
+    // Its wall is higher at the back (the nape), where the hats are, or there would be a gap under them from the side.
+    // The explorer's hat has the widest opening, and a crown in other colours than its brim: there the wall leans out to
+    // meet it, or the inside of the crown would show between his brow and the brim when he looks up (issue 1117).
+    struct Wall { float up, wide, deep; }; // how far it goes up, and its top's size to the edge's
+    struct Walls { Wall forehead, nape; };
+    constexpr Walls WALLS = { { 2, 0.95f, 0.8f }, { 7, 0.9f, 1.15f } };
+    constexpr Walls EXPLORER_WALLS = { { 3, 1.22f, 1.22f }, { 7, 1.2f, 1.3f } };
+    constexpr float CROWN = 27, MIDDLE = 4;
+    void close_head(std::vector<Face>& faces, std::vector<Vertex>& vertices, size_t first, const Walls& walls) {
         struct Edge { const Face* face; Corner from, to; };
         const auto same = [&](const Corner& a, const Corner& b) {
             const float *p = vertices[a.vertex].at, *q = vertices[b.vertex].at;
@@ -305,8 +310,9 @@ namespace {
             Face f = front ? *rim[0].face : *e.face;
             const Corner like_a = front ? skin : e.to, like_b = front ? skin : e.from;
             auto up = [&](const Corner& like, const std::array<float, 3>& p) {
-                const float up = NAPE + (FOREHEAD - NAPE) * std::clamp((p[2] + 8) / 16, 0.0f, 1.0f);
-                return corner(like, p[0] * 0.95f, p[1] + up, MIDDLE + (p[2] - MIDDLE) * 0.75f);
+                const float t = std::clamp((p[2] + 8) / 16, 0.0f, 1.0f);
+                const auto at = [&](float Wall::* of) { return std::lerp(walls.nape.*of, walls.forehead.*of, t); };
+                return corner(like, p[0] * at(&Wall::wide), p[1] + at(&Wall::up), MIDDLE + (p[2] - MIDDLE) * at(&Wall::deep));
             };
             f.corners = { corner(like_a, a[0], a[1], a[2]), corner(like_b, b[0], b[1], b[2]), up(like_b, b), up(like_a, a) };
             faces.push_back(f);
@@ -317,10 +323,13 @@ namespace {
 
     // Waluigi's ears reach higher than Luigi's, up to where the sides of Luigi's hats are. So that they stand up under a
     // hat and not through it (issue 1054) they are a little smaller and lean out from his head, and the hat is turned
-    // about his brow, its back higher, with the sides of its brim bent up. On his head x is to a side, y up, z forward.
-    // lean_ears: the ears of the head whose vertices are those from `first` on. His nose goes back through his head to a
-    // point just over his hair, which his own cap hides and a hat with its back higher would not: that point comes forward.
-    constexpr float EAR_X = 14.5f, EAR_Y = 12, EAR_OUT = 16, EAR_SIZE = 0.85f, NOSE_FORWARD = 7.5f, NOSE_DOWN = 0.8f;
+    // about his brow, its back higher. It is turned whole: bent out of its way it is no longer Luigi's hat (issue 1117).
+    // On his head x is to a side, y up, z forward.
+    // lean_ears: the ears of the head whose vertices are those from `first` on, not the ends of his moustache in front of
+    // them (MOUSTACHE). His nose goes back through his head to a point just over his hair, which his own cap hides and a
+    // hat with its back higher would not: that point comes forward.
+    constexpr float EAR_X = 14.5f, EAR_Y = 12, EAR_OUT = 32, EAR_SIZE = 0.85f, NOSE_FORWARD = 7.5f, NOSE_DOWN = 0.8f;
+    constexpr float MOUSTACHE_Y = 20, MOUSTACHE_Z = -5;
     void lean_ears(std::vector<Vertex>& vertices, size_t first) {
         const float a = EAR_OUT * 3.14159265f / 180, c = std::cos(a), s = std::sin(a);
         for (Vertex& v : std::span(vertices).subspan(first)) {
@@ -329,7 +338,7 @@ namespace {
                 v.at[1] -= NOSE_DOWN;
                 v.at[2] += NOSE_FORWARD;
             }
-            if (x < 15 || v.at[1] <= 9 || v.at[2] > 8) {
+            if (x < 15 || v.at[1] <= 9 || v.at[2] > 8 || (v.at[1] > MOUSTACHE_Y && v.at[2] > MOUSTACHE_Z)) {
                 continue;
             }
             const float out = (x - EAR_X) * EAR_SIZE, up = (v.at[1] - EAR_Y) * EAR_SIZE;
@@ -340,54 +349,16 @@ namespace {
             v.normal[1] = v.normal[1] * c - n * s;
         }
     }
-    // over_ears: the hat of the faces from `first` on. Its brim is wherever a face is not tall, as the crown's are: in
-    // the wizard's low model the crown stands in the brim, joined to it nowhere, and stays down in it. That brim is six
-    // points around the whole hat, so its back goes up as well (BACK_UP), or the ears would come through between them.
-    constexpr float BROW_Y = 24.6f, BROW_Z = 23.4f, HAT_TURN = 10, BRIM_UP = 12, BACK_UP = 4, CROWN_FACE = 22, BRIM_HIGH = 14;
-    void over_ears(const std::vector<Face>& faces, std::vector<Vertex>& vertices, size_t first) {
-        std::set<uint16_t> hat;
-        std::set<std::array<float, 3>> brim, crown;
-        for (const Face& f : std::span(faces).subspan(first)) {
-            float low = 1e9f, high = -1e9f;
-            for (const Corner& c : f.corners) {
-                low = std::min(low, vertices[c.vertex].at[1]);
-                high = std::max(high, vertices[c.vertex].at[1]);
-            }
-            for (const Corner& c : f.corners) {
-                hat.insert(c.vertex);
-                if (high - low < CROWN_FACE) {
-                    brim.insert(std::to_array(vertices[c.vertex].at));
-                }
-                if (high > BROW_Y + BRIM_HIGH) {
-                    crown.insert(std::to_array(vertices[c.vertex].at));
-                }
-            }
-        }
-        const auto smooth = [](float t) { t = std::clamp(t, 0.0f, 1.0f); return t * t * (3 - 2 * t); };
-        const bool apart = std::none_of(brim.begin(), brim.end(), [&](const auto& at) {
-            return at[1] < BROW_Y && crown.contains(at);
-        });
-        const auto raised = [&](float x, float z) {
-            const float side = BRIM_UP * smooth((std::abs(x) - 10) / 8) * smooth((z + 34) / 14);
-            return std::max(side, apart ? BACK_UP : 0.0f) * smooth((20 - z) / 16);
-        };
+    // tilt_hat: the hat whose vertices are those from `first` on.
+    constexpr float BROW_Y = 24.6f, BROW_Z = 20.5f, HAT_TURN = 11;
+    void tilt_hat(std::vector<Vertex>& vertices, size_t first) {
         const float a = HAT_TURN * 3.14159265f / 180, c = std::cos(a), s = std::sin(a);
-        for (const uint16_t i : hat) {
-            Vertex& v = vertices[i];
-            const bool bent = brim.contains(std::to_array(v.at));
+        for (Vertex& v : std::span(vertices).subspan(first)) {
             const float y = v.at[1] - BROW_Y, z = v.at[2] - BROW_Z, ny = v.normal[1], nz = v.normal[2];
             v.at[1] = BROW_Y + y * c - z * s;
             v.at[2] = BROW_Z + z * c + y * s;
             v.normal[1] = ny * c - nz * s;
             v.normal[2] = nz * c + ny * s;
-            if (bent) {
-                // less the higher it is, so that the crown keeps its shape
-                const float low = 1 - smooth((y - 4) / (BRIM_HIGH - 4)), x = v.at[0], ahead = v.at[2], up = v.normal[1];
-                v.at[1] += low * raised(x, ahead);
-                v.normal[0] -= low * (raised(x + 0.5f, ahead) - raised(x - 0.5f, ahead)) * up;
-                v.normal[2] -= low * (raised(x, ahead + 0.5f) - raised(x, ahead - 0.5f)) * up;
-                unit(v);
-            }
         }
     }
 
@@ -408,6 +379,7 @@ namespace {
         }
     }
     constexpr int HORROR = 2; // the wizard's
+    constexpr int MYSTERY = 4; // the explorer's
     constexpr int SPACE = 3; // Luigi's and Peach's own cap and crown there: a guest keeps theirs
 
     // The textures with the L of Luigi's hat, in texels too few to turn it there: a texture's other parts are brim and
@@ -608,16 +580,16 @@ std::vector<uint8_t> combined_costume(const std::vector<uint8_t>& guest_form, co
             add(*body, m, {}, [&](const Face& f) { return board == SPACE || !own_hat(*body, f, guest); });
             if (ears) {
                 lean_ears(vertices, head);
-                close_head(faces, vertices, first);
+                close_head(faces, vertices, first, board == MYSTERY ? EXPLORER_WALLS : WALLS);
             }
-            const size_t before = faces.size();
+            const size_t before = faces.size(), hat = vertices.size();
             add(*clothes, *worn, who.hat, [&](const Face& f) {
                 const std::string t = clothes->texture(f);
                 return board != SPACE && !t.empty() && t.find("_0_DEF") == std::string::npos && t != who.not_hat[0]
                     && t != who.not_hat[1] && !(ears && luigis_hair(*clothes, f)) && clothes->low(f) >= who.hat_low;
             });
             if (ears) {
-                over_ears(faces, vertices, before);
+                tilt_hat(vertices, hat);
             }
             hat_faces = (int)(faces.size() - before);
             line(faces, vertices, before);
