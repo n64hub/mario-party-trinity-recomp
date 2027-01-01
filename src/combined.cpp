@@ -11669,11 +11669,12 @@ namespace records {
         }
     }
 
-    // The room's minigames that keep one: its index, its default (the guest's own), and what it is, as MP2's Records
-    // Bottle shows them: a time in frames, Mecha-Marathon's yards (the yards in the high byte, the hundredths in the
-    // low), or Driver's Ed's time in digits, four of them, seconds and hundredths, a hex digit each (0: none yet, which
-    // MP2 shows as a minute).
-    enum class As { Frames, Yards, Digits };
+    // The room's minigames that keep one: its index, its default (the guest's own), and what it is, as its game shows
+    // it: a time in frames; both games' Slot Car Derby's in thirtieths of a second (the race divides its record by 3,
+    // then 10, where the other timed minigames divide theirs by 60); Mecha-Marathon's yards (the yards in the high
+    // byte, the hundredths in the low); or Driver's Ed's time in digits, four of them, seconds and hundredths, a hex
+    // digit each (0: none yet, which MP2 shows as a minute).
+    enum class As { Frames, Thirtieths, Yards, Digits };
     struct Book {
         int game;
         int id;
@@ -11683,8 +11684,8 @@ namespace records {
     };
     constexpr Book BOOKS[] = {
         { 1, 0x1D, 0, 0x4650, As::Frames }, // Bobsled Run
-        { 1, 0x06, 1, 0x0E10, As::Frames }, // Slot Car Derby's two tracks (mp1::SLOT_CAR_TRACKS)
-        { 1, 0x08, 2, 0x0E10, As::Frames },
+        { 1, 0x06, 1, 0x0E10, As::Thirtieths }, // Slot Car Derby's two tracks (mp1::SLOT_CAR_TRACKS)
+        { 1, 0x08, 2, 0x0E10, As::Thirtieths },
         { 1, 0x2F, 3, 0x4650, As::Frames }, // Handcar Havoc
         { 1, 0x1B, 5, 0x0E10, As::Frames }, // Bumper Ball Maze 1
         { 1, 0x24, 6, 0x0E10, As::Frames }, // Bumper Ball Maze 2
@@ -11693,7 +11694,7 @@ namespace records {
         { 2, 0x1C, 2, 0x0E10, As::Frames }, // Handcar Havoc
         { 2, 0x1F, 3, 0x1518, As::Frames }, // Sky Pilots
         { 2, 0x29, 4, 0x0000, As::Yards }, // Mecha-Marathon
-        { 2, 0x35, 5, 0x04B0, As::Frames }, // Slot Car Derby, its first course
+        { 2, 0x35, 5, 0x04B0, As::Thirtieths }, // Slot Car Derby, its first course
         { 2, mp2::DRIVERS_ED_BOOK + 0, 8, 0x0000, As::Digits }, // Driver's Ed's courses
         { 2, mp2::DRIVERS_ED_BOOK + 1, 9, 0x0000, As::Digits },
         { 2, mp2::DRIVERS_ED_BOOK + 2, 10, 0x0000, As::Digits },
@@ -11725,7 +11726,7 @@ namespace records {
                 value >> 4 & 15, value & 15);
         }
         else {
-            const int frames = (int16_t)value < 0 ? 0x7FFF : (int16_t)value;
+            const int frames = ((int16_t)value < 0 ? 0x7FFF : (int16_t)value) * (b.as == As::Thirtieths ? 2 : 1);
             const int rest = frames % 3600;
             std::snprintf(out, sizeof(out), "%d\x5C%02d\x5B%02d", frames / 3600, rest / 60, rest % 60 * 100 / 60);
         }
