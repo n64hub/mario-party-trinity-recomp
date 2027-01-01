@@ -19,7 +19,7 @@ set(MP_GAME_CODE_MORE "${COMBINED_SOURCE_DIR}/src;${COMBINED_SOURCE_DIR}/cmake;$
 set(COMBINED_PROGRAM_NAME "Mario Party Trinity: Recompiled")
 # The program's version, its own and not MP3's: the launcher shows it (runtime-patches/launcher.patch), and a release
 # is tagged v<it> (tools/release.sh). A release bumps it.
-set(COMBINED_VERSION "0.2.37")
+set(COMBINED_VERSION "0.2.38")
 set(COMBINED_REPO "n64hub/mario-party-trinity-recomp")
 string(REGEX REPLACE "[^A-Za-z0-9]" "" COMBINED_PROGRAM_ID "${COMBINED_PROGRAM_NAME}")
 # For the build scripts' staging, beside the program in the build folder: its id, and its recomplauncher.json, which
@@ -179,6 +179,16 @@ set(RT64_TILE_COPY_TMEM_FALLBACK ON)
 # MP3's results screen, back from MP1's Tug o' War. MP3 and MP1 clear a framebuffer by a fill before they draw it,
 # and RT64_HASH_FILLED_FRAMEBUFFERS takes the hash again as such a list ends.
 set(RT64_HASH_FILLED_FRAMEBUFFERS ON)
+# Bowl Over (MP1) opens as one view that splits in two while the line between them slides down from the top of the screen:
+# the game moves only the two views' scissors, 2 rows of 240 a tick, and RT64 drew no place between two of the game's
+# frames for a scissor, so on a 120 Hz display the line held for four frames and then jumped, while the world in both
+# views moved on each (#998). RT64_INTERPOLATE_SCISSORS draws the scissors between their two places as well.
+set(RT64_INTERPOLATE_SCISSORS ON)
+# RT64 times a game frame by the VIs the last three took, and where they differed drew no frame in between until three in
+# a row took as many again: each time one of the game's frames ran long or a VI came uneven, the picture fell to the
+# game's own 30 frames a second for a few of them, as in the camera's flight that opens Bowl Over (#998).
+# RT64_UNEVEN_FRAME_RATES draws them at the rate of the fastest of the three.
+set(RT64_UNEVEN_FRAME_RATES ON)
 
 # The shaders the page is built with (each game's src/rt64_shaders.txt says how it was recorded): this program's own
 # (src/web_shaders.txt), then MP3's list as it is, its first part built before the first frame, then each guest's, every section named after its game (two have a
