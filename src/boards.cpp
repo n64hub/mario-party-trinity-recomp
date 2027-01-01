@@ -1959,6 +1959,7 @@ void combined_boards_map_roms() {
         costume_files = combined_mp2_board_costumes(rom, guests[G_MP2].base + guests[G_MP2].mainfs);
         combined_mp3_party_costumes(rom, guests[G_MP2].base + guests[G_MP2].mainfs, costume_files);
     }
+    rom.shrink_to_fit(); // appending left it with up to half its size to spare, for the whole session
     recomp::set_rom_contents(std::move(rom));
 
     if (const char* board = std::getenv("COMBINED_BOARD")) {

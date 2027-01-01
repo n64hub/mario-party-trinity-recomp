@@ -9212,6 +9212,7 @@ namespace {
         shell_icons::append(rom);
         extra_files::append(rom);
         party_costumes::append_mp2(rom);
+        rom.shrink_to_fit(); // as combined_boards_map_roms does
         mp2_rom = rom.data();
         mp2_rom_size = rom.size();
         recomp::set_rom_contents(std::move(rom));
@@ -10047,6 +10048,7 @@ namespace {
         mp1_guest_dirs::append_icons(rom);
         mp1_names::append_pictures(rom);
         mp1_voices::append(rom);
+        rom.shrink_to_fit(); // as combined_boards_map_roms does
         mp1_rom = rom.data();
         mp1_rom_size = rom.size();
         recomp::set_rom_contents(std::move(rom));

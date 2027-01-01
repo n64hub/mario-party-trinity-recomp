@@ -27,6 +27,8 @@ c8112038 0098acbf fcffffff fffe7c38 0800000c
 00504f50 00882c3f fc30fe61 44fe7339 088a000c
 c8112230 0098acbf fcffffff fffe7c38 0800000e
 00553038 0008ac3f fc127e24 fffff3f9 0bba4408
+# Missed by plays of chrome main 176e860f.
+005041c8 00002cbf fcffffff fffdf6fb 0800000b
 # Drawn by plays of the games at Original, and in none of their lists: MP2's faded models with See-Through Models at
 # Original, and effects of MP2's and MP3's.
 00000000 00080cff fc1217ff fffffe38 08000000
