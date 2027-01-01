@@ -6,6 +6,11 @@
 // nothing. What is refused, and why, is said on that screen: no message box, which on Windows opens behind the game's
 // window and stops its drawing until it is found.
 //
+// With the Launcher option at Skip (src/settings.cpp) the launcher's first frame starts the game instead, where all three
+// ROMs are in: not when the program was started for the launcher (--launcher, which Exit to Launcher gives, a button
+// runtime-patches/quit.patch adds to the question asked before quitting a game), and not when the last such start never
+// got anywhere, so that a mod the game crashes with can still be turned off.
+//
 // runtime-patches/launcher.patch calls combined_launcher_options from MP3's on_launcher_init, in place of MP3's own.
 #include <algorithm>
 #include <cctype>
@@ -39,12 +44,14 @@
 #include "install_page.h"
 #include "roms.h"
 #include "update_page.h"
+#include "updater.h"
 #include "village.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/menu.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/room_overlay.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/ui_ticker.h"
 
 void combined_online_init(); // src/online.cpp
+bool combined_launcher_skipped(); // src/settings.cpp
 
 #ifndef MP_PROGRAM_NAME
 #define MP_PROGRAM_NAME "Mario Party Trinity: Recompiled"
@@ -544,6 +551,12 @@ void combined_launcher_options(recompui::LauncherMenu* menu, recompui::GameOptio
     village::finish(update_page::open);
 
     recompui::set_drop_handler(take_dropped);
+#ifndef __EMSCRIPTEN__
+    recompui::set_quit_alternative("Exit to Launcher", [] {
+        updater::restart_in_launcher();
+        ultramodern::quit();
+    });
+#endif
 
     l.check();
     l.ready = l.all_in();
@@ -567,7 +580,41 @@ void combined_launcher_version(recompui::LauncherMenu* menu) {
     VersionLabel::of(menu)->display_hide();
 }
 
+// Here from the start of a game with the launcher skipped until that start is known to be good: found by a later start,
+// the game crashed on its way up, or was ended from outside.
+static std::filesystem::path skipped_start_path() {
+    return recomp::get_config_path() / "launcher_skipped";
+}
+
+// A game has run for some seconds (src/combined.cpp's frame_hook), or the program ends by itself (src/updater.cpp).
+void combined_launcher_start_went_well() {
+    std::error_code ec;
+    std::filesystem::remove(skipped_start_path(), ec);
+}
+
+// The first frame, and the game is started in the launcher's place.
+static bool skip_launcher() {
+    static bool looked = false;
+    if (std::exchange(looked, true) || !combined_launcher_skipped() || updater::launcher_asked() ||
+        ultramodern::is_game_started() || !combined_roms::launcher.all_in()) {
+        return false;
+    }
+    std::error_code ec;
+    if (std::filesystem::exists(skipped_start_path(), ec)) {
+        std::fprintf(stderr, "[launcher] not skipped: the last start that skipped it ended before the game ran\n");
+        combined_launcher_start_went_well();
+        return false;
+    }
+    std::ofstream{ skipped_start_path() };
+    std::fprintf(stderr, "[launcher] skipped\n");
+    combined_roms::launcher.start();
+    return true;
+}
+
 void combined_launcher_update() {
+    if (skip_launcher()) {
+        return;
+    }
     update_page::tick();
     combined_roms::launcher.tick();
     village::tick();

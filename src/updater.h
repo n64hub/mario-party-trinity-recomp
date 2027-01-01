@@ -60,6 +60,11 @@ namespace updater {
     void cancel();
     // The program is to start again as it ends (end()).
     void restart();
+    // The program is to start again as it ends with its launcher open, whatever the Launcher option says (--launcher), and
+    // with none of this start's arguments, which may be a match's.
+    void restart_in_launcher();
+    // It was started so: with --launcher.
+    bool launcher_asked();
     // Where the releases are, for a browser.
     std::string page();
 }

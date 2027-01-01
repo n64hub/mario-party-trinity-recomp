@@ -113,7 +113,32 @@ set(minigame_costumes [=[{
     ],
     "defaults": { "minigame_costumes": "\"On\"" }
 }]=])
+set(launcher_screen [=[{
+    "id": "launcher_screen",
+    "label": "Launcher (Experimental)",
+    "help": "What comes up when the program starts. Original: its own launcher, where you start the game. Skip: the game itself, once the ROMs of all three games are in. Mods, updates and ROMs are still in its launcher: to get there, quit the game and choose Exit to Launcher.",
+    "in": "general",
+    "group": "General",
+    "choices": [
+        { "label": "Original", "set": { "launcher_screen": "\"Original\"" } },
+        { "label": "Skip", "set": { "launcher_screen": "\"Skip\"" } }
+    ],
+    "defaults": { "launcher_screen": "\"Original\"" }
+}]=])
+set(title_screen [=[{
+    "id": "title_screen",
+    "label": "Title Screen (Experimental)",
+    "help": "Whether the game opens with its title screen. Original: the title screen, until you press Start. Skip: the choice of a save file comes up in its place. Going back from there still shows the title screen.",
+    "in": "general",
+    "group": "General",
+    "choices": [
+        { "label": "Original", "set": { "title_screen": "\"Original\"" } },
+        { "label": "Skip", "set": { "title_screen": "\"Skip\"" } }
+    ],
+    "defaults": { "title_screen": "\"Original\"" }
+}]=])
 launcher_setting("${launcher}" input_lag input_lag)
+launcher_setting("${launcher}" startup_logos startup_logos)
 # MP3's settings that start otherwise here (src/settings.cpp). Looked up first, so that one MP3 renames stops the build.
 set(own_default_window_text HideDuringAnimation)
 set(own_default_wm_option Fullscreen)
@@ -141,6 +166,12 @@ foreach(i RANGE ${last})
         string(JSON settings SET "${settings}" ${at} "${board_costumes}")
         math(EXPR at "${at} + 1")
         string(JSON settings SET "${settings}" ${at} "${minigame_costumes}")
+    endif()
+    if(setting STREQUAL startup_logos)
+        math(EXPR at "${at} + 1")
+        string(JSON settings SET "${settings}" ${at} "${title_screen}")
+        math(EXPR at "${at} + 1")
+        string(JSON settings SET "${settings}" ${at} "${launcher_screen}")
     endif()
 endforeach()
 string(JSON launcher SET "${launcher}" settings "${settings}")

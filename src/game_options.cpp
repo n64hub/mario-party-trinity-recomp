@@ -107,7 +107,9 @@ namespace {
         { Store::Deadzone, config::general::options::joystick_deadzone },
     };
     const std::vector<Item> quick{
+        { Store::General, "launcher_screen" },
         { Store::General, "startup_logos" },
+        { Store::General, "title_screen" },
         { Store::General, "mode_rules" },
         { Store::General, "board_intro" },
         { Store::General, "quick_bank" },

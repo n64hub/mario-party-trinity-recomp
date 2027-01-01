@@ -198,6 +198,7 @@ const int16_t* combined_boards_mp1_battles(uint8_t* rdram); // src/boards.cpp: i
 int combined_boards_mp2_board(uint8_t* rdram); // src/boards.cpp: the party's MP2 board, MP2's number, -1 none
 // src/boards.cpp: MP3's copy of the song a guest's party end leaves on (its own number, by game, 1 or 2), -1 none.
 int combined_boards_end_song(int game, int song);
+void combined_launcher_start_went_well(); // src/launcher.cpp
 void combined_online_starts_over(); // src/online.cpp: its count of a match's frames from 0
 int combined_boards_costume(uint8_t* rdram, int chr); // src/boards.cpp: MP3's character's on the party's board, -1 none
 bool combined_boards_costume_bought(uint8_t* rdram, int chr); // and whether it is one bought from the coin bank
@@ -11293,6 +11294,9 @@ namespace {
     void frame_hook(uint8_t* rdram) {
         const int slot = ultramodern::slots::active();
         frames[slot]++;
+        if (slot == 0 && frames[slot] == 300) {
+            combined_launcher_start_went_well();
+        }
         if (slot == 1) {
             guest_voices::apply(rdram);
             const int32_t overlay = (int32_t)MEM_W(0, mp2::OMOVL);
