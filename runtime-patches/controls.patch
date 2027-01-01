@@ -241,7 +241,7 @@ index 1de8a44..8409c49 100644
  #include "./json.h"
  #include "xxHash/xxh3.h"
  
-@@ -43,6 +45,18 @@ static const std::string controller_sp_profile_name = "Controller (SP)";
+@@ -43,6 +45,19 @@ static const std::string controller_sp_profile_name = "Controller (SP)";
  static const std::string keyboard_mp_profile_key = "keyboard_mp_player_"; // + player index
  static const std::string keyboard_mp_profile_name = "Keyboard "; // + "(player number)"
  
@@ -256,11 +256,12 @@ index 1de8a44..8409c49 100644
 +    bool bindings_edited = false;
 +};
 +static std::array<PlayerControls, recompinput::max_num_players_supported> player_controls{};
++static const std::string pad_b_moved_key = "pad_b_moved";
 +
  // Make the button value array, which maps a button index to its bit field.
  #define DEFINE_INPUT(name, value, readable) uint16_t(value##u),
  static const std::array n64_button_values = {
-@@ -112,6 +126,10 @@ namespace recompinput {
+@@ -112,6 +127,10 @@ namespace recompinput {
          bool is_multiplayer_kb = false;
          if (device == InputDevice::Keyboard) {
              for (size_t i = 0; i < recompinput::players::get_number_of_assigned_players(); i++) {
@@ -271,7 +272,7 @@ index 1de8a44..8409c49 100644
                  if (get_mp_keyboard_profile_index(i) == profile_index) {
  #ifdef RECOMPINPUT_SINGLE_PLAYER_UNTIL_ASSIGNED
                      // But the first keyboard player's gets the default keys, which no other player's overlap: cleared,
-@@ -460,10 +478,9 @@ namespace recompinput {
+@@ -460,10 +479,9 @@ namespace recompinput {
  #endif
              return recompinput::get_input_digital(player_index, input_profiles[profile_index].mappings[(size_t)input]);
          };
@@ -284,7 +285,7 @@ index 1de8a44..8409c49 100644
                  return true;
              }
          }
-@@ -518,13 +535,13 @@ namespace recompinput {
+@@ -518,13 +536,13 @@ namespace recompinput {
                  cur_y += recompinput::get_input_analog(player_index, mappings[(size_t)GameInput::Y_AXIS_POS]) - recompinput::get_input_analog(player_index, mappings[(size_t)GameInput::Y_AXIS_NEG]);
              };
              
@@ -301,12 +302,14 @@ index 1de8a44..8409c49 100644
              check_joystick(profile_index_kb);
          }
  
-@@ -591,6 +608,19 @@ namespace recompinput {
+@@ -591,6 +609,21 @@ namespace recompinput {
              controller["profile"] = profiles::get_input_profile_key(profiles::get_controller_profile_index(i));
          }
  
 +        if (per_player_controls) {
 +            json &players_json = config_json["players"];
++            // Its layouts have been looked at (move_old_default_bindings).
++            config_json[pad_b_moved_key] = true;
 +            players_json = json::array();
 +            for (size_t i = 0; i < players::get_max_number_of_players(); i++) {
 +                const PlayerControls &player = player_controls[i];
@@ -321,7 +324,7 @@ index 1de8a44..8409c49 100644
          return recompinput::save_json_with_backups(path, config_json);
      }
  
-@@ -654,10 +684,151 @@ namespace recompinput {
+@@ -654,10 +687,212 @@ namespace recompinput {
          return true;
      }
  
@@ -343,6 +346,64 @@ index 1de8a44..8409c49 100644
 +        return true;
 +    }
 +
++    // Until v0.2.2 a controller's X was the game's B and the menus' Back, and its B was C Right. An update keeps the layout
++    // it finds saved, so B seemed dead to a player who never chose one (#1123). A profile that is still that default layout
++    // gets today's B, Back and C Right, and one with anything changed stays as it is. Fast-Forward, Rewind and the save
++    // states came later and are let be, unless one of them has the controller's B or X. It is done once a file
++    // (pad_b_moved_key), so a player who puts B back on X keeps it there.
++    static void move_old_default_bindings() {
++        const InputField pad_b = InputField::controller_digital(SDL_CONTROLLER_BUTTON_B);
++        const InputField pad_x = InputField::controller_digital(SDL_CONTROLLER_BUTTON_X);
++        const auto was_default = [&](int profile_index) {
++            for (size_t i = 0; i < recompinput::num_game_inputs; i++) {
++                const GameInput input = static_cast<GameInput>(i);
++                const InputField first = profiles::get_input_binding(profile_index, input, 0);
++                const InputField second = profiles::get_input_binding(profile_index, input, 1);
++                std::vector<InputField> old = recompinput::get_default_mapping_for_input(InputDevice::Controller, input);
++                switch (input) {
++                case GameInput::B:
++                case GameInput::BACK_MENU:
++                    old = { pad_x };
++                    break;
++                case GameInput::C_RIGHT:
++                    old = { InputField::controller_analog(SDL_CONTROLLER_AXIS_RIGHTX), pad_b };
++                    break;
++                case GameInput::C_DOWN:
++                    old = { InputField::controller_analog(SDL_CONTROLLER_AXIS_RIGHTY),
++                        InputField::controller_digital(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) };
++                    break;
++#ifdef RECOMPINPUT_FAST_FORWARD
++                case GameInput::FAST_FORWARD:
++#endif
++#ifdef RECOMPINPUT_REWIND
++                case GameInput::REWIND:
++                case GameInput::SAVE_STATE:
++                case GameInput::LOAD_STATE:
++#endif
++#if defined(RECOMPINPUT_FAST_FORWARD) || defined(RECOMPINPUT_REWIND)
++                    if (first == pad_b || first == pad_x || second == pad_b || second == pad_x) {
++                        return false;
++                    }
++                    continue;
++#endif
++                default:
++                    break;
++                }
++                old.resize(recompinput::num_bindings_per_input);
++                if (first != old[0] || second != old[1]) {
++                    return false;
++                }
++            }
++            return true;
++        };
++        for (int profile_index = 0; profile_index < (int)input_profiles.size(); profile_index++) {
++            if (input_profiles[profile_index].device == InputDevice::Controller && was_default(profile_index)) {
++                for (GameInput input : { GameInput::B, GameInput::BACK_MENU, GameInput::C_RIGHT }) {
++                    assign_mapping_complete(profile_index, input, recompinput::get_default_mapping_for_input(InputDevice::Controller, input));
++                }
++            }
++        }
++    }
 +    static bool has_no_bindings(int profile_index) {
 +        for (const input_mapping &mapping : input_profiles[profile_index].mappings) {
 +            for (const InputField &field : mapping) {
@@ -463,6 +524,9 @@ index 1de8a44..8409c49 100644
 +        const bool loaded = load_controls_file(path, config_json);
 +        if (per_player_controls) {
 +            make_player_profiles(config_json);
++            if (!config_json.contains(pad_b_moved_key)) {
++                move_old_default_bindings();
++            }
 +        }
 +        return loaded;
 +    }
