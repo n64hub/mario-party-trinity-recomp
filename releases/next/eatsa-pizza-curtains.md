@@ -1,1 +1,0 @@
-- **Eatsa Pizza plays between red stage curtains in a wide window.** Its wooden table went on to the sides as a blurry dark strip, and the bottles, the fork and the pizza cutter at the picture's edges stopped dead. Reported by clintosfan ([#1108](https://github.com/n64hub/mario-party-trinity-recomp/issues/1108)).

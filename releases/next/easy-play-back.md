@@ -1,0 +1,1 @@
+- **B on Easy Play goes back one step.** At party setup's Mini-Game option, B on Easy Play, the side with Enable/Disable Mini-Games, left the option for the number of turns. It now goes back to Normal Play, and B there goes back to the turns. What you turned on or off is kept. Reported by clintosfan ([#1111](https://github.com/n64hub/mario-party-trinity-recomp/issues/1111)).
