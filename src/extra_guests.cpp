@@ -11,9 +11,9 @@
 #include <thread>
 
 #include "flat_icons.h"
-#include "../lib/mario-party-3-recomp/src/game/extra_parts.h"
+#include "extra_parts.h"
 #include "../lib/mario-party-3-recomp/src/game/model_file.h"
-#include "../lib/mario-party-3-recomp/src/game/models.h"
+#include "models.h"
 
 namespace {
     using extra_guests::Bytes;

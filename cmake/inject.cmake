@@ -113,6 +113,18 @@ set(minigame_costumes [=[{
     ],
     "defaults": { "minigame_costumes": "\"On\"" }
 }]=])
+set(party_extras [=[{
+    "id": "party_extras",
+    "label": "Party Extras",
+    "help": "What this program adds to the party, in one switch. On: more characters to pick for a party, from the game's next start, each marked Experimental there until it is well tested. An online match has the game's own characters. Off: the party as on the console.",
+    "in": "general",
+    "group": "General",
+    "choices": [
+        { "label": "Off", "set": { "party_extras": "\"Off\"" } },
+        { "label": "On", "set": { "party_extras": "\"On\"" } }
+    ],
+    "defaults": { "party_extras": "\"Off\"" }
+}]=])
 set(launcher_screen [=[{
     "id": "launcher_screen",
     "label": "Launcher (Experimental)",
@@ -154,6 +166,10 @@ foreach(i RANGE ${last})
     string(JSON id GET "${setting}" id)
     if(DEFINED own_default_${id})
         string(JSON setting SET "${setting}" defaults ${id} "\"\\\"${own_default_${id}}\\\"\"")
+    endif()
+    if(id STREQUAL res_option)
+        string(JSON at LENGTH "${settings}")
+        string(JSON settings SET "${settings}" ${at} "${party_extras}")
     endif()
     string(JSON at LENGTH "${settings}")
     string(JSON settings SET "${settings}" ${at} "${setting}")
@@ -259,7 +275,9 @@ function(combined_add_guest)
     # screen, in place of the General, Graphics and Sound tabs (icons/game_options*). src/install_page.cpp: the games' ROMs
     # and the mods on one, in place of the Mods tab (icons/install_mods*). src/flat_icons.cpp: the guests' and Party Extras'
     # characters' icons on Chance Time's blocks, and src/drawn_icons.cpp: Waluigi's and Daisy's on MP1's.
-    # src/bank_models.cpp: the special banks' models and pictures.
+    # src/bank_models.cpp: the special banks' models and pictures. src/extra_characters.cpp: Party Extras' characters, made
+    # from MP3's own models by src/models.cpp and src/retarget.cpp, which src/select_extras.cpp gives MP3's character
+    # select, and src/party_extras.cpp: whether it shows them.
     target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
         "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp"
         "${COMBINED_SOURCE_DIR}/src/logos.cpp" "${COMBINED_SOURCE_DIR}/src/settings.cpp"
@@ -273,7 +291,10 @@ function(combined_add_guest)
         "${COMBINED_SOURCE_DIR}/src/extra_guests.cpp" "${COMBINED_SOURCE_DIR}/src/village.cpp"
         "${COMBINED_SOURCE_DIR}/src/controls_page.cpp" "${COMBINED_SOURCE_DIR}/src/game_options.cpp"
         "${COMBINED_SOURCE_DIR}/src/install_page.cpp" "${COMBINED_SOURCE_DIR}/src/flat_icons.cpp"
-        "${COMBINED_SOURCE_DIR}/src/drawn_icons.cpp" "${COMBINED_SOURCE_DIR}/src/bank_models.cpp")
+        "${COMBINED_SOURCE_DIR}/src/drawn_icons.cpp" "${COMBINED_SOURCE_DIR}/src/bank_models.cpp"
+        "${COMBINED_SOURCE_DIR}/src/extra_characters.cpp" "${COMBINED_SOURCE_DIR}/src/models.cpp"
+        "${COMBINED_SOURCE_DIR}/src/retarget.cpp" "${COMBINED_SOURCE_DIR}/src/select_extras.cpp"
+        "${COMBINED_SOURCE_DIR}/src/party_extras.cpp")
     foreach(picture village.jpg village_sky.jpg village_signs.png village_new.png village_motion.png
             controller_settings.png game_options.png install_mods.png)
         string(REGEX REPLACE "\\..*" "_bytes" name "${picture}")

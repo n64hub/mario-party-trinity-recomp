@@ -147,13 +147,11 @@ bash tools/guest_patches.sh mp1 in
 guest mario-party-recomp MarioPartyRecompiled mp1 MP1 "func_8007FAC0 func_8007F54C func_80060198 func_8006073C recomp_prc_reset" \
     "$root/cmake/guest_natives.cmake"
 
-step "MP3: recompile"
 mp3=lib/mario-party-3-recomp
-(cd $mp3 && bash tools/recompile.sh "${recompiler_args[@]}")
-
 if [ "${COMBINED_PLAIN:-0}" = 1 ]; then
     step "MP3 alone (build/plain), for the size"
     bash tools/mp3_patches.sh out
+    (cd $mp3 && bash tools/recompile.sh "${recompiler_args[@]}")
     cmake -S $mp3 -B build/plain "${cc_args[@]}" > build/plain-cmake.log 2>&1 || { tail -20 build/plain-cmake.log; exit 1; }
     ninja -C build/plain MarioParty3Recompiled > build/plain-build.log 2>&1 ||
         { grep -E ' error|FAILED|undefined' build/plain-build.log | head -30; exit 1; }
@@ -166,6 +164,8 @@ dup=$( { grep -ohE '[A-Za-z_][A-Za-z_0-9]* *= *0x8F[0-9A-Fa-f]+' mp3-patches/*.c
     tr -d ' ' | sort -u | awk -F= '{ a = toupper($2); n[a] = n[a] " " $1; c[a]++ } END { for (a in c) if (c[a] > 1) print a ":" n[a] }')
 [ -z "$dup" ] || { echo "natives at one address (give one of each another):"; echo "$dup"; exit 1; }
 bash tools/mp3_patches.sh in
+step "MP3: recompile"
+(cd $mp3 && bash tools/recompile.sh "${recompiler_args[@]}")
 cmake -S $mp3 -B build/combined "${cc_args[@]}" -DCMAKE_PROJECT_MarioParty3Recompiled_INCLUDE="$root/cmake/inject.cmake" \
     -DCOMBINED_MP2_OBJECT="$root/build/mp2_all.o" -DCOMBINED_MP1_OBJECT="$root/build/mp1_all.o" \
     -DCOMBINED_HOOKS="$(sort -u build/combined_hooks.txt | paste -sd';')" \

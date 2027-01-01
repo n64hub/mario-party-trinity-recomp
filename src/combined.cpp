@@ -140,9 +140,9 @@
 #include "party_options.h"
 #include "room_books.h"
 #include "rewind_state.h"
+#include "select_extras.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/crash_report.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/same_math.h"
-#include "../lib/mario-party-3-recomp/src/game/character_mods.h"
 
 extern "C" void mp2_register_overlays();
 extern "C" void mp2_register_patches();
@@ -766,7 +766,7 @@ namespace {
     // a run of nine, the first a silence, plus the character plus one (CharFXPlay): Waluigi's the 7th, Daisy's the 8th.
     // A stand-in's six lines are made theirs: MP3's nearest line of each, its wave in MP2's bank.
     //
-    // Party Extras' characters (MP3's mp3_extra) speak with their own voices too, as they do in MP3: its mp3_extra::voice
+    // Party Extras' characters (mp3_extra) speak with their own voices too, as they do in MP3: its mp3_extra::voice
     // says which of MP3's sounds each says for a line, and at what pitch. One has a line of its own whether it plays in
     // its character's own slot (Mario's) or a stand-in's (Waluigi's), and the sounds of a body from who it plays as.
     //
@@ -3084,7 +3084,7 @@ namespace {
     }
 
     // MP3's Mini-Game Room from Party Mode, whose character select has the outfits and the new characters a party's has
-    // (MP3's patches/select_bar.c). Not Story Mode's, where player 1 is the story's character.
+    // (mp3-patches/select_bar.c). Not Story Mode's, where player 1 is the story's character.
     namespace mp3_room {
         constexpr gpr PARTY_MODE = addr(0x800B23B0); // u8, func_800465D0's: 1 in Party Mode, 0 in Story Mode
         constexpr gpr SETUP_FOR = addr(0x8011A938);  // s16, msetup's: what the character select is for, 5 this room
@@ -11742,7 +11742,7 @@ namespace {
 
     // The look of Party Extras' character each of MP3's plays as, -1 none; COMBINED_EXTRAS' for a test.
     mp3_extra::Plays player_extras() {
-        mp3_extra::Plays plays = mp3_character_mods::extras();
+        mp3_extra::Plays plays = combined_select_extras::playing();
         if (const char* looks = std::getenv("COMBINED_EXTRAS")) {
             for (int i = 0; i < 4 && looks[i] != '\0'; i++) {
                 const int look = looks[i] - '0', character = minigame.players[i].character;

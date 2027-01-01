@@ -19,7 +19,7 @@
 #include "mainfs.h"
 #include "roms.h"
 #include "../lib/mario-party-3-recomp/src/game/model_file.h"
-#include "../lib/mario-party-3-recomp/src/game/models.h"
+#include "models.h"
 
 const std::vector<uint8_t>& combined_boards_guest_rom(combined_roms::Game game); // src/boards.cpp's
 
