@@ -1046,8 +1046,8 @@ whether the game opens without its title screen (`mp3-patches/title.c`).
 - `tools/guest_patches.sh` adds `mp1-patches/*.c` and `mp2-patches/*.c` to MP1's and MP2's patches for the combined
   program only. Their natives, whose addresses are the guest's own and apart from MP3's of the same number: 0x8F000F00
   `combined_panel_file`, 0x8F000F04 `combined_panel_face`, 0x8F000F08 `combined_panel_item`, 0x8F000F0C
-  `combined_item_used` (MP1's only), `combined_mp3_sound`, 0x8F000F20 (MP1's only), and `combined_stand_in`, 0x8F000F10
-  in MP1 and 0x8F000F14 in MP2.
+  `combined_item_used` (MP1's only), `combined_mp3_sound`, 0x8F000F20 (MP1's only), `combined_stand_in`, 0x8F000F10
+  in MP1 and 0x8F000F14 in MP2, and `combined_voice`, 0x8F001034 (MP2's only).
 - **Where a party starts.** Every player on the first space of the path the board's own game starts them on
   (`MB1_SaveInit`'s `guest_start_path`): MP1's board setups put them on path 1 on Peach's Birthday Cake, 6 on Yoshi's
   Tropical Island, 2 on Wario's Battle Canyon, 8 on Luigi's Engine Room and 18 on Eternal Star, and on path 0 on the
