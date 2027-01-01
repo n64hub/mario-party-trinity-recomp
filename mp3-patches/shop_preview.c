@@ -177,7 +177,7 @@ static s32 model_load(s32 item, s32 chr) {
     }
     // As func_80017790_main, which keeps one a character for the whole scene, the castle's own among them. Its pictures
     // take the place of the model's own, and Yoshi's and DK's are of more than eyes: his crest, his fur. So the colour is
-    // on for them too (#781).
+    // on for them too (#781), and so is a board's outfit, from combined_shop_costume on (#1063).
     data = DataRead(func_80017BB8_main(chr, FACE_IDLE));
     combined_shop_colour(-1, 0);
     if (data != NULL) {
@@ -359,6 +359,8 @@ s32 shop_list_row(s16 list) {
 }
 
 static void preview_run(void) {
+    // Who wears a costume after each: the character select's order, Daisy (7) between Donkey Kong (5) and Waluigi (6).
+    static const s8 after[CHARACTERS] = { 1, 2, 3, 4, 5, 7, 0, 6 };
     s32 shown = 0, wanted = 0, next = 0;
     s32 rest = 0, worn = 0, chr = 0;
     s32 i, turned;
@@ -394,7 +396,7 @@ static void preview_run(void) {
                 model_end();
                 for (i = 0; !model_load(shown, chr) && i < CHARACTERS &&
                      (shown & SHOP_PREVIEW_KIND) == SHOP_PREVIEW_COSTUME(0); i++) {
-                    chr = (chr + 1) % CHARACTERS;
+                    chr = after[chr];
                 }
             }
         } else if (shown != 0 && (shown & SHOP_PREVIEW_KIND) == SHOP_PREVIEW_COSTUME(0) && model >= 0 &&
@@ -403,7 +405,7 @@ static void preview_run(void) {
             angle = 0.0f;
             model_end();
             for (i = 0; i < CHARACTERS; i++) {
-                chr = (chr + 1) % CHARACTERS;
+                chr = after[chr];
                 if (model_load(shown, chr)) {
                     break;
                 }

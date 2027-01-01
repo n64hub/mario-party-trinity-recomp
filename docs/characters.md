@@ -1230,6 +1230,16 @@ party's end starts, put back at `undress`. Stderr's "MP1's character 0 has MP3's
 says it ran. A test: `COMBINED_BOARD=mp1-warios-battle-canyon`, the guest as the fourth player, and MP3's overlay sent
 to its Results (0x4F).
 
+### Treasure Divers' chests
+
+Treasure Divers (overlay 0x04, ROM 0xEE9A0) puts a chest a diver carries up by a table by the player's character (ROM
+0xF67A4, at 0x800FE3E4, three floats each), made for how that one's own movement holds it: over the head in Mario's and
+Luigi's raised hands, out in front of Peach. By the slot's, Daisy in Mario's swam up with the chest over her head and her
+arms out below it (#1057). `dress_chest` writes the row of the one whose movements the player has in the slot's while the
+minigame plays, put back at `undress`: Peach's for Daisy, Luigi's for Waluigi, and Mario's for Party Extras' characters,
+also as Wario. Stderr's "MP1's character 0 carries Treasure Divers' chests as character 2" says it ran; nothing is said
+where the two rows are the same. A test: `COMBINED_CHARACTERS=7124`, Daisy in Mario's slot.
+
 ### Handcar Havoc's heads, Slot Car Derby's cars and Bowl Over's pins
 
 Three more MP1 minigames read a file a character of their own, by the slot. While one plays, its explanation included,
