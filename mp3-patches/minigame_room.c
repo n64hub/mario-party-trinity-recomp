@@ -7,8 +7,9 @@
 // src/combined.cpp playing the guest's when MP3 leaves for the stand-in, then back to the room. Its window shows its
 // picture and its rules as MP3's own books do (src/room_books.cpp has both), and its game's logo until there is a
 // picture. The shelf's hover count (func_80108CF4) counts the guests' too, a shelf with only guests' books open can be
-// picked (func_80108DDC), and so can the room itself in the mode select (GWMgUnlockCheck). The guests' secret ones, MP1's Bumper Ball Maze 1-3 and MP2's Driver's
-// Ed 1-5, are on MP3's ??? shelf, its own three secrets', and not on the Item shelf.
+// picked (func_80108DDC), and so can the room itself in the mode select (GWMgUnlockCheck). The guests' secret ones, MP1's
+// Bumper Ball Maze 1-3 and MP2's Driver's Ed 1-5, are on MP3's ??? shelf, its own three secrets', and not on the Item
+// shelf.
 //
 // A minigame not yet open can be bought with the coin bank's coins (src/bank.cpp), MP3's own too: the glove stops on its
 // grey book, whose window has its name, the price and what the bank holds, and A asks. In an online match nothing is
@@ -638,7 +639,7 @@ static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u1
         } else {
             func_8000BB94_main(picture);
         }
-        // MP3's "EASY SET" along its picture's bottom edge, as its own books of the easy set have it.
+        // MP3's "EASY SET" along its picture's bottom edge, as its own books of the easy set have it, and under the logo.
         if (beside && guest->easy) {
             func_8000BB54_main(marker);
         } else {
@@ -915,7 +916,6 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
                 continue;
             }
             func_801182B4_mgmode(0);
-            book_logo_hide(); // before the room goes, its sprites with it
             logo_tabs_hide();
             _SetFlag(0xD);
             model = secret_model(page);
@@ -933,7 +933,6 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
             GwSystem.minigame_index = index + 1;
             D_800D20AC_main[4] = (u8)shelf;
             omOvlHisChg(0, 0x69, 1, 0x84);
-            D_80118EB1_mgmode = 1;
             D_8011B95A_mgmode = 0x68;
             if (GwSystem.minigame_index == 0x47 || GwSystem.minigame_index == 0x1F) {
                 D_8011B950_mgmode = 0;
@@ -943,6 +942,15 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
             }
             D_80118EB4_mgmode = 0x82;
             D_800D1FDC_main[2] = 0;
+            // The question's window stays up through the fade func_80109DBC started, and so does the logo in it. It goes
+            // in the black, before the room does, which waits for D_80118EB1.
+            if (book_logo != 0) {
+                while (WipeStatGet() != 0) {
+                    HuPrcVSleep();
+                }
+                book_logo_hide();
+            }
+            D_80118EB1_mgmode = 1;
             while (TRUE) {
                 HuPrcVSleep();
             }

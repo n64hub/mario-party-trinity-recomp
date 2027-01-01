@@ -223,7 +223,7 @@ has come up in a party.
   minigame with none has its game's logo. Off does the same and shows none either: the logo is in every guest book then,
   and at "Want to play again?".
   One of the easy set (roulette.c's `easy`, the lists a party's Mini-Game option draws from) has MP3's "EASY SET" along
-  its picture's bottom edge, the sprite MP3's own easy books show, and none where it has no picture to be on.
+  its picture's bottom edge, the sprite MP3's own easy books show, and under the logo where it has no picture yet.
 - **The castle's computers.** The two in MP3's Peach's Castle (its option overlay, 0x7B) have a page for each game,
   MP1's shown first: L or Z and R turn them, with the logo tabs on the sheet's lower edge.
   `mp3-patches/records.c` replaces MP3's two screens (`func_80107F50_option`, the red one's minigame records, and
