@@ -199,7 +199,8 @@ has come up in a party.
   (128x96, RGBA5551), into the next of the preview's three buffers (0x8011B654), as func_80116C18 does its own.
   Neither ROM has a picture of its minigames, so the program takes them on the player's PC: while a guest's minigame
   runs, in a party or from the room, `frame_hook` shrinks the framebuffer in RDRAM every two seconds, past 16
-  seconds every four, past 32 every eight and so on (RT64 leaves its frames out of RDRAM, so
+  seconds every four, past 32 every eight and so on, the time it is paused left out, bit 0 of byte 0x4C of the game's
+  pause object (MP2's at 0x800FDD98, MP1's at 0x800F3858) saying when (RT64 leaves its frames out of RDRAM, so
   `runtime-patches/renderer.patch` lets it copy the six frames before each, some milliseconds more a frame on a busy
   PC), and at its end the one nearest its middle with something to see is kept in `minigame_pictures/mp2-46.bin` (game and minigame) in
   the program's settings folder. Each play's takes the last one's place, and a

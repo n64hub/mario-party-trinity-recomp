@@ -289,6 +289,7 @@ namespace {
     // MP2's (lib/marioparty2: include/common_structs.h, src/objmain.c, src/68990.c, ovl_00_Debug, ovl_5F_name).
     namespace mp2 {
         constexpr gpr OMOVL = addr(0x800FA63C);          // the overlay running
+        constexpr gpr PAUSE = addr(0x800FDD98);          // the pause's object, 0 before a scene has one (func_80078EA8)
         constexpr gpr OMOVLHISIDX = addr(0x800CD418);    // s16, omovlhis's top
         constexpr gpr OMOVLHIS = addr(0x800FDBE8);       // [12] { s32 overlay, s16 event, u16 stat }
         constexpr gpr RND_SEED = addr(0x800C99B4);       // rand8's state
@@ -477,6 +478,7 @@ namespace {
     namespace mp1 {
         constexpr int SLOT = 2;
         constexpr gpr OMOVL = addr(0x800F09F4);          // the overlay running
+        constexpr gpr PAUSE = addr(0x800F3858);          // the pause's object, as MP2's (func_8005FD5C)
         constexpr gpr RND_SEED = addr(0x800C2FF4);       // rand8's state
         constexpr gpr PLAYERS = addr(0x800F32B0);        // GwPlayer[4]
         constexpr int PLAYER_SIZE = 0x30;
@@ -11240,6 +11242,12 @@ namespace {
     }
 #endif
 
+    // Whether a guest's minigame is paused, as its own check has it: bit 0 of its pause object's byte 0x4C.
+    bool paused(uint8_t* rdram, gpr pause) {
+        const gpr object = (int32_t)MEM_W(0, pause);
+        return object != 0 && (MEM_BU(0x4C, object) & 1) != 0;
+    }
+
     // Each picture a game shows (its osViSwapBuffer, on its scheduler's thread, once the picture is drawn).
     void frame_hook(uint8_t* rdram) {
         const int slot = ultramodern::slots::active();
@@ -11251,7 +11259,7 @@ namespace {
                 if (overlay == mp2::explanation(1) || overlay == mp2::explanation(30)) {
                     combined_room_books::explanation_frame();
                 } else {
-                    combined_room_books::frame(rdram, overlay);
+                    combined_room_books::frame(rdram, overlay, paused(rdram, mp2::PAUSE));
                 }
             }
         }
@@ -11263,7 +11271,7 @@ namespace {
                 if (overlay == mp1::INSTRUCTIONS) {
                     combined_room_books::explanation_frame();
                 } else {
-                    combined_room_books::frame(rdram, overlay);
+                    combined_room_books::frame(rdram, overlay, paused(rdram, mp1::PAUSE));
                 }
             }
         }
