@@ -1,1 +1,0 @@
-- **The Mushroom Block shows its turning mushrooms on Mario Party 1's boards.** In a party without items, the block over a player on a Mushroom Space had a still yellow star on top. It now turns between the Mushroom and the Poison Mushroom until it is hit, as in Mario Party 1. Reported by clintosfan ([#1058](https://github.com/n64hub/mario-party-trinity-recomp/issues/1058)).

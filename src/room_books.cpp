@@ -129,6 +129,10 @@ namespace {
             for (size_t i = 0; i < PIXELS; i++) {
                 read.push_back((uint16_t)((uint8_t)bytes[2 * i] << 8 | (uint8_t)bytes[2 * i + 1]));
             }
+        } else if (game == 1 && combined_room_mp1_minigame(id) != id) {
+            // A track of Slot Car Derby not played from the room yet: a party's, whichever it was. Not kept as this
+            // one's, as a party can take a newer.
+            return picture(game, combined_room_mp1_minigame(id));
         }
         return kept()[{ game, id }] = std::move(read);
     }
@@ -213,7 +217,7 @@ namespace {
         constexpr uint16_t MP2_DUEL_RULES[] = { 0x219, 0x21A, 0x224, 0x21B, 0x21D, 0x220 };
         constexpr int MP1_RULES = 0x2E8; // MP1's, by its minigame's id
         int message;
-        if (game == 2) id = combined_room_mp2_minigame(id);
+        id = game == 2 ? combined_room_mp2_minigame(id) : combined_room_mp1_minigame(id);
         const bool duel = game == 2 && id >= MP2_DUEL && id < MP2_DUEL + (int)std::size(MP2_DUEL_RULES);
         if (duel) {
             message = MP2_DUEL_RULES[id - MP2_DUEL];

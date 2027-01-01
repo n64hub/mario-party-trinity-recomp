@@ -41,7 +41,9 @@ has come up in a party.
   ??? shelf has only Driver's Ed's. The guests' lists are mp3-patches/roulette.c's pools (MP2's six kinds, MP1's 4P, 1 vs 3 and
   2 vs 2, and its 1-player ones on the Item shelf), so the roulette and the room show the same names. They are in ID order
   but for MP2's Rainbow Run and Dungeon Dash and MP1's Slot Car Derby, last of their kind as in those games' own rooms
-  (#718; roulette.c has where their code does it). MP3's grey ??? shelf
+  (#718; roulette.c has where their code does it). MP1's Slot Car Derby is two books in the room, one for each track, as
+  in MP1's Mini-Game House (`mp1_room_pool`: 0x06 and 0x08, where a party's 0x25 tosses a coin; `room_play` plays 0x25
+  on the book's track). MP3's grey ??? shelf
   (kind 7, its three secrets) has the guests' secrets (decision 112), which are the ends of their Item lists
   (`guest_pool`, `MP2_SECRET`, `MP1_SECRET`) and not on the Item shelf: Driver's Ed's five courses on two pages, and Bumper
   Ball Maze 1-3 on one. An Item minigame of MP3's stands in for them (`stand_in`). Driver's Ed's courses are five the
@@ -49,6 +51,12 @@ has come up in a party.
   Mini-Game modes alone. Each is a book, 0x50 + the course, as MP1's Bumper Ball Maze is three; `room_play` turns it
   into 0x39 and its course, written to 0x800CAFEE where MP2's own course menu leaves it (its explanation, 0x60, hands
   it on to 0x800FA656, the minigame's).
+- **Which type.** Ten of MP2's minigames come in types (stages, courses, songs: `mp2::types`), and from the room MP2
+  asks which on its own screen, overlay 0x5E, before the rules and with Skip Rules as well (#1065). `room_play` sends
+  MP2 there first (`Minigame::choose`) with the minigame at 0x800F93C8; A leaves the type at 0x800CAFEE and goes on to
+  the explanation, where `mp2_goto_hook` keeps it for Play again, which doesn't ask, and B goes back to the room's
+  shelf with nothing played (`cancelled`). The hook puts MP2's overlay history back as it was, or each visit would fill
+  a place of its twelve. In a party the type is random, as in MP2's.
 - **A page with fewer minigames than books.** A guest game's last page seldom fills the shelf (MP2's second 1 vs 3 page
   has one minigame for ten books). The places left over have no book: `books_place` puts a face's corners all in one
   place in each of the model's vertex buffers, and back from the model's own copy of them (hmf + 0x40) when a page
@@ -180,7 +188,7 @@ has come up in a party.
   the sheet's dark green.
 - **Records.** A guest's minigame that keeps a record in its own game keeps it here: MP1's 8 u16s at 0x800ED102
   (GwCommon's mgRecord: 0 Bobsled Run, 1-2 Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's toy,
-  5-7 Bumper Ball Maze 1-3, in frames) and MP2's 13 at 0x800F8C62 (1 Bobsled Run, 2 Handcar Havoc, 3 Sky Pilots,
+  5-7 Bumper Ball Maze 1-3, in frames, but Slot Car Derby's in thirtieths of a second, MP2's as well) and MP2's 13 at 0x800F8C62 (1 Bobsled Run, 2 Handcar Havoc, 3 Sky Pilots,
   4 Mecha-Marathon, 5-7 Slot Car Derby's courses, 8-12 Driver's Ed's; frames, but Mecha-Marathon's yards in the high
   byte and hundredths in the low, and Driver's Ed's times four hex digits, seconds and hundredths, 0x1234 for 12"34,
   0 none yet, shown as MP2 does, 1'00"00). src/combined.cpp's `records` writes the kept ones into the guest's array before
@@ -266,7 +274,8 @@ has come up in a party.
 - **Testing.** A frame-dump plan: OR in MP3's unlocks (`0x800CC0DC 0x0000FFFF`, `0x800CC0E0 0xFFFFFFFF`,
   `0x800CC0E4 0xFFFFFF00`), into the room from the hub (w, A, a, A), then wait for omovl 0x69 and press A about 15
   times at 1.2-1.5 s: Toad's welcome, "Free-Play Information", the shelves (glove on the Duel shelf), the shelf's
-  books. R there flips; d before the shelf is picked moves to the 4-player one. `COMBINED_GOTO_TRACE=1` prints MP3's
+  books. R there flips; d before the shelf is picked moves to the 4-player one. Quicker and surer: poke MP3's goto
+  request for overlay 0x69 with event 1, which opens on the shelves without Toad's talk. `COMBINED_GOTO_TRACE=1` prints MP3's
   every overlay change. A guest's Duel shows its own rules and waits for Start (Enter), at MP2's omovl
   (0x800FA63C) = 0x3F.
 
