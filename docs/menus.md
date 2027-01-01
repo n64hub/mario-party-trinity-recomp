@@ -368,7 +368,8 @@ is one for each game, by its logo: one pressed off leaves that game's minigames 
 turns grey while any game is out. On EASY one button opens a list of every minigame, each ON or OFF, which grows out of
 Tumble's caption and shrinks back into it. On ALL, Up and Down go from the star to the buttons and on through them, A
 presses one, and Left, Right or B go back to the star, whose A and B are MP3's. On EASY, Up or Down opens the list at
-once, with no stop on its button (#931), and closing it is back at the star. Start goes on with the side that shows, from
+once, with no stop on its button (#931), and closing it is back at the star. B on EASY turns the star back to ALL, one
+step back, and only ALL's B goes back to the turns (#1111). Start goes on with the side that shows, from
 the star and from a button alike. An arrow above the buttons and one below them say so, MP3's own two turned a quarter, and
 all four are a little smaller than MP3's, so they stay clear of the characters below (#533).
 

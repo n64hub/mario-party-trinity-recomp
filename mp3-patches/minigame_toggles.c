@@ -3,7 +3,8 @@
 // each game beside it here, which leaves that game's minigames out, and Easy Play one that opens a list of every
 // minigame to draw from, a page for each game. Up and Down go from the star to the games' buttons, A presses one, Left,
 // Right or B go back to the star, and Start goes on with the side shown from any of them. Easy Play's one button is not
-// gone to: Up or Down opens its list at once. The list grows out of Tumble's caption and shrinks back into it.
+// gone to: Up or Down opens its list at once. The list grows out of Tumble's caption and shrinks back into it. B on
+// Easy Play goes back to Normal Play, and from there out of the option.
 //
 // Each choice is its own option's: a Normal party draws from the games left on, an Easy one from the list's, which is
 // the easy set until it is changed. The list's "Apply to Normal Play" has a Normal party draw by both.
@@ -1259,7 +1260,7 @@ static s32 option_star(UnkStarLift* arg0, s32 file, s32* texts) {
             arg0->unk4 = side;
             break;
         }
-        if (focus == ON_STAR && (pad & PAD_B)) {
+        if (focus == ON_STAR && side == 0 && (pad & PAD_B)) {
             HuAudFXPlay(4);
             arg0->unk4 = -1;
             break;
@@ -1268,6 +1269,9 @@ static s32 option_star(UnkStarLift* arg0, s32 file, s32* texts) {
         dir = pad & PAD_RIGHT ? 1 : pad & PAD_LEFT ? -1 : 0;
         if (button_count == 0 && dir == 0) {
             dir = pad & PAD_UP ? 1 : pad & PAD_DOWN ? -1 : 0;
+        }
+        if (side != 0 && (pad & PAD_B)) { // from Easy Play back to Normal Play, whose B leaves the option
+            dir = -1;
         }
         if (focus != ON_STAR && (dir != 0 || (pad & PAD_B))) {
             HuAudFXPlay(SOUND_MOVE);
