@@ -1060,7 +1060,12 @@ which name Mario's dir 2, Peach's 7 and Bowser's 8. With someone else in Mario's
 picking Mario brought out Toad, and Peach Belltop (#953). `pipe_characters` (src/combined.cpp) gives that row and list
 another dir's number while the duel plays, 0x41 or 0x45 (Shy Guy Says' and Looney Lumberjacks', which it has no file
 of), and points that dir at the character's own in the ROM. The duellists are of rows 0x60 to 0x65, so they stay who
-they are. No other minigame makes a character by those rows. Stderr's "Rock, Paper, Mario: the pipe's Mario is MP2's
+they are. No other minigame makes a character by those rows.
+
+The one out of the pipe speaks too, by fixed sounds: Mario 0x103 as he comes out and 0x111 as he goes, Peach 0x105 and
+0x113, Bowser 0x123 and 0x124. Mario's and Peach's are two of the lines MP2's voices (above) point at a stand-in in their
+slot, so Mario spoke with Daisy's voice (#1084). Nobody else says them in this duel (the duellists' one line is 0xFC),
+so `pipe_characters` leaves them as MP2 has them (`guest_voices::leave`) and a stand-in keeps the rest. Stderr's "Rock, Paper, Mario: the pipe's Mario is MP2's
 own" says it ran.
 
 A test is the survey with the event `0x4D500240` in a Duel's place (MP3's 0x31), its groups `0x01020002` (player 3

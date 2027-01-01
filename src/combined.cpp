@@ -1212,6 +1212,12 @@ namespace {
             }
         }
 
+        // A line's sound of a slot left its slot's character's own, for a minigame where someone else says it as them.
+        // Between dress and apply.
+        void leave(uint16_t line, int slot) {
+            std::erase_if(pointed, [&](const Pointed& p) { return p.slot == 4u * (line + slot); });
+        }
+
         // The sounds table when the bank is loaded and its sound player made, else 0. The player and the table, each
         // from the heap, are below its next free byte unless the heap is being filled again (the bank reloaded).
         uint32_t loaded_table(uint8_t* rdram) {
@@ -11071,6 +11077,8 @@ namespace {
     // Mario's and Peach's own dirs. Someone else in Mario's or Peach's slot has that dir (guest_dirs), and came out of
     // the pipe in their place. So that row and that list are given the number of a dir the duel has no file of, which
     // is the character's own dir, as the ROM has it, meanwhile. The duellists are of other rows (0x60 and on).
+    // The one out of the pipe also speaks, by the numbers of their own lines (0x103 and 0x111, and their slot), which
+    // are a stand-in's in that slot: left theirs, as the duellists say neither here (theirs is 0x0FC).
     constexpr int ROCK_PAPER_MARIO = 0x40;
     struct PipeCharacter {
         int slot;
@@ -11082,6 +11090,7 @@ namespace {
         { 0, 0x41, 0x325138, { 0x00020000, 0x00020003, 0x00020005, 0x00020008 } },
         { 2, 0x45, 0x32514C, { 0x00070000, 0x0007004E, 0, 0x00070055 } },
     };
+    constexpr uint16_t PIPE_LINES[] = { 0x103, 0x111 };
     constexpr gpr MODEL_TABLE = addr(0x800CB160); // a model's file, its shadow's, its scale and its shadow's a row
     constexpr int MODEL_TABLE_ROW = 0x10, LOW_MODEL = 0xD3;
 
@@ -11115,6 +11124,9 @@ namespace {
                     write(p.list + 4 + 4 * i, 0);
                     write(p.list + 4 + 4 * i + 1, (uint8_t)p.spare);
                 }
+            }
+            for (const uint16_t line : PIPE_LINES) {
+                guest_voices::leave(line, p.slot);
             }
             fprintf(stderr, "[combined] Rock, Paper, Mario: the pipe's %s is MP2's own\n", mp3_names[p.slot]);
         }
