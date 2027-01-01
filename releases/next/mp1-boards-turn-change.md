@@ -1,1 +1,0 @@
-- **Mario Party 1's boards change turns as in Mario Party 1.** Between two players' turns, the board now closes from the top and bottom to a line across the middle and opens from there. It used Mario Party 3's sideways wipe. Mario Party 2's boards already had their own ([#210](https://github.com/n64hub/mario-party-trinity-recomp/issues/210)).
