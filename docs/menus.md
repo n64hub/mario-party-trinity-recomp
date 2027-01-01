@@ -351,8 +351,7 @@ had is grey, can be gone to as the others can, and then the bottom line says why
 board has its own."). A row can also need another one of the page (`needs`): Item Shop is locked while the items are
 off, grey with a slash over its switch (`toggle_slash` in `src/logos.cpp`), A on it only makes MP3's sound for no, and
 the line says "Turn on Mario Party 1 items to enable", as it does on the items' own row while that is off. The switch
-goes on showing what Item Shop was set to, which holds again once the items are on. With neither MP1's ROM nor MP2's all of them would be, and Bonus goes straight to "Are these
-settings OK?". What draws the page is shared with the minigame list below (`mp3-patches/setup_box.c`). Duel's setup, whose
+goes on showing what Item Shop was set to, which holds again once the items are on. With neither MP1's ROM nor MP2's all but Same-Space Duels are. What draws the page is shared with the minigame list below (`mp3-patches/setup_box.c`). Duel's setup, whose
 steps are others, and Story Mode have none. The bottom line is a lighter blue than MP3's own, which was hard to read on
 the box (#870): `texts_make` sets it in that one text window's palette (`func_8005C060_main`), so nothing else's blue
 changes.
