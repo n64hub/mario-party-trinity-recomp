@@ -1,0 +1,1 @@
+- **Daisy and Waluigi hold Treasure Divers' chests in their arms.** Swimming up with one, Daisy had it over her head and her arms held out below it. Each now carries it where their hands are, as do Party Extras' characters. Reported by Drewind12 ([#1057](https://github.com/n64hub/mario-party-trinity-recomp/issues/1057)).
