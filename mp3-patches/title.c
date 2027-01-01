@@ -48,9 +48,9 @@ RECOMP_PATCH s16 func_8000B838_main(s32 arg0) {
 }
 
 
-// Title Screen at Skip (src/settings.cpp, #1051): the first time the title is to come up, after the logos and the movie
-// or in their place, the opening goes on to the file select as it does once Start is pressed on the title. Only the first
-// time: going back from the file select, and the attract mode's end, show the title, or there would be no way to it.
+// Title Screen at Skip (src/settings.cpp, #1051): where the title is to come up, after the logos and the movie or in
+// their place, the opening goes on to the file select as it does once Start is pressed on the title. Only the game's
+// start opens this overlay, so the title has no other way in.
 
 s32 combined_title_skipped(void);
 __asm__(".globl combined_title_skipped\n combined_title_skipped = 0x8F001034\n");
@@ -59,8 +59,6 @@ void opTitleMain(void);
 extern Process* D_80114EA0_opening;
 
 #define OVL_FILE_SELECT 0x79
-
-static s32 title_came; // in the game's memory, so a start over and a save state have their own
 
 // opTitleMain's end, without what it takes down of the title, which was never set up.
 static void title_passed(void) {
@@ -74,9 +72,6 @@ static void title_passed(void) {
 }
 
 RECOMP_PATCH void opTitleCreate(void) {
-    s32 skipped = !title_came && combined_title_skipped();
-
-    title_came = TRUE;
     opEventInit();
-    D_80114EA0_opening = omAddPrcObj(skipped ? title_passed : opTitleMain, 0x5000, 0x800, 0);
+    D_80114EA0_opening = omAddPrcObj(combined_title_skipped() ? title_passed : opTitleMain, 0x5000, 0x800, 0);
 }

@@ -128,7 +128,7 @@ set(launcher_screen [=[{
 set(title_screen [=[{
     "id": "title_screen",
     "label": "Title Screen (Experimental)",
-    "help": "Whether the game opens with its title screen. Original: the title screen, until you press Start. Skip: the choice of a save file comes up in its place. Going back from there still shows the title screen.",
+    "help": "Whether the game opens with its title screen. Original: the title screen, until you press Start. Skip: the choice of a save file comes up in its place.",
     "in": "general",
     "group": "General",
     "choices": [

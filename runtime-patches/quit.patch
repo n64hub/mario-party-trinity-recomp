@@ -33,10 +33,15 @@ index 0e9eff2..b09ec97 100644
  
  static std::string primary_font = "";
 diff --git a/recompui/src/composites/ui_prompt.cpp b/recompui/src/composites/ui_prompt.cpp
-index 56a0b70..8a61f60 100644
+index 56a0b70..3d93712 100644
 --- a/recompui/src/composites/ui_prompt.cpp
 +++ b/recompui/src/composites/ui_prompt.cpp
-@@ -13,9 +13,12 @@ struct {
+@@ -9,13 +9,17 @@
+ 
+ struct {
+     recompui::ContextId ui_context;
++    recompui::Element* prompt_content;
+     recompui::Label* prompt_header;
      recompui::Label* prompt_label;
      recompui::Element* prompt_controls;
      recompui::Button* confirm_button;
@@ -49,7 +54,7 @@ index 56a0b70..8a61f60 100644
      std::mutex mutex;
  } prompt_state;
  
-@@ -31,6 +34,40 @@ void run_confirm_callback() {
+@@ -31,6 +35,46 @@ void run_confirm_callback() {
      recompui::hide_context(prompt_state.ui_context);
  }
  
@@ -71,6 +76,12 @@ index 56a0b70..8a61f60 100644
 +    prompt_state.alternative_action = std::move(action);
 +}
 +
++// Shown, the box is wide enough for the three buttons' labels to stay on one line.
++static void display_alternative(bool shown) {
++    prompt_state.alternative_button->set_display(shown ? recompui::Display::Flex : recompui::Display::None);
++    prompt_state.prompt_content->set_max_width(shown ? 860.0f : 700.0f, recompui::Unit::Dp);
++}
++
 +// For open_quit_game_prompt, its question just opened: every prompt opens without the button.
 +void show_quit_alternative() {
 +    std::lock_guard lock{ prompt_state.mutex };
@@ -80,7 +91,7 @@ index 56a0b70..8a61f60 100644
 +    recompui::ContextId prev_context = recompui::try_close_current_context();
 +    prompt_state.ui_context.open();
 +    prompt_state.alternative_button->set_text(prompt_state.alternative_label);
-+    prompt_state.alternative_button->set_display(recompui::Display::Flex);
++    display_alternative(true);
 +    prompt_state.ui_context.close();
 +    if (prev_context != recompui::ContextId::null()) {
 +        prev_context.open();
@@ -90,7 +101,23 @@ index 56a0b70..8a61f60 100644
  void run_cancel_callback() {
      std::function<void()> cancel_action;
      {
-@@ -115,6 +152,11 @@ void recompui::init_prompt_context() {
+@@ -79,6 +123,7 @@ void recompui::init_prompt_context() {
+     prompt_content_wrapper->set_justify_content(JustifyContent::Center);
+ 
+     Element* prompt_content = context.create_element<Element>(prompt_content_wrapper);
++    prompt_state.prompt_content = prompt_content;
+     prompt_content->set_display(Display::Flex);
+     prompt_content->set_position(Position::Relative);
+     prompt_content->set_flex(1.0f, 1.0f);
+@@ -108,6 +153,7 @@ void recompui::init_prompt_context() {
+     prompt_state.prompt_controls->set_justify_content(JustifyContent::SpaceBetween);
+     prompt_state.prompt_controls->set_align_items(AlignItems::Center);
+     prompt_state.prompt_controls->set_padding(24, Unit::Dp);
++    prompt_state.prompt_controls->set_gap(16, Unit::Dp);
+     prompt_state.prompt_controls->set_border_top_width(theme::border::width, Unit::Dp);
+     prompt_state.prompt_controls->set_border_top_color(theme::color::BorderSoft);
+ 
+@@ -115,6 +161,11 @@ void recompui::init_prompt_context() {
      prompt_state.confirm_button->set_min_width(185.0f, Unit::Dp);
      prompt_state.confirm_button->add_pressed_callback(run_confirm_callback);
  
@@ -102,27 +129,27 @@ index 56a0b70..8a61f60 100644
      prompt_state.cancel_button = context.create_element<Button>(prompt_state.prompt_controls, "", ButtonStyle::Danger);
      prompt_state.cancel_button->set_min_width(185.0f, Unit::Dp);
      prompt_state.cancel_button->add_pressed_callback(run_cancel_callback);
-@@ -165,6 +207,7 @@ void recompui::open_choice_prompt(
+@@ -165,6 +216,7 @@ void recompui::open_choice_prompt(
      prompt_state.prompt_label->set_text(content_text);
      prompt_state.prompt_controls->set_display(Display::Flex);
      prompt_state.confirm_button->set_display(Display::Flex);
-+    prompt_state.alternative_button->set_display(Display::None);
++    display_alternative(false);
      prompt_state.cancel_button->set_display(Display::Flex);
      prompt_state.confirm_button->set_text(confirm_label_text);
      prompt_state.cancel_button->set_text(cancel_label_text);
-@@ -201,6 +244,7 @@ void recompui::open_info_prompt(
+@@ -201,6 +253,7 @@ void recompui::open_info_prompt(
      prompt_state.prompt_label->set_text(content_text);
      prompt_state.prompt_controls->set_display(Display::Flex);
      prompt_state.confirm_button->set_display(Display::None);
-+    prompt_state.alternative_button->set_display(Display::None);
++    display_alternative(false);
      prompt_state.cancel_button->set_display(Display::Flex);
      prompt_state.cancel_button->set_text(okay_label_text);
      prompt_state.confirm_action = {};
-@@ -233,6 +277,7 @@ void recompui::open_notification(
+@@ -233,6 +286,7 @@ void recompui::open_notification(
      prompt_state.prompt_label->set_text(content_text);
      prompt_state.prompt_controls->set_display(Display::None);
      prompt_state.confirm_button->set_display(Display::None);
-+    prompt_state.alternative_button->set_display(Display::None);
++    display_alternative(false);
      prompt_state.cancel_button->set_display(Display::None);
      prompt_state.confirm_action = {};
      prompt_state.cancel_action = {};

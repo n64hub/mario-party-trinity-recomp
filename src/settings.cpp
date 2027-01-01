@@ -244,7 +244,7 @@ void combined_general_options(recomp::config::Config& general) {
         "Whether the game opens with its title screen."
         "<br/>"
         "<b>Original:</b> the title screen, until you press Start. "
-        "<b>Skip:</b> the choice of a save file comes up in its place. Going back from there still shows the title screen.",
+        "<b>Skip:</b> the choice of a save file comes up in its place.",
         title_screen, false);
 }
 
