@@ -1,8 +1,8 @@
 # Party items
 
-Items this program adds beside the game's own, in a Battle Royal on any of the six boards. **Party Extras** on the
-General tab covers them, and the Items tab has **Party Items**, the switch for all of them, Off by default, and one for
-each, On by default. With either switch over them Off, the game's items, shops and choices are its own.
+Items this program adds beside the games' own, made by nreezs. They are for a party, on the boards of all three games.
+Each has a row under **Items** on the Party Options page (`docs/menus.md`), off at first and marked Experimental. With
+all of them off, items, shops and choices are as they were.
 
 | Item | What it does | Rarity | Price | How often a COM player that can use it does, ahead / behind |
 |---|---|---|---|---|
@@ -16,24 +16,37 @@ Ahead is 1st and 2nd place, behind 3rd and 4th.
 
 ## Where they are found
 
-- **An item space, when Toad has it.** What he offers is drawn from his own eight and these: a common one is as likely as
+- **An Item space, when Toad has it.** What he offers is drawn from his own eight and these: a common one is as likely as
   one of his, an uncommon one half as likely. A rare one is among his rare items, as likely as each of those.
-- **Toad's shop.** Its list is the first three of what the game would sell, then two of these. Baby Bowser's shop and his
-  item spaces, the item minigames and the hidden blocks are the game's own.
+- **Toad's shop**, on a board with MP3's shops. Its list is the first three of what it would sell, then two of these.
+  Baby Bowser's shop and his Item spaces, the Item minigames, the hidden blocks and Bowser Land's own shop are as they
+  were.
 
-An item switched off isn't found. One already held, in a match saved before, still works. An item this version doesn't
-have, in a match saved by another, is gone from its player's hand when the match goes on. Versions before the items came
-don't do that.
+An MP1 board whose items are off (`docs/boards.md`, An MP1 board without items) has none of these either, and the five
+rows are locked with Item Shop's.
+
+A party keeps the ones it began with (`OWN_PARTY_ITEMS` on MP3's boards, `GUEST_OPTIONS` on MP1's and MP2's, in
+`mp3-patches/boards.c`), so turning one off later changes the next party, not a saved one. One already held still works.
+One this version doesn't have, in a party saved by another, is gone from its player's hand when the party goes on, and
+nothing else is.
+
+## With MP1's blocks
+
+The Dash Mushroom and the Custom Dice Block set the turn's roll, so the block rolled with one of them in use is always a
+plain one, never MP1's Plus, Minus, Speed, Slow or Warp block (`combined_die_plain`).
 
 ## Online
 
-A match goes by its host's switches, for every player (`src/game/netplay.cpp`). What an item keeps from its use to the
-roll is part of the match's own state (`NETPLAY_STATE`).
+A match has its host's rows, for every player, as the rest of the page (`src/party_options.cpp`). What an item keeps
+from its use to the roll is part of the match's own state (`NETPLAY_STATE`).
 
 ## Adding one
 
-1. Its number, at the end of the list in `patches/party_items.h`: a saved match holds these numbers, so none moves.
-2. Its picture in `tools/item_icons.py`, drawn from plain shapes, and the tool run again.
-3. Its entry in `items` in `patches/party_items.c`, with its words, its rarity and what it does.
-4. Its switch in `src/game/party_items.cpp`, in the same order, and in `recomplauncher.json`.
+1. Its number, at the end of the list in `mp3-patches/party_items.h`: a saved party holds these numbers, so none moves.
+2. Its picture in `tools/item_icons.py`, drawn from plain shapes, and the tool run again. The small one is given to MP1's
+   and MP2's status panels too, by `take_item_panels` in `src/combined.cpp`.
+3. Its entry in `items` in `mp3-patches/party_items.c`, with its words, its rarity and what it does.
+4. Its row in `mp3-patches/party_options.c` and its bit in `src/party_options.h` and `src/boards.cpp`, in the same order.
+   The page's Items tab is full with these five and the Bowser Bomb, and the bits are (`combined_mp1_options`,
+   `GUEST_OPTIONS`), so a sixth needs room made in both.
 5. Its row in the table above.
