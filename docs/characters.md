@@ -1060,13 +1060,17 @@ which name Mario's dir 2, Peach's 7 and Bowser's 8. With someone else in Mario's
 picking Mario brought out Toad, and Peach Belltop (#953). `pipe_characters` (src/combined.cpp) gives that row and list
 another dir's number while the duel plays, 0x41 or 0x45 (Shy Guy Says' and Looney Lumberjacks', which it has no file
 of), and points that dir at the character's own in the ROM. The duellists are of rows 0x60 to 0x65, so they stay who
-they are. No other minigame makes a character by those rows.
-
-The one out of the pipe speaks too, by fixed sounds: Mario 0x103 as he comes out and 0x111 as he goes, Peach 0x105 and
-0x113, Bowser 0x123 and 0x124. Mario's and Peach's are two of the lines MP2's voices (above) point at a stand-in in their
-slot, so Mario spoke with Daisy's voice (#1084). Nobody else says them in this duel (the duellists' one line is 0xFC),
-so `pipe_characters` leaves them as MP2 has them (`guest_voices::leave`) and a stand-in keeps the rest. Stderr's "Rock, Paper, Mario: the pipe's Mario is MP2's
+they are. No other minigame makes a character by those rows. Stderr's "Rock, Paper, Mario: the pipe's Mario is MP2's
 own" says it ran.
+
+The one out of the pipe speaks too, by fixed sounds: a winning Mario 0x103 as he comes out and a losing one 0x111 as he
+goes, Peach 0x105 and 0x113, Bowser 0x123 and 0x124. Mario's and Peach's are of two lines that MP2's voices (above) point
+at a stand-in in their slot, so Mario spoke with Daisy's voice (#1084). They can't just be left his: the duel's winner
+cheers with 0x103 and their character too, by their motion's sounds (func_80073124), and Daisy would cheer as Mario. So
+`pipe_characters` moves a stand-in's two to the lines 0x1B8 and 0x1DF, which nobody says in this duel
+(`guest_voices::move`), and a player's line (func_800797DC, `mp2-patches/voices.c`) asks `combined_voice` for its sound;
+the fixed ones call func_8007975C themselves and get the slot's own. To test it, record the sound (`SDL_AUDIODRIVER=disk`)
+of a duel the pipe's Mario wins for a Daisy in Mario's slot: his voice as he comes out, hers at "DAISY WON!".
 
 A test is the survey with the event `0x4D500240` in a Duel's place (MP3's 0x31), its groups `0x01020002` (player 3
 against player 1), `COMBINED_CHARACTERS=7016,COMBINED_EXTRAS=-045` (Daisy, Toad, a Baby Bowser, Belltop), MP2's
