@@ -50,7 +50,9 @@ at Original, as the desktop program does. So the list has every section twice:
 - Nearest draws a game's shaders with their text filter cleared (bits 12 and 13 of a line's second word), so the games'
   lists have them that way. Original draws them with the filter the game set. That is nearly always bilinear, and
   `src/web_filters.txt` has the ones where it is not. The sections with the filters back come first.
-- The games' sections as they are follow, named `nearest_`, for a player who picks Nearest.
+- The games' sections as they are follow, named `nearest_`, for a player who picks Nearest. Only the half the player's
+  setting uses is built ahead (`runtime-patches/prebuild.patch`); one who changes it while the page runs gets the other
+  half's shaders as the game wants them.
 
 Smooth and Original see-through models are both in Mario Party 2's sections.
 

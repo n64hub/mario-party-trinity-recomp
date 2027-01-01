@@ -29,6 +29,8 @@ c8112230 0098acbf fcffffff fffe7c38 0800000e
 00553038 0008ac3f fc127e24 fffff3f9 0bba4408
 # Missed by plays of chrome main 176e860f.
 005041c8 00002cbf fcffffff fffdf6fb 0800000b
+# The rules screen's again, averaged, missed by a play in Chrome at Original.
+00504241 00003cff fcffffff fffcf279 0ccb5408
 # Drawn by plays of the games at Original, and in none of their lists: MP2's faded models with See-Through Models at
 # Original, and effects of MP2's and MP3's.
 00000000 00080cff fc1217ff fffffe38 08000000
@@ -46,3 +48,4 @@ c81049d9 00082c3f fc1217ff fffffe38 0800000a
 c81049d9 00082cff fcff97ff fffdfe38 0800000a
 # Drawn with linear filtering on, which Texture Filtering's Nearest takes off.
 0c087009 0080bc3f fcffffff fffcf279 0ccb541b
+0c087009 00803c3f fcffffff fffcf279 0ccb541b
