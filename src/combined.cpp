@@ -6917,6 +6917,8 @@ namespace {
     size_t mp1_rom_size = 0;
     KeptRom mp1_rom_kept(mp1_rom, mp1_rom_size); // told of each write
 
+    mp3_extra::Plays player_extras(); // below: a test's too (COMBINED_EXTRAS)
+
     // Daisy and Waluigi in MP1's minigames, as in MP2's (guest_dirs): a dir each, appended to MP1's ROM as it is
     // loaded, a copy of Peach's (dir 6) or Luigi's (dir 2), with its two models MP3's Daisy's or Waluigi's, and the
     // stand-in's DataDirTbl entry and its row's scale theirs while the minigame plays. A character's dir in MP1 is 163
@@ -8846,7 +8848,7 @@ namespace {
         // `costume` (party_costumes): the models of its dir, a guest's own one there.
         void dress_costume(uint8_t* rdram, int slot, int character, int costume) {
             if (slot < 0 || slot >= SLOTS || costume < 0 || costume >= party_costumes::COSTUMES || mp1_rom == nullptr
-                || mp3_character_mods::extras()[character] >= 0) { // theirs are none
+                || player_extras()[character] >= 0) { // theirs are none
                 return;
             }
             const uint32_t* made = costumes[slot];
@@ -11152,7 +11154,7 @@ namespace {
             minigame.pot != BOWSER_LAND;
         for (int i = 0; theirs && i < 4; i++) {
             const int character = minigame.players[i].character;
-            if (mp3_character_mods::extras()[character] >= 0) { // Party Extras' have none
+            if (player_extras()[character] >= 0) { // Party Extras' have none
                 continue;
             }
             for (int c = 0; c < mp2::CHARACTERS; c++) { // the slot they play in: their own, or a stand-in's
