@@ -1201,7 +1201,8 @@ namespace {
         }
 
         // The sounds a stand-in's lines play while it plays: each line's sound of the character's slot, its own then.
-        struct Pointed { uint32_t slot; uint32_t at, script; uint32_t own = 0; };
+        // `moved`: the line's sound this is instead of, when it is pointed at from another (move), else 0.
+        struct Pointed { uint32_t slot; uint32_t at, script; uint32_t own = 0, moved = 0; };
         std::vector<Pointed> pointed;
 
         // `extra`: the extra character the player is, its lines before its character's, or -1.
@@ -1217,6 +1218,30 @@ namespace {
                     }
                 }
             }
+        }
+
+        // A line's sound of a slot left its slot's character's own, for a minigame where they say it by its number, and
+        // the stand-in's moved to the same slot's of a line nobody says there: where a player's line plays it from
+        // (combined_voice). Between dress and apply.
+        void move(uint16_t line, uint16_t to, int slot) {
+            const uint32_t sound = line + slot, spare = to + slot;
+            std::erase_if(pointed, [&](const Pointed& p) { return p.slot == 4 * spare; });
+            for (Pointed& p : pointed) {
+                if (p.slot == 4 * sound) {
+                    p.slot = 4 * spare;
+                    p.moved = sound;
+                }
+            }
+        }
+
+        // The sound a player's line plays: itself, or where it was moved.
+        uint32_t played(uint32_t sound) {
+            for (const Pointed& p : pointed) {
+                if (p.moved != 0 && p.moved == sound) {
+                    return p.slot / 4;
+                }
+            }
+            return sound;
         }
 
         // The sounds table when the bank is loaded and its sound player made, else 0. The player and the table, each
@@ -11116,6 +11141,9 @@ namespace {
     // Mario's and Peach's own dirs. Someone else in Mario's or Peach's slot has that dir (guest_dirs), and came out of
     // the pipe in their place. So that row and that list are given the number of a dir the duel has no file of, which
     // is the character's own dir, as the ROM has it, meanwhile. The duellists are of other rows (0x60 and on).
+    // The one out of the pipe also speaks, by the numbers of their own lines (0x103 and 0x111, and their slot), which
+    // are a stand-in's in that slot: left theirs. The duel's winner cheers with 0x103 too, by their player, so a
+    // stand-in's are moved to two lines nobody says here.
     constexpr int ROCK_PAPER_MARIO = 0x40;
     struct PipeCharacter {
         int slot;
@@ -11127,6 +11155,7 @@ namespace {
         { 0, 0x41, 0x325138, { 0x00020000, 0x00020003, 0x00020005, 0x00020008 } },
         { 2, 0x45, 0x32514C, { 0x00070000, 0x0007004E, 0, 0x00070055 } },
     };
+    constexpr struct { uint16_t line, spare; } PIPE_LINES[] = { { 0x103, 0x1B8 }, { 0x111, 0x1DF } };
     constexpr gpr MODEL_TABLE = addr(0x800CB160); // a model's file, its shadow's, its scale and its shadow's a row
     constexpr int MODEL_TABLE_ROW = 0x10, LOW_MODEL = 0xD3;
 
@@ -11160,6 +11189,9 @@ namespace {
                     write(p.list + 4 + 4 * i, 0);
                     write(p.list + 4 + 4 * i + 1, (uint8_t)p.spare);
                 }
+            }
+            for (const auto& l : PIPE_LINES) {
+                guest_voices::move(l.line, l.spare, p.slot);
             }
             fprintf(stderr, "[combined] Rock, Paper, Mario: the pipe's %s is MP2's own\n", mp3_names[p.slot]);
         }
@@ -13658,6 +13690,13 @@ extern "C" void combined_stand_in(uint8_t* rdram, recomp_context* ctx) {
     const int look = p != nullptr ? player_extras()[p->character] : -1;
     ctx->r2 = (gpr)(int32_t)(look >= 0 ? 8 + extra_guests::body_of(look)
         : p != nullptr && p->character >= 6 ? p->character : 0);
+}
+
+// combined_voice(sound): the sound that plays a player's line in MP2, itself but in Rock, Paper, Mario (pipe_characters;
+// mp2-patches/voices.c).
+extern "C" void combined_voice(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->r2 = (gpr)(int32_t)guest_voices::played((uint32_t)ctx->r4);
 }
 
 // combined_panel_item(character, n): the n-th (0 to 2) item that player holds, MP3's ID; -1 none, and everywhere but in

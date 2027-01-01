@@ -1,0 +1,1 @@
+- **Rock, Paper, Mario's Mario and Peach speak with their own voices.** In Bowser Land's duel from Mario Party 2, the Mario or Peach out of the pipe spoke with the voice of Daisy, Waluigi or another added character when one of them was in the party. Reported by Drewind12 ([#1084](https://github.com/n64hub/mario-party-trinity-recomp/issues/1084)).
