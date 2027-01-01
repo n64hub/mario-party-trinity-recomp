@@ -157,7 +157,8 @@ has come up in a party.
   after them, and everything of the castle stays the first's. A costume's file is `combined_shop_costume(character,
   costume, fs)`'s (0x8F001014), none for a character with a skin or a Party Extras one in their place, who wears none;
   `combined_shop_colour(character, colour)` (0x8F001018) gives a character a colour in the files read until it is called
-  with -1.
+  with -1. A board's outfit is on their face's pictures too, read after the model, from `combined_shop_costume` until the
+  same -1.
 - **The special banks.** START on the bank page opens four on the same sheet (`specials`, `mp3-patches/records.c`;
   `docs/decisions.md`, 99), bought, put to use and taken out of use as the costumes are, one at a time, the plain bank
   being none of them. What the one the glove is on does is under the list, bought or not (#722). Each works on all a party puts in, its coins and 50 for each Star: MP1's Lucky Box (1000 coins)
@@ -198,7 +199,8 @@ has come up in a party.
   (128x96, RGBA5551), into the next of the preview's three buffers (0x8011B654), as func_80116C18 does its own.
   Neither ROM has a picture of its minigames, so the program takes them on the player's PC: while a guest's minigame
   runs, in a party or from the room, `frame_hook` shrinks the framebuffer in RDRAM every two seconds, past 16
-  seconds every four, past 32 every eight and so on (RT64 leaves its frames out of RDRAM, so
+  seconds every four, past 32 every eight and so on, the time it is paused left out, bit 0 of byte 0x4C of the game's
+  pause object (MP2's at 0x800FDD98, MP1's at 0x800F3858) saying when (RT64 leaves its frames out of RDRAM, so
   `runtime-patches/renderer.patch` lets it copy the six frames before each, some milliseconds more a frame on a busy
   PC), and at its end the one nearest its middle with something to see is kept in `minigame_pictures/mp2-46.bin` (game and minigame) in
   the program's settings folder. Each play's takes the last one's place, and a
