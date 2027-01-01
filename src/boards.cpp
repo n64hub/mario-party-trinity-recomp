@@ -2185,7 +2185,8 @@ extern "C" void combined_board_costume(uint8_t* rdram, recomp_context* ctx) {
 
 // combined_shop_costume(chr, costume, fs): the MP2 data number of the high model of MP3's character chr in a costume of the
 // coin bank's (src/costumes.h's numbers), bought or not, and MP2's file system in *fs, for the shop's preview
-// (mp3-patches/shop_preview.c); 0 where they wear none (bought_costume).
+// (mp3-patches/shop_preview.c); 0 where they wear none (bought_costume). The pictures of their face, read after it, are
+// in a board's outfit too, until combined_shop_colour's -1.
 extern "C" void combined_shop_costume(uint8_t* rdram, recomp_context* ctx) {
     const int chr = (int)(int32_t)ctx->r4, costume = (int)(int32_t)ctx->r5;
     const gpr fs = (gpr)(int32_t)ctx->r6;
@@ -2194,6 +2195,7 @@ extern "C" void combined_shop_costume(uint8_t* rdram, recomp_context* ctx) {
         || 2 * costume + 1 >= (int)costume_files[chr].size() || mp3_character_mods::extras()[chr] >= 0) return;
     MEM_W(0, fs) = guests[G_MP2].base + guests[G_MP2].mainfs;
     ctx->r2 = (gpr)(int32_t)costume_files[chr][2 * costume + 1];
+    combined_bank::show_outfit(chr, costume >= COMBINED_MP2_COSTUMES ? costume - COMBINED_MP2_COSTUMES : -1);
 }
 
 // src/board_records.cpp's: a guest board's name in the program's files, by its number, and back.

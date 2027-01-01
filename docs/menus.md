@@ -145,25 +145,28 @@ has come up in a party.
   on the third row), and the portraits are in it: each change reads them from the ROM again, and
   `combined_character_file` hands them over dressed (`docs/characters.md`, The characters' colours). A choice is kept at
   once, in `coin_bank.txt`. An online match has none: everybody's characters wear what the host's do.
-- **The bank's colours.** Z on the bank page opens Character Colors, a list of the eight characters on two pages of the
-  same sheet (`colours_page`, `mp3-patches/records.c`), and A on one that character's shop, with or without MP2's ROM:
-  Yoshi's ten on two pages, the black and the white one 500 coins (`yoshis`), and five on one page for each of the others
-  (`colour_names`), all 200 coins each. B goes back to the list. They are bought, put on and taken off as the costumes
-  are, beside whichever of those is worn; off, a character is in their own colours. `coin_bank.txt` keeps them ("yoshis
-  5", a bit each in src/yoshi.cpp's order, and "yoshi 2"; "colours4 5" and "colour4 2" for the others, by MP3's
-  character number, in the shop's order). `combined_bank_colours(chr)` (0x8F000FF8) is what is bought for that character
-  and, from bit 20, the one they have on + 1, and `combined_bank_colour(chr, colour, price)` (0x8F000FFC) buys, puts on
-  and takes off. What one does is in `docs/characters.md`, The characters' colours.
+- **The bank's colours.** Z on the bank page opens Character Colors, a list of the eight characters, in the character
+  select's order, on two pages of the same sheet (`colours_page`, `mp3-patches/records.c`), and A on one that
+  character's shop, with or without MP2's ROM: Yoshi's ten on two pages, the black and the white one 500 coins
+  (`yoshis`), and five on one page for each of the others (`colour_names`), all 200 coins each. B goes back to the list.
+  They are bought, put on and taken off as the costumes are, beside whichever of those is worn; off, a character is in
+  their own colours. `coin_bank.txt` keeps them ("yoshis 5", a bit each in src/yoshi.cpp's order, and "yoshi 2";
+  "colours4 5" and "colour4 2" for the others, by MP3's character number, in the shop's order).
+  `combined_bank_colours(chr)` (0x8F000FF8) is what is bought for that character and, from bit 20, the one they have on
+  + 1, and `combined_bank_colour(chr, colour, price)` (0x8F000FFC) buys, puts on and takes off. What one does is in
+  `docs/characters.md`, The characters' colours.
 - **What a shop page sells, on a character.** Beside the costumes, the outfits and the colours stands a box with the
   model in it, idling and turning once in three seconds (`mp3-patches/shop_preview.c`; #676): the character of the page
-  in the colour the glove is on, or a costume on each of the eight in turn, six seconds each, in the colours they have
-  on. It is what a board would show, the high model, read from the player's own ROMs, whether or not it is bought or
-  for sale yet. The sheet steps aside for the box, which goes on a row with nothing to show and stays while a page asks
-  whether to buy. The characters' list shows each as they are now. MP3 draws its sprites, the sheet among them, after
-  all its 3D, so while the box is up there is a second camera of its own, drawn after them, and everything of the castle
-  stays the first's. A costume's file is `combined_shop_costume(character, costume, fs)`'s (0x8F001014), none for a
-  character with a skin or a Party Extras one in their place, who wears none; `combined_shop_colour(character, colour)`
-  (0x8F001018) gives a character a colour in the files read until it is called with -1.
+  in the colour the glove is on, or a costume on each of the eight in turn, in the character select's order, six seconds
+  each, in the colours they have on. It is what a board would show, the high model, read from the player's own ROMs,
+  whether or not it is bought or for sale yet. The sheet steps aside for the box, which goes on a row with nothing to
+  show and stays while a page asks whether to buy. The characters' list shows each as they are now. MP3 draws its
+  sprites, the sheet among them, after all its 3D, so while the box is up there is a second camera of its own, drawn
+  after them, and everything of the castle stays the first's. A costume's file is `combined_shop_costume(character,
+  costume, fs)`'s (0x8F001014), none for a character with a skin or a Party Extras one in their place, who wears none;
+  `combined_shop_colour(character, colour)` (0x8F001018) gives a character a colour in the files read until it is called
+  with -1. A board's outfit is on their face's pictures too, read after the model, from `combined_shop_costume` until the
+  same -1.
 - **The special banks.** START on the bank page opens four on the same sheet (`specials`, `mp3-patches/records.c`;
   `docs/decisions.md`, 99), bought, put to use and taken out of use as the costumes are, one at a time, the plain bank
   being none of them. What the one the glove is on does is under the list, bought or not (#722). Each works on all a party puts in, its coins and 50 for each Star: MP1's Lucky Box (1000 coins)
