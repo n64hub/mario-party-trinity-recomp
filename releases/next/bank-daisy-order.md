@@ -1,1 +1,0 @@
-- **Daisy comes before Waluigi in the Bank.** Character Colors and the costume previews had Waluigi first; both now go Donkey Kong, Daisy, Waluigi, as the character select does ([#1053](https://github.com/n64hub/mario-party-trinity-recomp/issues/1053)).
