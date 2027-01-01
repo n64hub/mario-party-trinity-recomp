@@ -202,6 +202,7 @@ void combined_launcher_start_went_well(); // src/launcher.cpp
 void combined_online_starts_over(); // src/online.cpp: its count of a match's frames from 0
 int combined_boards_costume(uint8_t* rdram, int chr); // src/boards.cpp: MP3's character's on the party's board, -1 none
 bool combined_boards_costume_bought(uint8_t* rdram, int chr); // and whether it is one bought from the coin bank
+int combined_boards_bought_costume(int chr); // and the bought one they wear, whatever the board or with none, -1 none
 bool combined_minigame_costumes_on(); // src/settings.cpp: Costumes in Minigames in Game Options
 
 namespace {
@@ -264,6 +265,10 @@ namespace {
         // minigames (1 to 0x0A) are 2, its 2 vs 2 ones (0x0B to 0x14) 1.
         constexpr int TYPE_4P = 0, TYPE_1V3 = 2, TYPE_2V2 = 1, TYPE_BATTLE = 3, TYPE_DUEL = 4, TYPE_ITEM = 5;
         constexpr int32_t BOARDCALL = 0x47, INSTRUCTIONS = 0x70, RESULTS = 0x71, BATTLE_RESULTS = 0x74;
+        // Whether `overlay` is a minigame, or the explanation or results around one.
+        bool around_minigame(int32_t overlay) {
+            return (overlay >= 0 && overlay < BOARDCALL) || (overlay >= INSTRUCTIONS && overlay <= BATTLE_RESULTS);
+        }
         constexpr int32_t MGENTER = 0x68, MGMODE = 0x69; // the Mini-Game Room's minigame entrance, and the room
         constexpr int32_t PARTY_SETUP = 0x78; // msetup: the character select, and the star with the questions after it
         constexpr int32_t PARTY_END = 0x4F; // boardresult: the bonus Stars and the winner
@@ -3059,9 +3064,10 @@ namespace {
             if (to == mp3::MGENTER || to == mp3::MGMODE) {
                 return true;
             }
-            const bool minigame = (to >= 0 && to < mp3::BOARDCALL) ||
-                (to >= mp3::INSTRUCTIONS && to <= mp3::BATTLE_RESULTS);
-            for (int i = std::min<int>((int16_t)MEM_H(0, mp3::OMOVLHISIDX), 11); minigame && i >= 0; i--) {
+            if (!mp3::around_minigame(to)) {
+                return false;
+            }
+            for (int i = std::min<int>((int16_t)MEM_H(0, mp3::OMOVLHISIDX), 11); i >= 0; i--) {
                 const int32_t was = (int32_t)MEM_W(i * mp3::OMOVLHIS_SIZE, mp3::OMOVLHIS);
                 if (was == mp3::MGMODE || (was >= mp3::BOARDCALL && was <= 0x4D)) {
                     return was == mp3::MGMODE;
@@ -3147,11 +3153,8 @@ namespace {
         }
         // And in MP3's scene `to`: on the board and in its scenes, the party's end among them, whatever the setting (the
         // pieces of MP3's own boards are made from these files); the minigames, their explanation and results by it.
-        bool mp3_minigame(int32_t to) {
-            return (to >= 0 && to < mp3::BOARDCALL) || (to >= mp3::INSTRUCTIONS && to <= mp3::BATTLE_RESULTS);
-        }
         int of_mp3_scene(uint8_t* rdram, int32_t to, int character) {
-            return mp3_minigame(to) ? of_party(rdram, character) : of_board(rdram, character);
+            return mp3::around_minigame(to) ? of_party(rdram, character) : of_board(rdram, character);
         }
 
         // And in the setup of a party or of the Mini-Game Room (mp3::PARTY_SETUP), where the board isn't picked yet: a
@@ -13290,7 +13293,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
         const bool room = mp3_room::scene(rdram, to);
         const bool party = !room && room_game == 0 && party_costumes::in_party(rdram, to);
         party_costumes::dress_mp3(rdram, false, [&](int character) {
-            return room ? party_costumes::of_room(character, party_costumes::mp3_minigame(to))
+            return room ? party_costumes::of_room(character, mp3::around_minigame(to))
                 : party ? party_costumes::of_mp3_scene(rdram, to, character) : -1;
         });
     };
