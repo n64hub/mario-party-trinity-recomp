@@ -847,9 +847,9 @@ whether the game opens without its title screen (`mp3-patches/title.c`).
   change, so a worn one shows there from the start. Toad is one model all through, in the board's costume from the
   start, as in MP2. The minigames, their explanation and results go by Costumes in Minigames, as with a board's own. In
   an online match they are the host's, a line a character of the files it sends ("C 3 2": Yoshi, the wizard's;
-  `combined_own_files`). The Mini-Game Room of Party Mode has no board
-  to dress for, so only a bought one is worn there (`of_room`, decision 136): in the room and on its character select
-  always, in its minigames by Costumes in Minigames. Story Mode's room keeps the usual clothes.
+  `combined_own_files`). The Mini-Game Room of Party Mode has no board to dress for, so only a bought one is worn
+  there (`of_room`, decision 136): in the room and on its character select always, in its minigames by Costumes in
+  Minigames. Story Mode's room keeps the usual clothes.
 - **The board outfits** (issue 556, `docs/decisions.md`, 88). Five more of the bank's costumes, numbered 5 to 9 after
   MP2's: Peach's Birthday Cake, Wario's Battle Canyon, Bowser Land, Chilly Waters and Creepy Cavern, each for sale once
   a party was finished on its board. Only a costume from the bank is ever one: no board puts its own on. The whole
