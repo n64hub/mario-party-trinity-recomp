@@ -241,10 +241,7 @@ c8104a51 00080c3f fc1197ff fffffe38 0800000a point bilinear
 00552230 00888cbf fc127e24 fffff3f9 099b100e point bilinear
 0f5a41f9 00888c3f fc121624 ff2fffff 099b100e point bilinear
 00504dd9 00888c3f fc121624 ff2fffff 099b100e point bilinear
-00553048 00808cbf fcffffff fffcf279 0ccb540b point bilinear
-00553048 00808c3f fcffffff fffcf279 0ccb540b point bilinear
 0f0a4000 00808cff fcffffff fffcf279 0ccbfe0b point bilinear
-c81049d9 00980cbf fc327e64 fffff7fb 0800000e point bilinear
 0c087009 00800cff fcffffff fffcf279 0ccb540b point
 005049d9 00888c3f fc121624 ff2fffff 099b100e point bilinear
 005049d9 00888c3f fc327e64 fffff7fb 0800000c point bilinear
@@ -283,14 +280,12 @@ c8104e51 00980c7f fc1197ff fffffe38 0ccb540e point bilinear
 005049d9 00880cff fcff97ff ff2dfeff 0ccb5408 point average
 00553049 00808cff fcffffff fffcf279 04cb540b average
 005049d8 00880cff fcff97ff ff2dfeff 0ccb540a average
-00553049 00808c3f fcffffff fffcf279 0ccb540b point bilinear
 0f5a4275 00080cff fcffe7ff ffcd9ecf 0ccb5408 point
 00504254 00080cff fcffffff fffdf6fb 08000008 point
 0f5a4265 00080cff fcffe7ff ffcd9ecf 0ccb5408 point
 00552230 00880cff fcffffff fffe793c 0800000a point
 0f5a41f9 00980c3f fcff97ff fffdfe38 0ccb540e point bilinear
 c8104dd9 00980c3f fcff97ff fffdfe38 0ccb540e point bilinear
-c81049d9 00980c3f fcff97ff fffdfe38 0ccb540a point bilinear
 c81049d9 00980c3f fcff97ff fffdfe38 0ccb540e point bilinear
 00404241 00008c3f fcff97ff ff2cfe7f 0ccb540b average
 00000000 00080cff fcff99ff ff30fe7f 0ccb5402 point
