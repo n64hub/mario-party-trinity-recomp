@@ -2200,6 +2200,17 @@ static s32 item_model(Object* model) {
     return 0;
 }
 
+// Game Guy on an MP1 board. MP3 has him about as tall as a space is wide (0.9 of one, at 1.6 times a player) and MP2's
+// boards come out the same, but MP1's spaces are small beside its pieces: as big against the player as on MP3's he is
+// two spaces tall there. So he is drawn smaller there, a little over a space and about a player's height. His height
+// over the player is left, which keeps his feet just over the player's head as he talks, and the two together as he
+// flies off with them.
+#define MP1_GAME_GUY_SCALE 0.6f
+
+static f32 model_size(Object* model) {
+    return model->unk8 == MODEL_GAME_GUY && combined_board_scale() > 1.0f ? MP1_GAME_GUY_SCALE : 1.0f;
+}
+
 typedef struct {
     Object* model;
     f32 scale;
@@ -2214,6 +2225,7 @@ RECOMP_PATCH void func_800D93C0_shared_board_000ECFE0(omObjData* obj) {
     BoardModelWork* work = obj->data;
     Object* model = work->model;
     f32 height;
+    f32 size;
     f32 widening;
     f32 pos[2];
 
@@ -2237,9 +2249,10 @@ RECOMP_PATCH void func_800D93C0_shared_board_000ECFE0(omObjData* obj) {
     obj->trans.x = model->coords.x;
     obj->trans.y = model->coords.y + height;
     obj->trans.z = model->coords.z;
-    obj->scale.x = model->scale.x * work->scale * MBBackMdlScaleGet();
-    obj->scale.y = model->scale.y * work->scale * MBBackMdlScaleGet();
-    obj->scale.z = model->scale.z * work->scale * MBBackMdlScaleGet();
+    size = work->scale * MBBackMdlScaleGet() * model_size(model);
+    obj->scale.x = model->scale.x * size;
+    obj->scale.y = model->scale.y * size;
+    obj->scale.z = model->scale.z * size;
 
     if (!(D_80105706_shared_board & 1) || !(model->flags & 8)) {
         MBModelAttrSetDispOff(model);
