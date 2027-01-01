@@ -177,7 +177,7 @@ static s32 model_load(s32 item, s32 chr) {
     }
     // As func_80017790_main, which keeps one a character for the whole scene, the castle's own among them. Its pictures
     // take the place of the model's own, and Yoshi's and DK's are of more than eyes: his crest, his fur. So the colour is
-    // on for them too (#781).
+    // on for them too (#781), and so is a board's outfit, from combined_shop_costume on (#1063).
     data = DataRead(func_80017BB8_main(chr, FACE_IDLE));
     combined_shop_colour(-1, 0);
     if (data != NULL) {
