@@ -6477,7 +6477,7 @@ namespace {
 
         constexpr Paint TANK_PAINTS[] = { { 0, 190, 240, MAIN } };
         constexpr Paint SHELL_PAINTS[] = { { 1, -1, 361, MAIN } }; // each slot's own ramp
-        constexpr Paint PENGUIN_PAINTS[] = { { -1, 140, 185, BODY } };
+        constexpr Paint PENGUIN_PAINTS[] = { { -1, 140, 185, MAIN } };
         constexpr Paint CAR_PAINTS[] = { { 0, 60, 185, MAIN } };
         constexpr Paint SLOT_CAR_PAINTS[] = { { 0, 90, 200, MAIN }, { 0, 205, 260, SECOND }, { 1, 150, 200, MAIN } };
         constexpr Paint MP1_SLOT_CAR_PAINTS[] = { { 0, 90, 170, MAIN }, { 0, 190, 260, SECOND } };
@@ -6679,6 +6679,230 @@ namespace {
                 const uint32_t dir = mp2::FS + guest_dirs::be32(rom, mp2::FS + 4 + 4 * DIR);
                 for (int i = 0; i < 4; i++) {
                     write(dir + 4 + 4 * FILE + i, (uint8_t)(entry >> (24 - 8 * i)));
+                }
+            }
+        }
+    }
+
+    // The balls of Bumper Balls (and MP1's Bumper Ball Maze) and the boards of Skateboard Scamper (and MP1's Piranha's
+    // Pursuit) are one model for all, whose texture the game swaps by its name for the one of the player's character
+    // (MP1's func_80027AC8, MP2's func_8002BB4C; the rules screens' too): Mario's is in the model's file, the others' (the
+    // boards' with Mario's again) in the file after. So a stand-in or an extra had the slot's colours, another one's each
+    // time they played as another (issue #953). Each picture has two parts that change from character to character, and
+    // theirs is Mario's with those two in their own colours. As shell_icons: the files go after the ROM uncompressed,
+    // their palettes made wide enough for any of the pictures, and the slot's picture there and the dir's entries are
+    // theirs while they play.
+    namespace slot_pictures {
+        enum Game { MP1, MP2 };
+        constexpr int SLOTS = mp2::CHARACTERS, WIDE = 16; // colours a 4-bit palette can have
+        enum Part : uint8_t { MAIN, SECOND, PARTS };
+
+        // One of Mario's picture's colours: its part's colour, as bright as `value` of it, `share` of the way to `into`
+        // (0xRRGGBB) where the picture goes from one colour to the next.
+        struct Tint { uint8_t entry; Part part; float value = 1; uint32_t into = 0; float share = 0; };
+        constexpr uint32_t WHITE = 0xFDFDFD, GOLD = 0xFBBA05;
+        // MP1's ball: a face, with the mane, the nose and the lips round it (most of the ball) in the other colour.
+        constexpr Tint MP1_BALL[] = { { 9, MAIN }, { 1, MAIN, 0.9f }, { 0, MAIN, 0.8f }, { 12, MAIN, 0.72f },
+            { 2, MAIN, 0.62f }, { 10, MAIN, 0.5f }, { 13, MAIN, 0.35f }, { 5, SECOND }, { 4, SECOND, 0.88f },
+            { 6, SECOND, 0.7f } };
+        // MP1's board: the cloth a gold star is on, and a wedge in the middle.
+        constexpr Tint MP1_BOARD[] = { { 0, MAIN }, { 10, MAIN }, { 9, MAIN, 1, WHITE, 0.5f }, { 5, SECOND, 0.8f },
+            { 7, SECOND, 0.95f } };
+        // MP2's ball: its ground, and the star in a gold ring.
+        constexpr Tint MP2_BALL[] = { { 0, MAIN }, { 1, MAIN, 1, GOLD, 0.1f }, { 2, MAIN, 1, GOLD, 0.25f },
+            { 3, MAIN, 1, GOLD, 0.55f }, { 15, SECOND }, { 12, SECOND, 1, GOLD, 0.1f }, { 14, SECOND, 1, GOLD, 0.35f },
+            { 13, SECOND, 1, GOLD, 0.6f } };
+        // MP2's board: the ground behind a Boo, and a flash across it.
+        constexpr Tint MP2_BOARD[] = { { 0, MAIN }, { 1, MAIN, 0.64f }, { 13, SECOND }, { 12, SECOND, 0.86f },
+            { 14, SECOND, 0.6f } };
+
+        struct Set {
+            const char* what;
+            Game game;
+            int dir;
+            int files[2];
+            const char* names[SLOTS]; // each slot's picture's
+            int colours;              // how many Mario's has
+            std::span<const Tint> tints;
+        };
+        constexpr Set SETS[] = {
+            { "Bumper Balls (balls)", MP1, 0x31, { 1, 2 }, { "38mt001_DEF", "38mt002_DEF", "38mt003_DEF", "38mt004_DEF",
+                "38mt005_DEF", "38mt006_DEF" }, 14, MP1_BALL },
+            { "Skateboard Scamper (boards)", MP1, 0x28, { 3, 6 }, { "27mt003_DEF", "27mt004_DEF", "27mt005_DEF",
+                "27mt006_DEF", "27mt007_DEF", "27mt008_DEF" }, 11, MP1_BOARD },
+            { "Bumper Balls (balls)", MP2, 0x3A, { 6, 7 }, { "152_01a_DEF", "152_01b_DEF", "152_01c_DEF", "152_01d_DEF",
+                "152_01e_DEF", "152_01f_DEF" }, 16, MP2_BALL },
+            { "Skateboard Scamper (boards)", MP2, 0x3F, { 0x0B, 0x0C }, { "m159_00_DEF", "m159_01_DEF", "m159_02_DEF",
+                "m159_03_DEF", "m159_04_DEF", "m159_05_DEF" }, 15, MP2_BOARD },
+        };
+
+        // Waluigi's and Daisy's two colours; an extra's are extra_pieces' first two. Daisy's first is a lighter orange than
+        // Wario's and DK's, and her second no other ball or board has.
+        constexpr extra_pieces::Shade GUESTS[2][PARTS] = { { { 266, 0.72f, 0.75f }, { 255, 0.35f, 0.22f } },
+            { { 36, 0.62f, 1.0f }, { 178, 0.8f, 0.75f } } };
+
+        struct Place { uint32_t pixels, palette; }; // a slot's picture in the copies, in the ROM
+        struct Made {
+            uint32_t entry[2]{};                  // the copies, from the dir's start; 0 none
+            std::vector<Place> places[SLOTS];
+            std::vector<uint8_t> pixels;          // Mario's
+            uint8_t palettes[2 + extra_guests::LOOKS][4 * WIDE]{}; // it in Waluigi's, Daisy's and each extra's look's colours
+        };
+        Made made[std::size(SETS)];
+
+        void tint(uint8_t* c, const extra_pieces::Shade& shade, const Tint& t) {
+            for (int i = 0; i < 3; i++) {
+                const float m = std::fmod((float)(5 - 2 * i) + shade.hue / 60, 6.0f);
+                const float own = shade.value * t.value * (1 - shade.saturation * std::max(0.0f, std::min({ m, 4 - m, 1.0f })));
+                const float into = (float)(t.into >> (16 - 8 * i) & 0xFF) / 255;
+                c[i] = (uint8_t)std::lround(255 * (own + (into - own) * t.share));
+            }
+        }
+
+        // The name of a texture: its number's in the model's strings (STRG: u16 count, each one's length, the strings).
+        std::string name_of(const guest_files::Chunk& strings, int id) {
+            const std::vector<uint8_t>& s = strings.data;
+            const int count = s.size() < 2 ? 0 : rom_u16(s, 0);
+            size_t at = 2 + (size_t)count;
+            if (id >= count || at > s.size()) {
+                return {};
+            }
+            for (int i = 0; i < id; i++) {
+                at += s[2 + i];
+            }
+            return at + s[2 + id] > s.size() ? std::string() : std::string((const char*)&s[at], s[2 + id]);
+        }
+
+        // One set's copies, as files of no compression, and where each slot's pictures are in each (from the file's start).
+        // False if the files are not as expected.
+        bool make(const Set& set, std::span<const uint8_t> rom, uint32_t fs, Made& m, std::vector<uint8_t> (&files)[2],
+            std::vector<Place> (&places)[2][SLOTS]) {
+            for (int f = 0; f < 2; f++) {
+                guest_files::Car model{ guest_files::form_chunks(decoded(guest_dirs::file_bytes(rom, fs, set.dir, set.files[f]))) };
+                const guest_files::Chunk* strings = model.chunk("STRG");
+                if (!strings) {
+                    return false;
+                }
+                int slot_of[64];
+                std::fill(std::begin(slot_of), std::end(slot_of), -1);
+                if (model.chunks.size() > std::size(slot_of)) {
+                    return false;
+                }
+                for (size_t i = 0; i < model.chunks.size(); i++) {
+                    guest_files::Chunk& texture = model.chunks[i];
+                    if (texture.tag != "BMP1" || texture.data.size() < 17) {
+                        continue;
+                    }
+                    const std::string name = name_of(*strings, rom_u16(texture.data, 0));
+                    const auto slot = std::find(std::begin(set.names), std::end(set.names), name);
+                    if (slot == std::end(set.names)) {
+                        continue;
+                    }
+                    guest_files::Chunk* palette = model.palette(texture);
+                    if (!guest_files::four_bits(&texture) || !palette || palette->data.size() < 4
+                        || palette->data.size() < 4 + 4 * (size_t)rom_u16(palette->data, 2)) {
+                        return false;
+                    }
+                    slot_of[i] = (int)(slot - std::begin(set.names));
+                    if (slot_of[i] == 0 && m.pixels.empty()) {
+                        if (rom_u16(palette->data, 2) != set.colours) {
+                            return false;
+                        }
+                        m.pixels.assign(texture.data.begin() + 17, texture.data.end());
+                        for (int g = 0; g < (int)std::size(m.palettes); g++) {
+                            std::copy_n(palette->data.begin() + 4, 4 * set.colours, m.palettes[g]);
+                            for (const Tint& t : set.tints) {
+                                tint(&m.palettes[g][4 * t.entry], g < 2 ? GUESTS[g][t.part]
+                                    : extra_pieces::SHADES[g - 2][t.part == MAIN ? extra_pieces::MAIN : extra_pieces::SECOND], t);
+                            }
+                        }
+                    }
+                    if (texture.data.size() - 17 != m.pixels.size()) { // Mario's comes first, in the first file
+                        return false;
+                    }
+                    texture.data[4] = WIDE;
+                    palette->data.resize(4 + 4 * WIDE);
+                    palette->data[2] = 0;
+                    palette->data[3] = WIDE;
+                }
+                files[f] = guest_files::form_file(model.chunks);
+                std::vector<uint32_t> starts; // each chunk's data, in the file
+                size_t at = 8 + 12;
+                for (const guest_files::Chunk& c : model.chunks) {
+                    starts.push_back((uint32_t)at + 8);
+                    at += 8 + c.data.size() + (c.data.size() & 1);
+                }
+                for (size_t i = 0; i < model.chunks.size(); i++) {
+                    if (slot_of[i] >= 0) {
+                        const size_t palette = model.palette(model.chunks[i]) - model.chunks.data();
+                        places[f][slot_of[i]].push_back({ starts[i] + 17, starts[palette] + 4 });
+                    }
+                }
+            }
+            for (int slot = 0; slot < SLOTS; slot++) {
+                if (places[0][slot].empty() && places[1][slot].empty()) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // A game's ROM as it is loaded: the copies after it.
+        void append(std::vector<uint8_t>& rom, Game game, uint32_t fs) {
+            for (size_t s = 0; s < std::size(SETS); s++) {
+                const Set& set = SETS[s];
+                if (set.game != game) {
+                    continue;
+                }
+                Made& m = made[s];
+                m = {};
+                std::vector<uint8_t> files[2];
+                std::vector<Place> places[2][SLOTS];
+                const size_t dir = guest_dirs::dir_range(rom, fs, set.dir).first;
+                if (dir == 0 || !make(set, rom, fs, m, files, places)) {
+                    fprintf(stderr, "[combined] MP%d: %s are not as expected: a stand-in's, or an extra's, are the slot's\n",
+                        game == MP1 ? 1 : 2, set.what);
+                    m = {};
+                    continue;
+                }
+                for (int f = 0; f < 2; f++) {
+                    rom.resize((rom.size() + 15) & ~(size_t)15);
+                    const uint32_t at = (uint32_t)rom.size();
+                    m.entry[f] = (uint32_t)(at - dir);
+                    for (int slot = 0; slot < SLOTS; slot++) {
+                        for (const Place& p : places[f][slot]) {
+                            m.places[slot].push_back({ at + p.pixels, at + p.palette });
+                        }
+                    }
+                    rom.insert(rom.end(), files[f].begin(), files[f].end());
+                }
+            }
+        }
+
+        // The slot `slot` played by MP3's `character` (6 Waluigi, 7 Daisy) or by an extra of `look` (-1 none): its pictures
+        // theirs (by `write`, a byte of the ROM) and the dirs' entries the copies (by `enter`: the dir, the file, the
+        // entry).
+        template <typename Write, typename Enter>
+        void dress(Game game, int slot, int character, int look, Write write, Enter enter) {
+            const int g = look >= 0 ? 2 + look : character - 6;
+            if (slot < 0 || slot >= SLOTS || g < 0 || g >= 2 + extra_guests::LOOKS || (look < 0 && g > 1)) {
+                return;
+            }
+            for (size_t s = 0; s < std::size(SETS); s++) {
+                const Made& m = made[s];
+                if (SETS[s].game != game || m.entry[0] == 0) {
+                    continue;
+                }
+                for (const Place& p : m.places[slot]) {
+                    for (size_t i = 0; i < m.pixels.size(); i++) {
+                        write((uint32_t)(p.pixels + i), m.pixels[i]);
+                    }
+                    for (uint32_t i = 0; i < 4 * WIDE; i++) {
+                        write(p.palette + i, m.palettes[g][i]);
+                    }
+                }
+                for (int f = 0; f < 2; f++) {
+                    enter(SETS[s].dir, SETS[s].files[f], m.entry[f]);
                 }
             }
         }
@@ -8632,6 +8856,29 @@ namespace {
             }
         }
 
+        // MP1's character `stand_in` played by MP3's `character`, or an extra of `look` (-1 none): their colours on the balls
+        // and boards (slot_pictures).
+        void dress_pictures(uint8_t* rdram, int stand_in, int character, int look) {
+            if (mp1_rom == nullptr) {
+                return;
+            }
+            const std::span<const uint8_t> rom(mp1_rom, mp1_rom_size);
+            slot_pictures::dress(slot_pictures::MP1, stand_in, character, look,
+                [](uint32_t at, uint8_t value) {
+                    mp1_rom_kept.writes(at);
+                    rom_kept.push_back({ at, mp1_rom[at] });
+                    mp1_rom[at] = value;
+                },
+                [&](int dir_number, int file, uint32_t entry) {
+                    const uint32_t dir = (uint32_t)MEM_W(dir_number * 4, (gpr)(int32_t)MEM_W(0, FS_DIRS));
+                    const uint32_t was = be32(rom, MP1_FS + dir + 4 + 4 * file);
+                    if (was != entry) { // another's in this minigame has done it
+                        riders.push_back({ dir, (uint32_t)file, was });
+                        put_entry(rdram, dir, (uint32_t)file, entry);
+                    }
+                });
+        }
+
         // In Slot Car Derby, the size of a Party Extras' character's head on the car.
         void dress_slot_car_head(int slot, int look) {
             if (slot < 0 || slot >= SLOTS || mp1_rom == nullptr) {
@@ -9210,6 +9457,7 @@ namespace {
         guest_files::append(rom);
         chance_icons::append(rom);
         shell_icons::append(rom);
+        slot_pictures::append(rom, slot_pictures::MP2, mp2::FS);
         extra_files::append(rom);
         party_costumes::append_mp2(rom);
         rom.shrink_to_fit(); // as combined_boards_map_roms does
@@ -10046,6 +10294,7 @@ namespace {
         mp1_guest_dirs::append_shared_motions(rom);
         mp1_guest_dirs::append_extra_files(rom);
         mp1_guest_dirs::append_icons(rom);
+        slot_pictures::append(rom, slot_pictures::MP1, mp1_guest_dirs::MP1_FS);
         mp1_names::append_pictures(rom);
         mp1_voices::append(rom);
         rom.shrink_to_fit(); // as combined_boards_map_roms does
@@ -11118,6 +11367,16 @@ namespace {
             guest_files::dress(stand_in, write);
             chance_icons::dress(stand_in, extra_in, write);
             shell_icons::dress(stand_in, extra_in, write);
+            for (int c = 0; c < mp2::CHARACTERS; c++) {
+                slot_pictures::dress(slot_pictures::MP2, c, stand_in[c], extra_in[c], write,
+                    [&](int dir, int file, uint32_t entry) {
+                        const uint32_t at = mp2::FS + guest_dirs::be32({ mp2_rom, mp2_rom_size }, mp2::FS + 4 + 4 * dir)
+                            + 4 + 4 * file;
+                        for (int i = 0; i < 4; i++) {
+                            write(at + i, (uint8_t)(entry >> (24 - 8 * i)));
+                        }
+                    });
+            }
             extra_files::dress(extra_in, write);
         }
         if (theirs && minigame.kind == Kind::OneVsThree && minigame.id == BOWL_OVER) {
@@ -12306,6 +12565,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             mp1_names::dress(rdram, characters[i], EXTRA + extras[p.character]);
         }
         mp1_guest_dirs::dress_extra(rdram, characters[i], extras[p.character], scene);
+        if (!scene) {
+            mp1_guest_dirs::dress_pictures(rdram, characters[i], p.character, extras[p.character]);
+        }
         if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::SLOT_CAR_DERBY) {
             mp1_guest_dirs::dress_slot_car_head(characters[i], extras[p.character]);
         }
