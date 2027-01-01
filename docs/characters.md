@@ -424,8 +424,11 @@ What is only in a character's colours or shape is the extra's own too, by one re
   names. MP2's Bowl Over pin is Luigi's in every slot, so its table takes Luigi's dummy's name there (below; #757).
 - The colours (`SHADES`): Toad white with blue or with yellow, Battle T turquoise with orange, the Baby Bowsers their
   shell's purple, red or blue with orange, Belltop yellow with crimson. A thing of one colour is white for both the blue
-  and the yellow Toad: they have one square on the character select, so only one of them is in a party. Sneak 'n' Snore's barrels have a stencil of each body
-  (`STENCILS`: a mushroom, a horned head, a hat with a 7), as MP2's have its characters' marks.
+  and the yellow Toad: they have one square on the character select, so only one of them is in a party. MP3's own
+  minigames have the same colours from MP3's `src/game/extra_characters.cpp` (`COLOURS`, `THINGS`), Belltop's crimson
+  first, as Daisy's things are yellow there (#953): a colour changed here is changed there too. Sneak 'n' Snore's
+  barrels have a stencil of each body (`STENCILS`: a mushroom, a horned head, a hat with a 7), as MP2's have its
+  characters' marks.
 
 MP1 and MP2 keep one texture of each name, so what is painted is renamed with the look's number.
 
