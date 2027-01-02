@@ -224,3 +224,21 @@ text = "{ int mp3_skins_on(void); void wide_text(uint8_t*, recomp_context*); if 
 func = "GMesCreate"
 before_vram = 0x80036C50
 text = "{ int mp3_skins_on(void); void wide_text(uint8_t*, recomp_context*); if ((ctx->r4 & 0xFFFF) == 0x19 && mp3_skins_on()) { recomp_context c = *ctx; c.r4 = ctx->r5; wide_text(rdram, &c); ctx->r5 = c.r2; } }"
+
+# Crowd Cover's Toads, as they leave the drawing, walk off a window wider than 4:3 before they go (#1151): the x past which
+# func_80108238 hides each (500, and -500 on the left) and how far to each side func_8010B8A8 draws them (640) are as
+# much further out as the window the game plays by is wider.
+[[patches.hook]]
+func = "func_80108238_crowd_cover"
+before_vram = 0x801084F0
+text = "{ float mp3_play_widening(void); ctx->f2.d *= mp3_play_widening(); }"
+
+[[patches.hook]]
+func = "func_80108238_crowd_cover"
+before_vram = 0x80108530
+text = "{ float mp3_play_widening(void); ctx->f2.d *= mp3_play_widening(); }"
+
+[[patches.hook]]
+func = "func_8010B8A8_crowd_cover"
+before_vram = 0x8010B8F4
+text = "{ float mp3_play_widening(void); float further = (float)ctx->f4.d * (mp3_play_widening() - 1.0f); ctx->f26.fl -= further; ctx->f24.fl += further; }"
