@@ -130,8 +130,7 @@ static s32 star_frame = STAR_FRAMES; // of the ease, STAR_FRAMES when it is done
 
 static void star_size_set(f32 size) {
     star_size = size;
-    // No deeper than MP3's: its face would come nearer, drawn larger than its size says and in front of more.
-    Hu3DModelScaleSet(star_model, size, size, size < 2.5f ? size : 2.5f);
+    Hu3DModelScaleSet(star_model, size, size, size);
 }
 
 static void star_ease(s32 game) {
