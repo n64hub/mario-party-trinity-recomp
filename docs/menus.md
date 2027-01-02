@@ -159,8 +159,8 @@ has come up in a party.
   `docs/characters.md`, The characters' colours.
 - **What a shop page sells, on a character.** Beside the costumes, the outfits and the colours stands a box with the
   model in it, idling and turning once in three seconds (`mp3-patches/shop_preview.c`; #676): the character of the page
-  in the colour the glove is on, or a costume on each of the eight in turn, in the character select's order, six seconds
-  each, in the colours they have on. It is what a board would show, the high model, read from the player's own ROMs,
+  in the colour the glove is on, or a costume on each of the eight in turn, in the character select's order, once
+  around each (#1161), in the colours they have on. It is what a board would show, the high model, read from the player's own ROMs,
   whether or not it is bought or for sale yet. The sheet steps aside for the box, which goes on a row with nothing to
   show and stays while a page asks whether to buy. The characters' list shows each as they are now. MP3 draws its
   sprites, the sheet among them, after all its 3D, so while the box is up there is a second camera of its own, drawn

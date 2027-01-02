@@ -224,3 +224,10 @@ text = "{ int mp3_skins_on(void); void wide_text(uint8_t*, recomp_context*); if 
 func = "GMesCreate"
 before_vram = 0x80036C50
 text = "{ int mp3_skins_on(void); void wide_text(uint8_t*, recomp_context*); if ((ctx->r4 & 0xFFFF) == 0x19 && mp3_skins_on()) { recomp_context c = *ctx; c.r4 = ctx->r5; wide_text(rdram, &c); ctx->r5 = c.r2; } }"
+
+# A computer on a guest board's Game Guy space: the pause menu's choice to skip the computers' minigames, just read, is
+# no there (mp3-patches/boards.c), so MP3 goes on to his minigame, as for a person.
+[[patches.hook]]
+func = "MBMain_0011069C"
+before_vram = 0x800FEC20
+text = "{ void combined_board_is_guest(uint8_t*, recomp_context*); recomp_context c = *ctx; combined_board_is_guest(rdram, &c); if (c.r2 != 0) ctx->r2 = 0; }"

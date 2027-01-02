@@ -666,7 +666,8 @@ namespace {
                         go_to(lines[l][size_t(std::clamp(int(i) + dx, 0, int(lines[l].size()) - 1))]);
                         return;
                     }
-                    if (dy < 0 && l == 0) {
+                    // Over the first line, and round from under the last.
+                    if ((dy < 0 && l == 0) || (dy > 0 && l == lines.size() - 1)) {
                         config::get_config_modal()->get_active_tab()->focus();
                         return;
                     }
