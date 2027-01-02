@@ -33,6 +33,9 @@ __asm__(".globl combined_shop_costume\n combined_shop_costume = 0x8F001014\n"
 // A special bank's model file, its size, written at dst unless that is 0 (src/bank_models.cpp).
 u32 combined_bank_model(s32 special, void* dst);
 __asm__(".globl combined_bank_model\n combined_bank_model = 0x8F00101C\n");
+// The engine's (its src/model_ids.cpp): a slot's model is not the one it last drew, whatever it looks like.
+void recomp_model_leapt(s32 slot);
+__asm__(".globl recomp_model_leapt\n recomp_model_leapt = 0x8F000FA8\n");
 void* HuMemMemoryAllocPerm(u32 size);
 // mp3-patches/boards.c's: a file of a guest's file system, unpacked.
 void* guest_file(u32 fs, s32 dir, s32 file);
@@ -191,6 +194,14 @@ static s32 model_load(s32 item, s32 chr) {
         DataClose(data);
     }
     return TRUE;
+}
+
+// Another model stands where the last one did: shown as it is from its first frame on. Mario and Luigi have the same
+// parts, so Luigi was else drawn halfway out of Mario's pose and size in the frame between the game's (#1161).
+static void model_swapped(void) {
+    if (model >= 0) {
+        recomp_model_leapt(model);
+    }
 }
 
 static void model_end(void) {
@@ -399,6 +410,9 @@ static void preview_run(void) {
                      (shown & SHOP_PREVIEW_KIND) == SHOP_PREVIEW_COSTUME(0); i++) {
                     chr = after[chr];
                 }
+                if (!turned) {
+                    model_swapped();
+                }
             }
         } else if (shown != 0 && (shown & SHOP_PREVIEW_KIND) == SHOP_PREVIEW_COSTUME(0) && model >= 0 &&
                    ++worn >= TURN_FRAMES) {
@@ -411,6 +425,7 @@ static void preview_run(void) {
                     break;
                 }
             }
+            model_swapped();
         }
         if (wanted != 0 && model >= 0) {
             opened += opened < OPEN_STEPS;
