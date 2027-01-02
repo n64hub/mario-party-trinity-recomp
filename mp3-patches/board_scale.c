@@ -2201,13 +2201,13 @@ static s32 item_model(Object* model) {
     return 0;
 }
 
-// Game Guy on a guest board. MP3 has him 1.6 times a player's height, on boards it looks at from further off; on a guest
-// board, seen closer, he looms over the player (#1147). So he is drawn smaller there: on MP2's boards, whose spaces are
-// as big beside a player as MP3's, by MP2_GAME_GUY_SCALE, and on MP1's, whose spaces are small beside its pieces, by
-// more. His height over the player is left, which keeps his feet just over the player's head as he talks, and the two
-// together as he flies off with them.
+// Game Guy on a guest board. MP3 has him about as tall as a space is wide (0.9 of one, at 1.6 times a player). MP1's
+// spaces are small beside its pieces, so as big against the player as on MP3's he is two spaces tall there: at half his
+// size he is about a space tall, a little less than a player. MP2's boards come out as MP3's do, and he is drawn a
+// little smaller there too, as he was asked to be (#1147): still taller than a player. His height over the player is
+// left, which keeps his feet over the player's head as he talks, and the two together as he flies off with them.
 #define MP1_GAME_GUY_SCALE 0.5f
-#define MP2_GAME_GUY_SCALE 0.75f
+#define MP2_GAME_GUY_SCALE 0.85f
 
 static f32 model_size(Object* model) {
     if (model->unk8 != MODEL_GAME_GUY || !combined_board_is_guest()) {
