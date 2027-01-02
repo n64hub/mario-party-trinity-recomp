@@ -267,8 +267,9 @@ whether the game opens without its title screen (`mp3-patches/title.c`).
   plays after the board's event 1 has set its players up, as a new party of MP2's does. Start skips MP2's logo
   and flight over the map, on to the land's story and the dice, from the first party on: MP2 takes it only with the
   board's flag of having been played to its results set (5 + the board, set by its results, 0x51), so the trip sets it
-  (`mp2_goto_hook`, #951). MP3's skip has no such condition, and MP1's opening has no skip in
-  MP1 either. The patched process
+  (`mp2_goto_hook`, #951). MP3's skip has no such condition. MP1's opening has none in MP1:
+  here Start cuts its logo and its flight over the map, on to the players coming out of the pipe and Koopa's welcome
+  (`mp1-patches/opening.c`, #951). Any human's Start does it, on all eight boards. The patched process
   (`func_80108B3C_opboard`, `mp3-patches/boards.c`) calls `combined_guest_opening` (`mp3-patches/chance_time.c`).
   The guest's dice move its players' whole structs into the turn order; `guest_turn_order` (`src/combined.cpp`) says
   whose each is by their characters, and the patch swaps MP3's `GwPlayer` entries the same way. MP3 gives its own 10
