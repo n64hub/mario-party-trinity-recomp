@@ -763,7 +763,7 @@ static Object* guest_model(s32 index) {
 
 // A player's piece on the board (MP3's shared board, 105D50.c): on a guest board with costumes, the players wear the
 // board's (combined_board_costume): on MP2's as in MP2, which puts its players in them for the whole party, and on six
-// of MP1's the one of MP2's five that fits it, or on any the player's own from the coin bank. MP3 made them in MP3's own models.
+// of MP1's the one of MP2's five that fits it, both by Costumes on Boards, or on any the player's own from the coin bank. MP3 made them in MP3's own models.
 // The costume models share the character's skeleton, so MP3's motions (arg1) play on them; made as MP3's piece is (its
 // row of the board models' table, D_80100850, for the shadow and scales). Waluigi's and Daisy's and the outfits are made
 // on the PC (src/costumes.cpp). The Bowser Suit's pieces (arg2 1 and 2) are MP3's.
@@ -1774,6 +1774,13 @@ static s32 guest_mp1_board(void) {
     GuestBoard* g = guest_board();
 
     return g != NULL && g->game == GAME_MP1;
+}
+
+// Whether the party is on a guest board: for board_scale.c's Game Guy, and for a hook of MBMain's (hooks.toml), which has
+// a computer's Game Guy minigame played there whatever the pause menu says of the computers' minigames (#1147). Where
+// they are skipped MP3 rolls what it wins out of sight, up to 64 times its coins.
+s32 combined_board_is_guest(void) {
+    return guest_board() != NULL;
 }
 
 s32 combined_board_mp1(void) { // for board_scale.c

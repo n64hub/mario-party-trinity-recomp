@@ -19,7 +19,7 @@ set(MP_GAME_CODE_MORE "${COMBINED_SOURCE_DIR}/src;${COMBINED_SOURCE_DIR}/cmake;$
 set(COMBINED_PROGRAM_NAME "Mario Party Trinity: Recompiled")
 # The program's version, its own and not MP3's: the launcher shows it (runtime-patches/launcher.patch), and a release
 # is tagged v<it> (tools/release.sh). A release bumps it.
-set(COMBINED_VERSION "0.2.43")
+set(COMBINED_VERSION "0.2.44")
 set(COMBINED_REPO "n64hub/mario-party-trinity-recomp")
 string(REGEX REPLACE "[^A-Za-z0-9]" "" COMBINED_PROGRAM_ID "${COMBINED_PROGRAM_NAME}")
 # For the build scripts' staging, beside the program in the build folder: its id, and its recomplauncher.json, which
@@ -92,19 +92,20 @@ set(room_pictures [=[{
 set(board_costumes [=[{
     "id": "board_costumes",
     "label": "Costumes on Boards",
-    "help": "What the players wear in a party on Mario Party 1's and 3's boards. On: a costume from Mario Party 2 on the boards that one fits, such as pirates on Yoshi's Tropical Island and Deep Bloober Sea. Off: their usual clothes, as in those games, in the minigames too. It changes the next time the board loads, such as after a minigame. Mario Party 2's own boards with costumes always have them.",
+    "help": "What the players wear in a party on boards. All: costumes on Mario Party 2 boards and matching MP1/MP3 boards (such as pirates on Yoshi's Tropical Island and Deep Bloober Sea). Original: costumes on Mario Party 2's own boards only; usual clothes on MP1 and MP3 boards. Off: usual clothes on all boards, including Mario Party 2. Takes effect the next time a board loads, such as after a minigame.",
     "in": "graphics",
     "group": "Graphics",
     "choices": [
-        { "label": "On", "set": { "board_costumes": "\"On\"" } },
-        { "label": "Off", "set": { "board_costumes": "\"Off\"" } }
+        { "label": "Off", "set": { "board_costumes": "\"Off\"" } },
+        { "label": "Original", "set": { "board_costumes": "\"Original\"" } },
+        { "label": "All", "set": { "board_costumes": "\"All\"" } }
     ],
-    "defaults": { "board_costumes": "\"On\"" }
+    "defaults": { "board_costumes": "\"All\"" }
 }]=])
 set(minigame_costumes [=[{
     "id": "minigame_costumes",
     "label": "Costumes in Minigames",
-    "help": "What the players wear in the minigames of a party and of the Mini-Game Room, where they wear an outfit from the coin bank or the board has costumes: five of Mario Party 2's, and those of Mario Party 1's and 3's that Costumes on Boards dresses. Off: their usual clothes, as in Mario Party 2. On: the board's costume, in every game's minigames. A minigame that dresses the players itself still does. It changes from the next minigame on.",
+    "help": "What the players wear in the minigames of a party and of the Mini-Game Room, where they wear an outfit from the coin bank or the board's costume, on the boards that Costumes on Boards dresses. Off: their usual clothes, as in Mario Party 2. On: the board's costume, in every game's minigames. A minigame that dresses the players itself still does. It changes from the next minigame on.",
     "in": "graphics",
     "group": "Graphics",
     "choices": [

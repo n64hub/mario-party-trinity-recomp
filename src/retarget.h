@@ -25,6 +25,9 @@ namespace mp3 {
         // How much further to the front than the other's it holds arms that are on its shoulders, in degrees: short ones
         // that hang as the other's do hold what it carries into the ground.
         float reach = 0;
+        // How much further out to its sides, and then up, it holds its arms, in degrees, with what they carry: short ones
+        // are hidden behind what the other reaches over.
+        float out = 0, up = 0;
     };
 
     struct Joint {
@@ -54,6 +57,8 @@ namespace mp3 {
         float turn[3][3]{};
     };
     std::vector<Placed> place(const std::vector<Joint>& joints);
+    // The angles a joint has for the turn `from` is to `to` after its own, `angles`: the ones nearest to those.
+    std::array<float, 3> turned(const std::array<float, 3>& angles, const float (&from)[3][3], const float (&to)[3][3]);
 }
 
 #endif

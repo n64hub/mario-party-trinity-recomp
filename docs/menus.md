@@ -159,8 +159,8 @@ has come up in a party.
   `docs/characters.md`, The characters' colours.
 - **What a shop page sells, on a character.** Beside the costumes, the outfits and the colours stands a box with the
   model in it, idling and turning once in three seconds (`mp3-patches/shop_preview.c`; #676): the character of the page
-  in the colour the glove is on, or a costume on each of the eight in turn, in the character select's order, six seconds
-  each, in the colours they have on. It is what a board would show, the high model, read from the player's own ROMs,
+  in the colour the glove is on, or a costume on each of the eight in turn, in the character select's order, once
+  around each (#1161), in the colours they have on. It is what a board would show, the high model, read from the player's own ROMs,
   whether or not it is bought or for sale yet. The sheet steps aside for the box, which goes on a row with nothing to
   show and stays while a page asks whether to buy. The characters' list shows each as they are now. MP3 draws its
   sprites, the sheet among them, after all its 3D, so while the box is up there is a second camera of its own, drawn
@@ -314,6 +314,13 @@ and value kept. A copy is written only while it still holds what was written las
 to. A board picked keeps its game's colour through the setup's steps after it (decision 85); the steps before
 board select have MP3's, so B out of it turns it back, and so does the setup's first step (`func_801077E0_msetup`), where
 "Reselect the settings?" starts over.
+
+The yellow star behind the board's picture is a model too, whose scale each page sets (`star_sizes` in
+`mp3-patches/board_select.c`): MP3's own 2.5 on MP3's pages, 1.23 times that on MP1's and 1.12 times on MP2's, whose
+pictures are wider, so that each has the same yellow beside it (#1155). A page turned eases it there over the ten game
+frames in which the old picture fades out and the new one in (`star_sleep`, a step in place of each of the loop's
+sleeps); the loop reads no buttons until they are over. RT64 draws the sizes between at a display's rate, as it does
+any model's.
 
 ## Party setup: Party Options
 

@@ -46,6 +46,7 @@
 #include "update_page.h"
 #include "updater.h"
 #include "village.h"
+#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/engine_native.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/menu.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/room_overlay.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/ui_ticker.h"
@@ -326,7 +327,10 @@ namespace combined_roms {
 
             // The tower.
             void tower() {
-                check();
+                // It reads every ROM, which takes a second, and a game that runs has read its own already.
+                if (!ultramodern::is_game_started()) {
+                    check();
+                }
                 revision++;
                 install_page::opening();
                 settings(recompui::config::mods::id);
@@ -448,8 +452,8 @@ namespace combined_roms {
 }
 
 // Online Play in the settings' strip. Its screen is the engine's, over the whole window with a strip of its own that
-// looks the same (combined_launcher_options gives it the tabs), so this tab only opens it. Before a game runs only: in
-// a game the menu is over the game, whose own menus have Online.
+// looks the same (combined_launcher_options gives it the tabs), so this tab only opens it. In a game too (#1156), where
+// Back closes it and the settings, to the game.
 namespace {
     const std::string online_tab = "online_play";
     bool online_on = false;   // the launcher has Online Play
@@ -486,9 +490,14 @@ void combined_create_online_tab() {
         [](recompui::TabCloseContext) { online_here = false; });
 }
 
-void combined_online_tab_shown(bool launcher_out) {
+// Every frame of the settings. Not in a match, nor over the screen that a game's own menu opened, nor in a game on a web
+// page, which can't start the game again into a match: the screen doesn't open there.
+void combined_online_tab_shown() {
     static int shown = -1;
-    const bool show = launcher_out && online_on;
+    const bool opens = ultramodern::is_game_started()
+        ? mp_netplay_menu::game_pages_on() && !mp_netplay::session() && (online_here || !mp_netplay_menu::room_showing())
+        : true;
+    const bool show = online_on && opens;
     if (shown != int(show)) {
         shown = int(show);
         recompui::config::set_tab_visible(online_tab, show);
@@ -612,6 +621,7 @@ static bool skip_launcher() {
 }
 
 void combined_launcher_update() {
+    village::behind_settings(); // before the launcher is skipped, as this doesn't run again then
     if (skip_launcher()) {
         return;
     }
