@@ -1,0 +1,1 @@
+- **Mario Party 1's Bumper Ball Maze no longer crashes** ([#1150](https://github.com/n64hub/mario-party-trinity-recomp/issues/1150), [#1144](https://github.com/n64hub/mario-party-trinity-recomp/issues/1144)). All three mazes could close the game as they started for any player but the party's first.
