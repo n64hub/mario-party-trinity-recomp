@@ -1,0 +1,1 @@
+- **The costume preview goes to the next character after one turn.** In the coin bank's Costumes and Board Outfits, the model beside the list turned around twice before the next character came. It now turns around once, so you see an outfit on the whole cast in half the time. Asked for by clintosfan ([#1161](https://github.com/n64hub/mario-party-trinity-recomp/issues/1161)).

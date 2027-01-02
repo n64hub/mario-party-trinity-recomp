@@ -1,7 +1,8 @@
 // The model beside the coin bank's shop pages (mp3-patches/records.c), in a box of its own at the sheet's right: what
 // the glove is on, worn by the character it is for, idling and turning around once every three seconds. A colour is on
-// its character; a costume on each of the eight in turn, six seconds each. The special banks' page has a small box in the
-// sheet's corner, beside what one does, with the bank itself (src/bank_models.cpp's) seen a little from above, and glints.
+// its character; a costume on each of the eight in turn, once around each. The special banks' page has a small box in
+// the sheet's corner, beside what one does, with the bank itself (src/bank_models.cpp's) seen a little from above, and
+// glints.
 //
 // It is drawn over the sheet, which MP3 has no place for: its sprites come after all of its 3D. So while the box is up
 // the scene has a second camera, over the whole screen as the first, which has only the box and the model, everything
@@ -110,8 +111,8 @@ static const struct {
 };
 
 #define FRAMES 30 // the castle's a second
-#define TURN (360.0f / (3 * FRAMES))
-#define WORN_FOR (6 * FRAMES)
+#define TURN_FRAMES (3 * FRAMES) // once around, and how long each character wears a costume
+#define TURN (360.0f / TURN_FRAMES)
 #define REST 3      // the frames the glove stays on a row before its model is loaded
 #define OPEN_STEPS 6
 
@@ -400,7 +401,7 @@ static void preview_run(void) {
                 }
             }
         } else if (shown != 0 && (shown & SHOP_PREVIEW_KIND) == SHOP_PREVIEW_COSTUME(0) && model >= 0 &&
-                   ++worn >= WORN_FOR) {
+                   ++worn >= TURN_FRAMES) {
             worn = 0;
             angle = 0.0f;
             model_end();
