@@ -243,14 +243,14 @@ void combined_general_options(recomp::config::Config& general) {
 #else
     const bool page = false;
 #endif
-    add_screen_option(general, launcher_screen_option, "Launcher (Experimental)",
+    add_screen_option(general, launcher_screen_option, "Launcher",
         "What comes up when the program starts."
         "<br/>"
         "<b>Original:</b> the launcher, where you start the game. "
         "<b>Skip:</b> the game itself, once the ROMs of all three games are in. Mods, updates and ROMs are still in the "
         "launcher: to get there, quit the game and choose Exit to Launcher.",
         launcher_screen, page);
-    add_screen_option(general, title_screen_option, "Title Screen (Experimental)",
+    add_screen_option(general, title_screen_option, "Title Screen",
         "Whether the game opens with its title screen."
         "<br/>"
         "<b>Original:</b> the title screen, until you press Start. "

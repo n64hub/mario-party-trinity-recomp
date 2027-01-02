@@ -128,7 +128,7 @@ set(party_extras [=[{
 }]=])
 set(launcher_screen [=[{
     "id": "launcher_screen",
-    "label": "Launcher (Experimental)",
+    "label": "Launcher",
     "help": "What comes up when the program starts. Original: its own launcher, where you start the game. Skip: the game itself, once the ROMs of all three games are in. Mods, updates and ROMs are still in its launcher: to get there, quit the game and choose Exit to Launcher.",
     "in": "general",
     "group": "General",
@@ -140,7 +140,7 @@ set(launcher_screen [=[{
 }]=])
 set(title_screen [=[{
     "id": "title_screen",
-    "label": "Title Screen (Experimental)",
+    "label": "Title Screen",
     "help": "Whether the game opens with its title screen. Original: the title screen, until you press Start. Skip: the choice of a save file comes up in its place.",
     "in": "general",
     "group": "General",
