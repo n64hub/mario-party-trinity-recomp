@@ -49,6 +49,8 @@ c8104241 00082c3f fcff97ff fffdfe38 0800000a
 c81049d9 00082c3f fc1197ff fffffe38 0800000a
 c81049d9 00082c3f fc1217ff fffffe38 0800000a
 c81049d9 00082cff fcff97ff fffdfe38 0800000a
+# One of an MP2 minigame, missed by a play of tools/play_plan.json in Chrome by main 6e146ee8.
+0f0a4000 00802cff fcffffff fffcf279 04cb540b
 # Drawn with linear filtering on, which Texture Filtering's Nearest takes off.
 0c087009 0080bc3f fcffffff fffcf279 0ccb541b
 0c087009 00803c3f fcffffff fffcf279 0ccb541b
