@@ -67,7 +67,7 @@ page, with `"texture_filter": "Original"` (and Mario Party 2's `"see_through_mod
 ## The plan
 
 `tools/play_plan.json` plays the page as a player does, for N64Recomp-browser's `tools/play_page.mjs`: the three ROMs in
-one pick (the ROM given is a folder with the three in it), Start Game, Mario Party 3's title and file select, a Battle
+one pick (the ROM given is a folder with the three in it), Start Game, Mario Party 1's title, Mario Party 3's file select, a Battle
 Royale party on a board of Mario Party 1's, whose opening is Mario Party 1's own, a turn on it, and the minigame the
 roulette lands on, which can be any game's. Its header says each step and which word of memory each waits on.
 
