@@ -327,7 +327,10 @@ namespace combined_roms {
 
             // The tower.
             void tower() {
-                check();
+                // It reads every ROM, which takes a second, and a game that runs has read its own already.
+                if (!ultramodern::is_game_started()) {
+                    check();
+                }
                 revision++;
                 install_page::opening();
                 settings(recompui::config::mods::id);
