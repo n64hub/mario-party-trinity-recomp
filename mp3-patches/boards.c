@@ -2534,8 +2534,8 @@ static BranchLink fork_links[4][2];
 static s32 mp1_fork_pick(s16 left, s16 right);
 
 // The current player's choice of two paths (each from a space of it: its index), as MP3's forks ask it, walking on
-// backward after it when rev is 1 (a reversed walk's, guest_reverse_walk); returns the path taken, which is the
-// player's next too.
+// backward after the left when rev's bit 0 is set, the right when its bit 1 is (a Reverse Mushroom's walk's,
+// guest_reverse_walk); returns the path taken, which is the player's next too.
 static s32 guest_choose_way(s16 left, s16 left_at, s16 right, s16 right_at, s32 rev) {
     s32 given = fork_pick;
     s32 chances;
@@ -2562,10 +2562,10 @@ static s32 guest_choose_way(s16 left, s16 left_at, s16 right, s16 right_at, s32 
         fork_masu[row][2] = -1;
         fork_links[row][0].link = left;
         fork_links[row][0].idx = left_at;
-        fork_links[row][0].rev = rev;
+        fork_links[row][0].rev = rev & 1;
         fork_links[row][1].link = right;
         fork_links[row][1].idx = right_at;
-        fork_links[row][1].rev = rev;
+        fork_links[row][1].rev = (rev >> 1) & 1;
         fork_trees[row] = fork_tree;
     }
     MB1Ev_BranchMain(fork_masu, fork_links, fork_trees);
@@ -14814,7 +14814,14 @@ static void BlOffice(void) {
                 wl_say(BL_OFFICE_SPEAKER, 0x208);
                 if (!(GwPlayer[cur].stat & 1) && space_place(bl_way_first[a], &la, &ia) &&
                     space_place(bl_way_first[b], &lb, &ib)) {
+                    // The parade's way, not the player's: the choice sets theirs, which turned a reversed walk round.
+                    u8 rev = GwPlayer[cur].rev;
+                    s16 link = GwPlayer[cur].nlink;
+                    s16 idx = GwPlayer[cur].nidx;
+
                     way = guest_choose_at(la, ia, lb, ib) == la ? a : b;
+                    MBMoveNextMasuSet(-1, link, idx);
+                    GwPlayer[cur].rev = rev;
                 } else {
                     way = MBRand(2.0f) == 0 ? a : b;
                 }
@@ -16502,22 +16509,28 @@ RECOMP_PATCH void MB1_SaveInit(void) {
 //    step too (Luigi's Engine Room's doors turn over behind a player who came through one: luigi_shut_between). A
 //    board's own send (a warp, a cannon, a pipe) is no step: the walk goes back to the space it put the player down
 //    on (guest_paths_sent) and turns forward there, as at a start;
+//  - at a fork its forward ways too, but the one come from and those barred now: MP3's forks and joins ask a player
+//    under a Reverse Mushroom (rev's bit 7) for any way but the one they came from, and the way taken says whether they
+//    walk on backward or forward (MB1Ev_BranchMain's links' rev). Turned forward so, a join they come to asks the same
+//    (guest_reverse_join), as MP3's do (Chilly Waters' 80109430 and the rest); a fork come to forward asks as ever;
 //  - two or more of them, the player's choice, asked on going on, so where a walk ends on one the first is kept: two as
-//    at a fork (guest_choose_way), more (up to a board's own fork's four: Space Land's hub, three) with MP3's arrows
-//    as that fork asks going forward (guest_choose_arrows), a computer taking the way nearest the Star as at a fork,
-//    by the same chance (guest_reverse_cpu);
+//    at a fork (guest_choose_way), more (Space Land's hub, up to six) with MP3's arrows as that fork asks going forward
+//    (guest_choose_arrows), a computer taking the way nearest the Star as at a fork, by the same chance
+//    (guest_reverse_cpu);
 //  - none (a start, a shut door behind), on along the way forward: the walk turns round and is a forward one from there,
 //    as at MP3's own starts (the flag's bit 0 off), so its forks, joins and doors are a forward walk's again.
 // Where the walk ends, its back is set to the space's way forward, which MP3's end of a reversed walk swaps into the
 // next turn's way on (else, ended just past a start it turned at, the next turn walked back to it).
 // A space's forward way events (a join's, a fork's, a gate's, a board's own fork's: guest_fork_event) stand aside
 // while a player walks backward (guest_reverse_skip). Traced as 107: the space, the event (1 arriving, 8 going on)
-// times 16 plus the spaces found before it (0 none: the way forward), the next space.
+// times 16 plus the ways found (0 none: the way forward), the next space, plus 1000 when the walk goes on forward.
 #define REV_WAYS 6
 #define ON_WAYS (FORK_WAYS + 2)
+#define REV_CHOICES (REV_WAYS + FORK_WAYS)
 static s32 rev_first;            // a reversed walk's first step is next (MBMasuEventCall's 9, just before the walk)
-static GuestPlace rev_choice[FORK_WAYS]; // the ways asked at a fork walked backward (GuestReverseFork)
-static s32 rev_choices;                  // how many
+static GuestPlace rev_choice[REV_CHOICES]; // the ways asked at a fork or join on a reversed walk (GuestReverseFork)
+static s32 rev_choices;                    // how many
+static u32 rev_backward;                   // and those of them walked backward, a bit each
 
 static s32 place_valid(s32 link, s32 idx) {
     return link >= 0 && link < D_80105212_shared_board && idx >= 0 && idx < D_80105218_shared_board[link].chainIndicies;
@@ -17398,14 +17411,43 @@ static s32 guest_reverse_cpu(void) {
     return best;
 }
 
+// The ways forward from a fork's space, but the space back and those barred now, added to the n ways already found.
+static s32 guest_ways_forward(s16 space, s16 back, GuestPlace* out, s32 n) {
+    GuestPlace on[FORK_WAYS];
+    GuestEvent* e;
+    s32 ways = guest_fork_ways(space, on);
+    s16 to;
+    s32 i;
+    s32 m;
+
+    if (ways == 0 && ((e = guest_event(space, SPLIT)) != NULL || (e = guest_event(space, GATE)) != NULL)) {
+        on[0].link = e->a;
+        on[1].link = e->b;
+        on[0].idx = on[1].idx = 0;
+        ways = 2;
+    }
+    for (i = 0; i < ways && n < REV_CHOICES; i++) {
+        if (!place_valid(on[i].link, on[i].idx) || guest_barred_way(on[i].link)) {
+            continue;
+        }
+        to = MBMasuLinkMasuIdGet(on[i].link, on[i].idx);
+        for (m = 0; m < n && MBMasuLinkMasuIdGet(out[m].link, out[m].idx) != to; m++) {
+        }
+        if (to != back && m == n && !(guest_read == LUIGI_ENGINE && luigi_shut_between(space, to))) {
+            out[n++] = on[i];
+        }
+    }
+    return n;
+}
+
 static void GuestReverseFork(void) {
-    s16 arrows[FORK_WAYS + 1];
+    s16 arrows[REV_CHOICES + 1];
     s32 best;
     s32 sel;
     s32 i;
 
     if (rev_choices == 2) {
-        guest_choose_way(rev_choice[0].link, rev_choice[0].idx, rev_choice[1].link, rev_choice[1].idx, 1);
+        guest_choose_way(rev_choice[0].link, rev_choice[0].idx, rev_choice[1].link, rev_choice[1].idx, rev_backward);
     } else {
         for (i = 0; i < rev_choices; i++) {
             arrows[i] = MBMasuLinkMasuIdGet(rev_choice[i].link, rev_choice[i].idx);
@@ -17414,26 +17456,85 @@ static void GuestReverseFork(void) {
         best = MBPlayerComCheck(-1) != 0 ? guest_reverse_cpu() : -1;
         sel = guest_choose_arrows(arrows, rev_choices, best);
         MBMoveNextMasuSet(-1, rev_choice[sel].link, rev_choice[sel].idx);
+        if ((rev_backward >> sel) & 1) {
+            GwPlayer[GwSystem.current_player_index].rev |= 1;
+        } else {
+            GwPlayer[GwSystem.current_player_index].rev &= ~1;
+        }
     }
     omDelPrcObj(NULL);
+}
+
+// Asks the player for one of n ways, those of backward's bits walked backward.
+static void guest_reverse_ask(GuestPlace* ways, s32 n, u32 backward) {
+    Process* proc = HuPrcCurrentGet();
+    s32 i;
+
+    rev_choices = n;
+    rev_backward = backward;
+    for (i = 0; i < n; i++) {
+        rev_choice[i] = ways[i];
+    }
+    HuPrcChildLink(proc, omAddPrcObj(GuestReverseFork, 0x4800, 0, 0));
+    HuPrcChildWait();
+}
+
+// A join come to forward under a Reverse Mushroom, its walk turned at a fork or a start: on, asked first, or back along
+// another way into it. A fork's own event has asked already.
+static void guest_reverse_join(GW_PLAYER* p, s16 space) {
+    GuestPlace ways[REV_CHOICES];
+    GuestPlace on[REV_CHOICES];
+    s16 back;
+    s16 next;
+    s32 n;
+    s32 m;
+    s32 i;
+
+    if (!place_valid(p->clink, p->cidx) || !place_valid(p->nlink, p->nidx) || !place_valid(p->blink, p->bidx) ||
+        guest_fork_ways(space, ways) > 0 || guest_event(space, SPLIT) != NULL || guest_event(space, GATE) != NULL) {
+        return;
+    }
+    back = MBMasuLinkMasuIdGet(p->blink, p->bidx);
+    next = MBMasuLinkMasuIdGet(p->nlink, p->nidx);
+    m = guest_ways_back(p->clink, p->cidx, back, ways);
+    on[0].link = p->nlink;
+    on[0].idx = p->nidx;
+    for (n = 1, i = 0; i < m; i++) {
+        if (MBMasuLinkMasuIdGet(ways[i].link, ways[i].idx) != next) {
+            on[n++] = ways[i];
+        }
+    }
+    if (n == 1) {
+        return;
+    }
+    guest_reverse_ask(on, n, (1 << n) - 2);
+    combined_board_trace(107, space, 8 * 16 + n,
+                         MBMasuLinkMasuIdGet(p->nlink, p->nidx) + ((p->rev & 1) ? 0 : 1000));
 }
 
 // MBMasuEventCall's (mp3-patches/bowser_bomb.c's), after a space's own events: a reversed walk's next space, as the
 // head says.
 void guest_reverse_walk(s16 space, s16 activation) {
     s32 cur = GwSystem.current_player_index;
-    GuestPlace ways[REV_WAYS];
+    GuestPlace ways[REV_CHOICES];
     GW_PLAYER* p;
-    Process* proc;
     s16 back;
     s16 next;
+    s32 first = 0;
     s32 n;
+    s32 m;
     s32 i;
 
-    if (cur >= 4 || space < 0 || guest_board() == NULL || !(GwPlayer[cur].rev & 1)) {
+    if (cur >= 4 || space < 0 || guest_board() == NULL || !(GwPlayer[cur].rev & 0x81)) {
         return;
     }
     p = &GwPlayer[cur];
+    if (!(p->rev & 1)) {
+        if (activation == 8) {
+            guest_reverse_join(p, space);
+        }
+        return;
+    }
     if (activation == 9) {
         rev_first = 1;
         return;
@@ -17443,6 +17544,7 @@ void guest_reverse_walk(s16 space, s16 activation) {
     }
     if (activation == 8 && rev_first) {
         rev_first = 0;
+        first = 1;
         if (place_valid(p->nlink, p->nidx)) {
             next = MBMasuLinkMasuIdGet(p->nlink, p->nidx);
             n = guest_ways_back(p->clink, p->cidx, -1, ways);
@@ -17455,15 +17557,12 @@ void guest_reverse_walk(s16 space, s16 activation) {
         }
     }
     back = place_valid(p->blink, p->bidx) ? MBMasuLinkMasuIdGet(p->blink, p->bidx) : -1;
-    n = guest_ways_back(p->clink, p->cidx, back, ways);
+    n = m = guest_ways_back(p->clink, p->cidx, back, ways);
+    if (activation == 8 && !first && n > 0) {
+        n = guest_ways_forward(space, back, ways, n);
+    }
     if (n >= 2 && activation == 8) {
-        rev_choices = n < FORK_WAYS ? n : FORK_WAYS;
-        for (i = 0; i < rev_choices; i++) {
-            rev_choice[i] = ways[i];
-        }
-        proc = HuPrcCurrentGet();
-        HuPrcChildLink(proc, omAddPrcObj(GuestReverseFork, 0x4800, 0, 0));
-        HuPrcChildWait();
+        guest_reverse_ask(ways, n, (1 << m) - 1);
     } else if (n > 0) {
         MBMoveNextMasuSet(-1, ways[0].link, ways[0].idx);
     } else if (guest_ways_on(p->clink, p->cidx, ways) > 0) {
@@ -17483,7 +17582,8 @@ void guest_reverse_walk(s16 space, s16 activation) {
         p->blink = ways[0].link;
         p->bidx = ways[0].idx;
     }
-    combined_board_trace(107, space, activation * 16 + n, MBMasuLinkMasuIdGet(p->nlink, p->nidx));
+    combined_board_trace(107, space, activation * 16 + n,
+                         MBMasuLinkMasuIdGet(p->nlink, p->nidx) + ((p->rev & 1) ? 0 : 1000));
 }
 
 // The events that set a forward walk's way on: a join's, a fork's, a gate's and each board's own forks' (those whose

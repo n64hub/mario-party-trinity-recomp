@@ -500,8 +500,12 @@ whether the game opens without its title screen (`mp3-patches/title.c`).
   Rainbow Castle's top, Bowser Land's warps) is no step: a walk comes back to the space it puts a player down on (`guest_paths_sent`) and turns forward
   there, as at a start: in Luigi's Engine Room from the red space at 32 to 42, the pipes' end at 98, and on to 42. Each
   path whose first spaces no walk comes to is traced at the board's start (127: the path, how many, its length). Two
-  are the player's choice, asked as a fork's are (`guest_choose_way`) as they go on; more (Space Land's hub at 120,
-  where paths 9, 14 and 18 end) with MP3's arrows, one toward each, as the hub asks going forward
+  are the player's choice, asked as a fork's are (`guest_choose_way`) as they go on. As on MP3's boards the choice is
+  any way but the one they came from: at a fork its other forward ways as well, but those barred now
+  (`guest_ways_forward`), and the way taken says whether the walk goes on backward or forward; once turned forward, a
+  join they come to asks too, back along its other way or on (`guest_reverse_join`). More than two (Space Land's hub at
+  120, where paths 9, 14 and 18 end and four begin) are asked with MP3's arrows, one toward each, as the hub asks going
+  forward
   (`guest_choose_arrows`), a computer taking the one nearest the Star at a fork's chance (`guest_reverse_cpu`); none, at a start or just past a shut door, turns the walk
   round onto the way forward, and it is a forward walk from there (`rev`'s bit 0 off, as MP3's own starts leave it), its forks,
   joins and doors a forward walk's: from Pirate Land's start (114) the ship's 113, then 0, 83, 82, and from 15 in Luigi's
