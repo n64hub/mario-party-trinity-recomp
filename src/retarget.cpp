@@ -391,16 +391,18 @@ namespace {
                 return t.hands_out && !f.hands_out ? back(laid_out(right)) * turn : turn;
             };
             Turn turn = turned_as(source.back());
+            const float side = right ? -1.0f : 1.0f;
+            const Turn raised = turn_of({ 0, side * t.out, side * t.up });
             if (!t.arms_joined) {
                 out.move[hand] = rest.move[hand] + (seen_from(pose, f.body, source.back()) -
                     seen_from(from_still, f.body, source.back())) * 0.6f;
-                set_turn(hand, turn);
+                set_turn(hand, turn * raised);
                 return;
             }
             // An arm on its shoulder only turns. One of two parts is as bent as the other's, unless that one's upper part is a
             // stump (Mario's), which says nothing of where the arm points.
             Turn upper = source.size() > 1 && !stump(source) ? turned_as(source.front()) : turn;
-            set_turn(joints.front(), (joints.size() > 1 ? upper : turn) * turn_of({ -t.reach, 0, 0 }));
+            set_turn(joints.front(), (joints.size() > 1 ? upper : turn) * turn_of({ -t.reach, 0, 0 }) * raised);
             if (joints.size() > 1) {
                 set_turn(hand, turn * back(upper));
             }
@@ -747,6 +749,13 @@ std::vector<Joint> mp3::moved(Bytes file, std::vector<Joint> joints, float at) {
         }
     }
     return joints;
+}
+
+Vec mp3::turned(const Vec& angles, const float (&from)[3][3], const float (&to)[3][3]) {
+    Turn a, b;
+    std::memcpy(a.m, from, sizeof(a.m));
+    std::memcpy(b.m, to, sizeof(b.m));
+    return angles_of(turn_of(angles) * back(a) * b, angles);
 }
 
 std::vector<Placed> mp3::place(const std::vector<Joint>& joints) {

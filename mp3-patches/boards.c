@@ -1776,6 +1776,13 @@ static s32 guest_mp1_board(void) {
     return g != NULL && g->game == GAME_MP1;
 }
 
+// Whether the party is on a guest board: for board_scale.c's Game Guy, and for a hook of MBMain's (hooks.toml), which has
+// a computer's Game Guy minigame played there whatever the pause menu says of the computers' minigames (#1147). Where
+// they are skipped MP3 rolls what it wins out of sight, up to 64 times its coins.
+s32 combined_board_is_guest(void) {
+    return guest_board() != NULL;
+}
+
 s32 combined_board_mp1(void) { // for board_scale.c
     return guest_mp1_board();
 }
@@ -4273,7 +4280,7 @@ static void guest_blocks_set(GuestBoard* g) {
 
 // The items (a bit for each) the board played can't use (mp3-patches/items.c): MP3's own boards all of them; a
 // guest board the Koopa Kard without a bank, the Cellular Shopper without a shop, the Skeleton Key without a gate a key
-// opens, the Lamps where its Star doesn't move, and the Reverse Mushroom for now (decision 141: the walk it makes is
+// opens, the Lamps where its Star doesn't move, and the Reverse Mushroom for now (decision 142: the walk it makes is
 // still here, guest_reverse_walk). MP2's Bowser Bomb (20, mp3-patches/bowser_bomb.c) goes off on every board, so none
 // leaves it out; what hands it out is MP2's alone (its Item minigames, Bowser Land's shop).
 #define ITEM_BIT(i) (1u << (i))

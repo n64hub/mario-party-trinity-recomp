@@ -705,7 +705,27 @@ namespace extra_guests {
 
     const char* name(int look) { return mp3_extra::name(look); }
 
-    std::vector<Bytes> movements(Game game, const Bytes& mario, const std::vector<Bytes>& motions, int body) {
+    namespace {
+        // A movement of one at a drum with its shoulders out to its sides and up: Toad's arms are too short to reach past
+        // the drum, which hides his body, and so the gap.
+        Bytes shoulders_out(const Bytes& motion, const std::vector<mp3::Joint>& joints, const mp3::Build& build) {
+            constexpr float OUT = 14, UP = 8;
+            Movement m = movement_of(motion);
+            for (int joint : { build.right_arm.front(), build.left_arm.front() }) {
+                std::erase_if(m.tracks, [&](const Track& t) { return t.joint == (uint32_t)joint && t.kind == MOVE; });
+                std::array<float, 3> at = joints[joint].move;
+                at[0] += at[0] < 0 ? -OUT : OUT;
+                at[1] += UP;
+                for (int axis = 0; axis < 3; axis++) {
+                    m.tracks.push_back({ (uint32_t)joint, MOVE, (uint8_t)('E' + axis), { { 0, at[axis], 0, 0 } } });
+                }
+            }
+            return movement_file(m);
+        }
+    }
+
+    std::vector<Bytes> movements(Game game, const Bytes& mario, const std::vector<Bytes>& motions, int body,
+        bool drums) {
         const int look = body == 0 ? mp3_extra::ToadBlue : body == 1 ? mp3_extra::BabyBowserPurple : mp3_extra::Belltop;
         const std::vector<mp3::Joint> from = mp3::read_joints(mario);
         const mp3::Build& build = game == Game::MP1 ? MP1_MARIO : mp3_extra::mario_build();
@@ -715,6 +735,11 @@ namespace extra_guests {
         if (looks.empty() || from.empty()) {
             return made;
         }
+        mp3::Build to = looks[look].body.build;
+        if (drums && body != 1) { // Baby Bowser's reach as far as Mario's
+            to.out = 25;
+            to.up = body == 0 ? 50.0f : 40.0f;
+        }
         std::atomic<size_t> next{ 0 };
         auto work = [&] {
             for (size_t i; (i = next++) < motions.size();) {
@@ -723,7 +748,10 @@ namespace extra_guests {
                     made[i] = barrel_movement(m, from, build, l.joints, l.body.build, HEAD_IN_BARREL[body]);
                 }
                 else {
-                    made[i] = mp3::retarget(motions[i], from, build, l.joints, l.body.build);
+                    made[i] = mp3::retarget(motions[i], from, build, l.joints, to);
+                    if (drums && body == 0 && made[i].size() >= 24) {
+                        made[i] = shoulders_out(made[i], l.joints, to);
+                    }
                 }
             }
         };
@@ -736,6 +764,107 @@ namespace extra_guests {
             t.join();
         }
         return made;
+    }
+
+    namespace {
+        // Where a model's left hand holds something in a moment of a movement of its, and how that arm is turned: where the
+        // hook is in its right one, the other way round.
+        mp3::Placed left_grip(std::span<const uint8_t> motion, const std::vector<mp3::Joint>& joints, const mp3::Build& build,
+            float at) {
+            const auto on = std::find(build.right_arm.begin(), build.right_arm.end(), joints[build.hook].parent);
+            mp3::Placed grip = mp3::place(mp3::moved(motion, joints, at))[build.left_arm[on - build.right_arm.begin()]];
+            std::array<float, 3> held = joints[build.hook].move;
+            held[0] = -held[0];
+            for (int a = 0; a < 3; a++) {
+                for (int i = 0; i < 3; i++) {
+                    grip.at[a] += held[i] * grip.turn[i][a];
+                }
+            }
+            return grip;
+        }
+        bool has_left_grip(const std::vector<mp3::Joint>& joints, const mp3::Build& build) {
+            return build.hook >= 0 && (size_t)build.hook < joints.size() && build.left_arm.size() == build.right_arm.size()
+                && std::find(build.right_arm.begin(), build.right_arm.end(), joints[build.hook].parent) != build.right_arm.end();
+        }
+    }
+
+    namespace {
+        // `thing`, kept in Mario's left hand while he moves as `his`, in the left one of a model of the joints `joints`
+        // moving as `theirs`, as much turned as that hand is from the one in `level`; `size` as big, and `away` as far
+        // from the hand as from his.
+        Bytes held_by(Game game, const Bytes& mario, const Bytes& his, const Bytes& thing, const std::vector<mp3::Joint>& joints,
+            const mp3::Build& build, const Bytes& theirs, const Bytes& level, float size, float away) {
+            const bool model = mp3::chunks(thing, "OBJ1").size() == 1; // one with a movement of its own
+            Movement held = model ? own_movement(thing) : thing.size() < 24 ? Movement{} : movement_of(thing);
+            const mp3::Build& from = game == Game::MP1 ? MP1_MARIO : mp3_extra::mario_build();
+            const std::vector<mp3::Joint> mine = mp3::read_joints(mario);
+            if (his.size() < 24 || theirs.size() < 24 || level.size() < 24 || held.frames == 0 || !has_left_grip(mine, from)
+                || !has_left_grip(joints, build)) {
+                return {};
+            }
+            const Bytes moves = movement_file(held);
+            uint32_t last = 0;
+            for (const Track& t : held.tracks) {
+                last = std::max(last, t.keys.empty() ? 0 : t.keys.back().at);
+            }
+            last = std::max(last, held.frames - 1);
+            std::vector<std::array<float, 6>> places; // each moment's place and turn
+            for (uint32_t t = 0; t <= last; t++) {
+                const mp3::Joint own = mp3::moved(moves, { mp3::Joint{} }, (float)t)[0];
+                const mp3::Placed his_hand = left_grip(his, mine, from, (float)t), hand = left_grip(theirs, joints, build, (float)t);
+                const std::array<float, 3> turn = mp3::turned(own.turn, left_grip(level, joints, build, (float)t).turn, hand.turn);
+                std::array<float, 6> p;
+                for (int a = 0; a < 3; a++) {
+                    p[a] = hand.at[a] + away * (own.move[a] - his_hand.at[a]);
+                    p[3 + a] = turn[a];
+                }
+                places.push_back(p);
+            }
+            held.tracks.clear();
+            for (int i = 0; i < 6; i++) {
+                Track track{ 0, i < 3 ? MOVE : TURN, (uint8_t)('E' + i % 3), {} };
+                for (uint32_t t = 0; t <= last; t++) {
+                    const uint32_t before = t > 0 ? t - 1 : 0, after = std::min(t + 1, last);
+                    const float slope = after > before ? (places[after][i] - places[before][i]) / (float)(after - before) : 0;
+                    track.keys.push_back({ t, places[t][i], slope, slope });
+                }
+                held.tracks.push_back(std::move(track));
+            }
+            if (!model) {
+                return movement_file(held);
+            }
+            std::vector<mp3::Joint> stands = mp3::read_joints(thing);
+            if (stands.size() != 1) {
+                return {};
+            }
+            // Where it is until its movement is first played, as the violin is until the first note.
+            for (int a = 0; a < 3; a++) {
+                stands[0].move[a] = places[0][a];
+                stands[0].turn[a] = places[0][3 + a];
+            }
+            stands[0].scale = { size, size, size };
+            const Bytes made = standing_as(thing, stands);
+            return made.empty() ? made : with_movement(made, held);
+        }
+
+        // Where MP3's own two have their arms and their hook (docs/characters.md).
+        const mp3::Build WALUIGI{ .body = 0, .head = 12, .right_arm = { 3, 4 }, .left_arm = { 1, 2 }, .hook = 5 };
+        const mp3::Build DAISY{ .body = 0, .head = 13, .right_arm = { 10, 11 }, .left_arm = { 8, 9 }, .hook = 12 };
+    }
+
+    Bytes in_left_hand(Game game, const Bytes& mario, const Bytes& his, const Bytes& thing, int body, Hold hold) {
+        const Look& l = looks[body == 0 ? mp3_extra::ToadBlue : body == 1 ? mp3_extra::BabyBowserPurple : mp3_extra::Belltop];
+        // A stick is right in the hand. A violin is between it and the chin, and smaller for the small, who would have it in
+        // the ground; Baby Bowser has it as it is.
+        const float size = hold == Hold::Violin && body != 1 ? 0.8f : 1.0f;
+        return held_by(game, mario, his, thing, l.joints, l.body.build, movements(game, mario, { his }, body,
+            hold == Hold::Drumstick)[0], movements(game, mario, { his }, body)[0], size, hold == Hold::Violin ? size : 0.0f);
+    }
+
+    Bytes in_guests_left_hand(Game game, const Bytes& mario, const Bytes& his, const Bytes& thing, int character,
+        const Bytes& model, const Bytes& motion, Hold hold) {
+        return held_by(game, mario, his, thing, mp3::read_joints(model), character == 6 ? WALUIGI : DAISY, motion, motion, 1,
+            hold == Hold::Violin ? 1.0f : 0.0f);
     }
 
     Bytes model(int look, const std::string& head, const std::string& body, const std::string& face) {
