@@ -1,1 +1,0 @@
-- **Launcher and Title Screen no longer say Experimental.** Both settings, which can skip those screens when the program starts, have been tested and work as before.
