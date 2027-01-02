@@ -4,9 +4,10 @@
 // What a guest board can't use (mp3-patches/boards.c's combined_item_mask): the Koopa Kard where it has no bank, the
 // Cellular Shopper where it has no shop, the Skeleton Key where it has no gate a key opens, the Lamps (Lucky and Magic)
 // where its Star doesn't move (one Star space), and the Reverse Mushroom on any for now (decision 141). MP3's own
-// boards hand out all of MP3's items. MP2's Item minigames' prizes are MP2's, which
-// src/combined.cpp's item_sets changes the same way (src/boards.cpp's combined_boards_item_mask, the same mask): its
-// Bowser Bomb (mp3-patches/bowser_bomb.c) is one of them on every board, and in none of MP3's tables; a party that has it off (boards.c's NO_BOMB) leaves it out there alone.
+// boards hand out all of MP3's items. MP2's Item minigames' prizes are MP2's, which src/combined.cpp's item_sets
+// changes the same way (src/boards.cpp's combined_boards_item_mask, the same mask): its Bowser Bomb
+// (mp3-patches/bowser_bomb.c) is one of them on every board, and in none of MP3's tables; a party that has it off
+// (boards.c's NO_BOMB) leaves it out there alone.
 //
 // MP3 hands items out from tables in its board overlay (ovl_80_shared_board) and its host's (Chilly Waters), which a
 // guest board rewrites at its setup (combined_items_setup, from boards.c's guest_object_setup), each time the board is
