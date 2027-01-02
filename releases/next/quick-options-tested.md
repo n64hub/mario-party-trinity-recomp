@@ -1,0 +1,1 @@
+- **Board Introduction, Quick Bank, Quick Shop, Quick Boo, Quick Game Guy and Quick Doors no longer say Experimental.** They have been tested and work as before, and each is still Original until you change it. Tested and changed by nreezs ([mario-party-3-recomp#715](https://github.com/n64hub/mario-party-3-recomp/pull/715)).
