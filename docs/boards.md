@@ -790,7 +790,11 @@ whether the game opens without its title screen (`mp3-patches/title.c`).
   read from MP2's character table (ROM 0xCE038, 0x18 bytes a character, the dir at 4). The piece is made from that
   file (`MBModelFileCreate`, GUEST_DATA and COSTUME_DATA) with MP3's shadow and scale for the character, and plays MP3's motions, as
   MP2's costumes share its characters' skeletons. Character Models picks the pair's high or low model as the piece is
-  made. The Bowser Suit's piece keeps MP3's.
+  made. The Bowser Suit's piece keeps MP3's. With Costumes on Boards Off (#1143) `board_costume` has none for MP2's
+  boards either, so the pieces, MP3's scenes and the minigames are in the usual clothes. MP2's own scenes (its opening,
+  the board's events, the party's end) ask for the board's costume files themselves, so there `of_mp2_scene` says PLAIN
+  and `dress_mp2` has all five costumes' entries in the character's dir be the character's own models. Original and All
+  dress MP2's boards as MP2 does.
 - **MP2's costumes on MP1's boards.** MP1 has no costumes, so six of its boards have the one of MP2's five that fits
   them: Wario's Battle Canyon the cowboy's, Yoshi's Tropical Island the pirate's, Mario's Rainbow Castle the wizard's,
   Eternal Star the space suit, DK's Jungle Adventure and Bowser's Magma Mountain the explorer's. On Peach's Birthday
@@ -802,12 +806,13 @@ whether the game opens without its title screen (`mp3-patches/title.c`).
   for MP1's minigames (below). Bowser's minigame runs in the same trip as his scene: with Costumes in Minigames Off,
   `mp1_goto_hook` takes the costumes off as the scene leaves for its explanation and puts them back on as it returns to
   him. MP3's Last 5 Turns, which an MP1 board has half the time, shows its host and never the players. Costumes on Boards in
-  Game Options (On from the start; an online match's players share the host's) Off, `board_costume` has none for
-  MP1's boards, so the players keep their usual clothes there, in the scenes and the minigames too.
+  Game Options (Off, Original or All, which it is from the start; an online match's players share the host's) at Off or
+  Original, `board_costume` has none for MP1's boards, so the players keep their usual clothes there, in the scenes and
+  the minigames too.
 - **MP2's costumes on MP3's own boards** (`docs/decisions.md`, 84). MP3 has no costumes either, so four of its boards
   have the one that fits them: Deep Bloober Sea the pirate's, Spiny Desert the cowboy's, Woody Woods the explorer's and
   Creepy Cavern the wizard's. On Chilly Waters and Waluigi's Island the players keep their usual clothes. `own_board_costume` in
-  src/boards.cpp says which, by MP3's `current_board_index`, and Costumes on Boards Off has none there as on MP1's. These
+  src/boards.cpp says which, by MP3's `current_board_index`, and Costumes on Boards has one there at All alone, as on MP1's. These
   boards make their pieces from the characters' own files, so `dress_mp3` changes the file table on the board and in its
   scenes (`of_mp3_scene`): its opening, Last 5 Turns and the party's end. The minigames go by Costumes in Minigames.
   Story and Duel Mode, whose boards are MP3's too, keep the usual clothes.
@@ -853,7 +858,7 @@ whether the game opens without its title screen (`mp3-patches/title.c`).
 - **A costume from the coin bank** (issues 484 and 626, `docs/menus.md`). Each character has their own of MP2's five, or
   all of them one of the board outfits (below) over it, which goes over
   the board's own on every board of all three games until it is taken off (`combined_boards_costume` in src/boards.cpp;
-  `combined_bank::worn` is the bank's), on MP1's also with Costumes on Boards Off. Who wears none has the board's, if it
+  `combined_bank::worn` is the bank's), also with Costumes on Boards Off. Who wears none has the board's, if it
   has one, so a party can hold four different ones, in the minigames too (`dress_mp1`, `dress_mp2` and `dress_mp3` in
   src/combined.cpp dress each player's character on its own). The guests' boards make their pieces from it as from their
   own. MP3's boards make theirs from the characters' own files, so there `dress_mp3` changes the file table on the board

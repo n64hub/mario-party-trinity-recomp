@@ -1414,6 +1414,8 @@ namespace {
                     }
                     layout();
                     focus_column();
+                } else {
+                    config::get_config_modal()->get_active_tab()->focus(); // round to the top
                 }
                 return;
             }
