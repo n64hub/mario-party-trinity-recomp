@@ -23,7 +23,7 @@ void func_800FB91C_OpeningScene(void);
 #define WINNER (*(s8*)0x800ED146)         // the last party's, whose picture the title is; -1 none
 #define EVERYONE 6                        // the picture with none
 #define PICTURE_FILES ((s32*)0x800C5250)  // the seven pictures
-#define PICTURE (*(s16*)0x800C526C)       // the place of the title's, -1 none
+#define PICTURE (*(s32*)0x800C526C)       // the place of the title's, -1 none
 #define PICTURE_PRIO 0xA
 typedef struct {
     s16 group;
@@ -68,8 +68,8 @@ static s32 piece_shown(s32 picture, s32 piece, s16 x) {
     return place;
 }
 
-// The title's picture, by the winner.
-RECOMP_PATCH void func_80050288(void) {
+// The title's picture, by the winner. Returns its group: the title keeps it, and fades the picture by it.
+RECOMP_PATCH s16 func_80050288(void) {
     s32 picture = WINNER;
     s32 i;
 
@@ -92,12 +92,54 @@ RECOMP_PATCH void func_80050288(void) {
         // The whole window is the picture's (MP1's patches have the title at 4:3, its edges carried out).
         board_back_scene_widest(0.0f);
         recomp_hud_picture_sides(SIDES_BLACK);
-        return;
+        return PLACES[PICTURE].group;
     }
     // Its pieces couldn't be made: the game's own.
     func_80050338();
     PICTURE = func_8004F628(PICTURE_FILES[picture], PICTURE_PRIO, SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2);
     func_800674BC(PLACES[PICTURE].group, 0, 0x4000);
+    return PLACES[PICTURE].group;
+}
+
+// The game hides, shows and fades the title's picture as one sprite: so for all its pieces, which are the only ones in
+// the places while it's up (func_8004F548 empties them).
+#define SPRITE_HIDDEN 0x8000
+
+RECOMP_PATCH void func_80050368(void) {
+    s32 i;
+
+    for (i = 0; i < PLACE_COUNT && PLACES[i].group != -1; i++) {
+        func_800674BC(PLACES[i].group, 0, SPRITE_HIDDEN);
+    }
+}
+
+RECOMP_PATCH void func_8005038C(void) {
+    s32 i;
+
+    for (i = 0; i < PLACE_COUNT && PLACES[i].group != -1; i++) {
+        func_80067480(PLACES[i].group, 0, SPRITE_HIDDEN);
+    }
+}
+
+typedef struct {
+    u8 unk_00[0x28];
+    s16 alpha;
+} SpriteMember;
+typedef struct {
+    u8 unk_00[0xC];
+    SpriteMember* members[1];
+} SpriteGroup;
+#define SPRITE_GROUPS ((SpriteGroup**)0x800EE330)
+
+RECOMP_PATCH void func_8006752C(s16 group, s16 member, u16 alpha) {
+    s32 i;
+
+    SPRITE_GROUPS[group]->members[member]->alpha = alpha;
+    if (PICTURE != -1 && group == PLACES[PICTURE].group) {
+        for (i = 0; i < PLACE_COUNT && PLACES[i].group != -1; i++) {
+            SPRITE_GROUPS[PLACES[i].group]->members[0]->alpha = alpha;
+        }
+    }
 }
 
 // The opening, cut short: the game's, which only Start did, and of the first controller there alone. A does too.
