@@ -3188,12 +3188,16 @@ namespace {
             }
             return room ? of_room(character, true) : of_party(rdram, character);
         }
-        // And in MP2's own scenes of a board, which MP2 dresses in its board's costume itself: a bought one's over that.
+        // And in MP2's own scenes of a board, which MP2 dresses in its board's costume itself: a bought one's over that,
+        // and their usual clothes where the board has none for them (PLAIN: Costumes on Boards Off), which -1, MP2's own
+        // way, would not be.
+        constexpr int PLAIN = -2;
         bool bought(uint8_t* rdram, int character) {
             return !forced() && combined_boards_costume_bought(rdram, character);
         }
         int of_mp2_scene(uint8_t* rdram, int character) {
-            return bought(rdram, character) ? of_board(rdram, character) : of_party(rdram, character);
+            const int costume = of_board(rdram, character);
+            return costume < 0 ? PLAIN : bought(rdram, character) || on() ? costume : -1;
         }
         // And in MP3's scene `to`: on the board and in its scenes, the party's end among them, whatever the setting (the
         // pieces of MP3's own boards are made from these files); the minigames, their explanation and results by it.
@@ -3263,11 +3267,13 @@ namespace {
 
         // MP2's dir of its character `slot` (a stand-in's own, guest_dirs) with costume `costume` for its models, by
         // `write`, a byte of its ROM at a time (stand_in_rom, which puts them back after). `own_kept`: the character's
-        // own models stay as they are, for a scene that shows both (a board's opening).
+        // own models stay as they are, for a scene that shows both (a board's opening). PLAIN has the character's own
+        // models for every costume.
         template <typename Write>
         void dress_mp2(const std::span<const uint8_t> rom, int slot, int character, int costume, bool own_kept,
             Write&& write) {
-            if (slot < 0 || slot >= guest_dirs::SLOTS || costume < 0 || costume >= COSTUMES) {
+            if (slot < 0 || slot >= guest_dirs::SLOTS || (costume < 0 && costume != PLAIN) ||
+                costume >= COSTUMES) {
                 return;
             }
             uint32_t dir = guest_dirs::be32(rom, guest_dirs::MP2_FS + 4 + 4 * guest_dirs::MP2_SLOT_DIRS[slot]);
@@ -3289,10 +3295,12 @@ namespace {
             if (outfit >= 0 && (outfits[2 * outfit] == 0 || outfits[2 * outfit + 1] == 0)) {
                 return;
             }
-            const uint32_t low = outfit >= 0 ? outfits[2 * outfit] - table
-                : guest_dirs::be32(rom, table + 4 + 4 * (FIRST + 2 * costume));
-            uint32_t high = outfit >= 0 ? outfits[2 * outfit + 1] - table
-                : guest_dirs::be32(rom, table + 4 + 4 * (FIRST + 2 * costume + 1));
+            auto file = [&](int level) { // where the costume's low (0) or high (1) model is, from the dir's start
+                return outfit >= 0 ? outfits[2 * outfit + level] - table : guest_dirs::be32(rom, table + 4 +
+                    4 * (costume == PLAIN ? (uint32_t)guest_dirs::OWN_MODELS[level] : FIRST + 2 * costume + level));
+            };
+            const uint32_t low = file(0);
+            uint32_t high = file(1);
             if (character == WARIO && costume == MYSTERY && mp2_wario != 0) {
                 high = mp2_wario - table;
             }
@@ -3301,7 +3309,7 @@ namespace {
                     write(table + 4 + 4 * file + i, (uint8_t)(to >> (24 - 8 * i)));
                 }
             };
-            if (!own_kept) {
+            if (!own_kept && costume != PLAIN) {
                 entry(0xD1, high);
                 entry(0xD2, high);
                 entry(0xD3, low);
@@ -10640,7 +10648,7 @@ namespace {
         int items[3] = { -1, -1, -1 }; // MP3's items held, -1 none (an MP1 board's scene, its status panels)
         int color = 0;     // the status panel's (an MP1 board's scene)
         int used = -1;     // the item a scene used, gone from MP3's player after it
-        int costume = -1;  // what they wear in it (party_costumes), -1 none
+        int costume = -1;  // what they wear in it (party_costumes), below 0 none
     };
     struct Minigame {
         Kind kind = Kind::None;
@@ -13991,7 +13999,7 @@ static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const 
     }
     minigame = scene;
     mp3_players(rdram);
-    // MP1's own scenes in the board's costume, as MP2's own have it from MP2, whatever the setting.
+    // MP1's own scenes in the board's costume, as MP2's own have it from MP2, whatever Costumes in Minigames is.
     for (Player& p : minigame.players) {
         p.costume = mp1 ? party_costumes::of_board(rdram, p.character) : party_costumes::of_mp2_scene(rdram, p.character);
     }
