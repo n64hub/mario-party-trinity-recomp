@@ -317,10 +317,11 @@ board select have MP3's, so B out of it turns it back, and so does the setup's f
 
 The yellow star behind the board's picture is a model too, whose scale each page sets (`star_sizes` in
 `mp3-patches/board_select.c`): MP3's own 2.5 on MP3's pages, 1.23 times that on MP1's and 1.12 times on MP2's, whose
-pictures are wider, so that each has the same yellow beside it (#1155). A page turned eases it there over the ten game
-frames in which the old picture fades out and the new one in (`star_sleep`, a step in place of each of the loop's
-sleeps), from the size it has then, so a page turned again midway doesn't jump. RT64 draws the sizes between at a
-display's rate, as it does any model's.
+pictures are wider, so that each has the same yellow beside it (#1155). Its depth stays at 2.5: scaled too, it brought
+the star's face nearer, and 1.23 times was drawn as 1.31, its arms at the arrows. A page turned eases it there over
+the ten game frames in which the old picture fades out and the new one in (`star_sleep`, a step in place of each of
+the loop's sleeps), from the size it has then, so a page turned again midway doesn't jump. RT64 draws the sizes
+between at a display's rate, as it does any model's.
 
 ## Party setup: Party Options
 
