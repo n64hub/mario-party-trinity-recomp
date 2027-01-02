@@ -1,1 +1,0 @@
-- **Start skips the opening on Mario Party 1's boards** ([#951](https://github.com/n64hub/mario-party-trinity-recomp/issues/951)), as it does on Mario Party 2's and 3's. It cuts the board's logo and the flight over its map, and goes on to the players coming out of the pipe and Koopa's welcome. Any player can press it. Made by [svchostexe](https://github.com/svchostexe).
