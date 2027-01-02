@@ -1165,7 +1165,7 @@ namespace {
                 }
             }
             if (to == nullptr) {
-                if (dy == -1) {
+                if (dy != 0) { // over the first line, and round from under the last
                     config::get_config_modal()->get_active_tab()->focus();
                 }
                 return;
