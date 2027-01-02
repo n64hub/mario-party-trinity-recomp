@@ -20,6 +20,8 @@ namespace village {
     void finish(std::function<void()> news);
     // From the launcher's frame callback.
     void tick();
+    // From there too, and before the launcher is skipped: the village behind the settings, and what they look at every frame.
+    void behind_settings();
 
     // Whether it has been up for a moment. The other menus' Back is over the bridge, so a double-click on it would exit.
     bool settled();
