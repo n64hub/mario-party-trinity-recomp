@@ -7716,6 +7716,15 @@ namespace {
             fprintf(stderr, "[combined] MP1: %s's Mario Bandstand face at ROM 0x%X\n", g.name, g.staff);
         }
 
+        // Its drummer, the player of group 1 (func_800F97D0), has the right stick on the model's hook, but the left one on
+        // nothing: it moves by a motion of its own, made for where Mario's hand is, 0x3A's 0x09 while the drummer waits
+        // (character motion 0x8C) or beats with one hand (0x8B), and 0x08 with the other (0x91). Party Extras' characters
+        // have that hand elsewhere, so the stick hung in the air or went through the arm. They have one of each for their
+        // own (append_extra_files). Its rules show the same player drumming with the same files.
+        constexpr int DRUMMER = 1;
+        constexpr struct Stick { uint32_t file, motion; } STICKS[] = { { 0x08, 0x91 }, { 0x09, 0x8C } };
+        uint32_t sticks[extra_guests::BODIES][std::size(STICKS)]{}; // their places in the ROM
+
         // Slot Car Derby's cars (minigame 0x25, dir 0x39's 0 + the character): the body one texture, Luigi's green and
         // Peach's pink, each with its decals' blue; the head on it is the player's own, found by its name. Theirs are
         // Luigi's violet and Peach's orange-yellow, their textures named their own.
@@ -8638,6 +8647,15 @@ namespace {
                 }
             }
 
+            // Mario Bandstand's left drumstick, one of its motions a body: the drummer's alone (dress_sticks).
+            for (int body = 0; body < extra_guests::BODIES; body++) {
+                for (size_t i = 0; i < std::size(STICKS); i++) {
+                    sticks[body][i] = put(extra_guests::in_left_hand(extra_guests::Game::MP1, mario,
+                        file_of(SLOT_DIRS[0], STICKS[i].motion), file_of(STAFF_DIR, STICKS[i].file), body));
+                    missing += sticks[body][i] == 0;
+                }
+            }
+
             // Crane Game's dolls, Slot Car Derby's cars, and Bowl Over's pins, whose parts are named by the slot.
             const std::vector<uint8_t> doll = file_of(DOLL_DIR, DOLL), car = file_of(SLOT_CAR_DIR, 1);
             for (int look = 0; look < extra_guests::LOOKS; look++) {
@@ -9161,6 +9179,24 @@ namespace {
             if (flags) {
                 hold_flags(slot, (uint8_t)extra_guests::hand_number(look, true), (uint8_t)extra_guests::hand_number(look, false));
             }
+        }
+
+        // In Mario Bandstand, the left drumstick in the hand of its drummer, played by Party Extras' `look` (append_extra_files).
+        void dress_sticks(uint8_t* rdram, int look) {
+            const uint32_t dir = (uint32_t)MEM_W(STAFF_DIR * 4, (gpr)(int32_t)MEM_W(0, FS_DIRS));
+            const std::span<const uint8_t> rom(mp1_rom, mp1_rom_size);
+            if (look < 0 || look >= extra_guests::LOOKS || mp1_rom == nullptr || MP1_FS + (size_t)dir + 4 > rom.size()) {
+                return;
+            }
+            for (size_t i = 0; i < std::size(STICKS); i++) {
+                const uint32_t file = STICKS[i].file, at = sticks[extra_guests::body_of(look)][i];
+                if (at == 0 || be32(rom, MP1_FS + dir) <= file) {
+                    continue;
+                }
+                riders.push_back({ dir, file, be32(rom, MP1_FS + dir + 4 + 4 * file) });
+                put_entry(rdram, dir, file, at - (uint32_t)(MP1_FS + dir));
+            }
+            fprintf(stderr, "[combined] MP1's Mario Bandstand's left drumstick is in %s's hand\n", extra_guests::name(look));
         }
 
         // In Treasure Divers, MP1's character `slot` played by MP3's `character`, and as Party Extras' `look` (-1 none):
@@ -12800,6 +12836,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             mp1_names::dress(rdram, characters[i], EXTRA + extras[p.character]);
         }
         mp1_guest_dirs::dress_extra(rdram, characters[i], extras[p.character], scene);
+        if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::BANDSTAND && p.group == mp1_guest_dirs::DRUMMER) {
+            mp1_guest_dirs::dress_sticks(rdram, extras[p.character]);
+        }
         if (!scene) {
             mp1_guest_dirs::dress_pictures(rdram, characters[i], p.character, extras[p.character]);
         }

@@ -738,6 +738,51 @@ namespace extra_guests {
         return made;
     }
 
+    Bytes in_left_hand(Game game, const Bytes& mario, const Bytes& his, const Bytes& thing, int body) {
+        const Bytes theirs = movements(game, mario, { his }, body)[0];
+        Movement held = thing.size() < 24 ? Movement{} : movement_of(thing);
+        if (theirs.empty() || held.frames == 0) {
+            return {};
+        }
+        const Look& l = looks[body == 0 ? mp3_extra::ToadBlue : body == 1 ? mp3_extra::BabyBowserPurple : mp3_extra::Belltop];
+        const mp3::Build& build = l.body.build;
+        if (build.hook < 0 || build.left_arm.empty() || build.left_arm.size() != build.right_arm.size()) {
+            return {};
+        }
+        // Their left hand holds it where the hook is in the right one, the other way round.
+        const auto on = std::find(build.right_arm.begin(), build.right_arm.end(), l.joints[build.hook].parent);
+        if (on == build.right_arm.end()) {
+            return {};
+        }
+        const int hand = build.left_arm[on - build.right_arm.begin()];
+        std::array<float, 3> grip = l.joints[build.hook].move;
+        grip[0] = -grip[0];
+
+        const uint32_t last = std::min<uint32_t>(held.frames, mp3::get16(theirs, 10)) - 1;
+        std::vector<std::array<float, 3>> places;
+        for (uint32_t t = 0; t <= last; t++) {
+            const mp3::Placed at = mp3::place(mp3::moved(theirs, l.joints, (float)t))[hand];
+            std::array<float, 3> p = at.at;
+            for (int a = 0; a < 3; a++) {
+                for (int i = 0; i < 3; i++) {
+                    p[a] += grip[i] * at.turn[i][a];
+                }
+            }
+            places.push_back(p);
+        }
+        std::erase_if(held.tracks, [](const Track& t) { return t.kind == MOVE; });
+        for (int a = 0; a < 3; a++) {
+            Track track{ 0, MOVE, (uint8_t)('E' + a), {} };
+            for (uint32_t t = 0; t <= last; t++) {
+                const uint32_t before = t > 0 ? t - 1 : 0, after = std::min(t + 1, last);
+                const float slope = after > before ? (places[after][a] - places[before][a]) / (float)(after - before) : 0;
+                track.keys.push_back({ t, places[t][a], slope, slope });
+            }
+            held.tracks.push_back(std::move(track));
+        }
+        return movement_file(held);
+    }
+
     Bytes model(int look, const std::string& head, const std::string& body, const std::string& face) {
         const Look& l = looks[look];
         Bytes made = l.body.model;

@@ -26,6 +26,11 @@ namespace extra_guests {
     // Movements of Mario's in `game` made over for the body, whose model there `mario` is. One that can't be is empty.
     std::vector<Bytes> movements(Game game, const Bytes& mario, const std::vector<Bytes>& motions, int body);
 
+    // The movement `thing` of something a minigame keeps in Mario's left hand by a movement of its own, hung on no joint,
+    // while he moves as `his`: where the body's own left hand is in his movement made over for it, turned as it was.
+    // Empty if either is not as expected.
+    Bytes in_left_hand(Game game, const Bytes& mario, const Bytes& his, const Bytes& thing, int body);
+
     // The model, with the names a game finds a part or a texture by: the head's and the body's meshes, and the face's
     // texture. An empty one stays the look's own. Textures' own names say the look: a game keeps one of each name, and
     // two colours of one body have the same in MP3.
