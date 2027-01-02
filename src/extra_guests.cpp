@@ -705,7 +705,8 @@ namespace extra_guests {
 
     const char* name(int look) { return mp3_extra::name(look); }
 
-    std::vector<Bytes> movements(Game game, const Bytes& mario, const std::vector<Bytes>& motions, int body) {
+    std::vector<Bytes> movements(Game game, const Bytes& mario, const std::vector<Bytes>& motions, int body,
+        bool drums) {
         const int look = body == 0 ? mp3_extra::ToadBlue : body == 1 ? mp3_extra::BabyBowserPurple : mp3_extra::Belltop;
         const std::vector<mp3::Joint> from = mp3::read_joints(mario);
         const mp3::Build& build = game == Game::MP1 ? MP1_MARIO : mp3_extra::mario_build();
@@ -715,6 +716,11 @@ namespace extra_guests {
         if (looks.empty() || from.empty()) {
             return made;
         }
+        mp3::Build to = looks[look].body.build;
+        if (drums && body != 1) { // Baby Bowser's reach as far as Mario's
+            to.out = 25;
+            to.up = body == 0 ? 50.0f : 40.0f;
+        }
         std::atomic<size_t> next{ 0 };
         auto work = [&] {
             for (size_t i; (i = next++) < motions.size();) {
@@ -723,7 +729,7 @@ namespace extra_guests {
                     made[i] = barrel_movement(m, from, build, l.joints, l.body.build, HEAD_IN_BARREL[body]);
                 }
                 else {
-                    made[i] = mp3::retarget(motions[i], from, build, l.joints, l.body.build);
+                    made[i] = mp3::retarget(motions[i], from, build, l.joints, to);
                 }
             }
         };
@@ -738,49 +744,82 @@ namespace extra_guests {
         return made;
     }
 
-    Bytes in_left_hand(Game game, const Bytes& mario, const Bytes& his, const Bytes& thing, int body) {
-        const Bytes theirs = movements(game, mario, { his }, body)[0];
-        Movement held = thing.size() < 24 ? Movement{} : movement_of(thing);
-        if (theirs.empty() || held.frames == 0) {
-            return {};
-        }
-        const Look& l = looks[body == 0 ? mp3_extra::ToadBlue : body == 1 ? mp3_extra::BabyBowserPurple : mp3_extra::Belltop];
-        const mp3::Build& build = l.body.build;
-        if (build.hook < 0 || build.left_arm.empty() || build.left_arm.size() != build.right_arm.size()) {
-            return {};
-        }
-        // Their left hand holds it where the hook is in the right one, the other way round.
-        const auto on = std::find(build.right_arm.begin(), build.right_arm.end(), l.joints[build.hook].parent);
-        if (on == build.right_arm.end()) {
-            return {};
-        }
-        const int hand = build.left_arm[on - build.right_arm.begin()];
-        std::array<float, 3> grip = l.joints[build.hook].move;
-        grip[0] = -grip[0];
-
-        const uint32_t last = std::min<uint32_t>(held.frames, mp3::get16(theirs, 10)) - 1;
-        std::vector<std::array<float, 3>> places;
-        for (uint32_t t = 0; t <= last; t++) {
-            const mp3::Placed at = mp3::place(mp3::moved(theirs, l.joints, (float)t))[hand];
-            std::array<float, 3> p = at.at;
+    namespace {
+        // Where a model's left hand holds something in a moment of a movement of its, and how that arm is turned: where the
+        // hook is in its right one, the other way round.
+        mp3::Placed left_grip(std::span<const uint8_t> motion, const std::vector<mp3::Joint>& joints, const mp3::Build& build,
+            float at) {
+            const auto on = std::find(build.right_arm.begin(), build.right_arm.end(), joints[build.hook].parent);
+            mp3::Placed grip = mp3::place(mp3::moved(motion, joints, at))[build.left_arm[on - build.right_arm.begin()]];
+            std::array<float, 3> held = joints[build.hook].move;
+            held[0] = -held[0];
             for (int a = 0; a < 3; a++) {
                 for (int i = 0; i < 3; i++) {
-                    p[a] += grip[i] * at.turn[i][a];
+                    grip.at[a] += held[i] * grip.turn[i][a];
                 }
+            }
+            return grip;
+        }
+        bool has_left_grip(const std::vector<mp3::Joint>& joints, const mp3::Build& build) {
+            return build.hook >= 0 && (size_t)build.hook < joints.size() && build.left_arm.size() == build.right_arm.size()
+                && std::find(build.right_arm.begin(), build.right_arm.end(), joints[build.hook].parent) != build.right_arm.end();
+        }
+    }
+
+    Bytes in_left_hand(Game game, const Bytes& mario, const Bytes& his, const Bytes& thing, int body, Hold hold) {
+        const bool model = mp3::chunks(thing, "OBJ1").size() == 1; // one with a movement of its own
+        Movement held = model ? own_movement(thing) : thing.size() < 24 ? Movement{} : movement_of(thing);
+        const Look& l = looks[body == 0 ? mp3_extra::ToadBlue : body == 1 ? mp3_extra::BabyBowserPurple : mp3_extra::Belltop];
+        const mp3::Build& from = game == Game::MP1 ? MP1_MARIO : mp3_extra::mario_build();
+        const std::vector<mp3::Joint> joints = mp3::read_joints(mario);
+        const Bytes theirs = movements(game, mario, { his }, body, hold == Hold::Drumstick)[0];
+        const Bytes level = movements(game, mario, { his }, body)[0]; // with the arms as his are
+        if (theirs.empty() || level.empty() || held.frames == 0 || !has_left_grip(joints, from)
+            || !has_left_grip(l.joints, l.body.build)) {
+            return {};
+        }
+        // A stick is right in the hand. A violin is between it and the chin, and smaller for the small, who would have it in
+        // the ground; Baby Bowser has it as it is.
+        const float size = hold == Hold::Violin && body != 1 ? 0.8f : 1.0f, away = hold == Hold::Violin ? size : 0.0f;
+        const Bytes moves = movement_file(held);
+        uint32_t last = 0;
+        for (const Track& t : held.tracks) {
+            last = std::max(last, t.keys.empty() ? 0 : t.keys.back().at);
+        }
+        last = std::max(last, held.frames - 1);
+        std::vector<std::array<float, 6>> places; // each moment's place and turn
+        for (uint32_t t = 0; t <= last; t++) {
+            const mp3::Joint own = mp3::moved(moves, { mp3::Joint{} }, (float)t)[0];
+            const mp3::Placed mine = left_grip(his, joints, from, (float)t), hand = left_grip(theirs, l.joints, l.body.build, (float)t);
+            const std::array<float, 3> turn = mp3::turned(own.turn,
+                left_grip(level, l.joints, l.body.build, (float)t).turn, hand.turn);
+            std::array<float, 6> p;
+            for (int a = 0; a < 3; a++) {
+                p[a] = hand.at[a] + away * (own.move[a] - mine.at[a]);
+                p[3 + a] = turn[a];
             }
             places.push_back(p);
         }
-        std::erase_if(held.tracks, [](const Track& t) { return t.kind == MOVE; });
-        for (int a = 0; a < 3; a++) {
-            Track track{ 0, MOVE, (uint8_t)('E' + a), {} };
+        held.tracks.clear();
+        for (int i = 0; i < 6; i++) {
+            Track track{ 0, i < 3 ? MOVE : TURN, (uint8_t)('E' + i % 3), {} };
             for (uint32_t t = 0; t <= last; t++) {
                 const uint32_t before = t > 0 ? t - 1 : 0, after = std::min(t + 1, last);
-                const float slope = after > before ? (places[after][a] - places[before][a]) / (float)(after - before) : 0;
-                track.keys.push_back({ t, places[t][a], slope, slope });
+                const float slope = after > before ? (places[after][i] - places[before][i]) / (float)(after - before) : 0;
+                track.keys.push_back({ t, places[t][i], slope, slope });
             }
             held.tracks.push_back(std::move(track));
         }
-        return movement_file(held);
+        if (!model) {
+            return movement_file(held);
+        }
+        std::vector<mp3::Joint> stands = mp3::read_joints(thing);
+        if (stands.size() != 1) {
+            return {};
+        }
+        stands[0].scale = { size, size, size };
+        const Bytes made = standing_as(thing, stands);
+        return made.empty() ? made : with_movement(made, held);
     }
 
     Bytes model(int look, const std::string& head, const std::string& body, const std::string& face) {
