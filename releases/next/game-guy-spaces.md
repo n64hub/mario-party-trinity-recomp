@@ -1,1 +1,0 @@
-- **Game Guy plays with the computer players too.** With Game Guy Spaces on, a computer player who lands on his space on a Mario Party 1 or 2 board now always plays one of his minigames on the screen, even if you skip the computers' minigames. Game Guy is also a little smaller on those boards.
