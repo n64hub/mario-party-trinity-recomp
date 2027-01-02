@@ -1776,6 +1776,13 @@ static s32 guest_mp1_board(void) {
     return g != NULL && g->game == GAME_MP1;
 }
 
+// Whether the party is on a guest board: for board_scale.c's Game Guy, and for a hook of MBMain's (hooks.toml), which has
+// a computer's Game Guy minigame played there whatever the pause menu says of the computers' minigames (#1147). Where
+// they are skipped MP3 rolls what it wins out of sight, up to 64 times its coins.
+s32 combined_board_is_guest(void) {
+    return guest_board() != NULL;
+}
+
 s32 combined_board_mp1(void) { // for board_scale.c
     return guest_mp1_board();
 }
