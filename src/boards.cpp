@@ -2032,13 +2032,14 @@ static int party_board(uint8_t* rdram) {
 
 // The items (MP3's, a bit for each) the board MP3 plays now (party_board) can't use, as mp3-patches/boards.c's
 // combined_item_mask has them: the Koopa Kard (15) with no bank, the Cellular Shopper (4) with no shop, the Skeleton Key
-// (1) with no gate, the Lamps (9, 14) with one Star space. MP3's own boards can use them all. The Bowser Bomb (20) on any
-// party board whose party has it off (NO_BOMB).
+// (1) with no gate, the Lamps (9, 14) with one Star space, the Reverse Mushroom (3) on any of them. MP3's own
+// boards can use them all. The Bowser Bomb (20) on any party board whose party has it off (NO_BOMB).
 uint32_t combined_boards_item_mask(uint8_t* rdram) {
     const int id = party_board(rdram);
     uint32_t mask = MEM_B(0, CURRENT_BOARD) < 6 && (MEM_B(0, GUEST_SAVE) & NO_BOMB) != 0 ? 1u << 20 : 0;
     if (id == 0) return mask;
     const BoardEntry& b = boards[id - 1];
+    mask |= 1u << 3;
     if (b.bank_count == 0) mask |= 1u << 15;
     // An MP1 board's shops are its party's option (boardData.bytes[8], mp3-patches/boards.c's MP1_OPTIONS).
     const bool shops = b.shop_count != 0 || (b.game == G_MP1 && (MEM_B(0, (gpr)(int32_t)0x800CD09E) & 0x40) != 0);

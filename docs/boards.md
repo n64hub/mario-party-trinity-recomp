@@ -476,7 +476,7 @@ whether the game opens without its title screen (`mp3-patches/title.c`).
   their Koopa): a player in the Bowser Suit is given it (0x426), or 20 coins while it is empty (0x427). Traced (103:
   his place, the roll or -1, then 0 nothing, 1 gave, 2 took, 3 the Bowser Suit's).
 - **Gates.** `GuestGate` opens with a Skeleton Key.
-- **A reversed walk** (a Reverse Mushroom's: `guest_reverse_walk`, from `MBMasuEventCall`). MP3 walks a reversed
+- **A reversed walk** (a Reverse Mushroom's, which no guest board hands out for now, decision 142: `guest_reverse_walk`, from `MBMasuEventCall`). MP3 walks a reversed
   player back along a path by its places on it, and leaves turning where a path begins to Chilly Waters' own reverse
   events at its joins and forks; its start sends a player on to the space past it either way. A guest's paths have only
   their forward events, so a reversed walk went on past a path's first space into what lies before its list (from
@@ -513,7 +513,8 @@ whether the game opens without its title screen (`mp3-patches/title.c`).
   MP3's own pass events do. Traced (107).
 - **Items a board can't use** are left out of its prizes (`mp3-patches/items.c`, from the mask
   `combined_item_mask` gives): the Koopa Kard where it has no bank, the Cellular Shopper where it has no shop of its own, the
-  Skeleton Key where it has no gate a key opens, and the Lamps where its Star doesn't move. At each setup the board
+  Skeleton Key where it has no gate a key opens, the Lamps where its Star doesn't move, and the Reverse Mushroom on
+  every guest board for now (decision 142; one in a hand of a party saved earlier is made a Mushroom, `hands_fix`). At each setup the board
   overlay's tables are changed: the Item space's boxes (Toad's, Baby Bowser's) and their outcomes that give Skeleton
   Keys alone (Toad's Mushrooms and Baby Bowser's Warp Blocks instead, #913), the computer's skipped Item minigame,
   the hidden Item Block and the shops' Item Bag; an item left out has its place taken by the next one the board can use.

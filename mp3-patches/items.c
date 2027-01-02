@@ -3,10 +3,11 @@
 //
 // What a guest board can't use (mp3-patches/boards.c's combined_item_mask): the Koopa Kard where it has no bank, the
 // Cellular Shopper where it has no shop, the Skeleton Key where it has no gate a key opens, the Lamps (Lucky and Magic)
-// where its Star doesn't move (one Star space). MP3's own boards hand out all of MP3's items. MP2's Item minigames'
-// prizes are MP2's, which src/combined.cpp's item_sets changes the same way (src/boards.cpp's combined_boards_item_mask,
-// the same mask): its Bowser Bomb (mp3-patches/bowser_bomb.c) is one of them on every board, and in none of MP3's
-// tables; a party that has it off (boards.c's NO_BOMB) leaves it out there alone.
+// where its Star doesn't move (one Star space), and the Reverse Mushroom on any for now (decision 142). MP3's own
+// boards hand out all of MP3's items. MP2's Item minigames' prizes are MP2's, which src/combined.cpp's item_sets
+// changes the same way (src/boards.cpp's combined_boards_item_mask, the same mask): its Bowser Bomb
+// (mp3-patches/bowser_bomb.c) is one of them on every board, and in none of MP3's tables; a party that has it off
+// (boards.c's NO_BOMB) leaves it out there alone.
 //
 // MP3 hands items out from tables in its board overlay (ovl_80_shared_board) and its host's (Chilly Waters), which a
 // guest board rewrites at its setup (combined_items_setup, from boards.c's guest_object_setup), each time the board is
@@ -265,6 +266,20 @@ static s32 prize_instead(u32 mask) {
     return masked(mask, item) ? ITEM_MUSHROOM : item;
 }
 
+// A party saved while the guest boards still had the Reverse Mushroom can hold some: each is a Mushroom from here on.
+static void hands_fix(void) {
+    s32 p;
+    s32 i;
+
+    for (p = 0; p < MB_MAX_PLAYERS; p++) {
+        for (i = 0; i <= LAST_ITEM; i++) {
+            if (GwPlayer[p].itemNo[i] == ITEM_REVERSE_MUSHROOM) {
+                GwPlayer[p].itemNo[i] = ITEM_MUSHROOM;
+            }
+        }
+    }
+}
+
 void combined_items_setup(void) {
     u32 mask = combined_item_mask();
     s32 p = GwSystem.current_player_index;
@@ -287,6 +302,9 @@ void combined_items_setup(void) {
     com_game_fix(mask);
     block_fix(mask);
     bag_fix(mask);
+    if (masked(mask, ITEM_REVERSE_MUSHROOM)) {
+        hands_fix();
+    }
 
     prize = GwPlayer[p].bonusCoin;
     if (mbGameMode == ITEM_GAME && masked(mask, prize)) {
