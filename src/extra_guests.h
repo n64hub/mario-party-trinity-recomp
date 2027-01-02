@@ -34,6 +34,10 @@ namespace extra_guests {
     // place. Empty if either is not as expected.
     enum class Hold { Drumstick, Violin };
     Bytes in_left_hand(Game game, const Bytes& mario, const Bytes& his, const Bytes& thing, int body, Hold hold);
+    // The same for one of MP3's own two, 6 Waluigi or 7 Daisy, whose model there is `model` and who moves as `motion`
+    // where he moves as `his`.
+    Bytes in_guests_left_hand(Game game, const Bytes& mario, const Bytes& his, const Bytes& thing, int character,
+        const Bytes& model, const Bytes& motion, Hold hold);
 
     // The model, with the names a game finds a part or a texture by: the head's and the body's meshes, and the face's
     // texture. An empty one stays the look's own. Textures' own names say the look: a game keeps one of each name, and

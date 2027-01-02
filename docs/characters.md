@@ -1197,6 +1197,33 @@ puts them after MP1's ROM as it is loaded, and while Mario Bandstand plays `dres
 for the stand-in at theirs, as `dress_doll` does; `undress` puts it back. Stderr's "MP1's character 1's Mario Bandstand
 face is Waluigi's" says it ran.
 
+### Mario Bandstand's and Toad Bandstand's sticks and violin
+
+What an instrument is held by goes by the player's group: 0 conducts, 1 drums, 2 has the violin, 3 the horn
+(func_800F97D0, and the rules page too). The baton, the right drumstick (dir 0x3A's 0x07), the bow (0x0A) and the horn
+(0x05) hang on the model's hook, so they are in anyone's hand. The left drumstick and the violin hang on nothing: they
+move by motions of their own, made for where Mario's left hand is (0x09 beside the character's motions 0x8C and 0x8B,
+0x08 beside 0x91, and the one in the violin's model, 0x04, beside 0x89 and 0x88). With the new characters the stick hung
+in the air by a Toad's head, or was behind the drum with Waluigi, and the violin was over the face, inside Baby Bowser's
+head or in Daisy's dress (#1134). Each body has its own (`extra_guests::in_left_hand`, and `in_guests_left_hand` for
+Daisy and Waluigi): the stick where the hook is in the right hand, mirrored; the violin as far from the hand as from
+Mario's, and four fifths as big for the Toads and Belltop. The violin stands at its model's resting place until the
+first note, so that is moved too. `dress_held` points the files' entries at them for the player who has that group.
+
+The Toads' and Belltop's hands were behind the drum as well. The drum can't be made smaller for them, as the Toads that
+play along have copies of the player's, so they hold their arms further out and up in those three motions
+(`mp3::Build`'s `out` and `up`), as those Toads do. The sticks turn with them. A Toad's arm is one short joint, which
+doesn't reach past the drum however it turns: his shoulders are moved out too, where the drum hides the gap.
+
+MP2's Toad Bandstand (minigame 0x1A, overlay 0x18) is made the same, without a violin: the left stick is dir 0x28's files
+8 to 10, each a model with its movement in it, beside the drummer's motions 0xA6 to 0xA8. Two of the four players drum
+and load the same three files, so no entry can be right for both: `mp2-patches/toad_bandstand.c` has each player's own
+(`toad_bandstand` in `src/combined.cpp`) put in the dir just before that player is loaded.
+
+A test: `COMBINED_MP1=2,COMBINED_MP2=0,COMBINED_MP1_MINIGAME=0x26` and `COMBINED_EXTRAS`, or the survey with the event
+`0x4D500126`, whose sides (0x00010203 and its turns) give each player another instrument; `0x4D50021A` is MP2's. Stderr's
+"MP1's Mario Bandstand's file 0x9 is in Belltop's hand" says MP1's ran.
+
 ### Crane Game's dolls
 
 MP1's Crane Game (minigame 0x23) puts a doll of each other player in the machine: dir 0x36's file `2 + character`
