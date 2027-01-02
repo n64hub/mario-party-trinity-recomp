@@ -19,9 +19,10 @@
 // themselves have it. Also in cmake/inject.cmake, and a setting an online match's players must share
 // (src/online.cpp), as the models are in the game's memory.
 //
-// Costumes on Boards: whether a party on one of the MP1 or MP3 boards with a costume wears it (board_costume and
-// own_board_costume in src/boards.cpp). Off, nobody has one there, in the minigames neither. In the same places as
-// Costumes in Minigames.
+// Costumes on Boards: on which boards with a costume a party wears it (board_costume and own_board_costume in
+// src/boards.cpp): All, on all of them, from the start; Original, on MP2's own alone; Off, on none, MP2's neither
+// (#1143). Where nobody has one, nobody has it in the minigames either. In the same places as Costumes in Minigames. It
+// was On and Off once: a saved On is none of these, so it is the default, All, and a saved Off is Off on MP2's too.
 //
 // The general options (combined_general_options, called there as the graphics ones are) begin with New Characters, hidden
 // among them (src/party_extras.cpp: the character select changes it). Check for Updates is another: whether the
@@ -97,16 +98,18 @@ namespace {
 
     enum class BoardCostumes : uint32_t {
         Off,
-        On,
+        Original,
+        All,
         OptionCount
     };
     const std::vector<recomp::config::ConfigOptionEnumOption> board_costumes_options = {
         {BoardCostumes::Off, "Off", "Off"},
-        {BoardCostumes::On, "On", "On"},
+        {BoardCostumes::Original, "Original", "Original"},
+        {BoardCostumes::All, "All", "All"},
     };
     const std::string board_costumes_option = "board_costumes";
-    constexpr BoardCostumes board_costumes_default = BoardCostumes::On;
-    std::atomic<bool> board_costumes{board_costumes_default == BoardCostumes::On};
+    constexpr BoardCostumes board_costumes_default = BoardCostumes::All;
+    std::atomic<BoardCostumes> board_costumes{board_costumes_default};
 
     enum class CheckForUpdates : uint32_t {
         Off,
@@ -181,8 +184,11 @@ bool combined_minigame_costumes_on() {
     return mp_match_setting(minigame_costumes_option, minigame_costumes.load(std::memory_order_relaxed)) != 0;
 }
 
-bool combined_board_costumes_on() {
-    return mp_match_setting(board_costumes_option, board_costumes.load(std::memory_order_relaxed)) != 0;
+// Whether a board with a costume has the players wear it: one of MP2's own (`mp2`), or an MP1 or MP3 one.
+bool combined_board_costumes_on(bool mp2) {
+    const auto setting = static_cast<BoardCostumes>(mp_match_setting(board_costumes_option,
+        static_cast<uint32_t>(board_costumes.load(std::memory_order_relaxed))));
+    return setting == BoardCostumes::All || (mp2 && setting == BoardCostumes::Original);
 }
 
 bool combined_check_for_updates() {
@@ -302,13 +308,13 @@ void combined_graphics_options(recomp::config::Config& graphics) {
     graphics.add_enum_option(
         board_costumes_option,
         "Costumes on Boards",
-        "What the players wear in a party on Mario Party 1's and 3's boards."
+        "What the players wear in a party on boards."
         "<br/>"
-        "<b>On:</b> a costume from Mario Party 2 on the boards that one fits, such as pirates on Yoshi's Tropical "
-        "Island and Deep Bloober Sea. "
-        "<b>Off:</b> their usual clothes, as in those games, in the minigames too. "
-        "It changes the next time the board loads, such as after a minigame. Mario Party 2's own boards with costumes "
-        "always have them.",
+        "<b>All:</b> costumes on Mario Party 2 boards and matching MP1/MP3 boards (such as pirates on Yoshi's Tropical "
+        "Island and Deep Bloober Sea). "
+        "<b>Original:</b> costumes on Mario Party 2's own boards only; usual clothes on MP1 and MP3 boards. "
+        "<b>Off:</b> usual clothes on all boards, including Mario Party 2. "
+        "Takes effect the next time a board loads, such as after a minigame.",
         board_costumes_options,
         board_costumes_default
     );
@@ -316,8 +322,7 @@ void combined_graphics_options(recomp::config::Config& graphics) {
         [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant,
            recomp::config::OptionChangeContext change_context) {
             if (change_context != recomp::config::OptionChangeContext::Temporary) {
-                board_costumes.store(
-                    static_cast<BoardCostumes>(std::get<uint32_t>(cur_value)) == BoardCostumes::On,
+                board_costumes.store(static_cast<BoardCostumes>(std::get<uint32_t>(cur_value)),
                     std::memory_order_relaxed);
             }
         });
@@ -325,8 +330,7 @@ void combined_graphics_options(recomp::config::Config& graphics) {
         minigame_costumes_option,
         "Costumes in Minigames",
         "What the players wear in the minigames of a party and of the Mini-Game Room, where they wear an outfit from "
-        "the coin bank or the board has costumes: five of Mario Party 2's, and those of Mario Party 1's and 3's that "
-        "Costumes on Boards dresses."
+        "the coin bank or the board's costume, on the boards that Costumes on Boards dresses."
         "<br/>"
         "<b>Off:</b> their usual clothes, as in Mario Party 2. "
         "<b>On:</b> what they wear on the board, in every game's minigames. A minigame that dresses the players itself still "
