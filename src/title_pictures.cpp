@@ -54,6 +54,7 @@ struct Stamp {
 struct Side {
     std::vector<Band> bands;
     std::vector<Stamp> stamps;
+    std::vector<Stamp> under; // laid before the bands, over what they shouldn't go on from
 };
 
 struct Recipe {
@@ -152,6 +153,20 @@ Canvas painted(const Canvas& picture, const Side& side, bool left, int shade, ui
             drawn[(size_t)y * out.w + x] = 1;
         }
     }
+    const auto lay = [&](const std::vector<Stamp>& stamps) {
+        for (const Stamp& stamp : stamps) {
+            for (int y = 0; y < H; y++) {
+                for (int to = 0; to < out.w; to++) {
+                    const int x = left ? INNER - 1 - to : W - INNER + to;
+                    if (!inside(stamp.shape, x, y)) continue;
+                    const int px = stamp.mirrored ? stamp.across - x : x + stamp.across, py = y + stamp.down;
+                    if (px < 0 || px >= W || py < 0 || py >= H || !keyed(picture(px, py), stamp.key)) continue;
+                    out(to, y) = picture(px, py);
+                }
+            }
+        }
+    };
+    lay(side.under);
     struct Used {
         int x, part_x, part_y;
         bool mirrored;
@@ -285,17 +300,7 @@ Canvas painted(const Canvas& picture, const Side& side, bool left, int shade, ui
             }
         }
     }
-    for (const Stamp& stamp : side.stamps) {
-        for (int y = 0; y < H; y++) {
-            for (int to = 0; to < out.w; to++) {
-                const int x = left ? INNER - 1 - to : W - INNER + to;
-                if (!inside(stamp.shape, x, y)) continue;
-                const int px = stamp.mirrored ? stamp.across - x : x + stamp.across, py = y + stamp.down;
-                if (px < 0 || px >= W || py < 0 || py >= H || !keyed(picture(px, py), stamp.key)) continue;
-                out(to, y) = picture(px, py);
-            }
-        }
-    }
+    lay(side.stamps);
     if (shade) {
         for (int y = 0; y < H; y++) {
             for (int x = INNER; x < out.w; x++) {
