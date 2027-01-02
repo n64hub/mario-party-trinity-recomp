@@ -115,6 +115,39 @@ static char guest_text[MAX_SLOTS][256] __attribute__((aligned(8)));
 // The longest title is the logo's L and R, 39 characters and its end (at 32 it ran 8 bytes into the guest board's data).
 static char title_text[48] __attribute__((aligned(8)));
 
+// The yellow star behind the picture: MP3's size, 2.5 times its model's, on MP3's page, and larger on the guests', whose
+// pictures are wider (MP1's went past the star's sides, MP2's filled it from side to side), so that both have the same
+// yellow beside them. A page turned eases it to its size over STAR_FRAMES, the frames in which the old picture fades
+// out and the new one in.
+#define STAR_FRAMES 10
+#define STAR_GROW_FRAMES 7 // as the screen opens and closes, as MP3's
+static const f32 star_sizes[GAME_MP3 + 1] = { 2.5f, 3.075f, 2.8f, 2.5f };
+static s16 star_model;
+static f32 star_size; // as drawn now
+static f32 star_from; // where the ease began
+static f32 star_to;
+static s32 star_frame = STAR_FRAMES; // of the ease, STAR_FRAMES when it is done
+
+static void star_size_set(f32 size) {
+    star_size = size;
+    Hu3DModelScaleSet(star_model, size, size, size);
+}
+
+static void star_ease(s32 game) {
+    star_from = star_size;
+    star_to = star_sizes[game];
+    star_frame = 0;
+}
+
+// A frame of the screen, the star's ease with it.
+static void star_sleep(void) {
+    if (star_frame < STAR_FRAMES) {
+        f32 t = (f32)++star_frame / STAR_FRAMES;
+        star_size_set(star_from + (star_to - star_from) * (t * t * (3.0f - 2.0f * t)));
+    }
+    HuPrcVSleep();
+}
+
 // A guest game's page: its boards' texts and numbers, how many it has.
 static s32 guest_page_read(s32 game) {
     s32 n = 0;
@@ -324,12 +357,14 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
     temp_s5->work[0] = 1;
     temp_s5->work[1] = 36;
 
-    for (var_f20 = 1.0f; var_f20 < 2.5f; var_f20 += (3.0f / 14.0f)) {
-        Hu3DModelScaleSet(temp, var_f20, var_f20, var_f20);
+    star_model = temp;
+    star_frame = STAR_FRAMES;
+    for (i = 0; i < STAR_GROW_FRAMES; i++) {
+        star_size_set(1.0f + (star_sizes[game] - 1.0f) * i / STAR_GROW_FRAMES);
         HuPrcVSleep();
     }
 
-    Hu3DModelScaleSet(temp, 2.5f, 2.5f, 2.5f);
+    star_size_set(star_sizes[game]);
     tabs = page_count > 1 && tabs_set(page);
     if (page_count > 1 && !tabs) {
         title = func_80061188_main(-1, TITLE_X, TITLE_Y, TITLE_W, TITLE_H, 0);
@@ -376,6 +411,7 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
                 title_set(title, game);
             }
             combined_menu_colour(game, NULL);
+            star_ease(game);
             prevBoardIndex = -1;
             HuAudFXPlay(1);
             temp_s5->work[0] = (pad & R_TRIG) ? 4 : 3;
@@ -398,7 +434,7 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
             if (backgroundEspriteSlot >= 0) {
                 for (i = 255; i > 0; i -= (255 / 5)) {
                     func_8000BBFC_main(backgroundEspriteSlot, i);
-                    HuPrcVSleep();
+                    star_sleep();
                 }
                 func_8000C184_main(backgroundEspriteSlot);
                 HuSprKill(var_s6);
@@ -420,14 +456,14 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
             func_8000BE5C_main(backgroundEspriteSlot, scale, scale);
             for (i = 0; i < (game != GAME_MP3 && guest_ids[curBoardIndex] == 0 ? 0x60 : 255); i += (255 / 5)) {
                 func_8000BBFC_main(backgroundEspriteSlot, i);
-                HuPrcVSleep();
+                star_sleep();
             }
             // A guest board not made yet is dimmed (and A on it buzzes).
             func_8000BBFC_main(backgroundEspriteSlot, game != GAME_MP3 && guest_ids[curBoardIndex] == 0 ? 0x60 : 0xFF);
             prevBoardIndex = curBoardIndex;
             func_8010B82C_msetup(game != GAME_MP3 ? (s32)(u32)guest_text[curBoardIndex] : boardDescriptionId[curBoardIndex]);
         }
-        HuPrcVSleep();
+        star_sleep();
     }
 
     if (tabs) {
@@ -467,12 +503,13 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
         func_8005F364_main(title);
     }
 
-    for (var_f20 = 2.5f; var_f20 > 1.0f; var_f20 += -(3.0f / 14.0f)) {
-        Hu3DModelScaleSet(temp, var_f20, var_f20, var_f20);
+    star_from = star_size;
+    for (i = 0; i < STAR_GROW_FRAMES; i++) {
+        star_size_set(star_from + (1.0f - star_from) * i / STAR_GROW_FRAMES);
         HuPrcVSleep();
     }
 
-    Hu3DModelScaleSet(temp, 1.0f, 1.0f, 1.0f);
+    star_size_set(1.0f);
 
     for (var_f20 = 180.0f; var_f20 < 360.0f; var_f20 += (180.0f / 7.0f)) {
         Hu3DModelRotSet(temp, 0, var_f20, 0);
