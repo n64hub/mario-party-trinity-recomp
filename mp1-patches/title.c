@@ -17,6 +17,7 @@ void recomp_hud_picture_sides(s32 sides);
 void func_8004F548(void);
 s16 func_8004F628(s32 file, s16 prio, s16 x, s16 y);
 void func_80050338(void);
+s32 func_800141FC(s16 pad); // 1 where a controller is
 void func_800FB91C_OpeningScene(void);
 
 #define WINNER (*(s8*)0x800ED146)         // the last party's, whose picture the title is; -1 none
