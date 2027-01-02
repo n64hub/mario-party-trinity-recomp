@@ -26,6 +26,7 @@
 # thread is ended while it runs ends too, which a start over in the same window needs of a guest parked in one.
 # runtime-patches/room.patch goes into MP3's, whose online play screen the program has, until its pin has it: closed before
 # a game runs, that screen stands until the launcher does, with no black frame between.
+# runtime-patches/online_tabs.patch goes there too, until its pin has it: Down on that screen's Back goes to the tabs.
 # runtime-patches/launcher_frames.patch goes into MP3's N64ModernRuntime, until its N64Recomp-browser's patch for it has
 # the change: before a game runs, a frame of the launcher is queued only once the last one is taken, so that a change of
 # the settings never waits behind a pile of them.
@@ -73,5 +74,7 @@ for game in lib/mario-party-3-recomp lib/mario-party-2-recomp lib/mario-party-re
 done
 git -C lib/mario-party-3-recomp/lib/mario-party-engine grep -q "stands until the launcher does" HEAD -- src/netplay/room_overlay.cpp ||
     apply lib/mario-party-3-recomp/lib/mario-party-engine room.patch src/netplay/room_overlay.cpp
+git -C lib/mario-party-3-recomp/lib/mario-party-engine grep -q "{Pages::CLOSE, Pages::HOST, TABS, 0, 0}" HEAD -- src/netplay/online_screen.cpp ||
+    apply lib/mario-party-3-recomp/lib/mario-party-engine online_tabs.patch src/netplay/online_screen.cpp
 apply lib/mario-party-3-recomp launcher.patch src/main/main.cpp
 apply lib/mario-party-3-recomp config.patch src/game/config.cpp

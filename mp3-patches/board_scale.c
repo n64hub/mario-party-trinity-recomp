@@ -21,6 +21,7 @@
 #include "overlays/ovl_80_shared_board/FA250.h"
 
 f32 combined_board_scale(void);
+s32 combined_board_is_guest(void); // whether the party is on an MP1 or MP2 board (boards.c)
 s32 combined_board_mp1(void); // whether the party is on an MP1 board (boards.c)
 void combined_board_3d_to_2d(Vec* pos, f32 pos2d[2]); // MBCamera3Dto2D with a guest board's zoom (boards.c)
 
@@ -2200,15 +2201,19 @@ static s32 item_model(Object* model) {
     return 0;
 }
 
-// Game Guy on an MP1 board. MP3 has him about as tall as a space is wide (0.9 of one, at 1.6 times a player) and MP2's
-// boards come out the same, but MP1's spaces are small beside its pieces: as big against the player as on MP3's he is
-// two spaces tall there. So he is drawn smaller there, a little over a space and about a player's height. His height
-// over the player is left, which keeps his feet just over the player's head as he talks, and the two together as he
-// flies off with them.
-#define MP1_GAME_GUY_SCALE 0.6f
+// Game Guy on a guest board. MP3 has him about as tall as a space is wide (0.9 of one, at 1.6 times a player). MP1's
+// spaces are small beside its pieces, so as big against the player as on MP3's he is two spaces tall there: at half his
+// size he is about a space tall, a little less than a player. MP2's boards come out as MP3's do, and he is drawn a
+// little smaller there too, as he was asked to be (#1147): still taller than a player. His height over the player is
+// left, which keeps his feet over the player's head as he talks, and the two together as he flies off with them.
+#define MP1_GAME_GUY_SCALE 0.5f
+#define MP2_GAME_GUY_SCALE 0.85f
 
 static f32 model_size(Object* model) {
-    return model->unk8 == MODEL_GAME_GUY && combined_board_scale() > 1.0f ? MP1_GAME_GUY_SCALE : 1.0f;
+    if (model->unk8 != MODEL_GAME_GUY || !combined_board_is_guest()) {
+        return 1.0f;
+    }
+    return combined_board_scale() > 1.0f ? MP1_GAME_GUY_SCALE : MP2_GAME_GUY_SCALE;
 }
 
 typedef struct {
