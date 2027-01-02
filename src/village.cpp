@@ -75,7 +75,7 @@
 #include "village_signs_bytes.h"
 #include "village_sky_bytes.h"
 
-void combined_online_tab_shown(bool launcher_out); // src/launcher.cpp
+void combined_online_tab_shown(); // src/launcher.cpp
 
 namespace {
     using namespace recompui;
@@ -908,7 +908,7 @@ namespace {
             // In a game the menu stands over the game.
             const bool out = !ultramodern::is_game_started();
             show(root, out);
-            combined_online_tab_shown(out);
+            combined_online_tab_shown();
             if (out) {
                 v().config.draw();
             }
@@ -1053,9 +1053,12 @@ void village::finish(std::function<void()> news) {
     draw_prompts();
 }
 
+void village::behind_settings() {
+    behind_the_settings();
+}
+
 void village::tick() {
     Village& g = v();
-    behind_the_settings();
     const bool resized = g.scenery.draw();
     const bool pad = g.buttons.pad;
     const std::string news = g.buttons.news;
