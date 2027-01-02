@@ -1,1 +1,0 @@
-- **Shy Guy Says: the new characters hold their flags out to the sides.** With Toad, Battle T, the Baby Bowsers and Belltop, in Mario Party 1's and Mario Party 2's, the red flag lay flat below them and the white one was partly inside the body, so it was hard to see which one was up ([#1134](https://github.com/n64hub/mario-party-trinity-recomp/issues/1134), by svchostexe).

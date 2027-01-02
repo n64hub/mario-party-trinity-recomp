@@ -1,1 +1,0 @@
-- **Merry-Go-Chomp's pillar fills its hole in a wide window.** In Mario Party 3's minigame the circus floor was stretched to the window's width and the pillar was not, so a dark ring showed round it. The floor, the fence and the tent now go on to the window's sides instead. At 4:3 nothing changes ([#1141](https://github.com/n64hub/mario-party-trinity-recomp/issues/1141)).
