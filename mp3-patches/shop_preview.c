@@ -1,7 +1,8 @@
 // The model beside the coin bank's shop pages (mp3-patches/records.c), in a box of its own at the sheet's right: what
 // the glove is on, worn by the character it is for, idling and turning around once every three seconds. A colour is on
-// its character; a costume on each of the eight in turn, six seconds each. The special banks' page has a small box in the
-// sheet's corner, beside what one does, with the bank itself (src/bank_models.cpp's) seen a little from above, and glints.
+// its character; a costume on each of the eight in turn, once around each. The special banks' page has a small box in
+// the sheet's corner, beside what one does, with the bank itself (src/bank_models.cpp's) seen a little from above, and
+// glints.
 //
 // It is drawn over the sheet, which MP3 has no place for: its sprites come after all of its 3D. So while the box is up
 // the scene has a second camera, over the whole screen as the first, which has only the box and the model, everything
@@ -32,6 +33,9 @@ __asm__(".globl combined_shop_costume\n combined_shop_costume = 0x8F001014\n"
 // A special bank's model file, its size, written at dst unless that is 0 (src/bank_models.cpp).
 u32 combined_bank_model(s32 special, void* dst);
 __asm__(".globl combined_bank_model\n combined_bank_model = 0x8F00101C\n");
+// The engine's (its src/model_ids.cpp): a slot's model is not the one it last drew, whatever it looks like.
+void recomp_model_leapt(s32 slot);
+__asm__(".globl recomp_model_leapt\n recomp_model_leapt = 0x8F000FA8\n");
 void* HuMemMemoryAllocPerm(u32 size);
 // mp3-patches/boards.c's: a file of a guest's file system, unpacked.
 void* guest_file(u32 fs, s32 dir, s32 file);
@@ -110,8 +114,8 @@ static const struct {
 };
 
 #define FRAMES 30 // the castle's a second
-#define TURN (360.0f / (3 * FRAMES))
-#define WORN_FOR (6 * FRAMES)
+#define TURN_FRAMES (3 * FRAMES) // once around, and how long each character wears a costume
+#define TURN (360.0f / TURN_FRAMES)
 #define REST 3      // the frames the glove stays on a row before its model is loaded
 #define OPEN_STEPS 6
 
@@ -190,6 +194,14 @@ static s32 model_load(s32 item, s32 chr) {
         DataClose(data);
     }
     return TRUE;
+}
+
+// Another model stands where the last one did: shown as it is from its first frame on. Mario and Luigi have the same
+// parts, so Luigi was else drawn halfway out of Mario's pose and size in the frame between the game's (#1161).
+static void model_swapped(void) {
+    if (model >= 0) {
+        recomp_model_leapt(model);
+    }
 }
 
 static void model_end(void) {
@@ -398,9 +410,12 @@ static void preview_run(void) {
                      (shown & SHOP_PREVIEW_KIND) == SHOP_PREVIEW_COSTUME(0); i++) {
                     chr = after[chr];
                 }
+                if (!turned) {
+                    model_swapped();
+                }
             }
         } else if (shown != 0 && (shown & SHOP_PREVIEW_KIND) == SHOP_PREVIEW_COSTUME(0) && model >= 0 &&
-                   ++worn >= WORN_FOR) {
+                   ++worn >= TURN_FRAMES) {
             worn = 0;
             angle = 0.0f;
             model_end();
@@ -410,6 +425,7 @@ static void preview_run(void) {
                     break;
                 }
             }
+            model_swapped();
         }
         if (wanted != 0 && model >= 0) {
             opened += opened < OPEN_STEPS;

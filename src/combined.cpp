@@ -2958,7 +2958,14 @@ namespace {
             std::vector<uint32_t> made[extra_guests::BODIES]; // each movement's place in the ROM
             int failed = 0;
             for (int body = 0; body < extra_guests::BODIES; body++) {
-                const auto moves = extra_guests::movements(game, his, theirs, body);
+                auto moves = extra_guests::movements(game, his, theirs, body);
+                // At the drum of MP1's Mario Bandstand and MP2's Toad Bandstand.
+                static constexpr uint32_t DRUMMING[2][3] = { { 0x8B, 0x8C, 0x91 }, { 0xA6, 0xA7, 0xA8 } };
+                for (const uint32_t f : DRUMMING[game == extra_guests::Game::MP2]) {
+                    if (f < motions) {
+                        moves[f] = extra_guests::movements(game, his, { theirs[f] }, body, true)[0];
+                    }
+                }
                 for (uint32_t f = 0; f < motions; f++) {
                     failed += moves[f].empty();
                     made[body].push_back(append_file(rom, plain_file(moves[f].empty() ? theirs[f] : moves[f])));
@@ -7246,6 +7253,74 @@ namespace {
         }
     }
 
+    // The left stick of a drummer in MP2's Toad Bandstand (minigame 0x1A, overlay 0x18): on no joint, as in MP1's Mario
+    // Bandstand (mp1_guest_dirs::HELD), but each of its three movements in a model of its own, dir 0x28's 8 to 10, which go
+    // with the drummer's motions 0xA6 to 0xA8. Two players are drummers and load the same three, so each player's are put
+    // in the dir as that player is set up (combined_toad_drummer, mp2-patches/toad_bandstand.c).
+    namespace toad_bandstand {
+        constexpr int DIR = 0x28;
+        constexpr uint32_t STICK = 8, MOTION = 0xA6, STICKS = 3;
+        // Their places in the ROM: by Party Extras' body, then guest_dirs::guests', and the game's own; 0 none.
+        constexpr size_t GUESTS = extra_guests::BODIES, OWN = GUESTS + std::size(guest_dirs::guests);
+        uint32_t sticks[OWN + 1][STICKS]{};
+
+        // MP2's ROM as it is loaded, after everyone's dirs.
+        void append(std::vector<uint8_t>& rom) {
+            using guest_dirs::be32;
+            memset(sticks, 0, sizeof(sticks));
+            const size_t dir = guest_dirs::dir_range(rom, mp2::FS, DIR).first;
+            if (dir == 0 || be32(rom, dir) < STICK + STICKS) {
+                return;
+            }
+            auto read = [&](int dir_number, uint32_t file) {
+                return ::decoded(guest_dirs::uncompressed(guest_dirs::file_bytes(rom, mp2::FS, dir_number, (int)file)));
+            };
+            auto read_in = [&](uint32_t their_dir, uint32_t file) { // as mp1_guest_dirs::append_extra_files' file_in
+                const size_t at = mp2::FS + (size_t)their_dir + be32(rom, mp2::FS + (size_t)their_dir + 4 + 4 * file);
+                return at + 8 > rom.size() ? std::vector<uint8_t>{} : ::decoded(guest_dirs::uncompressed({ rom.begin() + at,
+                    rom.begin() + std::min(rom.size(), at + 8 + 2 * (size_t)be32(rom, at)) }));
+            };
+            auto put = [&](const std::vector<uint8_t>& data) {
+                return data.empty() ? 0 : guest_dirs::append_file(rom, guest_dirs::plain_file(data));
+            };
+            const std::vector<uint8_t> mario = read(guest_dirs::MP2_SLOT_DIRS[0], 0xD3);
+            int missing = 0;
+            for (uint32_t i = 0; i < STICKS; i++) {
+                const std::vector<uint8_t> his = read(guest_dirs::MP2_SLOT_DIRS[0], MOTION + i), stick = read(DIR, STICK + i);
+                sticks[OWN][i] = (uint32_t)dir + be32(rom, dir + 4 + 4 * (STICK + i));
+                for (int body = 0; body < extra_guests::BODIES && guest_dirs::extra_dirs[0][0] != 0; body++) {
+                    sticks[body][i] = put(extra_guests::in_left_hand(extra_guests::Game::MP2, mario, his, stick, body,
+                        extra_guests::Hold::Drumstick));
+                    missing += sticks[body][i] == 0;
+                }
+                for (const auto& g : guest_dirs::guests) { // the same in every slot
+                    uint32_t& at = sticks[GUESTS + (&g - guest_dirs::guests)][i];
+                    at = g.dirs[0] == 0 ? 0 : put(extra_guests::in_guests_left_hand(extra_guests::Game::MP2, mario, his, stick,
+                        g.mp3_character, read_in(g.dirs[0], 0xD1), read_in(g.dirs[0], MOTION + i),
+                        extra_guests::Hold::Drumstick));
+                    missing += g.dirs[0] != 0 && at == 0;
+                }
+            }
+            if (missing > 0) {
+                fprintf(stderr, "[combined] MP2: %d of the new characters' drumsticks not made (a ROM not the US one?): MP2's"
+                    " own are used\n", missing);
+            }
+        }
+
+        // Whose sticks a player has: MP3's `character` of its own two (-1 none), or Party Extras' `look` (-1 none).
+        size_t holder(int character, int look) {
+            if (look >= 0 && look < extra_guests::LOOKS) {
+                return (size_t)extra_guests::body_of(look);
+            }
+            for (const auto& g : guest_dirs::guests) {
+                if (g.mp3_character == character) {
+                    return GUESTS + (&g - guest_dirs::guests);
+                }
+            }
+            return OWN;
+        }
+    }
+
 #if COMBINED_WITH_MP1
     // MP1's ROM as the runtime has it, as mp2_rom.
     uint8_t* mp1_rom = nullptr;
@@ -7723,6 +7798,19 @@ namespace {
             g.staff_bytes.clear();
             fprintf(stderr, "[combined] MP1: %s's Mario Bandstand face at ROM 0x%X\n", g.name, g.staff);
         }
+
+        // Its drummer, the player of group 1 (func_800F97D0), has the right stick on the model's hook, but the left one on
+        // nothing: it moves by a motion of its own, made for where Mario's hand is, 0x3A's 0x09 while the drummer waits
+        // (character motion 0x8C) or beats with one hand (0x8B), and 0x08 with the other (0x91). So is the violin of the
+        // player of group 2, 0x04, a model with its motion in it. Party Extras' characters, Daisy and Waluigi have that
+        // hand elsewhere, so the stick hung in the air, behind the drum or went through the arm, and the violin was over
+        // the face, in the head or in Daisy's dress. They have one of each for their own (append_extra_files). Its rules
+        // show the same players with the same files, and the Toads that play along have others.
+        using Hold = extra_guests::Hold;
+        constexpr struct Held { int group; uint32_t file, motion; Hold hold; } HELD[] = {
+            { 1, 0x08, 0x91, Hold::Drumstick }, { 1, 0x09, 0x8C, Hold::Drumstick }, { 2, 0x04, 0x89, Hold::Violin } };
+        // Their places in the ROM: by Party Extras' body, and then `guests`'.
+        uint32_t held_files[extra_guests::BODIES + std::size(guests)][std::size(HELD)]{};
 
         // Slot Car Derby's cars (minigame 0x25, dir 0x39's 0 + the character): the body one texture, Luigi's green and
         // Peach's pink, each with its decals' blue; the head on it is the player's own, found by its name. Theirs are
@@ -8542,14 +8630,16 @@ namespace {
                 return;
             }
             const std::vector<uint8_t> mario = decoded(guest_dirs::file_bytes(rom, MP1_FS, SLOT_DIRS[0], LOW));
-            auto file_of = [&](int dir_number, uint32_t file) {
-                const size_t dir = MP1_FS + be32(rom, MP1_FS + 4 + 4 * dir_number);
+            auto file_in = [&](size_t dir, uint32_t file) {
                 if (file >= be32(rom, dir)) {
                     return std::vector<uint8_t>{};
                 }
                 const size_t at = dir + be32(rom, dir + 4 + 4 * (size_t)file);
                 return at + 8 > rom.size() ? std::vector<uint8_t>{} : decoded(std::span<const uint8_t>(rom).subspan(at,
                     std::min(rom.size() - at, 8 + 2 * (size_t)be32(rom, at))));
+            };
+            auto file_of = [&](int dir_number, uint32_t file) {
+                return file_in(MP1_FS + be32(rom, MP1_FS + 4 + 4 * dir_number), file);
             };
             int missing = 0;
             auto add = [&](int look, int slot, int dir, uint32_t file, uint32_t at) {
@@ -8643,6 +8733,23 @@ namespace {
                     add(look, slot, BOBSLED_DIR, bobsled_file(slot, 0), model);
                     add(look, slot, BOBSLED_DIR, bobsled_file(slot, 1), at->second[0]);
                     add(look, slot, BOBSLED_DIR, bobsled_file(slot, BOBSLED_FILES - 1), at->second[1]);
+                }
+            }
+
+            // What Mario Bandstand's players have in the left hand, one a body: the player's alone (dress_held).
+            for (size_t i = 0; i < std::size(HELD); i++) {
+                const std::vector<uint8_t> his = file_of(SLOT_DIRS[0], HELD[i].motion), thing = file_of(STAFF_DIR, HELD[i].file);
+                for (int body = 0; body < extra_guests::BODIES; body++) {
+                    held_files[body][i] = put(extra_guests::in_left_hand(extra_guests::Game::MP1, mario, his, thing, body,
+                        HELD[i].hold));
+                    missing += held_files[body][i] == 0;
+                }
+                for (const Guest& g : guests) { // the same in every slot
+                    uint32_t& at = held_files[extra_guests::BODIES + (&g - guests)][i];
+                    at = g.dirs[0] == 0 ? 0 : put(extra_guests::in_guests_left_hand(extra_guests::Game::MP1, mario, his, thing,
+                        g.mp3_character, file_in(MP1_FS + (size_t)g.dirs[0], HIGH), file_in(MP1_FS + (size_t)g.dirs[0],
+                        HELD[i].motion), HELD[i].hold));
+                    missing += g.dirs[0] != 0 && at == 0;
                 }
             }
 
@@ -9171,6 +9278,49 @@ namespace {
             }
         }
 
+        // In Mario Bandstand, what its player of `group`, MP1's character `slot`, has in the left hand in that of the one who
+        // plays it, MP3's `character` and Party Extras' `look` (-1 none) (append_extra_files).
+        void dress_held(uint8_t* rdram, int group, int slot, int character, int look) {
+            int holder = -1;
+            for (const Guest& g : guests) {
+                if (g.mp3_character == character && slot >= 0 && slot < SLOTS && g.dirs[slot] != 0) {
+                    holder = extra_guests::BODIES + (int)(&g - guests);
+                }
+            }
+            if (look >= 0 && look < extra_guests::LOOKS) {
+                holder = extra_guests::body_of(look);
+            }
+            const uint32_t dir = (uint32_t)MEM_W(STAFF_DIR * 4, (gpr)(int32_t)MEM_W(0, FS_DIRS));
+            const std::span<const uint8_t> rom(mp1_rom, mp1_rom_size);
+            if (holder < 0 || mp1_rom == nullptr || MP1_FS + (size_t)dir + 4 > rom.size()) {
+                return;
+            }
+            for (size_t i = 0; i < std::size(HELD); i++) {
+                const uint32_t file = HELD[i].file, at = held_files[holder][i];
+                if (HELD[i].group != group || at == 0 || be32(rom, MP1_FS + dir) <= file) {
+                    continue;
+                }
+                riders.push_back({ dir, file, be32(rom, MP1_FS + dir + 4 + 4 * file) });
+                put_entry(rdram, dir, file, at - (uint32_t)(MP1_FS + dir));
+                fprintf(stderr, "[combined] MP1's Mario Bandstand's file 0x%X is in %s's hand\n", file,
+                    look >= 0 ? extra_guests::name(look) : guests[holder - extra_guests::BODIES].name);
+            }
+        }
+
+        // What dress_held put in, back as it was.
+        void undress_held(uint8_t* rdram) {
+            const uint32_t dir = (uint32_t)MEM_W(STAFF_DIR * 4, (gpr)(int32_t)MEM_W(0, FS_DIRS));
+            const auto held = [&](const Rider& r) {
+                return r.dir == dir && std::any_of(std::begin(HELD), std::end(HELD), [&](const Held& h) { return h.file == r.file; });
+            };
+            for (const Rider& r : riders) {
+                if (held(r)) {
+                    put_entry(rdram, r.dir, r.file, r.entry);
+                }
+            }
+            std::erase_if(riders, held);
+        }
+
         // In Treasure Divers, MP1's character `slot` played by MP3's `character`, and as Party Extras' `look` (-1 none):
         // the chest where the one whose movements they have holds it, which for every extra is Mario.
         void dress_chest(int slot, int character, int look) {
@@ -9648,6 +9798,7 @@ namespace {
         shell_icons::append(rom);
         slot_pictures::append(rom, slot_pictures::MP2, mp2::FS);
         extra_files::append(rom);
+        toad_bandstand::append(rom);
         party_costumes::append_mp2(rom);
         rom.shrink_to_fit(); // as combined_boards_map_roms does
         mp2_rom = rom.data();
@@ -11619,6 +11770,35 @@ namespace {
         }
         for (uint32_t f = 0; f < count; f++) {
             MEM_W(4 * f, (gpr)(int32_t)files) = (int32_t)guest_dirs::be32(rom, dir + 4 + 4 * f);
+        }
+    }
+
+    // Toad Bandstand's sticks those of the one who plays MP2's character `c`, in the ROM and, if that dir is the one kept,
+    // in DataRead's table of it (stand_in_rom, which puts the ROM's back).
+    void toad_bandstand_sticks(uint8_t* rdram, int c) {
+        using namespace toad_bandstand;
+        if (mp2_rom == nullptr || c < 0 || c >= mp2::CHARACTERS) {
+            return;
+        }
+        const std::span<const uint8_t> rom(mp2_rom, mp2_rom_size);
+        const uint32_t dir = guest_dirs::be32(rom, mp2::FS + 4 + 4 * DIR), table = mp2::FS + dir;
+        const size_t whose = holder(stand_in[c], extra_in[c]);
+        const bool kept = (uint32_t)MEM_W(0, mp2::FS_DIR) == (uint32_t)MEM_W(0, mp2::FS_BASE) + dir
+            && (uint32_t)MEM_W(0, guest_dirs::FS_FILE_MAX) == guest_dirs::be32(rom, table);
+        const gpr files = (gpr)(int32_t)MEM_W(0, mp2::FS_FILES);
+        for (uint32_t i = 0; i < STICKS; i++) {
+            const uint32_t at = sticks[whose][i] != 0 ? sticks[whose][i] : sticks[OWN][i], entry = table + 4 + 4 * (STICK + i);
+            if (at == 0 || guest_dirs::be32(rom, entry) == at - table) {
+                continue;
+            }
+            for (uint32_t b = 0; b < 4; b++) {
+                mp2_rom_kept.writes(entry + b);
+                rom_kept.push_back({ entry + b, mp2_rom[entry + b] });
+                mp2_rom[entry + b] = (uint8_t)((at - table) >> (24 - 8 * b));
+            }
+            if (kept) {
+                MEM_W(4 * (STICK + i), files) = (int32_t)(at - table);
+            }
         }
     }
 
@@ -13989,6 +14169,31 @@ extern "C" void combined_stand_in(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = (gpr)(int32_t)(look >= 0 ? 8 + extra_guests::body_of(look)
         : p != nullptr && p->character >= 6 ? p->character : 0);
 }
+
+// combined_toad_drummer(character): in Toad Bandstand, that player's own drumstick in the left hand, for what MP2 loads
+// next (mp2-patches/toad_bandstand.c).
+extern "C" void combined_toad_drummer(uint8_t* rdram, recomp_context* ctx) {
+    toad_bandstand_sticks(rdram, (int32_t)ctx->r4);
+}
+
+#if COMBINED_WITH_MP1
+// combined_groups_dealt(): MP1 has dealt a minigame's players their groups, which for a 4-player one is by chance, before
+// its rules and the minigame load anyone (mp1-patches/groups.c). In Mario Bandstand the group is the instrument, so what
+// each has in the left hand goes by it.
+extern "C" void combined_groups_dealt(uint8_t* rdram, recomp_context* ctx) {
+    (void)ctx;
+    if (mp1_state != Guest::Playing || minigame.kind == Kind::Scene || minigame.id != mp1_guest_dirs::BANDSTAND) {
+        return;
+    }
+    mp1_guest_dirs::undress_held(rdram);
+    const mp3_extra::Plays extras = player_extras();
+    for (int i = 0; i < 4; i++) {
+        const gpr player = mp1::PLAYERS + i * mp1::PLAYER_SIZE;
+        const int character = minigame.players[i].character;
+        mp1_guest_dirs::dress_held(rdram, MEM_B(mp1::GROUP, player), MEM_B(mp1::CHARACTER, player), character, extras[character]);
+    }
+}
+#endif
 
 // combined_voice(sound): the sound that plays a player's line in MP2, itself but in Rock, Paper, Mario (pipe_characters;
 // mp2-patches/voices.c).
