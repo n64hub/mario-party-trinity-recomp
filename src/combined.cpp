@@ -9307,6 +9307,20 @@ namespace {
             }
         }
 
+        // What dress_held put in, back as it was.
+        void undress_held(uint8_t* rdram) {
+            const uint32_t dir = (uint32_t)MEM_W(STAFF_DIR * 4, (gpr)(int32_t)MEM_W(0, FS_DIRS));
+            const auto held = [&](const Rider& r) {
+                return r.dir == dir && std::any_of(std::begin(HELD), std::end(HELD), [&](const Held& h) { return h.file == r.file; });
+            };
+            for (const Rider& r : riders) {
+                if (held(r)) {
+                    put_entry(rdram, r.dir, r.file, r.entry);
+                }
+            }
+            std::erase_if(riders, held);
+        }
+
         // In Treasure Divers, MP1's character `slot` played by MP3's `character`, and as Party Extras' `look` (-1 none):
         // the chest where the one whose movements they have holds it, which for every extra is Mario.
         void dress_chest(int slot, int character, int look) {
@@ -12974,9 +12988,6 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             mp1_names::dress(rdram, characters[i], EXTRA + extras[p.character]);
         }
         mp1_guest_dirs::dress_extra(rdram, characters[i], extras[p.character], scene);
-        if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::BANDSTAND) {
-            mp1_guest_dirs::dress_held(rdram, p.group, characters[i], p.character, extras[p.character]);
-        }
         if (!scene) {
             mp1_guest_dirs::dress_pictures(rdram, characters[i], p.character, extras[p.character]);
         }
@@ -14164,6 +14175,25 @@ extern "C" void combined_stand_in(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void combined_toad_drummer(uint8_t* rdram, recomp_context* ctx) {
     toad_bandstand_sticks(rdram, (int32_t)ctx->r4);
 }
+
+#if COMBINED_WITH_MP1
+// combined_groups_dealt(): MP1 has dealt a minigame's players their groups, which for a 4-player one is by chance, before
+// its rules and the minigame load anyone (mp1-patches/groups.c). In Mario Bandstand the group is the instrument, so what
+// each has in the left hand goes by it.
+extern "C" void combined_groups_dealt(uint8_t* rdram, recomp_context* ctx) {
+    (void)ctx;
+    if (mp1_state != Guest::Playing || minigame.kind == Kind::Scene || minigame.id != mp1_guest_dirs::BANDSTAND) {
+        return;
+    }
+    mp1_guest_dirs::undress_held(rdram);
+    const mp3_extra::Plays extras = player_extras();
+    for (int i = 0; i < 4; i++) {
+        const gpr player = mp1::PLAYERS + i * mp1::PLAYER_SIZE;
+        const int character = minigame.players[i].character;
+        mp1_guest_dirs::dress_held(rdram, MEM_B(mp1::GROUP, player), MEM_B(mp1::CHARACTER, player), character, extras[character]);
+    }
+}
+#endif
 
 // combined_voice(sound): the sound that plays a player's line in MP2, itself but in Rock, Paper, Mario (pipe_characters;
 // mp2-patches/voices.c).

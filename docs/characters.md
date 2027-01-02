@@ -1208,7 +1208,9 @@ in the air by a Toad's head, or was behind the drum with Waluigi, and the violin
 head or in Daisy's dress (#1134). Each body has its own (`extra_guests::in_left_hand`, and `in_guests_left_hand` for
 Daisy and Waluigi): the stick where the hook is in the right hand, mirrored; the violin as far from the hand as from
 Mario's, and four fifths as big for the Toads and Belltop. The violin stands at its model's resting place until the
-first note, so that is moved too. `dress_held` points the files' entries at them for the player who has that group.
+first note, so that is moved too. `dress_held` points the files' entries at them for the player who has that group. MP1
+deals the groups of a 4-player minigame by chance as its rules start (func_800F9E64), whatever they were as it was sent
+there, so `mp1-patches/groups.c` calls for it just after (`combined_groups_dealt`), rules shown or not.
 
 The Toads' and Belltop's hands were behind the drum as well. The drum can't be made smaller for them, as the Toads that
 play along have copies of the player's, so they hold their arms further out and up in those three motions
@@ -1221,7 +1223,7 @@ and load the same three files, so no entry can be right for both: `mp2-patches/t
 (`toad_bandstand` in `src/combined.cpp`) put in the dir just before that player is loaded.
 
 A test: `COMBINED_MP1=2,COMBINED_MP2=0,COMBINED_MP1_MINIGAME=0x26` and `COMBINED_EXTRAS`, or the survey with the event
-`0x4D500126`, whose sides (0x00010203 and its turns) give each player another instrument; `0x4D50021A` is MP2's. Stderr's
+`0x4D500126`; who has what is dealt anew each time. `0x4D50021A` is MP2's, which goes by the sides. Stderr's
 "MP1's Mario Bandstand's file 0x9 is in Belltop's hand" says MP1's ran.
 
 ### Crane Game's dolls

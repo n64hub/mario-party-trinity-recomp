@@ -17,3 +17,4 @@ void combined_bank_special_scene(unsigned char* rdram, void* ctx) { (void)rdram;
 void combined_music_level(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }
 void combined_voice(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }
 void combined_toad_drummer(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }
+void combined_groups_dealt(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }
