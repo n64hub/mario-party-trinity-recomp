@@ -4273,15 +4273,16 @@ static void guest_blocks_set(GuestBoard* g) {
 
 // The items (a bit for each) the board played can't use (mp3-patches/items.c): MP3's own boards all of them; a
 // guest board the Koopa Kard without a bank, the Cellular Shopper without a shop, the Skeleton Key without a gate a key
-// opens, and the Lamps where its Star doesn't move. MP2's Bowser Bomb (20, mp3-patches/bowser_bomb.c) goes off on every
-// board, so none leaves it out; what hands it out is MP2's alone (its Item minigames, Bowser Land's shop).
+// opens, the Lamps where its Star doesn't move, and the Reverse Mushroom for now (decision 141: the walk it makes is
+// still here, guest_reverse_walk). MP2's Bowser Bomb (20, mp3-patches/bowser_bomb.c) goes off on every board, so none
+// leaves it out; what hands it out is MP2's alone (its Item minigames, Bowser Land's shop).
 #define ITEM_BIT(i) (1u << (i))
 
 void combined_items_setup(void); // mp3-patches/items.c's
 
 u32 combined_item_mask(void) {
     GuestBoard* g = guest_board();
-    u32 mask = 0;
+    u32 mask = ITEM_BIT(ITEM_REVERSE_MUSHROOM);
     s32 i;
 
     if (g == NULL) {
