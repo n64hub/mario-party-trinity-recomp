@@ -104,7 +104,8 @@ minigame left the player, which the board, back, pays where it gives an Item min
 0x8F000FD4 and 0x8F000FDC party setup's choice of minigames' (`docs/menus.md`). 0x8F000FE0 is the engine's
 `recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`). 0x8F001000 is `combined_rom_read(dst, src, size)`, the
 sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below). 0x8F001034 is `combined_title_skipped()`,
-whether the game opens without its title screen (`mp3-patches/title.c`).
+whether the game opens without its title screen, and 0x8F001068 `combined_mp1_title()`, MP1's title and opening in
+place of MP3's (`mp3-patches/title.c`; `docs/menus.md`, The title).
 
 ## What the patch does with it
 
@@ -1077,7 +1078,7 @@ whether the game opens without its title screen (`mp3-patches/title.c`).
   `combined_panel_file`, 0x8F000F04 `combined_panel_face`, 0x8F000F08 `combined_panel_item`, 0x8F000F0C
   `combined_item_used` (MP1's only), `combined_mp3_sound`, 0x8F000F20 (MP1's only), `combined_game_guy_space`, 0x8F000F28 (MP1's only), `combined_stand_in`, 0x8F000F10
   in MP1 and 0x8F000F14 in MP2, and `combined_voice`, 0x8F001034, and `combined_toad_drummer`, 0x8F001038 (MP2's only),
-  and `combined_groups_dealt`, 0x8F00103C (MP1's only).
+  `combined_groups_dealt`, 0x8F00103C (MP1's only), and `combined_title_piece`, 0x8F00106C (MP1's only).
 - **Where a party starts.** Every player on the first space of the path the board's own game starts them on
   (`MB1_SaveInit`'s `guest_start_path`): MP1's board setups put them on path 1 on Peach's Birthday Cake, 6 on Yoshi's
   Tropical Island, 2 on Wario's Battle Canyon, 8 on Luigi's Engine Room and 18 on Eternal Star, and on path 0 on the

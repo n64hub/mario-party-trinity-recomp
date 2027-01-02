@@ -437,3 +437,25 @@ from that letter and draws it at eight places around over the rest.
 At the top right, the picked board's picture has no star behind it any more (`mp3-patches/board_select.c`): it stuck out
 under the picture. The number of turns keeps its own. An MP1 board's picture is twice as wide as MP3's and reached over
 the right arrow of the Mini-Game and Bonus steps, so it sits 14 units higher, above the arrow, at the same size.
+
+## The title
+
+The program opens with MP1's title and opening (#1182, `docs/decisions.md` 143), played in MP1. `mp3-patches/title.c` calls
+`combined_mp1_title` where MP3's title would come up, after the logos and with MP3's screen black, and goes on to MP3's
+file select when it returns. MP3's own movie is never asked for (`__wrap_mp_survey_goto` turns overlay 0x7A's event 2 into 0).
+
+In MP1 the trip is `Kind::Title` (`mp1_goto_hook`): overlay 0x81, the title; left alone it asks for 0x66, the logos before
+the opening, and gets 0x61, the opening, instead; the opening's end, its own or a skip's, asks for 0x67 and gets 0x81 with
+another picture. Anything else the title asks for is Start, and ends the trip. Three things of MP1's decide how it looks:
+
+- The byte at 0x800ED146, the last party's winner, picks the picture from the table at 0x800C5250: 0 Mario, 1 Luigi, 2 Peach,
+  3 Yoshi, 4 Wario, 5 Donkey Kong, 6 or -1 everyone. The trip writes the drawn one there and puts MP1's own value back.
+  `COMBINED_TITLE_PICTURE=0` to `6`, a test's, names the first; the ones after it follow in order.
+- The wipe's colour (0x800EDEB0). White, which the opening's own end leaves, has the title play its star and logo first; with any
+  other it fades in from black.
+- The sound set: `omOvlGotoEx` loads the title's for these overlays by itself.
+
+The pictures are 320 x 240. `src/title_pictures.cpp` makes each 864 wide from patches of itself, by the recipes in
+`src/title_recipes.inc`: no edge is smeared out and no character or building is there twice. `combined_title_piece` hands it
+to `mp1-patches/title.c` as eight sprites side by side, each under the 160 pixels from which the engine takes a sprite for
+a picture to stretch. The logo, PRESS START and the copyright are MP1's own sprites, at their places in the 4:3 middle.

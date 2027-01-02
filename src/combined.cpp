@@ -116,6 +116,7 @@
 #include <map>
 #include <mutex>
 #include <numbers>
+#include <random>
 #include <set>
 #include <sstream>
 #include <span>
@@ -142,6 +143,7 @@
 #include "rewind_state.h"
 #include "select_extras.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/crash_report.h"
+#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/engine_native.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/same_math.h"
 
 extern "C" void mp2_register_overlays();
@@ -217,11 +219,12 @@ namespace {
     // (its id the overlay: Chance Time, the Bowser space, Boo, the Event Block's Koopa and Bowser) or MP2's opening
     // (mp2::OPENING) or Last 5 Turns (mp2::LAST5); and Ending a guest
     // board's party end, its own game's (the bonus Stars and its Superstar, combined_guest_ending); and Bank the coins
-    // and Stars kept going into the coin bank, the end of either's results (combined_bank_scene).
+    // and Stars kept going into the coin bank, the end of either's results (combined_bank_scene); and Title MP1's title
+    // and opening, which the program starts with (combined_mp1_title).
     enum class Kind { None, FourPlayer, OneVsThree, TwoVsTwo, Battle, Item, Duel, ChanceTime, BowserSpace, Scene, Ending,
-        Bank };
+        Bank, Title };
     constexpr const char* kind_names[] = { "none", "4-player", "1 vs 3", "2 vs 2", "Battle", "Item", "Duel",
-        "Chance Time", "Bowser space", "scene", "ending", "bank" };
+        "Chance Time", "Bowser space", "scene", "ending", "bank", "title" };
     constexpr bool is_minigame(Kind kind) { return kind >= Kind::FourPlayer && kind <= Kind::Duel; }
     // One of a guest board's scenes, whose status panels are MP3's as the board's are.
     constexpr bool is_board_scene(Kind kind) {
@@ -239,6 +242,7 @@ namespace {
         constexpr gpr OMOVLHISIDX = addr(0x800A1768);    // s16, omovlhis's top
         constexpr gpr OMOVLHIS = addr(0x800D2010);       // omOvlHisData[12]: s32 overlay, s16 event, u16 stat
         constexpr int OMOVLHIS_SIZE = 0x08;
+        constexpr int32_t OPENING = 0x7A;                // its title (event 0) and the movie before it (2)
         constexpr gpr RND_SEED = addr(0x80097650);       // rand8's state
         constexpr gpr PLAYERS = addr(0x800D1108);        // GwPlayer[4]
         constexpr int PLAYER_SIZE = 0x38;
@@ -633,6 +637,14 @@ namespace {
         // MP3 gives itself (combined_guest_opening), and leaves by omOvlReturnEx(1) to the board.
         constexpr int32_t BOARD_INTRO = 0x62;
         constexpr gpr START_PASSES = addr(0x800ED192);   // s16, GwCommon's boardWork[31]: the start's passes, everyone's
+        // The title (ovl_81_PressStartScreen), and the opening it leaves for when nobody presses Start, by way of the logos.
+        // The title's picture is the last party's winner's (s8, a character, -1 none yet: everyone's, number 6), and the
+        // colour the screen last closed to says how it comes up: white (the opening's end) through the Star and the logo
+        // flying in, any other straight to the title, fading in.
+        constexpr int32_t TITLE = 0x81, TITLE_LOGOS = 0x66, TITLE_OPENING = 0x61;
+        constexpr uint16_t TITLE_STAT = 0x91;
+        constexpr gpr TITLE_WINNER = addr(0x800ED146), WIPE_COLOUR = addr(0x800EDEB0); // u8[3]
+        constexpr int TITLE_PICTURES = 7;
         constexpr int FLAG_KOOPA_ALT = 0x2C;             // Koopa's other model and look, which MP1's boards clear
         constexpr int32_t BOARD_FIRST = 0x36;            // DK's Jungle Adventure's overlay, the others after it
         constexpr uint16_t SCENE_STAT = 0x92;            // as a board goes to them
@@ -12781,6 +12793,28 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
 }
 
 #if COMBINED_WITH_MP1
+// The picture of MP1's title to show after `last` (-1: the program's start), any of its seven but that one. Alone it is
+// drawn by this PC's own chance. An online match compares the game's memory between its PCs, and a replay must show what
+// was seen, so there it is drawn from the random numbers the game itself shares. COMBINED_TITLE_PICTURE=0 to 6 (a
+// test's) picks the first, the ones after it going on in turn.
+static int title_picture(uint8_t* rdram, int last) {
+    static const int asked = env_or("COMBINED_TITLE_PICTURE", -1);
+    const int others = last < 0 ? mp1::TITLE_PICTURES : mp1::TITLE_PICTURES - 1;
+    if (asked >= 0) {
+        return last < 0 ? asked % mp1::TITLE_PICTURES : (last + 1) % mp1::TITLE_PICTURES;
+    }
+    uint32_t draw;
+    if (mp_netplay::playing()) {
+        draw = ultramodern::slots::active() == 0 ? (uint32_t)MEM_W(0, mp3::RND_SEED) : (uint32_t)MEM_W(0, mp1::RND_SEED);
+        draw = (draw ^ (draw >> 15)) * 0x85EBCA6B;
+        draw ^= draw >> 13;
+    } else {
+        draw = std::random_device{}();
+    }
+    const int picture = (int)(draw % (uint32_t)others);
+    return last >= 0 && picture >= last ? picture + 1 : picture;
+}
+
 // MP1's omOvlGotoEx, at its start (its survey hook, renamed by tools/build.sh): where MP1 waits between minigames, as
 // MP2 does at its own (mp2_goto_hook).
 extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat) {
@@ -12849,6 +12883,33 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         mp1_voices::undress(rdram);
         records::take_out(rdram, 1);
         mp3_music::stop();
+    }
+    else if (mp1_state == Guest::Playing && minigame.kind == Kind::Title) {
+        // The title, left alone, goes on to MP1's opening without the logos before it, and the opening, over or cut
+        // short, back to the title with another picture. Start on the title ends the trip.
+        if (from == mp1::TITLE && to == mp1::TITLE_LOGOS) {
+            *overlay = mp1::TITLE_OPENING;
+            *event = 0;
+            *stat = mp1::TITLE_STAT;
+            fprintf(stderr, "[combined] %.3f s: MP1's title left alone for %.1f s: its opening\n", seconds(),
+                ms_since(mark) / 1000);
+            mark = std::chrono::steady_clock::now();
+            return;
+        }
+        if (from != mp1::TITLE) {
+            minigame.pot = title_picture(rdram, minigame.pot);
+            MEM_B(0, mp1::TITLE_WINNER) = (int8_t)minigame.pot;
+            *overlay = mp1::TITLE;
+            *event = 0;
+            *stat = mp1::TITLE_STAT;
+            fprintf(stderr, "[combined] %.3f s: MP1's opening over after %.1f s (0x%02X on to 0x%02X): its title, picture"
+                " %d\n", seconds(), ms_since(mark) / 1000, from, to, minigame.pot);
+            mark = std::chrono::steady_clock::now();
+            return;
+        }
+        MEM_B(0, mp1::TITLE_WINNER) = (int8_t)minigame.stake;
+        fprintf(stderr, "[combined] %.3f s: Start on MP1's title after %.1f s (on to 0x%02X)\n", seconds(),
+            ms_since(mark) / 1000, to);
     }
     else if (mp1_state == Guest::Playing && minigame.kind == Kind::Scene) {
         // One of its board scenes: on through what it goes to itself, the Bowser space's Chance Time and minigame (its
@@ -12998,6 +13059,27 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
     const double resumed_ms = ms_since(mark);
     mark = std::chrono::steady_clock::now();
     mark_frame = frames[mp1::SLOT];
+    if (minigame.kind == Kind::Title) {
+        // The title, with no players: its picture (combined_mp1_title's draw), fading in from black.
+        minigame.stake = (int8_t)MEM_B(0, mp1::TITLE_WINNER);
+        MEM_B(0, mp1::TITLE_WINNER) = (int8_t)minigame.pot;
+        for (int i = 0; i < 3; i++) MEM_B(i, mp1::WIPE_COLOUR) = 0;
+        MEM_H(0, mp1::OMOVLHISIDX) = 0;
+        MEM_W(0, mp1::OMOVLHIS) = mp1::TITLE;
+        MEM_H(4, mp1::OMOVLHIS) = 0;
+        MEM_H(6, mp1::OMOVLHIS) = mp1::TITLE_STAT;
+        mp1_boot_sound_set = false; // the title's set, as the boot left it
+        if ((int16_t)MEM_H(0, mp1::SONG) >= 0) {
+            guest_sound(rdram, mp1_func_80060198);
+        }
+        MEM_H(0, mp1::MUSIC_LEVEL) = 0x7FFF;
+        *overlay = mp1::TITLE;
+        *event = 0;
+        *stat = mp1::TITLE_STAT;
+        fprintf(stderr, "[combined] %.3f s: MP1 resumed %.1f ms after MP3 asked, for its title, picture %d\n", seconds(),
+            resumed_ms, minigame.pot);
+        return;
+    }
     int characters[4];
     guest_characters(characters);
     const mp3_extra::Plays extras = player_extras();
@@ -13845,6 +13927,13 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
             (int)from, (int)*overlay, (int)*event, (int)*stat, (int16_t)MEM_H(0, mp3::OMOVLHISIDX));
     }
     mp3_unlocks(rdram);
+#if COMBINED_WITH_MP1
+    // MP3's movie is not played: the program opens with MP1's title, whose opening is the one shown when it is left
+    // alone (combined_mp1_title). Its overlay's event 2, the movie, is 0 then, the title.
+    if ((int32_t)*overlay == mp3::OPENING && (int32_t)*event == 2 && mp1_state == Guest::Parked) {
+        *event = 0;
+    }
+#endif
     const auto dress = [&] {
         const int32_t to = (int32_t)*overlay;
         if (to == mp3::PARTY_SETUP) {
@@ -14149,6 +14238,25 @@ extern "C" void combined_mp2_opening(uint8_t* rdram, recomp_context* ctx) {
     if (play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r4, "MP2's opening")) {
         ctx->r2 = (gpr)(0x100 | minigame.outcome);
     }
+}
+
+// mp3-patches/title.c's native: combined_mp1_title(), MP1's title in place of MP3's, with MP3's screen black: its seven
+// pictures one at a time, its song, and its opening when nobody presses Start, played in MP1 (mp1_goto_hook) until
+// somebody does. 0 if it was not played (no MP1), else 1.
+extern "C" void combined_mp1_title(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = 0;
+#if COMBINED_WITH_MP1
+    if (mp1_state != Guest::Parked) {
+        fprintf(stderr, "[combined] %.3f s: MP1's title: MP1 not there\n", seconds());
+        return;
+    }
+    minigame = Minigame{ .kind = Kind::Title, .game = 1, .id = mp1::TITLE, .pot = title_picture(rdram, -1) };
+    mp3_music::wanted = false;
+    mark = std::chrono::steady_clock::now();
+    switch_slot(rdram, mp1::SLOT, "MP1's title");
+    minigame = Minigame{};
+    ctx->r2 = 1;
+#endif
 }
 
 // mp3-patches/last5.c's native: an MP2 board's Last 5 Turns, from MP3's (its overlay 0x51's start, with MP3's screen

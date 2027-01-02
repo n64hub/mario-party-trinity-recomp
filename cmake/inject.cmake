@@ -19,7 +19,7 @@ set(MP_GAME_CODE_MORE "${COMBINED_SOURCE_DIR}/src;${COMBINED_SOURCE_DIR}/cmake;$
 set(COMBINED_PROGRAM_NAME "Mario Party Trinity: Recompiled")
 # The program's version, its own and not MP3's: the launcher shows it (runtime-patches/launcher.patch), and a release
 # is tagged v<it> (tools/release.sh). A release bumps it.
-set(COMBINED_VERSION "0.2.49")
+set(COMBINED_VERSION "0.2.50")
 set(COMBINED_REPO "n64hub/mario-party-trinity-recomp")
 string(REGEX REPLACE "[^A-Za-z0-9]" "" COMBINED_PROGRAM_ID "${COMBINED_PROGRAM_NAME}")
 # For the build scripts' staging, beside the program in the build folder: its id, and its recomplauncher.json, which
@@ -267,7 +267,8 @@ function(combined_add_guest)
     endif()
     target_compile_definitions(MarioParty3Recompiled PRIVATE
         "MP_PROGRAM_NAME=\"${COMBINED_PROGRAM_NAME}\"" "MP_PROGRAM_ID=\"${COMBINED_PROGRAM_ID}\"")
-    # src/logos.cpp: the games' logos, read from their ROMs as the program runs (the roulette's marks). src/settings.cpp:
+    # src/logos.cpp: the games' logos, read from their ROMs as the program runs (the roulette's marks), and MP1's title
+    # pictures, whose sides src/title_pictures.cpp paints on. src/settings.cpp:
     # the program's own options among MP3's, which MP3's config.cpp calls (runtime-patches/config.patch).
     # src/online.cpp: online play, every game on MP3's one netplay. src/start_watch.cpp: a report of a start that got
     # stuck. src/room_books.cpp: the Mini-Game Room's guest books' pictures and rules. src/costumes.cpp: Waluigi's and
@@ -288,7 +289,8 @@ function(combined_add_guest)
     # select, and src/party_extras.cpp: whether it shows them.
     target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
         "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp"
-        "${COMBINED_SOURCE_DIR}/src/logos.cpp" "${COMBINED_SOURCE_DIR}/src/settings.cpp"
+        "${COMBINED_SOURCE_DIR}/src/logos.cpp" "${COMBINED_SOURCE_DIR}/src/title_pictures.cpp"
+        "${COMBINED_SOURCE_DIR}/src/settings.cpp"
         "${COMBINED_SOURCE_DIR}/src/online.cpp" "${COMBINED_SOURCE_DIR}/src/start_watch.cpp"
         "${COMBINED_SOURCE_DIR}/src/room_books.cpp" "${COMBINED_SOURCE_DIR}/src/costumes.cpp"
         "${COMBINED_SOURCE_DIR}/src/board_records.cpp" "${COMBINED_SOURCE_DIR}/src/bank.cpp"
