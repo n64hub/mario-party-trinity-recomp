@@ -40,6 +40,7 @@
 #include "librecomp/game.hpp"
 #include "mainfs.h"
 #include "roms.h"
+#include "title_pictures.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/same_math.h"
 
 extern "C" void mp2_func_80096C10_97810(uint8_t* rdram, recomp_context* ctx);
@@ -873,6 +874,86 @@ extern "C" void combined_logo(uint8_t* rdram, recomp_context* ctx) {
     }
     for (uint32_t i = 0; i < size; i++) {
         MEM_B(i, dst) = (int8_t)file[i];
+    }
+}
+
+// MP1's title picture `which`, its files 0xA/0x17C to 0x182 (16-bit colour), with its sides painted on
+// (src/title_pictures.cpp), RGB. Each made at its first use and kept; empty if it can't be read.
+namespace {
+    const std::vector<uint8_t>& title_picture(int which) {
+        using namespace title_pictures;
+        static std::array<std::vector<uint8_t>, PICTURES> made;
+        static std::array<bool, PICTURES> tried{};
+        which = std::clamp(which, 0, PICTURES - 1);
+        if (tried[which]) {
+            return made[which];
+        }
+        tried[which] = true;
+        const auto start = std::chrono::steady_clock::now();
+        const std::vector<uint8_t> d = mainfs::file(guest_rom(combined_roms::MP1), MP1_FS, 0xA, 0x17C + which);
+        int w, h;
+        size_t at;
+        if (!sprite_image(d, 0x10, 2, w, h, at) || w != W || h != H) {
+            fprintf(stderr, "[combined] MP1's title picture %d could not be read from its ROM\n", which);
+            return made[which];
+        }
+        std::vector<uint8_t> rgb((size_t)W * H * 3);
+        for (size_t i = 0; i < (size_t)W * H; i++) {
+            const uint16_t c = be16(d, at + i * 2);
+            for (int n = 0; n < 3; n++) {
+                const int five = (c >> (11 - 5 * n)) & 0x1F;
+                rgb[i * 3 + n] = (uint8_t)(five << 3 | five >> 2);
+            }
+        }
+        made[which] = widened(rgb, which);
+        fprintf(stderr, "[combined] MP1's title picture %d made wide in %.1f ms\n", which,
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+        return made[which];
+    }
+}
+
+// combined_title_piece(picture, piece, dst), a native at 0x8F00106C (mp1-patches/title.c declares it): one of the
+// pieces, from the left, that MP1's title picture with its sides is drawn in, as an MP1 sprite file of one 16-bit image
+// (as the picture's own file; the two games' sprite files are alike), written at dst; its size in bytes, 0 if there is
+// none. dst 0: the size alone, to allocate.
+extern "C" void combined_title_piece(uint8_t* rdram, recomp_context* ctx) {
+    constexpr int PIECES = 8, PIECE_W = 108; // mp1-patches/title.c's
+    static_assert(PIECES * PIECE_W == title_pictures::WIDE);
+    constexpr uint32_t PIXELS = 0x2C, SIZE = PIXELS + PIECE_W * title_pictures::H * 2;
+    const int piece = (int32_t)ctx->r5;
+    const gpr dst = ctx->r6;
+    const std::vector<uint8_t>& picture = title_picture((int32_t)ctx->r4);
+    ctx->r2 = 0;
+    if (picture.empty() || piece < 0 || piece >= PIECES) {
+        return;
+    }
+    ctx->r2 = SIZE;
+    if ((uint32_t)dst == 0) {
+        return;
+    }
+    // The header's words as the picture's own file has them.
+    for (uint32_t i = 0; i < PIXELS; i += 4) {
+        MEM_W(i, dst) = 0;
+    }
+    MEM_W(0x00, dst) = 0x20;
+    MEM_W(0x04, dst) = PIXELS;
+    MEM_W(0x08, dst) = PIXELS;
+    MEM_W(0x0C, dst) = SIZE;
+    MEM_H(0x10, dst) = 1;
+    MEM_H(0x14, dst) = PIECE_W;
+    MEM_H(0x16, dst) = title_pictures::H;
+    MEM_H(0x18, dst) = 0x10; // RGBA16
+    MEM_W(0x20, dst) = PIXELS;
+    MEM_H(0x24, dst) = PIECE_W;
+    MEM_H(0x26, dst) = title_pictures::H;
+    MEM_H(0x28, dst) = PIECE_W / 2;
+    MEM_H(0x2A, dst) = title_pictures::H / 2;
+    for (int y = 0; y < title_pictures::H; y++) {
+        for (int x = 0; x < PIECE_W; x++) {
+            const uint8_t* p = &picture[((size_t)y * title_pictures::WIDE + piece * PIECE_W + x) * 3];
+            const uint16_t c = (uint16_t)((p[0] >> 3) << 11 | (p[1] >> 3) << 6 | (p[2] >> 3) << 1 | 1);
+            MEM_H(PIXELS + (y * PIECE_W + x) * 2, dst) = (int16_t)c;
+        }
     }
 }
 
