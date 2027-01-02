@@ -91,7 +91,7 @@ extern "C" void mp1_func_8007F54C(uint8_t* rdram, recomp_context* ctx);
 std::array<uint32_t, 2> combined_mp1_board_signs(std::vector<uint8_t>& rom, uint32_t fs);
 // Its other: every costume's models of the eight characters, those not in MP2's ROM made there, MP2's file system at fs.
 CombinedCostumeFiles combined_mp2_board_costumes(std::vector<uint8_t>& rom, uint32_t fs);
-bool combined_board_costumes_on(); // src/settings.cpp: Costumes on Boards in Game Options
+bool combined_board_costumes_on(bool mp2); // src/settings.cpp: Costumes on Boards in Game Options, for MP2's or others
 void combined_mp3_party_costumes(std::vector<uint8_t>& rom, uint32_t fs, const CombinedCostumeFiles& files); // the same's
 
 namespace {
@@ -2141,9 +2141,9 @@ namespace mp_character_models { bool high(); }
 // The costume the players wear on a guest board (own_board_costume has MP3's), one of MP2's five in its own order (0
 // Western Land's cowboy, 1 Pirate Land's pirate, 2 Horror Land's wizard, 3 Space Land's space suit, 4 Mystery Land's
 // explorer), -1 for their usual clothes. The board, its game's scenes and the minigames all ask here. MP2 dresses its
-// players so on its own five (Bowser Land has none); MP1 has no costumes, and six of its boards have the one that fits
-// them (docs/decisions.md, 79), unless Costumes on Boards is Off. They are MP2's files, so without its ROM there are
-// none.
+// players so on its own five (Bowser Land has none), unless Costumes on Boards is Off (docs/decisions.md, 140); MP1 has
+// no costumes, and six of its boards have the one that fits them (79), where it is All. They are MP2's files, so without
+// its ROM there are none.
 static int board_costume(const BoardEntry& board) {
     static constexpr struct { const char* board; int costume; } worn[] = {
         { "mp2-western-land", 0 }, { "mp2-pirate-land", 1 }, { "mp2-horror-land", 2 }, { "mp2-space-land", 3 },
@@ -2152,7 +2152,7 @@ static int board_costume(const BoardEntry& board) {
         { "mp1-eternal-star", 3 }, { "mp1-dk-jungle-adventure", 4 }, { "mp1-bowsers-magma-mountain", 4 },
     };
     if (guests[G_MP2].rom.empty()) return -1;
-    if (board.game == G_MP1 && !combined_board_costumes_on()) return -1;
+    if (!combined_board_costumes_on(board.game == G_MP2)) return -1;
     for (const auto& w : worn) {
         if (std::strcmp(board.name, w.board) == 0) return w.costume;
     }
@@ -2182,7 +2182,8 @@ int combined_boards_bought_costume(int chr) {
 static int own_board_costume(int board) {
     static constexpr int worn[] = { -1, 1, 0, 4, 2, -1 }; // Chilly Waters, Deep Bloober Sea, Spiny Desert, Woody Woods,
                                                           // Creepy Cavern, Waluigi's Island
-    if (board < 0 || board >= (int)std::size(worn) || !combined_boards_costumes() || !combined_board_costumes_on()) {
+    if (board < 0 || board >= (int)std::size(worn) || !combined_boards_costumes() ||
+        !combined_board_costumes_on(false)) {
         return -1;
     }
     return worn[board];
